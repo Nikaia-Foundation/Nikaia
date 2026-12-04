@@ -1022,7 +1022,7 @@ fn check_core_ops_coalesce[H: CheckHost](mut state: CheckState, world: ref Check
         state.facts.copied_jump_reads.insert(id_of(expr) as i64)
     }
     // **A list element past a jump, bound by a `let`, is a view of it** (#819,
-    // ADR-text-representation-v1 D7): neither moved out of the list nor copied.
+    // ADR-text-representation-v2 D7): neither moved out of the list nor copied.
     if lending && !from_a_map && check_core_ops_index(value) && (state.jumps(world, fallback) || state.facts.lent_coalesces.contains_key(id_of(fallback) as i64)) && nullable && state.takes_away(world, inner.unseen()) {
         if check_core_ops_plain_text(inner) {
             state.facts.lent_coalesces.insert(id_of(expr) as i64, ".as_deref()")
@@ -1276,7 +1276,7 @@ fn check_core_ops_coalesce[H: CheckHost](mut state: CheckState, world: ref Check
         state.facts.optional_fallbacks.insert(id_of(expr) as i64)
         // **A map's read as that fallback is kept beside a `T?` of its own**
         // (ADR-collections-v4 D26, #995): copied out where `T` copies, else refused
-        // with the `?.clone()` to write (ADR-text-representation-v1 D7).
+        // with the `?.clone()` to write (ADR-text-representation-v2 D7).
         state.a_map_read_kept(world, other, left, fallback, span)
         // **Beside `null` it is the left side's type** (#1340): a `ref T?`
         // stays a view, so a `??` over the name lent as an argument

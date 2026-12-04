@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/check_members.nika
 //
-// **`NK1171`: a member nothing writes down** (Part I 4.4, ADR-text-representation-v1 D18, ADR-295,
+// **`NK1171`: a member nothing writes down** (Part I 4.4, ADR-text-representation-v2 D18, ADR-295,
 // ADR-304), moved from the compiler's checker (ADR-294, #125, #558, C-5e): `X::y`
 // and `.y()` where `X` is a type this program or a ledger knows and `y` is
 // nothing it has, and the same asked of a `match` arm's pattern.
@@ -37,7 +37,7 @@ fn mem_under(table: ref collections::BTreeMap[String, FnContract], prefix: ref S
     return members
 }
 
-/// The heads whose methods a head also has (ADR-text-representation-v1 D18); a list has `ListExt`'s.
+/// The heads whose methods a head also has (ADR-text-representation-v2 D18); a list has `ListExt`'s.
 fn mem_also(head: ref String) -> Vec[String] {
     if head == "String" {
         return ["str"]

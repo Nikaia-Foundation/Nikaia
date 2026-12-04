@@ -154,7 +154,7 @@ impl EmitState {
     }
 
     /// Whether parameter `at` of what `callee` names is text both kinds of
-    /// which flow into (ADR-text-representation-v1 D14): a function of this unit by name, or a
+    /// which flow into (ADR-text-representation-v2 D14): a function of this unit by name, or a
     /// method by its name where every method of that name agrees.
     fn either_param(ref self, world: ref EmitWorld, callee: ref String, at: i64) -> bool {
         let own = emit_base(callee)
@@ -187,7 +187,7 @@ impl EmitState {
     }
 
     /// Whether `value` calls a function of this unit whose result is text
-    /// both kinds of which flow into (ADR-text-representation-v1 D14, #911): `EitherText` below,
+    /// both kinds of which flow into (ADR-text-representation-v2 D14, #911): `EitherText` below,
     /// which a `String` place takes only made its own.
     fn either_result(ref self, world: ref EmitWorld, value: ref Expr) -> bool {
         let func = match value {
@@ -250,7 +250,7 @@ impl EmitState {
     }
 
     /// **A choice handed back as owned text makes its arms of both kinds
-    /// owned** (#2417): a published result is one kind (ADR-text-representation-v1 D22), so an
+    /// owned** (#2417): a published result is one kind (ADR-text-representation-v2 D22), so an
     /// arm that calls a function of both kinds is copied (`.into()`), as a
     /// call handed back whole is (#1993); noted in `walk.owned_either_arms`.
     fn note_owned_either_arms(ref self, world: ref EmitWorld, mut walk: EmitWalk, value: ref Expr, function: ref String) {
@@ -347,7 +347,7 @@ impl EmitState {
     }
 
     /// Whether a struct's field is text both kinds of which flow into
-    /// (ADR-text-representation-v1 D14).
+    /// (ADR-text-representation-v2 D14).
     fn either_field(ref self, world: ref EmitWorld, owner: ref String, field: winnow_grammar::Symbol) -> bool {
         let wanted = world.words.resolve(field)
         let own = emit_base(owner)

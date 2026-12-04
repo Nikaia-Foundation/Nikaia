@@ -6,7 +6,7 @@
 // around it grows (`NK2105`, `NK2305`). Nor on a `for` over the clone of a
 // `let` the loop keeps the elements of (#3159): a `for` lends (ADR-094 D4),
 // so without the clone each kept element is a view (`NK1102`). Nor on a
-// name that is a view handed to a library's `String` (ADR-text-representation-v1 D27, #3159): a
+// name that is a view handed to a library's `String` (ADR-text-representation-v2 D27, #3159): a
 // piece a `for` walks, a `trim`, a lent parameter; the library takes text of
 // its own there (`NK1102`).
 use std::collections

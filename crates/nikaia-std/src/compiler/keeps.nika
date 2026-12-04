@@ -73,7 +73,7 @@ struct KeepsWalk {
     aliases: collections::BTreeMap[String, collections::BTreeSet[String]],
     views: collections::BTreeMap[String, collections::BTreeSet[String]],
     /// The names the body grows (`grown_text_of`): a cut of a parameter
-    /// bound `mut` to one is given the parameter's text (ADR-text-representation-v1 D32).
+    /// bound `mut` to one is given the parameter's text (ADR-text-representation-v2 D32).
     grown: collections::BTreeSet[String],
     /// The parameters put into a part a `let` declares a view of, by their
     /// node (`keeps_lent_into_declared`): lent there, not kept.
@@ -151,7 +151,7 @@ fn keeps_statement(stmt: ref Stmt, interner: ref winnow_grammar::InternerContext
                     }
                 }
                 // **A grown cut of a text parameter is given its text**
-                // (ADR-text-representation-v1 D32, #1589): `let mut rest = line[m..]`,
+                // (ADR-text-representation-v2 D32, #1589): `let mut rest = line[m..]`,
                 // then `rest += ".."`, changes `line`'s buffer, so `line` is
                 // kept where the author wrote `keep`; lent, the checker asks
                 // for `.clone()` or `keep` (D3).
@@ -253,7 +253,7 @@ fn keeps_statement_parts(stmt: ref Stmt, interner: ref winnow_grammar::InternerC
 }
 
 // **A parameter put into a literal at a part the `let` declares a view of
-// is lent there** (ADR-text-representation-v1 D2, ADR-views-v4 D5, #2346): `name: String` says
+// is lent there** (ADR-text-representation-v2 D2, ADR-views-v4 D5, #2346): `name: String` says
 // what `name: ref String` says, so `let t: Array[(u32, ref String), 1] =
 // [(1, name)]` holds the view the parameter is and keeps nothing, as a view
 // field of a struct literal does. Where `t` leaves, the alias `reached_of`
@@ -802,7 +802,7 @@ fn classify(expr: ref Expr, interner: ref winnow_grammar::InternerContext, holes
         // **A read through `?.` of a field that copies keeps nothing**
         // (ADR-views-v4 D2, #1254): `row?.id ?? 0` copies the number out and
         // leaves the row where it is.
-        // **A text's view through `?.` keeps nothing** (ADR-text-representation-v1 D5, ADR-320
+        // **A text's view through `?.` keeps nothing** (ADR-text-representation-v2 D5, ADR-320
         // D3, #2911): `label?.bytes.len() ?? 0` reads the text, as
         // `label.bytes.len()` does.
         Expr::SafeField { base, name, .. } => {
@@ -1339,7 +1339,7 @@ fn keep_named(expr: ref Expr, interner: ref winnow_grammar::InternerContext, con
 }
 
 // **`to_string()` of a `String` parameter is the parameter as it is**
-// (ADR-text-representation-v1 D8, #896): where it goes, the parameter goes.
+// (ADR-text-representation-v2 D8, #896): where it goes, the parameter goes.
 fn keeps_text_as_is(expr: ref Expr, interner: ref winnow_grammar::InternerContext, context: ref KeepsBody) -> bool {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -2683,7 +2683,7 @@ fn keeps_uses_of(view: ref ParsedView, item: ref Item, target: String?, ledger: 
             // **An option is a parameter too** (Part I 5.1): named at the call,
             // but what the body does with it is asked as of any other, so a
             // `String` option the body only reads is lent as a `String`
-            // parameter is (ADR-text-representation-v1 D2, D5).
+            // parameter is (ADR-text-representation-v2 D2, D5).
             let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
             for a in args {
                 parameters.insert(view.text(a.name))
@@ -2737,7 +2737,7 @@ fn keeps_uses_of(view: ref ParsedView, item: ref Item, target: String?, ledger: 
             // hands back a view of a parameter, which `borrows` already
             // records; it is `-> String` that moves the value out of the call.
             // **Text both kinds flow into is not a view to hand back**
-            // (ADR-text-representation-v1 D21): an `EitherText` may own its text, so returning a
+            // (ADR-text-representation-v2 D21): an `EitherText` may own its text, so returning a
             // field of one takes it out of the parameter, as returning a
             // `String` field does.
             // **Nor does a result that copies** (ADR-views-v4 D1): `-> i64`

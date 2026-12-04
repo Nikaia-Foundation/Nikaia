@@ -1,5 +1,5 @@
 // A view of text guarded by a `catch` whose block hands back text of its own
-// is owned (ADR-text-representation-v1 D4, Part I 7.1, #2353): the block supplies the value.
+// is owned (ADR-text-representation-v2 D4, Part I 7.1, #2353): the block supplies the value.
 use std::fs
 
 fn main() throws {

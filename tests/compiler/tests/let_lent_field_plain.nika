@@ -1,6 +1,6 @@
 // A plain `let` over a field read through a `ref` parameter is a view of it
 // (Part I 6.5, #839), and so is an assignment of one, or of arms that are such
-// reads and literals, to a name that holds a view (ADR-text-representation-v1 D13).
+// reads and literals, to a name that holds a view (ADR-text-representation-v2 D13).
 struct Holder { name: String }
 
 fn label(h: ref Holder) -> i64 {

@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/text_tiers.nika
 //
 // **What a declared `String` is below, decided by what flows into it**
-// (ADR-text-representation-v1) - the walk the compiler's `text_tiers` runs over a whole program
+// (ADR-text-representation-v2) - the walk the compiler's `text_tiers` runs over a whole program
 // and the tiers it decides, moved from Rust (ADR-294, #125). What stays in
 // Rust is wrapping a value handed into a mixed position (`wrap_item`).
 //
@@ -25,7 +25,7 @@ use std::collections
 
 /// What kinds of text a value may be: text of its own, a view, a literal (a
 /// view of text that lives as long as the program), a view of static text
-/// read out of a position only literals flow into (ADR-text-representation-v1 D29) - which,
+/// read out of a position only literals flow into (ADR-text-representation-v2 D29) - which,
 /// unlike a literal, cannot be built into text where it stands - or what a
 /// mixed position hands back - either of the first two, per value.
 pub struct Kinds {
@@ -78,7 +78,7 @@ pub enum Tier {
     View,
     Mixed,
     /// Only literals and views of them flow in: a view of the program's own
-    /// static text, which needs no lifetime (ADR-text-representation-v1 D29).
+    /// static text, which needs no lifetime (ADR-text-representation-v2 D29).
     Lasting,
 }
 
@@ -202,12 +202,12 @@ pub struct TierAsk {
     /// **The published fields of the package's published structs**, by
     /// struct, as written (`tier_beside_fields`): text of its own (D25), read
     /// where a field of a struct another file declares holds a `String`
-    /// (ADR-text-representation-v1 D17, #956).
+    /// (ADR-text-representation-v2 D17, #956).
     pub beside: ref collections::BTreeMap[String, Vec[FieldContract]],
     /// **The functions and methods of a file that another file of the
     /// package calls**, by their bare names (`tier_beside_calls`): their
     /// positions are decided as published ones, since the callers this file
-    /// cannot see hold them to what they declare (ADR-text-representation-v1 D22, D23; #1831).
+    /// cannot see hold them to what they declare (ADR-text-representation-v2 D22, D23; #1831).
     pub beside_calls: ref collections::BTreeSet[String],
     /// **The package's functions declared to hand back a list of text of
     /// its own**, `Vec[String]`, by their bare names (`tier_beside_lists`):
@@ -275,7 +275,7 @@ fn owned_text_list(names: ref winnow_grammar::InternerContext, ty: ref Type) -> 
 }
 
 /// **The functions and methods one file declares and another file of the
-/// package calls or names** (ADR-text-representation-v1 D17, #1831), by their bare names: a
+/// package calls or names** (ADR-text-representation-v2 D17, #1831), by their bare names: a
 /// file's tiers are decided alone, so a private function's text result that
 /// only literals reach would become a view the caller beside it cannot keep.
 /// Read before any file is decided, as the fields beside are.
@@ -334,7 +334,7 @@ fn bc_item(item: ref Item, words: ref winnow_grammar::InternerContext, mut own: 
     }
 }
 
-/// **What the package's files publish of their structs' fields** (ADR-text-representation-v1
+/// **What the package's files publish of their structs' fields** (ADR-text-representation-v2
 /// D17, D25, #956), each as its file writes it: read before any file's tiers
 /// are decided, so no file's answer hangs on the order they are read in. A
 /// generic struct's fields stand for what it is made with, and are left out.
@@ -381,11 +381,11 @@ pub struct TextTiers {
     pub hole_wraps: collections::BTreeMap[i64, Vec[HoleWrap]],
     /// The `let`s bound to an empty list without a type that go whole into a
     /// position, by the byte they stand at: each is declared with that
-    /// position's type and takes its tiers (ADR-text-representation-v1 D16).
+    /// position's type and takes its tiers (ADR-text-representation-v2 D16).
     pub adopted: collections::BTreeMap[i64, TierAdopted],
     /// **The arms that are a name of text of its own still read after their
     /// choice, or in a later turn of a loop**, by their nodes: each is a view
-    /// of the name, and the name is not moved (ADR-text-representation-v1 D7, D13, #712).
+    /// of the name, and the name is not moved (ADR-text-representation-v2 D7, D13, #712).
     pub viewed_arms: collections::BTreeSet[i64],
     /// **The names moved into a literal's position that must hold text of
     /// its own while a view of them is still used** (ADR-views-v4 D9), by their
@@ -394,7 +394,7 @@ pub struct TextTiers {
     /// **The cuts of a local that dies where they are pushed into a
     /// parameter's list**, by their nodes: each is text of its own, given
     /// the local's buffer, so the list's element owns its text and nothing
-    /// tethers the local in the caller (ADR-text-representation-v1 D32, #2291).
+    /// tethers the local in the caller (ADR-text-representation-v2 D32, #2291).
     pub given_pushes: collections::BTreeSet[i64],
 }
 
@@ -463,7 +463,7 @@ struct FnDecl {
     /// The options after the `;`, by name, with their written types.
     options: Vec[(String, Type)],
     /// The options declared `String` or `String?` (#1740): each crosses as
-    /// the text of its own its type says, as its default does (ADR-text-representation-v1 D29).
+    /// the text of its own its type says, as its default does (ADR-text-representation-v2 D29).
     text_options: collections::BTreeSet[String],
     result: Type?,
     published: bool,
@@ -522,7 +522,7 @@ fn declared_of(program: ref Program, names: ref winnow_grammar::InternerContext,
                     declared.fields.insert(key, FieldDecl { ty: field.ty.clone(), published: is_public && field.is_public })
                 }
             }
-            // **A variant's payload is a position as a field is** (ADR-text-representation-v1
+            // **A variant's payload is a position as a field is** (ADR-text-representation-v2
             // D2, D12, #680). Not one of a `pub extern enum`, which crosses
             // to C by value.
             Item::Enum { name, variants, is_public, is_extern } => {
@@ -549,7 +549,7 @@ fn declared_of(program: ref Program, names: ref winnow_grammar::InternerContext,
                 }
             }
             Item::Fn { .. } => declare_function(item.node, null, names, declared, false, beside_calls),
-            // **A trait's method has the trait's signature** (ADR-text-representation-v1 D29):
+            // **A trait's method has the trait's signature** (ADR-text-representation-v2 D29):
             // every type that implements it answers one type, so its
             // positions are published ones.
             Item::Impl { trait_name, target, methods } => {
@@ -714,10 +714,10 @@ struct TierLocal {
     declared: Declaring?,
     /// The word of the position its value was read out of, where it is a
     /// `String` read whole: a change to it in place is a change to that
-    /// position's text (ADR-text-representation-v1 D29).
+    /// position's text (ADR-text-representation-v2 D29).
     from: String?,
     /// Bound by a `let` without a type to an empty list, set or map: the
-    /// byte the `let` stands at, and -1 for anything else (ADR-text-representation-v1 D16).
+    /// byte the `let` stands at, and -1 for anything else (ADR-text-representation-v2 D16).
     empty: i64,
     /// Bound by a `let` without a type to a list literal with items: the
     /// byte the `let` stands at, and -1 for anything else (#1449).
@@ -784,7 +784,7 @@ struct Flows {
     /// Each word's position, to hand back.
     known: collections::BTreeMap[String, TextPosition],
     /// A `let` binding a name to a literal, by the byte it stands at, and the
-    /// positions that name is kept in (ADR-text-representation-v1 D17).
+    /// positions that name is kept in (ADR-text-representation-v2 D17).
     literal_lets: collections::BTreeMap[i64, collections::BTreeSet[String]],
     /// The same `let`s kept in a `String` another file of the package
     /// publishes (#956): text of its own there (D25), which no position of
@@ -793,17 +793,17 @@ struct Flows {
     /// Values that go into a mixed position at a line whose lowering does not
     /// wrap them itself, by where they stand.
     wraps: collections::BTreeMap[i64, Hand],
-    /// A parameter's own value going into another position (ADR-text-representation-v1 D24).
+    /// A parameter's own value going into another position (ADR-text-representation-v2 D24).
     param_into: collections::BTreeSet[(String, String)],
     /// The `String` parameters handed as they are to a function of another
     /// file of the package (or a type's name): no position this walk sees
-    /// says whether it keeps them, so they are not only read (ADR-text-representation-v1 D29).
+    /// says whether it keeps them, so they are not only read (ADR-text-representation-v2 D29).
     handed_beyond: collections::BTreeSet[String],
     /// The same inside an `f"…"` hole, by the hole's place and the value's
     /// shape (ADR-229 D1).
     hole_wraps: collections::BTreeMap[i64, Vec[HoleWrap]],
     /// Two positions a whole value goes between, which are therefore one
-    /// representation below and get one tier (ADR-text-representation-v1 D16).
+    /// representation below and get one tier (ADR-text-representation-v2 D16).
     links: collections::BTreeSet[(String, String)],
     /// Positions a value goes into from inside an `f"…"` hole this pass has
     /// no place to hand it over in, and positions changed in place: never
@@ -813,15 +813,15 @@ struct Flows {
     /// views, whatever flows in, as if written `ref String`.
     viewed: collections::BTreeSet[String],
     /// A view of static text read out of the first position going into the
-    /// second (ADR-text-representation-v1 D29): where the second keeps text of its own, the
+    /// second (ADR-text-representation-v2 D29): where the second keeps text of its own, the
     /// first does too, and its literals are built where they stand.
     still_into: collections::BTreeSet[(String, String)],
     /// A `let` bound to an empty list without a type, by the byte it stands
     /// at, and the position the list goes into whole: the name is linked to
-    /// it (ADR-text-representation-v1 D16).
+    /// it (ADR-text-representation-v2 D16).
     adopted: collections::BTreeMap[i64, Declaring],
     /// Positions a view of static text read out of them was kept where no
-    /// position says what it is: they keep text of their own (ADR-text-representation-v1 D29).
+    /// position says what it is: they keep text of their own (ADR-text-representation-v2 D29).
     demoted: collections::BTreeSet[String],
     /// A map's keys and values: a parameter lent into one is not lent on
     /// (#678). Static text may be one: a lookup reads the key as `str` (#659).
@@ -829,7 +829,7 @@ struct Flows {
     /// A `String` parameter handed back as it is - into the result, or into
     /// a field of a struct literal handed back - and where it goes: lent,
     /// with what it goes into a view of it, where nothing else there owns its
-    /// text (ADR-text-representation-v1 D2, D5, D12).
+    /// text (ADR-text-representation-v2 D2, D5, D12).
     lent_into: collections::BTreeSet[(String, String)],
     /// What such a parameter would have put there, by its word: what goes
     /// in where it is not lent.
@@ -844,7 +844,7 @@ struct Flows {
     /// of this program, and to which: lent where every function it goes to
     /// only reads it (#678), and how often each is handed so.
     arg_into: collections::BTreeSet[(String, String)],
-    /// **What a position is read out of goes into another** (#696, ADR-text-representation-v1
+    /// **What a position is read out of goes into another** (#696, ADR-text-representation-v2
     /// D13, D22): where that one stays text of its own because it is
     /// published, a mixed one it is read out of does too.
     read_into: collections::BTreeSet[(String, String)],
@@ -860,7 +860,7 @@ struct Flows {
     viewed_arms: collections::BTreeSet[i64],
     /// **The cuts of a local that dies where they are pushed into a
     /// parameter's list**, taken as text of their own: each is given the
-    /// local's buffer (ADR-text-representation-v1 D32, #2291).
+    /// local's buffer (ADR-text-representation-v2 D32, #2291).
     given_cuts: collections::BTreeSet[i64],
     /// The arms that are a `String` parameter of the function walked, in a
     /// choice handed to a parameter that keeps its text, by their nodes, and
@@ -962,7 +962,7 @@ struct TierWalk {
     local_walks: bool,
     /// The names the function grows (`grown_text_of`): a cut bound `mut` to
     /// one is given its source's text, so it is text of its own
-    /// (ADR-text-representation-v1 D32, #1589).
+    /// (ADR-text-representation-v2 D32, #1589).
     grown: collections::BTreeSet[String],
 }
 
@@ -1091,7 +1091,7 @@ fn a_followed(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool 
 }
 
 /// **A tuple holding text is followed into its parts** (#929): each part is a
-/// position, by its place, as a container's element is (ADR-text-representation-v1 D1, D2).
+/// position, by its place, as a container's element is (ADR-text-representation-v2 D1, D2).
 fn a_followed_tuple(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
     if !ty.is_tuple || ty.is_view || ty.is_nullable || ty.is_slice || ty.code != null {
         return false
@@ -1344,7 +1344,7 @@ fn flow_value(going: ref TierGoing, value: ref Expr?, kinds: ref Kinds, ask: ref
             return
         }
     }
-    // **A parameter handed on as it is** (ADR-text-representation-v1 D24), remembered so that
+    // **A parameter handed on as it is** (ADR-text-representation-v2 D24), remembered so that
     // what it goes into can hold it to text of its own.
     if plain {
         let from = handed_parameter(value, ask, walk)
@@ -1424,7 +1424,7 @@ fn flow_value(going: ref TierGoing, value: ref Expr?, kinds: ref Kinds, ask: ref
         }
     }
     // **A view of static text read out of a position** is remembered with
-    // where it goes (ADR-text-representation-v1 D29).
+    // where it goes (ADR-text-representation-v2 D29).
     if plain && kinds.still && value != null {
         let given_value = value ?? return
         let mut sources: Vec[String] = []
@@ -1440,7 +1440,7 @@ fn flow_value(going: ref TierGoing, value: ref Expr?, kinds: ref Kinds, ask: ref
         adopt(value, going, ask, walk)
     }
     // **Into a type this walk does not follow** - a `ref` list, a tuple, a
-    // type of its own - a view of static text is kept unseen (ADR-text-representation-v1 D29).
+    // type of its own - a view of static text is kept unseen (ADR-text-representation-v2 D29).
     if !plain && !a_container(ask.names, ty) && !a_followed_tuple(ask.names, ty) && kinds.still && value != null {
         let unseen = value ?? return
         kept_unseen(unseen, ask, walk)
@@ -1478,7 +1478,7 @@ fn going_into(owner: ref TextOwner, ty: ref Type, path: Vec[i64], wrap: bool) ->
     return TierGoing { owner: owner.clone(), ty: ty.clone(), path: path, wrap: wrap }
 }
 
-/// **An empty list going whole into a position is linked to it** (ADR-text-representation-v1
+/// **An empty list going whole into a position is linked to it** (ADR-text-representation-v2
 /// D16): the `let` that bound it is declared with the position's type. So is
 /// a copy of it going there (#1759): `f(v.clone())` declares `v` as `f(v)`
 /// does, else a list of literals handed only as copies stays a list of views.
@@ -1487,7 +1487,7 @@ fn adopt(value: ref Expr?, going: ref TierGoing, ask: ref TierAsk, mut walk: Tie
     let name = adopted_name(given, ask) ?? return
     let local = tier_local(name, walk) ?? return
     // **And a list literal going whole into a published position** (#1449):
-    // that position keeps text of its own (ADR-text-representation-v1 D22), so the literal's
+    // that position keeps text of its own (ADR-text-representation-v2 D22), so the literal's
     // text is built there. **And a list literal going whole into any other
     // position that holds text is declared with its type** (#1501), as
     // `let v: Vec[String] = ["a"]` is: its own position, linked to every
@@ -1543,7 +1543,7 @@ fn adopted_name(given: ref Expr, ask: ref TierAsk) -> String? {
 }
 
 /// **A list of the function's own lent whole to a `ref` list is declared as
-/// that list** (ADR-text-representation-v1 D16, #1449): the text a `ref` container holds is
+/// that list** (ADR-text-representation-v2 D16, #1449): the text a `ref` container holds is
 /// `String` below (`lent_whole`), so a `let` without a type bound to an empty
 /// list or to a list literal takes the position's type without its `ref` -
 /// `[("a", [1])]` lent to `ref Vec[(String, Vec[i64])]` builds its text there.
@@ -1892,7 +1892,7 @@ fn map_walked(iter: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring
 }
 
 /// A view of static text and text of its own in one value: below they are
-/// one type, so the view's position keeps text of its own (ADR-text-representation-v1 D29).
+/// one type, so the view's position keeps text of its own (ADR-text-representation-v2 D29).
 fn beside_its_own(kinds: ref Kinds) -> bool {
     return kinds.still && kinds.owned
 }
@@ -1964,7 +1964,7 @@ fn bind_tuple_parts(pattern: ref MatchPattern, scrutinee: ref Kinds, ask: ref Ti
 }
 
 /// **A bare name binds the whole subject** (ADR-291 D1): over a name that holds
-/// text it is that name's text, as `let t = subject` is (ADR-text-representation-v1 D31), so what
+/// text it is that name's text, as `let t = subject` is (ADR-text-representation-v2 D31), so what
 /// the arm does with `t` - changes it, hands it to a `mut` or owning
 /// parameter - is asked of the subject's position.
 fn bind_whole_name(pattern: ref MatchPattern, subject: ref Expr, null_arm: bool, scrutinee: ref Kinds, ask: ref TierAsk, mut walk: TierWalk) {
@@ -2078,7 +2078,7 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
             if views_what_it_is_called_on(name) || hands_back_an_element(name) {
                 return views_a_temporary(receiver, ask, walk)
             }
-            // The text form of text is the text itself (ADR-text-representation-v1 D8), no copy.
+            // The text form of text is the text itself (ADR-text-representation-v2 D8), no copy.
             owns_its_text(name) && name != "to_string"
         }
         Expr::Field { base, .. } => views_a_temporary(base, ask, walk),
@@ -2130,12 +2130,12 @@ fn unkept_root(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 }
 
 /// **A payload of static text bound in a match arm** is a view of static
-/// text read out of the payload (ADR-text-representation-v1 D29): where the arm hands it on
+/// text read out of the payload (ADR-text-representation-v2 D29): where the arm hands it on
 /// beside text of its own, the payload keeps text of its own too. So is a
 /// struct's field a struct pattern binds (#905).
 ///
 /// **A list of text a part binds is that part's list** (#905), as `let xs =
-/// s.xs` is (ADR-text-representation-v1 D16): what the arm does with it - hands it back, hands
+/// s.xs` is (ADR-text-representation-v2 D16): what the arm does with it - hands it back, hands
 /// it on, drains it - is asked of the part's position, which a variant built
 /// from literals only had kept as static text.
 fn bind_static_payloads(pattern: ref MatchPattern, ask: ref TierAsk, mut walk: TierWalk) -> bool {
@@ -2247,7 +2247,7 @@ fn bind_a_payload(part: ref MatchPattern, owner: TextOwner, ty: ref Type, ask: r
 }
 
 /// **A name `Some(a)` binds over a place** a `ref` parameter lends (a field
-/// of it, read through its fields) is a view of that place (ADR-text-representation-v1 D7, D13,
+/// of it, read through its fields) is a view of that place (ADR-text-representation-v2 D7, D13,
 /// #808): where the position holds views only it is a view of static text,
 /// else a view of the lent text. The word of the position is returned for
 /// the first, so that a text of its own beside it demotes the position.
@@ -2337,7 +2337,7 @@ fn names_a_type(name: ref String) -> bool {
 /// **A value kept where no position says what it is** - a tuple's part, an
 /// enum's payload, one branch of an `if` beside text of its own - is text of
 /// its own: each position a view of static text in it was read out of keeps
-/// text of its own too (ADR-text-representation-v1 D29).
+/// text of its own too (ADR-text-representation-v2 D29).
 fn kept_unseen(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
     match value {
         Expr::ListLit { items, .. } => {
@@ -2389,7 +2389,7 @@ fn kept_unseen(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 }
 
 /// **A declared list, set or map compared with another is text of its own
-/// inside** (ADR-text-representation-v1 D29, D13): the two sides of a comparison are one Rust
+/// inside** (ADR-text-representation-v2 D29, D13): the two sides of a comparison are one Rust
 /// type, and a container only literals flowed into, beside one holding text
 /// of its own, would be one of views. A plain `String` compares with either
 /// kind and is left alone.
@@ -2554,7 +2554,7 @@ fn still_tail(block: ref Block, ask: ref TierAsk, mut walk: TierWalk, mut out: V
     }
 }
 
-/// **Text changed in place is text of its own** (ADR-text-representation-v1 D29): the
+/// **Text changed in place is text of its own** (ADR-text-representation-v2 D29): the
 /// position the changed value is declared as, or was read out of, has text
 /// of its own flowing in, and is never mixed: what is changed is owned, so
 /// a view handed there is refused (`NK1102`), not taken as `EitherText`.
@@ -2582,7 +2582,7 @@ fn changed_in_place(target: ref Expr, written: String, ask: ref TierAsk, mut wal
         return
     }
     // **A name bound to a literal and changed in place is text of its own**
-    // (ADR-text-representation-v1 D17, #961): it is built into a `String`, so wherever it is
+    // (ADR-text-representation-v2 D17, #961): it is built into a `String`, so wherever it is
     // kept, that position holds text of its own.
     match target {
         Expr::Variable(name, _) => {
@@ -2635,7 +2635,7 @@ fn a_null(value: ref Expr) -> bool {
 }
 
 /// The word of the parameter a value is, where it is one of `String`.
-/// `to_string()` of a `String` parameter is the parameter as it is (ADR-text-representation-v1
+/// `to_string()` of a `String` parameter is the parameter as it is (ADR-text-representation-v2
 /// D8): handed on as the bare name is (#896).
 fn handed_parameter(value: ref Expr?, ask: ref TierAsk, walk: ref TierWalk) -> String? {
     let given = value ?? return null
@@ -2684,7 +2684,7 @@ fn comes_whole(value: ref Expr?, ask: ref TierAsk, mut walk: TierWalk) -> bool {
     return !collected && source_of(given, ask, walk) != null
 }
 
-/// **A container going in whole** (ADR-text-representation-v1 D16): a literal's items one by
+/// **A container going in whole** (ADR-text-representation-v2 D16): a literal's items one by
 /// one, a `collect` item by item, and anything that already has a position
 /// linked to it, so that the two are one representation below.
 fn flow_whole(going: ref TierGoing, value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
@@ -2786,7 +2786,7 @@ fn link_from(going: ref TierGoing, value: ref Expr, ask: ref TierAsk, mut walk: 
     let source = source_of(value, ask, walk)
     // **A list handed to a parameter from where the walk cannot link it** -
     // what `std` built, a name bound without a type - has one type below
-    // already, so the parameter's elements cannot be both kinds (ADR-text-representation-v1
+    // already, so the parameter's elements cannot be both kinds (ADR-text-representation-v2
     // D16, D19): a view kept there is refused (D25), not a `Vec` of another
     // type (#738).
     if source == null {
@@ -3088,7 +3088,7 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
             tail = kinds
             // **A lambda handed where its result owns its text keeps its
             // last value** (ADR-views-v4 D14, #1263): a view of static text
-            // there is text of its own, as in a tuple's part (ADR-text-representation-v1 D29).
+            // there is text of its own, as in a tuple's part (ADR-text-representation-v2 D29).
             if keeps && tail.still {
                 match stmt.node {
                     Stmt::Expr(last) => kept_unseen(last, ask, walk),
@@ -3156,7 +3156,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
         Stmt::Let { names, value, ty, mutable, .. } => {
             tier_let(names, value, ty, at, ask, walk)
             // **A cut a `let mut` grows is given its source's text**
-            // (ADR-text-representation-v1 D32, #1589): text of its own, which views
+            // (ADR-text-representation-v2 D32, #1589): text of its own, which views
             // nothing, whatever the cut viewed.
             if mutable && names.len() == 1 && walk.grown.contains(ask.names.resolve(names[0])) && given_cut_source(value, ask.names) != null {
                 let name = ask.names.resolve(names[0]).clone()
@@ -3342,7 +3342,7 @@ fn tier_let(names: ref Vec[winnow_grammar::Symbol], value: ref Expr, ty: ref Typ
             literal = at
         }
         items_of = literal_items_struct(value, ask, walk)
-        // **A name bound to a list without a type is that list** (ADR-text-representation-v1
+        // **A name bound to a list without a type is that list** (ADR-text-representation-v2
         // D16): what is put into it goes where the list came from.
         let source = source_of(value, ask, walk)
         if container_source(source, ask) {
@@ -3538,7 +3538,7 @@ fn tier_assign(target: ref Expr, value: ref Expr, compound: bool, ask: ref TierA
             if local.declared == null {
                 local.kinds = kinds_joined(local.kinds, kinds)
                 // Below, the name is of the type of the position it was read
-                // out of (ADR-text-representation-v1 D29).
+                // out of (ADR-text-representation-v2 D29).
                 let read_from: String = local.from?.clone() ?? ""
                 if read_from != "" {
                     walk.flows.changed.insert(read_from.clone())
@@ -3548,7 +3548,7 @@ fn tier_assign(target: ref Expr, value: ref Expr, compound: bool, ask: ref TierA
             // Assigned again: no longer the literal it was bound to; `x += ..`
             // changes that literal's text and keeps the binding (#961), and
             // another literal keeps it one binding of literals, in an `if`
-            // or a `match` arm too (ADR-text-representation-v1 D17, #1010).
+            // or a `match` arm too (ADR-text-representation-v2 D17, #1010).
             if !compound && !a_literal_text(value) {
                 local.literal = -1
             }
@@ -3558,13 +3558,13 @@ fn tier_assign(target: ref Expr, value: ref Expr, compound: bool, ask: ref TierA
 }
 
 /// What a function hands back: its result's position, wrapped by the emitter
-/// where it is mixed (ADR-text-representation-v1 D14), so not marked here.
+/// where it is mixed (ADR-text-representation-v2 D14), so not marked here.
 fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: TierWalk) {
     let key = walk.result?.clone() ?? return
     let function = walk.declared.fns[key]?.clone() ?? return
     let result = function.result ?? return
     // **A body that ends in an `if` or a `match` hands back each arm's
-    // value**, as a `return` in each arm does (ADR-text-representation-v1 D12, ADR-views-v4 D8,
+    // value**, as a `return` in each arm does (ADR-text-representation-v2 D12, ADR-views-v4 D8,
     // #1254): `if c { a } else { own(a) }` lends `a` as `if c { return a }
     // else { return own(a) }` does. Split only where an arm hands back a
     // lendable parameter; anything else goes in whole, as before.
@@ -3589,7 +3589,7 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
         }
     }
     // **A field read through a borrowed parameter is a view of it** when it
-    // is handed back (ADR-text-representation-v1 D2, D12, #663): `return self.path` from a
+    // is handed back (ADR-text-representation-v2 D2, D12, #663): `return self.path` from a
     // `ref self` method points into `self`, as `-> ref String` would.
     let mut handed = handed_kinds(value, kinds, ask, walk)
     // **A call through a function value written `from`** hands back what
@@ -3614,7 +3614,7 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
     // **A `String` or `String?` parameter handed back as it is** - or each
     // side of a `??` that is one - goes in as nothing yet: the decision lends
     // it, and makes the result a view of it, where nothing else handed back
-    // owns its text (ADR-text-representation-v1 D2, D5, D12, #678).
+    // owns its text (ADR-text-representation-v2 D2, D5, D12, #678).
     if plain_string(ask.names, result) && !function.of_a_trait {
         let mut sides: Vec[String] = []
         if lendable_sides(value, ask, walk, sides) && sides.len() > 0 {
@@ -3669,7 +3669,7 @@ fn lendable_sides(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk, mut out
         Expr::Throw(_, _) => return true,
         else => {}
     }
-    // **A literal side is static text** (ADR-text-representation-v1 D29, #1254): `name ??
+    // **A literal side is static text** (ADR-text-representation-v2 D29, #1254): `name ??
     // "none"` hands back a view of `name` or of the literal.
     if a_null(value) || a_literal_text(value) {
         return true
@@ -3854,7 +3854,7 @@ fn lendable_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 /// `h: ref Head` - every step a field of a struct the walk can name, and none
 /// a view itself, so what it points into is that parameter.
 // **A parameter is not lent where a caller's text would die before the
-// result viewing it** (ADR-text-representation-v1 D12, #702): where a call's result - or a name
+// result viewing it** (ADR-text-representation-v2 D12, #702): where a call's result - or a name
 // bound to it, or a list, tuple or struct literal holding it - leaves the
 // function, or goes into a place bound in an outer scope than the text it
 // views, that text flows into the callee's position for longer than its
@@ -4101,7 +4101,7 @@ fn lent_walked_list(iter: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Typ
 }
 
 /// **An element of a list a `ref` parameter lends is a view of it** (#738,
-/// ADR-text-representation-v1 D13): `v[0]` out of `v: ref Vec[String]`, or out of a list field
+/// ADR-text-representation-v2 D13): `v[0]` out of `v: ref Vec[String]`, or out of a list field
 /// of a lent struct. With `made`, also out of a list the body made
 /// (`made_list_local`), for an element handed back in a field (#1275).
 fn lent_element(base: ref Expr, made: bool, ask: ref TierAsk, mut walk: TierWalk) -> bool {
@@ -4276,7 +4276,7 @@ fn made_element(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 
 /// The list of a list the body made whose element `value` reads whole
 /// (`let e = xs[0]`), for `element_of`; a `ref` parameter's is not one: a
-/// view of it handed back as text of its own is refused (ADR-text-representation-v1 D8).
+/// view of it handed back as text of its own is refused (ADR-text-representation-v2 D8).
 fn made_element_read(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> String? {
     return match value {
         Expr::Index { base, index, .. } => match base {
@@ -4312,7 +4312,7 @@ fn lent_list_parameter(name: ref String, walk: ref TierWalk) -> bool {
     }
 }
 
-/// **What a value handed back is** (ADR-text-representation-v1 D13): a place read through a
+/// **What a value handed back is** (ADR-text-representation-v2 D13): a place read through a
 /// borrowed parameter is a view of it, whatever its position holds.
 fn handed_kinds(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
     if same_kinds(kinds, owned_kinds()) && lent_field(value, ask, walk) {
@@ -4338,7 +4338,7 @@ fn handed_kinds(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: T
 }
 
 /// **A `??` whose value is read off a lent list or map and whose fallback is
-/// a literal, a jump or another such `??`** (ADR-text-representation-v1 D13, D29; #1720): each
+/// a literal, a jump or another such `??`** (ADR-text-representation-v2 D13, D29; #1720): each
 /// side is a view of the parameter or of static text, so the whole is a
 /// view. So is `xs.first()` or `xs.last()` with a literal behind it (#1731),
 /// as the checker's `list_ends` says: the text it finds is the list's.
@@ -4371,7 +4371,7 @@ fn result_nullable_text(ask: ref TierAsk, walk: ref TierWalk) -> bool {
 }
 
 /// **An element a `String?` result reads off a lent list or map is a view of
-/// it** (ADR-text-representation-v1 D12, D13; ADR-views-v4 D12; #1711): `xs.get(i)`,
+/// it** (ADR-text-representation-v2 D12, D13; ADR-views-v4 D12; #1711): `xs.get(i)`,
 /// `xs.first()`, `xs.last()`, `m.get(k)` and `m[k]` out of a lent parameter,
 /// as `xs[0]` is for a `String` result (#738).
 fn lent_nullable_element(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
@@ -4467,7 +4467,7 @@ fn lent_parameter(name: ref String, walk: ref TierWalk) -> bool {
 
 /// A name bound to a literal, kept in a position: remembered with it, so that
 /// where the position stays `String` the binding is declared `String`
-/// (ADR-text-representation-v1 D17).
+/// (ADR-text-representation-v2 D17).
 fn kept_literal(value: ref Expr, owner: ref TextOwner, path: ref Vec[i64], ty: ref Type, ask: ref TierAsk, mut walk: TierWalk) {
     if !plain_string(ask.names, ty) {
         return
@@ -4482,7 +4482,7 @@ fn kept_literal(value: ref Expr, owner: ref TextOwner, path: ref Vec[i64], ty: r
 }
 
 /// The name a value is, or whose `to_string()` it is: that is the name as
-/// it is (ADR-text-representation-v1 D8), so a `let` bound to a literal goes where either goes
+/// it is (ADR-text-representation-v2 D8), so a `let` bound to a literal goes where either goes
 /// (#1269).
 fn literal_let_named(value: ref Expr, ask: ref TierAsk) -> String? {
     return match value {
@@ -4697,7 +4697,7 @@ fn beside_struct(base: ref Expr, field: ref String, ask: ref TierAsk, mut walk: 
 }
 
 /// **A name bound to a literal, put into or looked up in a container another
-/// file of the package publishes** (ADR-text-representation-v1 D17, #956): where that
+/// file of the package publishes** (ADR-text-representation-v2 D17, #956): where that
 /// container holds `String`, the text is text of its own (D25), so the
 /// binding is declared `String`. A lookup takes the whole element, so only
 /// a tuple's parts are kept by one: a `String` looked up alone is lent.
@@ -4772,7 +4772,7 @@ fn looks_up(method: ref String) -> bool {
     return method == "remove" || method == "contains" || method == "contains_key" || method == "get"
 }
 
-/// **A tuple looked up by** (ADR-text-representation-v1 D17, #956): Rust compares the whole
+/// **A tuple looked up by** (ADR-text-representation-v2 D17, #956): Rust compares the whole
 /// element, so a part bound to a literal is kept where the element's part
 /// is, as a put one is.
 fn kept_in_lookup(value: ref Expr, owner: ref TextOwner, mut path: Vec[i64], ty: ref Type, ask: ref TierAsk, mut walk: TierWalk) {
@@ -4904,7 +4904,7 @@ struct TierLateFound {
     lent: collections::BTreeSet[i64],
     /// **The cuts of a local pushed into a parameter's list** (#2291), by
     /// their nodes: the local is not read again where its node is not among
-    /// `args` too, so the cut may take its buffer (ADR-text-representation-v1 D32).
+    /// `args` too, so the cut may take its buffer (ADR-text-representation-v2 D32).
     cuts: collections::BTreeSet[i64],
 }
 
@@ -4915,7 +4915,7 @@ struct TierLateBinding {
 }
 
 /// **An arm that is a name still read after its choice, or in a later turn of
-/// a loop, is a view of it** (ADR-text-representation-v1 D7, D13, #712): the walk that finds such
+/// a loop, is a view of it** (ADR-text-representation-v2 D7, D13, #712): the walk that finds such
 /// arms, in the order the program runs. Each binding is told apart from a
 /// name's others by a serial.
 struct TierLate {
@@ -5631,7 +5631,7 @@ fn late_argument(arg: ref Expr, ask: ref TierAsk, mut late: TierLate) {
     late_defer(TierLateArm { at: node_key(arg), name: word.clone(), serial: serial, loops: loops, argument: true }, late)
 }
 
-/// **A cut of a local pushed into a parameter's list** (ADR-text-representation-v1 D32,
+/// **A cut of a local pushed into a parameter's list** (ADR-text-representation-v2 D32,
 /// #2291): `all.push(line[m + 1..])` with `all` a parameter and `line` a
 /// local of the body. It waits as a name handed to a call does: read again
 /// after the push, or in a later turn of a loop around the push but not
@@ -5690,7 +5690,7 @@ fn late_single_cuts(late: ref TierLate) -> collections::BTreeSet[i64] {
 }
 
 /// **A function whose every way out makes text of its own views nothing it
-/// is handed** (ADR-094 D1, ADR-text-representation-v1 D7, #3159): `fn once(own: String, args:
+/// is handed** (ADR-094 D1, ADR-text-representation-v2 D7, #3159): `fn once(own: String, args:
 /// String) -> String { return own + args }` lends `own`, and its result is
 /// new text, so a name lent to it stays the caller's own after the call, and
 /// moved into a literal later is moved, not viewed. Only a plain `String`
@@ -6002,7 +6002,7 @@ fn late_made(value: ref Expr) -> ref Expr {
 }
 
 /// **A view made out of a struct by a method that changes it** (ADR-views-v4 D9,
-/// ADR-text-representation-v1 D13, #948): `let e = p.next()`, where `next` takes `ref mut self`
+/// ADR-text-representation-v2 D13, #948): `let e = p.next()`, where `next` takes `ref mut self`
 /// and hands back what may view `p`. Where `e` is read later, `p` cannot
 /// own the text it took: the view would outlive the method's hold on `p`.
 /// The name moved into `p` is a view of it, as one a view of lived at the
@@ -6269,7 +6269,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
         Expr::Variable(name, _) => {
             let kinds = kinds_of_local(ask.names.resolve(name), walk)
             // **An arm that is a name still read later is a view of it**
-            // (ADR-text-representation-v1 D7, D13, #712): moving it would end what is read next.
+            // (ADR-text-representation-v2 D7, D13, #712): moving it would end what is read next.
             let late = walk.late.contains(node_key(expr)) || tier_arm_read(node_key(expr), walk) || tier_lent_view(expr, ask, walk)
             if late {
                 count_arm_use(expr, ask, walk)
@@ -6295,7 +6295,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
             own_method_options(ask.names.resolve(method), config, ask, walk)
             // **A cut at a `text::Pos` or a trim of a local that dies at its
             // push into a parameter's list is given the local's buffer**, as
-            // an index cut is (ADR-text-representation-v1 D32, #1589).
+            // an index cut is (ADR-text-representation-v2 D32, #1589).
             if walk.late_cuts.contains(node_key(expr)) {
                 match receiver {
                     Expr::Variable(name, _) => {
@@ -6332,7 +6332,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
             let received = tier_expr(base, ask, walk)
             tier_expr(index, ask, walk)
             // **A cut of a local that dies at its push into a parameter's
-            // list is given the local's buffer** (ADR-text-representation-v1 D32,
+            // list is given the local's buffer** (ADR-text-representation-v2 D32,
             // #2291): text of its own, so no view of the local leaves.
             if a_range(index) && walk.late_cuts.contains(node_key(expr)) && only_own_text(received) {
                 walk.flows.given_cuts.insert(node_key(expr))
@@ -6395,7 +6395,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
         Expr::Match { value, arms, .. } => {
             let scrutinee = tier_expr(value, ask, walk)
             // **What a list pattern binds** is not followed: a list of static
-            // text matched on keeps text of its own (ADR-text-representation-v1 D29).
+            // text matched on keeps text of its own (ADR-text-representation-v2 D29).
             if scrutinee.still {
                 let whole = source_of(value, ask, walk)
                 if container_source(whole, ask) {
@@ -6488,7 +6488,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
         }
         // **A handler's value stands beside the guarded one** (Part I 7.1),
         // as an `if`'s branches do: beside text of its own, a view of static
-        // text in either keeps text of its own (ADR-text-representation-v1 D29, #2220).
+        // text in either keeps text of its own (ADR-text-representation-v2 D29, #2220).
         Expr::TryCatch { expr: guarded, handler, .. } => {
             let first = tier_expr(guarded, ask, walk)
             let out = kinds_joined(first, tier_block(handler, ask, walk))
@@ -6670,7 +6670,7 @@ fn a_cut(value: ref Expr, ask: ref TierAsk) -> bool {
 }
 
 /// A field of a struct literal: what goes into it is a flow the emitter wraps
-/// itself where the field is mixed (ADR-text-representation-v1 D14).
+/// itself where the field is mixed (ADR-text-representation-v2 D14).
 fn tier_struct_field(owner: ref String, field: ref FieldInit, back: bool, ask: ref TierAsk, mut walk: TierWalk) {
     let shorthand = Expr::Variable(field.name, fresh_id())
     let mut kinds = field_value_kinds(field, shorthand, ask, walk)
@@ -6710,7 +6710,7 @@ fn tier_struct_field(owner: ref String, field: ref FieldInit, back: bool, ask: r
         }
     }
     // **An element read whole, handed back in a field** of the struct handed
-    // back, is a view of the list (#1275, ADR-text-representation-v1 D13, ADR-tether-v1 D23): of a
+    // back, is a view of the list (#1275, ADR-text-representation-v2 D13, ADR-tether-v1 D23): of a
     // `ref` parameter's list, or of a list the body made, which moves into
     // the caller's keep (`untethered_returns` in `buffers.nika`).
     // So is a name a `let` bound to such an element (#1368).
@@ -6801,7 +6801,7 @@ fn call_kinds(func: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut walk: T
     // **A value built by a type's name keeps what it is given** - an
     // enum's variant, `Escape::Outer(name)` - and so may a function of
     // another file of the package: no position this walk sees says what
-    // (ADR-text-representation-v1 D29).
+    // (ADR-text-representation-v2 D29).
     if names_a_type(last_segment(callee)) || !ask.library.functions.contains_key(callee) {
         // **An argument a function value lends is not kept** (ADR-views-v4
         // D2, D14, #1254): `f(g)` through `f: fn(s: String) -> String from s`
@@ -6813,14 +6813,14 @@ fn call_kinds(func: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, mut walk: T
             if at < given.len() && given[at].still && !lent_at.contains(at) {
                 kept_unseen(arg, ask, walk)
             }
-            // **A name bound to a literal is kept there too** (ADR-text-representation-v1 D17,
+            // **A name bound to a literal is kept there too** (ADR-text-representation-v2 D17,
             // D25, #2915): no position says it is only read, so it is
             // declared `String`, as a position handed there is.
             if !lent_at.contains(at) {
                 owned_literal_lets(arg, ask, walk)
             }
             // **A parameter handed on to another file's function** is not
-            // one the body only reads (ADR-text-representation-v1 D29): once its callers hand it
+            // one the body only reads (ADR-text-representation-v2 D29): once its callers hand it
             // only static text, the round after this one sees it handed on
             // still and holds it, and what flows in, to text of its own.
             if !lent_at.contains(at) {
@@ -6876,7 +6876,7 @@ fn from_named_positions(func: ref Expr, ask: ref TierAsk, walk: ref TierWalk) ->
 }
 
 /// **A container of text handed whole to `std` holds text of its own**
-/// (ADR-text-representation-v1 D29): `std`'s signature says `Vec[String]`, and a list of views
+/// (ADR-text-representation-v2 D29): `std`'s signature says `Vec[String]`, and a list of views
 /// is not one below. **A list or a tuple written at the call is built
 /// there** (#1269): each item going into text of its own, `[b]` handed to
 /// `args: Vec[String]` with `b` a view of static text, is kept.
@@ -7043,7 +7043,7 @@ fn adopt_option_list(value: ref Expr, want: ref Type, ask: ref TierAsk, mut walk
 }
 
 /// **A name bound to a literal, handed to a `String` option of this
-/// program's, is text of its own** (ADR-text-representation-v1 D17, D29, #1740): an option
+/// program's, is text of its own** (ADR-text-representation-v2 D17, D29, #1740): an option
 /// crosses as the text of its own its type says, as its default does, so
 /// the binding is declared `String`, as one handed to a `String` parameter
 /// is; a kept option takes it, a lent one is lent it.
@@ -7165,7 +7165,7 @@ fn std_owns_text(ty: ref Ty) -> bool {
     }
 }
 
-// **A parameter a parse is given is a view** (ADR-text-representation-v1 D2): what the parse
+// **A parameter a parse is given is a view** (ADR-text-representation-v2 D2): what the parse
 // hands back may point into it, so the caller lends its text for as long as
 // that lives - what `ref String` written on it says.
 fn parsed_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
@@ -7233,12 +7233,12 @@ fn method_kinds(receiver: ref Expr, method: ref String, args: ref Vec[Expr], ask
         return out
     }
     // **A method neither this file nor `std` declares** - one of another
-    // file of the package - may keep what it is given (ADR-text-representation-v1 D29).
+    // file of the package - may keep what it is given (ADR-text-representation-v2 D29).
     if !puts_its_argument(method) && any_still(given) && !std_has_method(method, ask) {
         kept_args(args, given, ask, walk)
     }
     // **Into or out of a container another file of the package publishes**
-    // (ADR-text-representation-v1 D17, #956).
+    // (ADR-text-representation-v2 D17, #956).
     if place_of(receiver, ask, walk) == null {
         kept_beside(receiver, method, args, ask, walk)
     }
@@ -7270,7 +7270,7 @@ fn method_kinds(receiver: ref Expr, method: ref String, args: ref Vec[Expr], ask
         }
         // **A copy of a list is a list of the same text** below: where that
         // text is static, the copy is a list of text of its own, so the list
-        // keeps text of its own (ADR-text-representation-v1 D29).
+        // keeps text of its own (ADR-text-representation-v2 D29).
         if (method == "clone" || method == "to_owned" || method == "to_vec") && args.len() == 0 && a_container(ask.names, ty) && received.still {
             demote_inside(found.owner, ty, [], ask, walk)
         }
@@ -7305,19 +7305,19 @@ fn method_kinds(receiver: ref Expr, method: ref String, args: ref Vec[Expr], ask
     if method == "filter" || method == "rev" || method == "skip" || method == "take" || method == "step_by" {
         return received
     }
-    // **`to_string()` of text is the text itself** (ADR-text-representation-v1 D8): a view stays a view.
+    // **`to_string()` of text is the text itself** (ADR-text-representation-v2 D8): a view stays a view.
     if method == "to_string" && args.len() == 0 && (!no_text(received) || a_text_read_whole(receiver, ask, walk)) {
         // A `String` parameter is handed on as the bare name is (#896).
         if handed_parameter(receiver, ask, walk) != null {
             return received
         }
         // **The text form of a number, a `bool` or a `char` is new text**
-        // (ADR-text-representation-v1 D8, #998): a name declared as one, a parameter or a part a
+        // (ADR-text-representation-v2 D8, #998): a name declared as one, a parameter or a part a
         // pattern binds, is no view of anything.
         if tier_scalar_name(receiver, ask, walk) {
             return owned_kinds()
         }
-        // **An owned local's text form is owned** (ADR-text-representation-v1 D8, #1005): a
+        // **An owned local's text form is owned** (ADR-text-representation-v2 D8, #1005): a
         // name bound to text of its own (`f"..."`, `+`, `clone`) or to a
         // number keeps it through `.to_string()`.
         if owned_local(receiver, received, ask, walk) {
@@ -7538,7 +7538,7 @@ fn extends_linked(place: ref Declaring, items: ref Expr, ask: ref TierAsk, mut w
 /// **A container extended from another declared one is of its tier**
 /// (ADR-collections-v4 D3, D6): `extend` moves the elements over as they are,
 /// so the two element positions are linked, as a list handed whole is
-/// (ADR-text-representation-v1 D16); `a.extend(b)` with literals in `b` and text of its own in
+/// (ADR-text-representation-v2 D16); `a.extend(b)` with literals in `b` and text of its own in
 /// `a` is one type below, not a `&str` going into an `EitherText`.
 fn extended_from(place: ref Declaring, items: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
     let from = extend_source(items, ask)
@@ -7767,7 +7767,7 @@ fn walk_unit(program: ref Program, item_at: i64, method_at: i64, ask: ref TierAs
             Item::Bench { body, .. } => walk_body(body, ask, walk),
             // **A value computed while the program is built** - a `comptime`,
             // a field's default - crosses as the text of its own its type
-            // says (ADR-text-representation-v1 D29): what it reads keeps text of its own.
+            // says (ADR-text-representation-v2 D29): what it reads keeps text of its own.
             Item::Comptime { value, .. } => {
                 fresh_tier_frame(walk)
                 kept_unseen(value, ask, walk)
@@ -8259,7 +8259,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
         at += 1
     }
     // **An option's default is computed while the program is built** and
-    // crosses as the text of its own its type says (ADR-text-representation-v1 D29): what it
+    // crosses as the text of its own its type says (ADR-text-representation-v2 D29): what it
     // reads keeps text of its own.
     for option in config {
         kept_unseen(option.default, ask, walk)
@@ -8311,7 +8311,7 @@ fn decide_tiers(flows: ref Flows, declared: ref TextDeclared, mut demoted: colle
         positions.insert(word.clone(), kinds_joined(before, owned_kinds()))
     }
     let mut lent = lent_parameters(flows, declared, unlent, positions)
-    // **A published parameter's text may be either kind** (ADR-text-representation-v1 D23):
+    // **A published parameter's text may be either kind** (ADR-text-representation-v2 D23):
     // below it takes whatever hands over as `EitherText`. Its elements, a
     // published field and a published result stay what they are published
     // as.
@@ -8331,7 +8331,7 @@ fn decide_tiers(flows: ref Flows, declared: ref TextDeclared, mut demoted: colle
     while changed {
         changed = false
         // **Where a view of static text goes beside text of its own, the
-        // position it was read out of keeps text of its own too** (ADR-text-representation-v1
+        // position it was read out of keeps text of its own too** (ADR-text-representation-v2
         // D29): its literals are built where they stand, as before.
         for (from, to) in flows.still_into {
             let into = positions[to]?.clone() ?? no_kinds()
@@ -8341,7 +8341,7 @@ fn decide_tiers(flows: ref Flows, declared: ref TextDeclared, mut demoted: colle
                 changed = true
             }
         }
-        // **A name bound to a literal is one binding** (ADR-text-representation-v1 D17): kept
+        // **A name bound to a literal is one binding** (ADR-text-representation-v2 D17): kept
         // anywhere as text of its own, it is text of its own everywhere it
         // is kept.
         for (at, kept) in flows.literal_lets {
@@ -8388,7 +8388,7 @@ fn decide_tiers(flows: ref Flows, declared: ref TextDeclared, mut demoted: colle
                 changed = true
             }
         }
-        // **A mixed position read into one that is fixed is fixed** (ADR-text-representation-v1
+        // **A mixed position read into one that is fixed is fixed** (ADR-text-representation-v2
         // D13, D22, #696): both kinds would leave through it, so the view
         // that makes it mixed is refused where it goes in (D25).
         for (from, to) in flows.read_into {
@@ -8398,7 +8398,7 @@ fn decide_tiers(flows: ref Flows, declared: ref TextDeclared, mut demoted: colle
             }
         }
         // **A parameter whose value leaves through something fixed is fixed**
-        // (ADR-text-representation-v1 D24).
+        // (ADR-text-representation-v2 D24).
         for (from, to) in flows.param_into {
             if fixed.contains(to) && !fixed.contains(from) {
                 fixed.insert(from.clone())
@@ -8414,7 +8414,7 @@ fn decide_tiers(flows: ref Flows, declared: ref TextDeclared, mut demoted: colle
         }
         // **What is published keeps text of its own** where only literals
         // flow in: this walk reads one file, and another file of the package
-        // may put text of its own there (ADR-text-representation-v1 D22, D29).
+        // may put text of its own there (ADR-text-representation-v2 D22, D29).
         if lasting_tier(tier) && (fixed.contains(word) || never.contains(word) || a_published_parameter(word, flows, declared)) {
             tier = Tier::Owned
         }
@@ -8423,7 +8423,7 @@ fn decide_tiers(flows: ref Flows, declared: ref TextDeclared, mut demoted: colle
         }
     }
     // **A parameter the body only reads is the `&str` any `String` it only
-    // reads is** (ADR-text-representation-v1 D5): only one kept holds the view (D29). One handed
+    // reads is** (ADR-text-representation-v2 D5): only one kept holds the view (D29). One handed
     // on only to parameters that are themselves only read is read too. A
     // `String?` read is lent whole, `&Option<String>`, which a static view
     // cannot be: it stays the static view only literals flow into.
@@ -8455,7 +8455,7 @@ fn decide_tiers(flows: ref Flows, declared: ref TextDeclared, mut demoted: colle
     for word in only_read {
         out.remove(word)
     }
-    // **A name bound to a literal stays one binding** (ADR-text-representation-v1 D17, #1740):
+    // **A name bound to a literal stays one binding** (ADR-text-representation-v2 D17, #1740):
     // a parameter it is kept in that is only read takes text of its own just
     // above, so the binding is declared `String`, and a static view it is
     // kept in beside (a `String?` parameter) takes text of its own too.
@@ -8530,7 +8530,7 @@ fn same_tier(a: Tier, b: Tier) -> bool {
     return tier_word(a) == tier_word(b)
 }
 
-/// **A `String` parameter handed back unchanged is lent** (ADR-text-representation-v1 D2, D5,
+/// **A `String` parameter handed back unchanged is lent** (ADR-text-representation-v2 D2, D5,
 /// D12, #678): where only such parameters, views and literals go into the
 /// result - or into a field of a struct literal handed back - the result, or
 /// the field, is a view of them, as if each were written `ref String`. One
@@ -8541,7 +8541,7 @@ fn lent_parameters(flows: ref Flows, declared: ref TextDeclared, unlent: ref col
     let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
     for (from, _) in flows.lent_into {
         // One its callers hand only literals is the program's own static
-        // text already, which needs no lifetime (ADR-text-representation-v1 D29).
+        // text already, which needs no lifetime (ADR-text-representation-v2 D29).
         let given = positions[from]?.clone() ?? no_kinds()
         let named = flows.uses[from] ?? 0
         let handed = flows.lent_uses[from] ?? 0
@@ -8648,7 +8648,7 @@ fn a_parameter_itself(word: ref String, flows: ref Flows) -> bool {
 }
 
 /// **A name the callee keeps in another argument's place that outlives it**
-/// (#738, ADR-text-representation-v1 D7, D25): `fill(s, v)`, where `fill` pushes its first
+/// (#738, ADR-text-representation-v2 D7, D25): `fill(s, v)`, where `fill` pushes its first
 /// parameter into its second and `v` is the caller's parameter, would leave
 /// `v` holding a view of `s`. So `s` is handed over, and a later read of it
 /// is refused as one after a move is.
@@ -8795,7 +8795,7 @@ fn viewed_param_arms(flows: ref Flows, before: ref collections::BTreeSet[i64]) -
 
 /// **A `String` parameter of a function of this file that keeps its text**
 /// (#716): not published - a published one is decided for the package
-/// (ADR-text-representation-v1 D22) - nor a trait's, `mut`, `String?` or written `ref`. **Nor
+/// (ADR-text-representation-v2 D22) - nor a trait's, `mut`, `String?` or written `ref`. **Nor
 /// one written `keep`** (ADR-views-v4 D2, #1491): it owns what it is handed,
 /// so a caller that reads its argument again is refused with `.clone()`,
 /// never handed a view in its place.
@@ -8995,7 +8995,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
         tiers.push((position, tier.clone()))
     }
     // **A name bound to a literal and kept where text of its own is wanted is
-    // declared `String`** (ADR-text-representation-v1 D17).
+    // declared `String`** (ADR-text-representation-v2 D17).
     let mut lets: collections::BTreeSet[i64] = collections::BTreeSet()
     lets.extend(walk.flows.owned_lets.clone())
     for (at, kept) in walk.flows.literal_lets {
@@ -9080,7 +9080,7 @@ fn tw_key(owner: ref TextOwner, path: ref Vec[i64]) -> (i64, String, String, i64
 }
 
 /// The tiers decided, by position, and **an empty list linked to where it
-/// goes declared as that position** (ADR-text-representation-v1 D16): the `let` takes the tiers
+/// goes declared as that position** (ADR-text-representation-v2 D16): the `let` takes the tiers
 /// inside the position it goes into.
 fn tw_tiers(decided: ref TextTiers) -> collections::BTreeMap[(i64, String, String, i64, Vec[i64]), Tier] {
     let mut tiers: collections::BTreeMap[(i64, String, String, i64, Vec[i64]), Tier] = collections::BTreeMap()
@@ -9134,7 +9134,7 @@ fn tw_mark_maybe(mut ty: Type?, path: ref Vec[i64], tier: Tier) {
 
 /// What the `let`s of the program are declared with: a name bound to a
 /// literal and kept where text of its own is wanted is declared `String`
-/// (ADR-text-representation-v1 D17, the type `text`), an empty list linked to a position is
+/// (ADR-text-representation-v2 D17, the type `text`), an empty list linked to a position is
 /// declared as that position (D16), and the tiers of each annotated `let`.
 struct TwLets {
     lets: collections::BTreeSet[i64],
@@ -9410,7 +9410,7 @@ fn tw_mark_payload(mut fields: VariantFields, at: i64, path: ref Vec[i64], tier:
     }
 }
 
-/// **Decide nothing, write what was decided into the types** (ADR-text-representation-v1), so
+/// **Decide nothing, write what was decided into the types** (ADR-text-representation-v2), so
 /// that every later reader of the program reads one answer: the `let`s
 /// declared (D16, D17), and each position's tier on its declared type.
 pub fn tier_write(mut program: Program, words: ref winnow_grammar::InternerContext, decided: ref TextTiers, text: Type?) -> TierWritten {
@@ -10163,14 +10163,14 @@ fn hb_fn(mut item: Item, words: ref winnow_grammar::InternerContext, plain: ref 
 /// String { if c { h.name } else { own(h.name) } }`, or `-> String?`, reads
 /// `h` as `ref H`, as a plain `self` is read (`walk.lent_self`) and as a
 /// field of any other type is (`hb_roots`): the result is a view of `h`, or
-/// text of its own beside one (ADR-text-representation-v1 D14), and the caller uses `h` again.
+/// text of its own beside one (ADR-text-representation-v2 D14), and the caller uses `h` again.
 /// The text walk reads the parameter so (`walk_function`), and this pass
 /// writes it so (`hb_fn`). Each way out counts, and each arm of a tail `if`
 /// or `match` in one; only a chain of fields down to the parameter, neither
 /// `keep` nor `mut` nor `ref` already, named nowhere but in such reads
 /// (`hb_only_field_reads`). A whole parameter is not asked here: a `String`
 /// one is the walk's (`lendable_parameter`). A published function keeps its
-/// text of its own (ADR-text-representation-v1 D29), and a trait's method the trait's
+/// text of its own (ADR-text-representation-v2 D29), and a trait's method the trait's
 /// signature.
 fn hb_text_field_roots(item: ref Item, words: ref winnow_grammar::InternerContext, private: ref collections::BTreeSet[String], fields: ref collections::BTreeMap[String, bool], key: String?, held: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
     let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -10212,7 +10212,7 @@ fn hb_text_field_roots(item: ref Item, words: ref winnow_grammar::InternerContex
         return out
     }
     // **A published function hands back a view only where every way out is
-    // one** (ADR-views-v4 D2, D7; ADR-text-representation-v1 D22, #1254): `pub fn first(v:
+    // one** (ADR-views-v4 D2, D7; ADR-text-representation-v2 D22, #1254): `pub fn first(v:
     // Vec[String]) -> String { return v[0] }` lends `v` and hands back the
     // element, as `pub fn same(s: String) -> String { return s }` does; beside
     // text of its own it keeps its text, one kind at the published position.
@@ -10533,7 +10533,7 @@ fn hb_chain_variable_id(value: ref Expr) -> i64 {
 
 /// **An element read by a call of a `String?` result** (#1711): `xs.get(i)`,
 /// `xs.first()` or `xs.last()` straight off a name, the nullable form of
-/// `xs[i]`, which an element cannot move out of either (ADR-text-representation-v1 D13).
+/// `xs[i]`, which an element cannot move out of either (ADR-text-representation-v2 D13).
 fn hb_an_element_call(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
     return match value {
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -10631,7 +10631,7 @@ fn hb_fn_name(item: ref Item, words: ref winnow_grammar::InternerContext) -> Str
 
 /// **The parameters whose elements hold views** (#1343), by the position
 /// word of the parameter: an element of such a list handed back is a copy
-/// of the view, a view of the buffers and not of the list (ADR-text-representation-v1 D13,
+/// of the view, a view of the buffers and not of the list (ADR-text-representation-v2 D13,
 /// `a_view_handed_back_out_of_a_parameter_that_holds_views_is_the_buffers`),
 /// so the list is not lent for it.
 fn hb_lists_of_views(decided: ref Vec[(TextPosition, Tier)]) -> collections::BTreeSet[String] {

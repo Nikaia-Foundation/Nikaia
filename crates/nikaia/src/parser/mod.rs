@@ -323,12 +323,12 @@ pub struct Parsed {
     pub(crate) aliases: std::collections::BTreeMap<String, String>,
     /// What [`crate::text_tiers`] decided about a `String` field or result
     /// that is not text of its own below, one line each, for `--tethers`
-    /// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D26).
+    /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D26).
     pub text_tiers: Vec<String>,
     /// **The positions [`crate::text_tiers`] made a view**, by the word its
     /// walk keys them with (`field T f`, `result f`, `param f 0`, `let 12`):
     /// written `String`, not `ref String`, so `NK1261` passes them by
-    /// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D2).
+    /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D2).
     pub text_views: std::collections::BTreeSet<String>,
     /// **The package this file is a part of**, where a build of several
     /// packages read it as a dependency's (`modules::Unit::package`), and
@@ -351,12 +351,12 @@ pub struct Parsed {
     pub hole_wraps: std::collections::BTreeMap<u32, Vec<(usize, winnow_grammar::Symbol)>>,
     /// **The arms [`crate::text_tiers`] took as a view of the name they are**:
     /// a name still read after its choice, or in a later turn of a loop, by
-    /// their nodes ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D13,
+    /// their nodes ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D13,
     /// #712). The checker types each as a view and lends it.
     pub viewed_arms: std::collections::BTreeSet<i64>,
     /// **The cuts [`crate::text_tiers`] took as text of their own**, given
     /// the buffer of a local that dies where they are pushed into a
-    /// parameter's list, by their nodes (ADR-text-representation-v1 D32, #2291).
+    /// parameter's list, by their nodes (ADR-text-representation-v2 D32, #2291).
     pub given_pushes: std::collections::BTreeSet<i64>,
     /// **The names moved into a literal's position that must hold text of
     /// its own while a view of them is still used**, by their nodes
@@ -775,7 +775,7 @@ fn failure_of(error: &ParseError, source: &str) -> nikaia_std::compiler::parse_e
 pub fn parse_to_ast(input: &str) -> Result<Parsed> {
     let mut parsed = parse_unrefined(input)?;
     // **What a `String` field or result is below is decided here, once**
-    // ([ADR-text-representation-v1](../../../../docs/specification/adr/adr-text-representation-v1.md)): by what flows
+    // ([ADR-text-representation-v2](../../../../docs/specification/adr/adr-text-representation-v2.md)): by what flows
     // into it, and written into its type so every later reader agrees.
     crate::text_tiers::refine(&mut parsed);
     Ok(parsed)
@@ -784,7 +784,7 @@ pub fn parse_to_ast(input: &str) -> Result<Parsed> {
 /// **A file of a package, its text tiers not decided yet**: the package's
 /// loader decides them once every file is parsed, reading the published
 /// fields of the others (`text_tiers::refine_package`,
-/// [ADR-text-representation-v1](../../../../docs/specification/adr/adr-text-representation-v1.md) D17, #956).
+/// [ADR-text-representation-v2](../../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
 pub fn parse_unrefined(input: &str) -> Result<Parsed> {
     fits(input.len())?;
     // Generated parsers run on a `Stateful` stream: `LocatingSlice` supplies the
@@ -5018,7 +5018,7 @@ grammar! {
             ":" s:text((not("}") any)*) -> { s }
 
         // `@=` for the position, as `list_lit` has it and for its reason: what
-        // the literal lowers to is its use's answer (ADR-text-representation-v1 D4).
+        // the literal lowers to is its use's answer (ADR-text-representation-v2 D4).
         rule str_lit -> Expr @=
             s:STRING -> { Expr::LitStr { text: s, id: NodeId::parsed() } }
 

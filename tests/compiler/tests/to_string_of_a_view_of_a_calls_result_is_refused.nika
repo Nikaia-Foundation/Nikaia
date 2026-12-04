@@ -1,4 +1,4 @@
-// A view of a call's result (`.to_string()` on it is refused, ADR-text-representation-v1 D8)
+// A view of a call's result (`.to_string()` on it is refused, ADR-text-representation-v2 D8)
 // is a view, which a function's `String` result cannot hand back.
 fn made(n: i64) -> String {
     return f" x{n} "

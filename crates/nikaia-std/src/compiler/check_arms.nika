@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/check_arms.nika
 //
-// **Arms that meet at `T?`, and a lambda that ends in text** (ADR-text-representation-v1 D4,
+// **Arms that meet at `T?`, and a lambda that ends in text** (ADR-text-representation-v2 D4,
 // ADR-279, ADR-285, #312, #435), moved from the compiler's checker (ADR-294,
 // #125, #558, C-5d).
 
@@ -169,7 +169,7 @@ impl CheckState {
     /// arm that is not `null` is a `T` or a `T?` of one `T`, so a choice this
     /// cannot type stays unknown. Or because one of them is a `T?` already
     /// (#435). A number takes its type from where it stands, and a text literal
-    /// takes `String` where its neighbours are text of their own (ADR-text-representation-v1 D4).
+    /// takes `String` where its neighbours are text of their own (ADR-text-representation-v2 D4).
     fn arms_meet_at_null(ref mut self, world: ref CheckWorld, arms: ref Vec[CheckArm]) -> Ty? sync {
         let mut asked = false
         for arm in arms {
@@ -292,7 +292,7 @@ impl CheckState {
 
     /// **A lambda's text literal is built where its type keeps text**: the value
     /// a lambda ends in is handed to whoever calls it, as a function's is
-    /// (ADR-text-representation-v1 D4).
+    /// (ADR-text-representation-v2 D4).
     fn a_lambdas_text_is_its_own(ref mut self, world: ref CheckWorld, want: ref Ty, value: ref Expr) sync {
         match want {
             Ty::Fn { result, .. } => {

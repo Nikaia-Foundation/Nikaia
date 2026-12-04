@@ -758,7 +758,7 @@ and where it is kept `.clone()` makes the copy, written where it happens. A view
 in a published `String` slot that text of its own also flows into is refused without it (`NK1106`); any other `String` slot takes the view (2.2). **`.clone()` is the one
 word for a copy**, of text and of everything else: a copy of text is text of its
 own. `.to_owned()` is refused naming it (`NK1189`). `.to_string()` is the text
-form of a value, but **not written on text** (`NK1301`, [ADR-text-representation-v1](adr/adr-text-representation-v1.md) D8): a view is a
+form of a value, but **not written on text** (`NK1301`, [ADR-text-representation-v2](adr/adr-text-representation-v2.md) D8): a view is a
 `String` already, and the compiler decides whether text is a view or text of
 its own, so the call has no job; where a copy is meant, `.clone()` is the word.
 The refusal goes by the receiver's written type: on a type parameter that is
@@ -766,7 +766,7 @@ The refusal goes by the receiver's written type: on a type parameter that is
 On a plain text literal neither `.to_string()` nor `.clone()` is written: the
 literal is the text (`NK1301`).
 
-**A copy is written, a give is not** ([ADR-text-representation-v1](adr/adr-text-representation-v1.md)). A view that is
+**A copy is written, a give is not** ([ADR-text-representation-v2](adr/adr-text-representation-v2.md)). A view that is
 changed (assigned to, `+=`, a `mut` method, handed to a `mut` or `keep`
 parameter, kept in an owned slot) is text of its own, and takes its source's
 buffer where the source is owned here and no other view of it lives past the
@@ -3291,7 +3291,7 @@ struct Reading { name: String, temp: i32 }   // `name` a view where views flow i
 `--tethers` (on `nikaia build` and `nikaia lower`) prints where each buffer lives and why, and changes nothing;
 a change is a ledger diff in review.
 It also prints, one line per site with file and line, each cut that takes its source's buffer and
-each `replace` that works in its source's buffer (ADR-text-representation-v1 D35); the language server shows
+each `replace` that works in its source's buffer (ADR-text-representation-v2 D35); the language server shows
 the same line as an inlay hint there.
 
 There is no struct with lifetime parameters in Nikaia.

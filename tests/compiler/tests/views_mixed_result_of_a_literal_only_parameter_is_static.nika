@@ -1,6 +1,6 @@
 // #1420: a `String` parameter that only literal callers feed is a view of
-// static text (ADR-text-representation-v1 D29), and a mixed `String?` result that may hand it
-// back (ADR-text-representation-v1 D14) is of that same static lifetime, so rustc sees one
+// static text (ADR-text-representation-v2 D29), and a mixed `String?` result that may hand it
+// back (ADR-text-representation-v2 D14) is of that same static lifetime, so rustc sees one
 // lifetime and warns about none. Beside a parameter that does borrow, the
 // result stays of that one.
 

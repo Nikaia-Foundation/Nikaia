@@ -1,4 +1,4 @@
-// ADR-text-representation-v1 D34: a `replace` at the last use of a `let`'s text works
+// ADR-text-representation-v2 D34: a `replace` at the last use of a `let`'s text works
 // in that text's buffer; one the text is read after, or in a loop, or of a
 // text a view was taken of, makes a new text. Each answers the same.
 

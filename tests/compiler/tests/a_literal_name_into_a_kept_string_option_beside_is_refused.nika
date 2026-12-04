@@ -1,6 +1,6 @@
 // #2821, #2915: a name bound to a text literal, handed to a `String?`
 // parameter of a function another file of the package declares and keeps, is
-// declared `String` there (ADR-text-representation-v1 D17, D31), as the same name handed to a
+// declared `String` there (ADR-text-representation-v2 D17, D31), as the same name handed to a
 // `String` one is: the option takes text of its own. It was wrapped as the
 // view it is, and rustc refused the `Some(help)` (NK1343); #2821 then refused
 // it with NK1102, which D25 keeps only as a backstop. Both forms build.

@@ -1,5 +1,5 @@
 // A cut of a local that dies where it is pushed into the caller's list owns
-// its text (ADR-text-representation-v1 D32, #2291): the cut takes the local's buffer
+// its text (ADR-text-representation-v2 D32, #2291): the cut takes the local's buffer
 // (`given_cut`), shrunk as it leaves, so the list holds `String`s and the
 // caller lends no keep for it; a local still read after the push keeps the cut
 // a view, tethered to the caller's keep (`put_viewed`). Before, every such cut

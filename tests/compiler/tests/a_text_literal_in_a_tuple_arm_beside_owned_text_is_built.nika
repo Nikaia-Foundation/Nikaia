@@ -1,5 +1,5 @@
 // A text literal in a tuple arm beside an arm of owned text is built where it
-// is kept (ADR-text-representation-v1 D4, #1950), as `return ("a", 1)` alone is.
+// is kept (ADR-text-representation-v2 D4, #1950), as `return ("a", 1)` alone is.
 
 fn by_match(n: i64, x: String) -> (String, i64) {
     return match n { 0 => ("a", 1), else => (f"b{x}", 2) }

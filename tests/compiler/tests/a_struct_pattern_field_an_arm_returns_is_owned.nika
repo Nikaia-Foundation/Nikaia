@@ -1,5 +1,5 @@
 // #905: a field a struct pattern binds is the field's text, a list of text
-// as well, even where only literals built the struct (ADR-text-representation-v1 D29).
+// as well, even where only literals built the struct (ADR-text-representation-v2 D29).
 struct Named { name: String }
 
 struct Listed { xs: Vec[String] }

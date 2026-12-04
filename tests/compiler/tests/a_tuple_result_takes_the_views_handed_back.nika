@@ -1,5 +1,5 @@
 // A tuple of `String` handed back takes the views it is given, with no `ref`
-// written (#929, ADR-text-representation-v1 D1, D2): a tuple's text is one tier, a view where
+// written (#929, ADR-text-representation-v2 D1, D2): a tuple's text is one tier, a view where
 // only views go in, a view or text of its own per value where both do. Its
 // parts read, assigned and changed in place are that tier's.
 struct Named {

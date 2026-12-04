@@ -583,7 +583,7 @@ impl Holder {
 /// leaves - returned, handed to a kept list, stored in another struct - still
 /// keeps the view it holds. One handed back through a `let` lends its
 /// parameter, as `return Holder { name: s }` does
-/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D5, D12, #678).
+/// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D5, D12, #678).
 #[test]
 fn a_local_struct_keeps_a_view_only_where_it_leaves() {
     let head = "struct Holder {\n    name: String,\n}\n\nstruct Outer {\n    held: Holder,\n}\n\n";

@@ -6,7 +6,7 @@ fn make(s: String) -> String {
     o
 }
 
-// A map whose text keys are views and owned alike (ADR-text-representation-v1 D14) looked up
+// A map whose text keys are views and owned alike (ADR-text-representation-v2 D14) looked up
 // with an owned key (#2891).
 fn mixed_map(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
     let mut m: collections::BTreeMap[String, bool] = collections::BTreeMap()

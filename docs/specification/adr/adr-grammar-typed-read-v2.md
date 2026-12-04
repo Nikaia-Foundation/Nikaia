@@ -194,7 +194,7 @@ buffers, held as ADR-stream-buffers-v1 says.
   long as the input. A sequence handed back is `from` its input (ADR-views-v4
   D16); one that must outlive the input takes it with `keep`, or its items are
   copied with `.clone()`. Such a copy is a buffer of its own (owner, December
-  2, 2026), as a copy of text is (ADR-text-representation-v1 D9): where it is kept past the input
+  2, 2026), as a copy of text is (ADR-text-representation-v2 D9): where it is kept past the input
   or the turn, its text is copied once into the keep of whatever keeps it
   (ADR-tether-v1 D9-D11, D24), and the struct stays lowered once, its view
   fields now viewing that keep; a copy that stays in the turn copies nothing.

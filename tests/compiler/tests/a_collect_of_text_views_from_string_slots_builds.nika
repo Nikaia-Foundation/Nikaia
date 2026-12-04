@@ -1,7 +1,7 @@
 use std::collections
 
 // A collect of text views read from `String` slots lowers to the `&str`
-// a list of text views holds (#1388, ADR-text-representation-v1 D1), on both settings: from a
+// a list of text views holds (#1388, ADR-text-representation-v2 D1), on both settings: from a
 // list's `iter()`, through `filter` and `map`, and from a map's `values()`
 // and `keys()`; from a list of literals too, whose items are `&&str` below.
 fn names() -> Vec[String] {

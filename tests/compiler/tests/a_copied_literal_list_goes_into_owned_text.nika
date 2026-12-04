@@ -1,7 +1,7 @@
 // #1759: a list of text literals handed only as copies (`v.clone()`) into a
 // place that holds text of its own was refused (NK1102, NK1106: `Vec[ref
 // String]` where `Vec[String]` was wanted), while handing the list itself was
-// accepted. A copy declares the list as the list does (ADR-text-representation-v1 D16).
+// accepted. A copy declares the list as the list does (ADR-text-representation-v2 D16).
 use std::process
 
 fn count(names: Vec[String]) -> i64 {

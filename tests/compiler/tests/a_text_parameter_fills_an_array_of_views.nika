@@ -1,4 +1,4 @@
-// A `String` parameter says what `ref String` says (ADR-text-representation-v1 D2, #2346), so
+// A `String` parameter says what `ref String` says (ADR-text-representation-v2 D2, #2346), so
 // it goes into an array, a list or a tuple whose parts are views as the view
 // it already is.
 fn first(name: String) -> u32 {

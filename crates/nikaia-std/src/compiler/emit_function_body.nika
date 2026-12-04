@@ -129,7 +129,7 @@ impl EmitState {
         // the one place a `return x` may be written as `x`.
         let tail = if returns_value { EmitTail::Return } else { EmitTail::Statement }
 
-        // A published parameter taken as it goes in (ADR-text-representation-v1 D23), first.
+        // A published parameter taken as it goes in (ADR-text-representation-v2 D23), first.
         let mut first: Vec[String] = walk.either_prelude.clone()
         walk.either_prelude = []
         // **A call is a step of a build-time run**, and the function is on its

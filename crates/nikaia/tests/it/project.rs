@@ -2866,7 +2866,7 @@ fn a_packages_own_bound_and_its_own_types_are_answered_in_its_own_namespace() {
 }
 
 /// **A published parameter both kinds of text flow into**
-/// ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D23): the package
+/// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D23): the package
 /// hands its own `pub fn` a view and text of its own, and a program in
 /// another package hands it text of its own as the ledger says. Refused
 /// before, with `.clone()` named for the package's view.

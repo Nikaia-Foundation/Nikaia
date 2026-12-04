@@ -192,7 +192,7 @@ fn a_call_into_std_is_checked_against_the_shipped_ledger() {
 #[test]
 fn an_argument_of_the_wrong_type_is_reported() {
     // A **view** and not a literal: a literal handed to a `String` is one
-    // (ADR-text-representation-v1 D4). And a parameter the body keeps in a list: one only handed
+    // (ADR-text-representation-v2 D4). And a parameter the body keeps in a list: one only handed
     // back would be lent (#678).
     let (code, message) = one(
         "pub fn greet(who: String) -> Vec[String] { return [who] }\n\
@@ -256,7 +256,7 @@ fn an_assignment_of_the_wrong_type_is_reported() {
 #[test]
 fn a_struct_field_of_the_wrong_type_is_reported() {
     // Published, and text of its own flows in too: the field stays text of
-    // its own (ADR-text-representation-v1 D22), so the view is the wrong type for it.
+    // its own (ADR-text-representation-v2 D22), so the view is the wrong type for it.
     let (code, message) = one("pub struct Reading { pub name: String, pub temp: i32 }\n\
          pub fn read(city: ref String) -> Reading { return Reading { name: city, temp: 12 } }\n\
          pub fn made() -> Reading { return Reading { name: f\"x\", temp: 1 } }");

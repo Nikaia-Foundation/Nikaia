@@ -737,7 +737,7 @@ pub(crate) fn check_core_stmt_given_cut(state: &mut CheckState, world: &CheckWor
     };
     let to = format!("given to `{}`, which changes it", name);
     if held.lent || state.a_lent_let(world, match check_core_stmt_given_source(value) { Some(__nikaia_value) => __nikaia_value, None => return }) {
-        state.findings.push(check_refusal("NK2106", span, format!("`{}` is {}, but `{}` is only borrowed here.", shown, to, source), vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place): a cut that changes takes its text, which is not yours to give (ADR-text-representation-v1 D33).", source), String::from("Nikaia never makes a copy behind your back.")], Some(format!("Hand over a copy: `{}.clone()`; or, where `{}` is a parameter, take it as `keep {}`.", shown, source, source))));
+        state.findings.push(check_refusal("NK2106", span, format!("`{}` is {}, but `{}` is only borrowed here.", shown, to, source), vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place): a cut that changes takes its text, which is not yours to give (ADR-text-representation-v2 D33).", source), String::from("Nikaia never makes a copy behind your back.")], Some(format!("Hand over a copy: `{}.clone()`; or, where `{}` is a parameter, take it as `keep {}`.", shown, source, source))));
         return;
     }
     if held.ty.is_a_view() { return; }

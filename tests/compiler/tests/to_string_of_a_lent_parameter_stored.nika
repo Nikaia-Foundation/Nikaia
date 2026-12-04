@@ -1,4 +1,4 @@
-// `to_string()` of a `String` parameter is the parameter as it is (ADR-text-representation-v1
+// `to_string()` of a `String` parameter is the parameter as it is (ADR-text-representation-v2
 // D8): stored in a struct, a list or through a `let`, the parameter is handed
 // on as its bare name is, and the struct holds text of its own (#896).
 struct B { name: String, held: Vec[String] }

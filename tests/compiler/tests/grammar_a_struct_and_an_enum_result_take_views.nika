@@ -1,5 +1,5 @@
 // A grammar rule whose result holds `String` in a struct's field or an enum's
-// payload takes the views of the input its action builds (#929, ADR-text-representation-v1 D2).
+// payload takes the views of the input its action builds (#929, ADR-text-representation-v2 D2).
 struct Pair {
     key: String,
     val: String,

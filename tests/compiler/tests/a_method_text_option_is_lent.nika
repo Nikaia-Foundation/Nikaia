@@ -1,5 +1,5 @@
 // A method's plain text option it does not keep is lent, as a function's
-// is (#1452, ADR-text-representation-v1 D2): the name handed to it is still the caller's after
+// is (#1452, ADR-text-representation-v2 D2): the name handed to it is still the caller's after
 // the call. Before, it moved and rustc refused the use after it.
 struct P {
     x: i64,

@@ -28,7 +28,7 @@ fn check_core_a_field_of_a_borrowed_subject[H: CheckHost](mut state: CheckState,
 }
 
 /// The same, where `read` says the callee only reads what it is given: text
-/// it only reads is lent to it, not given away (ADR-text-representation-v1 D2, ADR-094 D2, #936).
+/// it only reads is lent to it, not given away (ADR-text-representation-v2 D2, ADR-094 D2, #936).
 fn check_core_a_field_of_a_borrowed_subject_given[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, value: ref Expr, span: ref Span, what: ref String, read: bool) sync {
     if !state.borrowing_self {
         return
@@ -82,7 +82,7 @@ fn check_core_a_field_of_a_lent_place_handed_back[H: CheckHost](mut state: Check
 /// **Each arm of a choice handed back is asked as `return arm` is** (#1425):
 /// `pub fn pick(h: ref H, c: bool) -> String { if c { h.name } else {
 /// own(h.name) } }` keeps its text of its own at the published position
-/// (ADR-text-representation-v1 D22, D29), so the arm `h.name` gives away a field of a borrowed
+/// (ADR-text-representation-v2 D22, D29), so the arm `h.name` gives away a field of a borrowed
 /// parameter: `NK1131`, as `if c { return h.name }` is (was an internal
 /// compiler error). A result both kinds flow into lends such an arm instead
 /// (`lent_arms_handed_back`), and a view takes it as it is.
@@ -110,7 +110,7 @@ fn check_core_a_lent_place_passed[H: CheckHost](mut state: CheckState, world: re
 }
 
 /// **A value that does not copy** (#1044): handing it away whole takes it
-/// out of its owner. A view, text (ADR-text-representation-v1) and a function value (Part I 5.4)
+/// out of its owner. A view, text (ADR-text-representation-v2) and a function value (Part I 5.4)
 /// are not such a value, nor a type that copies here or in the package.
 impl CheckState {
     fn does_not_copy(ref self, world: ref CheckWorld, ty: ref Ty) -> bool sync {
@@ -476,7 +476,7 @@ fn check_core_a_kept_function[H: CheckHost](mut state: CheckState, world: ref Ch
 
 /// **A literal takes the use's type, whichever literal it is**: an array where
 /// an `Array[T, N]` is wanted (ADR-152 D4), and text of its own where a
-/// `String` is (ADR-text-representation-v1 D4). One entry for every position that is a use.
+/// `String` is (ADR-text-representation-v2 D4). One entry for every position that is a use.
 fn check_core_literal_by_use[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, found: ref Ty, want: ref Ty, value: ref Expr, span: ref Span) -> Ty? sync {
     check_core_a_kept_lambda(state, world, host, want, value, span)
     return state.array_literal(world, found, want, value, span) ?? state.text_literal(world, want, value, true) ?? state.tuple_literal(world, found, want, value) ?? state.list_of_tuple_literals(world, found, want, value) ?? state.collect_by_use(world, found, want, value) ?? number_where_no_number_is(want, value)
@@ -638,7 +638,7 @@ fn check_core_lambda[H: CheckHost](mut state: CheckState, world: ref CheckWorld,
 /// the field out of a value the lambda does not own, as `return row.name`
 /// there does; the language below said *cannot move out of `row.name` which
 /// is behind a shared reference*. Read while the lambda's scope still stands.
-/// Text chosen in arms is the choice's own (ADR-text-representation-v1 D13), not given away.
+/// Text chosen in arms is the choice's own (ADR-text-representation-v2 D13), not given away.
 fn check_core_lambda_parts_handed_back[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, body: ref Block, span: ref Span) sync {
     if a_body_never_ends(body) {
         return
@@ -849,7 +849,7 @@ fn check_core_returns[H: CheckHost](mut state: CheckState, world: ref CheckWorld
     if value != null {
         let given = value ?? return
         lending = state.hands_back_a_view_of_the_subject(world, given)
-        // **A result both kinds flow into takes a view** (ADR-text-representation-v1 D13, D15,
+        // **A result both kinds flow into takes a view** (ADR-text-representation-v2 D13, D15,
         // #738): a `String` read through a borrowed parameter is lent into
         // it, as the same value at the end of the function is.
         if !lending && state.flow.expected_either && state.a_place_of_a_lent_parameter(world, given) {

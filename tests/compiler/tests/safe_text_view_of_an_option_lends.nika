@@ -1,4 +1,4 @@
-// **`?.bytes` of a text option is a `Bytes?` that only reads it** (ADR-text-representation-v1
+// **`?.bytes` of a text option is a `Bytes?` that only reads it** (ADR-text-representation-v2
 // D5, ADR-320 D3, D11, #2911): it has a type, and the caller uses its
 // `String` again after handing it, positional or as an option, as
 // `label?.len()` and `label.bytes.len()` allow.

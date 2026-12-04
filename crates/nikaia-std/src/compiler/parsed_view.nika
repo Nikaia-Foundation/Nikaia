@@ -20,11 +20,11 @@ pub struct ParsedView {
     /// Where each expression the parser made was written, by its id (#107).
     pub spans: ref collections::BTreeMap[u32, Span],
     /// **The arms the tier pass took as a view of the name they are**, by
-    /// their nodes (ADR-text-representation-v1 D13, #712).
+    /// their nodes (ADR-text-representation-v2 D13, #712).
     pub viewed_arms: ref collections::BTreeSet[i64],
     /// **The cuts the tier pass took as text of their own**, given the
     /// buffer of a local that dies where they are pushed into a parameter's
-    /// list, by their nodes (ADR-text-representation-v1 D32, #2291).
+    /// list, by their nodes (ADR-text-representation-v2 D32, #2291).
     pub given_pushes: ref collections::BTreeSet[i64],
 }
 

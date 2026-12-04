@@ -318,7 +318,7 @@ fn check_core_stmt_copied_jump_reads(mut state: CheckState, value: ref Expr) syn
 }
 
 /// **`let mut x = m[k] ?? <jump>` is a mutable view of the entry** (#816,
-/// ADR-text-representation-v1 D7: a copy is never inserted). The place has to be a `mut` one,
+/// ADR-text-representation-v2 D7: a copy is never inserted). The place has to be a `mut` one,
 /// the same rule as a change through it (`NK1138`, `NK1139`).
 fn check_core_stmt_mut_view(mut state: CheckState, world: ref CheckWorld, value: ref Expr, span: ref Span, copies: bool) sync {
     match value {
@@ -378,7 +378,7 @@ fn check_core_stmt_mut_view(mut state: CheckState, world: ref CheckWorld, value:
 }
 
 /// **`let mut e = v[i]` over a `mut` list is a view of the element** (#959,
-/// ADR-text-representation-v1 D7, Part I 6.5): the same view `let mut e = v[i] ?? continue` is,
+/// ADR-text-representation-v2 D7, Part I 6.5): the same view `let mut e = v[i] ?? continue` is,
 /// written `&mut v[i]`. A struct is not a word by its kind, so a struct of
 /// numbers is no copy either. A place the function may not change keeps the
 /// copy it was.
@@ -562,8 +562,8 @@ fn check_core_stmt_an_unchanged_owned_let(state: ref CheckState, name: ref Strin
 
 /// A bare name.
 /// `x = x.replace(a, b)` (or `replacen`) where neither `a` nor `b` reads
-/// `x` (ADR-text-representation-v1 D34).
-/// **What `x = x.replace(a, b)` narrates** (ADR-text-representation-v1 D35, #2514):
+/// `x` (ADR-text-representation-v2 D34).
+/// **What `x = x.replace(a, b)` narrates** (ADR-text-representation-v2 D35, #2514):
 /// `replace works in the buffer of x`, with the method as written.
 fn check_core_stmt_replaced_said(world: ref CheckWorld, target: ref Expr, value: ref Expr) -> String sync {
     let named: String = match target {
@@ -812,7 +812,7 @@ fn check_core_stmt_element_view(state: ref CheckState, world: ref CheckWorld, va
 }
 
 /// **A parameter the function lends, put into a literal whose parts the `let`
-/// declares views, is the view** (ADR-text-representation-v1 D2, #2346): `name: String` says what
+/// declares views, is the view** (ADR-text-representation-v2 D2, #2346): `name: String` says what
 /// `name: ref String` says, so `[(10, name, 3)]` under `Array[(u32, ref
 /// String, u32), 1]` holds the view the parameter already is. The literal's
 /// type with those parts as declared, or null where a part is not such a
@@ -912,7 +912,7 @@ fn check_core_stmt_read_viewed(state: ref CheckState, world: ref CheckWorld, fou
 /// A field path or an index read as written, for a help: `given[0]`,
 /// `p.a`, `xs[i]`; `…` where it is anything else.
 /// **`let mut rest = line[m..]`, with `rest` grown, gives `rest` the text of
-/// `line`** (ADR-text-representation-v1 D32, D33, #1589): text `line` owns is handed
+/// `line`** (ADR-text-representation-v2 D32, D33, #1589): text `line` owns is handed
 /// over, cut down in its own buffer, so a later read of `line` is `NK2105`'s;
 /// text `line` only views (a literal) is copied; and a `line` only lent here
 /// is not ours to give (`NK2106`), so the help asks for a copy or for `keep`.
@@ -927,7 +927,7 @@ fn check_core_stmt_given_cut(mut state: CheckState, world: ref CheckWorld, name:
     }
     let to = f"given to `{name}`, which changes it"
     if held.lent || state.a_lent_let(world, check_core_stmt_given_source(value) ?? return) {
-        state.findings.push(check_refusal("NK2106", span, f"`{shown}` is {to}, but `{source}` is only borrowed here.", [f"`{source}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place): a cut that changes takes its text, which is not yours to give (ADR-text-representation-v1 D33).", "Nikaia never makes a copy behind your back."], f"Hand over a copy: `{shown}.clone()`; or, where `{source}` is a parameter, take it as `keep {source}`."))
+        state.findings.push(check_refusal("NK2106", span, f"`{shown}` is {to}, but `{source}` is only borrowed here.", [f"`{source}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place): a cut that changes takes its text, which is not yours to give (ADR-text-representation-v2 D33).", "Nikaia never makes a copy behind your back."], f"Hand over a copy: `{shown}.clone()`; or, where `{source}` is a parameter, take it as `keep {source}`."))
         return
     }
     if held.ty.is_a_view() {
@@ -1251,7 +1251,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         let want = written_ty(world.words, world.here.aliases, t)
         element_view = check_core_stmt_element_view(state, world, value, found, want)
         // **An element unwrapped past a jump is the same element** (#1107,
-        // ADR-text-representation-v1 D7): `let c: ref C = m[k] ?? return null` lends it.
+        // ADR-text-representation-v2 D7): `let c: ref C = m[k] ?? return null` lends it.
         if element_view == 0 && check_core_stmt_an_element_past_a_jump(state, world, value) {
             // The read past the jump is the reference already below, so the
             // `let` itself is not lent (3), a word by its kind is `NK1257` (2).
@@ -1389,13 +1389,13 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         bound = want
     } else if mutable && state.flow.mixed_text.contains(name) && found.is_a_view() && check_core_stmt_literal(value) != null {
         // **A `let mut` of a literal that is later given views and text of its
-        // own holds `EitherText`** (ADR-text-representation-v1 D13, D14, #840): the literal is
+        // own holds `EitherText`** (ADR-text-representation-v2 D13, D14, #840): the literal is
         // wrapped as the assigned values are.
         state.facts.mixed_leaves.insert(node_key(check_peeled(value)), false)
         bound = found.clone()
     } else if mutable && names.len() == 1 && shape.len() == 0 && state.flow.grown_text.contains(name) && found.is_a_view() && given_cut_source(value, world.words) != null {
         // **A cut a `let mut` grows is given its source's text**
-        // (ADR-text-representation-v1 D32, D33, #1589): it changes that text from here on.
+        // (ADR-text-representation-v2 D32, D33, #1589): it changes that text from here on.
         check_core_stmt_given_cut(state, world, name, value, span)
         bound = check_core_method_named("String")
     } else if mutable && state.flow.grown_text.contains(name) && found.is_a_view() && state.text_literal(world, check_core_method_named("String"), value, true) != null {
@@ -1799,7 +1799,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
     // **A map's read of a type of the package that copies, past a jump, is
     // copied out** (ADR-279 D8), as the typed `let x: T = m[k] ?? return`
     // copies it (ADR-collections-v4 D26): a word is a value, not a view of the map.
-    // **An element unwrapped past a jump is a view of it** (#1107, ADR-text-representation-v1
+    // **An element unwrapped past a jump is a view of it** (#1107, ADR-text-representation-v2
     // D7), as `m[k]` bound without the jump is: handed back where a view is
     // declared, it is the same element.
     let mut viewed_past_a_jump = false
@@ -1937,7 +1937,7 @@ fn check_core_stmt_let[H: CheckHost](mut state: CheckState, world: ref CheckWorl
         state.flow.text_slot_bindings.insert(id)
     }
     // **A name bound to views and text of its own holds `EitherText`**
-    // (ADR-text-representation-v1 D14, #1310): a choice of both, or a literal later given both.
+    // (ADR-text-representation-v2 D14, #1310): a choice of both, or a literal later given both.
     if state.facts.mixed_choices.contains(node_key(value)) || state.facts.mixed_leaves.contains_key(node_key(check_peeled(value))) {
         state.flow.either_bindings.insert(id)
     }
@@ -2318,7 +2318,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
         state.a_map_read_assigned(world, into, value, span)
         check_fields_map_first_written(state, world, target, value, found, span)
     }
-    // **An assignment keeps what it is given** (ADR-text-representation-v1 D3, ADR-collections-v4 D38).
+    // **An assignment keeps what it is given** (ADR-text-representation-v2 D3, ADR-collections-v4 D38).
     if op == null {
         check_core_a_kept_lambda(state, world, host, into, value, span)
     }
@@ -2364,7 +2364,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
     // **What is assigned is given to the place** (ADR-collections-v4 D39).
     if op == null && !cut_write {
         // **Into a name that holds a view, a read through a `ref` parameter
-        // is lent** (ADR-text-representation-v1 D13, #839).
+        // is lent** (ADR-text-representation-v2 D13, #839).
         let lent = check_core_stmt_a_name(target) && into.is_a_view() && state.lent_views_assigned(world, value, found)
         if lent {
             found = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
@@ -2394,7 +2394,7 @@ fn check_core_stmt_assign[H: CheckHost](mut state: CheckState, world: ref CheckW
             let added = state.facts.appended_texts.insert(span.start as i64)
         }
     }
-    // **`x = x.replace(a, b)` replaces in `x`'s buffer** (ADR-text-representation-v1
+    // **`x = x.replace(a, b)` replaces in `x`'s buffer** (ADR-text-representation-v2
     // D34): `x` owns its text and is not read by `a` or `b`.
     if op == null && is_text_type(into.unseen()) && !into.is_a_view() && check_core_stmt_replaces_itself(world, target, value) {
         let replaced = state.facts.replaced_assigns.insert(span.start as i64)
@@ -4060,7 +4060,7 @@ fn check_core_a_plain_binding(state: ref CheckState, name: ref String) -> bool s
 
 /// **Whether `name` is bound to a value that holds a list of text**: a
 /// `Vec[String]` or `Vec[(u32, String)]`, or a struct of this program with such a field, whose text
-/// the lowering may make views (ADR-text-representation-v1) that the list holds until it is
+/// the lowering may make views (ADR-text-representation-v2) that the list holds until it is
 /// dropped.
 fn check_core_holds_a_list_of_text(state: ref CheckState, name: ref String) -> bool sync {
     let found = state.binding(name) ?? return false

@@ -187,17 +187,17 @@ pub struct CheckFacts {
     /// **The receivers of a text `replace` or `replacen`**, by node.
     pub text_replaces: collections::BTreeSet[i64],
     /// **A text `replace` whose receiver is a `replace` itself**, by that
-    /// receiver's node (ADR-text-representation-v1 D34): the emitter replaces in the
+    /// receiver's node (ADR-text-representation-v2 D34): the emitter replaces in the
     /// temporary's buffer.
     pub replaced_in_place: collections::BTreeSet[i64],
     /// **`x = x.replace(a, b)` on an owned text name**, by the assignment's
-    /// start (ADR-text-representation-v1 D34): replaced in `x`'s own buffer.
+    /// start (ADR-text-representation-v2 D34): replaced in `x`'s own buffer.
     pub replaced_assigns: collections::BTreeSet[i64],
     /// **A text `replace` at the last use of a `let`'s text**, by the
-    /// receiver's node (ADR-text-representation-v1 D34): the text is handed to it and
+    /// receiver's node (ADR-text-representation-v2 D34): the text is handed to it and
     /// replaced in its own buffer.
     pub replaced_last_uses: collections::BTreeSet[i64],
-    /// **Each give and each reuse, narrated** (ADR-text-representation-v1 D35, #2514):
+    /// **Each give and each reuse, narrated** (ADR-text-representation-v2 D35, #2514):
     /// the first byte of the site and its line, `rest takes the buffer of
     /// line` or `replace works in the buffer of x`, which `--tethers` prints
     /// and the language server shows as an inlay hint.
@@ -342,7 +342,7 @@ pub struct CheckFacts {
     pub door_copies: collections::BTreeSet[i64],
     /// The copies among them that copy text, by the receiver's id: reached
     /// through `?.`, the receiver is a reference to the text, which may itself
-    /// be a view (ADR-text-representation-v1 D29), and only `to_string` copies both.
+    /// be a view (ADR-text-representation-v2 D29), and only `to_string` copies both.
     pub text_copies: collections::BTreeSet[i64],
     /// **A copy of a tuple with view parts is owned** (ADR-collections-v4 D34, #1184),
     /// by the receiver's id: each part's copy, `to_string` for text,
@@ -354,7 +354,7 @@ pub struct CheckFacts {
     /// the copy is a buffer of its own, written `__copied(keep)` into the
     /// keep the plan names (ADR-tether-v1 D9-D11, D24).
     pub struct_copies: collections::BTreeMap[i64, String],
-    /// Reads of a field declared `String` that holds static text (ADR-text-representation-v1
+    /// Reads of a field declared `String` that holds static text (ADR-text-representation-v2
     /// D29), by the read's id: typed as the view it is below, said as the
     /// `String` the program wrote.
     pub static_field_reads: collections::BTreeSet[i64],
@@ -553,7 +553,7 @@ pub struct CheckFacts {
     pub collected_into: collections::BTreeSet[i64],
     /// **A `collect` of text views read from `String` slots**, by the
     /// receiver (#1388): the items are `&String` below, so they are made the
-    /// `&str` a list of text views holds (ADR-text-representation-v1 D1).
+    /// `&str` a list of text views holds (ADR-text-representation-v2 D1).
     pub text_slot_collects: collections::BTreeSet[i64],
     /// **A `collect` of tuples a walk lends**, by the receiver (#2601): the
     /// items are `&(A, B)` below, which builds no list, set or map, so each
@@ -856,7 +856,7 @@ pub struct CheckFacts {
     pub mixed_leaves: collections::BTreeMap[i64, bool],
     pub mixed_choices: collections::BTreeSet[i64],
     /// **A choice handed to a lent parameter whose arms are views and values
-    /// made there** (#894, ADR-text-representation-v1 D13): the argument, lent as the view of
+    /// made there** (#894, ADR-text-representation-v2 D13): the argument, lent as the view of
     /// the one value its arms are put in, and each arm's leaf, `true` where
     /// the arm made its value.
     pub lent_arms: collections::BTreeSet[i64],
@@ -977,23 +977,23 @@ pub struct CheckFacts {
     /// `s.bytes` on text: the text's own bytes, borrowed (ADR-320 D11).
     pub text_bytes: collections::BTreeSet[i64],
     /// **A cut a `let mut` changes, given its source's text**
-    /// (ADR-text-representation-v1 D32, #1589): `let mut rest = line[m..]` with `rest`
+    /// (ADR-text-representation-v2 D32, #1589): `let mut rest = line[m..]` with `rest`
     /// grown takes `line`'s buffer where `line` owns one, and copies a view.
     pub given_cuts: collections::BTreeSet[i64],
     /// The given cuts whose source hands its own buffer over (not a view's
     /// copy, not a refused loan): a view of the source still read after one
-    /// is refused (`NK2305`, ADR-text-representation-v1 D32, #2243).
+    /// is refused (`NK2305`, ADR-text-representation-v2 D32, #2243).
     pub cut_gives: collections::BTreeSet[i64],
     /// The bindings (`CheckLocal::id`) a `let mut` of a giving cut made: the
-    /// text in them sits in the whole source's buffer (ADR-text-representation-v1 D32).
+    /// text in them sits in the whole source's buffer (ADR-text-representation-v2 D32).
     pub given_names: collections::BTreeSet[i64],
     /// **The uses of a given name where its text leaves** (returned, pushed,
     /// stored in a place, the body's last value): the emitter shrinks the
     /// buffer there when the text fills less than half of it
-    /// (`index::shrunk`, ADR-text-representation-v1 D32, #1589). A local is not shrunk.
+    /// (`index::shrunk`, ADR-text-representation-v2 D32, #1589). A local is not shrunk.
     pub shrunk_leaves: collections::BTreeSet[i64],
     /// **A cut of a local that dies where it is pushed into a parameter's
-    /// list, given the local's buffer** (ADR-text-representation-v1 D32, #2291): the
+    /// list, given the local's buffer** (ADR-text-representation-v2 D32, #2291): the
     /// tier pass took it as text of its own (`given_pushes`), so the element
     /// owns it, shrunk as it leaves, and nothing tethers the local.
     pub pushed_cuts: collections::BTreeSet[i64],

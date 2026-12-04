@@ -235,7 +235,7 @@ impl CheckState {
     }
 
     /// **A kept function takes its arguments by value**, so a text literal handed
-    /// to one where it keeps text is built there (ADR-text-representation-v1 D4).
+    /// to one where it keeps text is built there (ADR-text-representation-v2 D4).
     fn kept_arguments_are_its_own(ref mut self, world: ref CheckWorld, args: ref Vec[Expr], params: ref Vec[Ty]) sync {
         let mut at = 0
         while at < args.len() && at < params.len() {

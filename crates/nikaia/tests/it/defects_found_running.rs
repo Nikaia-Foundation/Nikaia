@@ -334,7 +334,7 @@ fn a_branch_that_continues_takes_its_takings_with_it() {
 /// here** rather than by `rustc` (found moving the compiler's `views` into
 /// Nikaia, #125): `for p in found { out.push(p) }` lends each element, and
 /// a `Vec[P]` keeps a `P` of its own. Text had this sentence already
-/// (ADR-text-representation-v1 D19); every other type reached the language below.
+/// (ADR-text-representation-v2 D19); every other type reached the language below.
 #[test]
 fn a_lent_element_kept_whole_is_refused() {
     let found = findings(

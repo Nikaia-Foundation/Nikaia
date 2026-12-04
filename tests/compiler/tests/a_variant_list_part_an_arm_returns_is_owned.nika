@@ -1,5 +1,5 @@
 // #905: a `Vec[String]` part an arm returns is taken whole, `Vec[String]`,
-// even where only literals built the variant (ADR-text-representation-v1 D29).
+// even where only literals built the variant (ADR-text-representation-v2 D29).
 enum E { A(Vec[String]), N }
 
 fn beside_else(e: E) -> Vec[String] {

@@ -1,5 +1,5 @@
 // A `String` parameter its callers hand both a view and text of its own is
-// still lent in the body (ADR-text-representation-v1 D15, #1479): `s` reads as a view, so a `??`
+// still lent in the body (ADR-text-representation-v2 D15, #1479): `s` reads as a view, so a `??`
 // that falls back on it and a later read of it both check.
 
 fn is_float(s: String) -> bool sync {

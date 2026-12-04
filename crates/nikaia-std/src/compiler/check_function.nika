@@ -192,7 +192,7 @@ fn check_function_grown_in(words: ref winnow_grammar::InternerContext, block: re
                 }
             },
             Stmt::Expr(value) => {
-                // **A method that changes the text in place grows it too** (ADR-text-representation-v1 D31).
+                // **A method that changes the text in place grows it too** (ADR-text-representation-v2 D31).
                 match value {
                     Expr::MethodCall { receiver, method, .. } => {
                         match receiver {
@@ -224,7 +224,7 @@ fn check_function_grown_text(here: ref ParsedView, body: ref Block) -> collectio
     return grown_text_of(here.words, body)
 }
 
-/// **The names no view is ever taken of in a body** (ADR-text-representation-v1 D34,
+/// **The names no view is ever taken of in a body** (ADR-text-representation-v2 D34,
 /// #1589): each place a name is read is the receiver of a method that
 /// answers no view of it (`len`, `find`, `replace`, ...), a side of an
 /// operator, a hole of an f-string or an argument of `print`. Whatever else
@@ -316,7 +316,7 @@ fn grown_text_of(words: ref winnow_grammar::InternerContext, body: ref Block) ->
     return out
 }
 
-/// **Where a given cut's text leaves the function** (ADR-text-representation-v1 D32,
+/// **Where a given cut's text leaves the function** (ADR-text-representation-v2 D32,
 /// #1589): a use of a name bound to a giving cut (`given_names`) that is
 /// returned, put into a container (`push`, `insert`, ...), stored in a place
 /// that is not a local (`row.name = rest`, `xs[i] = rest`) or is the body's
@@ -433,7 +433,7 @@ fn check_function_leaving_in(block: ref Block, mut out: Vec[ref Expr]) {
     }
 }
 
-/// **The text a cut is cut from** (ADR-text-representation-v1 D32, #1589): `line[a..b]`
+/// **The text a cut is cut from** (ADR-text-representation-v2 D32, #1589): `line[a..b]`
 /// of a name. A `let mut` that grows such a cut is given `line`'s text, which
 /// it then changes. A trim (`line.trim()`, `line.trim_end()`) is a cut too:
 /// its result lies inside `line` as well.
@@ -462,7 +462,7 @@ fn given_cut_source(value: ref Expr, words: ref winnow_grammar::InternerContext)
     }
 }
 
-/// **A trim's result is a cut of its receiver** (ADR-text-representation-v1 D32): the
+/// **A trim's result is a cut of its receiver** (ADR-text-representation-v2 D32): the
 /// text methods of `VIEWS` that hand back one piece of it, never null; so are
 /// the cuts at a `text::Pos` (ADR-text-positions-v1 D3).
 fn a_trim(method: ref String) -> bool {
@@ -530,7 +530,7 @@ fn check_function_fielded_in(here: ref ParsedView, block: ref Block, mut out: co
     }
 }
 
-/// **The names a body gives text of its own and a field read** (ADR-text-representation-v1 D13,
+/// **The names a body gives text of its own and a field read** (ADR-text-representation-v2 D13,
 /// #840, #841): `x = h.name` beside `x = f"…"`, or an `if` or `match` with both.
 /// Syntactic, as `grown_text` is.
 fn check_function_mixed_text(here: ref ParsedView, body: ref Block, grown: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
@@ -605,7 +605,7 @@ fn check_function_grammar[H: CheckHost](mut state: CheckState, world: ref CheckW
             expected = host.type_of(one)
         }
         // **A rule's `String` both kinds flow into is either, per value**
-        // (ADR-text-representation-v1 D14, ADR-grammar-typed-read-v2 D5, #2496): an action's
+        // (ADR-text-representation-v2 D14, ADR-grammar-typed-read-v2 D5, #2496): an action's
         // view goes in as it is and text it decoded as its own, as into a
         // function's result.
         let outer_either = state.flow.expected_either
@@ -661,7 +661,7 @@ fn check_function_action[H: CheckHost](mut state: CheckState, world: ref CheckWo
         let wanted = expected?.clone() ?? Ty::Unknown
         let at = action.stmts[count - 1].span
         // **A text literal at the end is text of its own where the rule
-        // keeps one** (ADR-text-representation-v1 D4, #1196), as a function's tail is: a rule
+        // keeps one** (ADR-text-representation-v2 D4, #1196), as a function's tail is: a rule
         // whose other alternative builds a `String`.
         match action.stmts[count - 1].node {
             Stmt::Expr(value) => {
@@ -670,7 +670,7 @@ fn check_function_action[H: CheckHost](mut state: CheckState, world: ref CheckWo
             else => {},
         }
         // **A view into a rule's result both kinds flow into** goes in as
-        // it is (ADR-text-representation-v1 D14, D15, #2496), as into a function's.
+        // it is (ADR-text-representation-v2 D14, D15, #2496), as into a function's.
         if !(state.flow.expected_either && a_plain_str_view(tail) && a_plain_string(wanted)) {
             state.expect_type(world, tail, wanted, Span { start: at.start, end: at.end }, "returns", fn(found, want) { f"This action builds `{found}`, but its rule returns `{want}`." })
         }
@@ -812,7 +812,7 @@ fn check_function_options_lowered(world: ref CheckWorld, key: ref String) -> Vec
 /// **What a function binds before its body is walked**: `self`, the parameters,
 /// the options after the `;` and a spread (ADR-grammar-build-time-v1 D12), each as a local of its
 /// own. A `String` the body only reads is a view of text here, as it is below
-/// (ADR-text-representation-v1 D2, D5, #654).
+/// (ADR-text-representation-v2 D2, D5, #654).
 fn check_function_frame[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, receiver: ref Receiver?, args: ref Vec[FnArg], config: ref Vec[ConfigParam], spread: winnow_grammar::Symbol?, target: String?, key: ref String, parameters: ref collections::BTreeSet[String]) -> Vec[CheckLocal] sync {
     let mut frame: Vec[CheckLocal] = []
     let mut offset = 0
@@ -830,7 +830,7 @@ fn check_function_frame[H: CheckHost](mut state: CheckState, world: ref CheckWor
         let name = world.words.resolve(arg.name).clone()
         state.nameable(name, arg.span, "a parameter")
         // **A `String` both kinds of text flow into is lent the same way**
-        // (ADR-text-representation-v1 D15, #1479): the tier pass marks it `either` over a view,
+        // (ADR-text-representation-v2 D15, #1479): the tier pass marks it `either` over a view,
         // and it is lent as a `&str`, so what its callers hand it does not
         // change its type in the body.
         let plain_text = world.words.resolve(arg.ty.name) == "String" && arg.ty.generics.len() == 0 && (!arg.ty.is_view || arg.ty.either) && !arg.ty.is_nullable && !arg.ty.is_slice && !arg.mutable
@@ -891,7 +891,7 @@ fn check_function_frame[H: CheckHost](mut state: CheckState, world: ref CheckWor
 }
 
 /// **The tail hands back as a `return` does**: whether it lends, and whether
-/// its arms do (NK1131, #576; ADR-text-representation-v1 D13, D15, #738), read against the scope
+/// its arms do (NK1131, #576; ADR-text-representation-v2 D13, D15, #738), read against the scope
 /// still standing. Then the body's numbers are asked for the declared type.
 fn check_function_handed_back[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, body: ref Block, expected: ref Ty?, tail: ref Ty) -> (bool, bool) sync {
     let mut tail_lent = false
@@ -932,7 +932,7 @@ fn check_function_handed_back[H: CheckHost](mut state: CheckState, world: ref Ch
     return (tail_lent, tail_view)
 }
 
-/// **A tail is a `return` written without the word** (ADR-text-representation-v1 D4, ADR-285
+/// **A tail is a `return` written without the word** (ADR-text-representation-v2 D4, ADR-285
 /// D32, ADR-278): it owes the same `&`, the same widening, the same `Some`.
 fn check_function_tail_checks[H: CheckHost](mut state: CheckState, world: ref CheckWorld, host: ref H, body: ref Block, expected: ref Ty, tail: Ty, lending: bool, tail_view: bool, span: ref Span) sync {
     let last = body.stmts[body.stmts.len() - 1]

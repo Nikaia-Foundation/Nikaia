@@ -2,7 +2,7 @@ use compiler_tests
 
 /// A name bound to a literal and handed to a function of another file of the
 /// package that keeps it, as a `String?` and as a `String`, is declared
-/// `String` (ADR-text-representation-v1 D17, D25): before the fix the caller was refused with
+/// `String` (ADR-text-representation-v2 D17, D25): before the fix the caller was refused with
 /// NK1102 (`src/tier_literal_let_beside_caller.nika`, #2915).
 fn main() throws {
 	for line in compiler_tests::tier_literal_lets() {

@@ -1,6 +1,6 @@
 // A text parameter taken by value and given whole to a struct field that
 // holds text of either kind (a view of the input where a grammar keeps it,
-// owned text where a function makes it, ADR-text-representation-v1 D12) moves in as the field's
+// owned text where a function makes it, ADR-text-representation-v2 D12) moves in as the field's
 // own text: the struct holds no view of it, so the function may hand the
 // struct back (#1515).
 struct Piece {

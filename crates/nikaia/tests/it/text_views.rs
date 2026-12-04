@@ -1,5 +1,5 @@
 //! **A `String` that only views reach is a view at every position**
-//! ([ADR-text-representation-v1](../../../docs/specification/adr/adr-text-representation-v1.md) D2, #654 step 0):
+//! ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D2, #654 step 0):
 //! each program here, written with `String`, lowers to the same Rust as the
 //! same program written with `ref String`.
 
@@ -291,7 +291,7 @@ fn redundant_refs(source: &str) -> Vec<String> {
         .collect()
 }
 
-/// **`ref String` inside Nikaia is the warning `NK1261`** (ADR-text-representation-v1 D2, #654
+/// **`ref String` inside Nikaia is the warning `NK1261`** (ADR-text-representation-v2 D2, #654
 /// step 1): on a parameter, an option, a field, a result and a `let`, each
 /// named in the message, and the program still runs as written.
 #[test]

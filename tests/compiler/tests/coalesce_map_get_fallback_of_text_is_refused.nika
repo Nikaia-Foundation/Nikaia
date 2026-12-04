@@ -1,6 +1,6 @@
 // `a ?? m.get(k)` with an owned `a: String?` keeps text of its own beside a
 // view of what the map keeps: refused with the copy to write (#995, ADR-collections-v4
-// D26, ADR-text-representation-v1 D7), never handed to rustc.
+// D26, ADR-text-representation-v2 D7), never handed to rustc.
 use std::collections
 
 fn word(a: String?, m: collections::BTreeMap[String, String], k: String) -> String? {

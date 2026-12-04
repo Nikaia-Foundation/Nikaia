@@ -1,6 +1,6 @@
 // A name bound to a literal and later assigned an `if` or a `match` whose arms
 // are a field read through a `ref` parameter and text of its own holds
-// `EitherText` (ADR-text-representation-v1 D13, #841).
+// `EitherText` (ADR-text-representation-v2 D13, #841).
 struct Holder { name: String }
 
 fn pick(h: ref Holder, c: bool, n: i64) -> i64 {

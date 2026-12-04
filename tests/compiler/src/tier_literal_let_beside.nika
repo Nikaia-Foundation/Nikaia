@@ -1,5 +1,5 @@
 /// Functions that keep the text they are given, called with a name bound to
-/// a literal only from `src/tier_literal_let_beside_caller.nika` (ADR-text-representation-v1
+/// a literal only from `src/tier_literal_let_beside_caller.nika` (ADR-text-representation-v2
 /// D17, #2915).
 struct TierLiteralNote {
 	code: String,

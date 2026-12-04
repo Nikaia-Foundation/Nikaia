@@ -1,4 +1,4 @@
-// #803: a list of text literals handed to a `ref Vec[String]` parameter is text of its own (ADR-text-representation-v1 D4), as a typed `let` of it is.
+// #803: a list of text literals handed to a `ref Vec[String]` parameter is text of its own (ADR-text-representation-v2 D4), as a typed `let` of it is.
 struct Score {
     kinds: Vec[String],
 }

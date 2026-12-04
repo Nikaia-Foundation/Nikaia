@@ -325,7 +325,7 @@ pub fn changed_contracts(
 /// the language's own syntax, so the compiler's parser reads it, inside an
 /// `assert` of a function nobody calls, and the prover's own reading turns it
 /// into a term. Only `names` are variables of it. It is read unrefined: the
-/// text tiers (ADR-text-representation-v1) decide the types of `String` fields and results, and
+/// text tiers (ADR-text-representation-v2) decide the types of `String` fields and results, and
 /// this function has neither, so deciding them here was work nobody read.
 fn condition(arena: &mut TermArena, text: &str, names: &BTreeSet<String>) -> Option<i64> {
     let source = format!("fn __condition() {{\n    assert({text})\n}}\n");

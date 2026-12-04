@@ -1,4 +1,4 @@
-// #1288: `.to_string()` of a view is that view (Part I 2.2, ADR-text-representation-v1 D8),
+// #1288: `.to_string()` of a view is that view (Part I 2.2, ADR-text-representation-v2 D8),
 // so a view of a temporary handed back as `String` is refused with NK1104,
 // and the help names the copy, `.clone()`.
 fn first(s: String) -> String {

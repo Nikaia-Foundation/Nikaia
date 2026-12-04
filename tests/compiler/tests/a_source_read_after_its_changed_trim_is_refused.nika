@@ -1,4 +1,4 @@
-// A trim that is grown takes its source's text (ADR-text-representation-v1 D32, #1589),
+// A trim that is grown takes its source's text (ADR-text-representation-v2 D32, #1589),
 // so a read of the source after it is a use of a value given away (NK2105),
 // and a parameter only lent is not the body's to give: NK2302 asks for
 // `keep` or for a copy of the trim (D3).

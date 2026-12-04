@@ -111,7 +111,7 @@ impl EmitState {
             return
         }
         // **An arm of a choice that goes into a mixed position is wrapped on
-        // its own** (ADR-text-representation-v1 D14, `mixed_leaves`, #562): a view and text of
+        // its own** (ADR-text-representation-v2 D14, `mixed_leaves`, #562): a view and text of
         // its own are two types, and only `EitherText` holds both.
         // So is an arm beside one that is both kinds already (#2417).
         if self.facts.mixed_leaves.contains_key(at) || walk.either_arms.contains_key(at) {
@@ -503,7 +503,7 @@ impl EmitState {
                     out.push(emit_pending_read_caught(handle ?? "", flow.breaks_to))
                 } else if self.facts.shrunk_leaves.contains(at) {
                     // **A given cut's text that leaves gives back the buffer
-                    // it does not fill** (ADR-text-representation-v1 D32, #1589).
+                    // it does not fill** (ADR-text-representation-v2 D32, #1589).
                     out.push("nikaia_std::index::shrunk(")
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
                     out.push(")")
@@ -605,7 +605,7 @@ impl EmitState {
                 if self.facts.pushed_cuts.contains(at) {
                     // **A cut at a `text::Pos` or a trim pushed as text of its
                     // own takes its source's buffer**, as an index cut does
-                    // (ADR-text-representation-v1 D32, #1589).
+                    // (ADR-text-representation-v2 D32, #1589).
                     out.push("nikaia_std::index::shrunk({ let __cut = ")
                     self.emit_expr_method(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)
                     out.push("; let __span = nikaia_std::index::cut_span(&")
@@ -643,7 +643,7 @@ impl EmitState {
                 if self.facts.pushed_cuts.contains(at) {
                     // **A cut pushed as text of its own takes its source's
                     // buffer, and gives back what it does not fill**
-                    // (ADR-text-representation-v1 D32, #2291).
+                    // (ADR-text-representation-v2 D32, #2291).
                     out.push("nikaia_std::index::shrunk({ let __cut = ")
                     self.emit_core_index(world, walk, out, host, node, base, index, depth, flow, scope)
                     out.push("; let __span = nikaia_std::index::cut_span(&")

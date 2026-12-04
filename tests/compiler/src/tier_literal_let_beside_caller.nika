@@ -1,6 +1,6 @@
 /// Hands names bound to literals to the functions of
 /// `src/tier_literal_let_beside.nika`, which keep a `String?` and a `String`
-/// and read one: each name is declared `String` where it is kept (ADR-text-representation-v1
+/// and read one: each name is declared `String` where it is kept (ADR-text-representation-v2
 /// D17, #2915).
 pub fn tier_literal_lets() -> Vec[String] {
 	let help = "a help"

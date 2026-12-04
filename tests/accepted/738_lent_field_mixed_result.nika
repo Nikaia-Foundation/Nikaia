@@ -1,6 +1,6 @@
 // A field read through a borrowed parameter, handed back beside text of its
 // own, is lent into the mixed result, in the tail form as in the `return`
-// form (#738 item 2, ADR-text-representation-v1 D13, D15).
+// form (#738 item 2, ADR-text-representation-v2 D13, D15).
 struct Holder { name: String }
 impl Holder {
 	fn pick(self, c: bool) -> String { if c { self.name } else { f"x{1}" } }

@@ -1,5 +1,5 @@
 // #998: a match whose arms hand back new text (`i.to_string()`, `t.clone()`)
-// is text of its own, not a view of the scrutinee taken by value (ADR-text-representation-v1 D8).
+// is text of its own, not a view of the scrutinee taken by value (ADR-text-representation-v2 D8).
 enum BV { Int(i64), Text(String) }
 
 fn cloned(got: BV) -> String {

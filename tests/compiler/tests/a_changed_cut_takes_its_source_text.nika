@@ -1,5 +1,5 @@
 // A cut bound `let mut` and then grown takes its source's text and changes
-// it in that buffer (ADR-text-representation-v1 D32, #1589): before, the cut stayed a
+// it in that buffer (ADR-text-representation-v2 D32, #1589): before, the cut stayed a
 // view and `rest += "!"` became `+=` on a `&str` that rustc refused (NK1343).
 // A source owned here is handed over.
 

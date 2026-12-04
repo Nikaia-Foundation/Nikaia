@@ -1,6 +1,6 @@
 // #1287: a loop over `.lines()` or `.split(..)` of a call's result walks a
 // temporary the loop drops at its end. Its views are copied with `.clone()`
-// where text of its own is kept (ADR-text-representation-v1 D8); `.to_string()` or the bare
+// where text of its own is kept (ADR-text-representation-v2 D8); `.to_string()` or the bare
 // view there is refused with NK1102 (for_over_lines_of_a_throwing_call_refused),
 // never left to rustc.
 use std::fs

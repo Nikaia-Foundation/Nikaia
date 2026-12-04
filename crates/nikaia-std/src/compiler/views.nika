@@ -494,7 +494,7 @@ fn views_the_call_s(ty: ref Type, borrowing: i64) -> bool {
 }
 
 fn holds_view_written(ty: ref Type) -> bool {
-    // A view of static text borrows no buffer (ADR-text-representation-v1 D29).
+    // A view of static text borrows no buffer (ADR-text-representation-v2 D29).
     if ty.is_view && !ty.lasting {
         return true
     }
@@ -2103,7 +2103,7 @@ struct ResultSrcFlow {
     places: collections::BTreeSet[String],
     stores: collections::BTreeMap[String, collections::BTreeSet[String]],
     // The names the body grows (`grown_text_of`): a cut bound `mut` to one is
-    // given its text and carries no view (ADR-text-representation-v1 D32, #1589).
+    // given its text and carries no view (ADR-text-representation-v2 D32, #1589).
     grown: collections::BTreeSet[String],
 }
 
@@ -2548,7 +2548,7 @@ fn rsrc_struct_fields(unit: ref Unit, asked: ref Asked, here: ref Here, known: r
             more = rsrc_maybe(unit, asked, here, known, own_buffer, field.value, flow)
         }
         // **A parameter taken by value, given whole to a field of text of
-        // either kind** (ADR-text-representation-v1 D12, #1515), moves in as the field's own
+        // either kind** (ADR-text-representation-v2 D12, #1515), moves in as the field's own
         // text: the struct holds no view of it, as `=a` for a result.
         let mut whole = true
         if field.value != null {
@@ -2769,7 +2769,7 @@ fn rsrc_block(unit: ref Unit, asked: ref Asked, here: ref Here, known: ref colle
                     }
                 }
                 // **A cut a `let mut` grows is given its source's text**
-                // (ADR-text-representation-v1 D32, #1589): a buffer of its own.
+                // (ADR-text-representation-v2 D32, #1589): a buffer of its own.
                 let given = names.len() == 1 && flow.grown.contains(asked.names.resolve(names[0])) && given_cut_source(value, asked.names) != null
                 if !own_buffer(value) && !given {
                     for name in names {
@@ -3353,7 +3353,7 @@ fn rsrc_function(unit: ref Unit, asked: ref Asked, subject: ref Type?, trait_nam
             // **A parameter the body owns** (taken by value, not lent): a view
             // of it dies with the call, and nothing keeps it. Marked with a
             // `!`, which is refused where a way out reaches it.
-            // **One handed back whole into text of either kind** (ADR-text-representation-v1 D12,
+            // **One handed back whole into text of either kind** (ADR-text-representation-v2 D12,
             // #708) moves in as text of its own, no view: marked with a `=`,
             // which becomes a `!` once anything is read out of it.
             for arg in args {
@@ -3484,7 +3484,7 @@ fn rsrc_trait_result(asked: ref Asked, items: ref Vec[Spanned[Item]], trait_name
     return RsrcTraitResult { found: false, view: false, from: [] }
 }
 
-// A result of text of either kind (ADR-text-representation-v1 D12): `String` the text tiers made
+// A result of text of either kind (ADR-text-representation-v2 D12): `String` the text tiers made
 // mixed.
 fn rsrc_either_text(asked: ref Asked, ty: ref Type?) -> bool {
     let result = ty ?? return false
@@ -3554,7 +3554,7 @@ fn rsrc_report(asked: ref Asked, of: ref String, sources: ref Vec[String], decla
                 let message = f"{of} hands back a view of `{owned}`, which it takes by value, so the data is gone when the call returns."
                 let note = f"`{owned}` is moved into {of} and ends with it; a view of it can't outlive the call."
                 let mut help: String = "Take it as `ref`, so the view is of the caller's data, or hand back a copy: declare `-> String` and write `.clone()`."
-                // **Text is never written `ref`** (ADR-text-representation-v1 D2, NK1261, #1523):
+                // **Text is never written `ref`** (ADR-text-representation-v2 D2, NK1261, #1523):
                 // a text parameter is lent wherever the body does not keep
                 // it, so the way to a view of the caller's text is a copy
                 // where the body keeps it.
@@ -3852,7 +3852,7 @@ fn places_of(unit: ref Unit, asked: ref Asked, subject: ref Type?, at: ref Span,
     }
 }
 
-// Whether this unit's own entry lends the parameter at `at` (ADR-text-representation-v1 D5).
+// Whether this unit's own entry lends the parameter at `at` (ADR-text-representation-v2 D5).
 fn rsrc_lent(asked: ref Asked, contract: ref FnContract?, at: i64) -> bool {
     let own = contract ?? return false
     return lends_in_own(own, at, [asked.library])

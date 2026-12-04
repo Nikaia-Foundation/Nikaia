@@ -1,5 +1,5 @@
 // A text parameter taken by value, given whole to a nullable field of
-// either kind (ADR-text-representation-v1 D12) by a literal or by `with`, moves in as the
+// either kind (ADR-text-representation-v2 D12) by a literal or by `with`, moves in as the
 // field's own text, so the function may hand the struct back (#1515).
 struct Node {
 	name: String,

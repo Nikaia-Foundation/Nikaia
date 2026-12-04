@@ -2,7 +2,7 @@
 // whole to a parameter declared `ref Vec[String]` (`&[String]` below, a type
 // the tier walk does not follow): the list keeps text of its own, and so does
 // what is linked to it, so the views (`to_string()` of text is the text
-// itself, ADR-text-representation-v1 D8) are refused where they go in (D25), rather than the list
+// itself, ADR-text-representation-v2 D8) are refused where they go in (D25), rather than the list
 // becoming `EitherText` and the generated Rust failing - for a function's and
 // a method's parameter, a list handed back and a list stored in a field.
 
