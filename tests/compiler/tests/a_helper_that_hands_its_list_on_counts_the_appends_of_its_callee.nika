@@ -1,0 +1,74 @@
+// A helper that hands the list it takes `mut` to another helper counts that
+// helper's appends as its own (ADR-prover-checks-v1 D13, across a call,
+// #3126): `push_block` appends at most `1 + 5` items, its `return` ending
+// one path at `5`, so its calls prove `out.len() + 6 <= out.capacity()` and
+// leave the room to the caller, whose loop and the append after it are
+// proved. A helper that hands the list to one whose appends no count bounds
+// counts nothing, and neither does a helper that calls itself: the appends
+// after their calls are not asked.
+
+fn push_word(mut out: Vec[u8], value: u32) {
+	let digit = (value % 85) as u8
+	out.extend([digit, digit, digit, digit, digit])
+}
+
+fn push_block(mut out: Vec[u8], value: u32, take: i64) {
+	if take == 4 {
+		push_word(out, value)
+		return
+	}
+	out.push(1)
+	push_word(out, value)
+}
+
+fn push_some(mut out: Vec[u8], more: Vec[u8]) {
+	out.push(1)
+	out.extend(more)
+}
+
+fn wrap(mut out: Vec[u8], more: Vec[u8]) {
+	out.push(2)
+	push_some(out, more)
+}
+
+fn again(mut out: Vec[u8], k: i64) {
+	out.push(3)
+	if k > 0 {
+		again(out, k - 1)
+	}
+}
+
+pub fn blocks(n: i64) -> Vec[u8] {
+	assert(n >= 0 && n <= 1000000)
+	let mut out: Vec[u8] = Vec(capacity: 2 * n + 7)
+	let mut pos = 0
+	while pos + 4 <= n {
+		push_block(out, pos as u32, 4)
+		pos += 4
+	}
+	push_block(out, 7, n - pos)
+	out.push(0)
+	return out
+}
+
+pub fn wrapped(more: Vec[u8]) -> Vec[u8] {
+	let mut out: Vec[u8] = Vec(capacity: 10)
+	wrap(out, more)
+	out.push(0)
+	return out
+}
+
+pub fn repeated(k: i64) -> Vec[u8] {
+	assert(k >= 0 && k <= 3)
+	let mut out: Vec[u8] = Vec(capacity: 10)
+	again(out, k)
+	out.push(0)
+	return out
+}
+
+fn main() throws {
+	let b = blocks(13)
+	let w = wrapped([7, 8])
+	let r = repeated(2)
+	println(f"{b.len()} {w.len()} {r.len()}")
+}

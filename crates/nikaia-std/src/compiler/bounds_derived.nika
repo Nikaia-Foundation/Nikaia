@@ -83,10 +83,18 @@ pub struct DerivedFunction {
 /// its length between `old` and `old + most` and its room no smaller; where
 /// the claim is proved at the call, each append is proved under it by that
 /// count, no growth happens, and the caller keeps what it knew of the room.
+///
+/// **A count by a parameter** (#3126): where `by` is a parameter's place,
+/// the call appends at most `scale * by + most` items where it proves
+/// `0 <= by` as well, the function's claim `floor` (`-1` where `by` is
+/// unsigned).
 pub struct DerivedGrowth {
 	pub param: i64,
 	pub claim: i64,
 	pub most: i64,
+	pub by: i64,
+	pub scale: i64,
+	pub floor: i64,
 }
 
 /// **What the walk derives**, kept in `Around` from one body's walk to the
@@ -182,18 +190,34 @@ fn derived_of(
 		}
 	}
 	let steps = derived_step_functions(program, words)
+	// The free functions whose every call the derivation sees, which a count
+	// may be read of (#3126).
+	let mut gated: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let named = name ?? continue
+				let text = words.resolve(named).clone()
+				if derived_gate(item.node, text, false, defined, everywhere) == "" {
+					gated.insert(text)
+				}
+			},
+			else => {},
+		}
+	}
+	let counts = derived_counts(program, called, gated, words)
 	let mut position = 0
 	for item in program.items {
 		match item.node {
 			Item::Fn { .. } => {
-				derived_candidate(derived, item.node, position, false, defined, everywhere, steps, words)
+				derived_candidate(derived, item.node, position, false, defined, everywhere, steps, counts, words)
 				position += 1
 			},
 			Item::Impl { trait_name, methods, .. } => {
 				for method in methods {
 					// A trait's method is called wherever the trait is.
 					if trait_name == null {
-						derived_candidate(derived, method.node, position, true, defined, everywhere, steps, words)
+						derived_candidate(derived, method.node, position, true, defined, everywhere, steps, counts, words)
 					}
 					position += 1
 				}
@@ -231,37 +255,23 @@ fn derived_candidate(
 	defined: ref collections::BTreeMap[String, i64],
 	everywhere: ref DerivedScan,
 	steps: ref collections::BTreeMap[String, (i64, DerivedStep)],
+	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
 	words: ref winnow_grammar::InternerContext,
 ) {
 	match item {
-		Item::Fn { name, receiver, args, config, spread, body, is_public, is_extern, .. } => {
+		Item::Fn { name, args, body, .. } => {
 			let named = name ?? return
 			let text = words.resolve(named).clone()
-			let gate = if is_public {
-				"a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)"
-			} else if is_extern {
-				"an `extern` function"
-			} else if (receiver != null) != method {
-				"a function of an `impl` that takes no `self`"
-			} else if spread != null || !config.is_empty() {
-				"a function with a spread or settings"
-			} else if (args.is_empty() && !method) {
-				"a function without parameters"
-			} else if (defined[text] ?? 0) != 1 {
-				"a name defined more than once in the file"
-			} else if everywhere.values.contains(text) {
-				"a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
-			} else if (everywhere.calls[text]?.len() ?? 0) == 0 {
-				"a function no body of the package calls"
-			} else {
-				""
-			}
+			let gate = derived_gate(item, text, method, defined, everywhere)
 			if gate != "" {
 				derived.gates.insert(text.clone(), gate)
 				return
 			}
 			let sites = everywhere.calls[text] ?? return
-			let claims = derived_claims(args, body, method, steps, words)
+			// **What the body appends to each list it takes `mut`** (#3126):
+			// counted callees first, or here where a cycle leaves it uncounted.
+			let counted = counts[text]?.clone() ?? derived_counted_of(args, body, counts, words)
+			let claims = derived_claims(args, body, method, steps, counted, words)
 			if claims.is_empty() {
 				derived.gates.insert(
 					text.clone(),
@@ -283,7 +293,7 @@ fn derived_candidate(
 			for arg in args {
 				params.push(words.resolve(arg.name).clone())
 			}
-			let leaves = derived_leaves(params, claims, body, words)
+			let leaves = derived_leaves(claims, counted)
 			derived.functions.insert(
 				text.clone(),
 				DerivedFunction {
@@ -298,6 +308,42 @@ fn derived_candidate(
 			)
 		},
 		else => {},
+	}
+}
+
+/// **The first gate that stops `item` as a candidate**, empty where none
+/// does (#1863).
+fn derived_gate(
+	item: ref Item,
+	text: ref String,
+	method: bool,
+	defined: ref collections::BTreeMap[String, i64],
+	everywhere: ref DerivedScan,
+) -> String {
+	match item {
+		Item::Fn { receiver, args, config, spread, is_public, is_extern, .. } => {
+			return if is_public {
+
+			"a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14)"
+		} else if is_extern {
+			"an `extern` function"
+		} else if (receiver != null) != method {
+			"a function of an `impl` that takes no `self`"
+		} else if spread != null || !config.is_empty() {
+			"a function with a spread or settings"
+		} else if (args.is_empty() && !method) {
+			"a function without parameters"
+		} else if (defined[text] ?? 0) != 1 {
+			"a name defined more than once in the file"
+		} else if everywhere.values.contains(text) {
+			"a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
+		} else if (everywhere.calls[text]?.len() ?? 0) == 0 {
+			"a function no body of the package calls"
+		} else {
+			""
+		}
+		},
+		else => return "",
 	}
 }
 
@@ -408,6 +454,7 @@ fn derived_claims(
 	body: ref Block,
 	method: bool,
 	steps: ref collections::BTreeMap[String, (i64, DerivedStep)],
+	counted: ref Vec[DerivedCounted],
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let mut ints: Vec[String] = []
@@ -671,7 +718,15 @@ fn derived_claims(
 		}
 	}
 	// The room shapes come last, on a budget of their own (#3126).
-	for claim in derived_room_claims(args, body, ints, words) {
+	// A count's `0 <= n` (#3126) is asked once, where the claims above do
+	// not ask it already.
+	for claim in derived_room_claims(args, body, ints, counted, words) {
+		if !claim.room {
+			let written = derived_written(claim)
+			if claims.iter().any(fn(was) { derived_written(was) == written }) {
+				continue
+			}
+		}
 		claims.push(claim)
 	}
 	return claims
@@ -689,6 +744,7 @@ fn derived_room_claims(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	ints: ref Vec[String],
+	counted: ref Vec[DerivedCounted],
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[DerivedClaim] {
 	let mut out: Vec[DerivedClaim] = []
@@ -700,15 +756,19 @@ fn derived_room_claims(
 	for e in visited_in_block(body) {
 		match e {
 			Expr::Binary { op, lhs, rhs, .. } => {
-				if op == BinaryOp::Lt || op == BinaryOp::Le || op == BinaryOp::Gt || op == BinaryOp::Ge {
-					names_in(lhs, words, compared)
-					names_in(rhs, words, compared)
-				}
+				if op == BinaryOp::Lt
+					|| op == BinaryOp::Le
+					|| op == BinaryOp::Gt
+					|| op == BinaryOp::Ge {
+						names_in(lhs, words, compared)
+						names_in(rhs, words, compared)
+					}
 			},
 			else => {},
 		}
 	}
-	for arg in args {
+	for k in 0..<args.len() {
+		let arg = args[k]
 		if !arg.mutable || !derived_list_type(words.resolve(arg.ty.name)) {
 			continue
 		}
@@ -716,14 +776,72 @@ fn derived_room_claims(
 		if !derived_appends_in(visited_in_block(body), list, words) {
 			continue
 		}
-		let most = derived_appended(body, list, words)
-		if most != null && (most ?? 0) > 0 {
-			out.push(DerivedClaim { left: "", strict: false, right: list.clone(), length: false, each: false, fixed: null, scale: 1, offset: most ?? 0, apart: false, room: true })
+		// **The count the body's text bounds the appends by** (#3126): a
+		// number, or `c * n + d` by a parameter `n`, which asks `0 <= n`
+		// too where `n` is signed.
+		let mut found = false
+		for c in counted {
+			if c.param != k as i64 {
+				continue
+			}
+			found = true
+			if c.count.by == "" {
+				out.push(DerivedClaim {
+					left: "",
+					strict: false,
+					right: list.clone(),
+					length: false,
+					each: false,
+					fixed: null,
+					scale: 1,
+					offset: c.count.offset,
+					apart: false,
+					room: true,
+				})
+			} else {
+				out.push(DerivedClaim {
+					left: c.count.by.clone(),
+					strict: false,
+					right: list.clone(),
+					length: false,
+					each: false,
+					fixed: null,
+					scale: c.count.scale,
+					offset: c.count.offset,
+					apart: false,
+					room: true,
+				})
+				if c.by_signed {
+					out.push(DerivedClaim {
+						left: "",
+						strict: false,
+						right: c.count.by.clone(),
+						length: false,
+						each: false,
+						fixed: null,
+						scale: 1,
+						offset: 0,
+						apart: false,
+						room: false,
+					})
+				}
+			}
 		}
-		if most == null {
+		if !found {
 			for p in ints {
 				if compared.contains(p) {
-					out.push(DerivedClaim { left: p.clone(), strict: false, right: list.clone(), length: false, each: false, fixed: null, scale: 1, offset: 0, apart: false, room: true })
+					out.push(DerivedClaim {
+						left: p.clone(),
+						strict: false,
+						right: list.clone(),
+						length: false,
+						each: false,
+						fixed: null,
+						scale: 1,
+						offset: 0,
+						apart: false,
+						room: true,
+					})
 				}
 			}
 		}
@@ -735,24 +853,53 @@ fn derived_room_claims(
 }
 
 /// **The lists a call leaves with their room** (ADR-prover-checks-v1 D13,
-/// across a call, #3126): of each room claim on a number of items alone,
-/// the list's parameter where the body only grows it by counted appends.
+/// across a call, #3126): of each list the body only grows (`grows`) by a
+/// count its text bounds, the room claim on that count, and of a count by a
+/// signed parameter, the claim `0 <= n` as well.
 fn derived_leaves(
-	params: ref Vec[String],
 	claims: ref Vec[DerivedClaim],
-	body: ref Block,
-	words: ref winnow_grammar::InternerContext,
+	counted: ref Vec[DerivedCounted],
 ) -> Vec[DerivedGrowth] {
 	let mut out: Vec[DerivedGrowth] = []
-	for k in 0..<claims.len() {
-		let claim = claims[k]
-		if !claim.room || claim.left != "" || claim.offset <= 0 {
+	for c in counted {
+		if !c.grows {
 			continue
 		}
-		let param = params.iter().position(fn(p) { p == claim.right }) ?? continue
-		if derived_only_grows(body, claim.right, words) {
-			out.push(DerivedGrowth { param: param as i64, claim: k, most: claim.offset })
+		let mut room = -1
+		let mut floor = -1
+		for k in 0..<claims.len() {
+			let claim = claims[k]
+			if claim.room
+				&& claim.right == c.list
+				&& claim.left == c.count.by
+				&& claim.offset == c.count.offset
+				&& (c.count.by == "" || claim.scale == c.count.scale) {
+					room = k as i64
+				}
+			if !claim.room
+				&& c.count.by != ""
+				&& claim.left == ""
+				&& claim.right == c.count.by
+				&& !claim.strict
+				&& !claim.length
+				&& !claim.each
+				&& claim.fixed == null
+				&& !claim.apart
+				&& claim.offset == 0 {
+					floor = k as i64
+				}
 		}
+		if room < 0 || (c.by_signed && floor < 0) {
+			continue
+		}
+		out.push(DerivedGrowth {
+			param: c.param,
+			claim: room,
+			most: c.count.offset,
+			by: c.by_param,
+			scale: c.count.scale,
+			floor: if c.by_signed { floor } else { -1 },
+		})
 	}
 	return out
 }
@@ -760,9 +907,15 @@ fn derived_leaves(
 /// **Whether `block` changes `list` only by appending to it**: every use of
 /// the name is the receiver of a `push` or an `extend`, of a method that
 /// reads the list or writes its items in place (`keeps_length`, `reserve`
-/// aside, which changes the room), or the list an index reads or writes.
-/// Not handed to a call, not bound anew, not shortened.
-fn derived_only_grows(block: ref Block, list: ref String, words: ref winnow_grammar::InternerContext) -> bool {
+/// aside, which changes the room), or the list an index reads or writes,
+/// or the list handed to a function `counts` says only grows it (#3126).
+/// Not handed to any other call, not bound anew, not shortened.
+fn derived_only_grows(
+	block: ref Block,
+	list: ref String,
+	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
 	let mut named = 0
 	let mut kept = 0
 	for e in visited_in_block(block) {
@@ -783,6 +936,19 @@ fn derived_only_grows(block: ref Block, list: ref String, words: ref winnow_gram
 			Expr::Index { base, .. } => {
 				if derived_names(base, list, words) {
 					kept += 1
+				}
+			},
+			// Handed to a function that only grows it (#3126).
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(n, _) => words.resolve(n).clone(),
+					else => continue,
+				}
+				let counted = counts[callee] ?? continue
+				for j in 0..<args.len() {
+					if derived_names(args[j], list, words) && counted.iter().any(fn(c) { c.param == j as i64 && c.grows }) {
+						kept += 1
+					}
 				}
 			},
 			else => {},
@@ -840,54 +1006,647 @@ fn derived_names(expr: ref Expr, list: ref String, words: ref winnow_grammar::In
 	}
 }
 
-/// **The most items `block` appends to `list` on any path**, where each
-/// append is a `push` or an `extend` of items written out at a statement of
-/// its own, an `if`'s branches the larger of the two: none where an append
-/// stands in a loop, in another expression, or the list is handed to a
-/// call.
-fn derived_appended(block: ref Block, list: ref String, words: ref winnow_grammar::InternerContext) -> i64? {
-	let mut total = 0
-	for stmt in block.stmts {
-		let added: i64 = match stmt.node {
-			Stmt::Expr(expr) => derived_appended_expr(expr, list, words) ?? return null,
-			else => if derived_appends_in(visited_in_stmt(stmt.node), list, words) { return null } else { 0 },
-		}
-		total += added
-	}
-	return total
+/// **How many items a function appends to a list it takes `mut`, at most**
+/// (ADR-prover-checks-v1 D13, across a call, #3126): `scale * by + offset`,
+/// `by` a whole-number parameter the body never binds again, or empty for a
+/// number alone. Read off the body's text alone, so it bounds the appends
+/// whatever the walk proves of them; where `by` is a parameter it holds where
+/// `0 <= by`.
+pub struct DerivedCount {
+	pub by: String,
+	pub scale: i64,
+	pub offset: i64,
 }
 
-fn derived_appended_expr(expr: ref Expr, list: ref String, words: ref winnow_grammar::InternerContext) -> i64? {
-	match expr {
-		Expr::MethodCall { receiver, method, args, .. } => {
-			if derived_names(receiver, list, words) && args.len() == 1 && !derived_appends_in(visited_in_expr(args[0]), list, words) {
-				let m = words.resolve(method)
-				if m == "push" {
-					return 1
+/// **A list parameter's count** (#3126): the parameter at `param`, named
+/// `list`, its count, the place of the count's `by` among the parameters (`-1` for a
+/// number alone), and whether the body only grows the list
+/// (`derived_only_grows`), which a call needs to leave the room.
+pub struct DerivedCounted {
+	pub param: i64,
+	pub list: String,
+	pub count: DerivedCount,
+	pub by_param: i64,
+	/// Whether the count's parameter is signed, so that a call proves `0 <=
+	/// n` before it leaves anything.
+	pub by_signed: bool,
+	pub grows: bool,
+}
+
+/// **What a block appends on its paths** (#3126): the most on a path that
+/// runs on past its end, where `through`, and the most on one that leaves
+/// it by a `return`, `break` or `continue`.
+struct DerivedTally {
+	through: bool,
+	at: DerivedCount,
+	out: DerivedCount,
+}
+
+/// What a count reads where nothing is appended.
+fn derived_none() -> DerivedCount {
+	return DerivedCount { by: "", scale: 0, offset: 0 }
+}
+
+/// The most a count may grow to: a larger one is no count (#3126).
+fn derived_count_cap() -> i64 {
+	return 1 << 30
+}
+
+/// `a + b`; none where they count by two parameters, or grow past the cap.
+fn derived_count_add(a: ref DerivedCount, b: ref DerivedCount) -> DerivedCount? {
+	if a.by != "" && b.by != "" && a.by != b.by {
+		return null
+	}
+	let by = if a.by != "" { a.by.clone() } else { b.by.clone() }
+	let scale = a.scale + b.scale
+	let offset = a.offset + b.offset
+	if scale > derived_count_cap() || offset > derived_count_cap() {
+		return null
+	}
+	return DerivedCount { by: by, scale: scale, offset: offset }
+}
+
+/// At least the larger of `a` and `b`, where their `by` is not below `0`:
+/// the larger scale and the larger offset.
+fn derived_count_max(a: ref DerivedCount, b: ref DerivedCount) -> DerivedCount? {
+	if a.by != "" && b.by != "" && a.by != b.by {
+		return null
+	}
+	let by = if a.by != "" { a.by.clone() } else { b.by.clone() }
+	return DerivedCount { by: by, scale: a.scale.max(b.scale), offset: a.offset.max(b.offset) }
+}
+
+/// `turns` times a number `each`; none where it grows past the cap.
+fn derived_count_times(turns: ref DerivedCount, each: i64) -> DerivedCount? {
+	if each > derived_count_cap()
+		|| turns.scale > derived_count_cap() / each.max(1)
+		|| turns.offset > derived_count_cap() / each.max(1) {
+			return null
+		}
+	return DerivedCount {
+		by: turns.by.clone(),
+		scale: turns.scale * each,
+		offset: turns.offset * each,
+	}
+}
+
+/// **The counts of the lists each function appends to** (ADR-prover-checks-v1
+/// D13, across a call, #3126), callees first: a function whose calls of
+/// functions taking a list `mut` are all counted comes next, so that a list
+/// it hands to one counts that one's appends as its own. What a cycle holds
+/// is never counted, so recursion counts nothing. Only a free function
+/// `derived_gate` lets through is counted, whose every call the derivation
+/// sees.
+fn derived_counts(
+	program: ref Program,
+	called: ref Vec[collections::BTreeSet[String]],
+	gated: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Vec[DerivedCounted]] {
+	let mut counts: collections::BTreeMap[String, Vec[DerivedCounted]] = collections::BTreeMap()
+	// Each function taking a list `mut`, by name: its place among the items
+	// and among the bodies.
+	let mut takers: collections::BTreeMap[String, (i64, i64)] = collections::BTreeMap()
+	let mut position = 0
+	for at in 0..<program.items.len() {
+		match program.items[at].node {
+			Item::Fn { name, args, .. } => {
+				let here = position
+				position += 1
+				let named = name ?? continue
+				let text = words.resolve(named)
+				if gated.contains(text)
+					&& args.iter().any(fn(arg) {
+						arg.mutable && derived_list_type(words.resolve(arg.ty.name))
+					}) {
+						takers.insert(text.clone(), (at as i64, here))
+					}
+			},
+			Item::Impl { methods, .. } => {
+				position += methods.len() as i64
+			},
+			else => {},
+		}
+	}
+	if takers.is_empty() {
+		return counts
+	}
+	// How many takers each taker calls that are not counted yet.
+	let mut waiting: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut callers: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut ready: Vec[String] = []
+	for (name, place) in takers {
+		let mut count = 0
+		for callee in called[place.1] {
+			if takers.contains_key(callee) {
+				count += 1
+				let mut those = callers[callee]?.clone() ?? []
+				those.push(name.clone())
+				callers.insert(callee.clone(), those)
+			}
+		}
+		waiting.insert(name.clone(), count)
+		if count == 0 {
+			ready.push(name.clone())
+		}
+	}
+	while !ready.is_empty() {
+		let name = ready.pop() ?? break
+		let place = takers[name] ?? continue
+		match program.items[place.0].node {
+			Item::Fn { args, body, .. } => {
+				let counted = derived_counted_of(args, body, counts, words)
+				counts.insert(name.clone(), counted)
+			},
+			else => {},
+		}
+		for caller in callers[name]?.clone() ?? [] {
+			let left = (waiting[caller] ?? 0) - 1
+			waiting.insert(caller.clone(), left)
+			if left == 0 {
+				ready.push(caller)
+			}
+		}
+	}
+	return counts
+}
+
+/// **Of each list a function takes `mut` and appends to, the count** its
+/// body's text bounds the appends by (#3126), with what `counts` holds of
+/// the functions it hands the list to.
+fn derived_counted_of(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[DerivedCounted] {
+	let mut out: Vec[DerivedCounted] = []
+	// The whole-number parameters a count may be read by.
+	let mut fixed: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		let name = words.resolve(arg.name)
+		if arg.ty.generics.is_empty()
+			&& is_whole_number(words.resolve(arg.ty.name))
+			&& !rebinds(body, name, words) {
+				fixed.insert(name.clone())
+			}
+	}
+	for k in 0..<args.len() {
+		let arg = args[k]
+		if !arg.mutable || !derived_list_type(words.resolve(arg.ty.name)) {
+			continue
+		}
+		let list = words.resolve(arg.name).clone()
+		let tally = derived_tally(body, derived_none(), list, fixed, counts, words) ?? continue
+		let most = if tally.through { derived_count_max(tally.at, tally.out) ?? continue } else {
+			tally.out
+		}
+		if most.scale == 0 && most.offset == 0 {
+			continue
+		}
+		let mut by_param = -1
+		let mut by_signed = false
+		if most.by != "" {
+			let at = args.iter().position(fn(a) { words.resolve(a.name) == most.by }) ?? continue
+			by_param = at as i64
+			by_signed = !words.resolve(args[at].ty.name).starts_with("u")
+		}
+		let grows = derived_only_grows(body, list, counts, words)
+		out.push(DerivedCounted {
+			param: k as i64,
+			list: list,
+			count: most,
+			by_param: by_param,
+			by_signed: by_signed,
+			grows: grows,
+		})
+	}
+	return out
+}
+
+/// **The most `block` appends to `list`**, its paths counted from `start`
+/// (#3126): a `push`, an `extend` of items written out, a call of a function
+/// counted in `counts` that is handed the list, an `if`'s branches the
+/// larger, and a loop the items of one turn times its turns where a range
+/// or a counter bounds them (`derived_turns`). None where an append stands
+/// anywhere else.
+fn derived_tally(
+	block: ref Block,
+	start: DerivedCount,
+	list: ref String,
+	fixed: ref collections::BTreeSet[String],
+	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedTally? {
+	let mut tally = DerivedTally { through: true, at: start, out: derived_none() }
+	// The names a `let mut i = 3` of this block starts at a number, which
+	// no statement since binds again.
+	let mut counters: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for stmt in block.stmts {
+		if !tally.through {
+			break
+		}
+		let appends = derived_appends_in(visited_in_stmt(stmt.node), list, words)
+		match stmt.node {
+			Stmt::Return(_) => {
+				if appends {
+					return null
 				}
-				if m == "extend" {
-					return match args[0] {
-						Expr::ListLit { items, .. } => items.len() as i64,
-						else => null,
+				tally.out = derived_count_max(tally.out, tally.at) ?? return null
+				tally.through = false
+			},
+			Stmt::Break => {
+				tally.out = derived_count_max(tally.out, tally.at) ?? return null
+				tally.through = false
+			},
+			Stmt::Continue => {
+				tally.out = derived_count_max(tally.out, tally.at) ?? return null
+				tally.through = false
+			},
+			Stmt::Let { names, mutable, value, .. } => {
+				if appends {
+					// A call's result bound to a name (`let n = put(out)`).
+					match value {
+						Expr::Call { func, args, .. } => {
+							let added = derived_call_count(func, args, list, fixed, counts, words)
+								?? return null
+							tally.at = derived_count_add(tally.at, added) ?? return null
+						},
+						else => return null,
 					}
 				}
-			}
+				for name in names {
+					counters.remove(words.resolve(name))
+				}
+				if mutable && names.len() == 1 {
+					match value {
+						Expr::LitInt { value, negative, .. } => {
+							if !negative && value < (derived_count_cap() as u64) {
+								counters.insert(words.resolve(names[0]).clone(), value as i64)
+							}
+						},
+						else => {},
+					}
+				}
+				continue
+			},
+			Stmt::Expr(expr) => {
+				tally = derived_tally_expr(expr, tally, list, fixed, counts, words) ?? return null
+			},
+			Stmt::For { iter, body, .. } => {
+				if appends {
+					if derived_appends_in(visited_in_expr(iter), list, words) {
+						return null
+					}
+					let turns = derived_range_turns(iter, fixed, words) ?? return null
+					let each = derived_turn(body, list, fixed, counts, words) ?? return null
+					let all = derived_count_times(turns, each) ?? return null
+					tally.at = derived_count_add(tally.at, all) ?? return null
+				}
+			},
+			Stmt::While { cond, body } => {
+				if appends {
+					if derived_appends_in(visited_in_expr(cond), list, words) {
+						return null
+					}
+					let turns = derived_while_turns(cond, body, counters, fixed, words)
+						?? return null
+					let each = derived_turn(body, list, fixed, counts, words) ?? return null
+					let all = derived_count_times(turns, each) ?? return null
+					tally.at = derived_count_add(tally.at, all) ?? return null
+				}
+			},
+			else => {
+				if appends {
+					return null
+				}
+			},
+		}
+		for name in assigned_in_statement(stmt.node, words) {
+			counters.remove(name)
+		}
+	}
+	return tally
+}
+
+/// The most one turn of a loop appends, where that is a number.
+fn derived_turn(
+	body: ref Block,
+	list: ref String,
+	fixed: ref collections::BTreeSet[String],
+	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let tally = derived_tally(body, derived_none(), list, fixed, counts, words) ?? return null
+	let most = if tally.through { derived_count_max(tally.at, tally.out) ?? return null } else {
+		tally.out
+	}
+	if most.by != "" {
+		return null
+	}
+	return most.offset
+}
+
+/// One statement's expression counted on from `tally`.
+fn derived_tally_expr(
+	expr: ref Expr,
+	tally: DerivedTally,
+	list: ref String,
+	fixed: ref collections::BTreeSet[String],
+	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedTally? {
+	let mut next = tally
+	match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if derived_names(receiver, list, words)
+				&& args.len() == 1
+				&& !derived_appends_in(visited_in_expr(args[0]), list, words) {
+					let m = words.resolve(method)
+					let mut added = -1
+					if m == "push" {
+						added = 1
+					} else if m == "extend" {
+						match args[0] {
+							Expr::ListLit { items, .. } => {
+								added = items.len() as i64
+							},
+							else => {},
+						}
+					}
+					if added >= 0 {
+						let count = DerivedCount { by: "", scale: 0, offset: added }
+						next.at = derived_count_add(next.at, count) ?? return null
+						return next
+					}
+				}
+		},
+		Expr::Call { func, args, .. } => {
+			let added = derived_call_count(func, args, list, fixed, counts, words) ?? return null
+			next.at = derived_count_add(next.at, added) ?? return null
+			return next
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			if derived_appends_in(visited_in_expr(cond), list, words) {
 				return null
 			}
-			let a = derived_appended(then_branch, list, words) ?? return null
-			let other = else_branch ?? return a
-			let b = derived_appended(other, list, words) ?? return null
-			return if a > b { a } else { b }
+			let a = derived_tally(then_branch, next.at.clone(), list, fixed, counts, words)
+				?? return null
+			let mut b = DerivedTally { through: true, at: next.at.clone(), out: derived_none() }
+			if else_branch != null {
+				let other = else_branch ?? return null
+				b = derived_tally(other, next.at.clone(), list, fixed, counts, words) ?? return null
+			}
+			let mut joined = DerivedTally {
+				through: a.through || b.through,
+				at: derived_none(),
+				out: next.out.clone(),
+			}
+			joined.out = derived_count_max(joined.out, a.out) ?? return null
+			joined.out = derived_count_max(joined.out, b.out) ?? return null
+			if a.through {
+				joined.at = derived_count_max(joined.at, a.at) ?? return null
+			}
+			if b.through {
+				joined.at = derived_count_max(joined.at, b.at) ?? return null
+			}
+			return joined
 		},
 		else => {},
 	}
 	if derived_appends_in(visited_in_expr(expr), list, words) {
 		return null
 	}
-	return 0
+	return next
+}
+
+/// **What a call appends to `list`** (#3126): nothing where it is not
+/// handed the list; where the callee is counted (`counts`) and only grows
+/// it, that count, its `by` read off the argument handed for it - a number,
+/// or a parameter `fixed` holds; none for any other call handed the list.
+fn derived_call_count(
+	func: ref Expr,
+	args: ref Vec[Expr],
+	list: ref String,
+	fixed: ref collections::BTreeSet[String],
+	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedCount? {
+	let mut handed = false
+	for a in args {
+		if derived_appends_in(visited_in_expr(a), list, words) || derived_mentions(a, list, words) {
+			handed = true
+		}
+	}
+	if !handed {
+		return derived_none()
+	}
+	let name = match func {
+		Expr::Variable(n, _) => words.resolve(n).clone(),
+		else => return null,
+	}
+	let counted = counts[name] ?? return null
+	let mut total = derived_none()
+	for j in 0..<args.len() {
+		if !derived_names(args[j], list, words) {
+			if derived_mentions(args[j], list, words)
+				|| derived_appends_in(visited_in_expr(args[j]), list, words) {
+					return null
+				}
+			continue
+		}
+		let mut found: DerivedCounted? = null
+		for c in counted {
+			if c.param == j as i64 && c.grows {
+				found = c.clone()
+			}
+		}
+		let c = found ?? return null
+		let mut each = c.count.clone()
+		if c.by_param >= 0 {
+			each = match args[c.by_param] {
+				Expr::LitInt { value, negative, .. } => {
+					if negative {
+						DerivedCount { by: "", scale: 0, offset: c.count.offset }
+					} else if value >= (derived_count_cap() as u64) {
+						return null
+					} else {
+						let given = DerivedCount { by: "", scale: 0, offset: value as i64 }
+						let times = derived_count_times(given, c.count.scale) ?? return null
+						let rest = DerivedCount { by: "", scale: 0, offset: c.count.offset }
+						derived_count_add(times, rest) ?? return null
+					}
+				},
+				Expr::Variable(n, _) => {
+					let given = words.resolve(n)
+					if !fixed.contains(given) {
+						return null
+					}
+					DerivedCount { by: given.clone(), scale: c.count.scale, offset: c.count.offset }
+				},
+				else => return null,
+			}
+		}
+		total = derived_count_add(total, each) ?? return null
+	}
+	return total
+}
+
+/// Whether `expr` reads the name `list` anywhere.
+fn derived_mentions(
+	expr: ref Expr,
+	list: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for e in visited_in_expr(expr) {
+		if derived_names(e, list, words) {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The turns of a `for` over a range** (#3126): `a..<b` from a number `a`
+/// that is not below `0` runs at most `b` turns where `0 <= b`, `a..=b` one
+/// more; `b` a number, or a parameter `fixed` holds.
+fn derived_range_turns(
+	iter: ref Expr,
+	fixed: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedCount? {
+	match iter {
+		Expr::Range { start, end, inclusive, .. } => {
+			let from = match start {
+				Expr::LitInt { value, negative, .. } => {
+					if negative || value >= (derived_count_cap() as u64) {
+						return null
+					}
+					value as i64
+				},
+				else => return null,
+			}
+			return derived_bound_turns(end, from, inclusive, fixed, words)
+		},
+		else => return null,
+	}
+}
+
+/// The turns a counter from `from` takes up to `bound`, below it or, where
+/// `inclusive`, up to it as well.
+fn derived_bound_turns(
+	bound: ref Expr,
+	from: i64,
+	inclusive: bool,
+	fixed: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedCount? {
+	let extra = if inclusive { 1 } else { 0 }
+	return match bound {
+		Expr::LitInt { value, negative, .. } => {
+			if negative {
+				derived_none()
+			} else if value >= (derived_count_cap() as u64) {
+				null
+			} else {
+				DerivedCount { by: "", scale: 0, offset: (value as i64 + extra - from).max(0) }
+			}
+		},
+		Expr::Variable(name, _) => {
+			let p = words.resolve(name)
+			if fixed.contains(p) { DerivedCount { by: p.clone(), scale: 1, offset: extra } } else {
+				null
+			}
+		},
+		else => null,
+	}
+}
+
+/// **The turns of a `while` over a counter** (#3126): `while i < b`
+/// (`i <= b`, `b > i`, `b >= i`), where a `let mut i = a` of the same block
+/// starts `i` at a number `a` not below `0`, the body steps it by
+/// `i += s`, `s` at least `1`, once, as a statement of its own, binds it
+/// nowhere else and leaves no turn by a `break` or a `continue`.
+fn derived_while_turns(
+	cond: ref Expr,
+	body: ref Block,
+	counters: ref collections::BTreeMap[String, i64],
+	fixed: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedCount? {
+	match cond {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op == BinaryOp::Lt || op == BinaryOp::Le {
+				return derived_counter_turns(
+					lhs,
+					rhs,
+					op == BinaryOp::Le,
+					body,
+					counters,
+					fixed,
+					words,
+				)
+			}
+			if op == BinaryOp::Gt || op == BinaryOp::Ge {
+				return derived_counter_turns(
+					rhs,
+					lhs,
+					op == BinaryOp::Ge,
+					body,
+					counters,
+					fixed,
+					words,
+				)
+			}
+		},
+		else => {},
+	}
+	return null
+}
+
+fn derived_counter_turns(
+	counter: ref Expr,
+	bound: ref Expr,
+	inclusive: bool,
+	body: ref Block,
+	counters: ref collections::BTreeMap[String, i64],
+	fixed: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedCount? {
+	let i = match counter {
+		Expr::Variable(n, _) => words.resolve(n).clone(),
+		else => return null,
+	}
+	let from = counters[i] ?? return null
+	if turn_jumps(body, words) > 0 {
+		return null
+	}
+	let mut steps = 0
+	for stmt in body.stmts {
+		let mut step = false
+		match stmt.node {
+			Stmt::Assign { target, op, value } => {
+				let added = if op != null { (op ?? BinaryOp::Sub) == BinaryOp::Add } else { false }
+				if derived_names(target, i, words) && added {
+					match value {
+						Expr::LitInt { value, negative, .. } => {
+							step = !negative && value >= 1
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		if step {
+			steps += 1
+		} else if rebinds_in_statement(stmt.node, i, words) {
+			return null
+		}
+	}
+	if steps != 1 {
+		return null
+	}
+	return derived_bound_turns(bound, from, inclusive, fixed, words)
 }
 
 /// The most claims of the widened shapes one function is asked about at
@@ -1392,7 +2151,7 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 	if claim.room {
 		let mut grown = f"{claim.right}.len()"
 		if claim.left != "" {
-			grown = f"{grown} + {claim.left}"
+			grown = if claim.scale == 1 { f"{grown} + {claim.left}" } else { f"{grown} + {claim.scale} * {claim.left}" }
 		}
 		if claim.offset != 0 {
 			grown = f"{grown} + {claim.offset}"

@@ -1,0 +1,92 @@
+// A helper that appends in a loop the turns of which a parameter counts
+// leaves the room to its caller (ADR-prover-checks-v1 D13, across a call,
+// #3126): `pairs` appends at most `2 * k` items, `ranged` at most `3 * k +
+// 1`, so their calls prove `out.len() + 2 * k <= out.capacity()` and `0 <=
+// k`, the helpers' appends are proved under them, and the caller keeps its
+// room with `out.len() <= old + 2 * k`: the append after the call is
+// proved. A loop no parameter bounds counts nothing, nor does one whose
+// counter a branch steps, nor a call that does not prove `0 <= k`: the
+// appends after their calls are not asked.
+
+fn pairs(mut out: Vec[u8], k: i64) {
+	let mut i = 0
+	while i < k {
+		out.push(1)
+		out.push(2)
+		i += 1
+	}
+}
+
+fn ranged(mut out: Vec[u8], k: i64) {
+	out.push(9)
+	for j in 0..<k {
+		out.extend([1, 2, j as u8])
+	}
+}
+
+fn copied(mut out: Vec[u8], data: Vec[u8]) {
+	let mut i = 0
+	while i < data.len() {
+		out.push(data[i])
+		i += 1
+	}
+}
+
+fn some_turns(mut out: Vec[u8], k: i64, step: bool) {
+	let mut i = 0
+	while i < k {
+		out.push(4)
+		if step {
+			i += 1
+		}
+		i += 1
+	}
+}
+
+pub fn doubled(k: i64) -> Vec[u8] {
+	assert(k >= 0 && k <= 1000)
+	let mut out: Vec[u8] = Vec(capacity: 2 * k + 1)
+	pairs(out, k)
+	out.push(0)
+	return out
+}
+
+pub fn tripled(k: i64) -> Vec[u8] {
+	assert(k >= 0 && k <= 1000)
+	let mut out: Vec[u8] = Vec(capacity: 3 * k + 2)
+	ranged(out, k)
+	out.push(0)
+	return out
+}
+
+pub fn any_sign(k: i64) -> Vec[u8] {
+	assert(k <= 1000)
+	let mut out: Vec[u8] = Vec(capacity: 2001)
+	pairs(out, k)
+	out.push(0)
+	return out
+}
+
+pub fn copy(data: Vec[u8]) -> Vec[u8] {
+	let mut out: Vec[u8] = Vec(capacity: data.len() + 1)
+	copied(out, data)
+	out.push(0)
+	return out
+}
+
+pub fn stepped(k: i64) -> Vec[u8] {
+	assert(k >= 0 && k <= 1000)
+	let mut out: Vec[u8] = Vec(capacity: k + 1)
+	some_turns(out, k, true)
+	out.push(0)
+	return out
+}
+
+fn main() throws {
+	let d = doubled(3)
+	let t = tripled(2)
+	let u = any_sign(-1)
+	let c = copy([1, 2, 3])
+	let s = stepped(4)
+	println(f"{d.len()} {t.len()} {u.len()} {c.len()} {s.len()}")
+}
