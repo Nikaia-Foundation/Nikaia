@@ -481,8 +481,18 @@ fn reason_element_from(
 			else => reason_element_from(inner, top, words),
 		},
 		Expr::Index { base, .. } => reason_element_of(base, top, words),
-		Expr::MethodCall { receiver, method, .. } => reason_element_by(receiver, words.resolve(method), top, words),
-		Expr::SafeMethod { receiver, method, .. } => reason_element_by(receiver, words.resolve(method), top, words),
+		Expr::MethodCall { receiver, method, .. } => reason_element_by(
+			receiver,
+			words.resolve(method),
+			top,
+			words,
+		),
+		Expr::SafeMethod { receiver, method, .. } => reason_element_by(
+			receiver,
+			words.resolve(method),
+			top,
+			words,
+		),
 		else => f"{element()}: another read",
 	}
 }

@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1602 (Draft)
+**Version:** 0.0.1603 (Draft)
 **Date:** 2026-12-04
 
 ---
@@ -1936,9 +1936,12 @@ The program writes the tree as the tree. A value that held a whole value of its
 own type inline would be larger than itself, so the compiler keeps such a field
 somewhere else and the program never names where: it is built, read, matched
 and assigned as the type it declares (ADR-246). What that costs is one
-allocation per such field built. A pattern cannot yet look *inside* such a part
-(`Expr::Add(Expr::Num(n), b)`); a name binds it, and a `match` in the arm asks
-the question.
+allocation per such field built. A pattern may look one level *inside* such a
+part, `Expr::Add(Expr::Num(0), b)`, and into several parts of the arm at once,
+`Expr::Add(Expr::Num(a), Expr::Num(b))` (ADR-246 D5). It may not yet look
+further, `Expr::Mul(Expr::Add(Expr::Num(x), y), z)`, nor inside such a part in
+one alternative of an `|` (3.4); both are refused with `NK1193` (ADR-246 D4).
+There a name binds the part, and a `match` in the arm asks the question.
 
 **An enum with one variant is built by its type's name** (ADR-347): the
 variant adds nothing the type does not say.

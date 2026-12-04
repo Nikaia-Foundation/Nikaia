@@ -1,0 +1,17 @@
+error[NK1386]: Alternative 2 of rule `w`, `"<="`, is never tried: alternative 1, `"<"`, matches the start of every input `"<="` matches (`"<"` begins `"<="`).
+  --> tests/grammar_never_tried_after_a_shorter_literal.nika:7:5
+   |
+ 7 | 		| "<=" -> { "le" }
+   |     ^^^^
+   |
+   = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+   = help: Write the longer alternative `"<="` before `"<"`.
+error[NK1386]: Alternative 2 of rule `w`, `"x" "<=" "y"`, is never tried: alternative 1, `"x" "<"`, matches the start of every input `"x" "<=" "y"` matches (`"<"` begins `"<="`).
+   --> tests/grammar_never_tried_after_a_shorter_literal.nika:13:5
+    |
+ 13 | 		| "x" "<=" "y" -> { "le" }
+    |     ^^^^^^^^^^^^
+    |
+    = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+    = help: Write the longer alternative `"x" "<=" "y"` before `"x" "<"`.
+2 type errors

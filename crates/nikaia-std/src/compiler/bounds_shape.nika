@@ -426,9 +426,11 @@ fn read_let(
 			seen.shape.constants.insert(name.clone(), n ?? 0)
 		}
 	}
-	if is_list_literal(value) || is_empty_map(value, words) || returning_call(value, seen.returning, words) {
-		seen.shape.roots.insert(name.clone())
-	}
+	if is_list_literal(value)
+		|| is_empty_map(value, words)
+		|| returning_call(value, seen.returning, words) {
+			seen.shape.roots.insert(name.clone())
+		}
 }
 
 /// **A call of a free function found to return a list** (ADR-prover-found-facts-v1 D5):

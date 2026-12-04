@@ -11,15 +11,15 @@ use std::hash
 
 /// A word a build setting does not take, in the words the compiler reports.
 pub enum ProjectSettingsRefusal {
-    Refused(String),
+	Refused(String),
 }
 
 impl Error for ProjectSettingsRefusal {
-    fn message(ref self) -> String {
-        return match self {
-            ProjectSettingsRefusal::Refused(why) => why.clone(),
-        }
-    }
+	fn message(ref self) -> String {
+		return match self {
+			ProjectSettingsRefusal::Refused(why) => why.clone(),
+		}
+	}
 }
 
 /// **The build switches as words**: flag over manifest over built-in
@@ -27,119 +27,119 @@ impl Error for ProjectSettingsRefusal {
 /// hashes what was asked for); the emitter wants the parsed value, which
 /// `Settings::build` holds beside them.
 pub struct ProjectWords {
-    pub target: String,
-    pub reentrancy_check: String,
-    /// `--optimization`, or `[build] optimization`: `name:level` words,
-    /// comma-separated, the last one for a name deciding
-    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1). Empty where
-    /// neither says anything.
-    pub optimization: String,
-    /// **What a claim shown false with values is**
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D8): `error`, the
-    /// default, refuses the program; `warn` builds it, the claim checked where
-    /// it is reached. The bypass for a program a better prover now refutes.
-    pub refuted_claims: String,
-    /// **What a claim the compiler did not prove is**
-    /// ([ADR-380](../../../docs/specification/adr/adr-380.md) D2): `error`, the
-    /// default, refuses the program (`NK1300`); `warn` builds it, each such
-    /// claim a warning and a check where it is reached.
-    pub unproved_claims: String,
-    /// **What an index, an overflow or a division the compiler does not
-    /// prove is** ([ADR-prover-refusals-v1](../../../../docs/specification/adr/adr-prover-refusals-v1.md)
-    /// D5): `allow`, the default, builds it with its check; `error` refuses
-    /// the program (`NK1313`), each such site with the guard that proves it.
-    pub unproved_checks: String,
-    /// **What data from outside at a raw sink is, unproved and not allowed**
-    /// (ADR-raw-sinks-1 D3): `warn`, the default until our own code builds
-    /// under the check (D8), builds it, each such call a warning; `error`
-    /// refuses the program (`NK1308`). Read from the application's manifest only.
-    pub raw_sinks: String,
-    /// **Who sets the environment** ([ADR-397](../../../docs/specification/adr/adr-397.md)
-    /// D4): `operator`, the default, makes what `env::var` and `env::vars`
-    /// hand back trusted but for a name a CGI host fills (D1, D2);
-    /// `untrusted` makes all of it untrusted, and lets a privileged start
-    /// reach `main` (D3). Read from the application's manifest only.
-    pub environment: String,
-    /// **The raw sinks this build allows** (ADR-raw-sinks-1 D4, D5): the
-    /// application's `[allow]` keys, a dependency's as `NAME:key`, and each
-    /// `--allow` word after them.
-    pub allow: Vec[String],
-    /// **What the operator chose** (ADR-trust-v1 D1-D3): the program's own
-    /// manifest's `[trust]`, as `manifest_trust` reads it (`stdin`, `args`,
-    /// `files`, `files:DIR`). No flag raises it, and a dependency's is never
-    /// read; it travels to the wrapper resolved, as the other words do.
-    pub trust: Vec[String],
-    /// **What is made** (ADR-284 D4): `"program"`; `"c-library"`, which
-    /// exports every `pub extern fn` with a body and writes the header; or
-    /// `"rust-library"`, the package as the lib crate `nikaia_<name>`
-    /// (ADR-393 D1).
-    pub artifact: String,
-    /// The prefix of every exported symbol (ADR-284 D13): `symbol-prefix`, or
-    /// the package's name with `-` written `_`.
-    pub symbol_prefix: String,
-    /// **Whether this is `nikaia test`'s build**
-    /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1): the program's
-    /// `test` blocks are compiled, and its `main` runs them by number. A
-    /// choice like the others, so the cache and the wrapper both see it.
-    pub tests: bool,
-    /// **A binding to write beside the library** (`nikaia bind <language>`,
-    /// [ADR-284](../../../docs/specification/adr/adr-284.md) D26): `python` or `node`,
-    /// or none for a plain build.
-    pub bind: String?,
-    /// **The features the binding carries** (`nikaia bind --features a,b`,
-    /// [ADR-393](../../../docs/specification/adr/adr-393.md) D5), with the
-    /// core; none binds `default`'s.
-    pub bind_features: Vec[String]?,
-    /// **The CPU level `--cpu` named** ([ADR-002](../../../docs/specification/adr/adr-002.md)
-    /// D6), where it is not the target's baseline: the build may use every
-    /// instruction it has, in the program and in `std`. None is the baseline,
-    /// and no `-C target-cpu` at all.
-    pub cpu: String?,
+	pub target: String,
+	pub reentrancy_check: String,
+	/// `--optimization`, or `[build] optimization`: `name:level` words,
+	/// comma-separated, the last one for a name deciding
+	/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1). Empty where
+	/// neither says anything.
+	pub optimization: String,
+	/// **What a claim shown false with values is**
+	/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D8): `error`, the
+	/// default, refuses the program; `warn` builds it, the claim checked where
+	/// it is reached. The bypass for a program a better prover now refutes.
+	pub refuted_claims: String,
+	/// **What a claim the compiler did not prove is**
+	/// ([ADR-380](../../../docs/specification/adr/adr-380.md) D2): `error`, the
+	/// default, refuses the program (`NK1300`); `warn` builds it, each such
+	/// claim a warning and a check where it is reached.
+	pub unproved_claims: String,
+	/// **What an index, an overflow or a division the compiler does not
+	/// prove is** ([ADR-prover-refusals-v1](../../../../docs/specification/adr/adr-prover-refusals-v1.md)
+	/// D5): `allow`, the default, builds it with its check; `error` refuses
+	/// the program (`NK1313`), each such site with the guard that proves it.
+	pub unproved_checks: String,
+	/// **What data from outside at a raw sink is, unproved and not allowed**
+	/// (ADR-raw-sinks-1 D3): `warn`, the default until our own code builds
+	/// under the check (D8), builds it, each such call a warning; `error`
+	/// refuses the program (`NK1308`). Read from the application's manifest only.
+	pub raw_sinks: String,
+	/// **Who sets the environment** ([ADR-397](../../../docs/specification/adr/adr-397.md)
+	/// D4): `operator`, the default, makes what `env::var` and `env::vars`
+	/// hand back trusted but for a name a CGI host fills (D1, D2);
+	/// `untrusted` makes all of it untrusted, and lets a privileged start
+	/// reach `main` (D3). Read from the application's manifest only.
+	pub environment: String,
+	/// **The raw sinks this build allows** (ADR-raw-sinks-1 D4, D5): the
+	/// application's `[allow]` keys, a dependency's as `NAME:key`, and each
+	/// `--allow` word after them.
+	pub allow: Vec[String],
+	/// **What the operator chose** (ADR-trust-v1 D1-D3): the program's own
+	/// manifest's `[trust]`, as `manifest_trust` reads it (`stdin`, `args`,
+	/// `files`, `files:DIR`). No flag raises it, and a dependency's is never
+	/// read; it travels to the wrapper resolved, as the other words do.
+	pub trust: Vec[String],
+	/// **What is made** (ADR-284 D4): `"program"`; `"c-library"`, which
+	/// exports every `pub extern fn` with a body and writes the header; or
+	/// `"rust-library"`, the package as the lib crate `nikaia_<name>`
+	/// (ADR-393 D1).
+	pub artifact: String,
+	/// The prefix of every exported symbol (ADR-284 D13): `symbol-prefix`, or
+	/// the package's name with `-` written `_`.
+	pub symbol_prefix: String,
+	/// **Whether this is `nikaia test`'s build**
+	/// ([ADR-269](../../../docs/specification/adr/adr-269.md) D1): the program's
+	/// `test` blocks are compiled, and its `main` runs them by number. A
+	/// choice like the others, so the cache and the wrapper both see it.
+	pub tests: bool,
+	/// **A binding to write beside the library** (`nikaia bind <language>`,
+	/// [ADR-284](../../../docs/specification/adr/adr-284.md) D26): `python` or `node`,
+	/// or none for a plain build.
+	pub bind: String?,
+	/// **The features the binding carries** (`nikaia bind --features a,b`,
+	/// [ADR-393](../../../docs/specification/adr/adr-393.md) D5), with the
+	/// core; none binds `default`'s.
+	pub bind_features: Vec[String]?,
+	/// **The CPU level `--cpu` named** ([ADR-002](../../../docs/specification/adr/adr-002.md)
+	/// D6), where it is not the target's baseline: the build may use every
+	/// instruction it has, in the program and in `std`. None is the baseline,
+	/// and no `-C target-cpu` at all.
+	pub cpu: String?,
 }
 
 /// `error` or `warn`, what `--refuted-claims` and `[build] refuted-claims`
 /// may say ([ADR-269](../../../docs/specification/adr/adr-269.md) D8).
 pub fn refuted_claims(word: String) -> String throws {
-    return match word {
-        "error" | "warn" => word,
-        else => throw ProjectSettingsRefusal::Refused(f"`refuted-claims` is `error` or `warn`, not `{word}`. `error` refuses a program with a claim the compiler shows false with values; `warn` builds it and checks the claim when it runs."),
-    }
+	return match word {
+		"error" | "warn" => word,
+		else => throw ProjectSettingsRefusal::Refused(f"`refuted-claims` is `error` or `warn`, not `{word}`. `error` refuses a program with a claim the compiler shows false with values; `warn` builds it and checks the claim when it runs."),
+	}
 }
 
 /// `error` or `warn`, what `--unproved-claims` and `[build] unproved-claims`
 /// may say ([ADR-380](../../../docs/specification/adr/adr-380.md) D2).
 pub fn unproved_claims(word: String) -> String throws {
-    return match word {
-        "error" | "warn" => word,
-        else => throw ProjectSettingsRefusal::Refused(f"`unproved-claims` is `error` or `warn`, not `{word}`. `error` refuses a program with a claim the compiler did not prove; `warn` builds it and checks the claim when it runs."),
-    }
+	return match word {
+		"error" | "warn" => word,
+		else => throw ProjectSettingsRefusal::Refused(f"`unproved-claims` is `error` or `warn`, not `{word}`. `error` refuses a program with a claim the compiler did not prove; `warn` builds it and checks the claim when it runs."),
+	}
 }
 
 /// `allow` or `error`, what `--unproved-checks` and `[build]
 /// unproved-checks` may say ([ADR-prover-refusals-v1](../../../../docs/specification/adr/adr-prover-refusals-v1.md) D5).
 pub fn unproved_checks(word: String) -> String throws {
-    return match word {
-        "allow" | "error" => word,
-        else => throw ProjectSettingsRefusal::Refused(f"`unproved-checks` is `allow` or `error`, not `{word}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `error` refuses the program until each is proved or guarded."),
-    }
+	return match word {
+		"allow" | "error" => word,
+		else => throw ProjectSettingsRefusal::Refused(f"`unproved-checks` is `allow` or `error`, not `{word}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `error` refuses the program until each is proved or guarded."),
+	}
 }
 
 /// `error` or `warn`, what `--raw-sinks` and `[build] raw-sinks` may say
 /// (ADR-raw-sinks-1 D3).
 pub fn raw_sinks(word: String) -> String throws {
-    return match word {
-        "error" | "warn" => word,
-        else => throw ProjectSettingsRefusal::Refused(f"`raw-sinks` is `error` or `warn`, not `{word}`. `error` refuses a program that hands data from outside to a raw sink unproved and not allowed; `warn` builds it and checks the data when the call is reached."),
-    }
+	return match word {
+		"error" | "warn" => word,
+		else => throw ProjectSettingsRefusal::Refused(f"`raw-sinks` is `error` or `warn`, not `{word}`. `error` refuses a program that hands data from outside to a raw sink unproved and not allowed; `warn` builds it and checks the data when the call is reached."),
+	}
 }
 
 /// `operator` or `untrusted`, what `--environment` and `[build] environment`
 /// may say ([ADR-397](../../../docs/specification/adr/adr-397.md) D4).
 pub fn environment(word: String) -> String throws {
-    return match word {
-        "operator" | "untrusted" => word,
-        else => throw ProjectSettingsRefusal::Refused(f"`environment` is `operator` or `untrusted`, not `{word}`. `operator` takes the environment as the operator's, but for the names a CGI host fills; `untrusted` takes every variable as data from outside, for a program meant to run setuid or whose environment a less trusted party sets."),
-    }
+	return match word {
+		"operator" | "untrusted" => word,
+		else => throw ProjectSettingsRefusal::Refused(f"`environment` is `operator` or `untrusted`, not `{word}`. `operator` takes the environment as the operator's, but for the names a CGI host fills; `untrusted` takes every variable as data from outside, for a program meant to run setuid or whose environment a less trusted party sets."),
+	}
 }
 
 /// **`name:on` or `name:off` words, comma-separated**, to what they decide
@@ -150,30 +150,33 @@ pub fn environment(word: String) -> String throws {
 /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D11): a check the
 /// walk proved is dropped unless the build says `off`.
 pub fn optimizations(words: String) -> (BoundsChecks, OverflowChecks) throws {
-    let mut bounds = BoundsChecks::Removed
-    let mut overflow = OverflowChecks::Removed
-    for word in words.split(",").map(fn(w) { w.trim() }).filter(fn(w) { !w.is_empty() }) {
-        let (name, level) = word.split_once(":") ?? throw ProjectSettingsRefusal::Refused(f"`--optimization={word}` needs `on` or `off`: write `--optimization=remove-bounds-checks:on` or `--optimization=remove-overflow-checks:on`")
-        match name {
-            "remove-bounds-checks" => {
-                bounds = BoundsChecks::parse(level) ?? throw ProjectSettingsRefusal::Refused(f"`remove-bounds-checks` is `on` or `off`, not `{level}`{project_settings_renamed(level)}")
-            },
-            // Read by `skip_free_at_exit`; checked here with the rest.
-            "skip-free-at-exit" => {
-                if !(match level { "on" | "off" => true, else => false }) {
-                    throw ProjectSettingsRefusal::Refused(f"`{name}` is `on` or `off`, not `{level}`")
-                }
-            },
-            "remove-overflow-checks" => {
-                overflow = OverflowChecks::parse(level) ?? throw ProjectSettingsRefusal::Refused(f"`remove-overflow-checks` is `on` or `off`, not `{level}`{project_settings_renamed(level)}")
-            },
-            // **Every build asks through a loop** (ADR-361 D14): the word
-            // that chose it is gone, not ignored.
-            "prove-through-loops" => throw ProjectSettingsRefusal::Refused(f"there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-361 D14). Remove `{word}`"),
-            else => throw ProjectSettingsRefusal::Refused(f"there is no optimization called `{name}`: the ones there are, are `remove-bounds-checks`, `remove-overflow-checks` and `skip-free-at-exit`"),
-        }
-    }
-    return (bounds, overflow)
+	let mut bounds = BoundsChecks::Removed
+	let mut overflow = OverflowChecks::Removed
+	for word in words.split(",").map(fn(w) { w.trim() }).filter(fn(w) { !w.is_empty() }) {
+		let (name, level) = word.split_once(":")
+			?? throw ProjectSettingsRefusal::Refused(f"`--optimization={word}` needs `on` or `off`: write `--optimization=remove-bounds-checks:on` or `--optimization=remove-overflow-checks:on`")
+		match name {
+			"remove-bounds-checks" => {
+				bounds = BoundsChecks::parse(level)
+					?? throw ProjectSettingsRefusal::Refused(f"`remove-bounds-checks` is `on` or `off`, not `{level}`{project_settings_renamed(level)}")
+			},
+			// Read by `skip_free_at_exit`; checked here with the rest.
+			"skip-free-at-exit" => {
+				if !(match level { "on" | "off" => true, else => false }) {
+					throw ProjectSettingsRefusal::Refused(f"`{name}` is `on` or `off`, not `{level}`")
+				}
+			},
+			"remove-overflow-checks" => {
+				overflow = OverflowChecks::parse(level)
+					?? throw ProjectSettingsRefusal::Refused(f"`remove-overflow-checks` is `on` or `off`, not `{level}`{project_settings_renamed(level)}")
+			},
+			// **Every build asks through a loop** (ADR-361 D14): the word
+			// that chose it is gone, not ignored.
+			"prove-through-loops" => throw ProjectSettingsRefusal::Refused(f"there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-361 D14). Remove `{word}`"),
+			else => throw ProjectSettingsRefusal::Refused(f"there is no optimization called `{name}`: the ones there are, are `remove-bounds-checks`, `remove-overflow-checks` and `skip-free-at-exit`"),
+		}
+	}
+	return (bounds, overflow)
 }
 
 /// **Every build asks through a loop**
@@ -182,7 +185,7 @@ pub fn optimizations(words: String) -> (BoundsChecks, OverflowChecks) throws {
 /// the loop's invariant, whatever the words say; [`optimizations`] refuses
 /// the word `prove-through-loops` that once chose it.
 pub fn prove_through_loops(words: String) -> bool {
-    return true
+	return true
 }
 
 /// **`skip-free-at-exit:on`**
@@ -191,7 +194,10 @@ pub fn prove_through_loops(words: String) -> bool {
 /// operating system. The last word for the name wins; [`optimizations`] has
 /// already refused a word that is not `on` or `off`.
 pub fn skip_free_at_exit(words: String) -> bool {
-    return (words.split(",").map(fn(w) { w.trim() }).filter_map(fn(w) { w.strip_prefix("skip-free-at-exit:") }).last() ?? "") == "on"
+	return (words.split(",").map(fn(w) { w.trim() }).filter_map(fn(w) {
+		w.strip_prefix("skip-free-at-exit:")
+	}).last() ?? "")
+		== "on"
 }
 
 /// **The words before ADR-prover-checks-v1 D9**: `basic` and `aggressive` were levels of
@@ -199,73 +205,93 @@ pub fn skip_free_at_exit(words: String) -> bool {
 /// word. What is proved no longer depends on the option, so the old words name
 /// the one thing they still mean.
 fn project_settings_renamed(level: String) -> String {
-    return match level {
-        "aggressive" | "basic" => ". The compiler now proves the same at every build, and the option only says whether a proved check is written without it: `aggressive` and `basic` are `on`",
-        else => "",
-    }
+	return match level {
+		"aggressive" | "basic" => ". The compiler now proves the same at every build, and the option only says whether a proved check is written without it: `aggressive` and `basic` are `on`",
+		else => "",
+	}
 }
 
 /// `[build] artifact` (ADR-284 D4): a program, a library C calls, or a lib
 /// crate Rust depends on (ADR-393 D1).
 pub fn artifact(word: String) -> String throws {
-    return match word {
-        "program" | "c-library" | "rust-library" => word,
-        else => throw ProjectSettingsRefusal::Refused(f"`artifact` is `program`, `c-library` or `rust-library`, not `{word}`. `c-library` makes a shared and a static library of the package, and its header, from every `pub extern fn` with a body; `rust-library` writes the package as the Rust lib crate `nikaia_<name>`."),
-    }
+	return match word {
+		"program" | "c-library" | "rust-library" => word,
+		else => throw ProjectSettingsRefusal::Refused(f"`artifact` is `program`, `c-library` or `rust-library`, not `{word}`. `c-library` makes a shared and a static library of the package, and its header, from every `pub extern fn` with a body; `rust-library` writes the package as the Rust lib crate `nikaia_<name>`."),
+	}
 }
 
 /// What Cargo is told for the CPU level: `-C target-cpu` for every crate
 /// built for the target, the program's and `std`'s, through Cargo's own
 /// configuration rather than the user's `RUSTFLAGS` (ADR-002 D6, ADR-325).
 pub fn cpu_config(words: ref ProjectWords, target: Target) -> Vec[String] {
-    return match words.cpu?.clone() {
-        level => [f"target.\"{target.triple()}\".rustflags=[\"-C\", \"target-cpu={level}\"]"],
-        null => [],
-    }
+	return match words.cpu?.clone() {
+		level => [f"target.\"{target.triple()}\".rustflags=[\"-C\", \"target-cpu={level}\"]"],
+		null => [],
+	}
 }
 
 /// The cache's view of this build (ADR-021 D5): the key of
 /// `Settings::choices`, whose backend is `"rust"`. `cpu_key` is
 /// `Settings::cpu_key`'s answer, read only where a level is named.
-pub fn choices_key(words: ref ProjectWords, bounds: BoundsChecks, overflow: OverflowChecks, skip_free_on: bool, through_loops_on: bool, cpu_key: String, crate_root: ref String, counts_heap: bool, every_item_public: bool) -> String {
-    let tests = if words.tests { "/tests" } else { "" }
-    // A build that lets a refuted claim through must not hand its
-    // lowering to one that refuses it.
-    let refuted = if words.refuted_claims == "warn" { "/refuted-claims:warn" } else { "" }
-    // The same for a claim not proved (ADR-380 D2).
-    let unproved = if words.unproved_claims == "warn" { "/unproved-claims:warn" } else { "" }
-    // A build that refuses every unproved check must not take the lowering
-    // of one that let them through (ADR-prover-refusals-v1 D5).
-    let checks = if words.unproved_checks == "error" { "/unproved-checks:error" } else { "" }
-    // A build that refuses a raw sink's data must not take the lowering of
-    // one that let it through (ADR-raw-sinks-1 D3); `warn` is the default.
-    let sinks = if words.raw_sinks == "error" { "/raw-sinks:error" } else { "" }
-    // What a program may claim about the environment, and whether its
-    // `main` lets a privileged start in, depends on who sets it (ADR-397 D4).
-    let environment = if words.environment == "untrusted" { "/environment:untrusted" } else { "" }
-    // What the operator trusts decides which claims on read data are
-    // checked rather than refused (ADR-trust-v1 D3).
-    let trusted = words.trust.join(",")
-    let trust = if trusted.is_empty() { "" } else { f"/trust:{trusted}" }
-    let removed_bounds = match bounds { BoundsChecks::Kept => "", else => f"/remove-bounds-checks:{bounds.name()}" }
-    let removed_overflow = match overflow { OverflowChecks::Kept => "", else => f"/remove-overflow-checks:{overflow.name()}" }
-    let skip_free = if skip_free_on { "/skip-free-at-exit:on" } else { "" }
-    // A library's lowering carries its entry points' wrappers,
-    // named by the prefix.
-    // A rust-library's error sums are `pub` (ADR-393 D1, #1447).
-    let library = if words.artifact == "c-library" { f"/c-library:{words.symbol_prefix}" } else if words.artifact == "rust-library" { "/rust-library" } else { "" }
-    // A `comptime` that reads `target::has` answers for the level
-    // (ADR-371 D6), so the lowering is kept per level.
-    let cpu = if words.cpu != null { f"/cpu:{cpu_key}" } else { "" }
-    // The package's items under a hand-written root are written below
-    // another path (ADR-rust-boundary-1 D23, #1447).
-    let root = if crate_root == "crate" { "" } else { f"/root:{crate_root}" }
-    // A dependency's lowering writes no allocator (ADR-327 D9).
-    let heap = if counts_heap { "" } else { "/dependency" }
-    // A package lowered for its own `tests/` programs has every item `pub`,
-    // a build of its own beside the private one (ADR-403 D4).
-    let open = if every_item_public { "/every-item-pub" } else { "" }
-    return f"{words.target}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}"
+pub fn choices_key(
+	words: ref ProjectWords,
+	bounds: BoundsChecks,
+	overflow: OverflowChecks,
+	skip_free_on: bool,
+	through_loops_on: bool,
+	cpu_key: String,
+	crate_root: ref String,
+	counts_heap: bool,
+	every_item_public: bool,
+) -> String {
+	let tests = if words.tests { "/tests" } else { "" }
+	// A build that lets a refuted claim through must not hand its
+	// lowering to one that refuses it.
+	let refuted = if words.refuted_claims == "warn" { "/refuted-claims:warn" } else { "" }
+	// The same for a claim not proved (ADR-380 D2).
+	let unproved = if words.unproved_claims == "warn" { "/unproved-claims:warn" } else { "" }
+	// A build that refuses every unproved check must not take the lowering
+	// of one that let them through (ADR-prover-refusals-v1 D5).
+	let checks = if words.unproved_checks == "error" { "/unproved-checks:error" } else { "" }
+	// A build that refuses a raw sink's data must not take the lowering of
+	// one that let it through (ADR-raw-sinks-1 D3); `warn` is the default.
+	let sinks = if words.raw_sinks == "error" { "/raw-sinks:error" } else { "" }
+	// What a program may claim about the environment, and whether its
+	// `main` lets a privileged start in, depends on who sets it (ADR-397 D4).
+	let environment = if words.environment == "untrusted" { "/environment:untrusted" } else { "" }
+	// What the operator trusts decides which claims on read data are
+	// checked rather than refused (ADR-trust-v1 D3).
+	let trusted = words.trust.join(",")
+	let trust = if trusted.is_empty() { "" } else { f"/trust:{trusted}" }
+	let removed_bounds = match bounds {
+		BoundsChecks::Kept => "",
+		else => f"/remove-bounds-checks:{bounds.name()}",
+	}
+	let removed_overflow = match overflow {
+		OverflowChecks::Kept => "",
+		else => f"/remove-overflow-checks:{overflow.name()}",
+	}
+	let skip_free = if skip_free_on { "/skip-free-at-exit:on" } else { "" }
+	// A library's lowering carries its entry points' wrappers,
+	// named by the prefix.
+	// A rust-library's error sums are `pub` (ADR-393 D1, #1447).
+	let library = if words.artifact == "c-library" {
+		f"/c-library:{words.symbol_prefix}"
+	} else if words.artifact == "rust-library" { "/rust-library" } else {
+		""
+	}
+	// A `comptime` that reads `target::has` answers for the level
+	// (ADR-371 D6), so the lowering is kept per level.
+	let cpu = if words.cpu != null { f"/cpu:{cpu_key}" } else { "" }
+	// The package's items under a hand-written root are written below
+	// another path (ADR-rust-boundary-1 D23, #1447).
+	let root = if crate_root == "crate" { "" } else { f"/root:{crate_root}" }
+	// A dependency's lowering writes no allocator (ADR-327 D9).
+	let heap = if counts_heap { "" } else { "/dependency" }
+	// A package lowered for its own `tests/` programs has every item `pub`,
+	// a build of its own beside the private one (ADR-403 D4).
+	let open = if every_item_public { "/every-item-pub" } else { "" }
+	return f"{words.target}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}"
 }
 
 /// What a panic does on this machine (ADR-037 D1), in Cargo's vocabulary.
@@ -274,33 +300,33 @@ pub fn choices_key(words: ref ProjectWords, bounds: BoundsChecks, overflow: Over
 /// traps and has no stack to unwind, and a build that asked for `unwind`
 /// there would be asking for something the machine does not have.
 pub fn panic_strategy(target: Target) -> String {
-    return match target {
-        Target::X86_64Linux | Target::Aarch64Linux => "unwind",
-        Target::Wasm32Unknown => "abort",
-        else => {
-            if target.is_bare_metal() || target.triple().starts_with("wasm") {
-                "abort"
-            } else {
-                "unwind"
-            }
-        },
-    }
+	return match target {
+		Target::X86_64Linux | Target::Aarch64Linux => "unwind",
+		Target::Wasm32Unknown => "abort",
+		else => {
+			if target.is_bare_metal() || target.triple().starts_with("wasm") {
+				"abort"
+			} else {
+				"unwind"
+			}
+		},
+	}
 }
 
 /// The user's flags (`CARGO_ENCODED_RUSTFLAGS` first, as Cargo reads them,
 /// else `RUSTFLAGS` split on whitespace) followed by `-C target-cpu=CPU`,
 /// joined with `\u{1f}`; `null` when neither variable is set (#753).
 pub fn encoded_with_cpu(encoded: String?, plain: String?, cpu: String) -> String? {
-    let mut flags: Vec[String] = match encoded?.clone() {
-        e => e.split("\u{1f}").filter(fn(f) { !f.is_empty() }).map(fn(f) { f.clone() }).collect(),
-        null => match plain?.clone() {
-            p => p.split_whitespace().map(fn(f) { f.clone() }).collect(),
-            null => return null,
-        },
-    }
-    flags.push("-C")
-    flags.push(f"target-cpu={cpu}")
-    return flags.join("\u{1f}")
+	let mut flags: Vec[String] = match encoded?.clone() {
+		e => e.split("\u{1f}").filter(fn(f) { !f.is_empty() }).map(fn(f) { f.clone() }).collect(),
+		null => match plain?.clone() {
+			p => p.split_whitespace().map(fn(f) { f.clone() }).collect(),
+			null => return null,
+		},
+	}
+	flags.push("-C")
+	flags.push(f"target-cpu={cpu}")
+	return flags.join("\u{1f}")
 }
 
 /// The variables that carry the resolved words to the `rustc` wrapper: Cargo
@@ -338,14 +364,14 @@ comptime PROJECT_SETTINGS_CPU_VAR: ref String = "NIKAIA_CPU"
 /// variable yet (#922), and `native` is what `rustc` says
 /// (`crate::sysroot::native_cpu`).
 pub trait ProjectSettingsHost {
-    /// The variable `name`, where it is set and is text.
-    fn env_var(ref self, name: ref String) -> String? sync
-    /// The CPU `rustc` finds on this machine for `triple`.
-    fn native_cpu(ref self, triple: ref String) -> String sync throws
-    /// Whether `to` became a hard link to `from`.
-    fn hard_link(ref self, from: ref fs::Path, to: ref fs::Path) -> bool sync
-    /// A path beside `path` that no other build writes at the same time.
-    fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
+	/// The variable `name`, where it is set and is text.
+	fn env_var(ref self, name: ref String) -> String? sync
+	/// The CPU `rustc` finds on this machine for `triple`.
+	fn native_cpu(ref self, triple: ref String) -> String sync throws
+	/// Whether `to` became a hard link to `from`.
+	fn hard_link(ref self, from: ref fs::Path, to: ref fs::Path) -> bool sync
+	/// A path beside `path` that no other build writes at the same time.
+	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
 }
 
 /// **Every switch's word, checked**, before anything is read, so a mistyped
@@ -353,62 +379,126 @@ pub trait ProjectSettingsHost {
 /// refuted and unproved claims' words and the artifact. The symbol prefix, the
 /// target's words and the optimizations are parsed by the Rust adapter, after
 /// these, in this order.
-fn project_settings_checked(target: String, reentrancy_check: String, optimization: String, refuted: String, unproved: String, checks: String, sinks: String, environment_word: String, made: String, symbol_prefix: String, tests: bool, cpu: String?) -> ProjectWords throws {
-    let refuted_claims = refuted_claims(refuted)
-    let unproved_claims = unproved_claims(unproved)
-    let unproved_checks = unproved_checks(checks)
-    let raw_sinks = raw_sinks(sinks)
-    let environment = environment(environment_word)
-    let artifact = artifact(made)
-    return ProjectWords { target: target, reentrancy_check: reentrancy_check, optimization: optimization, refuted_claims: refuted_claims, unproved_claims: unproved_claims, unproved_checks: unproved_checks, raw_sinks: raw_sinks, environment: environment, allow: [], trust: [], artifact: artifact, symbol_prefix: symbol_prefix, tests: tests, bind: null, bind_features: null, cpu: cpu }
+fn project_settings_checked(
+	target: String,
+	reentrancy_check: String,
+	optimization: String,
+	refuted: String,
+	unproved: String,
+	checks: String,
+	sinks: String,
+	environment_word: String,
+	made: String,
+	symbol_prefix: String,
+	tests: bool,
+	cpu: String?,
+) -> ProjectWords throws {
+	let refuted_claims = refuted_claims(refuted)
+	let unproved_claims = unproved_claims(unproved)
+	let unproved_checks = unproved_checks(checks)
+	let raw_sinks = raw_sinks(sinks)
+	let environment = environment(environment_word)
+	let artifact = artifact(made)
+	return ProjectWords {
+		target: target,
+		reentrancy_check: reentrancy_check,
+		optimization: optimization,
+		refuted_claims: refuted_claims,
+		unproved_claims: unproved_claims,
+		unproved_checks: unproved_checks,
+		raw_sinks: raw_sinks,
+		environment: environment,
+		allow: [],
+		trust: [],
+		artifact: artifact,
+		symbol_prefix: symbol_prefix,
+		tests: tests,
+		bind: null,
+		bind_features: null,
+		cpu: cpu,
+	}
 }
 
 /// **The words, flag over manifest over built-in default.** `manifest` is
 /// the manifest's `[build]` word for a key, or the default it is given;
 /// `package` the package's name, which names the symbol prefix where
 /// `[build]` does not.
-pub fn project_settings_resolve(manifest: fn(ref String, ref String) -> String sync, package: String?, target: String?, default_target: String) -> ProjectWords throws {
-    let target = target?.clone() ?? manifest("target", default_target)
-    // **No flag of its own** ([ADR-281](../../../docs/specification/adr/adr-281.md)
-    // D8): it *lives in the manifest*, because otherwise a shipped build is
-    // not reproducible, and Part I 1.2 names the two that a single build may
-    // override. The environment is not a second front door - it is how the
-    // resolved word reaches the wrapper, which Cargo owns the arguments of.
-    let reentrancy_check = manifest("reentrancy-check", "yes")
-    let optimization = manifest("optimization", "")
-    let refuted = manifest("refuted-claims", "error")
-    let unproved = manifest("unproved-claims", "error")
-    let checks = manifest("unproved-checks", "allow")
-    let sinks = manifest("raw-sinks", "warn")
-    let environment = manifest("environment", "operator")
-    let made = manifest("artifact", "program")
-    let named = (package ?? "program").replace("-", "_")
-    let symbol_prefix = manifest("symbol-prefix", named)
-    return project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, false, null)
+pub fn project_settings_resolve(
+	manifest: fn(ref String, ref String) -> String sync,
+	package: String?,
+	target: String?,
+	default_target: String,
+) -> ProjectWords throws {
+	let target = target?.clone() ?? manifest("target", default_target)
+	// **No flag of its own** ([ADR-281](../../../docs/specification/adr/adr-281.md)
+	// D8): it *lives in the manifest*, because otherwise a shipped build is
+	// not reproducible, and Part I 1.2 names the two that a single build may
+	// override. The environment is not a second front door - it is how the
+	// resolved word reaches the wrapper, which Cargo owns the arguments of.
+	let reentrancy_check = manifest("reentrancy-check", "yes")
+	let optimization = manifest("optimization", "")
+	let refuted = manifest("refuted-claims", "error")
+	let unproved = manifest("unproved-claims", "error")
+	let checks = manifest("unproved-checks", "allow")
+	let sinks = manifest("raw-sinks", "warn")
+	let environment = manifest("environment", "operator")
+	let made = manifest("artifact", "program")
+	let named = (package ?? "program").replace("-", "_")
+	let symbol_prefix = manifest("symbol-prefix", named)
+	return project_settings_checked(
+		target,
+		reentrancy_check,
+		optimization,
+		refuted,
+		unproved,
+		checks,
+		sinks,
+		environment,
+		made,
+		symbol_prefix,
+		false,
+		null,
+	)
 }
 
 /// **What the driver put in the environment.** Absent means the wrapper was
 /// run by hand, and the built-in defaults are the honest answer.
-pub fn project_settings_from_env[H: ProjectSettingsHost](default_target: String, host: ref H) -> ProjectWords throws {
-    let target = host.env_var(PROJECT_SETTINGS_TARGET_VAR) ?? default_target
-    let reentrancy_check = host.env_var(PROJECT_SETTINGS_REENTRANCY_VAR) ?? "yes"
-    let optimization = host.env_var(PROJECT_SETTINGS_OPTIMIZATION_VAR) ?? ""
-    let refuted = host.env_var(PROJECT_SETTINGS_REFUTED_VAR) ?? "error"
-    let unproved = host.env_var(PROJECT_SETTINGS_UNPROVED_VAR) ?? "error"
-    let checks = host.env_var(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR) ?? "allow"
-    let sinks = host.env_var(PROJECT_SETTINGS_RAW_SINKS_VAR) ?? "warn"
-    let environment = host.env_var(PROJECT_SETTINGS_ENVIRONMENT_VAR) ?? "operator"
-    let made = host.env_var(PROJECT_SETTINGS_ARTIFACT_VAR) ?? "program"
-    let symbol_prefix = host.env_var(PROJECT_SETTINGS_PREFIX_VAR) ?? "program"
-    let tests = host.env_var(PROJECT_SETTINGS_TESTS_VAR) != null
-    let level = host.env_var(PROJECT_SETTINGS_CPU_VAR) ?? ""
-    let cpu: String? = if level.is_empty() { null } else { level }
-    let mut words = project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)
-    let trusted = host.env_var(PROJECT_SETTINGS_TRUST_VAR) ?? ""
-    if !trusted.is_empty() {
-        words.trust = trusted.split("\u{1f}").map(fn(f) { f.clone() }).collect()
-    }
-    return words
+pub fn project_settings_from_env[H: ProjectSettingsHost](
+	default_target: String,
+	host: ref H,
+) -> ProjectWords throws {
+	let target = host.env_var(PROJECT_SETTINGS_TARGET_VAR) ?? default_target
+	let reentrancy_check = host.env_var(PROJECT_SETTINGS_REENTRANCY_VAR) ?? "yes"
+	let optimization = host.env_var(PROJECT_SETTINGS_OPTIMIZATION_VAR) ?? ""
+	let refuted = host.env_var(PROJECT_SETTINGS_REFUTED_VAR) ?? "error"
+	let unproved = host.env_var(PROJECT_SETTINGS_UNPROVED_VAR) ?? "error"
+	let checks = host.env_var(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR) ?? "allow"
+	let sinks = host.env_var(PROJECT_SETTINGS_RAW_SINKS_VAR) ?? "warn"
+	let environment = host.env_var(PROJECT_SETTINGS_ENVIRONMENT_VAR) ?? "operator"
+	let made = host.env_var(PROJECT_SETTINGS_ARTIFACT_VAR) ?? "program"
+	let symbol_prefix = host.env_var(PROJECT_SETTINGS_PREFIX_VAR) ?? "program"
+	let tests = host.env_var(PROJECT_SETTINGS_TESTS_VAR) != null
+	let level = host.env_var(PROJECT_SETTINGS_CPU_VAR) ?? ""
+	let cpu: String? = if level.is_empty() { null } else { level }
+	let mut words = project_settings_checked(
+		target,
+		reentrancy_check,
+		optimization,
+		refuted,
+		unproved,
+		checks,
+		sinks,
+		environment,
+		made,
+		symbol_prefix,
+		tests,
+		cpu,
+	)
+	let trusted = host.env_var(PROJECT_SETTINGS_TRUST_VAR) ?? ""
+	if !trusted.is_empty() {
+		words.trust = trusted.split("\u{1f}").map(fn(f) { f.clone() }).collect()
+	}
+	return words
 }
 
 /// **The command line's `--refuted-claims` and `--unproved-claims` over the
@@ -416,98 +506,114 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](default_target: String,
 /// [ADR-380](../../../docs/specification/adr/adr-380.md) D2): a single build
 /// may let through a claim a newer prover refutes, as it may name another
 /// target. The two words the build then has, refuted first.
-pub fn project_settings_refutations(words: ref ProjectWords, refuted: String?, unproved: String?) -> (String, String) throws {
-    let refuted_word = match refuted?.clone() {
-        word => refuted_claims(word),
-        null => words.refuted_claims.clone(),
-    }
-    let unproved_word = match unproved?.clone() {
-        word => unproved_claims(word),
-        null => words.unproved_claims.clone(),
-    }
-    return (refuted_word, unproved_word)
+pub fn project_settings_refutations(
+	words: ref ProjectWords,
+	refuted: String?,
+	unproved: String?,
+) -> (String, String) throws {
+	let refuted_word = match refuted?.clone() {
+		word => refuted_claims(word),
+		null => words.refuted_claims.clone(),
+	}
+	let unproved_word = match unproved?.clone() {
+		word => unproved_claims(word),
+		null => words.unproved_claims.clone(),
+	}
+	return (refuted_word, unproved_word)
 }
 
 /// **The command line's `--unproved-checks` over the manifest's**
 /// ([ADR-prover-refusals-v1](../../../../docs/specification/adr/adr-prover-refusals-v1.md) D5): the word the
 /// build then has.
 pub fn project_settings_unproved_checks(words: ref ProjectWords, flag: String?) -> String throws {
-    return match flag?.clone() {
-        word => unproved_checks(word),
-        null => words.unproved_checks.clone(),
-    }
+	return match flag?.clone() {
+		word => unproved_checks(word),
+		null => words.unproved_checks.clone(),
+	}
 }
 
 /// **The command line's `--raw-sinks` over the manifest's**
 /// (ADR-raw-sinks-1 D3): the word the build then has.
 pub fn project_settings_raw_sinks(words: ref ProjectWords, flag: String?) -> String throws {
-    return match flag?.clone() {
-        word => raw_sinks(word),
-        null => words.raw_sinks.clone(),
-    }
+	return match flag?.clone() {
+		word => raw_sinks(word),
+		null => words.raw_sinks.clone(),
+	}
 }
 
 /// **The command line's `--environment` over the manifest's**
 /// ([ADR-397](../../../docs/specification/adr/adr-397.md) D4): the word the
 /// build then has.
 pub fn project_settings_environment(words: ref ProjectWords, flag: String?) -> String throws {
-    return match flag?.clone() {
-        word => environment(word),
-        null => words.environment.clone(),
-    }
+	return match flag?.clone() {
+		word => environment(word),
+		null => words.environment.clone(),
+	}
 }
 
 /// **What the build allows** (ADR-raw-sinks-1 D4, D5, D15): the manifest's
 /// `[allow]` words, then each `--allow=KEY` or `--allow=PACKAGE:KEY`, a path
 /// key with `=SOURCE` for one source (`--allow=untrusted-paths-read=args`);
 /// a key or a source outside the known ones is refused naming them.
-pub fn project_settings_allowed(manifest: ref Vec[String], flags: ref Vec[String]) -> Vec[String] throws {
-    let mut allowed = manifest.clone()
-    for flag in flags {
-        let named = match flag.split_once(":") {
-            (_, key) => key,
-            null => flag.clone(),
-        }
-        let mut key = named.clone()
-        match named.split_once("=") {
-            (before, source) => {
-                key = before.clone()
-                if !key.starts_with("untrusted-paths-") || !raw_sinks_allow_sources().iter().any(fn(known) { known == source }) {
-                    let sources = raw_sinks_allow_sources().join(", ")
-                    throw ProjectSettingsRefusal::Refused(f"`--allow={flag}` names no source of a path key. A path key takes one of: {sources}, after `=`.")
-                }
-            },
-            null => {}
-        }
-        if !raw_sinks_allow_keys().iter().any(fn(known) { known == key }) {
-            let expected = raw_sinks_allow_keys().join(", ")
-            throw ProjectSettingsRefusal::Refused(f"`--allow={flag}` names no raw sink. The keys are: {expected}, each alone or after a package's name and `:`.")
-        }
-        allowed.push(flag.clone())
-    }
-    return allowed
+pub fn project_settings_allowed(
+	manifest: ref Vec[String],
+	flags: ref Vec[String],
+) -> Vec[String] throws {
+	let mut allowed = manifest.clone()
+	for flag in flags {
+		let named = match flag.split_once(":") {
+			(_, key) => key,
+			null => flag.clone(),
+		}
+		let mut key = named.clone()
+		match named.split_once("=") {
+			(before, source) => {
+				key = before.clone()
+				if !key.starts_with("untrusted-paths-")
+					|| !raw_sinks_allow_sources().iter().any(fn(known) { known == source }) {
+						let sources = raw_sinks_allow_sources().join(", ")
+						throw ProjectSettingsRefusal::Refused(f"`--allow={flag}` names no source of a path key. A path key takes one of: {sources}, after `=`.")
+					}
+			},
+			null => {},
+		}
+		if !raw_sinks_allow_keys().iter().any(fn(known) { known == key }) {
+			let expected = raw_sinks_allow_keys().join(", ")
+			throw ProjectSettingsRefusal::Refused(f"`--allow={flag}` names no raw sink. The keys are: {expected}, each alone or after a package's name and `:`.")
+		}
+		allowed.push(flag.clone())
+	}
+	return allowed
 }
 
 /// **`--cpu=LEVEL`** ([ADR-002](../../../docs/specification/adr/adr-002.md)
 /// D6): one of the target's `levels`, the baseline first, or the build fails
 /// naming them. The baseline is the same build as no level at all: `null`.
-pub fn project_settings_chosen_cpu(level: String, levels: ref Vec[String], target_name: String) -> String? throws {
-    if !levels.iter().any(fn(known) { known == level }) {
-        let named = levels.iter().map(fn(known) { f"`{known}`" }).collect().join(", ")
-        throw ProjectSettingsRefusal::Refused(f"`--cpu={level}` is not a CPU level of `{target_name}`. Its levels are: {named}.")
-    }
-    return if level != levels[0] { level } else { null }
+pub fn project_settings_chosen_cpu(
+	level: String,
+	levels: ref Vec[String],
+	target_name: String,
+) -> String? throws {
+	if !levels.iter().any(fn(known) { known == level }) {
+		let named = levels.iter().map(fn(known) { f"`{known}`" }).collect().join(", ")
+		throw ProjectSettingsRefusal::Refused(f"`--cpu={level}` is not a CPU level of `{target_name}`. Its levels are: {named}.")
+	}
+	return if level != levels[0] { level } else { null }
 }
 
 /// The CPU level as a dimension of the compiled `std` (ADR-002 D6): empty
 /// for the baseline, the level's name, and for `native` the CPU `rustc`
 /// finds on this machine for `triple`, never the word.
-pub fn project_settings_cpu_key[H: ProjectSettingsHost](words: ref ProjectWords, triple: String, host: ref H) -> String throws {
-    let level = words.cpu?.clone() ?? return ""
-    return match level {
-        "native" => host.native_cpu(triple),
-        else => level,
-    }
+pub fn project_settings_cpu_key[H: ProjectSettingsHost](
+	words: ref ProjectWords,
+	triple: String,
+	host: ref H,
+) -> String throws {
+	let level = words.cpu?.clone() ?? return ""
+	return match level {
+		"native" => host.native_cpu(triple),
+		else => level,
+	}
 }
 
 /// **`--cpu` against the user's `RUSTFLAGS`** (#753, ADR-002 D6, Part III
@@ -515,13 +621,17 @@ pub fn project_settings_cpu_key[H: ProjectSettingsHost](words: ref ProjectWords,
 /// `CARGO_ENCODED_RUSTFLAGS` is set, so then the child gets
 /// `CARGO_ENCODED_RUSTFLAGS`: the user's flags, then `-C target-cpu=L` last
 /// (the level wins, the flags still apply). `null` where nothing is needed.
-pub fn project_settings_cpu_rustflags[H: ProjectSettingsHost](words: ref ProjectWords, triple: String, host: ref H) -> String? throws {
-    if words.cpu == null {
-        return null
-    }
-    let encoded = host.env_var("CARGO_ENCODED_RUSTFLAGS")
-    let plain = host.env_var("RUSTFLAGS")
-    return encoded_with_cpu(encoded, plain, project_settings_cpu_key(words, triple, host))
+pub fn project_settings_cpu_rustflags[H: ProjectSettingsHost](
+	words: ref ProjectWords,
+	triple: String,
+	host: ref H,
+) -> String? throws {
+	if words.cpu == null {
+		return null
+	}
+	let encoded = host.env_var("CARGO_ENCODED_RUSTFLAGS")
+	let plain = host.env_var("RUSTFLAGS")
+	return encoded_with_cpu(encoded, plain, project_settings_cpu_key(words, triple, host))
 }
 
 /// **The words, for the wrapper.** Cargo owns the wrapper's arguments, so the
@@ -529,57 +639,57 @@ pub fn project_settings_cpu_rustflags[H: ProjectSettingsHost](words: ref Project
 /// travel already resolved, because a second resolution is a second chance
 /// to disagree.
 pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)] {
-    let mut env: Vec[(String, String)] = [
-        (PROJECT_SETTINGS_TARGET_VAR.clone(), words.target.clone()),
-        (PROJECT_SETTINGS_REENTRANCY_VAR.clone(), words.reentrancy_check.clone()),
-        (PROJECT_SETTINGS_OPTIMIZATION_VAR.clone(), words.optimization.clone()),
-        (PROJECT_SETTINGS_REFUTED_VAR.clone(), words.refuted_claims.clone()),
-        (PROJECT_SETTINGS_UNPROVED_VAR.clone(), words.unproved_claims.clone()),
-        (PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.clone(), words.unproved_checks.clone()),
-        (PROJECT_SETTINGS_RAW_SINKS_VAR.clone(), words.raw_sinks.clone()),
-        (PROJECT_SETTINGS_ENVIRONMENT_VAR.clone(), words.environment.clone()),
-        (PROJECT_SETTINGS_ARTIFACT_VAR.clone(), words.artifact.clone()),
-        (PROJECT_SETTINGS_PREFIX_VAR.clone(), words.symbol_prefix.clone()),
-    ]
-    if !words.trust.is_empty() {
-        env.push((PROJECT_SETTINGS_TRUST_VAR.clone(), words.trust.join("\u{1f}")))
-    }
-    if words.tests {
-        env.push((PROJECT_SETTINGS_TESTS_VAR.clone(), "1"))
-    }
-    match words.cpu?.clone() {
-        level => env.push((PROJECT_SETTINGS_CPU_VAR.clone(), level)),
-        null => {},
-    }
-    return env
+	let mut env: Vec[(String, String)] = [
+		(PROJECT_SETTINGS_TARGET_VAR.clone(), words.target.clone()),
+		(PROJECT_SETTINGS_REENTRANCY_VAR.clone(), words.reentrancy_check.clone()),
+		(PROJECT_SETTINGS_OPTIMIZATION_VAR.clone(), words.optimization.clone()),
+		(PROJECT_SETTINGS_REFUTED_VAR.clone(), words.refuted_claims.clone()),
+		(PROJECT_SETTINGS_UNPROVED_VAR.clone(), words.unproved_claims.clone()),
+		(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.clone(), words.unproved_checks.clone()),
+		(PROJECT_SETTINGS_RAW_SINKS_VAR.clone(), words.raw_sinks.clone()),
+		(PROJECT_SETTINGS_ENVIRONMENT_VAR.clone(), words.environment.clone()),
+		(PROJECT_SETTINGS_ARTIFACT_VAR.clone(), words.artifact.clone()),
+		(PROJECT_SETTINGS_PREFIX_VAR.clone(), words.symbol_prefix.clone()),
+	]
+	if !words.trust.is_empty() {
+		env.push((PROJECT_SETTINGS_TRUST_VAR.clone(), words.trust.join("\u{1f}")))
+	}
+	if words.tests {
+		env.push((PROJECT_SETTINGS_TESTS_VAR.clone(), "1"))
+	}
+	match words.cpu?.clone() {
+		level => env.push((PROJECT_SETTINGS_CPU_VAR.clone(), level)),
+		null => {},
+	}
+	return env
 }
 
 /// No project around `start`: what the build says.
 pub fn project_settings_no_project(start: ref fs::Path) -> String {
-    let main = start.join("main.nika")
-    return f"There's no `nikaia.toml` in {start.display()} or any folder above it.\n`nikaia build` needs a project. To lower a single file to Rust, run `nikaia lower {main.display()}`."
+	let main = start.join("main.nika")
+	return f"There's no `nikaia.toml` in {start.display()} or any folder above it.\n`nikaia build` needs a project. To lower a single file to Rust, run `nikaia lower {main.display()}`."
 }
 
 /// A target this toolchain cannot build for yet, and why (`missing`).
 pub fn project_settings_unbuildable(triple: String, missing: String) -> String {
-    return f"Building for `{triple}` isn't possible yet: {missing}"
+	return f"Building for `{triple}` isn't possible yet: {missing}"
 }
 
 /// `target/nikaia/`, or a directory under it of the `variant`'s: which of
 /// `nikaia test`'s builds this is (ADR-269 D12), `null` for a plain build.
 pub fn project_settings_own_dir(root: ref fs::Path, variant: String?) -> fs::Path {
-    let dir = root.join("target").join("nikaia")
-    return match variant?.clone() {
-        named => dir.join("variants").join(named),
-        null => dir,
-    }
+	let dir = root.join("target").join("nikaia")
+	return match variant?.clone() {
+		named => dir.join("variants").join(named),
+		null => dir,
+	}
 }
 
 /// Where the generated `Cargo.toml` goes. Under `target/`, because it is
 /// build output: it is regenerated from `nikaia.toml` on every build and
 /// editing it would be editing something the next build overwrites.
 pub fn project_settings_build_dir(root: ref fs::Path, variant: String?) -> fs::Path {
-    return project_settings_own_dir(root, variant).join("build")
+	return project_settings_own_dir(root, variant).join("build")
 }
 
 /// Where the emitted Rust goes - **outside** [`project_settings_build_dir`],
@@ -588,7 +698,7 @@ pub fn project_settings_build_dir(root: ref fs::Path, variant: String?) -> fs::P
 /// make the package dirty the moment it was written, and every build would
 /// recompile.
 pub fn project_settings_gen_dir(root: ref fs::Path, variant: String?) -> fs::Path {
-    return project_settings_own_dir(root, variant).join("gen")
+	return project_settings_own_dir(root, variant).join("gen")
 }
 
 /// **The switches, as a file Cargo can see** (ADR-021 D5): the driver writes
@@ -597,85 +707,110 @@ pub fn project_settings_gen_dir(root: ref fs::Path, variant: String?) -> fs::Pat
 /// changed is an input that changed. In [`project_settings_gen_dir`], for its
 /// reason. Why a file at all: `Project::switches_path`.
 pub fn project_settings_switches_path(root: ref fs::Path, variant: String?) -> fs::Path {
-    return project_settings_gen_dir(root, variant).join("switches")
+	return project_settings_gen_dir(root, variant).join("switches")
 }
 
 /// The ledger, in the project root (Part III 13.5).
 pub fn project_settings_ledger_path(root: ref fs::Path) -> fs::Path {
-    return root.join("nikaia.contracts")
+	return root.join("nikaia.contracts")
 }
 
 /// **The switches file the driver wrote**, where there is one in `gen_dir`.
 /// Absent means the wrapper was run by hand rather than by a project build,
 /// and then there is no switch anybody could flip between two runs.
 fn project_settings_switches_beside(gen_dir: ref fs::Path) -> fs::Path? {
-    let path = gen_dir.join("switches")
-    let found = fs::metadata(path, fs::Root::Anywhere) catch { return null }
-    return if found.is_file() { path } else { null }
+	let path = gen_dir.join("switches")
+	let found = fs::metadata(path, fs::Root::Anywhere) catch { return null }
+	return if found.is_file() { path } else { null }
 }
 
 /// The program's name for Cargo: in the shared directory its package's
 /// name and [`project_settings_root_tag`], elsewhere the package's name (#495).
-pub fn project_settings_program_name[H: ProjectSettingsHost](root: ref fs::Path, variant: String?, package: String, host: ref H) -> String {
-    return match host.env_var("CARGO_TARGET_DIR") {
-        null => f"{package}-{project_settings_root_tag(root, variant, host)}",
-        else => package,
-    }
+pub fn project_settings_program_name[H: ProjectSettingsHost](
+	root: ref fs::Path,
+	variant: String?,
+	package: String,
+	host: ref H,
+) -> String {
+	return match host.env_var("CARGO_TARGET_DIR") {
+		null => f"{package}-{project_settings_root_tag(root, variant, host)}",
+		else => package,
+	}
 }
 
 /// What sets this project's program apart in the shared directory: the
 /// start of the hash of where the project is (#495).
-pub fn project_settings_root_tag[H: ProjectSettingsHost](root: ref fs::Path, variant: String?, host: ref H) -> String {
-    let named = match variant?.clone() {
-        named => f"{root.display()}\u{1f}{named}",
-        null => root.display(),
-    }
-    let bytes: Vec[u8] = named.bytes().collect()
-    let hex = hash::sha256_hex(bytes)
-    return hex.scalars.take(16).collect()
+pub fn project_settings_root_tag[H: ProjectSettingsHost](
+	root: ref fs::Path,
+	variant: String?,
+	host: ref H,
+) -> String {
+	let named = match variant?.clone() {
+		named => f"{root.display()}\u{1f}{named}",
+		null => root.display(),
+	}
+	let bytes: Vec[u8] = named.bytes().collect()
+	let hex = hash::sha256_hex(bytes)
+	return hex.scalars.take(16).collect()
 }
 
 /// The program a build in the shared directory produced, under the
 /// project's own name in its own `target/nikaia/bin/` (#495): a hard link
 /// where the file system allows one, a copy where not.
-pub fn project_settings_own_copy[H: ProjectSettingsHost](root: ref fs::Path, variant: String?, built: ref fs::Path, host: ref H) -> fs::Path throws {
-    let dir = root.join("target").join("nikaia").join("bin")
-    fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { throw ProjectSettingsRefusal::Refused(f"{error}") }
-    let file = built.file_name() ?? throw ProjectSettingsRefusal::Refused("a program has a file name")
-    let name = file.display().replacen(f"-{project_settings_root_tag(root, variant, host)}", "", 1)
-    let own = dir.join(name)
-    // **Made beside it and renamed into place, never removed first** (#1128):
-    // a run of the same program at the same moment may have `own` in hand, and
-    // a removal before the link left it nothing to start. Where `own` is a
-    // link to the same file already, the rename does nothing, and the name
-    // made here is taken away after it.
-    let partial = host.unique_beside(own)
-    if !host.hard_link(built, partial) {
-        fs::copy(built, partial, fs::Root::Anywhere) catch { throw ProjectSettingsRefusal::Refused(f"copying {built.display()} to {own.display()}") }
-    }
-    fs::rename(partial, own, fs::Root::Anywhere) catch {
-        fs::remove(partial, fs::Root::Anywhere) catch {}
-        throw ProjectSettingsRefusal::Refused(f"moving {partial.display()} to {own.display()}")
-    }
-    fs::remove(partial, fs::Root::Anywhere) catch {}
-    return own
+pub fn project_settings_own_copy[H: ProjectSettingsHost](
+	root: ref fs::Path,
+	variant: String?,
+	built: ref fs::Path,
+	host: ref H,
+) -> fs::Path throws {
+	let dir = root.join("target").join("nikaia").join("bin")
+	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch {
+		throw ProjectSettingsRefusal::Refused(f"{error}")
+	}
+	let file = built.file_name()
+		?? throw ProjectSettingsRefusal::Refused("a program has a file name")
+	let name = file.display().replacen(f"-{project_settings_root_tag(root, variant, host)}", "", 1)
+	let own = dir.join(name)
+	// **Made beside it and renamed into place, never removed first** (#1128):
+	// a run of the same program at the same moment may have `own` in hand, and
+	// a removal before the link left it nothing to start. Where `own` is a
+	// link to the same file already, the rename does nothing, and the name
+	// made here is taken away after it.
+	let partial = host.unique_beside(own)
+	if !host.hard_link(built, partial) {
+		fs::copy(built, partial, fs::Root::Anywhere) catch {
+			throw ProjectSettingsRefusal::Refused(f"copying {built.display()} to {own.display()}")
+		}
+	}
+	fs::rename(partial, own, fs::Root::Anywhere) catch {
+		fs::remove(partial, fs::Root::Anywhere) catch {}
+		throw ProjectSettingsRefusal::Refused(f"moving {partial.display()} to {own.display()}")
+	}
+	fs::remove(partial, fs::Root::Anywhere) catch {}
+	return own
 }
 
 /// Record one invocation in the file the variable `trace_var` names, if
 /// anybody asked. A trace that cannot be written is silent: this is a
 /// debugging facility, and a build must not fail because the place it was
 /// told to write a note to is unwritable.
-pub fn project_settings_trace[H: ProjectSettingsHost](trace_var: String, crate_name: String?, is_probe: bool, verdict: String, host: ref H) {
-    let path = host.env_var(trace_var) ?? return
-    let named = crate_name ?? "-"
-    // **And whether this one is Cargo's target-info probe**
-    // ([ADR-166](../../../docs/specification/adr/adr-166.md) D1), because that is
-    // the invocation whose standard input decides whether a build starts at all
-    // — and a trace that cannot say so cannot answer the question the trace
-    // exists for.
-    let said = match is_probe {
-        true => f"{verdict} (target-info probe)",
-        false => verdict,
-    }
-    fs::write(path, fs::Root::Anywhere, f"{named} {said}\n"; append: true) catch {}
+pub fn project_settings_trace[H: ProjectSettingsHost](
+	trace_var: String,
+	crate_name: String?,
+	is_probe: bool,
+	verdict: String,
+	host: ref H,
+) {
+	let path = host.env_var(trace_var) ?? return
+	let named = crate_name ?? "-"
+	// **And whether this one is Cargo's target-info probe**
+	// ([ADR-166](../../../docs/specification/adr/adr-166.md) D1), because that is
+	// the invocation whose standard input decides whether a build starts at all
+	// — and a trace that cannot say so cannot answer the question the trace
+	// exists for.
+	let said = match is_probe {
+		true => f"{verdict} (target-info probe)",
+		false => verdict,
+	}
+	fs::write(path, fs::Root::Anywhere, f"{named} {said}\n"; append: true) catch {}
 }

@@ -20,193 +20,201 @@
 use std::collections
 
 /// Every name `expr` mentions, added to `out`.
-pub fn names_in(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut out: collections::BTreeSet[String]) {
-    match expr {
-        Expr::Variable(name, _) => {
-            out.insert(words.resolve(name).clone())
-        }
-        Expr::Path(segments, _) => {
-            if segments.len() > 0 {
-                out.insert(words.resolve(segments[0]).clone())
-            }
-        }
-        Expr::Call { func, args, config, .. } => {
-            names_in(func, words, out)
-            for arg in args {
-                names_in(arg, words, out)
-            }
-            for setting in config {
-                names_in(setting.value, words, out)
-            }
-        }
-        // **A `?.m()` reads every name a `.m()` does.** Whether the call
-        // happens is a question about the receiver's value; which names it
-        // reads is the same question either way. What stands after a call's
-        // `;` reads names like anything else - a DSL's deferred parameters
-        // arrive there (ADR-grammar-build-time-v1 D12).
-        Expr::MethodCall { receiver, method, args, config, .. } => {
-            names_in(receiver, words, out)
-            out.insert(words.resolve(method).clone())
-            for arg in args {
-                names_in(arg, words, out)
-            }
-            for setting in config {
-                names_in(setting.value, words, out)
-            }
-        }
-        Expr::SafeMethod { receiver, method, args, config, .. } => {
-            names_in(receiver, words, out)
-            out.insert(words.resolve(method).clone())
-            for arg in args {
-                names_in(arg, words, out)
-            }
-            for setting in config {
-                names_in(setting.value, words, out)
-            }
-        }
-        Expr::Field { base, .. } => names_in(base, words, out),
-        Expr::SafeField { base, .. } => names_in(base, words, out),
-        Expr::Binary { lhs, rhs, .. } => {
-            names_in(lhs, words, out)
-            names_in(rhs, words, out)
-        }
-        Expr::Unary { expr, .. } => names_in(expr, words, out),
-        Expr::Try(inner, _) => names_in(inner, words, out),
-        Expr::Async(inner, _, _, _) => names_in(inner, words, out),
-        Expr::Cast { expr, .. } => names_in(expr, words, out),
-        Expr::Index { base, index, .. } => {
-            names_in(base, words, out)
-            names_in(index, words, out)
-        }
-        Expr::Tuple(parts, _) => {
-            for part in parts {
-                names_in(part, words, out)
-            }
-        }
-        Expr::ListRepeat { value, count, .. } => {
-            names_in(value, words, out)
-            names_in(count, words, out)
-        }
-        Expr::ListLit { items, .. } => {
-            for item in items {
-                names_in(item, words, out)
-            }
-        }
-        Expr::Coalesce { value, fallback, .. } => {
-            names_in(value, words, out)
-            names_in(fallback, words, out)
-        }
-        Expr::Range { start, end, .. } => {
-            names_in(start, words, out)
-            names_in(end, words, out)
-        }
-        Expr::StructLit { name, fields, .. } => {
-            out.insert(words.resolve(name).clone())
-            // A field's label is a name read only where it stands alone
-            // (`Kept { v }`); `Kept { v: field }` reads `field`, not a `v`
-            // in scope (#1501).
-            for field in fields {
-                if field.value == null {
-                    out.insert(words.resolve(field.name).clone())
-                }
-                maybe_names_in(field.value, words, out)
-            }
-        }
-        // **`with` names its operand too** - the fields it does not write
-        // come from there, so a read of the copy is a read of the value it
-        // copied (ADR-118 D3).
-        Expr::With { base, fields, .. } => {
-            names_in(base, words, out)
-            for field in fields {
-                if field.value == null {
-                    out.insert(words.resolve(field.name).clone())
-                }
-                maybe_names_in(field.value, words, out)
-            }
-        }
-        Expr::Block(block, _) => names_in_block(block, words, out),
-        Expr::AsyncGroup(block, _, _, _, _) => names_in_block(block, words, out),
-        Expr::Unsafe(block, _) => names_in_block(block, words, out),
-        Expr::Closure { body, .. } => names_in_block(body, words, out),
-        // **Both halves of every arm**, and the binding too: a name an arm
-        // binds is read inside its body, and this counts what a value
-        // reaches rather than what it declares.
-        Expr::Select(arms, _, _, _, _, _) => {
-            for arm in arms {
-                a_symbol(arm.binding, words, out)
-                names_in(arm.value, words, out)
-                names_in_block(arm.body, words, out)
-            }
-        }
-        Expr::If { cond, then_branch, else_branch, .. } => {
-            names_in(cond, words, out)
-            names_in_block(then_branch, words, out)
-            maybe_names_in_block(else_branch, words, out)
-        }
-        Expr::Match { value, arms, .. } => {
-            names_in(value, words, out)
-            for arm in arms {
-                match arm.pattern {
-                    MatchPattern::Literal(pattern) => names_in(pattern, words, out),
-                    else => {}
-                }
-                // A name used only in the arm's guard is used too (#1352).
-                maybe_names_in(arm.guard, words, out)
-                names_in(arm.body, words, out)
-            }
-        }
-        Expr::Spawn { body, .. } => names_in(body, words, out),
-        Expr::Throw(thrown, _) => names_in(thrown, words, out),
-        Expr::Return(value, _) => maybe_names_in(value, words, out),
-        Expr::Break(_) => {}
-        Expr::Continue(_) => {}
-        Expr::TryCatch { expr, handler, .. } => {
-            names_in(expr, words, out)
-            names_in_block(handler, words, out)
-        }
-        // The holes of an `f"…"` are the grammar's (ADR-309 D6), walked like
-        // any other expression. A `dsl` body is a foreign syntax whose
-        // actions are Nikaia too: every word in its raw text counts, which
-        // finds every name they could hold and a good many they could not.
-        Expr::LitInterpolated { parts, .. } => {
-            for part in parts {
-                match part {
-                    FPart::Hole { expr, .. } => names_in(expr, words, out),
-                    FPart::Text(_) => {}
-                }
-            }
-        }
-        Expr::Dsl { target, package, context, content, .. } => {
-            out.insert(words.resolve(target).clone())
-            a_symbol(package, words, out)
-            a_symbol(context, words, out)
-            words_of(content, out)
-        }
-        Expr::Asm { bindings, code, .. } => {
-            for binding in bindings {
-                out.insert(words.resolve(binding.variable).clone())
-            }
-            words_of(code, out)
-        }
-        // A value with no name in it, and the only arms that may say nothing.
-        Expr::LitInt { .. } => {}
-        Expr::LitFloat(_, _) => {}
-        Expr::LitBool(_, _) => {}
-        Expr::LitNull(_) => {}
-        Expr::TypeArgument(_, _) => {}
-        Expr::LitChar(_, _) => {}
-        Expr::LitStr { .. } => {}
-    }
+pub fn names_in(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match expr {
+		Expr::Variable(name, _) => {
+			out.insert(words.resolve(name).clone())
+		}
+		Expr::Path(segments, _) => {
+			if segments.len() > 0 {
+				out.insert(words.resolve(segments[0]).clone())
+			}
+		}
+		Expr::Call { func, args, config, .. } => {
+			names_in(func, words, out)
+			for arg in args {
+				names_in(arg, words, out)
+			}
+			for setting in config {
+				names_in(setting.value, words, out)
+			}
+		}
+		// **A `?.m()` reads every name a `.m()` does.** Whether the call
+		// happens is a question about the receiver's value; which names it
+		// reads is the same question either way. What stands after a call's
+		// `;` reads names like anything else - a DSL's deferred parameters
+		// arrive there (ADR-grammar-build-time-v1 D12).
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			names_in(receiver, words, out)
+			out.insert(words.resolve(method).clone())
+			for arg in args {
+				names_in(arg, words, out)
+			}
+			for setting in config {
+				names_in(setting.value, words, out)
+			}
+		}
+		Expr::SafeMethod { receiver, method, args, config, .. } => {
+			names_in(receiver, words, out)
+			out.insert(words.resolve(method).clone())
+			for arg in args {
+				names_in(arg, words, out)
+			}
+			for setting in config {
+				names_in(setting.value, words, out)
+			}
+		}
+		Expr::Field { base, .. } => names_in(base, words, out),
+		Expr::SafeField { base, .. } => names_in(base, words, out),
+		Expr::Binary { lhs, rhs, .. } => {
+			names_in(lhs, words, out)
+			names_in(rhs, words, out)
+		}
+		Expr::Unary { expr, .. } => names_in(expr, words, out),
+		Expr::Try(inner, _) => names_in(inner, words, out),
+		Expr::Async(inner, _, _, _) => names_in(inner, words, out),
+		Expr::Cast { expr, .. } => names_in(expr, words, out),
+		Expr::Index { base, index, .. } => {
+			names_in(base, words, out)
+			names_in(index, words, out)
+		}
+		Expr::Tuple(parts, _) => {
+			for part in parts {
+				names_in(part, words, out)
+			}
+		}
+		Expr::ListRepeat { value, count, .. } => {
+			names_in(value, words, out)
+			names_in(count, words, out)
+		}
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				names_in(item, words, out)
+			}
+		}
+		Expr::Coalesce { value, fallback, .. } => {
+			names_in(value, words, out)
+			names_in(fallback, words, out)
+		}
+		Expr::Range { start, end, .. } => {
+			names_in(start, words, out)
+			names_in(end, words, out)
+		}
+		Expr::StructLit { name, fields, .. } => {
+			out.insert(words.resolve(name).clone())
+			// A field's label is a name read only where it stands alone
+			// (`Kept { v }`); `Kept { v: field }` reads `field`, not a `v`
+			// in scope (#1501).
+			for field in fields {
+				if field.value == null {
+					out.insert(words.resolve(field.name).clone())
+				}
+				maybe_names_in(field.value, words, out)
+			}
+		}
+		// **`with` names its operand too** - the fields it does not write
+		// come from there, so a read of the copy is a read of the value it
+		// copied (ADR-118 D3).
+		Expr::With { base, fields, .. } => {
+			names_in(base, words, out)
+			for field in fields {
+				if field.value == null {
+					out.insert(words.resolve(field.name).clone())
+				}
+				maybe_names_in(field.value, words, out)
+			}
+		}
+		Expr::Block(block, _) => names_in_block(block, words, out),
+		Expr::AsyncGroup(block, _, _, _, _) => names_in_block(block, words, out),
+		Expr::Unsafe(block, _) => names_in_block(block, words, out),
+		Expr::Closure { body, .. } => names_in_block(body, words, out),
+		// **Both halves of every arm**, and the binding too: a name an arm
+		// binds is read inside its body, and this counts what a value
+		// reaches rather than what it declares.
+		Expr::Select(arms, _, _, _, _, _) => {
+			for arm in arms {
+				a_symbol(arm.binding, words, out)
+				names_in(arm.value, words, out)
+				names_in_block(arm.body, words, out)
+			}
+		}
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			names_in(cond, words, out)
+			names_in_block(then_branch, words, out)
+			maybe_names_in_block(else_branch, words, out)
+		}
+		Expr::Match { value, arms, .. } => {
+			names_in(value, words, out)
+			for arm in arms {
+				match arm.pattern {
+					MatchPattern::Literal(pattern) => names_in(pattern, words, out),
+					else => {},
+				}
+				// A name used only in the arm's guard is used too (#1352).
+				maybe_names_in(arm.guard, words, out)
+				names_in(arm.body, words, out)
+			}
+		}
+		Expr::Spawn { body, .. } => names_in(body, words, out),
+		Expr::Throw(thrown, _) => names_in(thrown, words, out),
+		Expr::Return(value, _) => maybe_names_in(value, words, out),
+		Expr::Break(_) => {}
+		Expr::Continue(_) => {}
+		Expr::TryCatch { expr, handler, .. } => {
+			names_in(expr, words, out)
+			names_in_block(handler, words, out)
+		}
+		// The holes of an `f"…"` are the grammar's (ADR-309 D6), walked like
+		// any other expression. A `dsl` body is a foreign syntax whose
+		// actions are Nikaia too: every word in its raw text counts, which
+		// finds every name they could hold and a good many they could not.
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Hole { expr, .. } => names_in(expr, words, out),
+					FPart::Text(_) => {},
+				}
+			}
+		}
+		Expr::Dsl { target, package, context, content, .. } => {
+			out.insert(words.resolve(target).clone())
+			a_symbol(package, words, out)
+			a_symbol(context, words, out)
+			words_of(content, out)
+		}
+		Expr::Asm { bindings, code, .. } => {
+			for binding in bindings {
+				out.insert(words.resolve(binding.variable).clone())
+			}
+			words_of(code, out)
+		}
+		// A value with no name in it, and the only arms that may say nothing.
+		Expr::LitInt { .. } => {}
+		Expr::LitFloat(_, _) => {}
+		Expr::LitBool(_, _) => {}
+		Expr::LitNull(_) => {}
+		Expr::TypeArgument(_, _) => {}
+		Expr::LitChar(_, _) => {}
+		Expr::LitStr { .. } => {},
+	}
 }
 
 /// Every name the statements of a block mention. The names a statement
 /// *binds* are left out: a `let` inside a block introduces a name rather than
 /// reading one, so counting it would only refuse pairs that have nothing to do
 /// with each other.
-pub fn names_in_block(block: ref Block, words: ref winnow_grammar::InternerContext, mut out: collections::BTreeSet[String]) {
-    for stmt in block.stmts {
-        names_in_statement(stmt.node, words, out)
-    }
+pub fn names_in_block(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for stmt in block.stmts {
+		names_in_statement(stmt.node, words, out)
+	}
 }
 
 /// **The waiters of a diamond whose read can be abandoned** (ADR-async-v7
@@ -217,139 +225,158 @@ pub fn names_in_block(block: ref Block, words: ref winnow_grammar::InternerConte
 /// fails, its first reader receives the failure and `c` is cancelled where it
 /// waits, so a read of `c` throws `task::Abandoned`; whether `a` can fail is
 /// the caller's to ask.
-pub fn diamond_waiters(block: ref Block, words: ref winnow_grammar::InternerContext) -> collections::BTreeMap[i64, i64] {
-    let mut out: collections::BTreeMap[i64, i64] = collections::BTreeMap()
-    let count = block.stmts.len() as i64
-    let mut at: i64 = 0
-    while at < count {
-        let shared = diamond_bare_binding(block.stmts[at].node, words) ?? ""
-        if shared != "" {
-            let mut readers: Vec[i64] = []
-            let mut main_line = false
-            let mut later = at + 1
-            while later < count {
-                let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-                names_in_statement(block.stmts[later].node, words, seen)
-                if seen.contains(shared) {
-                    if diamond_starts_a_task(block.stmts[later].node) {
-                        readers.push(later)
-                    } else {
-                        main_line = true
-                        break
-                    }
-                }
-                later += 1
-            }
-            if !main_line && readers.len() > 1 {
-                let mut index = 1
-                while index < readers.len() as i64 {
-                    let reader = readers[index]
-                    index += 1
-                    let waiter = diamond_bare_binding(block.stmts[reader].node, words) ?? continue
-                    let mut named = false
-                    let mut after = reader + 1
-                    while after < count && !named {
-                        let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-                        names_in_statement(block.stmts[after].node, words, seen)
-                        named = seen.contains(waiter)
-                        after += 1
-                    }
-                    if named {
-                        out.insert(reader, at)
-                    }
-                }
-            }
-        }
-        at += 1
-    }
-    return out
+pub fn diamond_waiters(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[i64, i64] {
+	let mut out: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	let count = block.stmts.len() as i64
+	let mut at: i64 = 0
+	while at < count {
+		let shared = diamond_bare_binding(block.stmts[at].node, words) ?? ""
+		if shared != "" {
+			let mut readers: Vec[i64] = []
+			let mut main_line = false
+			let mut later = at + 1
+			while later < count {
+				let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+				names_in_statement(block.stmts[later].node, words, seen)
+				if seen.contains(shared) {
+					if diamond_starts_a_task(block.stmts[later].node) {
+						readers.push(later)
+					} else {
+						main_line = true
+						break
+					}
+				}
+				later += 1
+			}
+			if !main_line && readers.len() > 1 {
+				let mut index = 1
+				while index < readers.len() as i64 {
+					let reader = readers[index]
+					index += 1
+					let waiter = diamond_bare_binding(block.stmts[reader].node, words) ?? continue
+					let mut named = false
+					let mut after = reader + 1
+					while after < count && !named {
+						let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+						names_in_statement(block.stmts[after].node, words, seen)
+						named = seen.contains(waiter)
+						after += 1
+					}
+					if named {
+						out.insert(reader, at)
+					}
+				}
+			}
+		}
+		at += 1
+	}
+	return out
 }
 
 /// The name of `let x = async e`, one name and no fallback; `null` for any
 /// other statement.
 fn diamond_bare_binding(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> String? {
-    return match stmt {
-        Stmt::Let { names, value, .. } => match value {
-            Expr::Async(_, _, _, _) if names.len() == 1 => words.resolve(names[0]).clone(),
-            else => null,
-        },
-        else => null,
-    }
+	return match stmt {
+		Stmt::Let { names, value, .. } => match value {
+			Expr::Async(_, _, _, _) if names.len() == 1 => words.resolve(names[0]).clone(),
+			else => null,
+		},
+		else => null,
+	}
 }
 
 /// Whether a statement starts a task as a whole, `let x = async e` or `async
 /// e`, with or without a fallback.
 fn diamond_starts_a_task(stmt: ref Stmt) -> bool {
-    let value = match stmt {
-        Stmt::Let { value, .. } => value,
-        Stmt::Expr(value) => value,
-        else => return false,
-    }
-    return match value {
-        Expr::Async(_, _, _, _) => true,
-        Expr::TryCatch { expr, .. } => match expr {
-            Expr::Async(_, _, _, _) => true,
-            else => false,
-        },
-        else => false,
-    }
+	let value = match stmt {
+		Stmt::Let { value, .. } => value,
+		Stmt::Expr(value) => value,
+		else => return false,
+	}
+	return match value {
+		Expr::Async(_, _, _, _) => true,
+		Expr::TryCatch { expr, .. } => match expr {
+			Expr::Async(_, _, _, _) => true,
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// Every name one statement mentions, the blocks it holds included
 /// (`contracts::send`, of a task body's statements).
-pub fn names_in_statement(stmt: ref Stmt, words: ref winnow_grammar::InternerContext, mut out: collections::BTreeSet[String]) {
-    match stmt {
-        Stmt::Let { value, .. } => names_in(value, words, out),
-        Stmt::Comptime { value, .. } => names_in(value, words, out),
-        Stmt::Expr(value) => names_in(value, words, out),
-        Stmt::Emit(value) => names_in(value, words, out),
-        Stmt::Assign { target, value, .. } => {
-            names_in(target, words, out)
-            names_in(value, words, out)
-        }
-        Stmt::For { iter, body, .. } => {
-            names_in(iter, words, out)
-            names_in_block(body, words, out)
-        }
-        Stmt::While { cond, body } => {
-            names_in(cond, words, out)
-            names_in_block(body, words, out)
-        }
-        Stmt::Return(value) => maybe_names_in(value, words, out),
-        // Neither mentions a name, so neither contributes one.
-        Stmt::Break => {}
-        Stmt::Continue => {}
-    }
+pub fn names_in_statement(
+	stmt: ref Stmt,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match stmt {
+		Stmt::Let { value, .. } => names_in(value, words, out),
+		Stmt::Comptime { value, .. } => names_in(value, words, out),
+		Stmt::Expr(value) => names_in(value, words, out),
+		Stmt::Emit(value) => names_in(value, words, out),
+		Stmt::Assign { target, value, .. } => {
+			names_in(target, words, out)
+			names_in(value, words, out)
+		}
+		Stmt::For { iter, body, .. } => {
+			names_in(iter, words, out)
+			names_in_block(body, words, out)
+		}
+		Stmt::While { cond, body } => {
+			names_in(cond, words, out)
+			names_in_block(body, words, out)
+		}
+		Stmt::Return(value) => maybe_names_in(value, words, out),
+		// Neither mentions a name, so neither contributes one.
+		Stmt::Break => {}
+		Stmt::Continue => {},
+	}
 }
 
-fn maybe_names_in(expr: ref Expr?, words: ref winnow_grammar::InternerContext, mut out: collections::BTreeSet[String]) {
-    names_in(expr ?? return, words, out)
+fn maybe_names_in(
+	expr: ref Expr?,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	names_in(expr ?? return, words, out)
 }
 
-fn maybe_names_in_block(block: ref Block?, words: ref winnow_grammar::InternerContext, mut out: collections::BTreeSet[String]) {
-    names_in_block(block ?? return, words, out)
+fn maybe_names_in_block(
+	block: ref Block?,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	names_in_block(block ?? return, words, out)
 }
 
-fn a_symbol(name: winnow_grammar::Symbol?, words: ref winnow_grammar::InternerContext, mut out: collections::BTreeSet[String]) {
-    let named = name ?? return
-    out.insert(words.resolve(named).clone())
+fn a_symbol(
+	name: winnow_grammar::Symbol?,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	let named = name ?? return
+	out.insert(words.resolve(named).clone())
 }
 
 // Every word of a piece of raw text, for the places a name cannot be found by
 // walking. Over-approximate by construction, which is the safe direction.
 fn words_of(text: ref String, mut out: collections::BTreeSet[String]) {
-    let mut word: String = ""
-    for c in text.scalars {
-        if c.is_alphanumeric() || c == '_' {
-            word.push(c)
-        } else {
-            if word.len() > 0 {
-                out.insert(word.clone())
-            }
-            word = ""
-        }
-    }
-    if word.len() > 0 {
-        out.insert(word)
-    }
+	let mut word: String = ""
+	for c in text.scalars {
+		if c.is_alphanumeric() || c == '_' {
+			word.push(c)
+		} else {
+			if word.len() > 0 {
+				out.insert(word.clone())
+			}
+			word = ""
+		}
+	}
+	if word.len() > 0 {
+		out.insert(word)
+	}
 }

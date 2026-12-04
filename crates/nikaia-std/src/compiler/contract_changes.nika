@@ -21,127 +21,138 @@ use std::collections
 /// message names them. Any other `pub` function that keeps a parameter it
 /// lent, or whose result views a parameter it did not, is `NK1208`
 /// (ADR-views-v4 D10).
-pub fn changed_contracts(now: ref Ledger, committed: ref Ledger, keepers: ref collections::BTreeMap[String, collections::BTreeMap[String, Vec[String]]], mine: fn(ref String) -> bool sync, implies: fn(ref Vec[String], ref Vec[String], ref collections::BTreeSet[String]) -> bool sync) -> String {
-    let mut out: String = ""
-    for (key, by_parameter) in keepers {
-        let new = now.functions.get(key) ?? continue
-        let old = committed.functions.get(key) ?? continue
-        if !new.public || !mine(key) {
-            continue
-        }
-        out.push_str(column_moved(key, old, new, by_parameter))
-    }
-    for (key, new) in now.functions {
-        let old = committed.functions.get(key) ?? continue
-        if !new.public || !mine(key) {
-            continue
-        }
-        // **Code run from tasks at once now** (ADR-views-v4 D17): a caller's
-        // lambda that changes what it captures is refused there now.
-        for param in new.at_once {
-            if !old.at_once.contains(param) {
-                out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it runs `{param}` from tasks at once now, and ran it one call at a time.\n   = note: a caller that hands it a lambda changing what it captures is refused now (NK2104).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
-            }
-        }
-        // **A parameter kept, a result viewing one more source**
-        // (ADR-views-v4 D10): a caller that lent into it, or changes it while
-        // it uses the result, is refused now. A trait method's column is
-        // `NK1265`'s, said above.
-        if !keepers.contains_key(key) {
-            out.push_str(keeps_moved(key, old, new))
-        }
-        out.push_str(sources_moved(key, old, new))
-        let names = condition_names(new)
-        if !implies(old.requires, new.requires, names) {
-            out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it required {conditions_said(old.requires)}, and now requires {conditions_said(new.requires)}.\n   = note: a caller that showed what it required before may now stop where it is checked.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
-        }
-        if !implies(new.ensures, old.ensures, names) {
-            out.push_str(f"warning[NK1208]: `{key}` promises less than the committed ledger says.\n   = note: it ensured {conditions_said(old.ensures)}, and now ensures {conditions_said(new.ensures)}.\n   = note: a caller's proof that relied on what it ensured may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
-        }
-    }
-    // **A `pub` type's written rule** (ADR-369 D2, ADR-269 D19): one the
-    // old does not imply asks more of a consumer that builds a value of the
-    // type or writes a field of one; one that does not imply the old
-    // promises less to a consumer whose proof read it.
-    for (key, new) in now.types {
-        let old = committed.types.get(key) ?? continue
-        if !new.public || !mine(key) || (old.rules.is_empty() && new.rules.is_empty()) {
-            continue
-        }
-        let names = field_names(new)
-        let was = rule_claims(old.rules)
-        let is = rule_claims(new.rules)
-        if !implies(was, is, names) {
-            out.push_str(f"warning[NK1208]: the rule of `{key}` asks more of its consumers than the committed ledger says.\n   = note: it was {conditions_said(was)}, and now is {conditions_said(is)}.\n   = note: a consumer's value of it that kept the rule before may now stop where it is built or written.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
-        }
-        if !implies(is, was, names) {
-            out.push_str(f"warning[NK1208]: the rule of `{key}` promises less than the committed ledger says.\n   = note: it was {conditions_said(was)}, and now is {conditions_said(is)}.\n   = note: a consumer's proof that relied on the rule may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
-        }
-    }
-    return out
+pub fn changed_contracts(
+	now: ref Ledger,
+	committed: ref Ledger,
+	keepers: ref collections::BTreeMap[String, collections::BTreeMap[String, Vec[String]]],
+	mine: fn(ref String) -> bool sync,
+	implies: fn(ref Vec[String], ref Vec[String], ref collections::BTreeSet[String]) -> bool sync,
+) -> String {
+	let mut out: String = ""
+	for (key, by_parameter) in keepers {
+		let new = now.functions.get(key) ?? continue
+		let old = committed.functions.get(key) ?? continue
+		if !new.public || !mine(key) {
+			continue
+		}
+		out.push_str(column_moved(key, old, new, by_parameter))
+	}
+	for (key, new) in now.functions {
+		let old = committed.functions.get(key) ?? continue
+		if !new.public || !mine(key) {
+			continue
+		}
+		// **Code run from tasks at once now** (ADR-views-v4 D17): a caller's
+		// lambda that changes what it captures is refused there now.
+		for param in new.at_once {
+			if !old.at_once.contains(param) {
+				out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it runs `{param}` from tasks at once now, and ran it one call at a time.\n   = note: a caller that hands it a lambda changing what it captures is refused now (NK2104).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+			}
+		}
+		// **A parameter kept, a result viewing one more source**
+		// (ADR-views-v4 D10): a caller that lent into it, or changes it while
+		// it uses the result, is refused now. A trait method's column is
+		// `NK1265`'s, said above.
+		if !keepers.contains_key(key) {
+			out.push_str(keeps_moved(key, old, new))
+		}
+		out.push_str(sources_moved(key, old, new))
+		let names = condition_names(new)
+		if !implies(old.requires, new.requires, names) {
+			out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it required {conditions_said(old.requires)}, and now requires {conditions_said(new.requires)}.\n   = note: a caller that showed what it required before may now stop where it is checked.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+		}
+		if !implies(new.ensures, old.ensures, names) {
+			out.push_str(f"warning[NK1208]: `{key}` promises less than the committed ledger says.\n   = note: it ensured {conditions_said(old.ensures)}, and now ensures {conditions_said(new.ensures)}.\n   = note: a caller's proof that relied on what it ensured may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+		}
+	}
+	// **A `pub` type's written rule** (ADR-369 D2, ADR-269 D19): one the
+	// old does not imply asks more of a consumer that builds a value of the
+	// type or writes a field of one; one that does not imply the old
+	// promises less to a consumer whose proof read it.
+	for (key, new) in now.types {
+		let old = committed.types.get(key) ?? continue
+		if !new.public || !mine(key) || (old.rules.is_empty() && new.rules.is_empty()) {
+			continue
+		}
+		let names = field_names(new)
+		let was = rule_claims(old.rules)
+		let is = rule_claims(new.rules)
+		if !implies(was, is, names) {
+			out.push_str(f"warning[NK1208]: the rule of `{key}` asks more of its consumers than the committed ledger says.\n   = note: it was {conditions_said(was)}, and now is {conditions_said(is)}.\n   = note: a consumer's value of it that kept the rule before may now stop where it is built or written.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+		}
+		if !implies(is, was, names) {
+			out.push_str(f"warning[NK1208]: the rule of `{key}` promises less than the committed ledger says.\n   = note: it was {conditions_said(was)}, and now is {conditions_said(is)}.\n   = note: a consumer's proof that relied on the rule may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+		}
+	}
+	return out
 }
 
 /// Each rule's claim, `assert(` and `)` taken off what the ledger holds; the
 /// prover reads it back inside an `assert` of its own, where a `; message:`
 /// after the claim is the call's option.
 fn rule_claims(rules: ref Vec[String]) -> Vec[String] {
-    let mut out: Vec[String] = []
-    for rule in rules {
-        let inner = rule.strip_prefix("assert(")?.strip_suffix(")") ?? rule
-        out.push(inner.clone())
-    }
-    return out
+	let mut out: Vec[String] = []
+	for rule in rules {
+		let inner = rule.strip_prefix("assert(")?.strip_suffix(")") ?? rule
+		out.push(inner.clone())
+	}
+	return out
 }
 
 /// The names a type's rule may read: each field, and the length of each that
 /// has one.
 fn field_names(contract: ref TypeContract) -> collections::BTreeSet[String] {
-    let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-    for field in contract.fields {
-        if has_a_length(type_name_of(field.ty)) {
-            names.insert(f"{field.name}.len()")
-        }
-        names.insert(field.name.clone())
-    }
-    return names
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for field in contract.fields {
+		if has_a_length(type_name_of(field.ty)) {
+			names.insert(f"{field.name}.len()")
+		}
+		names.insert(field.name.clone())
+	}
+	return names
 }
 
 /// `NK1265` for each parameter of the trait method `key` whose `keeps` moved
 /// between the committed entry `old` and `new`.
-fn column_moved(key: ref String, old: ref FnContract, new: ref FnContract, by_parameter: ref collections::BTreeMap[String, Vec[String]]) -> String {
-    let mut out: String = ""
-    for parameter in new.keeps {
-        if old.keeps.contains(parameter) {
-            continue
-        }
-        let impls: Vec[String] = by_parameter.get(parameter)?.clone() ?? []
-        let mut who = "an impl in this package keeps it"
-        if impls.len() > 0 {
-            who = f"{impls.join(", ")} keeps it"
-        }
-        out.push_str(f"warning[NK1265]: the trait method `{key}` keeps `{parameter}` now, and the committed ledger says it runs it.\n   = note: {who}.\n   = note: a caller that lends into `{parameter}` through the trait is refused now.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
-    }
-    for parameter in old.keeps {
-        if new.keeps.contains(parameter) {
-            continue
-        }
-        out.push_str(f"warning[NK1265]: the trait method `{key}` runs `{parameter}` now, and the committed ledger says it keeps it.\n   = note: no impl in this package keeps it any longer.\n   = note: an impl in another package that keeps it is refused now (NK1264).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
-    }
-    return out
+fn column_moved(
+	key: ref String,
+	old: ref FnContract,
+	new: ref FnContract,
+	by_parameter: ref collections::BTreeMap[String, Vec[String]],
+) -> String {
+	let mut out: String = ""
+	for parameter in new.keeps {
+		if old.keeps.contains(parameter) {
+			continue
+		}
+		let impls: Vec[String] = by_parameter.get(parameter)?.clone() ?? []
+		let mut who = "an impl in this package keeps it"
+		if impls.len() > 0 {
+			who = f"{impls.join(", ")} keeps it"
+		}
+		out.push_str(f"warning[NK1265]: the trait method `{key}` keeps `{parameter}` now, and the committed ledger says it runs it.\n   = note: {who}.\n   = note: a caller that lends into `{parameter}` through the trait is refused now.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+	}
+	for parameter in old.keeps {
+		if new.keeps.contains(parameter) {
+			continue
+		}
+		out.push_str(f"warning[NK1265]: the trait method `{key}` runs `{parameter}` now, and the committed ledger says it keeps it.\n   = note: no impl in this package keeps it any longer.\n   = note: an impl in another package that keeps it is refused now (NK1264).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+	}
+	return out
 }
 
 /// `NK1208` for each parameter the `pub` function `key` keeps now and the
 /// committed entry `old` says it lends (ADR-views-v4 D2, D10). One it no
 /// longer keeps asks nothing more of a caller and is not said.
 fn keeps_moved(key: ref String, old: ref FnContract, new: ref FnContract) -> String {
-    let mut out: String = ""
-    for parameter in new.keeps {
-        if old.keeps.contains(parameter) {
-            continue
-        }
-        out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it keeps `{parameter}` now, and the committed ledger says it lends it.\n   = note: a caller that uses what it hands to `{parameter}` after the call is refused now (NK2101).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
-    }
-    return out
+	let mut out: String = ""
+	for parameter in new.keeps {
+		if old.keeps.contains(parameter) {
+			continue
+		}
+		out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it keeps `{parameter}` now, and the committed ledger says it lends it.\n   = note: a caller that uses what it hands to `{parameter}` after the call is refused now (NK2101).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+	}
+	return out
 }
 
 /// `NK1208` for each parameter the result of the `pub` function `key` views
@@ -149,59 +160,59 @@ fn keeps_moved(key: ref String, old: ref FnContract, new: ref FnContract) -> Str
 /// (ADR-views-v4 D8, D10). A source dropped asks nothing more of a caller
 /// and is not said.
 fn sources_moved(key: ref String, old: ref FnContract, new: ref FnContract) -> String {
-    let mut out: String = ""
-    for parameter in new.borrows {
-        if old.borrows.contains(parameter) {
-            continue
-        }
-        out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: its result views `{parameter}` now, and the committed ledger says it views {sources_said(old.borrows)}.\n   = note: a caller that changes what it hands to `{parameter}` while it still uses the result is refused now (NK2305).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
-    }
-    return out
+	let mut out: String = ""
+	for parameter in new.borrows {
+		if old.borrows.contains(parameter) {
+			continue
+		}
+		out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: its result views `{parameter}` now, and the committed ledger says it views {sources_said(old.borrows)}.\n   = note: a caller that changes what it hands to `{parameter}` while it still uses the result is refused now (NK2305).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+	}
+	return out
 }
 
 /// `` `a` or `b` ``, or `no parameter`.
 fn sources_said(list: ref Vec[String]) -> String {
-    if list.is_empty() {
-        return "no parameter"
-    }
-    let mut said: Vec[String] = []
-    for source in list {
-        said.push(f"`{source}`")
-    }
-    return said.join(" or ")
+	if list.is_empty() {
+		return "no parameter"
+	}
+	let mut said: Vec[String] = []
+	for source in list {
+		said.push(f"`{source}`")
+	}
+	return said.join(" or ")
 }
 
 /// The names a condition of `contract` may read: `result`, each parameter,
 /// and the length of each that has one.
 fn condition_names(contract: ref FnContract) -> collections::BTreeSet[String] {
-    let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-    names.insert("result")
-    let signature = contract.signature ?? return names
-    for (name, ty) in signature.params {
-        if has_a_length(type_name_of(ty)) {
-            names.insert(f"{name}.len()")
-        }
-        names.insert(name.clone())
-    }
-    return names
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	names.insert("result")
+	let signature = contract.signature ?? return names
+	for (name, ty) in signature.params {
+		if has_a_length(type_name_of(ty)) {
+			names.insert(f"{name}.len()")
+		}
+		names.insert(name.clone())
+	}
+	return names
 }
 
 /// A named type's name, and `""` for any other type.
 fn type_name_of(ty: ref Ty) -> String {
-    return match ty {
-        Ty::Named { name, .. } => name.clone(),
-        else => "",
-    }
+	return match ty {
+		Ty::Named { name, .. } => name.clone(),
+		else => "",
+	}
 }
 
 /// `` `a` and `b` ``, or `nothing`.
 fn conditions_said(list: ref Vec[String]) -> String {
-    if list.is_empty() {
-        return "nothing"
-    }
-    let mut said: Vec[String] = []
-    for condition in list {
-        said.push(f"`{condition}`")
-    }
-    return said.join(" and ")
+	if list.is_empty() {
+		return "nothing"
+	}
+	let mut said: Vec[String] = []
+	for condition in list {
+		said.push(f"`{condition}`")
+	}
+	return said.join(" and ")
 }

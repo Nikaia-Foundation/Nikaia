@@ -20,16 +20,16 @@
 /// Measured rather than reasoned: `find(1)?.home?.city` passes
 /// [`crate::emit::is_a_place`] at every link and roots in a call.
 fn roots_in_a_binding(expr: ref Expr) -> bool sync {
-    return match expr {
-        Expr::Variable(_, _) => true,
-        Expr::Field { base, .. } => roots_in_a_binding(base),
-        Expr::SafeField { base, .. } => roots_in_a_binding(base),
-        Expr::Index { base, .. } => roots_in_a_binding(base),
-        Expr::Try(inner, _) => roots_in_a_binding(inner),
-        Expr::Async(inner, _, _, _) => roots_in_a_binding(inner),
-        Expr::Cast { expr, .. } => roots_in_a_binding(expr),
-        else => false,
-    }
+	return match expr {
+		Expr::Variable(_, _) => true,
+		Expr::Field { base, .. } => roots_in_a_binding(base),
+		Expr::SafeField { base, .. } => roots_in_a_binding(base),
+		Expr::Index { base, .. } => roots_in_a_binding(base),
+		Expr::Try(inner, _) => roots_in_a_binding(inner),
+		Expr::Async(inner, _, _, _) => roots_in_a_binding(inner),
+		Expr::Cast { expr, .. } => roots_in_a_binding(expr),
+		else => false,
+	}
 }
 
 /// **Whether a read lends what it finds out of a binding** (#1194): `get`,
@@ -39,19 +39,21 @@ fn roots_in_a_binding(expr: ref Expr) -> bool sync {
 /// `Option<&T>` into `xs`. The names are the emitter's
 /// `emit_place_already_lent`.
 fn shapes_lends_from_a_binding(world: ref CheckWorld, expr: ref Expr) -> bool sync {
-    return match expr {
-        Expr::MethodCall { receiver, method, .. } => {
-            let name = world.words.resolve(method)
-            if name == "find" {
-                return match receiver {
-                    Expr::MethodCall { receiver: inner, method: iter, .. } => world.words.resolve(iter) == "iter" && roots_in_a_binding(inner),
-                    else => false,
-                }
-            }
-            (name == "get" || name == "first" || name == "last") && roots_in_a_binding(receiver)
-        },
-        else => false,
-    }
+	return match expr {
+		Expr::MethodCall { receiver, method, .. } => {
+			let name = world.words.resolve(method)
+			if name == "find" {
+				return match receiver {
+					Expr::MethodCall { receiver: inner, method: iter, .. } => world.words.resolve(iter)
+						== "iter"
+						&& roots_in_a_binding(inner),
+					else => false,
+				}
+			}
+			(name == "get" || name == "first" || name == "last") && roots_in_a_binding(receiver)
+		},
+		else => false,
+	}
 }
 
 /// Whether a pattern matches every value of its type
@@ -65,50 +67,50 @@ fn shapes_lends_from_a_binding(world: ref CheckWorld, expr: ref Expr) -> bool sy
 /// **Whether a pattern is `null`** (ADR-352 D1): the arm of a `match` over a
 /// `T?` taken where the value is not set.
 fn shapes_is_null(pattern: ref MatchPattern) -> bool sync {
-    return match pattern {
-        MatchPattern::Literal(literal) => match literal {
-            Expr::LitNull(_) => true,
-            else => false,
-        },
-        else => false,
-    }
+	return match pattern {
+		MatchPattern::Literal(literal) => match literal {
+			Expr::LitNull(_) => true,
+			else => false,
+		},
+		else => false,
+	}
 }
 
 /// **Whether a `match` has a `null` arm**, guarded or not (ADR-352 D1): then
 /// every other arm is matched against the `T` inside.
 fn shapes_has_a_null_arm(arms: ref Vec[MatchArm]) -> bool sync {
-    for arm in arms {
-        if shapes_is_null(arm.pattern) {
-            return true
-        }
-    }
-    return false
+	for arm in arms {
+		if shapes_is_null(arm.pattern) {
+			return true
+		}
+	}
+	return false
 }
 
 /// Whether a pattern is `else`.
 fn shapes_is_otherwise(pattern: ref MatchPattern) -> bool sync {
-    return match pattern {
-        MatchPattern::Otherwise => true,
-        else => false,
-    }
+	return match pattern {
+		MatchPattern::Otherwise => true,
+		else => false,
+	}
 }
 
 fn catches_everything(pattern: ref MatchPattern) -> bool sync {
-    return match pattern {
-        MatchPattern::Otherwise => true,
-        MatchPattern::Path(path) => path.len() == 1,
-        MatchPattern::Or(alternatives) => any_catches_everything(alternatives),
-        else => false,
-    }
+	return match pattern {
+		MatchPattern::Otherwise => true,
+		MatchPattern::Path(path) => path.len() == 1,
+		MatchPattern::Or(alternatives) => any_catches_everything(alternatives),
+		else => false,
+	}
 }
 
 fn any_catches_everything(alternatives: ref Vec[MatchPattern]) -> bool sync {
-    for alternative in alternatives {
-        if catches_everything(alternative) {
-            return true
-        }
-    }
-    return false
+	for alternative in alternatives {
+		if catches_everything(alternative) {
+			return true
+		}
+	}
+	return false
 }
 
 /// The half of `NK1141`'s question that is safe to answer from the shape. A
@@ -116,31 +118,31 @@ fn any_catches_everything(alternatives: ref Vec[MatchPattern]) -> bool sync {
 /// value is a question about its callee, and answering it wrongly is a correct
 /// program refused ([Part III C.4](../../docs/specification/30-nikaia-tooling.md)).
 fn plainly_a_value(expr: ref Expr) -> bool sync {
-    return match expr {
-        Expr::Variable(_, _) => true,
-        Expr::LitInt { .. } => true,
-        Expr::LitFloat(_, _) => true,
-        Expr::LitStr { .. } => true,
-        Expr::LitBool(_, _) => true,
-        Expr::Binary { .. } => true,
-        Expr::Field { .. } => true,
-        Expr::Index { .. } => true,
-        Expr::Tuple(_, _) => true,
-        else => false,
-    }
+	return match expr {
+		Expr::Variable(_, _) => true,
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitStr { .. } => true,
+		Expr::LitBool(_, _) => true,
+		Expr::Binary { .. } => true,
+		Expr::Field { .. } => true,
+		Expr::Index { .. } => true,
+		Expr::Tuple(_, _) => true,
+		else => false,
+	}
 }
 
 /// Whether `expr` is a list element, or a field reached through one
 /// (`items[1].tags`): a place a call that changes it writes through.
 fn an_element_beneath(expr: ref Expr) -> bool sync {
-    return match expr {
-        Expr::Index { index, .. } => match index {
-            Expr::Range { .. } => false,
-            else => true,
-        },
-        Expr::Field { base, .. } => an_element_beneath(base),
-        else => false,
-    }
+	return match expr {
+		Expr::Index { index, .. } => match index {
+			Expr::Range { .. } => false,
+			else => true,
+		},
+		Expr::Field { base, .. } => an_element_beneath(base),
+		else => false,
+	}
 }
 
 /// How a `comptime`'s type is spelled in the language below, where this compiler
@@ -153,69 +155,96 @@ fn an_element_beneath(expr: ref Expr) -> bool sync {
 /// a literal string would become - a `&'static str` - is a different type from
 /// the one Part I gives it, which is a decision rather than a mapping.
 fn rust_constant_type(library: ref Ledger, ty: ref Ty) -> String? sync {
-    return match ty {
-        Ty::Named { name, args, view } => a_named_constant_type(library, name, args, view),
-        Ty::Pointed { item, slice, mutable } => if slice && !mutable { wrapped_constant(library, item, "&[", "]") } else { null },
-        Ty::Tuple(parts) => tuple_constant_type(library, parts),
-        else => null,
-    }
+	return match ty {
+		Ty::Named { name, args, view } => a_named_constant_type(library, name, args, view),
+		Ty::Pointed { item, slice, mutable } => if slice && !mutable {
+			wrapped_constant(library, item, "&[", "]")
+		} else {
+			null
+		},
+		Ty::Tuple(parts) => tuple_constant_type(library, parts),
+		else => null,
+	}
 }
 
-fn a_named_constant_type(library: ref Ledger, name: ref String, args: ref Vec[Ty], view: bool) -> String? sync {
-    if args.len() == 0 && !view {
-        if name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64" || name == "bool" || name == "char" || name == "scalar" {
-            return name.clone()
-        }
-        // **A `std` type its ledger gives a `constant` constructor** (ADR-318 D5)
-        // is a `const` too: the constructor is a `const fn`.
-        let entry = library.types[name]
-        if entry != null {
-            let held = entry ?? return null
-            if held.constant.len() > 0 {
-                return name.clone()
-            }
-        }
-        return null
-    }
-    // **`&str` is the crossed form of text** (ADR-311 D1).
-    if name == "str" && args.len() == 0 && view {
-        return "&str"
-    }
-    // **`Array[T, N]` is `[T; N]`**, the one aggregate a `const` holds
-    // (ADR-152): a `Vec` allocates.
-    if name == "Array" && !view && args.len() == 2 {
-        return match args[1] {
-            Ty::Count(n) => wrapped_constant(library, args[0], "[", f"; {n}]"),
-            else => null,
-        }
-    }
-    return null
+fn a_named_constant_type(
+	library: ref Ledger,
+	name: ref String,
+	args: ref Vec[Ty],
+	view: bool,
+) -> String? sync {
+	if args.len() == 0 && !view {
+		if name == "i32"
+			|| name == "i64"
+			|| name == "u8"
+			|| name == "u32"
+			|| name == "u64"
+			|| name == "f32"
+			|| name == "f64"
+			|| name == "bool"
+			|| name == "char"
+			|| name == "scalar" {
+				return name.clone()
+			}
+		// **A `std` type its ledger gives a `constant` constructor** (ADR-318 D5)
+		// is a `const` too: the constructor is a `const fn`.
+		let entry = library.types[name]
+		if entry != null {
+			let held = entry ?? return null
+			if held.constant.len() > 0 {
+				return name.clone()
+			}
+		}
+		return null
+	}
+	// **`&str` is the crossed form of text** (ADR-311 D1).
+	if name == "str" && args.len() == 0 && view {
+		return "&str"
+	}
+	// **`Array[T, N]` is `[T; N]`**, the one aggregate a `const` holds
+	// (ADR-152): a `Vec` allocates.
+	if name == "Array" && !view && args.len() == 2 {
+		return match args[1] {
+			Ty::Count(n) => wrapped_constant(library, args[0], "[", f"; {n}]"),
+			else => null,
+		}
+	}
+	return null
 }
 
 // **A tuple is a `const` where each of its parts is one.**
 fn tuple_constant_type(library: ref Ledger, parts: ref Vec[Ty]) -> String? sync {
-    if parts.len() == 0 {
-        return null
-    }
-    let mut each: Vec[String] = []
-    for part in parts {
-        let held = rust_constant_type(library, part) ?? return null
-        each.push(held)
-    }
-    return tuple_spelled(each)
+	if parts.len() == 0 {
+		return null
+	}
+	let mut each: Vec[String] = []
+	for part in parts {
+		let held = rust_constant_type(library, part) ?? return null
+		each.push(held)
+	}
+	return tuple_spelled(each)
 }
 
-fn wrapped_constant(library: ref Ledger, inner: ref Ty, open: ref String, close: ref String) -> String? sync {
-    let element = rust_constant_type(library, inner) ?? return null
-    return f"{open}{element}{close}"
+fn wrapped_constant(
+	library: ref Ledger,
+	inner: ref Ty,
+	open: ref String,
+	close: ref String,
+) -> String? sync {
+	let element = rust_constant_type(library, inner) ?? return null
+	return f"{open}{element}{close}"
 }
 
 /// The `const` type of a list's element, where the list is a `Vec` or a `List`.
 fn element_below(library: ref Ledger, found: ref Ty) -> String? sync {
-    return match found {
-        Ty::Named { name, args, .. } => if (name == "Vec" || name == "List") && args.len() > 0 { rust_constant_type(library, args[0]) } else { null },
-        else => null,
-    }
+	return match found {
+		Ty::Named { name, args, .. } => if (name == "Vec" || name == "List") && args.len() > 0 {
+			rust_constant_type(library, args[0])
+		} else {
+			null
+		},
+		else => null,
+	}
 }
 
 /// What a `&[T]` is a view of, and `None` for anything else.
@@ -225,19 +254,19 @@ fn element_below(library: ref Ledger, found: ref Ty) -> String? sync {
 /// from it, so a position that may be written through never reaches here — and
 /// a `const` that could be written through would not be a `const`.
 fn slice_element(ty: ref Ty) -> Ty? sync {
-    return match ty {
-        Ty::Pointed { item, slice, mutable } => if slice && !mutable { item.clone() } else { null },
-        else => null,
-    }
+	return match ty {
+		Ty::Pointed { item, slice, mutable } => if slice && !mutable { item.clone() } else { null },
+		else => null,
+	}
 }
 
 /// Whether a declared type is the table a `comptime` map crosses as
 /// ([ADR-311](../../docs/specification/adr/adr-311.md) D8).
 pub fn is_fixed(ty: ref Ty) -> bool sync {
-    return match ty {
-        Ty::Named { name, args, view } => !view && name == "Fixed" && args.len() == 2,
-        else => false,
-    }
+	return match ty {
+		Ty::Named { name, args, view } => !view && name == "Fixed" && args.len() == 2,
+		else => false,
+	}
 }
 
 /// Whether a type is one this language grows — a `Vec` or a `List`.
@@ -245,112 +274,116 @@ pub fn is_fixed(ty: ref Ty) -> bool sync {
 /// The pair [ADR-311](../../docs/specification/adr/adr-311.md) D1 is about:
 /// growable going in, and a `const` below that cannot hold one.
 fn is_growable(ty: ref Ty) -> bool sync {
-    return match ty {
-        Ty::Named { name, view, .. } => name == "Vec" || name == "List" || (name == "String" && !view),
-        else => false,
-    }
+	return match ty {
+		Ty::Named { name, view, .. } => name == "Vec"
+			|| name == "List"
+			|| (name == "String" && !view),
+		else => false,
+	}
 }
 
 /// The type a `constant` constructor makes: its path without the last
 /// segment, `time::Duration` for `time::Duration::new`.
 pub fn constructed(constructor: ref String) -> String? sync {
-    let parts: Vec[ref String] = constructor.split("::").collect()
-    if parts.len() < 2 {
-        return null
-    }
-    let mut kept: Vec[String] = []
-    let mut at = 0
-    while at < parts.len() - 1 {
-        kept.push(parts[at].clone())
-        at = at + 1
-    }
-    return kept.join("::")
+	let parts: Vec[ref String] = constructor.split("::").collect()
+	if parts.len() < 2 {
+		return null
+	}
+	let mut kept: Vec[String] = []
+	let mut at = 0
+	while at < parts.len() - 1 {
+		kept.push(parts[at].clone())
+		at = at + 1
+	}
+	return kept.join("::")
 }
 
 impl CheckState {
-    /// **`panic(…)` never comes back** (#506), so its type is *never* as a
-    /// `return`'s is: `m[k] ?? panic(…)` is what the map holds, and an arm
-    /// that panics is not one of the answers that have to agree. The
-    /// prelude's `panic`, not a function or a binding of that name.
-    fn a_panic(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
-        return match expr {
-            Expr::Call { func, .. } => match func {
-                Expr::Variable(name, _) => world.words.resolve(name) == "panic" && self.lookup("panic") == null && !world.own.functions.contains_key("panic"),
-                else => false,
-            },
-            else => false,
-        }
-    }
+	/// **`panic(…)` never comes back** (#506), so its type is *never* as a
+	/// `return`'s is: `m[k] ?? panic(…)` is what the map holds, and an arm
+	/// that panics is not one of the answers that have to agree. The
+	/// prelude's `panic`, not a function or a binding of that name.
+	fn a_panic(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		return match expr {
+			Expr::Call { func, .. } => match func {
+				Expr::Variable(name, _) => world.words.resolve(name) == "panic"
+					&& self.lookup("panic") == null
+					&& !world.own.functions.contains_key("panic"),
+				else => false,
+			},
+			else => false,
+		}
+	}
 
-    /// Whether this expression **leaves** rather than coming to a value
-    /// (ADR-276 D20). Its type is *never*, which is not a type this checker's
-    /// `Ty` spells: what never means here is *this is not one of the answers
-    /// that have to agree*. A block counts where its last statement is one of the
-    /// four, which is the shape an arm written `=> { throw NotFound }` still has.
-    pub fn exits(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
-        return match expr {
-            Expr::Throw(_, _) => true,
-            Expr::Return(_, _) => true,
-            Expr::Block(block, _) => self.block_exits(world, block),
-            Expr::AsyncGroup(block, _, _, _, _) => self.block_exits(world, block),
-            else => self.a_panic(world, expr),
-        }
-    }
+	/// Whether this expression **leaves** rather than coming to a value
+	/// (ADR-276 D20). Its type is *never*, which is not a type this checker's
+	/// `Ty` spells: what never means here is *this is not one of the answers
+	/// that have to agree*. A block counts where its last statement is one of the
+	/// four, which is the shape an arm written `=> { throw NotFound }` still has.
+	pub fn exits(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		return match expr {
+			Expr::Throw(_, _) => true,
+			Expr::Return(_, _) => true,
+			Expr::Block(block, _) => self.block_exits(world, block),
+			Expr::AsyncGroup(block, _, _, _, _) => self.block_exits(world, block),
+			else => self.a_panic(world, expr),
+		}
+	}
 
-    /// Whether the last statement of a block is a `return`, or an expression
-    /// that exits.
-    fn block_exits(ref self, world: ref CheckWorld, block: ref Block) -> bool sync {
-        if block.stmts.len() == 0 {
-            return false
-        }
-        return match block.stmts[block.stmts.len() - 1].node {
-            Stmt::Return(_) => true,
-            Stmt::Expr(inner) => self.exits(world, inner),
-            else => false,
-        }
-    }
+	/// Whether the last statement of a block is a `return`, or an expression
+	/// that exits.
+	fn block_exits(ref self, world: ref CheckWorld, block: ref Block) -> bool sync {
+		if block.stmts.len() == 0 {
+			return false
+		}
+		return match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Return(_) => true,
+			Stmt::Expr(inner) => self.exits(world, inner),
+			else => false,
+		}
+	}
 
-    /// Whether this expression leaves the turn or the function: a jump, or a
-    /// block that ends in one.
-    pub fn leaves(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
-        if self.jumps(world, expr) {
-            return true
-        }
-        return match expr {
-            Expr::Block(block, _) => self.block_leaves(world, block),
-            Expr::AsyncGroup(block, _, _, _, _) => self.block_leaves(world, block),
-            else => false,
-        }
-    }
+	/// Whether this expression leaves the turn or the function: a jump, or a
+	/// block that ends in one.
+	pub fn leaves(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		if self.jumps(world, expr) {
+			return true
+		}
+		return match expr {
+			Expr::Block(block, _) => self.block_leaves(world, block),
+			Expr::AsyncGroup(block, _, _, _, _) => self.block_leaves(world, block),
+			else => false,
+		}
+	}
 
-    /// The same question about a **block**, which is what a `select` arm's body is
-    /// ([ADR-292](../../docs/specification/adr/adr-292.md) D12).
-    ///
-    /// Part II 12.4's own example has two arms and both of them jump, so this is
-    /// what decides that the `select` around them carries no value.
-    fn block_leaves(ref self, world: ref CheckWorld, block: ref Block) -> bool sync {
-        if block.stmts.len() == 0 {
-            return false
-        }
-        return match block.stmts[block.stmts.len() - 1].node {
-            Stmt::Return(_) => true,
-            Stmt::Break => true,
-            Stmt::Continue => true,
-            Stmt::Expr(inner) => self.leaves(world, inner),
-            else => false,
-        }
-    }
+	/// The same question about a **block**, which is what a `select` arm's body is
+	/// ([ADR-292](../../docs/specification/adr/adr-292.md) D12).
+	///
+	/// Part II 12.4's own example has two arms and both of them jump, so this is
+	/// what decides that the `select` around them carries no value.
+	fn block_leaves(ref self, world: ref CheckWorld, block: ref Block) -> bool sync {
+		if block.stmts.len() == 0 {
+			return false
+		}
+		return match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Return(_) => true,
+			Stmt::Break => true,
+			Stmt::Continue => true,
+			Stmt::Expr(inner) => self.leaves(world, inner),
+			else => false,
+		}
+	}
 
-    /// One of the five jumps written where a value stands, not a block
-    /// ending in one: `?? return`, `?? panic(…)`.
-    pub fn jumps(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
-        let plain = match expr {
-            Expr::Throw(_, _) => true,
-            Expr::Return(_, _) => true,
-            Expr::Break(_) => true,
-            Expr::Continue(_) => true,
-            else => false,
-        }
-        return plain || self.a_panic(world, expr)
-    }
+	/// One of the five jumps written where a value stands, not a block
+	/// ending in one: `?? return`, `?? panic(…)`.
+	pub fn jumps(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		let plain = match expr {
+			Expr::Throw(_, _) => true,
+			Expr::Return(_, _) => true,
+			Expr::Break(_) => true,
+			Expr::Continue(_) => true,
+			else => false,
+		}
+		return plain || self.a_panic(world, expr)
+	}
 }

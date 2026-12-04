@@ -23,13 +23,13 @@ use std::collections
 /// A directory under `src` that cannot be read is left out, as the walk leaves
 /// it out; a file that cannot be read, or is not UTF-8, is the failure, named.
 fn rust_sources(src: ref String) -> collections::BTreeMap[String, String] throws {
-    let mut out = collections::BTreeMap()
-    for name in fs::walk(src, fs::Root::Anywhere) {
-        if !name.ends_with(".rs") { continue }
-        let text = fs::read_to_string(f"{src}/{name}", fs::Root::Anywhere)
-        // A name the walk found may not be text (ADR-319 D5), and a key
-        // here is: `to_text` is where that is the failure, named.
-        out.insert(f"src/{name.to_text()}", text)
-    }
-    return out
+	let mut out = collections::BTreeMap()
+	for name in fs::walk(src, fs::Root::Anywhere) {
+		if !name.ends_with(".rs") { continue }
+		let text = fs::read_to_string(f"{src}/{name}", fs::Root::Anywhere)
+		// A name the walk found may not be text (ADR-319 D5), and a key
+		// here is: `to_text` is where that is the failure, named.
+		out.insert(f"src/{name.to_text()}", text)
+	}
+	return out
 }

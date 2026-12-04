@@ -1,0 +1,25 @@
+error[NK1386]: Alternative 2 of rule `k`, `"a" "b"`, is never tried: alternative 1, `"a"`, matches the start of every input `"a" "b"` matches.
+  --> tests/grammar_never_tried_after_its_start.nika:8:5
+   |
+ 8 | 		| "a" "b" -> { "ab" }
+   |     ^^^^^^^
+   |
+   = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+   = help: Write the longer alternative `"a" "b"` before `"a"`.
+error[NK1386]: Alternative 2 of rule `k`, `("a") "b" "c"`, is never tried: alternative 1, `x:"a" "b"`, matches the start of every input `("a") "b" "c"` matches.
+   --> tests/grammar_never_tried_after_its_start.nika:14:5
+    |
+ 14 | 		| ("a") "b" "c" -> { "2" }
+    |     ^^^^^^^^^^^^^
+    |
+    = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+    = help: Write the longer alternative `("a") "b" "c"` before `x:"a" "b"`.
+error[NK1386]: Alternative 3 of rule `k`, `"a"`, is never tried: alternative 1, `"a"`, is written alike.
+   --> tests/grammar_never_tried_after_its_start.nika:21:5
+    |
+ 21 | 		| "a" -> { "3" }
+    |     ^^^
+    |
+    = note: A choice tries its alternatives in the order written and takes the first that matches (Part II 10.1); only a pattern or an action that fails sends the parse on to the next.
+    = help: Remove alternative 3, or write it so that it matches what alternative 1 does not.
+3 type errors
