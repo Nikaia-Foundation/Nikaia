@@ -1,0 +1,61 @@
+// A call to a helper that only appends a counted number of items to the list
+// it takes `mut` leaves the room to its caller (ADR-prover-checks-v1 D13,
+// across a call, #3126): where the call proves `out.len() + 5 <=
+// out.capacity()`, the helper's appends are proved under it, and the caller
+// keeps what it knew of the room, with `out.len() <= old + 5`. So a loop
+// that calls the helper each turn is proved as the same loop written out,
+// and so is the append after it. A helper with an append no count bounds
+// leaves nothing: the caller's append after it is not asked.
+
+fn push_word(mut out: Vec[u8], value: u32) {
+    let digit = (value % 85) as u8
+    out.extend([digit, digit, digit, digit, digit])
+}
+
+fn push_some(mut out: Vec[u8], more: Vec[u8]) {
+    out.push(1)
+    out.extend(more)
+}
+
+fn pairs(mut out: Vec[u8], k: i64) {
+    let mut i = 0
+    while i < k {
+        out.push(1)
+        out.push(2)
+        i += 1
+    }
+}
+
+pub fn words(n: i64) -> Vec[u8] {
+    assert(n >= 0 && n <= 1000000)
+    let mut out: Vec[u8] = Vec(capacity: n + n / 4 + 5)
+    let mut pos = 0
+    while pos + 4 <= n {
+        push_word(out, pos as u32)
+        pos += 4
+    }
+    out.push(0)
+    return out
+}
+
+pub fn some(more: Vec[u8]) -> Vec[u8] {
+    let mut out: Vec[u8] = Vec(capacity: 10)
+    push_some(out, more)
+    out.push(0)
+    return out
+}
+
+pub fn doubled(k: i64) -> Vec[u8] {
+    assert(k >= 0 && k <= 1000)
+    let mut out: Vec[u8] = Vec(capacity: 2 * k + 1)
+    pairs(out, k)
+    out.push(0)
+    return out
+}
+
+fn main() throws {
+    let w = words(13)
+    let s = some([7, 8])
+    let d = doubled(3)
+    println(f"{w.len()} {s.len()} {d.len()}")
+}

@@ -4598,15 +4598,16 @@ fn bounding_derived_call(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-) {
+) -> collections::BTreeSet[i64] {
 	// **Every question asked here is an obligation's own** (ADR-270 D19 as
 	// amended on #2977): kept whatever it comes to, so a walk whose only
 	// questions are these, none proved by the book, is not taken for one
 	// that asked nothing and adopted without the search.
 	let before = walk.own_check
 	walk.own_check = true
-	bounding_derived_asked(walk, expr, name, on, args, facts, context, program, words, ask)
+	let proved = bounding_derived_asked(walk, expr, name, on, args, facts, context, program, words, ask)
 	walk.own_check = before
+	return proved
 }
 
 fn bounding_derived_asked(
@@ -4620,12 +4621,12 @@ fn bounding_derived_asked(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
-) {
-	if walk.collecting {
-		return
-	}
-	let callee = context.around.derived.functions[name] ?? return
+) -> collections::BTreeSet[i64] {
 	let mut proved: collections::BTreeSet[i64] = collections::BTreeSet()
+	if walk.collecting {
+		return proved
+	}
+	let callee = context.around.derived.functions[name] ?? return proved
 	if args.len() == callee.params.len() {
 		for k in 0..<callee.claims.len() {
 			let claim = callee.claims[k].clone()
@@ -4724,8 +4725,9 @@ fn bounding_derived_asked(
 		}
 		walk.proven.derived.insert(node, kept)
 	} else {
-		walk.proven.derived.insert(node, proved)
+		walk.proven.derived.insert(node, proved.clone())
 	}
+	return proved
 }
 
 /// **A room claim at a call** (ADR-prover-checks-v1 D13, across a call,
@@ -4764,6 +4766,105 @@ fn bounding_room_claim_at(
 	let room = walk.arena.var(capacity_of(list))
 	let grown = walk.arena.add(len, count)
 	return walk.arena.le(grown, room)
+}
+
+/// **What a call leaves of a list it hands** (ADR-prover-checks-v1 D13,
+/// across a call, #3126): the list, the name its length had before the
+/// call, the most items the call appends, and what was known of its room.
+struct BoundsLeft {
+	list: String,
+	old: String,
+	most: i64,
+	room: Vec[i64],
+}
+
+/// **The lists a call to `name` leaves with their room**, read before the
+/// call: of each list the callee only appends a counted number of items to
+/// (`DerivedFunction.leaves`) whose room claim this visit proved, the
+/// length's facts are kept of a name for its value before the call, and the
+/// facts of its room that read nothing else of it.
+fn bounding_call_leaves(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	name: ref String,
+	proved: ref collections::BTreeSet[i64],
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[BoundsLeft] {
+	let mut out: Vec[BoundsLeft] = []
+	if proved.is_empty() {
+		return out
+	}
+	let callee = context.around.derived.functions[name] ?? return out
+	for growth in callee.leaves {
+		if !proved.contains(growth.claim) || growth.param >= args.len() {
+			continue
+		}
+		let list = path_of(args[growth.param], words) ?? continue
+		let length = length_of(list)
+		let old = f"{length}#{walk.entries}"
+		bounding_rename(walk, facts, length)
+		let room = capacity_of(list)
+		let mut kept: Vec[i64] = []
+		for fact in facts.facts {
+			if walk.arena.mentions(fact, room) && !walk.arena.mentions(fact, length) {
+				kept.push(fact)
+			}
+		}
+		out.push(BoundsLeft { list: list, old: old, most: growth.most, room: kept })
+	}
+	return out
+}
+
+/// **What the call left** (ADR-prover-checks-v1 D13, across a call, #3126):
+/// each list's length lies between its old value and that plus the most
+/// items the callee appends, and its room is what it was, since each append
+/// was proved under the claim: of what was known of the room, the facts
+/// that read nothing else the call changed hold again.
+fn bounding_call_left(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	left: ref Vec[BoundsLeft],
+	frame: ref BoundsChanged,
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+) {
+	if left.is_empty() {
+		return
+	}
+	let changed = frame_at_call(frame, null, frame_handed(args, words))
+	for each in left {
+		let room = capacity_of(each.list)
+		for fact in each.room {
+			let mut stale = false
+			for n in walk.arena.variable_ids(fact) {
+				let v = walk.arena.variable_name(n)
+				if v == room || v == each.old {
+					continue
+				}
+				if bounding_changes_name(changed, v) || path_within(v, each.list) || bounding_in_elements(v, each.list) {
+					stale = true
+				}
+				for place in changed.elements {
+					if bounding_element_hit(v, place, false) {
+						stale = true
+					}
+				}
+			}
+			if !stale {
+				bounding_push(walk, facts, fact)
+			}
+		}
+		let len = bounding_length_named(walk, each.list, true)
+		let old = walk.arena.var(each.old)
+		let most = walk.arena.int(each.most)
+		let top = walk.arena.add(old, most)
+		let grown = walk.arena.ge(len, old)
+		bounding_push(walk, facts, grown)
+		let within = walk.arena.le(len, top)
+		bounding_push(walk, facts, within)
+	}
 }
 
 /// One side of a claim at a call: `0` for an empty `param`, the argument
@@ -7876,6 +7977,22 @@ fn bounding_while(
 			counter = name.clone()
 		}
 	}
+	// **A counter each turn grows by the same constant counts the turns
+	// too** (ADR-361 D13; ADR-prover-checks-v1 D13, across a call, #3126):
+	// `pos += 4` is `4 * t` past `t` turns. Taken only where the body calls
+	// a function that appends at most a constant to a list it is handed
+	// (`0 <= n - n@ <= 5 * t`), which the loop's record, following exact
+	// steps, does not bound.
+	if counter.is_empty()
+		&& steps.iter().any(fn(s) { s.1 < s.2 })
+		&& steps.iter().any(fn(s) { s.1 == s.2 && s.1 > 1 })
+		&& bounding_calls_leaving(body, context, words) {
+		for (name, low, high, floor) in steps {
+			if low == high && low > 1 && floor == null && (counter.is_empty() || name == compared) {
+				counter = name.clone()
+			}
+		}
+	}
 	for (name, low, high, floor) in steps {
 		if step.is_empty() && name == counter {
 			step.push((name.clone(), low, high, floor))
@@ -7884,7 +8001,7 @@ fn bounding_while(
 		}
 	}
 	let mut head_facts: Vec[i64] = []
-	if !step.is_empty() {
+	if !step.is_empty() && step[0].1 == 1 {
 		let below = bounding_counter_below(walk, cond, step[0].0, changed, facts, context, program, words, ask)
 		if below != null {
 			head_facts.push(below ?? 0)
@@ -8229,6 +8346,11 @@ struct BoundsSteps {
 	gap_low: Vec[i64],
 	gap_high: Vec[i64],
 	live: bool,
+	/// **The lengths of the lists whose room is known where the loop is
+	/// reached** (#3126): only these grow by a call that appends at most a
+	/// constant (`bounding_steps_call`); a bound on another serves no room
+	/// and costs every question of the turn.
+	roomy: collections::BTreeSet[String],
 }
 
 /// `state.names[k]` grows by `by` along the path: its sums, and its gap to
@@ -8312,7 +8434,15 @@ fn bounding_turn_steps(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	mut pairs: Vec[(String, String)],
 ) -> Vec[(String, i64, i64, i64?)] {
-	let mut start = BoundsSteps { names: [], low: [], high: [], gap_low: [], gap_high: [], live: true }
+	let mut start = BoundsSteps {
+		names: [],
+		low: [],
+		high: [],
+		gap_low: [],
+		gap_high: [],
+		live: true,
+		roomy: collections::BTreeSet(),
+	}
 	for x in changed.values {
 		if walk.pinned.contains(path_root(x)) || outside.contains(x) || !facts.ints.contains(x) {
 			continue
@@ -8363,6 +8493,9 @@ fn bounding_turn_steps(
 			}
 		}
 		if !inside {
+			if bounding_knows_room(walk, facts, list) {
+				start.roomy.insert(x.clone())
+			}
 			start.names.push(x)
 			start.low.push(0)
 			start.high.push(0)
@@ -8382,6 +8515,7 @@ fn bounding_turn_steps(
 		gap_low: start.gap_low.clone(),
 		gap_high: start.gap_high.clone(),
 		live: false,
+		roomy: start.roomy.clone(),
 	}
 	let mut bad: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut resets: collections::BTreeMap[String, (i64, i64)] = collections::BTreeMap()
@@ -8515,6 +8649,7 @@ fn bounding_steps_block(
 						gap_low: state.gap_low.clone(),
 						gap_high: state.gap_high.clone(),
 						live: state.live,
+						roomy: state.roomy.clone(),
 					}
 					bounding_steps_block(then_branch, state, ends, bad, resets, context, words)
 					bounding_steps_maybe(else_branch, other, ends, bad, resets, context, words)
@@ -8522,6 +8657,11 @@ fn bounding_steps_block(
 				},
 				Expr::MethodCall { receiver, method, args, .. } => {
 					if !bounding_steps_push(each, receiver, method, args, state, bad, context, words) {
+						bounding_steps_other(each, state, ends, bad, context, words)
+					}
+				},
+				Expr::Call { func, args, .. } => {
+					if !bounding_steps_call(each, func, args, state, bad, context, words) {
 						bounding_steps_other(each, state, ends, bad, context, words)
 					}
 				},
@@ -8577,6 +8717,98 @@ fn bounding_steps_push(
 	}
 	bounding_steps_add(state, k, by)
 	return true
+}
+
+/// **A call to a function that only appends counted items to a list it
+/// is handed** (ADR-prover-checks-v1 D13, across a call, #3126): the list's
+/// length grows by at least nothing and at most what the callee appends
+/// (`DerivedFunction.leaves`), whatever the call proves; what else the call
+/// changes is no counter. False where the statement is no such call.
+fn bounding_steps_call(
+	each: ref Spanned[Stmt],
+	func: ref Expr,
+	args: ref Vec[Expr],
+	mut state: BoundsSteps,
+	mut bad: collections::BTreeSet[String],
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let name = bounding_variable(func, words) ?? return false
+	let callee = context.around.derived.functions[name] ?? return false
+	if callee.leaves.is_empty() || args.len() != callee.params.len() {
+		return false
+	}
+	let one = Block { stmts: [each.clone()] }
+	if turn_jumps(one, words) > 0 {
+		return false
+	}
+	let mut grown: Vec[(i64, i64)] = []
+	for growth in callee.leaves {
+		let list = path_of(args[growth.param], words) ?? return false
+		let x = length_of(list)
+		if !state.roomy.contains(x) {
+			continue
+		}
+		for k in 0..<state.names.len() {
+			if state.names[k] == x {
+				grown.push((k as i64, growth.most))
+			}
+		}
+	}
+	if grown.is_empty() {
+		return false
+	}
+	let changed = bounding_changed(one, context, words)
+	for k in 0..<state.names.len() {
+		if !grown.iter().any(fn(g) { g.0 == k as i64 }) && bounding_changes_name(changed, state.names[k]) {
+			bad.insert(state.names[k].clone())
+		}
+	}
+	for name in assigned_in_statement(each.node, words) {
+		bad.insert(name.clone())
+	}
+	for (k, most) in grown {
+		bounding_steps_within(state, k, 0, most)
+	}
+	return true
+}
+
+/// Whether `body` calls a function that only appends a counted number of
+/// items to a list it is handed (`DerivedFunction.leaves`, #3126).
+fn bounding_calls_leaving(
+	body: ref Block,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for e in visited_in_block(body) {
+		match e {
+			Expr::Call { func, .. } => {
+				let name = bounding_variable(func, words) ?? continue
+				let callee = context.around.derived.functions[name] ?? continue
+				if !callee.leaves.is_empty() {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// `state.names[k]` grows by at least `low` and at most `high` along the
+/// path: its sums, and its gap to each other name.
+fn bounding_steps_within(mut state: BoundsSteps, k: i64, low: i64, high: i64) {
+	state.low[k] += low
+	state.high[k] += high
+	let n = state.names.len()
+	for j in 0..<n {
+		if j != k {
+			state.gap_low[k * n + j] += low
+			state.gap_high[k * n + j] += high
+			state.gap_low[j * n + k] -= high
+			state.gap_high[j * n + k] -= low
+		}
+	}
 }
 
 /// The items `extend` appends where their count is a constant: a list
@@ -11231,12 +11463,13 @@ fn bounding_expr(
 			)
 		},
 		Expr::Call { func, args, config, .. } => {
-			let called = bounding_variable(func, words)
-			if called != null {
-				bounding_derived_call(
+			let called = bounding_variable(func, words) ?? ""
+			let mut proved: collections::BTreeSet[i64] = collections::BTreeSet()
+			if called != "" {
+				proved = bounding_derived_call(
 					walk,
 					expr,
-					called ?? "",
+					called,
 					null,
 					args,
 					facts,
@@ -11312,7 +11545,10 @@ fn bounding_expr(
 				)
 			}
 			if frame != null && loaded == 0 {
-				bounding_by_frame(walk, facts, frame ?? nothing_changed(), func, args, words)
+				let given = frame ?? nothing_changed()
+				let left = bounding_call_leaves(walk, facts, called, proved, args, context, words)
+				bounding_by_frame(walk, facts, given, func, args, words)
+				bounding_call_left(walk, facts, left, given, args, words)
 				return
 			}
 			for at in 0..<args.len() {

@@ -69,6 +69,24 @@ pub struct DerivedFunction {
 	pub params: Vec[String],
 	pub claims: Vec[DerivedClaim],
 	pub sites: Vec[(i64, i64)],
+	/// **What a call leaves of the lists it hands** (ADR-prover-checks-v1
+	/// D13, across a call, #3126): of each list the body only appends a
+	/// counted number of items to, the room and `xs.len() <= old + most`.
+	pub leaves: Vec[DerivedGrowth],
+}
+
+/// **A list a function only appends to, at most `most` items**
+/// (ADR-prover-checks-v1 D13, across a call, #3126): the parameter at
+/// `param`, whose room claim `xs.len() + most <= xs.capacity()` is the
+/// function's claim `claim`. The body only reads the list, writes its items
+/// and appends counted items to it (`derived_only_grows`), so a call leaves
+/// its length between `old` and `old + most` and its room no smaller; where
+/// the claim is proved at the call, each append is proved under it by that
+/// count, no growth happens, and the caller keeps what it knew of the room.
+pub struct DerivedGrowth {
+	pub param: i64,
+	pub claim: i64,
+	pub most: i64,
 }
 
 /// **What the walk derives**, kept in `Around` from one body's walk to the
@@ -265,6 +283,7 @@ fn derived_candidate(
 			for arg in args {
 				params.push(words.resolve(arg.name).clone())
 			}
+			let leaves = derived_leaves(params, claims, body, words)
 			derived.functions.insert(
 				text.clone(),
 				DerivedFunction {
@@ -274,6 +293,7 @@ fn derived_candidate(
 					params: params,
 					claims: claims,
 					sites: sites.clone(),
+					leaves: leaves,
 				},
 			)
 		},
@@ -712,6 +732,63 @@ fn derived_room_claims(
 		out.pop()
 	}
 	return out
+}
+
+/// **The lists a call leaves with their room** (ADR-prover-checks-v1 D13,
+/// across a call, #3126): of each room claim on a number of items alone,
+/// the list's parameter where the body only grows it by counted appends.
+fn derived_leaves(
+	params: ref Vec[String],
+	claims: ref Vec[DerivedClaim],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[DerivedGrowth] {
+	let mut out: Vec[DerivedGrowth] = []
+	for k in 0..<claims.len() {
+		let claim = claims[k]
+		if !claim.room || claim.left != "" || claim.offset <= 0 {
+			continue
+		}
+		let param = params.iter().position(fn(p) { p == claim.right }) ?? continue
+		if derived_only_grows(body, claim.right, words) {
+			out.push(DerivedGrowth { param: param as i64, claim: k, most: claim.offset })
+		}
+	}
+	return out
+}
+
+/// **Whether `block` changes `list` only by appending to it**: every use of
+/// the name is the receiver of a `push` or an `extend`, of a method that
+/// reads the list or writes its items in place (`keeps_length`, `reserve`
+/// aside, which changes the room), or the list an index reads or writes.
+/// Not handed to a call, not bound anew, not shortened.
+fn derived_only_grows(block: ref Block, list: ref String, words: ref winnow_grammar::InternerContext) -> bool {
+	let mut named = 0
+	let mut kept = 0
+	for e in visited_in_block(block) {
+		match e {
+			Expr::Variable(name, _) => {
+				if words.resolve(name) == list {
+					named += 1
+				}
+			},
+			Expr::MethodCall { receiver, method, .. } => {
+				if derived_names(receiver, list, words) {
+					let m = words.resolve(method)
+					if m == "push" || m == "extend" || (keeps_length(m) && m != "reserve") {
+						kept += 1
+					}
+				}
+			},
+			Expr::Index { base, .. } => {
+				if derived_names(base, list, words) {
+					kept += 1
+				}
+			},
+			else => {},
+		}
+	}
+	return named == kept
 }
 
 /// Whether a parameter's type is a list an append grows (#3126).

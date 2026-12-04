@@ -30,6 +30,14 @@ pub struct DerivedFunction {
     pub params: Vec<String>,
     pub claims: Vec<DerivedClaim>,
     pub sites: Vec<(i64, i64)>,
+    pub leaves: Vec<DerivedGrowth>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DerivedGrowth {
+    pub param: i64,
+    pub claim: i64,
+    pub most: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -141,7 +149,8 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |c| { c.room }) { __nikaia_found = false; break; } } __nikaia_found } } }) { derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), String::from("a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)")); }
             let mut params: Vec<String> = vec![];
             params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
-            derived.functions.insert(nikaia_std::block::Text::from(text.to_string()), DerivedFunction { name: nikaia_std::block::Text::from(text.to_string()), key, position, params, claims, sites: sites.copy_owned() });
+            let leaves = derived_leaves(&params, &claims, body, words);
+            derived.functions.insert(nikaia_std::block::Text::from(text.to_string()), DerivedFunction { name: nikaia_std::block::Text::from(text.to_string()), key, position, params, claims, sites: sites.copy_owned(), leaves });
         },
         _ => { },
     }
@@ -397,6 +406,43 @@ pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String],
     }
     while (out.len() as i64) > most_room_claims() { out.pop(); }
     out
+}
+
+pub(crate) fn derived_leaves(params: &[String], claims: &[DerivedClaim], body: &Block, words: &winnow_grammar::InternerContext) -> Vec<DerivedGrowth> {
+    let mut out: Vec<DerivedGrowth> = vec![];
+    for k in 0..claims.len() as i64 {
+        let claim = unsafe { nikaia_std::proven::read(&claims, (k) as usize) };
+        if !claim.room || claim.left != "" || claim.offset <= 0 { continue; }
+        let param = match params.iter().position(|p| { AsRef::<str>::as_ref(&(p)) == AsRef::<str>::as_ref(&(claim.right)) }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if derived_only_grows(body, &claim.right, words) { out.push(DerivedGrowth { param: param as i64, claim: k, most: claim.offset }); }
+    }
+    out
+}
+
+pub(crate) fn derived_only_grows(block: &Block, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+    let mut named = 0;
+    let mut kept = 0;
+    for e in visited_in_block(block) {
+        match e {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                if words.resolve(name) == list { named += 1; }
+            },
+            Expr::MethodCall { receiver, method, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if derived_names(receiver, list, words) {
+                    let m = words.resolve(method);
+                    if m == "push" || m == "extend" || keeps_length(m) && m != "reserve" { kept += 1; }
+                }
+            },
+            Expr::Index { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                if derived_names(base, list, words) { kept += 1; }
+            },
+            _ => { },
+        }
+    }
+    named == kept
 }
 
 pub(crate) fn derived_list_type(ty: &str) -> bool { ty == "Vec" || ty == "List" }
