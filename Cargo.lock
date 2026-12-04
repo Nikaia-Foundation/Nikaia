@@ -328,7 +328,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -811,7 +811,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1040,7 +1040,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1294,7 +1294,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=3e6ec7d#3e6ec7db85aa0c814f59bb1c0e3cba58a698e576"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=5639175#563917573e744bd25f216ea7c17b9906279ae758"
 dependencies = [
  "ahash",
  "lasso",
@@ -1310,7 +1310,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=3e6ec7d#3e6ec7db85aa0c814f59bb1c0e3cba58a698e576"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=5639175#563917573e744bd25f216ea7c17b9906279ae758"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1321,7 +1321,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=3e6ec7d#3e6ec7db85aa0c814f59bb1c0e3cba58a698e576"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=5639175#563917573e744bd25f216ea7c17b9906279ae758"
 dependencies = [
  "proc-macro2",
  "quote",
