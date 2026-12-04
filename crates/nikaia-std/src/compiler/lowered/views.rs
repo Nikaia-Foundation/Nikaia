@@ -1460,6 +1460,7 @@ pub(crate) struct ResultSrcFlow {
     pub(crate) places: collections::BTreeSet<String>,
     pub(crate) stores: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub(crate) grown: collections::BTreeSet<String>,
+    pub(crate) held: collections::BTreeSet<String>,
 }
 
 pub(crate) fn rsrc_none() -> collections::BTreeSet<String> {
@@ -1505,9 +1506,11 @@ pub(crate) fn rsrc_plain(entries: &collections::BTreeSet<String>) -> collections
 }
 
 pub(crate) fn rsrc_bare(param: &str) -> String {
-    if param.starts_with('~') { return nikaia_std::block::Text::from(nikaia_std::index::or(param.strip_prefix('~'), || "").to_string()); }
-    nikaia_std::block::Text::from(param.to_string())
+    let unloosed = nikaia_std::index::or(param.strip_prefix('~'), || std::convert::AsRef::<str>::as_ref(param));
+    rsrc_unheld(unloosed)
 }
+
+pub(crate) fn rsrc_unheld(param: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(param.strip_prefix('^'), || std::convert::AsRef::<str>::as_ref(param)).to_string()) }
 
 pub(crate) fn rsrc_loosened(param: &str) -> String {
     if param.starts_with('~') { return nikaia_std::block::Text::from(param.to_string()); }
@@ -1526,7 +1529,7 @@ pub(crate) fn rsrc_all_loose(entries: &collections::BTreeSet<String>) -> collect
 
 pub(crate) fn rsrc_flow(at: &Span) -> ResultSrcFlow {
     let env: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    ResultSrcFlow { env, ways: vec![], at: Span { start: at.start, end: at.end }, depth: 0, inner: rsrc_none(), shadow: rsrc_none(), annotated: collections::BTreeMap::new(), built: collections::BTreeMap::new(), places: rsrc_none(), stores: collections::BTreeMap::new(), grown: rsrc_none() }
+    ResultSrcFlow { env, ways: vec![], at: Span { start: at.start, end: at.end }, depth: 0, inner: rsrc_none(), shadow: rsrc_none(), annotated: collections::BTreeMap::new(), built: collections::BTreeMap::new(), places: rsrc_none(), stores: collections::BTreeMap::new(), grown: rsrc_none(), held: rsrc_none() }
 }
 
 pub(crate) fn rsrc_shadow(asked: &Asked<'_, '_, '_>, here: &Here, name: &str, flow: &mut ResultSrcFlow) { if variable_type(asked, here, name).is_some() { flow.shadow.insert(nikaia_std::block::Text::from(name.to_string())); } }
@@ -1660,14 +1663,42 @@ pub(crate) fn rsrc_any_ty_holds_view(asked: &Asked<'_, '_, '_>, types: &[Ty]) ->
 pub(crate) fn rsrc_eval(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, node: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let reach = rsrc_eval_node(unit, asked, here, known, &mut &mut *own_buffer, node, flow);
     if rsrc_passes_whole(node) { return reach; }
-    rsrc_derived(&reach)
+    rsrc_derived(&reach, rsrc_a_field(node))
 }
+
+pub(crate) fn rsrc_a_field(node: &Expr) -> bool { matches!(node, Expr::Field { .. } | Expr::SafeField { .. } | Expr::StructLit { .. } | Expr::ListLit { .. } | Expr::Tuple(_, _)) }
 
 pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::Return(_, _)) }
 
-pub(crate) fn rsrc_derived(reach: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_derived(reach: &collections::BTreeSet<String>, a_field: bool) -> collections::BTreeSet<String> {
     let mut out = rsrc_none();
-    for entry in reach.iter() { if entry.starts_with('=') { out.insert(format!("!{}", nikaia_std::index::or(entry.strip_prefix('='), || ""))); } else { out.insert(nikaia_std::block::Text::from(entry.to_string())); } }
+    for entry in reach.iter() {
+        let param = rsrc_param_of(entry);
+        if entry.starts_with('=') { out.insert(format!("!{}", nikaia_std::index::or(entry.strip_prefix('='), || ""))); } else if !a_field && param.starts_with('^') {
+            let path = rsrc_path_of(entry);
+            let owned = format!("!{}", rsrc_unheld(&param));
+            if path.is_empty() { out.insert(owned); } else { out.insert(format!("{}:{}", path, owned)); }
+        } else if !a_field && param.starts_with("~^") { out.insert(rsrc_bare_held(entry)); } else { out.insert(nikaia_std::block::Text::from(entry.to_string())); }
+    }
+    out
+}
+
+pub(crate) fn rsrc_bare_held(entry: &str) -> String {
+    let path = rsrc_path_of(entry);
+    let param = format!("~{}", rsrc_bare(&rsrc_param_of(entry)));
+    if path.is_empty() { return param; }
+    format!("{}:{}", path, param)
+}
+
+pub(crate) fn rsrc_unheld_all(entries: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    let mut out = rsrc_none();
+    for entry in entries.iter() {
+        let path = rsrc_path_of(entry);
+        let param = rsrc_param_of(entry);
+        let mut plain = rsrc_unheld(&param);
+        if param.starts_with("~^") { plain = format!("~{}", rsrc_bare(&param)); }
+        if path.is_empty() { out.insert(plain); } else { out.insert(format!("{}:{}", path, plain)); }
+    }
     out
 }
 
@@ -1768,7 +1799,25 @@ pub(crate) fn rsrc_field(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
     if hidden.is_none() && rsrc_root_name(asked, base).is_some() && !is_self(asked, base) { return rsrc_out_of(name, &inner); }
     let declared = match field_type(unit, asked, here, base, name) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_out_of(name, &inner) };
     if rsrc_scalar(asked, &declared) { return rsrc_none(); }
+    let held = rsrc_held_param(asked, &flow, base);
+    if held.is_some() && rsrc_text_or_none(asked, &declared) && (!declared.is_view || declared.either) {
+        let param = match held { Some(__nikaia_value) => __nikaia_value, None => return rsrc_out_of(name, &inner) };
+        let mut out = rsrc_none();
+        for entry in rsrc_out_of(name, &inner) { if entry == param { out.insert(format!("^{}", param)); } else { out.insert(nikaia_std::block::Text::from(entry.to_string())); } }
+        return out;
+    }
     rsrc_out_of(name, &inner)
+}
+
+pub(crate) fn rsrc_held_param(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, base: &Expr) -> Option<String> {
+    match base {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let named = asked.names.resolve(name);
+            if flow.held.contains(nikaia_std::index::as_text(&named)) && !flow.shadow.contains(nikaia_std::index::as_text(&named)) { Some(nikaia_std::block::Text::from(named.to_string())) } else { None }
+        },
+        _ => None,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2357,6 +2406,13 @@ pub(crate) fn rsrc_a_source(unit: &Unit, asked: &Asked<'_, '_, '_>, arg: &FnArg,
     lends_in_own(own, at, &vec![asked.library])
 }
 
+pub(crate) fn rsrc_held_by_value(unit: &Unit, asked: &Asked<'_, '_, '_>, arg: &FnArg, contract: Option<&FnContract>, at: i64) -> bool {
+    if (*arg.ty.code).is_some() || arg.ty.is_view || arg.mutable { return false; }
+    if !names_borrowing(asked.names, &arg.ty, &unit.borrowing) { return false; }
+    let own = match contract { Some(__nikaia_value) => __nikaia_value, None => return true };
+    !lends_in_own(own, at, &vec![asked.library])
+}
+
 pub(crate) fn rsrc_size(flow: &ResultSrcFlow) -> i64 {
     let mut total = flow.env.len() as i64;
     for (_, reach) in flow.env.iter() { total += reach.len() as i64; }
@@ -2418,9 +2474,13 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
                 }
             }
             let mut declared: Vec<(winnow_grammar::Symbol, Type)> = vec![];
+            let mut held = rsrc_none(); #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources;
             declared.reserve(args.iter().size_hint().0); for arg in args.iter() {
                 declared.push((arg.name, arg.ty.clone()));
-                if rsrc_a_source(unit, asked, arg, (own_contract).as_ref(), position) { sources.push(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); }
+                if rsrc_a_source(unit, asked, arg, (own_contract).as_ref(), position) {
+                    sources.push(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string()));
+                    if rsrc_held_by_value(unit, asked, arg, (own_contract).as_ref(), position) { held.insert(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); }
+                }
                 position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             }
             declared.reserve(config.iter().size_hint().0); for option in config.iter() {
@@ -2434,6 +2494,7 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
                 None => None,
             }, subject_fields: fields_of_type(unit, asked, subject), declared, ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), found: vec![] };
             let mut flow = rsrc_flow(at);
+            flow.held = held;
             for source in sources.iter() {
                 let mut own = rsrc_none();
                 own.insert(nikaia_std::block::Text::from(source.to_string()));
@@ -2465,7 +2526,7 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
                 rounds += 1;
             }
             let mut reach = rsrc_none(); #[allow(clippy::redundant_locals)] let params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources; #[allow(unused_mut, clippy::redundant_locals)] let mut declared_views = declared_views;
-            for way in flow.ways.iter() { rsrc_join(&mut reach, &way.reach); }
+            for way in flow.ways.iter() { rsrc_join(&mut reach, &rsrc_unheld_all(&way.reach)); }
             if !settled { reach.extend(sources.iter().cloned()); }
             let before = nikaia_std::index::or(match *nikaia_std::index::get(&known, &key) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

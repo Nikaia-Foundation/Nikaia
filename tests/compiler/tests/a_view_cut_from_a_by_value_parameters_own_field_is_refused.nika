@@ -1,0 +1,28 @@
+// A view cut from text a parameter taken by value holds itself (a field of
+// text of either kind, ADR-text-representation-v2 D21), handed back inside a
+// struct of views, dies with the call: NK2302, as for a struct that holds no
+// view, never a rustc NK1343 (#3178).
+struct Node { tag: String?, n: i64 }
+fn parse(input: String) -> Vec[Node] {
+	let mut out: Vec[Node] = []
+	for w in input.split(" ") {
+		out.push(Node { tag: w, n: 0 })
+		out.push(Node { tag: f"{w}!", n: 1 })
+	}
+	return out
+}
+fn resolved(t: String?) -> String? {
+	let s = t ?? return null
+	if s.starts_with("<") { return s.strip_prefix("<") ?? "" }
+	return f"tag:{s}"
+}
+fn again(n: Node) -> Node {
+	return Node { tag: resolved(n.tag), n: n.n + 1 }
+}
+fn main() throws {
+	let nodes = parse(" <x y ")
+	for n in nodes.drain() {
+		let a = again(n)
+		println(f"{a.tag ?? "-"} {a.n}")
+	}
+}

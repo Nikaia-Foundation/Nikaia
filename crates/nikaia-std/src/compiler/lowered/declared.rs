@@ -200,7 +200,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
         params.push((nikaia_std::block::Text::from(arg_name.to_string()), ty));
         if arg.mutable { mutable.push(arg_name); }
     }
-    let mut bounds: Vec<(String, Vec<String>)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable;
+    #[allow(unused_mut)] let mut bounds: Vec<(String, Vec<String>)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable;
     bounds.reserve(generics.iter().size_hint().0); for generic in generics.iter() {
         if generic.bounds.is_empty() { continue; }
         let mut written: Vec<String> = vec![];
@@ -231,7 +231,11 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
     }
     let mut fails_with: Vec<String> = vec![];
     if can_throw { fails_with.push(String::from("?")); }
-    let signature = Signature { bounds, params, mutable, config: options, result };
+    let pos_from: Vec<(String, String)> = match item {
+        Item::Fn { body, .. } => check_pos_sources(names, &params, args, body),
+        _ => vec![],
+    }; #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
+    let signature = Signature { bounds, params, mutable, config: options, result, pos_from };
     let mut contract = FnContract::empty();
     contract.public = is_public;
     contract.sync_claim = sync_claim;
@@ -271,7 +275,7 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
         let self_name: String = String::from("self");
         params.push((self_name, Ty::Named { name: owner, args: vec![], view: subject.is_ref }));
     }
-    let mut mutable: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+    #[allow(unused_mut)] let mut mutable: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     params.reserve(method.args.iter().size_hint().0); for arg in method.args.iter() {
         let arg_name = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
         params.push((nikaia_std::block::Text::from(arg_name.to_string()), written_ty(names, aliases, &arg.ty)));
@@ -284,7 +288,8 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
     contract.public = public;
     if method.is_sync { contract.sync_claim = Sync::Asserted; }
     if method.can_throw { contract.fails_with = vec![String::from("?")]; }
-    contract.signature = Some(Signature { bounds: vec![], params, mutable, config: options, result });
+    let pos_from: Vec<(String, String)> = check_pos_sources(names, &params, &method.args, &Block { stmts: vec![] }); #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable;
+    contract.signature = Some(Signature { bounds: vec![], params, mutable, config: options, result, pos_from });
     contract.borrows = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match method.ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |source| { nikaia_std::block::Text::from(names.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     DeclaredFn { key: format!("{}::{}", trait_name, names.resolve(method.name)), contract }
 }

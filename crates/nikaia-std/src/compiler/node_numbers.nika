@@ -305,6 +305,7 @@ fn numbers_fn_args(args: Vec[FnArg], mut st: NodeNumbersState) -> Vec[FnArg] {
 			ty: a.ty,
 			mutable: a.mutable,
 			keep: a.keep,
+			from_param: a.from_param,
 			span: a.span,
 			attributes: attributes,
 		})

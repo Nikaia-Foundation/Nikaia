@@ -429,12 +429,20 @@ fn declared_function(
 	if can_throw {
 		fails_with.push("?")
 	}
+	// **Which text parameter each position parameter belongs to**
+	// (ADR-text-positions-v2 D10), read off the declaration and its body
+	// alone, before any caller is checked.
+	let pos_from: Vec[(String, String)] = match item {
+		Item::Fn { body, .. } => check_pos_sources(names, params, args, body),
+		else => [],
+	}
 	let signature = Signature {
 		bounds: bounds,
 		params: params,
 		mutable: mutable,
 		config: options,
 		result: result,
+		pos_from: pos_from,
 	}
 	let mut contract = FnContract::empty()
 	contract.public = is_public
@@ -514,12 +522,21 @@ fn declared_trait_method(
 	if method.can_throw {
 		contract.fails_with = ["?"]
 	}
+	// A trait's method has no body: only a written `from` says its
+	// positions' text (ADR-text-positions-v2 D10).
+	let pos_from: Vec[(String, String)] = check_pos_sources(
+		names,
+		params,
+		method.args,
+		Block { stmts: [] },
+	)
 	contract.signature = Signature {
 		bounds: [],
 		params: params,
 		mutable: mutable,
 		config: options,
 		result: result,
+		pos_from: pos_from,
 	}
 	// **A written `from` as written** (ADR-views-v4 D10): the source a caller
 	// through the trait reads.

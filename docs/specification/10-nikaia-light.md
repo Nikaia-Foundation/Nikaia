@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1603 (Draft)
+**Version:** 0.0.1604 (Draft)
 **Date:** 2026-12-04
 
 ---
@@ -1082,6 +1082,27 @@ parameters and results. A position of another text, or of a text chosen at
 run time, is refused (`NK1214`); so is a number, and the help names
 `forward` and the view. A position of `row = t.between(k, e)` is one of
 `row`, not of `t`. A cut at positions is not checked when the program runs.
+
+**A position parameter belongs to the text parameter its body uses it with:**
+a cut of that text at it, a search in that text from it, a comparison with a
+position of that text, or a call the callee's answer ties to that text. With
+one text parameter it is that one, and a position handed back takes the text
+of the position it was moved from. Where the body uses it with none of
+several text parameters, the signature says which, with the spelling 6.6 gives
+a source:
+
+```nika
+fn two(a: String, b: String, p: text::Pos from a) -> text::Pos? {
+    return p.forward(scalars: 1)
+}
+```
+
+Without `from` there, the function is refused (`NK1214`), and the help writes
+the line for each text parameter. A written `from` is held to: a use of the
+position with another text is `NK1214`, and so is a call that hands it a
+position of another text than its argument for `a`. The source is decided from
+the function alone, so a published function's ledger carries it
+([ADR-text-positions-v2](adr/adr-text-positions-v2.md) D10).
 
 **While a position is used, its text stays as it was**, as a view's source
 does (6.6): changing the text in place while a position of it is still used

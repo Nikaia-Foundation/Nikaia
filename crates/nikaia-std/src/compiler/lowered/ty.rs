@@ -1028,10 +1028,11 @@ pub struct Signature {
     pub mutable: Vec<String>,
     pub config: Vec<ConfigContract>,
     pub result: Option<Ty>,
+    pub pos_from: Vec<(String, String)>,
 }
 
 impl Signature {
-    pub fn empty() -> Signature { Signature { bounds: vec![], params: vec![], mutable: vec![], config: vec![], result: None } }
+    pub fn empty() -> Signature { Signature { bounds: vec![], params: vec![], mutable: vec![], config: vec![], result: None, pos_from: vec![] } }
     pub(crate) fn takes_a_receiver(&self) -> bool { !self.params.is_empty() && unsafe { nikaia_std::proven::read(&self.params, (0) as usize) }.0 == "self" }
     pub(crate) fn result_or_unit(&self) -> Ty {
         nikaia_std::index::or(match self.result.as_ref() {
@@ -1055,6 +1056,7 @@ impl Signature {
                 if nikaia_std::list::contains(&self.mutable, &name) { inside.push_str("mut "); } else if said && nikaia_std::list::contains(&keeps, &name) && marked_keep(ty) { inside.push_str("keep "); }
                 let typed = if said { ty.shown() } else { ty.text() };
                 inside.push_str(&format!("{}: {}", name, typed));
+                for (position, source) in self.pos_from.iter() { if position == name { inside.push_str(&format!(" from {}", source)); } }
             }
         }
         if !self.config.is_empty() {

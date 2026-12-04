@@ -1407,7 +1407,7 @@ pub fn keeps_infer<H: KeepsHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_
         contract.signature = Some(Signature { bounds: signature.bounds.copy_owned(), params, mutable: signature.mutable.copy_owned(), config: signature.config.copy_owned(), result: match signature.result.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        } });
+        }, pos_from: signature.pos_from.copy_owned() });
     }
     keeps_by_value(ledger, units, library);
     column
@@ -1896,7 +1896,7 @@ pub(crate) fn keeps_test_node(graph: &mut collections::BTreeMap<String, Uses>, n
 
 pub(crate) fn keeps_test_contract(keeps: bool) -> FnContract {
     let mut contract = FnContract::empty();
-    contract.signature = Some(Signature { bounds: vec![], params: vec![(String::from("x"), Ty::Named { name: String::from("String"), args: vec![], view: false })], mutable: vec![], config: vec![], result: None });
+    contract.signature = Some(Signature { bounds: vec![], params: vec![(String::from("x"), Ty::Named { name: String::from("String"), args: vec![], view: false })], mutable: vec![], config: vec![], result: None, pos_from: vec![] });
     if keeps { contract.keeps = vec![String::from("x")]; }
     contract
 }

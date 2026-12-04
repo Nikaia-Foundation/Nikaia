@@ -1,0 +1,15 @@
+// A caller hands a position parameter a position of the text it hands for
+// the text parameter it belongs to (ADR-text-positions-v2 D10, #3165): `p` is
+// `a`'s, and handing a position of `u` while `a` is `t` is `NK1214`.
+use std::text
+
+fn two(a: String, b: String, p: text::Pos from a) -> text::Pos? {
+    return p.forward(scalars: 1)
+}
+
+fn main() throws {
+    let t = "abc"
+    let u = "xyz"
+    let q = two(t, u, u.start()) ?? return
+    println(t.after(q))
+}

@@ -1770,12 +1770,25 @@ pub struct Signature {
 	/// The options it takes by name (Part I 5.1).
 	pub config: Vec[ConfigContract],
 	pub result: Ty?,
+	/// **The text parameter each position parameter belongs to**, where the
+	/// function takes several texts (ADR-text-positions-v2 D10): the one its
+	/// `from` names or the one its body uses it with, by name. A caller hands
+	/// it a position of the text it hands for that one, and the ledger
+	/// writes it `p: text::Pos from a` (ADR-037 D8).
+	pub pos_from: Vec[(String, String)],
 }
 
 impl Signature {
 	/// A signature that says nothing: no parameters and no result.
 	pub fn empty() -> Signature {
-		return Signature { bounds: [], params: [], mutable: [], config: [], result: null }
+		return Signature {
+			bounds: [],
+			params: [],
+			mutable: [],
+			config: [],
+			result: null,
+			pos_from: [],
+		}
 	}
 
 	/// Whether the first parameter is the receiver.
@@ -1827,6 +1840,11 @@ impl Signature {
 				}
 				let typed = if said { ty.shown() } else { ty.text() }
 				inside.push_str(ref f"{name}: {typed}")
+				for (position, source) in self.pos_from {
+					if position == name {
+						inside.push_str(ref f" from {source}")
+					}
+				}
 			}
 		}
 		if self.config.len() > 0 {

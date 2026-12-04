@@ -1,0 +1,9 @@
+error[NK1214]: `p` is a position, but which of the texts `a`, `b` it belongs to is not known here: the body cuts, searches or compares it with none of them.
+  --> tests/a_position_parameter_of_several_texts_without_from_is_refused.nika:6:30
+   |
+ 6 | fn two(a: String, b: String, p: text::Pos) -> text::Pos? {
+   |                              ^^^^^^^^^^^^
+   |
+   = note: A position parameter belongs to the text parameter the body uses it with; where it uses it with none of several, the signature says which (ADR-text-positions-v2 D10).
+   = help: Say which text it belongs to after its type: `p: text::Pos from a`, or `p: text::Pos from b`.
+1 type error

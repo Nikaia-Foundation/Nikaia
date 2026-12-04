@@ -1462,6 +1462,7 @@ fn check_function_fn[H: CheckHost](
 		world,
 		frame,
 		args,
+		body,
 		receiver != null,
 		expected,
 		at.start as i64,

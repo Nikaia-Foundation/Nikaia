@@ -1,0 +1,43 @@
+// A published function's position parameters carry their text parameter in
+// its ledger (ADR-text-positions-v2 D10, ADR-037 D8, #3165): the one `from`
+// names and the one the body cuts at it, each written `from`; a caller in
+// another package handing a position of another text is `NK1214`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn checked(tmp: ref fs::Root, label: String) throws {
+    let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    println(f"{label}: exit {out.code}")
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        if line.starts_with("error") {
+            println(line)
+        }
+    }
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+    fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n")
+    fs::write("lib/src/main.nika", tmp, "use std::text\n\npub fn two(a: String, b: String, p: text::Pos from a) -> text::Pos? {\n\treturn p.forward(scalars: 1)\n}\n\npub fn rest(a: String, b: String, p: text::Pos) -> String {\n\treturn b.after(p)\n}\n")
+    let built = process::run(toolchain(), ["build"]; dir: f"{tmp.path().to_text()}/lib")
+    println(f"lib built: exit {built.code}")
+    let ledger = fs::read_to_string("lib/nikaia.contracts", tmp)
+    for line in ledger.lines() {
+        if line.starts_with("signature") {
+            println(line)
+        }
+    }
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
+    fs::write("app/src/main.nika", tmp, "use lib\n\nfn main() throws {\n\tlet t = \"abc\"\n\tlet u = \"xyz\"\n\tlet q = lib::two(t, u, t.start()) ?? return\n\tprintln(t.after(q))\n\tprintln(lib::rest(t, u, u.start()))\n}\n")
+    checked(tmp, "own texts")
+    fs::write("app/src/main.nika", tmp, "use lib\n\nfn main() throws {\n\tlet t = \"abc\"\n\tlet u = \"xyz\"\n\tlet q = lib::two(t, u, u.start()) ?? return\n\tprintln(lib::rest(t, u, t.start()))\n}\n")
+    checked(tmp, "other texts")
+}

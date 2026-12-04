@@ -965,7 +965,7 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return None };
             if !check_pos_carrying(&result) { return None; }
-            let at = check_pos_text_param(&signature.params);
+            let at = check_pos_result_param(&signature);
             if at < 0 || at >= args.len() as i64 { return None; }
             return check_pos_text_named(state, world, unsafe { nikaia_std::proven::read(&args, (at) as usize) });
         },
@@ -1056,6 +1056,177 @@ pub(crate) fn check_pos_text_param(params: &[(String, Ty)]) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn check_pos_sources(words: &winnow_grammar::InternerContext, params: &[(String, Ty)], args: &[FnArg], body: &Block) -> Vec<(String, String)> {
+    #[allow(unused_mut)] let mut texts: Vec<String> = vec![];
+    for param in params.iter() { if check_pos_a_text(&param.1) { texts.push(nikaia_std::block::Text::from(param.0.to_string())); } }
+    let mut out: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts;
+    if texts.len() < 2 { return out; }
+    let uses: Vec<&Expr> = visited_in_block(body);
+    for arg in args.iter() {
+        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        let mut carrying = false;
+        for param in params.iter() { if param.0 == name && check_pos_carrying(&param.1) { carrying = true; } }
+        if !carrying { continue; }
+        match arg.from_param {
+            None => { },
+            Some(source) => {
+                out.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(words.resolve(source).to_string())));
+                continue;
+            },
+        }
+        for used in uses.iter() {
+            let used = *used;
+            let text: Option<String> = check_pos_used_with(words, &texts, &name, used);
+            match text {
+                None => { },
+                Some(ref found) => {
+                    out.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(found.to_string())));
+                    break;
+                },
+            }
+        }
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_used_with(words: &winnow_grammar::InternerContext, texts: &[String], position: &str, expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::MethodCall { receiver, method, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let text: String = match check_pos_text_parameter(words, texts, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let called = words.resolve(method);
+            if called == "before" || called == "after" || called == "between" || called == "split_at" { for arg in args.iter() { if check_pos_of_parameter(words, position, arg) { return Some(text); } } }
+            if called == "find" || called == "rfind" { for option in config.iter() { if words.resolve(option.name) == "from" && check_pos_of_parameter(words, position, &option.value) { return Some(text); } } }
+            return None;
+        },
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            let compares = matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge);
+            if !compares { return None; }
+            if check_pos_of_parameter(words, position, lhs) { return check_pos_of_text_parameter(words, texts, rhs); }
+            if check_pos_of_parameter(words, position, rhs) { return check_pos_of_text_parameter(words, texts, lhs); }
+            return None;
+        },
+        _ => return None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_text_parameter(words: &winnow_grammar::InternerContext, texts: &[String], expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let named = words.resolve(name);
+            if !nikaia_std::list::contains(&texts, &named) { return None; }
+            return Some(nikaia_std::block::Text::from(named.to_string()));
+        },
+        _ => return None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_of_parameter(words: &winnow_grammar::InternerContext, position: &str, expr: &Expr) -> bool {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == position },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let field = words.resolve(name);
+            (field == "start" || field == "end") && check_pos_of_parameter(words, position, base)
+        },
+        Expr::SafeField { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let field = words.resolve(name);
+            (field == "start" || field == "end") && check_pos_of_parameter(words, position, base)
+        },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let called = words.resolve(method);
+            (called == "forward" || called == "back") && check_pos_of_parameter(words, position, receiver)
+        },
+        Expr::SafeMethod { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let called = words.resolve(method);
+            (called == "forward" || called == "back") && check_pos_of_parameter(words, position, receiver)
+        },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); check_pos_of_parameter(words, position, value) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_of_text_parameter(words: &winnow_grammar::InternerContext, texts: &[String], expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let called = words.resolve(method);
+            if called == "start" || called == "end" || called == "find" || called == "rfind" { check_pos_text_parameter(words, texts, receiver) } else if called == "forward" || called == "back" { check_pos_of_text_parameter(words, texts, receiver) } else { None }
+        },
+        Expr::SafeMethod { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let called = words.resolve(method);
+            if called == "forward" || called == "back" { check_pos_of_text_parameter(words, texts, receiver) } else { None }
+        },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let field = words.resolve(name);
+            if field == "start" || field == "end" { check_pos_of_text_parameter(words, texts, base) } else { None }
+        },
+        Expr::SafeField { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let field = words.resolve(name);
+            if field == "start" || field == "end" { check_pos_of_text_parameter(words, texts, base) } else { None }
+        },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); check_pos_of_text_parameter(words, texts, value) },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_source_param(signature: &Signature, at: i64) -> i64 {
+    let single = check_pos_text_param(&signature.params);
+    if single >= 0 { return single; }
+    let named: &str = &nikaia_std::index::get(&signature.params, nikaia_std::index::at(at)).0;
+    for (position, source) in signature.pos_from.iter() { if position == named { return check_pos_param_named(&signature.params, source); } }
+    -1
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_result_param(signature: &Signature) -> i64 {
+    let single = check_pos_text_param(&signature.params);
+    if single >= 0 { return single; }
+    let mut found: i64 = -1;
+    let mut at: i64 = 0;
+    for param in signature.params.iter() {
+        if check_pos_carrying(&param.1) {
+            let source = check_pos_source_param(signature, at);
+            if source < 0 || found >= 0 && source != found { return -1; }
+            found = source;
+        }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_param_named(params: &[(String, Ty)], name: &str) -> i64 {
+    let mut at: i64 = 0;
+    for param in params.iter() {
+        if param.0 == name { return at; }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    -1
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_pos_signature(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<Signature> {
     let callee: String = match check_core_call_free_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let resolved: CheckResolved<'_> = match resolve_call(world, &callee) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1069,21 +1240,38 @@ pub(crate) fn check_pos_signature(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_pos_parameters(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, frame: &[CheckLocal], args: &[FnArg], subject: bool, expected: Option<&Ty>, from: i64) -> Option<CheckPosText> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_pos_parameters(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, frame: &[CheckLocal], args: &[FnArg], body: &Block, subject: bool, expected: Option<&Ty>, from: i64) -> Option<CheckPosText> {
     if subject { return None; }
-    let mut params: Vec<(String, Ty)> = vec![];
-    params.reserve(frame.iter().size_hint().0); for local in frame.iter() { params.push((nikaia_std::block::Text::from(local.name.to_string()), local.ty.clone())); }
-    let at = check_pos_text_param(&params);
-    if at < 0 || at >= args.len() as i64 { return None; }
-    let named = unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name;
-    let key = format!("{}:{}", nikaia_std::index::get(&frame, nikaia_std::index::at(at)).id, world.words.resolve(named));
-    let text = CheckPosText { key, text: Expr::Variable(named, node_id::NodeId::fresh()), chosen: false, cursor: false };
+    #[allow(unused_mut)] let mut params: Vec<(String, Ty)> = vec![];
+    #[allow(unused_mut)] let mut texts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     let mut i: i64 = 0;
-    let mut viewing: Vec<(String, Expr)> = vec![];
     for local in frame.iter() {
-        if i != at && check_pos_carrying(&local.ty) {
-            state.facts.pos_texts.insert(local.id, text.clone());
-            viewing.push((nikaia_std::block::Text::from(local.name.to_string()), text.text.clone()));
+        if i < args.len() as i64 {
+            params.push((nikaia_std::block::Text::from(local.name.to_string()), local.ty.clone()));
+            if check_pos_a_text(&local.ty) { texts.push(nikaia_std::block::Text::from(local.name.to_string())); }
+        }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    check_pos_written_from(state, world, &params, &texts, args);
+    let sources = check_pos_sources(world.words, &params, args, body);
+    let mut signature = Signature::empty();
+    signature.params = params.copy_owned();
+    signature.pos_from = sources;
+    let mut viewing: Vec<(String, Expr)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts;
+    i = 0;
+    for local in frame.iter() {
+        if i < args.len() as i64 && check_pos_carrying(&local.ty) {
+            let at = check_pos_source_param(&signature, i);
+            if at >= 0 {
+                let text = check_pos_parameter_text(world, frame, args, at);
+                state.facts.pos_texts.insert(local.id, text.clone());
+                viewing.push((nikaia_std::block::Text::from(local.name.to_string()), text.text.clone()));
+            } else if texts.len() > 1 && unsafe { nikaia_std::proven::read(&args, (i) as usize) }.from_param.is_none() {
+                check_pos_undecided(state, world, local, &texts, &unsafe { nikaia_std::proven::read(&args, (i) as usize) }.span);
+                let first = check_pos_param_named(&params, unsafe { nikaia_std::proven::read(&texts, (0) as usize) });
+                state.facts.pos_texts.insert(local.id, check_pos_parameter_text(world, frame, args, first));
+            }
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -1093,7 +1281,48 @@ pub(crate) fn check_pos_parameters(state: &mut CheckState, world: &CheckWorld<'_
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !check_pos_carrying(&result) { return None; }
-    Some(text)
+    let at = check_pos_result_param(&signature);
+    if at < 0 { return None; }
+    Some(check_pos_parameter_text(world, frame, args, at))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_parameter_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, frame: &[CheckLocal], args: &[FnArg], at: i64) -> CheckPosText {
+    let named = nikaia_std::index::get(&args, nikaia_std::index::at(at)).name;
+    let key = format!("{}:{}", nikaia_std::index::get(&frame, nikaia_std::index::at(at)).id, world.words.resolve(named));
+    CheckPosText { key, text: Expr::Variable(named, node_id::NodeId::fresh()), chosen: false, cursor: false }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_undecided(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, local: &CheckLocal, texts: &[String], span: &Span) {
+    let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}`", text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let shown_texts = nikaia_std::block::Text::from(quoted.join(", "));
+    let typed = local.ty.shown();
+    let written: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}: {} from {}`", local.name, typed, text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let lines = nikaia_std::block::Text::from(written.join(", or "));
+    state.findings.push(check_refusal("NK1214", span, format!("`{}` is a position, but which of the texts {} it belongs to is not known here: the body cuts, searches or compares it with none of them.", local.name, shown_texts), vec![String::from("A position parameter belongs to the text parameter the body uses it with; where it uses it with none of several, the signature says which (ADR-text-positions-v2 D10).")], Some(format!("Say which text it belongs to after its type: {}", lines))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_written_from(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, params: &[(String, Ty)], texts: &[String], args: &[FnArg]) {
+    let mut i: i64 = 0;
+    for arg in args.iter() {
+        if arg.from_param.is_none() {
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            continue;
+        }
+        let source: winnow_grammar::Symbol = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let named = world.words.resolve(source);
+        let own = world.words.resolve(arg.name);
+        let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}`", text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let shown_texts = if texts.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(quoted.join(", ")) };
+        let notes: Vec<String> = vec![String::from("`from` after a parameter's type names the text parameter a position parameter belongs to (ADR-text-positions-v2 D10).")];
+        if i < params.len() as i64 && !check_pos_carrying(&unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1) { state.findings.push(check_refusal("NK1214", &arg.span, format!("`{}` writes `from {}`, but `{}` is no position: `from` after a parameter says which text a `text::Pos` or `text::Match` belongs to.", own, named, own), notes, Some(format!("Remove `from {}`.", named)))); } else if !nikaia_std::list::contains(&texts, &named) { state.findings.push(check_refusal("NK1214", &arg.span, format!("`{}` writes `from {}`, but `{}` is no text parameter of this function; its text parameters: {}.", own, named, named, shown_texts), notes, Some(String::from("Name one of its text parameters after `from`.")))); }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1101,22 +1330,21 @@ pub(crate) fn check_pos_parameters(state: &mut CheckState, world: &CheckWorld<'_
 pub(crate) fn check_pos_handed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, args: &[Expr], span: &Span) {
     let signature: Signature = match check_pos_signature(world, func) { Some(__nikaia_value) => __nikaia_value, None => return };
     if (signature.params.len() as i64) != args.len() as i64 { return; }
-    let at = check_pos_text_param(&signature.params);
-    if at < 0 { return; }
     let callee = written_expression(world.words, func);
-    let text: &Expr = nikaia_std::index::get(&args, nikaia_std::index::at(at));
-    let shown = written_expression(world.words, text);
-    let named: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0.to_string());
-    let own: Option<CheckPosText> = check_pos_text_named(&state, world, text);
-    let own_key: String = nikaia_std::index::or(match own.as_ref().map(|__nikaia_it| __nikaia_it.key.as_str()) {
-        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
-        None => None,
-    }, || "".into());
-    let notes: Vec<String> = vec![String::from("A position handed to a function belongs to the one text handed beside it, which the function moves and cuts it in (ADR-text-positions-v2 D5).")];
-    let help = format!("Hand `{}` a position of `{}`: its `start()`, `end()`, a match of `{}.find(…)` or a move of one.", callee, shown, shown); #[allow(clippy::redundant_locals)] let notes = notes;
+    let notes: Vec<String> = if check_pos_text_param(&signature.params) >= 0 { vec![String::from("A position handed to a function belongs to the one text handed beside it, which the function moves and cuts it in (ADR-text-positions-v2 D5).")] } else { vec![String::from("A position handed to a function belongs to the text handed for the text parameter its body uses it with, or its `from` names (ADR-text-positions-v2 D10).")] };
     let mut i: i64 = 0;
     for param in signature.params.iter() {
-        if i != at && check_pos_carrying(&param.1) && !check_pos_none(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
+        let at = if check_pos_carrying(&param.1) { check_pos_source_param(&signature, i) } else { -1 };
+        if at >= 0 && !check_pos_none(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
+            let text: &Expr = nikaia_std::index::get(&args, nikaia_std::index::at(at));
+            let shown = written_expression(world.words, text);
+            let named: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0.to_string());
+            let own: Option<CheckPosText> = check_pos_text_named(&state, world, text);
+            let own_key: String = nikaia_std::index::or(match own.as_ref().map(|__nikaia_it| __nikaia_it.key.as_str()) {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }, || "".into());
+            let help = format!("Hand `{}` a position of `{}`: its `start()`, `end()`, a match of `{}.find(…)` or a move of one.", callee, shown, shown);
             let given = written_expression(world.words, unsafe { nikaia_std::proven::read(&args, (i) as usize) });
             let held: Option<CheckPosText> = check_pos_text_of(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) });
             let held_key: String = nikaia_std::index::or(match held.as_ref().map(|__nikaia_it| __nikaia_it.key.as_str()) {
@@ -1128,7 +1356,7 @@ pub(crate) fn check_pos_handed(state: &mut CheckState, world: &CheckWorld<'_, '_
             let known = held.is_some();
             if !known || chosen || cursor || own.is_none() || held_key != own_key {
                 let which = if !known { String::from("whose text is not known here") } else if chosen { String::from("of a text chosen at run time") } else { format!("of `{}`", written_expression(world.words, &match held { Some(__nikaia_value) => __nikaia_value, None => return }.text)) };
-                state.findings.push(check_refusal("NK1214", span, format!("`{}` is handed `{}` for `{}`, a position {}, but its positions belong to the text handed for `{}`, `{}`.", callee, given, param.0, which, named, shown), notes.copy_owned(), Some(nikaia_std::block::Text::from(help.to_string()))));
+                state.findings.push(check_refusal("NK1214", span, format!("`{}` is handed `{}` for `{}`, a position {}, but its positions belong to the text handed for `{}`, `{}`.", callee, given, param.0, which, named, shown), notes.copy_owned(), Some(help)));
             }
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };

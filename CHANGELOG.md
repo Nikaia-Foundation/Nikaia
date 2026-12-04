@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1604] — 2026-12-04
+
+**Builders' changes (#3165, #3178)**
+- A position parameter belongs to the text parameter its body cuts, searches or compares it with; among several text parameters with none of these, it says which as `p: text::Pos from a` (NK1214 with the lines to choose from otherwise), and a published function's ledger carries it (ADR-text-positions-v2 D10)
+- A view cut from a field of text that a by-value parameter holds itself (its own text or text of either kind), in a struct that also holds views, is now refused with NK2302 instead of an internal error (NK1343) from rustc.
+
 ## [0.0.1603] — 2026-12-04
 
 **A grammar alternative that is never tried is refused (NK1386) (#3171)**
