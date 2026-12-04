@@ -54,13 +54,80 @@ pub(crate) trait Grow<T> {
         T: Copy;
 }
 
-/// `push_or_end`'s growth, out of line: room for one more, or the task ends.
+/// **Ends the process where it is dropped**: held across [`grown`]'s
+/// `try_reserve`, while a second `Vec` stands for the parts its caller's
+/// place still holds, so an unwind out of the allocator cannot leave that
+/// place owning a buffer that moved (#3172).
+struct AbortOnUnwind;
+
+impl Drop for AbortOnUnwind {
+    #[cold]
+    fn drop(&mut self) {
+        std::process::abort()
+    }
+}
+
+/// **Room for `more`, out of line, the `Vec` handed over as its parts and
+/// its new pointer and capacity handed back** (#3172), all in registers:
+/// `push_or_end`'s growth and `Text::push`'s. Taking the `Vec` by `&mut`, the
+/// call let the list's address escape, so LLVM kept its length and pointer in
+/// memory for the whole function, and every append in it, the proved ones
+/// too, loaded and stored the length (about 7.5 instructions a byte). Taking
+/// and returning the whole `Vec` by value cost two 32-byte copies a growth,
+/// 1 % on `check.gate`; the parts cost nothing over the `&mut`.
+///
+/// **[`Grow::grow`] keeps its `try_reserve` inline**: sending it here too
+/// cost 3.9 % on `check.gate` (1,249.7 M Ir against 1,203.4 M, 2026-12-04),
+/// where an inlined growth of an empty `Vec` allocates directly.
+///
+/// **Sound on every way out.** The `Vec` rebuilt from the parts is never
+/// dropped here (`ManuallyDrop`): the caller's place still holds the same
+/// parts, and stays their one owner until [`grow_in_place`] writes the grown
+/// ones over them. A refusal leaves the `Vec` as it was (`try_reserve`'s
+/// contract), so the unwind of [`full`] drops the caller's place once, as it
+/// was. A panic out of `try_reserve` itself (the allocator's) may come after
+/// the buffer moved, which would leave the caller's parts dangling, so it ends
+/// the process ([`AbortOnUnwind`]) before any drop runs.
 #[cold]
 #[inline(never)]
 #[track_caller]
-fn grow_one<T>(items: &mut PlacedVec<T, Place>) {
-    if items.try_reserve(1).is_err() {
+fn grown<T>(
+    ptr: *mut T,
+    len: usize,
+    capacity: usize,
+    place: Place,
+    more: usize,
+) -> (*mut T, usize) {
+    // SAFETY: the parts of a live `Vec`, which `grow_in_place` read from it.
+    let mut items =
+        ManuallyDrop::new(unsafe { PlacedVec::from_raw_parts_in(ptr, len, capacity, place) });
+    let guard = AbortOnUnwind;
+    let refused = items.try_reserve(more).is_err();
+    std::mem::forget(guard);
+    if refused {
         full()
+    }
+    (items.as_mut_ptr(), items.capacity())
+}
+
+/// **Room for `more` in `items`' place, through [`grown`]**: only the
+/// `Vec`'s parts cross the call, so its address does not escape.
+#[inline(always)]
+#[track_caller]
+pub(crate) fn grow_in_place<T>(items: &mut PlacedVec<T, Place>, more: usize) {
+    let len = items.len();
+    let place = *items.allocator();
+    let (ptr, capacity) = grown(items.as_mut_ptr(), len, items.capacity(), place, more);
+    // SAFETY: `grown` returned the grown buffer of the `Vec` whose parts it
+    // took, with the same elements: written over the old parts without
+    // dropping them, it has one owner again. Where `grown` does not return
+    // (a refusal, or an abort), the place still holds the old parts, as they
+    // were.
+    unsafe {
+        std::ptr::write(
+            items,
+            PlacedVec::from_raw_parts_in(ptr, len, capacity, place),
+        )
     }
 }
 
@@ -85,14 +152,15 @@ impl<T> Grow<T> for PlacedVec<T, Place> {
     /// its `grow_one` out of line: with `try_reserve` and `allocator-api2`'s
     /// own `push` (which checks the room a second time) inlined, a byte loop
     /// spilled the byte and the slice to the stack, 14 instructions a byte.
+    /// The growth takes the `Vec` as its parts ([`grow_in_place`], #3172).
     #[inline]
     #[track_caller]
     fn push_or_end(&mut self, item: T) {
         let len = self.len();
         if len == self.capacity() {
-            grow_one(self);
+            grow_in_place(self, 1);
         }
-        // SAFETY: `grow_one` left room for one more, or ended the task, so
+        // SAFETY: `grow_in_place` left room for one more, or ended the task, so
         // the slot at `len` is allocated and unused.
         unsafe {
             self.as_mut_ptr().add(len).write(item);

@@ -6,12 +6,13 @@
 //! task's block (D8): `String::from(text)` hands over the same memory, as
 //! `Text::from(string)` takes it; only text in the block is copied out.
 
-use crate::list::Grow;
+use crate::list::{Grow, grow_in_place};
 use crate::{List, Place};
 use allocator_api2::vec::Vec as PlacedVec;
 use std::borrow::Borrow;
 use std::fmt;
 use std::hash::{Hash, Hasher};
+use std::mem::ManuallyDrop;
 use std::ops::{Add, AddAssign, Deref, DerefMut, RangeBounds};
 
 /// **Text whose growth may be refused**: valid UTF-8 in a `Vec` of bytes,
@@ -121,15 +122,62 @@ impl Text {
                 self.bytes.set_len(len + 1);
             }
         } else {
-            self.push_slow(c);
+            let place = *self.bytes.allocator();
+            let capacity = self.bytes.capacity();
+            let (ptr, capacity) = Self::push_slow(self.bytes.as_mut_ptr(), len, capacity, place, c);
+            // SAFETY: `push_slow` returned the buffer of the bytes whose
+            // parts it took, grown where it had to, with `c` written after
+            // `len`: written over the old parts without dropping them, it has
+            // one owner again. Where `push_slow` does not return (a refused
+            // growth, or an abort), the place still holds the old parts.
+            unsafe {
+                std::ptr::write(
+                    &mut self.bytes,
+                    PlacedVec::from_raw_parts_in(ptr, len + c.len_utf8(), capacity, place),
+                );
+            }
         }
     }
 
     /// `push`'s other paths: a character wider than a byte, or no room left.
+    /// Writes `c` after the first `len` bytes, and hands back the buffer's
+    /// pointer and capacity; `push` sets the length.
+    ///
+    /// **It takes the bytes as their parts** (#3172), as `grown` does: out
+    /// of line with the text by `&mut`, it let the text's address escape, so
+    /// the calling function kept the text's length in memory for all its
+    /// appends. The `Vec` rebuilt here is never dropped (`ManuallyDrop`), so
+    /// the caller's place stays the parts' one owner; the one way out by
+    /// unwinding is `grown`'s refusal, which changes nothing, and after a
+    /// growth nothing can unwind: the encoding fits its buffer, and the copy
+    /// has its room.
     #[cold]
     #[inline(never)]
-    fn push_slow(&mut self, c: char) {
-        self.push_str(c.encode_utf8(&mut [0; 4]));
+    fn push_slow(
+        ptr: *mut u8,
+        len: usize,
+        capacity: usize,
+        place: Place,
+        c: char,
+    ) -> (*mut u8, usize) {
+        // SAFETY: the parts of a live `Vec`, which `push` read from it.
+        let mut bytes =
+            ManuallyDrop::new(unsafe { PlacedVec::from_raw_parts_in(ptr, len, capacity, place) });
+        let mut buf = [0; 4];
+        let encoded = c.encode_utf8(&mut buf).as_bytes();
+        if capacity - len < encoded.len() {
+            grow_in_place(&mut bytes, encoded.len());
+        }
+        // SAFETY: there is room for `encoded` after `len`, and a stack buffer
+        // does not overlap the `Vec`'s; whole UTF-8 keeps the text UTF-8.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                encoded.as_ptr(),
+                bytes.as_mut_ptr().add(len),
+                encoded.len(),
+            );
+        }
+        (bytes.as_mut_ptr(), bytes.capacity())
     }
 
     /// The text, unchecked: it only ever grew by whole `str`s.
