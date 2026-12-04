@@ -2819,7 +2819,11 @@ pub(crate) fn bounding_room_claim_at(walk: &mut BoundsWalk, params: &[String], c
     for k in 0..params.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } == claim.right { handed = path_of(nikaia_std::index::get(&args, (k) as usize), words); }
         if claim.left != "" && *unsafe { nikaia_std::proven::read(&params, (k) as usize) } == claim.left {
-            let left = match bounding_lin(walk, nikaia_std::index::get(&args, (k) as usize), facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let mut left = match bounding_lin(walk, nikaia_std::index::get(&args, (k) as usize), facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if claim.scale != 1 {
+                let times = walk.arena.int(claim.scale);
+                left = walk.arena.mul(times, left);
+            }
             count = walk.arena.add(count, left);
         }
     }
@@ -2839,15 +2843,25 @@ pub(crate) struct BoundsLeft {
     pub(crate) room: Vec<i64>,
 }
 
-pub(crate) fn bounding_call_leaves(walk: &mut BoundsWalk, facts: &mut BoundsFacts, name: &str, proved: &collections::BTreeSet<i64>, args: &[Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Vec<BoundsLeft> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_call_leaves(walk: &mut BoundsWalk, facts: &mut BoundsFacts, name: &str, proved: &collections::BTreeSet<i64>, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<BoundsLeft> {
     let mut out: Vec<BoundsLeft> = vec![];
     if proved.is_empty() { return out; }
     let callee = match *nikaia_std::index::get(&context.around.derived.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return out };
     out.reserve(callee.leaves.iter().size_hint().0); for growth in callee.leaves.iter() {
         let growth = *growth;
-        if !proved.contains(&growth.claim) || growth.param >= args.len() as i64 { continue; }
+        if !proved.contains(&growth.claim) || growth.param >= args.len() as i64 || growth.by >= args.len() as i64 { continue; }
+        if growth.floor >= 0 && !proved.contains(&growth.floor) { continue; }
         let list = match path_of(nikaia_std::index::get(&args, nikaia_std::index::at(growth.param)), words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let length = length_of(&list);
+        let mut most = walk.arena.int(growth.most);
+        if growth.by >= 0 {
+            let given = match bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (growth.by) as usize) }, &facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if walk.arena.mentions(given, &length) || walk.arena.mentions(given, &capacity_of(&list)) { continue; }
+            let times = walk.arena.int(growth.scale);
+            let scaled = walk.arena.mul(times, given);
+            most = walk.arena.add(scaled, most);
+        }
         let old = format!("{}#{}", length, walk.entries);
         bounding_rename(walk, facts, &length);
         let room = capacity_of(&list);
@@ -2856,7 +2870,7 @@ pub(crate) fn bounding_call_leaves(walk: &mut BoundsWalk, facts: &mut BoundsFact
             let fact = nikaia_std::num::value(fact);
             if walk.arena.mentions(fact, &room) && !walk.arena.mentions(fact, &length) { kept.push(fact); }
         }
-        out.push(BoundsLeft { list, old, most: growth.most, room: kept });
+        out.push(BoundsLeft { list, old, most, room: kept });
     }
     out
 }
@@ -2880,12 +2894,19 @@ pub(crate) fn bounding_call_left(walk: &mut BoundsWalk, facts: &mut BoundsFacts,
         }
         let len = bounding_length_named(walk, &each.list, true);
         let old = walk.arena.var(&each.old);
-        let most = walk.arena.int(each.most);
-        let top = walk.arena.add(old, most);
+        let top = walk.arena.add(old, each.most);
         let grown = walk.arena.ge(len, old);
         bounding_push(&walk, facts, grown);
-        let within = walk.arena.le(len, top);
-        bounding_push(&walk, facts, within);
+        let mut stale = false;
+        for n in walk.arena.variable_ids(each.most) {
+            let n = nikaia_std::num::value(n);
+            let v = walk.arena.variable_name(n);
+            if bounding_changes_name(&changed, v) || path_within(v, &each.list) || bounding_in_elements(v, &each.list) { stale = true; }
+        }
+        if !stale {
+            let within = walk.arena.le(len, top);
+            bounding_push(&walk, facts, within);
+        }
     }
 }
 
@@ -2987,7 +3008,11 @@ pub(crate) fn bounding_derived_entry(walk: &mut BoundsWalk, facts: &mut BoundsFa
             let offset = walk.arena.int(claim.offset);
             let mut grown = walk.arena.add(len, offset);
             if claim.left != "" {
-                let left = walk.arena.var(&claim.left);
+                let mut left = walk.arena.var(&claim.left);
+                if claim.scale != 1 {
+                    let times = walk.arena.int(claim.scale);
+                    left = walk.arena.mul(times, left);
+                }
                 grown = walk.arena.add(grown, left);
             }
             let fact = walk.arena.le(grown, room);
@@ -5154,6 +5179,7 @@ pub(crate) fn bounding_steps_call(each: &Spanned<Stmt>, func: &Expr, args: &[Exp
     let mut grown: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for growth in callee.leaves.iter() {
         let growth = *growth;
+        if growth.by >= 0 { continue; }
         let list = match path_of(nikaia_std::index::get(&args, nikaia_std::index::at(growth.param)), words) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let x = length_of(&list);
         if !state.roomy.contains(nikaia_std::index::as_text(&x)) { continue; }
@@ -5177,7 +5203,7 @@ pub(crate) fn bounding_calls_leaving(body: &Block, context: &BoundsContext, word
                 let func = nikaia_std::boxed::open(func);
                 let name = match bounding_variable(func, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let callee = match *nikaia_std::index::get(&context.around.derived.functions, &name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if !callee.leaves.is_empty() { return true; }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match callee.leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |g| { g.by < 0 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
             },
             _ => { },
         }
@@ -6828,7 +6854,7 @@ pub(crate) fn bounding_expr(walk: &mut BoundsWalk, expr: &Expr, facts: &mut Boun
             }
             if frame.is_some() && loaded == 0 {
                 let given = nikaia_std::index::or(frame, || nothing_changed().into());
-                let left = bounding_call_leaves(walk, facts, &called, &proved, args, context, words);
+                let left = bounding_call_leaves(walk, facts, &called, &proved, args, context, program, words);
                 bounding_by_frame(walk, facts, &given, func, args, words);
                 bounding_call_left(walk, facts, &left, &given, args, words);
                 return;

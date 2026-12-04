@@ -1,5 +1,7 @@
-bounds in tests/a_call_that_appends_into_the_room_leaves_the_room_to_its_caller.nika: 2 indexes, 2 proved; 7 operations, 7 proved
+bounds in tests/a_call_that_appends_into_the_room_leaves_the_room_to_its_caller.nika: 5 indexes, 5 proved; 7 operations, 7 proved
     12  out.extend([digit, digit, digit, digit, digit])  proved
+    23  out.push(1)                               proved
+    24  out.push(2)                               proved
     25  i += 1                                    proved
     31  n + n / 4 + 5                             proved
     31  n + n / 4                                 proved
@@ -8,5 +10,6 @@ bounds in tests/a_call_that_appends_into_the_room_leaves_the_room_to_its_caller.
     37  out.push(0)                               proved
     50  2 * k + 1                                 proved
     50  2 * k                                     proved
-  derived  pairs: 0 <= k, out.len() + k <= out.capacity(), proved at the calls on lines 51
+    52  out.push(0)                               proved
+  derived  pairs: 0 <= k, out.len() + 2 * k <= out.capacity(), proved at the calls on lines 51
   derived  push_word: out.len() + 5 <= out.capacity(), proved at the calls on lines 34

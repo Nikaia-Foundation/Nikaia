@@ -1,0 +1,22 @@
+bounds in tests/a_helper_that_appends_in_a_counted_loop_leaves_the_room_to_its_caller.nika: 8 indexes, 8 proved; 10 operations, 9 proved
+    14  out.push(1)              proved
+    15  out.push(2)              proved
+    16  i += 1                   proved
+    21  out.push(9)              proved
+    23  out.extend([1, 2, …])    proved
+    30  data[i]                  proved
+    31  i += 1                   proved
+    38  out.push(4)              proved
+    40  i += 1                   proved
+    42  i += 1                   checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    48  2 * k + 1                proved
+    48  2 * k                    proved
+    50  out.push(0)              proved
+    56  3 * k + 2                proved
+    56  3 * k                    proved
+    58  out.push(0)              proved
+    71  data.len() + 1           proved
+    79  k + 1                    proved
+  derived  pairs: out.len() + 2 * k <= out.capacity(), proved at the calls on lines 49, 65
+  derived  ranged: out.len() + 3 * k + 1 <= out.capacity(), 0 <= k, proved at the calls on lines 57
+  derived  some_turns: 0 <= k, out.len() + k <= out.capacity(), proved at the calls on lines 80

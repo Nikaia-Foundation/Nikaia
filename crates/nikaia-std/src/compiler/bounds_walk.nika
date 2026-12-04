@@ -4791,7 +4791,12 @@ fn bounding_room_claim_at(
 			handed = path_of(args[k], words)
 		}
 		if claim.left != "" && params[k] == claim.left {
-			let left = bounding_lin(walk, args[k], facts, context, program, words) ?? return null
+			let mut left = bounding_lin(walk, args[k], facts, context, program, words)
+				?? return null
+			if claim.scale != 1 {
+				let times = walk.arena.int(claim.scale)
+				left = walk.arena.mul(times, left)
+			}
 			count = walk.arena.add(count, left)
 		}
 	}
@@ -4810,7 +4815,8 @@ fn bounding_room_claim_at(
 
 /// **What a call leaves of a list it hands** (ADR-prover-checks-v1 D13,
 /// across a call, #3126): the list, the name its length had before the
-/// call, the most items the call appends, and what was known of its room.
+/// call, the most items the call appends (a term read before the call,
+/// #3126), and what was known of its room.
 struct BoundsLeft {
 	list: String,
 	old: String,
@@ -4830,6 +4836,7 @@ fn bounding_call_leaves(
 	proved: ref collections::BTreeSet[i64],
 	args: ref Vec[Expr],
 	context: ref BoundsContext,
+	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[BoundsLeft] {
 	let mut out: Vec[BoundsLeft] = []
@@ -4838,11 +4845,28 @@ fn bounding_call_leaves(
 	}
 	let callee = context.around.derived.functions[name] ?? return out
 	for growth in callee.leaves {
-		if !proved.contains(growth.claim) || growth.param >= args.len() {
+		if !proved.contains(growth.claim) || growth.param >= args.len() || growth.by >= args.len() {
+			continue
+		}
+		// **A count by a parameter** (#3126) holds where the call proves
+		// `0 <= n` too; read off the argument before the call, and of no
+		// use where it reads the list itself.
+		if growth.floor >= 0 && !proved.contains(growth.floor) {
 			continue
 		}
 		let list = path_of(args[growth.param], words) ?? continue
 		let length = length_of(list)
+		let mut most = walk.arena.int(growth.most)
+		if growth.by >= 0 {
+			let given = bounding_lin(walk, args[growth.by], facts, context, program, words)
+				?? continue
+			if walk.arena.mentions(given, length) || walk.arena.mentions(given, capacity_of(list)) {
+				continue
+			}
+			let times = walk.arena.int(growth.scale)
+			let scaled = walk.arena.mul(times, given)
+			most = walk.arena.add(scaled, most)
+		}
 		let old = f"{length}#{walk.entries}"
 		bounding_rename(walk, facts, length)
 		let room = capacity_of(list)
@@ -4852,7 +4876,7 @@ fn bounding_call_leaves(
 				kept.push(fact)
 			}
 		}
-		out.push(BoundsLeft { list: list, old: old, most: growth.most, room: kept })
+		out.push(BoundsLeft { list: list, old: old, most: most, room: kept })
 	}
 	return out
 }
@@ -4898,12 +4922,23 @@ fn bounding_call_left(
 		}
 		let len = bounding_length_named(walk, each.list, true)
 		let old = walk.arena.var(each.old)
-		let most = walk.arena.int(each.most)
-		let top = walk.arena.add(old, most)
+		let top = walk.arena.add(old, each.most)
 		let grown = walk.arena.ge(len, old)
 		bounding_push(walk, facts, grown)
-		let within = walk.arena.le(len, top)
-		bounding_push(walk, facts, within)
+		// A count read off an argument the call changed says nothing after it.
+		let mut stale = false
+		for n in walk.arena.variable_ids(each.most) {
+			let v = walk.arena.variable_name(n)
+			if bounding_changes_name(changed, v)
+				|| path_within(v, each.list)
+				|| bounding_in_elements(v, each.list) {
+					stale = true
+				}
+		}
+		if !stale {
+			let within = walk.arena.le(len, top)
+			bounding_push(walk, facts, within)
+		}
 	}
 }
 
@@ -5077,7 +5112,11 @@ fn bounding_derived_entry(
 			let offset = walk.arena.int(claim.offset)
 			let mut grown = walk.arena.add(len, offset)
 			if claim.left != "" {
-				let left = walk.arena.var(claim.left)
+				let mut left = walk.arena.var(claim.left)
+				if claim.scale != 1 {
+					let times = walk.arena.int(claim.scale)
+					left = walk.arena.mul(times, left)
+				}
 				grown = walk.arena.add(grown, left)
 			}
 			let fact = walk.arena.le(grown, room)
@@ -8784,6 +8823,10 @@ fn bounding_steps_call(
 	}
 	let mut grown: Vec[(i64, i64)] = []
 	for growth in callee.leaves {
+		// A count by a parameter is no step of a constant (#3126).
+		if growth.by >= 0 {
+			continue
+		}
 		let list = path_of(args[growth.param], words) ?? return false
 		let x = length_of(list)
 		if !state.roomy.contains(x) {
@@ -8825,7 +8868,7 @@ fn bounding_calls_leaving(
 			Expr::Call { func, .. } => {
 				let name = bounding_variable(func, words) ?? continue
 				let callee = context.around.derived.functions[name] ?? continue
-				if !callee.leaves.is_empty() {
+				if callee.leaves.iter().any(fn(g) { g.by < 0 }) {
 					return true
 				}
 			},
@@ -11586,7 +11629,16 @@ fn bounding_expr(
 			}
 			if frame != null && loaded == 0 {
 				let given = frame ?? nothing_changed()
-				let left = bounding_call_leaves(walk, facts, called, proved, args, context, words)
+				let left = bounding_call_leaves(
+					walk,
+					facts,
+					called,
+					proved,
+					args,
+					context,
+					program,
+					words,
+				)
 				bounding_by_frame(walk, facts, given, func, args, words)
 				bounding_call_left(walk, facts, left, given, args, words)
 				return

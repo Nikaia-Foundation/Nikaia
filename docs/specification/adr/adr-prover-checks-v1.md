@@ -331,6 +331,31 @@ word an `assert` may say, since Rust may give more room than asked and the
 program would read a value that differs between machines (Part I 1.2). A
 written form is a later decision, taken where derivation reaches its limits.
 
+*How `K` is read, a helper handing the list on and a helper appending in a
+loop* (supervisor, 2026-12-04, #3126; an extension of the owner's decision
+above, derived only): `K` is read off the function's text alone, so what a
+call leaves holds whatever the walk proves inside the function, and no walk
+has to come before its callers'. Every append fits the room where the call
+proved `xs.len() + K <= capacity`, so none grows the list, which is what
+"every append in it is proved" asks. A `push` counts one, an `extend` of items
+written out their number, an `if` the larger of its branches, and a path a
+`return` ends what it appended until then. A loop counts the items of one
+turn times its turns, where a range `a..<n` (`a..=n` one more) or a counter
+(`let mut i = a` in the same block, `while i < n`, stepped once per turn by
+`i += s` as a statement of its own, bound nowhere else, no `break` or
+`continue`) bounds them by `n`, a number or a whole-number parameter the body
+never binds again, `a` a number not below `0`: `K = c * n + d`, and the call
+proves `0 <= n` as well before it leaves anything. A call that hands the list
+to another function counts that function's `K`, its `n` read off the argument
+(a number, or a parameter of the caller's), where that function only grows the
+list: it is handed nowhere else, never bound anew, shortened or `reserve`d.
+These counts are read callees first; a function in a cycle of calls,
+recursion among them, gets none. Any other append (an
+`extend` of a list, a loop no parameter bounds, a call of a function without a
+count) gives no `K`: the function keeps `xs.len() + p <= capacity` for each
+whole-number parameter `p` it compares, and its calls leave nothing.
+`capacity` stays a word no `assert` may say.
+
 ## 5. Consequences
 
 * A program asks for the proof where it wants the speed, and pays for it in
