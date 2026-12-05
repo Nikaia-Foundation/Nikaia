@@ -459,6 +459,7 @@ impl EmitState {
                             if source_mixed || each.either {
                                 let mut callers: collections::BTreeSet<String> = collections::BTreeSet::new();
                                 callers.insert(format!("S|{}#{}", own_name, at));
+                                if unsafe { nikaia_std::proven::read(&args, (at) as usize) }.mutable && !unsafe { nikaia_std::proven::read(&args, (at) as usize) }.keep { callers.insert(String::from("|mut")); }
                                 lends_own = emit_lends_own_text(world, body, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, &mut callers);
                             }
                         },
@@ -1030,6 +1031,7 @@ pub(crate) fn emit_rooted_type(world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr, p
 pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Block, param: &str, param_ty: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
     let all = visited_in_block(body);
     let mut fine: collections::BTreeSet<u32> = collections::BTreeSet::new();
+    if callers.contains("|mut") { for id in emit_bound_or_assigned(body) { fine.insert(id); } }
     for each in all.iter() {
         let each = *each;
         match each {
@@ -1130,6 +1132,39 @@ pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Bloc
     false
 }
 
+pub(crate) fn emit_bound_or_assigned(body: &Block) -> Vec<u32> {
+    let mut out: Vec<u32> = emit_bound_or_assigned_here(body);
+    for each in visited_in_block(body) {
+        match each {
+            Expr::Block(inner, _) => { out.extend(emit_bound_or_assigned_here(inner)); },
+            Expr::Unsafe(inner, _) => { out.extend(emit_bound_or_assigned_here(inner)); },
+            Expr::If { then_branch, else_branch, .. } => {
+                out.extend(emit_bound_or_assigned_here(then_branch));
+                match else_branch {
+                    Some(inner) => { out.extend(emit_bound_or_assigned_here(inner)); },
+                    None => { },
+                }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn emit_bound_or_assigned_here(block: &Block) -> Vec<u32> {
+    let mut out: Vec<u32> = vec![];
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { value, .. } => { out.push(id_of(value)); },
+            Stmt::Assign { target, .. } => { out.push(id_of(target)); },
+            Stmt::For { body, .. } => { out.extend(emit_bound_or_assigned_here(body)); },
+            Stmt::While { body, .. } => { out.extend(emit_bound_or_assigned_here(body)); },
+            _ => { },
+        }
+    }
+    out
+}
+
 pub(crate) fn emit_arm_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Block, pattern: &MatchPattern, scrutinee: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
     match pattern {
         MatchPattern::Tuple { path, parts } => {
@@ -1199,7 +1234,7 @@ pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, call
                 if named {
                     if receiver.is_some() || !generics.is_empty() || at >= args.len() as i64 { return true; }
                     let arg = (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone();
-                    if arg.mutable || arg.keep || world.words.resolve(arg.name) == "" { return true; }
+                    if arg.keep || world.words.resolve(arg.name) == "" { return true; }
                     let mut reaches = match ret_type {
                         Some(each) => {
                             let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -1217,7 +1252,10 @@ pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, call
                     let cut_before = callers.contains("|cut");
                     callers.remove("|cut");
                     callers.insert(format!("S|{}", key));
+                    let was_mut = callers.contains("|mut");
+                    if arg.mutable { callers.insert(String::from("|mut")); } else { callers.remove("|mut"); }
                     let lends = emit_lends_own_text(world, body, world.words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, callers);
+                    if was_mut { callers.insert(String::from("|mut")); } else { callers.remove("|mut"); }
                     callers.remove(nikaia_std::index::as_text(&(format!("S|{}", key))));
                     let cut = callers.contains("|cut");
                     if lends { callers.insert(format!("T|{}", key)); } else if !cut { callers.insert(format!("F|{}", key)); }
