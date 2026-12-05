@@ -476,6 +476,45 @@ where
     }
 }
 
+/// **A `Shared[T]` reads like the `T` it hands out** (Part I 6.2: a shared
+/// value is read through, never changed): the emitter writes `get(&s, …)` for
+/// a `Shared[Vec[i64]]` as for the list itself, and a `Shared` is an `Rc` or,
+/// where it crosses threads, an `Arc` in the language below. Before this,
+/// `s[1]` was *the trait `Get<_>` is not implemented for `Rc<Vec<i64>>`*,
+/// about a file nobody wrote (#2965).
+impl<K, T> Get<K> for std::rc::Rc<T>
+where
+    T: Get<K> + ?Sized,
+{
+    type Out<'a>
+        = T::Out<'a>
+    where
+        Self: 'a;
+
+    #[inline(always)]
+    #[track_caller]
+    fn get(&self, key: K) -> Self::Out<'_> {
+        (**self).get(key)
+    }
+}
+
+/// The `Arc` twin of the `Rc` impl above: a `Shared[T]` that crosses threads.
+impl<K, T> Get<K> for std::sync::Arc<T>
+where
+    T: Get<K> + ?Sized,
+{
+    type Out<'a>
+        = T::Out<'a>
+    where
+        Self: 'a;
+
+    #[inline(always)]
+    #[track_caller]
+    fn get(&self, key: K) -> Self::Out<'_> {
+        (**self).get(key)
+    }
+}
+
 /// What a **map** read answers, before the `*` the emitter writes around every
 /// read takes it apart ([ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md)
 /// D17).
