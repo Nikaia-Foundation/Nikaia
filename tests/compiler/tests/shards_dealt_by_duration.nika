@@ -2,7 +2,7 @@
 // measured times, longest first onto the shard with the least so far; a
 // name without a time goes round-robin as before. `record` takes the times
 // from the `test-time` lines of a run's logs, the mean where several logs
-// time a name.
+// time a name. `--arch` names the file of one architecture (#3158).
 use std::env
 use std::fs
 use std::process
@@ -45,6 +45,16 @@ fn main() throws {
     for k in ks.iter() {
         print(shards(nikaia, repo, dir, ["pick", k.clone(), "3", "names", "times.tsv"]))
     }
+    println("by architecture, from its own file:")
+    process::run("mkdir", ["-p", f"{dir}/.github"])
+    fs::write(".github/test-durations-arm64.tsv", here, "a\t900\nb\t10\nc\t10\n")
+    for k in ks.iter() {
+        print(shards(nikaia, repo, dir, ["pick", "--arch", "arm64", k.clone(), "3", "names"]))
+    }
+    print(shards(nikaia, repo, dir, ["record", "--arch", "arm64", "a.log"]))
+    print(fs::read_to_string(".github/test-durations-arm64.tsv", here))
+    println("an architecture CI does not have:")
+    print(shards(nikaia, repo, dir, ["pick", "--arch", "riscv", "0", "3", "names"]))
     println("no time in the logs:")
     print(shards(nikaia, repo, dir, ["record", "--to", "times.tsv", "names"]))
     println("a path outside:")

@@ -2845,7 +2845,7 @@ pub(crate) fn tie_leaves(value: &Expr, depth: i64, into: Option<String>, back: b
     let ties = ties_of(value, ask, walk);
     if ties.is_empty() { return; }
     for tie in ties.iter() {
-        if back && tie.depth == 0 && tie.through_text && !tie.from.is_empty() { walk.flows.lent_back.insert((nikaia_std::block::Text::from(tie.word.to_string()), nikaia_std::block::Text::from(tie.from.to_string()))); }
+        if back && tie.depth == 0 && tie.through_text && !tie.from.is_empty() && !result_plain_text(ask, &walk) { walk.flows.lent_back.insert((nikaia_std::block::Text::from(tie.word.to_string()), nikaia_std::block::Text::from(tie.from.to_string()))); }
         if tie.depth > depth && !(back && tie.depth == 0 && tie.through_text) && !(back && tie.depth > 0 && tie.through_value) { walk.unlent.insert(nikaia_std::block::Text::from(tie.word.to_string())); }
     }
     let name = match into { Some(__nikaia_value) => __nikaia_value, None => return };
