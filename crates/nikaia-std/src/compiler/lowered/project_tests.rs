@@ -912,10 +912,14 @@ pub async fn project_tests_program_test<H: ProjectTestsProgramHost>(host: &H, pr
     match batched {
         None => { },
         Some(batch) => {
+            let warned = match fs::read(&project_batch_warned(&batch.entry), &fs::Root::Anywhere).await {
+                Ok(value) => value,
+                Err(_error) => { Bytes(vec![]) },
+            };
             let out = host.ran_batched(setting, &batch.binary, &program.name, root, own, &program.stdin, limit, processes, &main)?;
             if out.capped > 0 { return Ok(project_tests_capped_outcome(out.capped, out.stdout, &project_tests_relocated(&out.stderr, &batch.entry, &written, root))); }
             if out.timed_out { return Ok(project_tests_timed_out_outcome(limit, out.stdout, &project_tests_relocated(&out.stderr, &batch.entry, &written, root))); }
-            let ran = project_tests_ran_outcome(program, out.code, out.stdout, project_tests_relocated(&out.stderr, &batch.entry, &written, root));
+            let ran = project_tests_ran_outcome(program, out.code, out.stdout, project_tests_relocated(&project_tests_joined(&warned, &out.stderr), &batch.entry, &written, root));
             let outcome = project_tests_bounds_outcome(program, &ran, &nikaia_std::block::Text::from(reports.bounds.to_string()), &nikaia_std::block::Text::from(reports.asserts.to_string()), &nikaia_std::block::Text::from(reports.sharing.to_string()));
             if outcome.passed && out.stderr.is_empty() { return Ok(outcome); }
             project_tests_empty_but(own, "project")?;
@@ -1106,7 +1110,6 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
     Ok(())
 }
 
-#[inline(always)]
 pub(crate) fn project_tests_explain_settings(outcomes: &[(String, ProjectTestsOutcome)]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let base = &nikaia_std::index::get(&outcomes, 0).1;
     let named = &unsafe { nikaia_std::proven::read(&outcomes, (0) as usize) }.0;

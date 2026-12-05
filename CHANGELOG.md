@@ -8,6 +8,26 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1615] — 2026-12-05
+
+**A task that calls a small function stays in place (ADR-async-v7 D20) (#3231)**
+- Small tasks that call a function stay in place | A task whose body is a call to a small function of the same file (no loop, no recursion, no call into std), also through `async(handle) fn { … }`, now runs where it starts instead of on the pool (ADR-async-v7 D20).
+
+## [0.0.1614] — 2026-12-05
+
+**ci: cap the arm64 test shards at 8 at once so the critical x86 shards find free slots (#3223)**
+- CI: the arm64 test shards run at most 8 at once, so the critical x86 shards no longer queue behind them for the account's 20 job slots
+
+## [0.0.1613] — 2026-12-05
+
+**yaml: each implicit key is read once, where the mapping is detected (Map's first entry is MapFirst; a line without `:` is passed over by one search) (#3191)**
+- yaml: an implicit key is read once per entry, and a line without `:` is not read as a key first; events large -4.9 %, deep -31 %, suite -12 % (checks off).
+
+## [0.0.1612] — 2026-12-05
+
+**A pausing task that shares nothing now moves to another thread (ADR-async-v7 D45)**
+- Pausing tasks really move | A pausing task that shares nothing runs on another thread of the user pool; before, the main block's budget kept every task in place.
+
 ## [0.0.1611] — 2026-12-05
 
 **async: a pause touches no data, so a task that waits is checked by NK2104; NK2127 warns where a task stays unchecked (ADR-async-v7 D46) (#3146)**

@@ -1,0 +1,32 @@
+// #3208: a body with a loop inside a loop is left to rustc, though a loop
+// calls it from one place (ADR-370 D2): forced into its caller's loop,
+// n-body's `advance` cost 61 % more instructions on x86 and 30 % more on
+// arm64. `settle`, one loop deep, still gets `#[inline(always)]`. The
+// program prints the same either way.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let dir = f"{tmp.path().to_text()}/p"
+    process::run("mkdir", ["-p", f"{dir}/src"])
+    fs::write("p/nikaia.toml", tmp, "[package]\nname = \"bodies\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n")
+    fs::write("p/src/main.nika", tmp, "struct Bodies {\n\tx: Vec[f64],\n\tv: Vec[f64],\n}\n\nimpl Bodies {\n\tfn advance(ref mut self, dt: f64) {\n\t\tfor i in 0..<4 {\n\t\t\tfor j in i + 1..<5 {\n\t\t\t\tlet d = self.x[i] - self.x[j]\n\t\t\t\tself.v[i] -= d * dt\n\t\t\t\tself.v[j] += d * dt\n\t\t\t}\n\t\t}\n\t}\n\n\tfn settle(ref mut self, dt: f64) {\n\t\tfor i in 0..<5 {\n\t\t\tself.x[i] += self.v[i] * dt\n\t\t}\n\t}\n}\n\nfn main() throws {\n\tlet mut b = Bodies { x: [], v: [] }\n\tfor i in 0..<5 {\n\t\tb.x.push(i as f64)\n\t\tb.v.push(0.0)\n\t}\n\tfor _ in 0..<1000 {\n\t\tb.advance(0.001)\n\t\tb.settle(0.001)\n\t}\n\tprintln(b.x[0] < b.x[4])\n}\n")
+    let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
+    if built.code != 0 {
+        println(built.stdout)
+    }
+    let ran = process::run(f"{dir}/target/nikaia/bin/bodies", [])
+    print(ran.stdout)
+    for name in ["advance", "settle"] {
+        let line = process::run("sh", ["-c", f"grep -B1 'fn {name}(' {dir}/target/nikaia/gen/bodies/bodies.rs | grep -c 'inline(always)'"])
+        println(f"{name} written inline(always): {line.stdout.trim()}")
+    }
+}

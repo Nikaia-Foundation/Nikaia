@@ -36,7 +36,6 @@ pub(crate) fn stored_reaches(field: &str, resolved: &collections::BTreeSet<Strin
     graph.insert(format!("{}{}", FIELD, field), reaches);
 }
 
-#[inline(always)]
 pub(crate) fn unit_reaches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, calls: &collections::BTreeMap<String, BodyCalls>, graph: &mut collections::BTreeMap<String, Reaches>) {
     for item in items.iter() {
         match &item.node {
@@ -146,7 +145,6 @@ pub(crate) fn resolved_into(calls: Option<&BodyCalls>, with_fields: bool, reache
     if with_fields { for field in known.fields_called.iter() { reaches.callees.insert(format!("{}{}", FIELD, field)); } }
 }
 
-#[inline(always)]
 pub(crate) fn rules_reaches(def: &GrammarDef, names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, calls: &collections::BTreeMap<String, BodyCalls>, graph: &mut collections::BTreeMap<String, Reaches>) {
     let named = nikaia_std::block::Text::from(names.resolve(def.name).to_string());
     let mut whole = Reaches { itself: Lock::No, callees: collections::BTreeSet::new() };
@@ -257,7 +255,6 @@ pub(crate) fn theirs_of(touches: &collections::BTreeMap<String, Lock>, stored: &
 
 pub(crate) fn nothing_stored() -> collections::BTreeMap<String, Lock> { collections::BTreeMap::new() }
 
-#[inline(always)]
 pub(crate) fn locks_of_unit(unit: &[String], graph: &collections::BTreeMap<String, Reaches>, stored: &collections::BTreeMap<String, Lock>, declared: &collections::BTreeSet<String>, library: &Ledger) -> collections::BTreeMap<String, Lock> {
     let mut touches: collections::BTreeMap<String, Lock> = collections::BTreeMap::new();
     for name in unit.iter() {

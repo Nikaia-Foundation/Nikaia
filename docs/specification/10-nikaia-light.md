@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1611 (Draft)
+**Version:** 0.0.1615 (Draft)
 **Date:** 2026-12-05
 
 ---
@@ -4209,7 +4209,9 @@ task whose body has no panic site, and calls nothing that can panic, adds no
 failure, so nothing is asked of the code around it; one that can panic makes
 the form throw `task::Crashed`, which is caught or declared with `throws` as
 any failure is ([ADR-async-v7](adr/adr-async-v7.md) D35). A crash that the
-task's own fallback takes is handled there and cancels no sibling (D36). A task whose memory block is full ends with
+task's own fallback takes is handled there and cancels no sibling (D36). The
+siblings a crash cancels are those still running or not yet started when it
+arrives; which those are, and what they did before, depends on timing (D47). A task whose memory block is full ends with
 `task::OverBudget` (Part II, Chapter 12) and fails only itself.
 
 **A body that holds an `async` form pauses**, so it is not `sync`, whatever
@@ -4225,7 +4227,10 @@ thread, and is never handed to the runtime. An `async` form inside an open lock
 is refused (`NK2203`).
 
 **The meaning is the same at every number of workers; the duration
-differs.** At one worker, a task that computes still overlaps with another
+differs.** That holds for every end the program reads: a value, a failure, a
+crash a fallback takes. After a crash nobody takes, the group still ends with
+`task::Crashed`, but how far its siblings got is not fixed
+([ADR-async-v7](adr/adr-async-v7.md) D47). At one worker, a task that computes still overlaps with another
 task's *waiting*, because the waiting is not user code. Computation beside I/O
 overlaps at every number; computation beside computation overlaps only at more
 than one worker (1.2).

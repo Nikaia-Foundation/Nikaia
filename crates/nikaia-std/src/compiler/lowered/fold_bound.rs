@@ -190,7 +190,6 @@ pub(crate) fn fb_invariant_term(a: &mut logic::TermArena, k: i64, k0: i64, x: i6
     a.and(vec![low, high])
 }
 
-#[inline(always)]
 pub(crate) fn fb_invariant_checked<H: FbHost>(host: &H, k: u64, k0: u64, merged: bool) -> bool {
     let limit: u64 = 9223372036854775807u64;
     if k > limit || k0 > limit { return false; }

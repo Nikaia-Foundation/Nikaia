@@ -1,0 +1,42 @@
+// #3228: a test program run from a batch keeps the warnings its build said,
+// as one built alone does, so its outcome is the same either way. Eight
+// programs make a batch; `counted` warns, and its first run fails, so at the
+// first setting it is built alone and at the second it passes from the
+// batch. The batch's outcome had no warning, and the settings disagreed.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"warned\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, "fn main() {}\n")
+	for k in 0..<7 {
+		fs::write(
+			f"tests/quiet{k}.nika",
+			tmp,
+			f"fn main() throws {{\n\tprintln(\"quiet {k}\")\n}}\n",
+		)
+	}
+	fs::write(
+		"tests/counted.nika",
+		tmp,
+		"use std::fs\n\nfn main() throws {\n\tlet v: Vec[i64] = [1, 2, 3]\n\tlet here = fs::Root::Dir(\".\")\n\tif fs::exists(\"ran-before\", here) {\n\t\tprintln(f\"{v.iter().collect().len()} again\")\n\t} else {\n\t\tfs::write(\"ran-before\", here, \"\")\n\t\tprintln(\"first\")\n\t}\n}\n",
+	)
+	fs::write("tests/counted.stdout", tmp, "3 again\n")
+	let out = process::run(nikaia, ["test", "--both-settings"]; dir: tmp.path().to_text())
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.starts_with("program \"counted\"") || line.starts_with("test result") {
+			println(line)
+		}
+	}
+}

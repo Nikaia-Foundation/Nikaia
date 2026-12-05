@@ -124,7 +124,6 @@ pub(crate) fn receivers(names: &winnow_grammar::InternerContext, items: &[Spanne
     found
 }
 
-#[inline(always)]
 pub(crate) fn wanted_receiver(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], trait_name: &str, method: &str) -> Wanted {
     for item in items.iter() {
         match &item.node {

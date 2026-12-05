@@ -560,8 +560,7 @@ pub grammar Yaml {
 	rule SeqEntry(ds: Vec[Dir], left: i64, m: i64) -> Node = "-" v:After(ds, left, m) -> { v }
 
 	rule Map(ds: Vec[Dir], left: i64, m: i64) -> Node =
-		MapLevel(ds, left) a:here first:MapEntry(ds, left - 1, m) rest:MapMore(ds, left - 1, m)
-		* -> {
+		a:here first:MapFirst(ds, left, m) rest:MapMore(ds, left - 1, m)* -> {
 			let mut b = first.value.end
 			for r in rest {
 				b = r.value.end
@@ -584,9 +583,22 @@ pub grammar Yaml {
 	// reading the line as a scalar.
 	rule SeqLevel(left: i64) = peek(Dash) => if(left > 0, "nesting within the depth limit") -> { }
 	rule Dash = "-" Gap -> { }
+	// A mapping's first entry, where the mapping is detected: an explicit
+	// entry (`? `) or one with an empty key (`: `), or an implicit key and its
+	// `:`, the key read once. An implicit key is one line and a `:` follows
+	// it on that line, so a line without a `:` is no mapping's first line,
+	// seen by one search instead of reading a key. Past the last level, a
+	// mapping's start is an error at its first character, where an implicit
+	// key is read a second time to see it.
+	rule MapFirst(ds: Vec[Dir], left: i64, m: i64) -> Entry =
+		MapLevel(ds, left) e:MapEntry(ds, left - 1, m) -> { e }
+		| if(left > 0) peek(ColonOnLine) k:Key(ds, left - 1) Sp ":" v:After(ds, left - 1, m; c: Ctx::BlockOut) -> {
+			Entry { key: k, value: v }
+		}
 	rule MapLevel(ds: Vec[Dir], left: i64) =
-		peek(MapStart(ds, left - 1)) => if(left > 0, "nesting within the depth limit") -> { }
-	rule MapStart(ds: Vec[Dir], left: i64) = "?" Gap -> { } | ":" Gap -> { } | Key(ds, left) Sp ":" -> { }
+		peek(("?" | ":") Gap) => if(left > 0, "nesting within the depth limit") -> { }
+		| if(left <= 0) peek(Key(ds, left - 1) Sp ":") => fail("nesting within the depth limit") -> { }
+	rule ColonOnLine = bytes((not(":") not("\n") any)*) ":" -> { }
 	rule Gap = (" " | "\t" | "\n" | eof) -> { }
 	rule MapMore(ds: Vec[Dir], left: i64, m: i64) -> Entry = " "{m} e:MapEntry(ds, left, m) -> { e }
 	// An explicit entry (`ns-l-block-map-explicit-entry`): `?` and the key,

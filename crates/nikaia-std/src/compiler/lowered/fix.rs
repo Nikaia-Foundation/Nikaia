@@ -69,7 +69,6 @@ pub(crate) fn fix_diagnosed<H: LspHost>(host: &H, file: &str, key: &str, open: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[String]) -> FixPlan {
     for shown in found.iter() { if !shown.warning && shown.edit.is_none() { return FixPlan { text: nikaia_std::block::Text::from(source.to_string()), said: vec![format!("{}: not fixed: its check has errors", path)], left: true }; } }
     let size = source.as_bytes().len() as i64;
@@ -123,7 +122,6 @@ pub(crate) fn fix_off_characters(path: &str, source: &str) -> FixPlan { FixPlan 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn fix_diff(path: &str, old: &str, new: &str) -> String {
     let was: Vec<&str> = old.split("\n").collect::<Vec<_>>();
     let now: Vec<&str> = new.split("\n").collect::<Vec<_>>(); #[allow(clippy::redundant_locals)] let was = was;

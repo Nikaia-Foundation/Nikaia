@@ -917,7 +917,7 @@ pub(crate) fn check_core_async_one_at_a_time(limit: Option<&Expr>) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_task_pools(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, id: i64, inner: &Expr, value: &Ty, reads_from: i64, floor: i64) {
-    if !check_core_task_small(inner) && check_core_crosses_freely(&state, world, value) {
+    if !check_core_task_small(world, inner, 4) && check_core_crosses_freely(&state, world, value) {
         match check_core_task_moves_in(&state, world, reads_from, floor) {
             None => { if check_core_task_lends_in(&state, world, reads_from, floor) { state.facts.async_pooled_lent.insert(id); } },
             Some(moved) => { if moved.is_empty() { state.facts.async_pooled.insert(id); } else { state.flow.pool_moves.push((id, state.reads_on_paths.len() as i64, moved)); } },
@@ -933,15 +933,53 @@ pub(crate) fn check_core_task_pools(state: &mut CheckState, world: &CheckWorld<'
     }
 }
 
-pub(crate) fn check_core_task_small(task: &Expr) -> bool {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_task_small(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, task: &Expr, depth: i64) -> bool {
     match task {
         Expr::LitInt { .. } | Expr::LitFloat(_, _) | Expr::LitBool(_, _) | Expr::LitChar(_, _) | Expr::LitStr { .. } | Expr::LitNull(_) | Expr::Variable(_, _) | Expr::Path(_, _) | Expr::Field { .. } => true,
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_task_small(inner) },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_task_small(inner) },
-        Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); check_core_task_small(lhs) && check_core_task_small(rhs) },
-        Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_task_small(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_task_small(world, inner, depth) },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_task_small(world, inner, depth) },
+        Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); check_core_task_small(world, lhs, depth) && check_core_task_small(world, rhs, depth) },
+        Expr::Tuple(parts, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_task_small(world, part, depth) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Expr::Closure { params, body, .. } => params.is_empty() && check_core_task_small_block(world, body, depth),
+        Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); depth > 0 && config.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { check_core_task_small(world, arg, depth) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && check_core_task_small_callee(world, func, depth - 1) },
         _ => false,
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_task_small_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, depth: i64) -> bool {
+    if block.stmts.len() != 1 { return false; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
+        Stmt::Expr(value) => check_core_task_small(world, value, depth),
+        Stmt::Return(value) => match value {
+            None => true,
+            Some(found) => check_core_task_small(world, found, depth),
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_task_small_callee(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr, depth: i64) -> bool {
+    let called = match func {
+        Expr::Variable(sym, _) => { let sym = *sym; world.here.text(sym) },
+        _ => return false,
+    };
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Fn { name: written, body, config, is_extern, .. } => {
+                let is_extern = *is_extern; let written = *written;
+                let name = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if world.here.text(name) == called { return !is_extern && config.is_empty() && check_core_task_small_block(world, body, depth); }
+            },
+            _ => { },
+        }
+    }
+    false
 }
 
 pub(crate) fn check_core_task_moves_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, from: i64, floor: i64) -> Option<Vec<i64>> {

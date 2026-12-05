@@ -56,7 +56,6 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], ledgers
 
 pub(crate) fn frame_context(around: Around, std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>) -> BoundsContext { BoundsContext { lengths: collections::BTreeSet::new(), sized: collections::BTreeSet::new(), arithmetic: collections::BTreeMap::new(), nonnegative: collections::BTreeSet::new(), char_codes: collections::BTreeSet::new(), ensured: collections::BTreeMap::new(), required: collections::BTreeMap::new(), each: collections::BTreeMap::new(), collected: collections::BTreeMap::new(), std_receivers: std_receivers.copy_owned(), wide_calls: collections::BTreeMap::new(), simd_loads: simd_loads.copy_owned(), shifts: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), given: collections::BTreeMap::new(), negations: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: collections::BTreeSet::new(), whole_types: collections::BTreeMap::new(), whole_loops: collections::BTreeMap::new(), whole_parts: collections::BTreeMap::new(), array_lengths: collections::BTreeMap::new(), through_loops: false, trace: vec![], decided: collections::BTreeMap::new(), computed: collections::BTreeMap::new(), list_indices: collections::BTreeSet::new(), text_bytes: collections::BTreeSet::new(), text_scalars: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] } }
 
-#[inline(always)]
 pub(crate) fn frames_round(program: &Program, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, BoundsChanged> {
     let mut out: collections::BTreeMap<String, BoundsChanged> = collections::BTreeMap::new();
     for item in program.items.iter() {
@@ -188,7 +187,6 @@ pub(crate) fn frame_aliases_block(block: &Block, roots: &collections::BTreeMap<S
     }
 }
 
-#[inline(always)]
 pub(crate) fn frame_lambda_aliases(receiver: &Expr, args: &[Expr], roots: &collections::BTreeMap<String, String>, aliases: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) {
     let source = match frame_source(receiver, roots, &aliases, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     for arg in args.iter() {

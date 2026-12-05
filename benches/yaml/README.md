@@ -127,6 +127,18 @@ of `events.off`, checks off:
   `Indentation` reads the blank lines and the next line's spaces in one
   fold and hands the count to `BlockAt`; deep went from 130.0 to 121.2
   million.
+* **Implicit keys read twice**: fixed (#3191). `MapLevel` peeked a whole
+  `key:` to see a mapping begin and `MapEntry` read the key again; now
+  `MapFirst` reads the first entry where the mapping is detected, and a
+  line without a `:` is passed over by one search instead of a key read
+  (a block node that is a plain scalar was read as a key first). On large
+  `parse_Key` runs 440,978 times, once per implicit entry, and `Plain`
+  920,048 times, once per plain scalar (550,856 and 1,029,926 before).
+  Checks off, millions: events large 3,837.9 to 3,648.7, deep 113.7 to
+  78.4, scalars 121.8 to 115.7, small 0.82 to 0.80, the suite's 402 cases
+  82.3 to 72.2; load large 4,880.9 to 4,691.7, deep 137.6 to 102.2,
+  scalars 124.5 to 118.4. The rest of the search is the engine's
+  `scan_to_bytes` (7.3 million on large).
 * **The engine's alternatives**: the choices of `FlowItem` and `FlowAny` and
   `winnow_grammar::rt::expected` are 15 % of deep.
 * **Allocation and the UTF-8 check of slices**: `malloc` and `free` are

@@ -62,14 +62,21 @@ impl Driving {
 /// The lowering only passes it on to `moved_task::hand_over`.
 pub struct Polled<F> {
     future: Pin<Box<F>>,
+    /// **A block of the task's budget, which goes with it** (ADR-327 D13,
+    /// D15), as a body of `on_pool` gets one on its pool thread
+    /// (`task::pooled`): put in place on whichever worker polls the task, so
+    /// what it holds outside is counted against its budget wherever it runs.
+    block: Option<crate::block::Block>,
     driving: Arc<Driving>,
     /// The executor of the group's thread waits on the bell while this is
     /// alive, as for a body of `on_pool` (`task::in_flight`).
     _flight: InFlight,
 }
 
-/// What a moved task ends with: its value, or the crash with its site.
-pub struct Ended<T>(Result<T, PoolCrash>);
+/// What a moved task ends with: its value with what it still holds outside
+/// its block (ADR-327 D9), which the group's task takes over where it waits
+/// for it; or the crash with its site.
+pub struct Ended<T>(Result<(T, usize), PoolCrash>);
 
 /// How the hand-over schedules the moved task: its runnable goes to the
 /// driver.
@@ -85,10 +92,12 @@ impl<F: Future> Future for Polled<F> {
 
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         *locked(&self.driving.task) = Some(cx.waker().clone());
+        let this = &mut *self;
+        let _block = this.block.as_ref().map(crate::block::enter);
         let _task = InATask::enter();
-        let future = self.future.as_mut();
+        let future = this.future.as_mut();
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.poll(cx))) {
-            Ok(Poll::Ready(value)) => Poll::Ready(Ended(Ok(value))),
+            Ok(Poll::Ready(value)) => Poll::Ready(Ended(Ok((value, crate::block::leftover())))),
             Ok(Poll::Pending) => Poll::Pending,
             Err(crash) => Poll::Ready(Ended(Err((crash, SITE.with(|held| held.borrow().clone()))))),
         }
@@ -159,7 +168,12 @@ impl<T> Future for Moved<T> {
             Moved::Here(future) => future.as_mut().poll(cx),
             Moved::Away(join) => match Pin::new(join).poll(cx) {
                 Poll::Pending => Poll::Pending,
-                Poll::Ready(Ok(Ended(Ok(value)))) => Poll::Ready(value),
+                Poll::Ready(Ok(Ended(Ok((value, held_outside))))) => {
+                    if !crate::block::take_over(held_outside) {
+                        crate::block::full()
+                    }
+                    Poll::Ready(value)
+                }
                 Poll::Ready(Ok(Ended(Err((crash, site))))) => {
                     panicked_at(site);
                     std::panic::resume_unwind(crash)
@@ -182,9 +196,11 @@ impl<T> Future for Moved<T> {
 /// siblings. A panic in it is raised again where the group waits for it.
 ///
 /// It stays where it is started, polled in place as before, where the pool
-/// is not there to take it (`user-pool = 1`, a sequential runtime), and
-/// where the task runs under a memory budget,
-/// whose block lives on the group's thread (ADR-327 D13).
+/// is not there to take it (`user-pool = 1`, a sequential runtime). A memory
+/// budget goes with it: the task gets a block of the budget of the task it
+/// is started in, as a body of `on_pool` does (ADR-327 D13, D15). Every
+/// program runs under one (its main block), so a task that stayed under a
+/// budget never moved at all.
 ///
 /// `hand` is the licence, written by the lowering at the proved site, since
 /// this crate has no `unsafe` (ADR-218): `|f, s| unsafe {
@@ -195,14 +211,13 @@ where
     F::Output: 'static,
     H: FnOnce(Polled<F>, Schedule) -> Handed<F::Output>,
 {
-    let pool = crate::rt::handle().pool_for_tasks();
-    let pool = match pool {
-        Some(pool) if task_block::budget_of_running().is_none() => pool,
-        _ => return Moved::Here(Box::pin(future)),
+    let Some(pool) = crate::rt::handle().pool_for_tasks() else {
+        return Moved::Here(Box::pin(future));
     };
     let driving = Arc::new(Driving::default());
     let polled = Polled {
         future: Box::pin(future),
+        block: task_block::budget_of_running().map(crate::block::Block::with_budget),
         driving: driving.clone(),
         _flight: InFlight::started(),
     };

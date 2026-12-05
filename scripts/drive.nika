@@ -107,15 +107,15 @@
 // the first start; a RESTART passes it on in NIKAIA_DRIVE_STARTED.
 // Escalation: one final line, exit 2, on an OWNER line, an ESCALATE of
 // agent.nika, a stop line (above), `--max` agent runs (default 8), a merge
-// conflict on a rejected push, a suite still red after 2 QA rounds. A RED line
+// conflict on a rejected push, short checks still red after 2 QA rounds. A RED line
 // with a builder queued goes on with it (the supervisor's fix-forward, a
 // `#N` line queued first in DIR/batch.txt, which batch.nika briefs itself).
 // Each ESCALATE line names the drive.nika commit that ran (drive_wake).
 //
 // `--ignore-ci-red`: a RED line of the cycle (CI red on develop) does not
 // stop the driver; NEXT and BATCH DONE go on as if CI were green, and a BUMP
-// still waits for green CI (a lane whose pushes its own suite gates does not
-// fix other lanes' reds; the main lane runs without it).
+// still waits for green CI (the red lane, which repairs a red develop, and a
+// lane whose pushes its own suite gates; the main lane runs without it).
 //
 // **Builders commit, the driver checks and pushes straight to develop**
 // (owner, 2026-12-01; before, from 2026-11-01, the whole suite ran on a
@@ -164,10 +164,9 @@
 //    it is green, pending or red and pushes the merge (drive_push_merges,
 //    #2008: at most 3 rounds, each regenerated and short-checked as below).
 //    Develop red from another lane's push is landed onto the same way (owner,
-//    2026-12-02: push on and escalate, who turned it red turns it green):
-//    once per red head `BLAME develop red at <sha8> run <id> by <sessions>`
-//    and its WAKE line (drive_red_blame), the supervisor contacts the
-//    sessions. Develop unknown: nothing is merged or pushed,
+//    2026-12-02: push on); once per red head the log gets `BLAME develop red
+//    at <sha8> run <id> by <sessions>` (drive_red_blame), and nobody is woken:
+//    a red develop is the red lane's (owner, 2026-12-05). Develop unknown: nothing is merged or pushed,
 //    target/suite.lock/testing notes `<sha> <N> held` (`SUITE <sha8> short
 //    checks green, develop <state> at <sha8>: held`), the builders go on,
 //    and the landing runs again on HEAD before the next builder once develop
@@ -196,19 +195,19 @@
 //    poll every 10 s; a waiter gone without a result is started once more,
 //    gone twice escalates with its stderr, #2458). Green: `SUITE <sha8> green
 //    on develop`, the lock released.
-// 5. **Who turned develop red repairs it** (owner, 2026-12-01): red short
-//    checks, or a red run of this lane's push, write DIR/qa-input.txt (the
+// 5. **Red short checks are the lane's own** (owner, 2026-12-01): they
+//    write DIR/qa-input.txt (the
 //    step lines, the whole suite.log, `git log origin/develop..HEAD`, the
 //    brief and report of each brief in unpushed.txt), and the QA agent runs
 //    (role `qa`) on DIR/qa/qa-task.md, a copy of the template docs/qa-task.md
 //    made before each run (its report path made the copy's), in the shared
 //    checkout; the copy, its report and run files stay untracked. Its fix is
-//    landed as in 2 and 3 - a develop red from this lane's own push takes
-//    this lane's fix, and only that - and its run waited for at once. At most
-//    2 QA rounds: a third red prints `ESCALATE drive: suite red after 2 QA
-//    rounds: <steps>`, as does a red develop of this lane's push that QA
-//    committed nothing for. The other lanes neither merge nor push meanwhile
-//    (3). Nothing else pushes.
+//    landed as in 2 and 3. At most 2 QA rounds: a third red prints
+//    `ESCALATE drive: suite red after 2 QA rounds: <steps>`. A red CI run of
+//    this lane's push starts no QA (owner, 2026-12-05): it is the red lane's,
+//    which files and repairs it (docs/supervisor.md, Watching CI); the driver
+//    logs `SUITE <sha8> red on develop <steps>: the red lane's` and releases
+//    the lock.
 // The lock is held from the short checks to the run's verdict and released
 // on every path, an escalation too. A landing noted before 2026-12-01 (a
 // suite on a `ci/` branch: `--ci-wait ... ci`) is landed anew when green.
@@ -390,11 +389,11 @@ fn drive_log(line: String) throws {
 //                                     brief missing: put an issue's #N line in its place, or drop it)
 //     OWNER     read=<the report>     do=tell the owner (DIR/owner.txt for open ones)
 //     RED       read=DIR/qa-input.txt do=file the fix-forward as a ready issue, its #N line first
-//                                     in DIR/batch.txt (read=- for CI red on develop)
+//                                     in DIR/batch.txt (CI red on develop, read=-: nothing, the red lane's)
 //     MERGE     read=-                do=resolve the named sources, restart
 //     BATCH     read=-                do=decide or file the waiting issues (ready), restart
 //     PROVED    read=DIR/proved.log   do=find and file the commit that lowered the proof figure
-//     BLAME     read=-                do=file the red as an issue unless one is open, and take it
+//     BLAME     read=-                do=nothing, the red lane's (logged only, no longer woken)
 //     ESCALATE  read=-                do=fix the cause it names, restart
 //
 // The action holds no `: `, so the first one after `do=` ends it.
@@ -436,7 +435,7 @@ fn drive_wake_line(dir: String, said: String) -> String throws {
 		}
 	} else if body.starts_with("RED ") {
 		kind = "RED"
-		act = "file the failed jobs it names as a `ready` issue with the push's commits, its `#N` line first in batch.txt, then restart the driver"
+		act = "nothing to repair: a red develop is the red lane's (docs/supervisor.md, Watching CI); the red lane files and repairs it, another lane comments on its issue only when its own push turned develop red and it knows the cause; restart the driver once develop is green"
 	} else if body.starts_with("drive: suite red after") {
 		kind = "RED"
 		read = drive_wake_in(dir, "qa-input.txt")
@@ -449,7 +448,7 @@ fn drive_wake_line(dir: String, said: String) -> String throws {
 		act = "merge origin/develop by hand and resolve the sources it names, then restart the driver"
 	} else if body.starts_with("BLAME ") {
 		kind = "BLAME"
-		act = "search the open issues for its run id and sha (docs/supervisor.md, Watching CI); none: file `develop red: <job> (run <id>, <sha8 of the guilty commit>)` as `wip`, its `#N` line first in batch.txt, and restart the driver once the round ends; the driver goes on"
+		act = "nothing: a red develop is the red lane's (docs/supervisor.md, Watching CI); the driver goes on"
 	} else if body.starts_with("PROVED FELL ") {
 		kind = "PROVED"
 		read = drive_wake_in(dir, "proved.log")
@@ -1038,8 +1037,8 @@ fn drive_say(dry: bool, line: String) throws {
 // went on while CI ran, owner 2026-11-06), a rejected push merges nothing: a
 // merge would push HEAD's untested commits; "none", and the next suite, on
 // HEAD, pushes them all. Rejected while develop is red from another lane's
-// push: merged and pushed the same way, and blamed (drive_red_blame, owner
-// 2026-12-02); unknown (drive_landable): nothing merged, "none", and the
+// push: merged and pushed the same way, and logged (drive_red_blame, owner
+// 2026-12-02 and 2026-12-05); unknown (drive_landable): nothing merged, "none", and the
 // landing is held (drive_land).
 fn drive_push(dir: String, sha: String) -> String throws {
 	let before = drive_operand(process::run("git", ["rev-parse", "-q", "--verify", "origin/develop"]).stdout.trim().clone())
@@ -1053,7 +1052,8 @@ fn drive_push(dir: String, sha: String) -> String throws {
 			return "none"
 		}
 		// Another lane pushed first: its push is merged, green, still going or
-		// red (owner, 2026-12-02: red is blamed on who made it); unknown holds it.
+		// red (owner, 2026-12-02; a red develop is the red lane's, 2026-12-05);
+		// unknown holds it.
 		let state = drive_develop_state()
 		if !drive_landable(dir, state) {
 			drive_log(f"SUITE {drive_short(sha)} push rejected, develop {drive_develop_said(state)}: held")
@@ -1504,7 +1504,8 @@ fn drive_proved_report(dir: String) throws {
 // 2026-11-08): the compiler built from the merged tree (the lowered `.rs` of
 // both sides meet rustc here), then the tests named after the scripts changed
 // on either side since BASE and the tests changed themselves (a deleted file
-// names nothing: `--diff-filter=d`). Red: the output, else "".
+// names nothing: `--diff-filter=d`), then drive_watch_tests. Red: the output,
+// else "".
 fn drive_merge_check(base: String, merge: String) -> String throws {
 	drive_log(f"MERGE {drive_short(merge.clone())} short checks")
 	let built = process::run("sh", ["-c", "cargo build -q --profile fast -p nikaia 2>&1"])
@@ -1519,7 +1520,9 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 		let p = line.trim().clone()
 		if p != "" { paths.push(p) }
 	}
-	let failed = drive_local_tests(paths)
+	let mut failed = drive_local_tests(paths)
+	if failed != "" { return failed }
+	failed = drive_watch_tests()
 	if failed != "" { return failed }
 	let mut names: Vec[String] = []
 	for p in paths {
@@ -1533,6 +1536,28 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 	for n in names { args = args + f" --filter '{n}'" }
 	drive_log(f"LOCAL tests {names.join(" ")}")
 	return drive_tests_run(args)
+}
+
+// The five tests of `it` that turned develop red most often in the 48 hours
+// to 2026-12-05 (owner, 2026-12-05): a corpus, the specification's
+// EXPECTED.txt, the repository's type errors, its naked views and the 1brc
+// example; together about 20 s after the `it` binary's build. Every short
+// check runs them, whatever the batch changed. Red: the output, else "".
+fn drive_watch_tests() -> String throws {
+	let tests = [
+		"fold_lambdas::nothing_in_the_corpus_is_newly_refused",
+		"specification::the_specifications_programs_are_the_ones_in_expected_txt",
+		"typecheck::no_program_in_the_repository_has_a_type_error",
+		"stored_views::no_program_in_the_repository_keeps_a_naked_view",
+		"one_brc::the_1brc_example_means_the_same_under_every_order_and_setting",
+	]
+	drive_log("LOCAL watched tests " + tests.join(" "))
+	let out = process::run(
+		"sh",
+		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact " + tests.join(" ") + " 2>&1"],
+	)
+	if out.ok { return "" }
+	return "cargo test --test it (the watched tests)\n" + drive_tail(out.stdout + out.stderr, 60)
 }
 
 // Before each issue and each suite (#1717): `origin/develop` fetched and
@@ -2342,7 +2367,9 @@ fn drive_develop_state() -> String throws {
 }
 
 // The develop heads lane DIR pushed, one sha a line (its own pushes and the
-// release commits on them): a red run on one of them is this lane's to repair.
+// release commits on them): a red run on one of them was turned red by this
+// lane, whose session then comments the cause on the red lane's issue when it
+// knows it (owner, 2026-12-05).
 fn drive_develop_pushed(dir: String) -> String {
 	return f"{dir}/develop-pushed.txt"
 }
@@ -2369,8 +2396,8 @@ fn drive_develop_record(dir: String) -> String throws {
 // green develop, one whose run has not finished, or a red one (owner,
 // 2026-12-02: responsibility without blockade - another lane's run still
 // going is merged and pushed onto, and this lane follows only its own push's
-// run; a red develop is pushed onto too, and who turned it red is told to
-// turn it green, drive_red_blame). Unknown: nothing is pushed on a guess.
+// run; a red develop is pushed onto too, and logged, drive_red_blame; the red
+// lane repairs it, owner 2026-12-05). Unknown: nothing is pushed on a guess.
 fn drive_landable(dir: String, state: String) -> bool throws {
 	let words = state.split(" ").collect()
 	if words.len() < 2 || words[1] == "" { return false }
@@ -2385,13 +2412,11 @@ fn drive_develop_blamed(dir: String) -> String {
 
 // Develop red from another lane's push (STATE `red <sha> <run>`, its head not
 // in drive_develop_pushed), seen while lane DIR lands BASE (owner,
-// 2026-12-02: the driver pushes on and escalates, and who turned develop red
-// turns it green): once per red head, `BLAME develop red at <sha8> run <id>
-// by <sessions>` and its WAKE line, the sessions the Claude-Session trailers
-// of the commits develop holds and BASE lacks name (their author where a
-// commit has none). The supervisor files the red as an issue with the run and
-// the guilty commit in its title, unless one is open already, and takes it
-// (owner, 2026-12-03); the driver goes on.
+// 2026-12-02: the driver pushes on): once per red head, the log line `BLAME
+// develop red at <sha8> run <id> by <sessions>`, the sessions the
+// Claude-Session trailers of the commits develop holds and BASE lacks name
+// (their author where a commit has none). Nobody is woken: a red develop is
+// the red lane's to file and repair (owner, 2026-12-05); the driver goes on.
 fn drive_red_blame(dir: String, state: String, base: String) throws {
 	let words = state.split(" ").collect()
 	if words.len() < 3 || words[0] != "red" { return }
@@ -2410,7 +2435,7 @@ fn drive_red_blame(dir: String, state: String, base: String) throws {
 		if n != "" && !who.contains(n.clone()) { who.push(n) }
 	}
 	let by = if who.len() == 0 { "(no commit of develop missing here)" } else { who.join(" ") }
-	drive_wake(dir, f"BLAME develop red at {drive_short(head)} run {words[2]} by {by}")
+	drive_log(f"BLAME develop red at {drive_short(head)} run {words[2]} by {by}")
 }
 
 // STATE (drive_develop_state) as `<word> <sha8>`, for the log.
@@ -2436,7 +2461,7 @@ fn drive_short_red(dir: String, sha: String, covered: i64, failed: String) throw
 // (drive_landable), a green develop HEAD lacks merged in first and the short
 // checks run on what it brought; then pushed, the briefs dropped, and the
 // push's run followed in the background (`<head> 0 watch`). Develop red from
-// another lane: landed the same way, and blamed (drive_red_blame). Develop
+// another lane: landed the same way, and logged (drive_red_blame). Develop
 // unknown: `<sha> <covered> held`, nothing merged or pushed.
 fn drive_land(dir: String, sha: String, covered: i64) throws {
 	let state = drive_develop_state()
@@ -3195,9 +3220,10 @@ fn drive_qa_copy(dir: String) throws {
 // held one waits for develop (drive_held_wait) and lands HEAD again (its
 // short checks rerun: builders may have committed since); a watched push
 // waits for its CI run (one `SUITE <sha8> waiting` line, a poll every 10 s,
-// drive_settle_wait). Green: released. Red, the short checks' or the run of
-// this lane's push: the QA agent, then its fix landed and its run waited for
-// at once, at most 2 QA rounds. A landing noted before 2026-12-01 (the suite
+// drive_settle_wait). Green: released. Red short checks: the QA agent, then
+// its fix landed and its run waited for at once, at most 2 QA rounds. A red
+// run of this lane's push on develop: logged as the red lane's and released,
+// no QA (owner, 2026-12-05). A landing noted before 2026-12-01 (the suite
 // on a `ci/` branch) lands HEAD anew on green. Releases the lock on every
 // path but a held or watched landing it hands on.
 fn drive_settle(exe: String, dir: String) throws {
@@ -3243,6 +3269,12 @@ fn drive_settle(exe: String, dir: String) throws {
 			drive_launch(dir)
 			continue
 		}
+		if kind == "watch" {
+			// A red develop is the red lane's to file and repair (owner, 2026-12-05).
+			drive_log(f"SUITE {drive_short(sha)} red on develop {steps}: the red lane's")
+			drive_unlock()
+			return
+		}
 		drive_log(f"SUITE {drive_short(sha)} red {steps}")
 		if rounds >= 2 { drive_escalate(f"suite red after 2 QA rounds: {steps}") }
 		drive_qa_input(dir, out, steps)
@@ -3254,11 +3286,7 @@ fn drive_settle(exe: String, dir: String) throws {
 		drive_report_pushed(false, qa)
 		drive_tidy(false, dir.clone())
 		drive_append(f"{dir}/unpushed.txt", qa)
-		if drive_nothing_new(dir) {
-			// Develop stays red from this lane's push: nobody else may fix it.
-			if kind == "watch" { drive_escalate(f"develop red from this lane's push {drive_short(sha)}, and QA committed no fix: {steps}") }
-			return
-		}
+		if drive_nothing_new(dir) { return }
 		drive_launch(dir)
 	}
 }
@@ -3528,7 +3556,7 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 	)
 	drive_say(
 		dry,
-		f"develop red from another lane's push: landed the same way, once per red head BLAME develop red at <sha8> run <id> by <the Claude-Session trailers of its commits> and WAKE BLAME ({drive_develop_blamed(dir)}); develop unknown: nothing merged or pushed, target/suite.lock/testing <sha> <n> held (SUITE <sha8> short checks green, develop <state>: held), builders go on, landed once develop's state is known",
+		f"develop red from another lane's push: landed the same way, once per red head the log line BLAME develop red at <sha8> run <id> by <the Claude-Session trailers of its commits>, nobody woken, the red lane's ({drive_develop_blamed(dir)}); develop unknown: nothing merged or pushed, target/suite.lock/testing <sha> <n> held (SUITE <sha8> short checks green, develop <state>: held), builders go on, landed once develop's state is known",
 	)
 	drive_say(
 		dry,
@@ -3536,7 +3564,7 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 	)
 	drive_say(
 		dry,
-		f"red (short checks, or the run of this lane's push): write {dir}/qa-input.txt, mkdir -p {dir}/qa, copy {drive_qa_template()} to {qa} (its report path made {qa}.report.md), rm -f {qa}.report.md, {exe} run scripts/agent.nika -- {qa} --dir {dir}, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds)",
+		f"red short checks: write {dir}/qa-input.txt, mkdir -p {dir}/qa, copy {drive_qa_template()} to {qa} (its report path made {qa}.report.md), rm -f {qa}.report.md, {exe} run scripts/agent.nika -- {qa} --dir {dir}, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds); a red run of this lane's push on develop: SUITE <sha8> red on develop <steps>: the red lane's, no QA, lock released",
 	)
 	if dry { return }
 	drive_settle(exe, dir)
@@ -4960,14 +4988,14 @@ fn drive_stop_next(stop: String) -> String {
 		return "the supervisor accepts the report with a Supervisor line or files what it names"
 	}
 	if stop.starts_with("RED") {
-		return "the supervisor files the failed jobs as a `ready` issue, its `#N` line first in batch.txt"
+		return "develop is red, the red lane's to file and repair; restart once it is green"
 	}
 	return "no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`)"
 }
 
 // The batch ends at a stop line: its suite runs and is waited for (pushed when
 // green), then the driver stops for the supervisor, who acts on the issues
-// (drive_stop_next; a fix-forward issue queued first for RED). A dry run prints `DRY-RUN STOP <stop>`.
+// (drive_stop_next; for RED, CI red on develop, the red lane's). A dry run prints `DRY-RUN STOP <stop>`.
 fn drive_stop(exe: String, dry: bool, dir: String, stop: String) throws {
 	drive_suite(exe, dry, dir)
 	drive_say(dry, "wait for the suite (drive_settle), then stop for the supervisor (exit 2)")

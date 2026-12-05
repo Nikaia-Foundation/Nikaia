@@ -3717,7 +3717,7 @@ pub mod paths {
 }
 pub mod project_batch {
     #[allow(unused_imports)]
-    pub use super::{project_batch_var};
+    pub use super::{project_batch_var, project_batch_warned};
 }
 pub mod project_check {
     #[allow(unused_imports)]
@@ -3993,4 +3993,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e756b7568fe00e5aa68627ebaa1853d857f3df541709539757e78f2c95cc8565";
+pub const LOWERED_DIGEST: &str = "82b5f53b64e73952fbca5cef0f529acd2ea18d5b04a148a5f02ef01461a2e1e7";

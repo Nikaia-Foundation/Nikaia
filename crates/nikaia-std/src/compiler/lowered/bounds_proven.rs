@@ -223,7 +223,6 @@ pub(crate) fn bp_work_log(file: &str, work: &BpWork) { nikaia_std::cleanup::sett
     };
 }) }
 
-#[inline(always)]
 pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> collections::BTreeMap<String, Range> {
     let mut out: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
     for _round in 0..def.rules.len() as i64 {

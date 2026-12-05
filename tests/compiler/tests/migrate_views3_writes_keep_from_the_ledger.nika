@@ -22,27 +22,27 @@ fn main() throws {
 	let root = fs::scratch()
 	let tmp = f"{root.path().display()}"
 	let nikaia = toolchain()
-	fs::create_dir("pkg", root.clone())
-	fs::create_dir("pkg/src", root.clone())
+	fs::create_dir("pkg", root)
+	fs::create_dir("pkg/src", root)
 	fs::write(
 		"alone.nika",
-		root.clone(),
+		root,
 		"struct Bag { items: Vec[String] }\n\nimpl Bag {\n    fn add(ref mut self, s: String) { self.items.push(s) }\n    fn has(ref self, s: ref String) -> bool { return self.items.contains(s) }\n}\n\nfn store(b: ref mut Bag, s: String, keep t: String) {\n    b.items.push(s)\n    b.items.push(t)\n}\n\nfn main() throws {\n    let mut b = Bag { items: [] }\n    b.add(\"a\")\n    store(b, \"b\", \"c\")\n    println(b.has(\"a\"))\n}\n",
 	)
 	fs::write(
 		"guide.md",
-		root.clone(),
+		root,
 		"# Prose: ref self stays\n\n```nika\nfn store(v: ref mut Vec[String], s: String) { v.push(s) }\n```\n\n```rust\nfn f(x: &ref) {}\n```\n\nText `x: ref T` stays.\n",
 	)
-	fs::write("pkg/nikaia.toml", root.clone(), "[package]\nname = \"pkg\"\nversion = \"0.1.0\"\n")
+	fs::write("pkg/nikaia.toml", root, "[package]\nname = \"pkg\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"pkg/src/bag.nika",
-		root.clone(),
+		root,
 		"pub struct Bag { items: Vec[String] }\n\npub fn put(b: ref mut Bag, s: String) { b.items.push(s) }\n",
 	)
 	fs::write(
 		"pkg/src/main.nika",
-		root.clone(),
+		root,
 		"fn through(b: ref mut Bag, s: String) { put(b, s) }\n\nfn main() throws {\n    let mut b = Bag { items: [] }\n    through(b, \"x\")\n}\n",
 	)
 	let out = process::run(
@@ -50,9 +50,9 @@ fn main() throws {
 		["migrate", "views-3", f"{tmp}/alone.nika", f"{tmp}/guide.md", f"{tmp}/pkg"],
 	)
 	print(f"{out.stdout}{out.stderr}".replace(tmp, "TMP"))
-	show(root.clone(), "alone.nika")
-	show(root.clone(), "guide.md")
-	show(root.clone(), "pkg/src/bag.nika")
+	show(root, "alone.nika")
+	show(root, "guide.md")
+	show(root, "pkg/src/bag.nika")
 	show(root, "pkg/src/main.nika")
 	let checked = process::run(nikaia, ["check", f"{tmp}/alone.nika"])
 	println(f"-- check: {checked.code}")

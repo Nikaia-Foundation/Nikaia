@@ -3,7 +3,7 @@
 > **Note (ADR-threads-v1, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v1](adr-threads-v1.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D20 is reworded: a task runs in parallel only at more than one worker. The text below keeps the switch as it stood.
 
 **Status:** Accepted
-**Date:** December 5, 2026 (D46 added, owner, #3146); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
+**Date:** December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); D1-D42 keep their numbers; read them only for how the decision was reached
 **Answers:** what a program writes to run work beside the code that follows it - one value, a task it may wait for, cancel or let go, work over every element of a collection - without coloring functions and without `await`; and what rules every such task follows, whatever form started it
 **Supersedes / Related:**
@@ -470,6 +470,8 @@ of room would turn one refusal into many.
 
 *Reworded by [ADR-threads-v1](adr-threads-v1.md) D6: "where tasks run in parallel" is at more than one worker.*
 
+*Narrowed by D47: "the duration, not the meaning" holds for every end the program reads; after a crash nobody took, what the siblings did by then is not fixed.*
+
 * Where tasks run in parallel, a child task that never pauses (`sync`, Part II
   12.1) runs on the pool beside the main line. It runs from its start where its
   captured values can be copied, moved or shared with it for its run, or where
@@ -592,7 +594,8 @@ group, and it returns when every one has ended (D4).
   `limit:` (D18), polled by the call's group (D20).
 
 The meaning does not depend on which: D26's rules hold for both, and the
-setting of `user_parallelism` changes the duration only.
+setting of `user_parallelism` changes the duration only (for a crash nobody
+took, as D47 says).
 
 ### D26 - One rule set for every element, the same as for every task.
 
@@ -799,6 +802,8 @@ stays as D19 says.
 
 ### D36 - A crash its fallback took cancels nothing (supervisor, 2026-11-08, by D22 and D35; #1355).
 
+*Read with D47: "the tasks after it" are the siblings still running or not yet started when the crash arrives.*
+
 D21 says a task that panics cancels its siblings, and D22 says a fallback
 written at the form stands in for the task's failure, a crash included. Where
 both meet, D22 decides: a crash taken by the task's own fallback (D22, step
@@ -977,7 +982,8 @@ change. (Built in #1237: `NK2126` is the warning.)
 ### D45 - A pausing task that shares nothing may be polled on the pool as a whole (owner, 2026-12-03, by D20 and ADR-328 D10; #1232).
 
 *Narrows [ADR-328](adr-328.md) D10 to tasks that share something; replaces the
-fourth sentence of §6.*
+fourth sentence of §6. Its "the duration and not the meaning" is narrowed by
+D47: after a crash nobody took, what the siblings did by then is not fixed.*
 
 A pausing task started by `async` that **shares nothing** and is not small (D20's
 size rule: no loop, no recursion and no call that is not inlined) may be polled on
@@ -1065,3 +1071,55 @@ Where `NK2104` still skips a task because a call in it, or in a statement of
 its window, has touches nothing describes, the checker says so: `NK2127`
 (**warning**) at the task, naming the call. A program is not refused for it
 (Part III C.4); the warning is what makes README's "the report says so" true.
+
+### D47 - "The duration, not the meaning" holds for every end the program reads; after a crash nobody took, what the siblings did by then is not fixed (owner, 2026-12-05, by D20, D21, D36 and D45).
+
+*Narrows D20's, D25's and D45's "changes the duration, not the meaning", and
+says which siblings D21 and D36 cancel.*
+
+D7 and D8 show that the tasks of a group meet on no data, and D45 that a plain
+count a moved task holds needs no atomic. Neither says anything about a crash,
+and a crash is where the setting shows: whether a sibling has ended, how far it
+got and what it did on the way depend on when the crash arrives, and that
+depends on the threads and on when I/O is ready. A pausing task that crashes
+before its first pause shows it plainly: polled by its group, it crashes at its
+first poll and a sibling written after it has not run; moved to the pool by D45,
+the sibling races the crash.
+
+```nika
+async {
+    a()   // pauses, shares nothing, crashes at once
+    b()   // pauses, writes a file, then pauses
+}
+```
+
+So the claim is stated for what it covers. **Every end the program reads - a
+value, a failure, a crash a fallback takes (D36) - is the same at every setting
+and every placement; only the duration differs.** For a crash that no fallback
+takes:
+
+* **Fixed:** the group ends with `task::Crashed`, which leads, as D21 says; no
+  task outlives the group (D1); every sibling has ended, been cancelled or was
+  never started when the group's end is passed; cleanups run as for any
+  cancellation.
+* **Not fixed:** which siblings ended before the crash arrived and which are
+  cancelled, what a cancelled sibling did before it was cancelled (its writes,
+  its output), and so which of the siblings' failures travel as `secondary`.
+  The siblings D21 and D36 cancel are those still running or not yet started
+  when the crash arrives: a pausing one is dropped at its pause, a queued one is
+  not started (ADR-328 D10), one that never pauses runs to its end.
+
+A crash is a defect, not control flow: a program that depends on what its
+siblings did before a crash nobody took depends on timing, and did so before
+D45 already - a task that never pauses crashes on the pool beside its siblings
+(D20), and a pausing sibling's progress follows when its I/O is ready. Where
+the program needs a defined state after a crash, it takes the crash where it
+happens, with the task's fallback (D22, D36), or restarts by a supervisor's
+policy (Part II 12.8).
+
+**Rejected:** keeping a task that can panic (D35) on its group's thread, so
+that D45 adds no case: it takes D45's gain from nearly every real task, and the
+crash of a task that never pauses or a sibling's I/O keeps the outcome a matter
+of timing all the same; ordering a crash after the siblings written before it
+(they run to their end first): it makes a crash wait for work that only delays
+the failure, and fixes nothing for the siblings after it.

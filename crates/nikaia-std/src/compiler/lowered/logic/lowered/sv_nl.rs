@@ -107,7 +107,6 @@ pub(crate) fn sv_nl_answers(arena: &TermArena, facts: &[i64], goal: i64, reals: 
     sv_nl_holds(defs, values) && sv_real_model_holds(arena, facts, goal, values)
 }
 
-#[inline(always)]
 pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>) -> Option<collections::BTreeMap<String, SvRat>> {
     let settled = sv_nl_settled(defs, values);
     match settled {
@@ -204,7 +203,6 @@ pub(crate) fn sv_nl_isqrt(n: i64) -> Option<i64> {
     if r * r == n { Some(r) } else { None }
 }
 
-#[inline(always)]
 pub(crate) fn sv_nl_candidates(defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>) -> Vec<SvLemma> {
     let mut out: Vec<SvLemma> = vec![];
     for i in 0..defs.len() as i64 {

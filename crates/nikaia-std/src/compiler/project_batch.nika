@@ -114,6 +114,13 @@ fn project_batch_crate(
 	return parts.join("")
 }
 
+/// **Where a batched program's warnings are kept** (#3228): beside its
+/// entry, `main.warned` for `main.nika`, written by the batch's build and
+/// read by the test harness (`project_tests_program_test`).
+pub fn project_batch_warned(entry: ref fs::Path) -> fs::Path {
+	return entry.with_extension("warned")
+}
+
 /// **What the wrapper builds for a batch** (`project_drive_wrapper`, where
 /// [`project_batch_var`] is set and the crate is the program): every program
 /// of `list` lowered as the module `p{k}` (`lower_batch`, on every core), the
@@ -146,10 +153,18 @@ fn project_batch_lowered[H: ProjectDriveWrapperHost](
 	for (k, made) in lowered.iter().enumerate() {
 		// The host hands back one answer per program of the list it was
 		// given, read from outside (ADR-prover-refusals-v1 D7, #2371).
-		if k >= listed.len() {
+		if k >= listed.len() || k >= entries.len() {
 			continue
 		}
-		let (rust, read) = made ?? continue
+		let (rust, read, warnings) = made ?? continue
+		// **Its warnings beside its entry** (#3228), empty where it has
+		// none, so a file of an earlier run never stands for this one: the
+		// wrapper says none, and the test harness puts them in front of
+		// what the program writes on standard error.
+		let entry = entries[k].clone()
+		fs::write(project_batch_warned(entry), fs::Root::Anywhere, warnings) catch {
+			throw ProjectDriveRefusal::Failed(f"writing the warnings of {entry.display()}: {error}")
+		}
 		let module = project_batch_module(k, rust) ?? continue
 		names.push(listed[k].clone())
 		ks.push(k)

@@ -34,6 +34,11 @@ on:
         required: false
         type: boolean
         default: true
+      shards_at_once:
+        description: "the test matrix's max-parallel: how many shards of this leg run at once (default: no cap below the account's 20 jobs)"
+        required: false
+        type: number
+        default: 20
 
 env:
   CARGO_TERM_COLOR: always
@@ -502,6 +507,13 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # **The critical leg gets the free slots** (#3223, run 47483558739):
+      # the account runs 20 jobs at once, and the leg built first (arm64,
+      # 4.7 min) took them all, so the x86 shards, created at 6.1 min, queued
+      # up to 3.6 min behind them, though x86 is the critical path (ends at
+      # 15.9 min) and arm64 had more than 5 min of slack (ends at 10.4).
+      # `nikaia.yml` caps the arm64 leg (`shards_at_once`); x86 stays uncapped.
+      max-parallel: ${{ inputs.shards_at_once }}
       matrix:
         shard:
           - it-0

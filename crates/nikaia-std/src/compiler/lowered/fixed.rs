@@ -35,7 +35,6 @@ pub fn build(keys: &[String]) -> Option<Table> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Option<Table> {
     let mut by_bucket: Vec<Vec<(i64, u32, u32)>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for _ in 0..buckets { by_bucket.push(vec![]); }
