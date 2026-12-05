@@ -186,3 +186,46 @@ fn walk_template_holes(
 		}
 	}
 }
+
+/// **Every `for` loop with one name inside this block**, nested ones and
+/// those in a block of an expression among them, in no particular order: the
+/// node of what it walks and the name it binds (#2417).
+pub fn loops_in_block(block: ref Block) -> Vec[(u32, winnow_grammar::Symbol)] {
+	let mut out: Vec[(u32, winnow_grammar::Symbol)] = loop_heads(block)
+	for each in visited_in_block(block) {
+		match each {
+			Expr::Block(inner, _) => out.extend(loop_heads(inner)),
+			Expr::AsyncGroup(inner, _, _, _, _) => out.extend(loop_heads(inner)),
+			Expr::Unsafe(inner, _) => out.extend(loop_heads(inner)),
+			Expr::If { then_branch, else_branch, .. } => {
+				out.extend(loop_heads(then_branch))
+				match else_branch {
+					inner => out.extend(loop_heads(inner)),
+					null => {},
+				}
+			},
+			Expr::Closure { body, .. } => out.extend(loop_heads(body)),
+			Expr::TryCatch { handler, .. } => out.extend(loop_heads(handler)),
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The `for` loops among a block's statements and in the bodies of its loops.
+fn loop_heads(block: ref Block) -> Vec[(u32, winnow_grammar::Symbol)] {
+	let mut out: Vec[(u32, winnow_grammar::Symbol)] = []
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::For { bindings, iter, body, .. } => {
+				if bindings.len() == 1 {
+					out.push((id_of(iter), bindings[0]))
+				}
+				out.extend(loop_heads(body))
+			},
+			Stmt::While { body, .. } => out.extend(loop_heads(body)),
+			else => {},
+		}
+	}
+	return out
+}

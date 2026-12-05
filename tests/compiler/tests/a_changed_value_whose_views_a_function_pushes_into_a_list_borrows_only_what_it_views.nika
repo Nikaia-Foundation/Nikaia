@@ -1,0 +1,83 @@
+// A changed value whose views are pushed into a list points into what it
+// views (#2417): `walk(mut n: N, ds, mut out: Vec[Ev])` is written with `n`'s
+// views over the list's lifetime, and the recursive call with `mut n` keeps
+// nothing of `ds` in the element it hands over; both were rustc errors.
+
+struct Sc {
+	raw: String,
+	value: String,
+}
+
+enum V {
+	S(Sc),
+	L(Vec[N]),
+}
+
+struct N {
+	raw: String,
+	tag: String?,
+	v: V,
+}
+
+struct Dir {
+	name: String,
+	prefix: String,
+}
+
+struct Ev {
+	value: String,
+	tag: String?,
+	text: String?,
+}
+
+fn resolved(ds: ref Vec[Dir], t: String?) -> String? sync {
+	let s = match t {
+		null => return null
+		x => x
+	}
+	for d in ds {
+		if d.name == s {
+			return f"{d.prefix}{s}"
+		}
+	}
+	return f"!{s}"
+}
+
+fn opening(tag: String?, ds: ref Vec[Dir]) -> Ev sync {
+	return Ev { value: "", tag: resolved(ds, tag), text: null }
+}
+
+fn take(mut s: Sc) -> String sync {
+	let v = s.value
+	s.value = ""
+	return v
+}
+
+fn walk(mut n: N, ds: ref Vec[Dir], mut out: Vec[Ev]) sync {
+	match n.v {
+		V::L(items) => {
+			out.push(opening(n.tag, ds))
+			for mut x in items {
+				walk(x, ds, out)
+			}
+		}
+		V::S(s) => out.push(Ev { value: n.raw, tag: resolved(ds, n.tag), text: take(s) })
+	}
+}
+
+fn main() throws {
+	let input = f"abc def"
+	let p = input.start()
+	let q = input.start().forward(bytes: 3) ?? input.start()
+	let raw = input.between(p, q)
+	let mut own = String()
+	own.push_str("own")
+	let leaf = N { raw: raw, tag: raw, v: V::S(Sc { raw: raw, value: own }) }
+	let mut n = N { raw: "", tag: null, v: V::L([leaf]) }
+	let ds = [Dir { name: "abc", prefix: "p:" }]
+	let mut out: Vec[Ev] = []
+	walk(n, ds, out)
+	for e in out {
+		println(f"{e.value} {e.tag ?? "-"} {e.text ?? "-"}")
+	}
+}

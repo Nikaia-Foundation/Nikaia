@@ -3547,7 +3547,7 @@ pub mod emit_text {
 pub mod emit_types {}
 pub mod emit_walk {
     #[allow(unused_imports)]
-    pub use super::{visited_in_block};
+    pub use super::{visited_in_block, loops_in_block};
 }
 pub mod escapes {
     #[allow(unused_imports)]
@@ -3993,4 +3993,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b69f106ab06bdc0cffb951c703596f1c05c4d216b1471b1408d0d72d3d2ac66c";
+pub const LOWERED_DIGEST: &str = "142a62f54f25697d79e938bc4f8f2a26a5defda5de25efc7986dc9a6bbe332b4";
