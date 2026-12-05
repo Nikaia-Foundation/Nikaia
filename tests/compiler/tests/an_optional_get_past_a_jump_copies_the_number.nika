@@ -1,0 +1,28 @@
+// `o?.get(k) ?? continue` on a map of numbers reads the number out of the
+// view as `m.get(k) ?? continue` does (#456): it was a Rust `&i64` where
+// an `i64` stands (NK1343) before (#3008).
+
+use std::collections
+
+struct W { m: collections::BTreeMap[String, i64]? }
+
+fn look(w: ref W, k: String) -> i64 {
+	let mut size: i64? = null
+	for _i in 0..<2 {
+		if w.m != null {
+			let was = w.m?.get(k) ?? continue
+			if size != null && size != was {
+				continue
+			}
+			size = was
+		}
+	}
+	return size ?? -1
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	m.insert("a", 3)
+	let w = W { m: m }
+	println(f"{look(w, "a")}")
+}

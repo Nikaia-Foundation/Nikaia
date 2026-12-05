@@ -99,6 +99,7 @@ pub(crate) fn check_core_stmt_arms_all_reads(state: &CheckState, value: &Expr) -
 pub(crate) fn check_core_stmt_a_get(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, read: &Expr) -> bool {
     match read {
         Expr::MethodCall { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
+        Expr::SafeMethod { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
         _ => false,
     }
 }
