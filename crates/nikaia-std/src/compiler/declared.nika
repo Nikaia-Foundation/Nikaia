@@ -451,7 +451,37 @@ fn declared_function(
 	contract.signature = signature
 	contract.borrows = borrows
 	contract.mutates = mutates
+	// **The text positions both kinds flow into** (Part III 13.5 `mixed`,
+	// ADR-text-representation-v2 D22-D24), as the tier pass marked them.
+	for arg in args {
+		if arg.ty.either {
+			contract.mixed.push(names.resolve(arg.name).clone())
+		}
+	}
+	match item {
+		Item::Fn { ret_type, .. } => {
+			if ret_type?.either ?? false {
+				contract.mixed.push("<result>")
+			}
+		},
+		else => {},
+	}
 	return DeclaredFn { key: key, contract: contract }
+}
+
+/// **The fields of a `struct` both kinds of text flow into** (Part III 13.5
+/// `mixed`, ADR-text-representation-v2 D22), as the tier pass marked them.
+fn mixed_fields(
+	names: ref winnow_grammar::InternerContext,
+	fields: ref Vec[FieldDef],
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for field in fields {
+		if field.ty.either {
+			out.push(names.resolve(field.name).clone())
+		}
+	}
+	return out
 }
 
 fn returns_a_view(ret_type: ref Type?) -> bool {

@@ -525,12 +525,12 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return true };
         state.facts.nullable_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string())), wrap);
         if views_into_nullable_text(&found, &want) {
-            state.flow.field_either = either_field(&world.here, name, field);
+            state.flow.field_either = either_field(&world.here, name, field) || a_mixed_field_of_the_ledger(world, name, field);
             state.expect_kept_asked(world, &found, &want, value, &keeper, span, "field", &mut |was, wanted| { format!("`{}.{}` holds `{}`, but you're giving it `{}`.", name, field, wanted, was) });
         }
         return true;
     }
-    state.flow.field_either = either_field(&world.here, name, field);
+    state.flow.field_either = either_field(&world.here, name, field) || a_mixed_field_of_the_ledger(world, name, field);
     state.expect_kept_asked(world, &found, &want, value, &keeper, span, "field", &mut |was, wanted| { format!("`{}.{}` holds `{}`, but you're giving it `{}`.", name, field, wanted, was) });
     true
 }
@@ -1699,5 +1699,15 @@ pub(crate) fn check_core_range<H: CheckHost>(state: &mut CheckState, world: &Che
     let mut item: Ty = from;
     if item.is_unknown() { item = to; }
     Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: true, pauses: false, fails: vec![], parallel: false, shape: Shape { ends: true, sized: true, replays: true, timed: false, one_at_a_time: false, failing_items: false, lends: false } }
+}
+
+pub(crate) fn a_mixed_field_of_the_ledger(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, field: &str) -> bool {
+    let own = world.own.types.get(nikaia_std::index::as_text(&owner));
+    if own.is_some() {
+        let found = match own { Some(__nikaia_value) => __nikaia_value, None => return false };
+        return nikaia_std::list::contains(&found.mixed, &field);
+    }
+    let found = match world.library.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    nikaia_std::list::contains(&found.mixed, &field)
 }
 

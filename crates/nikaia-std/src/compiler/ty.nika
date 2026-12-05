@@ -1972,6 +1972,12 @@ pub struct FnContract {
 	/// `os_text`, 15.2): each `ref String` in the signature, handed over as
 	/// `std::ffi::OsStr::new(arg)` (#2351). Empty where none is one.
 	pub os_text: Vec[String],
+	/// **The text positions both kinds of text flow into** (Part III 13.5
+	/// `mixed`, ADR-text-representation-v2 D22-D24): its parameters by name
+	/// and `"<result>"`, each `String` in the signature. Inferred from the
+	/// package's own code; a user in another package reads such a position as
+	/// lent text and hands either kind into it. Empty where none is mixed.
+	pub mixed: Vec[String],
 	pub mutates: bool,
 	pub touches_a_lock: Lock,
 	/// **Whether it can panic** (ADR-async-v7 D35, Part III 13.5 `panics`):
@@ -2062,6 +2068,7 @@ impl FnContract {
 			at_once: [],
 			par_iter: [],
 			os_text: [],
+			mixed: [],
 			mutates: false,
 			touches_a_lock: Lock::No,
 			panics: Panics::Unknown,
@@ -2108,6 +2115,11 @@ pub struct TypeContract {
 	pub copies: bool,
 	pub touches: Vec[String],
 	pub tethered: Vec[String],
+	/// **The fields both kinds of text flow into** (Part III 13.5 `mixed`,
+	/// ADR-text-representation-v2 D22), each `String` in `fields`: a user in
+	/// another package reads one as lent text and wraps what it puts there
+	/// with `either(…)`. Empty where none is mixed.
+	pub mixed: Vec[String],
 	/// **How a build-time value of a `std` type whose parts this compiler
 	/// cannot walk is written**: its constructor and the parts it takes,
 	/// `time::Duration::new(secs: u64, nanos: u32)`
@@ -2144,6 +2156,7 @@ impl TypeContract {
 			copies: false,
 			touches: [],
 			tethered: [],
+			mixed: [],
 			constant: "",
 			mark: "",
 			attributes: [],

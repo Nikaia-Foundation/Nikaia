@@ -2047,23 +2047,23 @@ A code specified ahead of its check has no reproduction test.
 
 ### C.4. What a Type Error Looks Like
 
-Two of the `NK1xxx` family, on a file that says `io::read_to_string("input.txt")` and puts a view of text it was handed in a published `String` field that text of its own also flows into:
+Two of the `NK1xxx` family, on a file that says `io::read_to_string("input.txt")` and pushes a parameter declared `ref String` into a list of text of its own ([ADR-text-representation-v2](adr/adr-text-representation-v2.md) D25; a published field or result both kinds flow into is no longer refused, D22):
 
 ```text
-error[NK1106]: `Reading.name` holds text of its own, but `city` is only lent.
-  --> app.nika:8:5
+error[NK1102]: `Vec::push` expects `value` to be a `String` of its own here, but you're passing a view of a `String`.
+  --> app.nika:6:18
    |
- 8 |     return Reading { name: city, temp: 12 }
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 6 |     s.names.push(city)
+   |                  ^^^^
    |
-   = note: `city` is a lent parameter, so the text belongs to the caller, who still has it.
-   = note: `Reading` keeps its `name` after this line, so it needs text of its own.
+   = note: `city` is declared `ref String`, so the text belongs to the caller, who still has it.
+   = note: `Vec::push` keeps its `value` after the call returns, so it needs text of its own.
    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
-   = help: Declare `keep city: String` so the caller hands its text over, or write `city.clone()` to copy it here.
+   = help: Declare `city: String` so the caller hands its text over, or write `city.clone()` to copy it here.
 error[NK1101]: `io::read_to_string` takes 0 arguments, but you passed 1.
-   --> app.nika:12:5
+   --> app.nika:10:5
     |
- 12 |     let text = io::read_to_string("input.txt")
+ 10 |     let text = io::read_to_string("input.txt")
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: It's declared as `io::read_to_string() -> String`.

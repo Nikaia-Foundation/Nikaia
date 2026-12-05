@@ -748,6 +748,11 @@ impl EmitState {
             _ => false,
         };
         self.emit_core_operand(world, walk, out, host, value, viewed, depth, flow, &inner)?;
+        let declared_text = match ty {
+            None => false,
+            Some(written) => world.words.resolve(written.name) == "String" && !written.is_view && !written.either && !written.is_nullable && written.generics.is_empty(),
+        };
+        if declared_text && self.ledger_either_result(world, value) { out.push(".into()"); }
         if !self.facts.lent_lets.contains(&at) && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         out.push(&after);
         out.push(";");
@@ -849,6 +854,15 @@ impl EmitState {
         let appended = op.is_some() && self.facts.appended_texts.contains(&at);
         if appended { out.push("::core::convert::AsRef::<str>::as_ref(&"); }
         let either_back = op.is_none() && !own_view && !reputted && self.either_result(world, value);
+        let into_mixed = op.is_none() && !own_view && !either_back && match target {
+            Expr::Field { base, name, .. } => {
+                let base = nikaia_std::boxed::open(base); let name = *name;
+                let owner = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.field_owners, &(node_key(base))), || "");
+                owner.contains("::") && self.either_field(world, owner, name)
+            },
+            _ => false,
+        };
+        if into_mixed { out.push("nikaia_std::either_text::either("); }
         let held_keeps = match target {
             Expr::Variable(assigned, _) => { let assigned = *assigned; if op.is_none() && !own_view { self.emit_stmt_held_keeps(&walk, &scope.function, at, &emit_text(world, assigned)) } else { None } },
             _ => None,
@@ -865,6 +879,7 @@ impl EmitState {
             if op.is_none() && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         }
         if either_back { out.push(".into()"); }
+        if into_mixed { out.push(")"); }
         if appended { out.push(")"); }
         out.push(&after);
         if reputted { out.push(")"); }

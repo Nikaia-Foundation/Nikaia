@@ -127,6 +127,15 @@ impl EmitState {
             _ => return false,
         };
         let callee = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if callee.contains("::") {
+            let found = self.own_contracts.functions.get(nikaia_std::index::as_text(&callee));
+            if found.is_some() {
+                let entry = match found { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let signature = match entry.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+                return nikaia_std::list::contains(&entry.mixed, &"<result>") && result.text() == "String";
+            }
+        }
         let own = emit_base(&callee);
         for item in world.items.iter() {
             match &item.node {
@@ -229,8 +238,36 @@ impl EmitState {
         }
     }
     pub(crate) fn either_into_owned(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr, function: &str, at: i64) -> bool { !self.facts.lent_returns.contains(&at) && !call_returns_either(world.words, world.items, function) && self.either_result(world, value) }
+    pub(crate) fn ledger_either_result(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr) -> bool {
+        let func = match value {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+            _ => return false,
+        };
+        let callee = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !callee.contains("::") || !self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&callee)) { return false; }
+        self.either_result(world, value)
+    }
+    pub(crate) fn owned_text_field(&self, world: &EmitWorld<'_, '_, '_, '_>, owner: &str, field: &str) -> bool {
+        for item in world.items.iter() {
+            match &item.node {
+                Item::Struct { name, fields, .. } => {
+                    let name = *name;
+                    if world.words.resolve(name) == owner { for each in fields.iter() { if world.words.resolve(each.name) == field { return world.words.resolve(each.ty.name) == "String" && !each.ty.is_view && !each.ty.either && !each.ty.is_nullable && each.ty.generics.is_empty(); } } }
+                },
+                _ => { },
+            }
+        }
+        false
+    }
     pub(crate) fn either_field(&self, world: &EmitWorld<'_, '_, '_, '_>, owner: &str, field: winnow_grammar::Symbol) -> bool {
         let wanted = world.words.resolve(field);
+        if owner.contains("::") {
+            let found = self.own_contracts.types.get(nikaia_std::index::as_text(&owner));
+            if found.is_some() {
+                let entry = match found { Some(__nikaia_value) => __nikaia_value, None => return false };
+                return nikaia_std::list::contains(&entry.mixed, &wanted);
+            }
+        }
         let own = emit_base(owner);
         for item in world.items.iter() {
             match &item.node {

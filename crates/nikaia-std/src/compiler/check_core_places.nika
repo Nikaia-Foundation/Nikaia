@@ -875,6 +875,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		// A view into a `String?` is still a view kept (ADR-text-representation-v2 D12).
 		if views_into_nullable_text(found, want) {
 			state.flow.field_either = either_field(world.here, name, field)
+				|| a_mixed_field_of_the_ledger(world, name, field)
 			state.expect_kept_asked(
 				world,
 				found,
@@ -891,6 +892,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		return true
 	}
 	state.flow.field_either = either_field(world.here, name, field)
+		|| a_mixed_field_of_the_ledger(world, name, field)
 	state.expect_kept_asked(
 		world,
 		found,
@@ -2799,4 +2801,21 @@ fn check_core_range[H: CheckHost](
 			lends: false,
 		},
 	}
+}
+
+/// **A field another package's ledger lists as `mixed`** (Part III 13.5,
+/// ADR-text-representation-v2 D22, D25): both kinds of text flow into it, so
+/// a view goes into it as it is, as into a mixed field of the file's own.
+fn a_mixed_field_of_the_ledger(
+	world: ref CheckWorld,
+	owner: ref String,
+	field: ref String,
+) -> bool {
+	let own = world.own.types.get(owner)
+	if own != null {
+		let found = own ?? return false
+		return found.mixed.contains(field)
+	}
+	let found = world.library.types.get(owner) ?? return false
+	return found.mixed.contains(field)
 }

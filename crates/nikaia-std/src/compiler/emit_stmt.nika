@@ -1482,6 +1482,20 @@ impl EmitState {
 			else => false,
 		}
 		self.emit_core_operand(world, walk, out, host, value, viewed, depth, flow, inner)
+		// **A call another package's ledger lists with a `mixed` result, bound
+		// as text of its own** (ADR-text-representation-v2 D15, D22): made the
+		// name's, as a call of both kinds handed back as owned text is (#1993).
+		let declared_text = match ty {
+			null => false,
+			written => world.words.resolve(written.name) == "String"
+				&& !written.is_view
+				&& !written.either
+				&& !written.is_nullable
+				&& written.generics.is_empty(),
+		}
+		if declared_text && self.ledger_either_result(world, value) {
+			out.push(".into()")
+		}
 		// **A handle bound again is duplicated** where its name is read
 		// afterwards (Part I 6.2, ADR-312 D1, D2, #1212).
 		if !self.facts.lent_lets.contains(at)
@@ -1759,6 +1773,23 @@ impl EmitState {
 		// `text = bang(text, k)`; `.into()` owns it, and is the identity where
 		// the place is `EitherText` itself.
 		let either_back = op == null && !own_view && !reputted && self.either_result(world, value)
+		// **Into a field another package's ledger lists as `mixed`** (Part III
+		// 13.5, ADR-text-representation-v2 D22): either kind goes in as it is,
+		// wrapped as the package's own wraps it (D14). A field of this
+		// package's own is wrapped by the tier pass already.
+		let into_mixed = op == null
+			&& !own_view
+			&& !either_back
+			&& match target {
+				Expr::Field { base, name, .. } => {
+					let owner = self.facts.field_owners[node_key(base)] ?? ""
+					owner.contains("::") && self.either_field(world, owner, name)
+				},
+				else => false,
+			}
+		if into_mixed {
+			out.push("nikaia_std::either_text::either(")
+		}
 		// **A view assigned whole to a name that holds its views is held**
 		// (ADR-tether-v1 D12, #2841): by the keeps of the buffers it points into.
 		let held_keeps = match target {
@@ -1804,6 +1835,9 @@ impl EmitState {
 		}
 		if either_back {
 			out.push(".into()")
+		}
+		if into_mixed {
+			out.push(")")
 		}
 		if appended {
 			out.push(")")

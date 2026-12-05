@@ -3469,7 +3469,7 @@ fn rsrc_struct_fields(
 	mut flow: ResultSrcFlow,
 ) -> collections::BTreeSet[String] {
 	let declared = unit.fields[owner]
-		?? return rsrc_fields(unit, asked, here, known, own_buffer, fields, flow)
+		?? return rsrc_ledger_fields(unit, asked, here, known, own_buffer, owner, fields, flow)
 	let mut out = rsrc_none()
 	for field in fields {
 		let named = asked.names.resolve(field.name)
@@ -3548,6 +3548,45 @@ fn rsrc_fields(
 			more = rsrc_maybe(unit, asked, here, known, own_buffer, field.value, flow)
 		}
 		rsrc_join(out, rsrc_under(asked.names.resolve(field.name), more))
+	}
+	return out
+}
+
+// **The fields of a struct another package declares** (Part III 13.5 `mixed`,
+// ADR-text-representation-v2 D22): a parameter taken by value, given whole to
+// a field its ledger lists as `mixed`, moves in as the field's own text, as
+// into a mixed field of the unit's own.
+fn rsrc_ledger_fields(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	known: ref collections::BTreeMap[String, ResultSrcKnown],
+	own_buffer: fn(ref Expr) -> bool sync,
+	owner: ref String,
+	fields: ref Vec[FieldInit],
+	mut flow: ResultSrcFlow,
+) -> collections::BTreeSet[String] {
+	let entry = asked.own.types.get(owner)
+		?? return rsrc_fields(unit, asked, here, known, own_buffer, fields, flow)
+	let mut out = rsrc_none()
+	for field in fields {
+		let named = asked.names.resolve(field.name)
+		let mut more = rsrc_none()
+		if field.value == null {
+			more = rsrc_of_name(flow, named)
+		} else {
+			more = rsrc_maybe(unit, asked, here, known, own_buffer, field.value, flow)
+		}
+		if entry.mixed.contains(named) && (field.value == null || rsrc_bare_variable(field.value)) {
+			let mut kept = rsrc_none()
+			for source in more {
+				if !source.starts_with("!") && !source.starts_with("=") {
+					kept.insert(source.clone())
+				}
+			}
+			more = kept
+		}
+		rsrc_join(out, rsrc_under(named, more))
 	}
 	return out
 }
