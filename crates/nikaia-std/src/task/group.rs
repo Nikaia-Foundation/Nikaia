@@ -41,10 +41,14 @@ pub enum Ended<T, E> {
 }
 
 /// **What a group has seen of its tasks**: how many started, whether one
-/// crashed, and the failures nobody read, each with its place in start order.
+/// crashed and the place of the first that did, and the failures nobody
+/// read, each with its place in start order.
 pub(super) struct Group<E> {
     pub(super) started: usize,
     pub(super) crashed: bool,
+    /// **The place of the first task that crashed** (ADR-async-v7 D47): its
+    /// crash leads where the group ends, if nobody read it.
+    pub(super) crash_at: Option<usize>,
     pub(super) failed: Vec<(usize, E)>,
 }
 
@@ -53,6 +57,7 @@ impl<E> Group<E> {
         Group {
             started: 0,
             crashed: false,
+            crash_at: None,
             failed: Vec::new(),
         }
     }
@@ -69,6 +74,7 @@ impl<E> Group<E> {
     /// What another group's record of one task adds to this one.
     pub(super) fn absorb(&mut self, mut own: Group<E>) {
         self.crashed |= own.crashed;
+        self.crash_at = self.crash_at.or(own.crash_at);
         self.failed.append(&mut own.failed);
     }
 }
@@ -80,19 +86,47 @@ impl<E: From<Crashed>> Group<E> {
             return;
         }
         // A full block fails only its own task (ADR-async-v7 D19).
-        self.crashed |= !crash.over_budget();
+        if !crash.over_budget() {
+            self.crashed_at(at);
+        }
         self.failed.push((at, E::from(crash)));
     }
 }
 
-/// **How a group ends** (D21): `value` where nothing failed; else the first
-/// failure in start order, every later one joined to it in that order.
+impl<E> Group<E> {
+    /// The task at `at` crashed: the tasks after it are cancelled, and the
+    /// first crash is the one that leads (ADR-async-v7 D47).
+    pub(super) fn crashed_at(&mut self, at: usize) {
+        self.crashed = true;
+        self.crash_at = self.crash_at.or(Some(at));
+    }
+
+    /// **The failures nobody read, the group's crash first** (ADR-async-v7
+    /// D21, D47): where a task's crash nobody took is among them, it leads
+    /// whatever else failed, since which siblings had ended, failed or were
+    /// cancelled by then follows the threads, not the program; the rest keep
+    /// their start order.
+    pub(super) fn unread(&mut self) -> (Option<E>, Vec<(usize, E)>) {
+        let mut failed = std::mem::take(&mut self.failed);
+        let crash = self
+            .crash_at
+            .and_then(|at| failed.iter().position(|(place, _)| *place == at))
+            .map(|i| failed.remove(i).1);
+        (crash, failed)
+    }
+}
+
+/// **How a group ends** (D21): `value` where nothing failed; else an unread
+/// crash (D47), or the first failure in start order, every later one joined
+/// to it in that order.
 pub(super) fn ended<T, E: crate::error::Joined>(
     value: T,
-    mut failed: Vec<(usize, E)>,
+    (crash, mut failed): (Option<E>, Vec<(usize, E)>),
 ) -> Result<T, E> {
     failed.sort_by_key(|(at, _)| *at);
-    let mut each = failed.into_iter().map(|(_, error)| error);
+    let mut each = crash
+        .into_iter()
+        .chain(failed.into_iter().map(|(_, error)| error));
     match each.next() {
         None => Ok(value),
         Some(mut first) => {
@@ -105,13 +139,26 @@ pub(super) fn ended<T, E: crate::error::Joined>(
 }
 
 /// **A group left by a failure** (D21): the failure, with the ones nobody read
-/// joined to it in start order.
-pub(super) fn left<E: crate::error::Joined>(mut first: E, mut failed: Vec<(usize, E)>) -> E {
+/// joined to it in start order; where a task's crash nobody took is among
+/// them, that crash leads and the failure joins it first (D47): a read that
+/// failed because the crash cancelled its task, or one that failed before the
+/// crash arrived, is a sibling's end, which the threads decide.
+pub(super) fn left<E: crate::error::Joined>(
+    first: E,
+    (crash, mut failed): (Option<E>, Vec<(usize, E)>),
+) -> E {
     failed.sort_by_key(|(at, _)| *at);
+    let mut lead = match crash {
+        Some(mut crash) => {
+            crash.joined_by(first);
+            crash
+        }
+        None => first,
+    };
     for (_, later) in failed {
-        first.joined_by(later);
+        lead.joined_by(later);
     }
-    first
+    lead
 }
 
 /// One task of a group run where it starts: its crash or its error recorded

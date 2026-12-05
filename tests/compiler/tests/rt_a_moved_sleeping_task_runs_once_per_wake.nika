@@ -1,0 +1,56 @@
+// A moved task that sleeps is run once per wake, not at every deadline of
+// the pool (#3236, ADR-async-v7 D45). Four tasks that share nothing move to
+// a pool of two threads and each sleeps twice; with
+// `NIKAIA_COUNT_MOVED_RUNS` set, each says on standard error how often it
+// was run. Its start and its two wakes are three runs; a completion that
+// arrives meanwhile may give it another turn, so the bound is ten. Before,
+// the driver's own nudge queued it again at once and the pool's every
+// deadline ran it, so a task was run over and over until its time came,
+// hundreds of times in its 40 ms, and the more the longer it slept.
+use std::env
+use std::fs
+use std::process
+use std::text
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("pool-2.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::thread\nuse std::time\n\nfn handle(id: i64, main: thread::Id) -> i64 {\n\ttime::sleep(20.millis())\n\ttime::sleep(20.millis())\n\tif thread::id() != main { return id + 1000 }\n\treturn id\n}\n\nfn main() throws {\n\tlet main = thread::id()\n\tlet t1 = async(handle) fn { handle(1, main) }\n\tlet t2 = async(handle) fn { handle(2, main) }\n\tlet t3 = async(handle) fn { handle(3, main) }\n\tlet t4 = async(handle) fn { handle(4, main) }\n\tprintln(f\"{t1.join() + t2.join() + t3.join() + t4.join()}\")\n}\n",
+	)
+	let out = process::run(
+		toolchain(),
+		["run", "child.nika"]; dir: tmp.path().to_text(),
+		env: [
+			("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-2.toml"),
+			("NIKAIA_COUNT_MOVED_RUNS", "1"),
+		],
+	)
+	println(f"exit {out.code}: {out.stdout.trim()}")
+	let mut tasks = 0
+	let mut bounded = true
+	for line in out.stderr.lines() {
+		let runs = line.strip_prefix("nikaia: a moved task ran ") ?? ""
+		let count = runs.strip_suffix(" times") ?? ""
+		if count.len() > 0 {
+			tasks += 1
+			let n = text::parse_i64(count) ?? 0
+			if n < 3 || n > 10 {
+				bounded = false
+				println(f"a task ran {n} times")
+			}
+		}
+	}
+	println(f"{tasks} moved tasks, each run 3 to 10 times: {bounded}")
+	if out.code != 0 {
+		println(out.stderr.trim())
+	}
+}
