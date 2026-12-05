@@ -7347,6 +7347,19 @@ signature = "[T](capacity: i64) -> (channel::Sender[T], channel::Receiver[T])"
 [type."channel::Sender"]
 pub = true
 
+# **A second sending end of the same channel** (#3189): the channel counts
+# its senders and closes when the last is gone (ADR-149 D3), so several
+# producers each take a copy, as with Rust's `mpsc::Sender`.
+# Another sending end of the same channel.
+#
+# The channel ends for the receiver only when every sender is gone.
+[fn."channel::Sender::clone"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](self: ref channel::Sender[T]) -> channel::Sender[T]"
+
 # The receiving end of a channel.
 #
 # `recv` hands back a `T?`, and `null` means every sender is gone.

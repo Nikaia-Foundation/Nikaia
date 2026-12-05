@@ -347,6 +347,20 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn taken_by_a_task_in_a_loop(&mut self, name: &str, ty: &Ty, who: &str, span: &Span) {
+        let bound = self.frame_of(name);
+        if bound < 0 { return; }
+        let to = format!("taken by {}", who);
+        let around = self.around_a_repeat(bound, name);
+        if around < 0 {
+            self.held_in_a_loop(bound, name, ty, &to, span);
+            return;
+        }
+        let what = nikaia_std::block::Text::from(nikaia_std::index::get(&self.repeats, nikaia_std::index::at(around)).what.to_string());
+        self.handed_over_again(&what, name, ty, &to, span);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn held_in_a_loop(&mut self, bound: i64, path: &str, ty: &Ty, to: &str, span: &Span) {
         let mut loops: Vec<i64> = vec![];
         let mut holder: i64 = -1;

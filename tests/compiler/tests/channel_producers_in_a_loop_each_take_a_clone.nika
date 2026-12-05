@@ -1,0 +1,28 @@
+// Several producers, one printer (#3189): each task started in the loop takes
+// its own `channel::Sender`, a `clone` of the one `bounded` made, and the
+// channel counts its senders (ADR-149 D3). The lines are sorted, so the output
+// is the same at any core count.
+use std::channel
+
+fn work(n: i64) -> String {
+	return f"task {n} done"
+}
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[String](8)
+	for n in 1..<4 {
+		let mine = tx.clone()
+		async(detached) fn {
+			mine.send(work(n))
+		}
+	}
+	let mut lines: Vec[String] = []
+	for _ in 1..<4 {
+		let line = rx.recv() ?? break
+		lines.push(line)
+	}
+	lines.sort()
+	for line in lines {
+		println(line)
+	}
+}
