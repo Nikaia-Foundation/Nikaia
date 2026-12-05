@@ -216,6 +216,7 @@ impl CheckState {
 					continue
 				}
 				owned.push(name.clone())
+				self.taken_by_a_task_in_a_loop(name, ty, who, span)
 				self.moved_into_a_task.push((name.clone(), ty, span.end as i64, who.clone()))
 			}
 		}
@@ -298,6 +299,7 @@ impl CheckState {
 				if !self.takes_away(world, local.ty) {
 					continue
 				}
+				self.taken_by_a_task_in_a_loop(name, local.ty, who, span)
 				self.moved_into_a_task.push((
 					name.clone(),
 					local.ty.clone(),

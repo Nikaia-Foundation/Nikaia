@@ -6129,11 +6129,11 @@ impl EmitState {
 		return true
 	}
 
-	/// **A position moves in the unit it names** (ADR-text-positions-v2 D4), handed the
+	/// **A position moves in the unit it names** (ADR-text-positions-v3 D4), handed the
 	/// text the checker found it belongs to (D5): `receiver` as written, or
 	/// `written` where a `?.` bound what it moves (#743).
 	/// **`t.before(p)`, `t.after(p)`, `t.between(p, q)` and `t.split_at(p)`
-	/// at proven positions** (ADR-text-positions-v2 D8): the slice at their
+	/// at proven positions** (ADR-text-positions-v3 D8): the slice at their
 	/// bytes, unchecked; `between` still stops where `q` comes before `p`
 	/// (D3).
 	fn emit_pos_cut[H: EmitHost](
@@ -6265,7 +6265,7 @@ impl EmitState {
 		) {
 			return
 		}
-		// **`s.find(needle; from:)` on text is `std`'s search** (ADR-text-positions-v2 D2): the
+		// **`s.find(needle; from:)` on text is `std`'s search** (ADR-text-positions-v3 D2): the
 		// language below's `str::find` takes one argument and answers a `usize`.
 		// **`a.compare(b)` and `a.eq(b)` are the standard library's** (ADR-traits-order-v1 D2):
 		// a bound gives the method, and a number or a text has it too.
@@ -6301,7 +6301,7 @@ impl EmitState {
 			out.push(")")
 			return
 		}
-		// **`rfind` gives a `text::Match`** (ADR-text-positions-v2 D2), `replacen` counts
+		// **`rfind` gives a `text::Match`** (ADR-text-positions-v3 D2), `replacen` counts
 		// in `i64`: the language below's own give a `usize`. **Each, and
 		// `find`, takes a text or one scalar** (#877), lent with `&` whichever
 		// it is.
@@ -6322,14 +6322,14 @@ impl EmitState {
 				return
 			}
 		// **A cut at positions of its own text is the slice alone**
-		// (ADR-text-positions-v2 D8, D9, #2523): the checker followed each to
+		// (ADR-text-positions-v3 D8, D9, #2523): the checker followed each to
 		// the text, unchanged since, so no boundary is checked.
 		if (name == "before" || name == "after" || name == "between" || name == "split_at")
 			&& self.facts.pos_cuts.contains(node_key(node)) {
 				self.emit_pos_cut(world, walk, out, host, receiver, name, args, depth, flow, scope)
 				return
 			}
-		// **`split_at` takes a `text::Pos`** (ADR-text-positions-v2 D3), as a match gives it.
+		// **`split_at` takes a `text::Pos`** (ADR-text-positions-v3 D3), as a match gives it.
 		if name == "split_at"
 			&& args.len() == 1
 			&& self.facts.text_finds.contains(node_key(receiver)) {
@@ -6341,7 +6341,7 @@ impl EmitState {
 				out.push(")")
 				return
 			}
-		// **A position moves in the unit it names** (ADR-text-positions-v2 D4), handed the
+		// **A position moves in the unit it names** (ADR-text-positions-v3 D4), handed the
 		// text the checker found it belongs to (D5).
 		if (name == "forward" || name == "back")
 			&& self.facts.pos_moves.contains_key(node_key(node)) {
@@ -6361,6 +6361,32 @@ impl EmitState {
 				)
 				return
 			}
+		// **A position's scalars are counted in its text** (ADR-text-positions-v3
+		// D11): the one the checker followed it to (D5), or in a grammar's
+		// action the input (D7).
+		if name == "scalars" && args.len() == 0 {
+			if self.facts.pos_input_scalars.contains(node_key(node)) {
+				out.push("nikaia_std::grammar::position_scalars(input, ")
+				self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)
+				out.push(")")
+				return
+			}
+			let counted: Expr? = self.facts.pos_moves.get(node_key(node))?.clone()
+			match counted {
+				null => {},
+				text => {
+					out.push("nikaia_std::text::scalars_before(&")
+					self.emit_core_nested(world, walk, out, host, text, 255, depth, flow, scope)
+					if self.facts.pos_cursor_moves.contains(node_key(node)) {
+						out.push(".text()")
+					}
+					out.push(", ")
+					self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)
+					out.push(")")
+					return
+				},
+			}
+		}
 		// **A `Bytes` cut by a set** (ADR-375 D3): `std`'s `split`, which
 		// takes a `Bytes`, a cut and a text's own bytes alike.
 		if name == "split"
@@ -6373,7 +6399,7 @@ impl EmitState {
 				out.push(")")
 				return
 			}
-		// **`find` gives a `text::Match`** (ADR-text-positions-v2 D2), from the text's start
+		// **`find` gives a `text::Match`** (ADR-text-positions-v3 D2), from the text's start
 		// or from a position of it.
 		if name == "find" && self.facts.text_finds.contains(node_key(receiver)) {
 			let from = emit_call_option_named(world, config, "from")

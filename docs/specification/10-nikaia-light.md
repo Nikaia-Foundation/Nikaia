@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1606 (Draft)
+**Version:** 0.0.1608 (Draft)
 **Date:** 2026-12-05
 
 ---
@@ -995,7 +995,7 @@ marks the construct as a place where code appears.
 ### 2.6. Text: Bytes, Scalars and Graphemes
 
 Text is UTF-8 ([ADR-320](adr/adr-320.md)), and a position in it is a
-`text::Pos` ([ADR-text-positions-v2](adr/adr-text-positions-v2.md)). A text is read through a **view** that names what
+`text::Pos` ([ADR-text-positions-v3](adr/adr-text-positions-v3.md)). A text is read through a **view** that names what
 it counts:
 
 | view | an element | reads |
@@ -1019,7 +1019,14 @@ for c in name.scalars { if c == 'ä' { … } }
 comes from the text: `s.start()`, `s.end()`, a match, a move, a grammar run
 over the text. No number becomes one, and it takes no arithmetic; two
 positions of one text compare with `<` and `==`. Below the language it is a
-byte offset.
+byte offset. **A position reads as a number in a unit it names**
+([ADR-text-positions-v3](adr/adr-text-positions-v3.md) D11): `p.bytes()` is the
+number of bytes from the start of its text up to it, `p.scalars()` the number of
+scalars, both `i64`; they are `t.before(p).bytes.len()` and
+`t.before(p).scalars.count()` for the text `t` it belongs to, written where that
+text has no name, as in a grammar's action. `bytes()` costs nothing;
+`scalars()` counts, one pass over the scalars before `p`. No number becomes a
+position again.
 
 **A search gives a match.** `s.find(needle; from: text::Pos) -> text::Match?`
 finds the first match at or after `from` (default `s.start()`), `s.rfind(needle)
@@ -1102,14 +1109,14 @@ the line for each text parameter. A written `from` is held to: a use of the
 position with another text is `NK1214`, and so is a call that hands it a
 position of another text than its argument for `a`. The source is decided from
 the function alone, so a published function's ledger carries it
-([ADR-text-positions-v2](adr/adr-text-positions-v2.md) D10).
+([ADR-text-positions-v3](adr/adr-text-positions-v3.md) D10).
 
 **While a position is used, its text stays as it was**, as a view's source
 does (6.6): changing the text in place while a position of it is still used
 is refused (`NK2305`). The text may be given up: `t = other` is allowed, and
 the old text lives on while the position is used, but the position stays one
 of the old text, so `t.after(m.end)` after it is `NK1214`
-([ADR-text-positions-v2](adr/adr-text-positions-v2.md) D9).
+([ADR-text-positions-v3](adr/adr-text-positions-v3.md) D9).
 
 **A position is kept in a `text::Cursor`, never in a field** (`NK1284`). A
 cursor is a text and a position in it: `text::Cursor(t)` stands at

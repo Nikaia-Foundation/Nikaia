@@ -4,7 +4,7 @@ error[NK1214]: `t` is cut at `m.end`, a position of the text `t` held before it 
  8 |     println(t.after(m.end))
    |     ^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v2 D5, D9).
+   = note: A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v3 D5, D9).
    = help: Take the position again from the new `t`: `t.start()`, `t.end()`, or a match of `t.find(…)`.
 error[NK1214]: `s` is cut at `p`, a position of the text `s` held before it was given a new value.
    --> tests/text_pos_of_a_text_given_a_new_value_is_refused.nika:13:9
@@ -12,6 +12,6 @@ error[NK1214]: `s` is cut at `p`, a position of the text `s` held before it was 
  13 |         println(s.after(p))
     |         ^^^^^^^^^^^^^^^^^^^
     |
-    = note: A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v2 D5, D9).
+    = note: A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v3 D5, D9).
     = help: Take the position again from the new `s`: `s.start()`, `s.end()`, or a match of `s.find(…)`.
 2 type errors

@@ -57,6 +57,7 @@ pub fn changed_contracts(
 			out.push_str(keeps_moved(key, old, new))
 		}
 		out.push_str(sources_moved(key, old, new))
+		out.push_str(mixed_moved(f"`{key}`", old.mixed, new.mixed))
 		let names = condition_names(new)
 		if !implies(old.requires, new.requires, names) {
 			out.push_str(f"warning[NK1208]: `{key}` asks more of its callers than the committed ledger says.\n   = note: it required {conditions_said(old.requires)}, and now requires {conditions_said(new.requires)}.\n   = note: a caller that showed what it required before may now stop where it is checked.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
@@ -71,6 +72,9 @@ pub fn changed_contracts(
 	// promises less to a consumer whose proof read it.
 	for (key, new) in now.types {
 		let old = committed.types.get(key) ?? continue
+		if new.public && mine(key) {
+			out.push_str(mixed_moved(f"the type `{key}`", old.mixed, new.mixed))
+		}
 		if !new.public || !mine(key) || (old.rules.is_empty() && new.rules.is_empty()) {
 			continue
 		}
@@ -82,6 +86,24 @@ pub fn changed_contracts(
 		}
 		if !implies(is, was, names) {
 			out.push_str(f"warning[NK1208]: the rule of `{key}` promises less than the committed ledger says.\n   = note: it was {conditions_said(was)}, and now is {conditions_said(is)}.\n   = note: a consumer's proof that relied on the rule may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+		}
+	}
+	return out
+}
+
+/// `NK1208` for each text position whose `mixed` column moved (Part III 13.5,
+/// ADR-text-representation-v2 D22): a user in another package was lowered
+/// for the other kind, and builds again against the new one.
+fn mixed_moved(who: ref String, old: ref Vec[String], new: ref Vec[String]) -> String {
+	let mut out: String = ""
+	for position in new {
+		if !old.contains(position) {
+			out.push_str(f"warning[NK1208]: {who} changed its contract since the committed ledger.\n   = note: both kinds of text flow into `{position}` now, and the committed ledger says one does.\n   = note: a user in another package reads it as lent text now, and wraps what it puts there.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+		}
+	}
+	for position in old {
+		if !new.contains(position) {
+			out.push_str(f"warning[NK1208]: {who} changed its contract since the committed ledger.\n   = note: one kind of text flows into `{position}` now, and the committed ledger says both do.\n   = note: a user in another package that put the other kind there is refused now.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
 		}
 	}
 	return out

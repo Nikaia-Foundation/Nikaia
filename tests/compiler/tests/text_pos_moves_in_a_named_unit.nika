@@ -1,4 +1,4 @@
-// A position moves only in the unit it names (ADR-text-positions-v2 D4): `forward` and
+// A position moves only in the unit it names (ADR-text-positions-v3 D4): `forward` and
 // `back` with `scalars:`, `graphemes:` or `bytes:` give a `text::Pos?` of the
 // same text, `null` past either end and, for `bytes:`, inside a scalar. The
 // compiler hands each move the text its position came from (D5), through a

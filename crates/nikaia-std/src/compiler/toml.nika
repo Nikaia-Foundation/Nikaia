@@ -33,7 +33,8 @@ use std::collections
 
 /// **A TOML document read into a declared struct** (ADR-grammar-typed-read-v2,
 /// #2602): `Toml::read[T](text)` gives the `T` the document describes, or
-/// throws the first place it does not.
+/// throws the first place it does not. TOML is text throughout (ADR-grammar-input-v1 D14).
+@text
 pub grammar Toml {
 	rule WS = "" -> { }
 	entry rule read[T: Struct] -> T = GAP m:members[T](SubKey(""), Line[_], empty) eof -> { m }

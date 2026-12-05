@@ -29,7 +29,8 @@ fn check_specialised(function: ref String, on: ref String) -> String {
 /// to is the contract's result. **An entry takes a `String` or a `Bytes`**
 /// (ADR-grammar-input-v1 D1): the argument decides, and a `Bytes` one is kept in
 /// `bytes_entries` and its grammar in `bytes_grammars`, for the lowering to
-/// compile the grammar over bytes too. The result and `throws` are as for text.
+/// compile the grammar over bytes too, unless the grammar is marked `@text`
+/// (ADR-grammar-input-v1 D14). The result and `throws` are as for text.
 fn check_core_grammar_call[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -158,15 +159,24 @@ fn check_core_grammar_call[H: CheckHost](
 			continue
 		}
 		let given = check_core_expr(state, world, host, arg, span)
-		let over_bytes = match given {
+		let a_bytes = match given {
 			Ty::Named { name, args: inner, .. } => name == "Bytes" && inner.len() == 0,
 			else => false,
 		}
+		// **A grammar marked `@text` checks its `Bytes` once and parses it as
+		// text** (ADR-grammar-input-v1 D14): the call enters its text copy,
+		// as a mapping does, and no copy over bytes is written.
+		let text_format = key.contains("::")
+			&& check_attributes_grammar_text(
+				world,
+				key.before(key.find("::")?.start ?? key.start()),
+			)
+		let over_bytes = a_bytes && !text_format
 		let over_text = match given {
 			Ty::Named { name, args: inner, .. } => (name == "String" || name == "str" || name == "Mapped" || name == "fs::Mapped")
 				&& inner.len() == 0,
 			else => false,
-		}
+		} || a_bytes && text_format
 		// **Text the entry's walk need not check again** (#2716): a
 		// mapping is bytes, its text checked by the walk.
 		let over_string = match given {
@@ -181,7 +191,7 @@ fn check_core_grammar_call[H: CheckHost](
 			state.findings.push(check_core_grammar_input_refused(key, given, span))
 		}
 		let cut = key.find("::")?.start ?? key.start()
-		// **A grammar's `here` and `span(p)` take the input's kind** (ADR-text-positions-v2
+		// **A grammar's `here` and `span(p)` take the input's kind** (ADR-text-positions-v3
 		// D7): one entered with both is refused where the second kind comes.
 		if over_bytes && cut > key.start() {
 			state.facts.bytes_entries.insert(id_of(arg) as i64)

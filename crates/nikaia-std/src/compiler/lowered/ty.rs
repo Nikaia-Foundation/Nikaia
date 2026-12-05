@@ -1117,6 +1117,7 @@ pub struct FnContract {
     pub at_once: Vec<String>,
     pub par_iter: Vec<String>,
     pub os_text: Vec<String>,
+    pub mixed: Vec<String>,
     pub mutates: bool,
     pub touches_a_lock: Lock,
     pub panics: Panics,
@@ -1139,7 +1140,7 @@ pub struct FnContract {
 }
 
 impl FnContract {
-    pub fn empty() -> FnContract { FnContract { public: false, sync_claim: Sync::No, fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
+    pub fn empty() -> FnContract { FnContract { public: false, sync_claim: Sync::No, fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1156,6 +1157,7 @@ pub struct TypeContract {
     pub copies: bool,
     pub touches: Vec<String>,
     pub tethered: Vec<String>,
+    pub mixed: Vec<String>,
     pub constant: String,
     pub mark: String,
     pub attributes: Vec<String>,
@@ -1163,7 +1165,7 @@ pub struct TypeContract {
 }
 
 impl TypeContract {
-    pub fn empty() -> TypeContract { TypeContract { public: false, fields: vec![], variants: vec![], crosses: Crosses::Undecided, iterates_fallibly: false, compares: false, orders: false, equates: false, hashes: false, copies: false, touches: vec![], tethered: vec![], constant: String::from(""), mark: String::from(""), attributes: vec![], rules: vec![] } }
+    pub fn empty() -> TypeContract { TypeContract { public: false, fields: vec![], variants: vec![], crosses: Crosses::Undecided, iterates_fallibly: false, compares: false, orders: false, equates: false, hashes: false, copies: false, touches: vec![], tethered: vec![], mixed: vec![], constant: String::from(""), mark: String::from(""), attributes: vec![], rules: vec![] } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

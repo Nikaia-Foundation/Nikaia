@@ -469,7 +469,7 @@ pub struct CheckFlow {
 	pub walk_lent: bool,
 	/// The `fn` type the place a lambda stands in declares (#497).
 	pub lambda_expected: Ty?,
-	/// **The text a position the function hands back belongs to** (ADR-text-positions-v2
+	/// **The text a position the function hands back belongs to** (ADR-text-positions-v3
 	/// D5, #743): its one text parameter, where it hands back a `text::Pos`
 	/// or a `text::Match`; every `return` and the tail are held to it.
 	pub pos_result: CheckPosText?,

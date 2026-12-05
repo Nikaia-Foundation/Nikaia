@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1606 (Draft)
+**Version:** 0.0.1608 (Draft)
 **Date:** 2026-12-05
 
 ---
@@ -735,7 +735,7 @@ a `scalar` checks what it covered as UTF-8; one that matches by comparison (a
 literal, `digit`, whitespace, a frame boundary, `dec[T]`) checks nothing. A
 byte that is not UTF-8 ends the parse there, with no alternative retried: the
 entry throws `ParseError` with `invalid UTF-8 at byte N: 0xXX`, `N` counted from the start
-of the whole input. Over a `String` nothing is checked again. A grammar marked `@text` describes a format that is text throughout: over a `Bytes` it checks the whole input once before the parse, with the same error, and cuts it at text positions with no further check; over a stream it checks each buffer once when it is filled, a sequence cut by the buffer's end checked whole in the next ([ADR-grammar-input-v1](adr/adr-grammar-input-v1.md) D14). Text an element yields over a `Bytes` that the program uses only as a key to look up or insert into a map whose keys are text is checked where the map does not find it; bytes equal to a key found are that key's, already checked. What a program sees, the error and its `N` included, is the same.
+of the whole input. Over a `String` nothing is checked again. A grammar marked `@text` (written before `grammar`, once, with no arguments; anywhere else `NK1235`) describes a format that is text throughout: over a `Bytes` it checks the whole input once before the parse, with the same error, and cuts it at text positions with no further check; over a stream it checks each buffer once when it is filled, a sequence cut by the buffer's end checked whole in the next ([ADR-grammar-input-v1](adr/adr-grammar-input-v1.md) D14). Text an element yields over a `Bytes` that the program uses only as a key to look up or insert into a map whose keys are text is checked where the map does not find it; bytes equal to a key found are that key's, already checked. What a program sees, the error and its `N` included, is the same.
 
 **Lexical and syntactic.** A rule whose name starts with an **uppercase**
 letter is lexical: nothing is skipped between its elements. A lowercase name
@@ -761,7 +761,7 @@ and `rule WS = "" { }` skips nothing.
 | `text(p)` | `p`, handing back the text it covered instead of its value; a name inside `p` is bound as it is without the `text(..)` around it, bound or not, in the same one pass (`s:text(ps:P*)`, `text(ps:P*)`), and a guard after it reads it too | text |
 | `bytes(p)` | `p`, handing back the bytes it covered, unchecked | a view of the input's bytes |
 | `span(p)` | `p`, handing back the range it covered | over text a `text::Match` of the input; over `Bytes` a `Span` (two `u32`) |
-| `here` | the position, consuming nothing | over text a `text::Pos` of the input; over `Bytes` a `u32`; a grammar that writes `here` or `span(p)` and is entered with both kinds is refused (`NK1187`, [ADR-text-positions-v2](adr/adr-text-positions-v2.md) D7) |
+| `here` | the position, consuming nothing | over text a `text::Pos` of the input; over `Bytes` a `u32`; a grammar that writes `here` or `span(p)` and is entered with both kinds is refused (`NK1187`, [ADR-text-positions-v3](adr/adr-text-positions-v3.md) D7) |
 | `count(p)` | `p` as often as it matches | how often, an `i64`, never below 0 (ADR-grammar-syntax-v1 D15) |
 | `if(cond)`, `if(cond, "what")` | nothing, where the `bool` `cond` holds; otherwise the alternative fails there without consuming, and the next is tried; the message names `"what"`, or the condition as written (D4) | nothing |
 | `same_line` | nothing; fails where the whitespace skipped just before this position held a line break | nothing |

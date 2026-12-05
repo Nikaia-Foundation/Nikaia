@@ -1,0 +1,50 @@
+// Part III 13.5 `mixed`, ADR-text-representation-v2 D22, #3162: the ledger
+// lists a published field and a published result both kinds of text flow
+// into, and a change of that column on a `pub` item is a contract change
+// (`NK1208`) until the ledger is committed.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn build(nikaia: String, tmp: ref fs::Root, label: String) throws {
+	let out = process::run(nikaia, ["build"]; dir: tmp.path().to_text())
+	println(f"-- {label}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("warning[NK1208]")
+			|| line.starts_with("error")
+			|| line.starts_with("   = note") {
+				println(line.replace(tmp.path().to_text(), "TMP"))
+			}
+	}
+	let mut entry: String = ""
+	for line in fs::read_to_string("nikaia.contracts", tmp).lines() {
+		if line.starts_with("[") {
+			entry = line.clone()
+		}
+		if line.starts_with("mixed") {
+			println(f"{entry} {line}")
+		}
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"mixcol\"\nversion = \"0.1.0\"\n")
+	let common = "pub struct Ev { pub text: String }\npub fn trimmed(raw: String) -> Ev { return Ev { text: raw.trim() } }\npub fn label(raw: String, loud: bool) -> String {\n    if loud { return f\"{raw}!\" }\n    return raw.trim()\n}\n"
+	let owned = "pub fn owned(raw: String) -> Ev { return Ev { text: f\"{raw}?\" } }\n"
+	let main = "fn main() throws {\n    let base = f\" a {1} \"\n    println(trimmed(base).text)\n    println(label(base, false))\n}\n"
+	fs::write("src/main.nika", tmp, f"{common}{owned}{main}")
+	build(nikaia, tmp, "both kinds go into `Ev.text`, the ledger written")
+	fs::write("src/main.nika", tmp, f"{common}{main}")
+	build(nikaia, tmp, "only views go into `Ev.text`")
+}

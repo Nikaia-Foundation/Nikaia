@@ -3193,7 +3193,7 @@ pub mod check_arms {
 }
 pub mod check_attributes {
     #[allow(unused_imports)]
-    pub use super::{CheckAttributesMark};
+    pub use super::{CheckAttributesMark, check_attributes_grammar_text};
 }
 pub mod check_binds {
     #[allow(unused_imports)]
@@ -3993,4 +3993,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "84de51d0ea040e03e94a2c243b833c4d3a369b81461be0d22ccf1ac3d6141849";
+pub const LOWERED_DIGEST: &str = "0d0398928075684874376a87679ddd5a400dd9ef2b1d6d0dbccb28238c5267d1";
