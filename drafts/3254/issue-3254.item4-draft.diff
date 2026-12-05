@@ -1,0 +1,1363 @@
+diff --git a/crates/nikaia-std/src/compiler/check_core_expr.nika b/crates/nikaia-std/src/compiler/check_core_expr.nika
+index e3a8431fc..70e96e888 100644
+--- a/crates/nikaia-std/src/compiler/check_core_expr.nika
++++ b/crates/nikaia-std/src/compiler/check_core_expr.nika
+@@ -1118,6 +1118,9 @@ fn check_core_expr_variable[H: CheckHost](
+ 			?? CheckStoredCode::empty()
+ 		entry.free.insert(name.clone())
+ 		state.stored_code.insert(AS_VALUE.clone(), entry)
++		if !state.facts.functions_as_values.contains_key(name) {
++			state.facts.functions_as_values.insert(name.clone(), span.clone())
++		}
+ 		return as_value ?? Ty::Unknown
+ 	}
+ 	// **`NK1230`: a type where a value belongs** (Part II 10.3, #704): a
+@@ -1194,6 +1197,10 @@ fn check_core_expr_path(
+ 		// **A method named as a value** (#507): `Summary::merge`.
+ 		let as_value: Ty? = state.function_as_a_value(world, f"{ty}::{member}")
+ 		if as_value != null {
++			let key = f"{ty}::{member}"
++			if !state.facts.functions_as_values.contains_key(key) {
++				state.facts.functions_as_values.insert(key, span.clone())
++			}
+ 			return as_value ?? Ty::Unknown
+ 		}
+ 		// **`T::fields` is a list of the type's fields** (ADR-304 D2).
+diff --git a/crates/nikaia-std/src/compiler/check_facts.nika b/crates/nikaia-std/src/compiler/check_facts.nika
+index 8fc3adc5d..1af56f218 100644
+--- a/crates/nikaia-std/src/compiler/check_facts.nika
++++ b/crates/nikaia-std/src/compiler/check_facts.nika
+@@ -764,6 +764,10 @@ pub struct CheckFacts {
+ 	/// as a value (#757), with which parameters of that type are views: the
+ 	/// lowering lends the others the function lends in a closure around it.
+ 	pub named_fn_values: collections::BTreeMap[i64, Vec[bool]],
++	/// **Each declared function named as a value**, by its key, with the
++	/// span where it first is (#3254): one with a precondition is refused
++	/// there (`NK2711`), since a call through the value is not seen.
++	pub functions_as_values: collections::BTreeMap[String, Span],
+ 	/// Of those, the ones whose parameter of function type takes a type
+ 	/// variable (#2018), with which of its parameters do: the closure the
+ 	/// lowering writes around the function types them as it wrote them.
+@@ -1328,6 +1332,7 @@ impl CheckFacts {
+ 			boxed_fn_values: collections::BTreeMap(),
+ 			infallible_fn_values: collections::BTreeMap(),
+ 			named_fn_values: collections::BTreeMap(),
++			functions_as_values: collections::BTreeMap(),
+ 			generic_fn_slots: collections::BTreeMap(),
+ 			pausing_lambdas: collections::BTreeMap(),
+ 			fused_maps: collections::BTreeSet(),
+diff --git a/crates/nikaia-std/src/compiler/check_walked.nika b/crates/nikaia-std/src/compiler/check_walked.nika
+index 0dc97c8db..0539a2576 100644
+--- a/crates/nikaia-std/src/compiler/check_walked.nika
++++ b/crates/nikaia-std/src/compiler/check_walked.nika
+@@ -537,6 +537,60 @@ fn check_walked_prove[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
+ 	state.facts.raw_paths = proved.raw_paths
+ }
+ 
++/// **Every way into a function with a precondition proves it or is
++/// refused** (#3254, ADR-269 D20): the function has one body, and no entry
++/// that checks. A function named as a value is called where nobody sees the
++/// call (`NK2711`); one a caller outside Nikaia reaches, an `extern` entry
++/// point C calls, cannot be shown the precondition (`NK2710`).
++fn check_walked_entries_kept(mut state: CheckState, world: ref CheckWorld) sync {
++	for (key, span) in state.facts.functions_as_values {
++		let mut has = state.facts.entries.contains_key(key)
++		if !has {
++			match world.own.functions.get(key) {
++				contract => {
++					has = !contract.requires.is_empty()
++				},
++				null => {},
++			}
++		}
++		if !has {
++			continue
++		}
++		state.findings.push(check_refusal(
++			"NK2711",
++			span,
++			f"`{key}` has a precondition, and is taken here as a value.",
++			[
++				"A call through the value is not one the compiler sees, so nothing proves the precondition there or checks it: the function has one body, with no entry that checks.",
++			],
++			f"Call `{key}` where it is seen, in a lambda: `fn(x) {{ {key}(x) }}`; or check the condition in `{key}` and hand the failure back in its result.",
++		))
++	}
++	for item in world.here.items {
++		match item.node {
++			Item::Fn { name, receiver, is_public, is_extern, .. } => {
++				if !is_extern || !is_public || receiver != null {
++					continue
++				}
++				let called = world.words.resolve(name ?? continue).clone()
++				if !state.facts.entries.contains_key(called) {
++					continue
++				}
++				state.findings.push(check_refusal(
++					"NK2710",
++					item.span,
++					f"`{called}` has a precondition, and a caller outside Nikaia reaches it.",
++					[
++						"An entry point C calls cannot be shown the precondition, and the function has one body, with no entry that checks it.",
++					],
++					f"Check the condition in `{called}` with a guard and hand the failure back in its result: `if !(…) {{ throw … }}` in place of the `assert`.",
++				))
++			},
++			else => {},
++		}
++	}
++}
++
+ /// **Where values and views go** (`NK2302`, `NK2305`, `NK2303`).
+ @inline(never)
+ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P) sync {
+@@ -613,6 +667,7 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
+ 	// a proof.
+ 	if computes {
+ 		check_walked_prove(state, passes)
++		check_walked_entries_kept(state, world)
+ 		check_walked_views(state, passes)
+ 	}
+ 	// Part I 4.7: it reads the ledger's **finished** `sync` column (ADR-080).
+diff --git a/crates/nikaia-std/src/compiler/emit_contracts.nika b/crates/nikaia-std/src/compiler/emit_contracts.nika
+index 2a55cb019..efeefa4f2 100644
+--- a/crates/nikaia-std/src/compiler/emit_contracts.nika
++++ b/crates/nikaia-std/src/compiler/emit_contracts.nika
+@@ -91,6 +91,7 @@ pub trait EmitContractsHost {
+ /// that must hold text of its own (`Parsed::refused_moves`); `graphs` the
+ /// package's call graphs where they were worked out once for all its files
+ /// (`emit_contracts_package_graphs`, #1279), else they are worked out here.
++/// `null` where `units` is empty.
+ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
+ 	host: ref H,
+ 	parsed: ref P,
+@@ -105,8 +106,12 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
+ 	refused: ref collections::BTreeMap[i64, TierRefusal],
+ 	build: ref EmitContractsBuild,
+ 	graphs: EmitReachGraphs?,
+-) -> EmitContractsMade sync {
+-	assert(units.len() > 0)
++) -> EmitContractsMade? sync {
++	// No unit is no file to emit: the Rust host calls this, so the failure
++	// is in the result, not a precondition (#3254, ADR-269 D20).
++	if units.is_empty() {
++		return null
++	}
+ 	let words = units[0].words
+ 	let items = units[0].items
+ 	let tables = emit_tables_items(words, items)
+diff --git a/crates/nikaia-std/src/compiler/emit_core_args.nika b/crates/nikaia-std/src/compiler/emit_core_args.nika
+index 8ea9d6979..8a95aa68f 100644
+--- a/crates/nikaia-std/src/compiler/emit_core_args.nika
++++ b/crates/nikaia-std/src/compiler/emit_core_args.nika
+@@ -2329,7 +2329,6 @@ impl EmitState {
+ 		func: ref Expr,
+ 		args: ref Vec[Expr],
+ 		config: ref Vec[ConfigArg],
+-		unchecked: bool,
+ 		depth: i64,
+ 		flow: EmitFlow,
+ 		scope: ref EmitScope,
+@@ -2379,9 +2378,6 @@ impl EmitState {
+ 				out.push("__atomic")
+ 			}
+ 		}
+-		if unchecked {
+-			out.push("__unchecked")
+-		}
+ 		out.push(path_types)
+ 		// **A hidden map parameter no argument fixes is filled here** (ADR-010
+ 		// D9): the call names the hasher of the package it stands in.
+diff --git a/crates/nikaia-std/src/compiler/emit_core_calls.nika b/crates/nikaia-std/src/compiler/emit_core_calls.nika
+index 6eba4aaa4..1db1f0e16 100644
+--- a/crates/nikaia-std/src/compiler/emit_core_calls.nika
++++ b/crates/nikaia-std/src/compiler/emit_core_calls.nika
+@@ -28,6 +28,92 @@ fn emit_call_failed_check(check: ref PreconditionCheck) -> String {
+ 	return f"if !{check.rust} {{ nikaia_std::abort::assertion_failed({rust_string(check.written)}, {shown}, &[{operands}]) }} "
+ }
+ 
++/// `text` with each word `self` in it written `by` (#3254): a check over a
++/// method's parameters reads the receiver of the call where the body read
++/// `self`.
++fn emit_call_self_replaced(text: ref String, by: ref String) -> String {
++	let chars: Vec[scalar] = text.scalars.collect()
++	let word: Vec[scalar] = "self".scalars.collect()
++	let mut out: String = ""
++	let mut i = 0
++	while i < chars.len() {
++		let mut hit = i + 4 <= chars.len()
++		let mut k = 0
++		while hit && k < 4 {
++			if chars[i + k] != word[k] {
++				hit = false
++			}
++			k += 1
++		}
++		if hit && i > 0 && emit_call_word_scalar(chars[i - 1]) {
++			hit = false
++		}
++		if hit && i + 4 < chars.len() && emit_call_word_scalar(chars[i + 4]) {
++			hit = false
++		}
++		if hit {
++			out.push_str(by)
++			i += 4
++		} else {
++			out.push(chars[i])
++			i += 1
++		}
++	}
++	return out
++}
++
++/// Whether `c` can stand in a name of the language below.
++fn emit_call_word_scalar(c: scalar) -> bool {
++	return c == '_' || c.is_alphanumeric()
++}
++
++/// **The checks of a call that binds its arguments first** (ADR-269 D20,
++/// #3254), as a block: each hoisted argument `__nikaia_arg{k}` lent to the
++/// name of its parameter, then every precondition over those names; `self`
++/// read as `receiver` where the call is a method's (the parameters' first
++/// name is then `self`, the receiver's).
++fn emit_call_bound_checks(
++	names: ref Vec[String],
++	hoisted: ref Vec[i64],
++	checks: ref Vec[PreconditionCheck],
++	receiver: ref String?,
++) -> String {
++	let mut first = 0
++	if receiver != null {
++		first = 1
++	}
++	let mut bound: Vec[String] = []
++	let mut values: Vec[String] = []
++	for k in hoisted {
++		let at = k + first
++		if at < names.len() && names[at] != "self" {
++			bound.push(names[at].clone())
++			values.push(f"&__nikaia_arg{k}")
++		}
++	}
++	let mut text: String = "{ "
++	if bound.len() > 0 {
++		text.push_str(f"#[allow(unused_variables)] let ({bound.join(", ")},) = ({values.join(", ")},); ")
++	}
++	for check in checks {
++		let mut one = check.clone()
++		match receiver {
++			on => {
++				one.rust = emit_call_self_replaced(one.rust, f"({on})")
++				let mut operands: Vec[(String, String)] = []
++				for (name, value) in check.operands {
++					operands.push((name.clone(), emit_call_self_replaced(value, f"({on})")))
++				}
++				one.operands = operands
++			},
++			null => {},
++		}
++		text.push_str(emit_call_failed_check(one))
++	}
++	text.push_str("} ")
++	return text
++}
++
+ /// Whether a claim is held before the program runs, which costs nothing when it
+ /// does (ADR-269 D4, D5).
+ fn emit_call_claim_held(claim: ref FactClaim) -> bool {
+@@ -940,12 +1026,13 @@ impl EmitState {
+ 			out.push(")")
+ 			return
+ 		}
+-		// **A call to a function with a precondition** reaches its checked entry
+-		// unless the prover saw this call prove it, or check it here with the
+-		// call's arguments in place of the parameters, so that a failure names
+-		// the caller (ADR-269 D20). A function of this file with a checked entry,
+-		// or one of another package whose ledger states a precondition: that
+-		// package was lowered with the two entries (ADR-269 D18, D20).
++		// **A call to a function with a precondition** calls its one body
++		// where the prover saw this call prove it; else it checks it here,
++		// with the call's arguments in place of the parameters, or with them
++		// bound to the parameters first, so that a failure names the caller
++		// (ADR-269 D20, D21, #3254). A function of this file, or one of
++		// another file or package whose ledger states a precondition
++		// (ADR-269 D18).
+ 		let callee = self.emit_call_checked_callee(world, func)
+ 		if callee != null {
+ 			let mut written: Vec[String] = []
+@@ -965,7 +1052,6 @@ impl EmitState {
+ 							func,
+ 							args,
+ 							config,
+-							true,
+ 							depth,
+ 							flow,
+ 							scope,
+@@ -997,7 +1083,6 @@ impl EmitState {
+ 							func,
+ 							args,
+ 							config,
+-							true,
+ 							depth,
+ 							flow,
+ 							scope,
+@@ -1005,7 +1090,23 @@ impl EmitState {
+ 						out.push(").1")
+ 						return
+ 					},
+-					CallReach::Through => {},
++					CallReach::Through(names, checks) => {
++						self.emit_call_bound(
++							world,
++							walk,
++							out,
++							host,
++							func,
++							args,
++							config,
++							names,
++							checks,
++							depth,
++							flow,
++							scope,
++						)
++						return
++					},
+ 				}
+ 			}
+ 		}
+@@ -1017,65 +1118,113 @@ impl EmitState {
+ 			func,
+ 			args,
+ 			config,
+-			false,
+ 			depth,
+ 			flow,
+ 			scope,
+ 		)
+ 	}
+ 
+-	/// The callee that has a checked entry, where the call goes to one.
+-	fn emit_call_checked_callee(ref self, world: ref EmitWorld, func: ref Expr) -> String? {
+-		return match func {
+-			Expr::Variable(name, _) => if self.facts.entries.contains_key(emit_text(
+-				world,
+-				name,
+-			)) { emit_text(world, name) } else {
+-				null
+-			},
+-			Expr::Path(segments, _) => self.emit_call_required(unaliased_in(
+-				world.aliases,
+-				emit_arg_joined(world, segments),
+-			)),
+-			else => null,
++	/// **A call that binds its arguments to the parameters, then checks the
++	/// precondition over them** (ADR-269 D20, #3254): one an argument of
++	/// which the prover doesn't read, so the check cannot be written with the
++	/// arguments in place. Each is bound once, as a hoisted argument is,
++	/// except one lent to a `mut` parameter and code.
++	fn emit_call_bound[H: EmitHost](
++		ref self,
++		world: ref EmitWorld,
++		mut walk: EmitWalk,
++		mut out: EmitOut,
++		host: ref H,
++		func: ref Expr,
++		args: ref Vec[Expr],
++		config: ref Vec[ConfigArg],
++		names: ref Vec[String],
++		checks: ref Vec[PreconditionCheck],
++		depth: i64,
++		flow: EmitFlow,
++		scope: ref EmitScope,
++	) sync throws {
++		let callee = self.emit_call_callee(world, func)
++		let mut hoisted: Vec[i64] = []
++		let mut k = 0
++		for arg in args {
++			let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(callee, k)
++			if !lent && !emit_arg_is_closure(arg) {
++				hoisted.push(k)
++			}
++			k += 1
+ 		}
++		let mut inner = EmitOut::empty()
++		walk.hoisted_args = hoisted.clone()
++		walk.hoisted_lets = null
++		self.emit_core_call_inner(
++			world,
++			walk,
++			inner,
++			host,
++			func,
++			args,
++			config,
++			depth,
++			flow,
++			scope,
++		)
++		walk.hoisted_args = null
++		let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
++		walk.hoisted_lets = null
++		out.push("({ ")
++		out.append(lets)
++		out.push(emit_call_bound_checks(names, hoisted, checks, null))
++		out.append(inner)
++		out.push(" })")
+ 	}
+ 
+-	/// **A method call whose precondition is proved where it stands** reaches
+-	/// the method's second entry, as a call by name does (ADR-269 D20, #776):
+-	/// one the bounds walk proved, or a call `self.m(…)` the prover saw prove
+-	/// it.
+-	fn emit_call_method_proved[H: EmitHost](
++	/// **How a method call reaches a method with a precondition** (ADR-269
++	/// D20, #3254), as the prover recorded it under the key of the callee
++	/// and the receiver and arguments as written; `null` where the method
++	/// has none, or the bounds walk proved the call.
++	fn emit_method_reach[H: EmitHost](
+ 		ref self,
+-		world: ref EmitWorld,
+ 		host: ref H,
+ 		receiver: ref Expr?,
+ 		on_node: i64,
+-		name: ref String,
+ 		args: ref Vec[Expr],
+-		scope: ref EmitScope,
+-	) -> bool {
+-		let walked = self.proven_calls[on_node]
+-		if walked != null && self.facts.entries.contains_key(walked ?? "") {
+-			return true
+-		}
+-		if !emit_call_on_self(world, receiver) {
+-			return false
++	) -> CallReach? {
++		let callee: String = self.facts.method_callees[on_node]?.clone() ?? return null
++		let mine = self.facts.entries.contains_key(callee)
++		let theirs = self.emit_call_required(callee) != null
++		if !mine && !theirs {
++			return null
+ 		}
+-		let owner = emit_call_owner(scope.function) ?? return false
+-		let callee = f"{owner}::{name}"
+-		if !self.facts.entries.contains_key(callee) {
+-			return false
++		let walked = self.proven_calls[on_node]
++		if walked != null {
++			return null
+ 		}
+ 		let mut written: Vec[String] = []
++		match receiver {
++			on => written.push(host.written(on)),
++			null => {},
++		}
+ 		for arg in args {
+ 			written.push(host.written(arg))
+ 		}
+-		let key = (callee, written.join(", "))
+-		let reach = self.facts.reaches.get(key) ?? return false
+-		return match reach.clone() {
+-			CallReach::Proved => true,
+-			else => false,
++		return self.facts.reaches.get((callee, written.join(", ")))?.clone()
++	}
++
++	/// The callee whose precondition a call proves or checks (ADR-269 D20).
++	fn emit_call_checked_callee(ref self, world: ref EmitWorld, func: ref Expr) -> String? {
++		return match func {
++			Expr::Variable(name, _) => if self.facts.entries.contains_key(emit_text(
++				world,
++				name,
++			)) { emit_text(world, name) } else {
++				null
++			},
++			Expr::Path(segments, _) => self.emit_call_required(unaliased_in(
++				world.aliases,
++				emit_arg_joined(world, segments),
++			)),
++			else => null,
+ 		}
+ 	}
+ 
+@@ -1192,8 +1341,8 @@ impl EmitState {
+ 		out.push("))).shown()), ")
+ 	}
+ 
+-	/// A call, past `call`'s precondition check: to the unchecked entry where
+-	/// `unchecked` says so (ADR-269 D20).
++	/// A call, past `call`'s precondition check (ADR-269 D20): to the one
++	/// body the function has (#3254).
+ 	fn emit_core_call_inner[H: EmitHost](
+ 		ref self,
+ 		world: ref EmitWorld,
+@@ -1203,7 +1352,6 @@ impl EmitState {
+ 		func: ref Expr,
+ 		args: ref Vec[Expr],
+ 		config: ref Vec[ConfigArg],
+-		unchecked: bool,
+ 		depth: i64,
+ 		flow: EmitFlow,
+ 		scope: ref EmitScope,
+@@ -1226,7 +1374,6 @@ impl EmitState {
+ 						base,
+ 						args,
+ 						config,
+-						unchecked,
+ 						depth,
+ 						flow,
+ 						scope,
+@@ -1245,7 +1392,6 @@ impl EmitState {
+ 							base,
+ 							args,
+ 							config,
+-							unchecked,
+ 							depth,
+ 							flow,
+ 							scope,
+@@ -1373,7 +1519,6 @@ impl EmitState {
+ 			func,
+ 			args,
+ 			config,
+-			unchecked,
+ 			depth,
+ 			flow,
+ 			scope,
+@@ -1897,7 +2042,10 @@ impl EmitState {
+ 	}
+ 
+ 	/// `emit_core_method_call`, its arguments bound first where they lend the
+-	/// receiver's local.
++	/// receiver's local. **A call to a method with a precondition** proves
++	/// it, or checks it with its arguments in place, or binds them to the
++	/// parameters and checks it over those (ADR-269 D20, #3254): the method
++	/// has one body, with no entry that checks.
+ 	fn emit_core_method_call_hoisted[H: EmitHost](
+ 		ref self,
+ 		world: ref EmitWorld,
+@@ -1912,6 +2060,132 @@ impl EmitState {
+ 		depth: i64,
+ 		flow: EmitFlow,
+ 		scope: ref EmitScope,
++	) sync throws {
++		let reach = self.emit_method_reach(host, receiver, on_node, args) ?? CallReach::Proved
++		match reach {
++			CallReach::Proved => {},
++			CallReach::Checked(checks) => {
++				if checks.len() == 1 {
++					out.push("(")
++				} else {
++					out.push("({ ")
++				}
++				for check in checks {
++					out.push(emit_call_failed_check(check))
++				}
++				if checks.len() == 1 {
++					out.push(", ")
++				} else {
++					out.push("}, ")
++				}
++				self.emit_core_method_call_hoisted_plain(
++					world,
++					walk,
++					out,
++					host,
++					receiver,
++					on_node,
++					method,
++					args,
++					config,
++					depth,
++					flow,
++					scope,
++				)
++				out.push(").1")
++				return
++			},
++			CallReach::Through(names, checks) => {
++				let mut hoisted: Vec[i64] = []
++				let mut k = 0
++				for arg in args {
++					if !self.facts.mut_args.contains(node_key(arg)) && !emit_arg_is_closure(arg) {
++						hoisted.push(k)
++					}
++					k += 1
++				}
++				// The receiver, written once more where a check reads
++				// `self`: a place, read again.
++				let mut on_text: String? = null
++				let reads_self = checks.iter().any(fn(check) {
++					emit_call_self_replaced(check.rust, "") != check.rust
++				})
++				match receiver {
++					on => {
++						if reads_self {
++							let mut written = EmitOut::empty()
++							self.emit_expr(world, walk, written, host, on, depth, flow, scope)
++							on_text = written.buf.clone()
++						}
++					},
++					null => {},
++				}
++				if reads_self && on_text == null {
++					on_text = "self"
++				}
++				let mut inner = EmitOut::empty()
++				walk.hoisted_args = hoisted.clone()
++				walk.hoisted_lets = null
++				self.emit_core_method_call_body(
++					world,
++					walk,
++					inner,
++					host,
++					receiver,
++					on_node,
++					method,
++					args,
++					config,
++					depth,
++					flow,
++					scope,
++				)
++				walk.hoisted_args = null
++				let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
++				walk.hoisted_lets = null
++				let mut receiver_named: String? = on_text?.clone()
++				if receiver_named == null && names.len() > 0 && names[0] == "self" {
++					receiver_named = "self"
++				}
++				out.push("({ ")
++				out.append(lets)
++				out.push(emit_call_bound_checks(names, hoisted, checks, receiver_named))
++				out.append(inner)
++				out.push(" })")
++				return
++			},
++		}
++		self.emit_core_method_call_hoisted_plain(
++			world,
++			walk,
++			out,
++			host,
++			receiver,
++			on_node,
++			method,
++			args,
++			config,
++			depth,
++			flow,
++			scope,
++		)
++	}
++
++	/// `emit_core_method_call_hoisted` past its precondition.
++	fn emit_core_method_call_hoisted_plain[H: EmitHost](
++		ref self,
++		world: ref EmitWorld,
++		mut walk: EmitWalk,
++		mut out: EmitOut,
++		host: ref H,
++		receiver: ref Expr?,
++		on_node: i64,
++		method: winnow_grammar::Symbol,
++		args: ref Vec[Expr],
++		config: ref Vec[ConfigArg],
++		depth: i64,
++		flow: EmitFlow,
++		scope: ref EmitScope,
+ 	) sync throws {
+ 		let hoisted = self.emit_method_hoisted(world, receiver, args)
+ 		if hoisted.len() == 0 {
+@@ -3361,9 +3635,6 @@ impl EmitState {
+ 			if host.overlaps_user_code() && emit_call_on_the_pool(closes) {
+ 				out.push("_on_pool")
+ 			}
+-			if self.emit_call_method_proved(world, host, receiver, on_node, name, args, scope) {
+-				out.push("__unchecked")
+-			}
+ 		}
+ 		// Nikaia's `collect` builds a List; Rust's needs to be told what to build,
+ 		// and with no types here that is `Vec<_>`. **Except over a sequence whose
+diff --git a/crates/nikaia-std/src/compiler/emit_entry.nika b/crates/nikaia-std/src/compiler/emit_entry.nika
+index 68f257d5a..d41b40057 100644
+--- a/crates/nikaia-std/src/compiler/emit_entry.nika
++++ b/crates/nikaia-std/src/compiler/emit_entry.nika
+@@ -99,10 +99,9 @@ impl EmitState {
+ 		// ADR-cli-v1 D4: the words are read and `main`'s preconditions checked
+ 		// before anything starts; a wrong word ends the program here.
+ 		text = f"{text}{reads}"
+-		let mut body: String = "__nikaia_main"
+-		if reads.len() > 0 && self.facts.entries.contains_key("main") {
+-			body = "__nikaia_main__unchecked"
+-		}
++		// `main`'s preconditions were checked where the words arrive, and
++		// its body is its one entry (ADR-269 D20, #3254).
++		let body: String = "__nikaia_main"
+ 		text = f"{text}{self.fatal_registrations(world)}{self.crossing_registrations(world)}"
+ 		text = f"{text}    let nikaia_runtime = nikaia_std::rt::{start}(nikaia_std::rt::UserCode::{user_code});\n"
+ 		// ADR-345 D4: where `process::Exit` may leave `main`, the process ends
+diff --git a/crates/nikaia-std/src/compiler/emit_function.nika b/crates/nikaia-std/src/compiler/emit_function.nika
+index ec106053e..9572d126a 100644
+--- a/crates/nikaia-std/src/compiler/emit_function.nika
++++ b/crates/nikaia-std/src/compiler/emit_function.nika
+@@ -2,7 +2,7 @@
+ //
+ // **A function or a method**, moved from `emit/mod.rs` (ADR-294, #125, #558,
+ // E10-4): its signature - the lifetimes of every parameter and of the result,
+-// the failure channel, the hidden map parameters, the unchecked entry - and
++// the failure channel, the hidden map parameters, a copy's checks - and
+ // the call of the body (`emit_function_body`). What the Rust side keeps are
+ // the seed table and its place (`seeds_begin`, `seeds_finish`, `seeded`), the
+ // split of a result's lifetimes over several parameters, the `@inline` attribute and
+@@ -1751,72 +1751,21 @@ impl EmitState {
+ 					},
+ 					null => {},
+ 				}
+-				// **A function with a precondition has two entries** (ADR-269
+-				// D20): `f` checks it and calls `f__unchecked`, which is the
+-				// body. A copy made per type checks at the top of its body.
++				// **A function with a precondition has one body** (ADR-269
++				// D20, #3254): every way in proves it or is refused, and a
++				// call that does not prove it checks it where it stands. A
++				// copy made per type checks at the top of its body.
+ 				let checks: Vec[PreconditionCheck] = self.facts.entries.get(key)?.clone() ?? []
+ 				let mut check_lines: String = ""
+ 				for each in checks {
+ 					check_lines.push_str(emit_call_failed_check(each))
+ 				}
+ 				let mut pending: String? = null
+-				if !checks.is_empty() && !copy {
+-					out.push("#[allow(non_snake_case)]\n")
+-					out.push(pad)
+-					out.push(emit_fn_signature(
+-						vis,
+-						pausing,
+-						f"{emitted}__unchecked",
+-						declared,
+-						params,
+-						ret,
+-					))
+-					// The checked entry is written after the body, below, and
+-					// carries the written hint too: a call from elsewhere
+-					// reaches it first.
+-					let mut hint_line: String = ""
+-					match written_hint {
+-						text => {
+-							hint_line = f"{pad}{text}\n"
+-						},
+-						null => {},
+-					}
+-					let mut call: String = emitted.clone()
+-					if receiver != null {
+-						call = f"self.{emitted}"
+-					} else if has_owner {
+-						call = f"Self::{emitted}"
+-					}
+-					let mut names: Vec[String] = []
+-					for each in params {
+-						if !each.ends_with("self") {
+-							let head = (each.split(":").next() ?? "").trim()
+-							names.push((head.strip_prefix("mut ") ?? head).clone())
+-						}
+-					}
+-					let mut entry: String = f"{pad}#[allow(dead_code)]\n{hint_line}{pad}"
+-					if only_in_tests {
+-						entry = f"{pad}#[cfg(test)]\n{entry}"
+-					}
+-					entry.push_str(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+-					entry.push_str("{ ")
+-					entry.push_str(check_lines)
+-					entry.push_str(call)
+-					entry.push_str("__unchecked(")
+-					entry.push_str(names.join(", "))
+-					entry.push_str(")")
+-					if pausing != "" {
+-						entry.push_str(".await")
+-					}
+-					entry.push_str(" }\n")
+-					pending = entry
+-				} else if !checks.is_empty() {
+-					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
++				out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
++				if !checks.is_empty() && copy {
+ 					out.push("{ ")
+ 					out.push(check_lines)
+ 					pending = "}"
+-				} else {
+-					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+ 				}
+ 				// **The parameters a call has to await** (ADR-277 D11): those
+ 				// whose type is code and does not say `sync`.
+@@ -1905,16 +1854,12 @@ impl EmitState {
+ 					},
+ 				}
+ 				walk.unpinned = outer_unpinned
+-				// The checked entry after the unchecked one's body, or the brace
+-				// that closes a copy's checks around its body.
++				// The brace that closes a copy's checks around its body.
+ 				match pending {
+ 					closing => {
+-						if closing == "}" {
+-							out.push(" }\n")
+-						} else {
+-							out.push("\n")
+-							out.push(closing)
+-						}
++						out.push(" ")
++						out.push(closing)
++						out.push("\n")
+ 					},
+ 					null => {
+ 						out.push("\n")
+diff --git a/crates/nikaia-std/src/compiler/prover_passes.nika b/crates/nikaia-std/src/compiler/prover_passes.nika
+index 12ab08877..8e25bd6db 100644
+--- a/crates/nikaia-std/src/compiler/prover_passes.nika
++++ b/crates/nikaia-std/src/compiler/prover_passes.nika
+@@ -314,7 +314,7 @@ fn ledger_term_text(arena: ref logic::TermArena, id: i64) -> String {
+ }
+ 
+ /// How many distinct calls carry each precondition's check, into the claims
+-/// held as preconditions. A call that reaches the checked entry
++/// held as preconditions. A call that binds its arguments first
+ /// (`CallReach::Through`: an argument the prover doesn't read) proves
+ /// nothing either; it checks when it runs, as a `Checked` call does
+ /// (ADR-269 D20, ADR-380 D1, #1076). A call carried back to its caller's
+@@ -325,7 +325,7 @@ fn count_checked_calls(mut walk: ProverWalk) {
+ 	for (key, reach) in walk.reaches {
+ 		let unproved = match reach {
+ 			CallReach::Checked(_) => true,
+-			CallReach::Through => true,
++			CallReach::Through(_, _) => true,
+ 			CallReach::Proved => false,
+ 		}
+ 		if unproved {
+diff --git a/crates/nikaia-std/src/compiler/prover_results.nika b/crates/nikaia-std/src/compiler/prover_results.nika
+index 54078d3e6..f38525275 100644
+--- a/crates/nikaia-std/src/compiler/prover_results.nika
++++ b/crates/nikaia-std/src/compiler/prover_results.nika
+@@ -52,19 +52,23 @@ pub enum CallReach {
+ 	/// The call checks what it does not prove, with its arguments in place
+ 	/// of the parameters, then takes the unchecked entry.
+ 	Checked(Vec[PreconditionCheck]),
+-	/// The call cannot check it - an argument the prover doesn't read - and
+-	/// reaches the checked entry.
+-	Through,
++	/// The call cannot check it with its arguments in place - one the prover
++	/// doesn't read - so it binds them to the callee's parameters first, the
++	/// names given (`self` the receiver), and checks every precondition over
++	/// those (#3254): the function has one body, with no entry that checks.
++	Through(Vec[String], Vec[PreconditionCheck]),
+ }
+ 
+ /// Two calls that read the same are one key: the more careful answer holds
+ /// for both.
+ pub fn joined_reach(a: CallReach, b: CallReach) -> CallReach {
++	// A `Through` checks every precondition of the callee, so it holds for
++	// the other call too.
+ 	return match a {
+-		CallReach::Through => CallReach::Through,
++		CallReach::Through(names, checks) => CallReach::Through(names, checks),
+ 		CallReach::Proved => b,
+ 		CallReach::Checked(first) => match b {
+-			CallReach::Through => CallReach::Through,
++			CallReach::Through(names, checks) => CallReach::Through(names, checks),
+ 			CallReach::Proved => CallReach::Checked(first),
+ 			CallReach::Checked(second) => CallReach::Checked(both_checks(first, second)),
+ 		},
+diff --git a/crates/nikaia-std/src/compiler/prover_state.nika b/crates/nikaia-std/src/compiler/prover_state.nika
+index e729d7390..03d804ec1 100644
+--- a/crates/nikaia-std/src/compiler/prover_state.nika
++++ b/crates/nikaia-std/src/compiler/prover_state.nika
+@@ -829,8 +829,8 @@ impl ProverState {
+ 	/// `params`, is proved here, carried back to the caller's entry in the
+ 	/// first pass (D15), shown broken - every time, or for a state that
+ 	/// reaches the call (D8) - or checked by the call itself; where an
+-	/// argument is one the prover does not read, the call reaches the checked
+-	/// entry (D20). `escape` writes a name as the language below does.
++	/// argument is one the prover does not read, the call binds its arguments
++	/// to the parameters and checks them there (D20, #3254). `escape` writes a name as the language below does.
+ 	/// `of_std`: a precondition `std`'s ledger publishes (`scalar::from`,
+ 	/// #1003). No `assert` of the program stands for it, so the call is the
+ 	/// claim: the outcome says how each condition is held there - proved,
+@@ -1004,7 +1004,7 @@ impl ProverState {
+ 			// arguments in place of the parameters - where every argument is
+ 			// one the prover reads, which also makes it pure, so evaluating it
+ 			// once more for the check changes nothing. Where one is not, the
+-			// call reaches the checked entry (D20).
++			// call binds its arguments to the parameters first (D20, #3254).
+ 			if of_std && !self.in_test {
+ 				if outcome.findings.len() != told {
+ 					outcome.held.push(ClaimHeld::AtRunTime("it is false at this call"))
+@@ -1014,7 +1014,10 @@ impl ProverState {
+ 					outcome.held.push(ClaimHeld::AtRunTime("nothing before the call shows it"))
+ 				}
+ 			}
+-			let mut this_reach = CallReach::Through
++			let mut this_reach = CallReach::Through(
++				names_at_call(params, escape),
++				checks_over_parameters(arena, callee, claims, escape),
++			)
+ 			if goal != null {
+ 				let mut operands: Vec[(String, String)] = []
+ 				for name in read {
+@@ -1027,7 +1030,14 @@ impl ProverState {
+ 					message: claim_text_of(pre.message),
+ 					operands: operands,
+ 				}
+-				this_reach = CallReach::Checked([check])
++				// A goal that reads a call's result (`result@N`) names no
++				// value the language below has at the call: the arguments
++				// are bound first, as for one the prover doesn't read.
++				let written_out = check.rust.contains("@")
++					|| check.operands.iter().any(fn(o) { o.1.contains("@") })
++				if !written_out {
++					this_reach = CallReach::Checked([check])
++				}
+ 			}
+ 			outcome.reach = joined_reach(outcome.reach, this_reach)
+ 		}
+@@ -2131,3 +2141,44 @@ pub struct MutPlan {
+ 	pub params: collections::BTreeSet[String],
+ 	pub taken: collections::BTreeSet[String],
+ }
++
++/// **The parameters a call binds its arguments to** (#3254), in order, as
++/// the language below names them: `self` stays `self`, the receiver.
++fn names_at_call(params: ref Vec[String], escape: fn(ref String) -> String sync) -> Vec[String] {
++	let mut names: Vec[String] = []
++	for param in params {
++		if param == "self" {
++			names.push("self")
++		} else {
++			names.push(escape(param))
++		}
++	}
++	return names
++}
++
++/// **Every precondition of `callee` over its own parameters** (ADR-269 D20,
++/// #3254), as its body would have checked them: what a call that binds its
++/// arguments to the parameters checks.
++fn checks_over_parameters(
++	arena: ref logic::TermArena,
++	callee: ref String,
++	claims: ref Vec[PreClaim],
++	escape: fn(ref String) -> String sync,
++) -> Vec[PreconditionCheck] {
++	let mut checks: Vec[PreconditionCheck] = []
++	for claim in claims {
++		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
++		arena.variables(claim.term, read)
++		let mut operands: Vec[(String, String)] = []
++		for name in read {
++			operands.push((property_shown(name), rust_of_name(name, escape)))
++		}
++		checks.push(PreconditionCheck {
++			rust: rust_text(arena, claim.term, escape),
++			written: claim.failure(callee),
++			message: claim_text_of(claim.message),
++			operands: operands,
++		})
++	}
++	return checks
++}
+diff --git a/crates/nikaia-std/src/compiler/prover_walk.nika b/crates/nikaia-std/src/compiler/prover_walk.nika
+index 9e66bba43..51743af0b 100644
+--- a/crates/nikaia-std/src/compiler/prover_walk.nika
++++ b/crates/nikaia-std/src/compiler/prover_walk.nika
+@@ -5359,6 +5359,7 @@ fn prover_calls_in(
+ 				at,
+ 				program,
+ 				words,
++				own,
+ 				library,
+ 				ask,
+ 				model,
+@@ -10554,7 +10555,11 @@ fn prover_call_precondition(
+ 		)
+ 		return
+ 	}
++	// **Another file's or package's function**: the precondition at the
++	// call is a claim of the program as a `std` one is (#3254): nothing
++	// else checks it, since the function has one body (ADR-269 D20).
+ 	let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return
++	prover_unread_foreign(walk, callee, own, foreign, call, span)
+ 	if !foreign.requires.is_empty() {
+ 		prover_record_call(
+ 			walk,
+@@ -10562,7 +10567,7 @@ fn prover_call_precondition(
+ 			foreign.params,
+ 			foreign.requires,
+ 			args,
+-			null,
++			call,
+ 			span,
+ 			scope,
+ 			at,
+@@ -10592,6 +10597,7 @@ fn prover_a_method_call(
+ 	at: ref ProverWhere,
+ 	program: ref Program,
+ 	words: ref winnow_grammar::InternerContext,
++	own: ref Ledger,
+ 	library: ref Ledger,
+ 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+ 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
+@@ -10612,6 +10618,7 @@ fn prover_a_method_call(
+ 			at,
+ 			program,
+ 			words,
++			own,
+ 			library,
+ 			ask,
+ 			model,
+@@ -10691,6 +10698,7 @@ fn prover_a_call_on(
+ 	at: ref ProverWhere,
+ 	program: ref Program,
+ 	words: ref winnow_grammar::InternerContext,
++	own: ref Ledger,
+ 	library: ref Ledger,
+ 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+ 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
+@@ -10703,6 +10711,35 @@ fn prover_a_call_on(
+ 	let owner = callee.before(cut.start).clone()
+ 	let name = words.resolve(method).clone()
+ 	let mine = own_method(program, words, owner, name)
++	// **A method of the package's other files** (#3254): held to its
++	// ledger entry as a call by name to another file's function is, the
++	// receiver put in for `self`, and the precondition at the call a claim
++	// of the program: proved, or refused (`NK1300`), or checked at the call.
++	if mine == null && own.functions.contains_key(callee) {
++		let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return
++		prover_unread_foreign(walk, callee, own, foreign, call, span)
++		if !foreign.requires.is_empty() {
++			let mut all: Vec[Expr] = [receiver.clone()]
++			all.extend(args.clone())
++			prover_record_call(
++				walk,
++				callee,
++				foreign.params,
++				foreign.requires,
++				all,
++				call,
++				span,
++				scope,
++				at,
++				words,
++				ask,
++				model,
++				escape,
++				written_of,
++			)
++		}
++		return
++	}
+ 	if mine == null {
+ 		prover_std_method_call(
+ 			walk,
+@@ -11206,6 +11243,30 @@ fn prover_foreign_contract(
+ 	return foreign
+ }
+ 
++/// **A precondition of another file's function that does not read back** as
++/// a claim the prover reads (#3254): the call can neither prove it nor carry
++/// its check, so it is a claim of the program not proved (`NK1300`), as a
++/// `std` rule that does not read back is.
++fn prover_unread_foreign(
++	mut walk: ProverWalk,
++	callee: ref String,
++	own: ref Ledger,
++	foreign: ref Foreign,
++	call: i64,
++	span: Span,
++) {
++	let contract = own.functions[callee] ?? return
++	if contract.requires.len() <= foreign.requires.len() || walk.state.in_test {
++		return
++	}
++	let key = (span.start as i64, call)
++	walk.std_claims.insert(key, f"{callee}: {contract.requires.join(" && ")}")
++	walk.held.insert(
++		key,
++		ClaimHeld::AtRunTime("the precondition does not read back as a claim the prover reads"),
++	)
++}
++
+ /// **A `std` function's contract, where it has a precondition** (ADR-269
+ /// D5): only then, and kept out of the cache of other packages' contracts,
+ /// so that what a call to `std` is known to give stays what the bounds walk
+diff --git a/crates/nikaia-std/src/compiler/sysroot_package.nika b/crates/nikaia-std/src/compiler/sysroot_package.nika
+index b23f72eb1..5fb3d068d 100644
+--- a/crates/nikaia-std/src/compiler/sysroot_package.nika
++++ b/crates/nikaia-std/src/compiler/sysroot_package.nika
+@@ -449,12 +449,16 @@ comptime SYSROOT_PACKAGE_HANDED: ref Array[ref String] = [
+ /// includes that dependency's index, so a file of the package writes
+ /// `json::parse` as a program that depends on `json` does. Each dependency
+ /// is `(name, its lowered files)`, the files as `sysroot_package_assemble`
+-/// gives them.
++/// gives them. `null` for a package with no files, which has no index to
++/// add the modules to: the Rust host calls this, so the failure is in the
++/// result, not a precondition (#3254, ADR-269 D20).
+ pub fn sysroot_package_with_dependencies(
+ 	package: Vec[(String, String)],
+ 	dependencies: ref Vec[(String, Vec[(String, String)])],
+-) -> Vec[(String, String)] {
+-	assert(package.len() > 0)
++) -> Vec[(String, String)]? {
++	if package.is_empty() {
++		return null
++	}
+ 	let mut index = package[0].1.clone()
+ 	let mut files: Vec[(String, String)] = []
+ 	for at in 1..<package.len() {
+@@ -546,3 +550,11 @@ fn sysroot_package_digest(index: ref String, files: ref Vec[(String, String)]) -
+ 	}
+ 	return hash::sha256_hex(all.bytes().collect())
+ }
++
++test "an empty package is a failure in the result, not a stop" {
++	let none: Vec[(String, String)] = []
++	let theirs: Vec[(String, Vec[(String, String)])] = []
++	assert(sysroot_package_with_dependencies(none, theirs) == null)
++	let one: Vec[(String, String)] = [("lowered.rs", "")]
++	assert(sysroot_package_with_dependencies(one, theirs) != null)
++}
+diff --git a/crates/nikaia/tests/it/contracts_across.rs b/crates/nikaia/tests/it/contracts_across.rs
+index dae4cfeae..f6a8bd52d 100644
+--- a/crates/nikaia/tests/it/contracts_across.rs
++++ b/crates/nikaia/tests/it/contracts_across.rs
+@@ -134,12 +134,12 @@ fn a_contract_is_published_proved_and_checked_across_packages() {
+         String::from_utf8_lossy(&out.stderr)
+     );
+     let rust = std::fs::read_to_string(&lowered).expect("the lowering");
+-    assert!(rust.contains("lib::percent__unchecked(1, total)"), "{rust}");
+-    assert!(rust.contains("lib::shifted__unchecked(5, 1)"), "{rust}");
+-    // `ratio` relies on its own precondition, so its call is unchecked; the
++    assert!(rust.contains("lib::percent(1, total)"), "{rust}");
++    assert!(rust.contains("lib::shifted(5, 1)"), "{rust}");
++    // `ratio` relies on its own precondition, so its call checks nothing; the
+     // call that passes `2` proves it, and the one that passes `0` checks it.
+-    assert!(rust.contains("lib::percent__unchecked(a, b)"), "{rust}");
+-    assert!(rust.contains("ratio__unchecked(1, 2)"), "{rust}");
++    assert!(rust.contains("lib::percent(a, b)"), "{rust}");
++    assert!(rust.contains("ratio(1, 2)"), "{rust}");
+     assert!(rust.contains("(if !((0i128) > (0i128))"), "{rust}");
+     // `c >= 0` is proved from what `lib::clamp` ensures: no check is left.
+     assert!(!rust.contains("assert(c >= 0)"), "{rust}");
+diff --git a/crates/nikaia/tests/it/facts_at_calls.rs b/crates/nikaia/tests/it/facts_at_calls.rs
+index 6c93852e6..012c9d6b9 100644
+--- a/crates/nikaia/tests/it/facts_at_calls.rs
++++ b/crates/nikaia/tests/it/facts_at_calls.rs
+@@ -173,7 +173,7 @@ fn main() throws {
+ fn a_methods_precondition_is_proved_at_a_call_on_self() {
+     let (rust, _) = lowered("facts-at-calls-self-pre", SELF_CALL);
+     let sum = body(&rust, "sum");
+-    assert!(sum.contains("self.get__unchecked(xs, i)"), "{sum}");
++    assert!(sum.contains("self.get(xs, i)"), "{sum}");
+     let past = body(&rust, "past");
+     assert!(
+         past.contains("self.get(") && !past.contains("get__unchecked"),
+@@ -226,9 +226,9 @@ fn main() throws {
+ fn the_bounds_walk_proves_a_methods_precondition_at_its_call() {
+     let source = format!("use std::bytes\n{WALKED_CALL}");
+     let (rust, _) = lowered("facts-at-calls-walked-pre", &source);
+-    let names = body(&rust, "names__unchecked");
+-    assert!(names.contains("self.name__unchecked("), "{names}");
+-    assert!(rust.contains("t.name__unchecked(&b, 0, 2)"), "{rust}");
++    let names = body(&rust, "names");
++    assert!(names.contains("self.name("), "{names}");
++    assert!(rust.contains("t.name(&b, 0, 2)"), "{rust}");
+ }
+ 
+ /// **Bytes equal a cut of bytes with the same content** (#776), either way
+diff --git a/crates/nikaia/tests/it/inline.rs b/crates/nikaia/tests/it/inline.rs
+index 6434e79ed..e8c59dcde 100644
+--- a/crates/nikaia/tests/it/inline.rs
++++ b/crates/nikaia/tests/it/inline.rs
+@@ -137,10 +137,10 @@ fn the_hints_change_nothing_the_program_prints() {
+     assert_eq!(String::from_utf8_lossy(&out.stdout), "2 6 -4 3 4\n");
+ }
+ 
+-/// A function with a precondition has two entries (ADR-269 D20): both carry
+-/// what was written, so a caller that reaches either is inlined.
++/// A function with a precondition has one body (ADR-269 D20, #3254), and it
++/// carries what was written.
+ #[test]
+-fn both_entries_of_a_checked_function_carry_the_hint() {
++fn the_one_body_of_a_checked_function_carries_the_hint() {
+     let rust = lowered(
+         "@inline(always)\n\
+          pub fn half(n: i64) -> i64 {\n\
+@@ -149,18 +149,11 @@ fn both_entries_of_a_checked_function_carry_the_hint() {
+          }\n\
+          \n\
+          fn main() throws {\n\
+-         \x20   let g = half\n\
+-         \x20   println(f\"{half(4)} {g(6)}\")\n\
++         \x20   println(f\"{half(4)} {half(6)}\")\n\
+          }\n",
+     );
+     let always = hinted(&rust, "#[inline(always)]");
+-    assert_eq!(always.len(), 2, "{rust}");
+-    assert!(
+-        always
+-            .iter()
+-            .any(|l| l.starts_with("pub fn half__unchecked(")),
+-        "{rust}"
+-    );
++    assert_eq!(always.len(), 1, "{rust}");
+     assert!(
+         always.iter().any(|l| l.starts_with("pub fn half(")),
+         "{rust}"
+diff --git a/crates/nikaia/tests/it/prove.rs b/crates/nikaia/tests/it/prove.rs
+index 40ca1eeb1..6ede54b6c 100644
+--- a/crates/nikaia/tests/it/prove.rs
++++ b/crates/nikaia/tests/it/prove.rs
+@@ -213,7 +213,7 @@ fn a_parameter_claim_is_a_precondition_the_caller_proves() {
+     );
+     assert_eq!(out, "25 75 0\n");
+     assert_eq!(call_checks(&rust), 0, "{rust}");
+-    assert!(rust.contains("percent__unchecked(1, 4)"), "{rust}");
++    assert!(rust.contains("percent(1, 4)"), "{rust}");
+ 
+     let (out, rust) = ran(
+         "prove-call-check",
+@@ -268,8 +268,7 @@ fn a_caller_the_prover_does_not_see_reaches_the_checked_entry() {
+                   \n\
+                   fn main() throws {\n\
+                   \x20   let c = Counter { total: 1 }\n\
+-                  \x20   let g = half\n\
+-                  \x20   println(f\"{half(4)} {g(6)} {c.add(2)}\")\n\
++                  \x20   println(f\"{half(4)} {half(6)} {c.add(2)}\")\n\
+                   }\n";
+     assert_eq!(
+         held(source),
+@@ -280,13 +279,14 @@ fn a_caller_the_prover_does_not_see_reaches_the_checked_entry() {
+     );
+     let (out, rust) = ran("prove-entries", source);
+     assert_eq!(out, "2 3 3\n");
+-    assert!(rust.contains("pub fn half__unchecked(n: i64)"), "{rust}");
+-    assert!(rust.contains("half__unchecked(4)"), "{rust}");
+-    assert!(rust.contains("let g = half;"), "{rust}");
++    // One body (ADR-269 D20, #3254), called where the call proves it.
++    assert!(rust.contains("pub fn half(n: i64)"), "{rust}");
++    assert!(!rust.contains("__unchecked"), "{rust}");
++    assert!(rust.contains("half(4)"), "{rust}");
+     // The bounds walk proves a method's precondition at a call on another
+     // receiver (#776).
+-    assert!(rust.contains("c.add__unchecked(2)"), "{rust}");
+-    assert!(rust.contains("self.add__unchecked(n)"), "{rust}");
++    assert!(rust.contains("c.add(2)"), "{rust}");
++    assert!(rust.contains("self.add(n)"), "{rust}");
+ }
+ 
+ /// **D6: a claim about data from outside the program** is refused with where
+@@ -673,7 +673,7 @@ fn a_callee_precondition_is_carried_back_through_the_call() {
+     );
+     assert_eq!(out, "50 1\n");
+     assert_eq!(call_checks(&rust), 0, "{rust}");
+-    assert!(rust.contains("percent__unchecked(1, x - 2)"), "{rust}");
++    assert!(rust.contains("percent(1, x - 2)"), "{rust}");
+ }
+ 
+ /// **A call that comes back to its own function is not carried back**:
+diff --git a/crates/nikaia/tests/it/prove_through_loops.rs b/crates/nikaia/tests/it/prove_through_loops.rs
+index df30ea620..c1908b113 100644
+--- a/crates/nikaia/tests/it/prove_through_loops.rs
++++ b/crates/nikaia/tests/it/prove_through_loops.rs
+@@ -76,7 +76,7 @@ fn lowered(purpose: &str, words: &str) -> String {
+ /// The body of the lowered function `name`.
+ fn body<'a>(rust: &'a str, name: &str) -> &'a str {
+     let at = rust
+-        .find(&*format!("fn {name}__unchecked("))
++        .find(&*format!("fn {name}("))
+         .unwrap_or_else(|| panic!("{name}: {rust}"));
+     let rest = &rust[at..];
+     &rest[..rest.find("\n}").expect("its end")]
+diff --git a/docs/specification/30-nikaia-tooling.md b/docs/specification/30-nikaia-tooling.md
+index e901d6846..62f4412a2 100644
+--- a/docs/specification/30-nikaia-tooling.md
++++ b/docs/specification/30-nikaia-tooling.md
+@@ -555,7 +555,7 @@ Each test runs at the `user-pool` its runtime configuration names (13.3b). `nika
+ 
+ **The prover's logic is a package a program may ask too** ([ADR-270](adr/adr-270.md) D24-D26). Its terms, queries, answers and `verify` are public; its solvers are not. It is not part of `std`: a package depends on it at a version, and may call it while it is built, as any Nikaia dependency that only computes. A question asked while a program is built is not an entry of `nikaia.proofs`: it gets the reference solver's answer under a budget counted in work, the same on every machine, and `unknown` proves nothing.
+ 
+-**A claim about parameters is the caller's** (ADR-269 D5). An `assert` at the top of a function that names only its parameters - its options among them (Part I 5.1) - and that the body cannot prove, is the function's precondition: the body assumes it, a call that proves it - with an option's default where it leaves the option out - costs nothing, and a call that does not carries the check, so that a failure names the caller. `divide` below asks each caller to show `b != 0`. [ADR-269](adr/adr-269.md) D14-D21 generalise this, within a package and across packages, and it is built: a claim is **carried back to the entry** - a `let` is substituted, a parameter changed before the claim included, a branch becomes an implication, a guard weakens it - and where it then reads only the parameters it is a precondition, `path → claim`: `let y = x - 1` and `if mode == 1 { assert(y > 0) }` make `mode == 1 → x - 1 > 0`. **A call is carried back too**: a callee's precondition the body cannot show, with the arguments in place of the parameters, is the function's own, as an `assert` of it at the call would be - so the caller that passes the value is the one told, and the calls in between need no check. A call that can come back to the function, directly or through others, is not carried back. A loop, a lambda, a `match` arm or a call's result stops it, and the claim stays a check. A computed precondition is proved at each call or checked in the body, and a call that breaks it is told the condition and the `assert` it came from. **A claim about the value returned, shown at every exit, is a postcondition**, and a caller knows it of the result: after `let c = clamp(n)`, `clamp`'s `result >= 0` holds of `c`. So does a call inside a `let`'s value: `let e = 10 + clamp(n)` knows `clamp`'s postconditions of its result. **A `sync` function whose body is one `return e`**, with `e` a whole number the prover reads, ensures `result == e`, published with `from = ["return"]` ([ADR-314](adr/adr-314.md) D3): `text::digit_value` ensures `result == c - 48`, a `scalar` standing for its code. **Inside its package, a call's result is also known by what its callee's body returns**, where a claim needs it ([ADR-359](adr/adr-359.md) D1-D3, D14): a body without a loop that changes a name it reads, a `match` or a call that can come back to it - of a function, or of a method that is no trait's - gives for each exit that returns a whole number the prover reads the path to it and the value returned, over the parameters and the lengths of its list parameters; an exit it cannot read gives no fact, and the others keep theirs. A claim that what is known leaves open, an `assert` or a callee's precondition at a call, is asked once more with it, and the summaries it pulls in are followed through their own names. It is observed, not promised: the ledger writes it as `inferred`, a caller in another package does not see it, and a change to it is not warned of. So `example(2)` over `fn example(a: i64) -> i64 { let whole = 10 + a; return positive(whole) }` is 12, and `assert(4 / example(2) > 10)` is refused, the note naming the value of each call it read. Where only the body of a function in another package the build reads from a path would decide a claim, the claim stays as it is and a hint, `NK1263`, names the fact and the `assert` on the result that would promise it. **A call whose arguments are all values the build knows is run while the program is built**, where a claim that what is known leaves open reads its result ([ADR-359](adr/adr-359.md) D11-D13): compiled and run as a `comptime` is (Part II 10.2), its body `sync` with an empty touch set, under the same budget; its value is a fact, so `assert(fib(10) == 54)` is refused. A call that cannot be run - not `sync`, touching anything, outside this build or over the budget - leaves the claim a check; one that stops is told as a check that fails every time it is reached (`NK1207`). **The ledger publishes both** - `requires`, `ensures`, and the `assert` each came from - so a caller in another package proves the one and relies on the other; a guard is only observed and is not published. **A function with a precondition has two entries**: `f` checks it and calls the body, `f__unchecked`; a call that proves it or checks it where it stands calls the second, and every other caller - a function value, a method call, another package, the language below - reaches the first. A method of a trait's implementation has no precondition. **A contract changed in the breaking direction** - a precondition stronger, a postcondition weaker than the committed ledger's, decided by the solver - warns its author (`NK1208`) until the ledger is committed.
++**A claim about parameters is the caller's** (ADR-269 D5). An `assert` at the top of a function that names only its parameters - its options among them (Part I 5.1) - and that the body cannot prove, is the function's precondition: the body assumes it, a call that proves it - with an option's default where it leaves the option out - costs nothing, and a call that does not carries the check, so that a failure names the caller. `divide` below asks each caller to show `b != 0`. [ADR-269](adr/adr-269.md) D14-D21 generalise this, within a package and across packages, and it is built: a claim is **carried back to the entry** - a `let` is substituted, a parameter changed before the claim included, a branch becomes an implication, a guard weakens it - and where it then reads only the parameters it is a precondition, `path → claim`: `let y = x - 1` and `if mode == 1 { assert(y > 0) }` make `mode == 1 → x - 1 > 0`. **A call is carried back too**: a callee's precondition the body cannot show, with the arguments in place of the parameters, is the function's own, as an `assert` of it at the call would be - so the caller that passes the value is the one told, and the calls in between need no check. A call that can come back to the function, directly or through others, is not carried back. A loop, a lambda, a `match` arm or a call's result stops it, and the claim stays a check. A computed precondition is proved at each call or checked in the body, and a call that breaks it is told the condition and the `assert` it came from. **A claim about the value returned, shown at every exit, is a postcondition**, and a caller knows it of the result: after `let c = clamp(n)`, `clamp`'s `result >= 0` holds of `c`. So does a call inside a `let`'s value: `let e = 10 + clamp(n)` knows `clamp`'s postconditions of its result. **A `sync` function whose body is one `return e`**, with `e` a whole number the prover reads, ensures `result == e`, published with `from = ["return"]` ([ADR-314](adr/adr-314.md) D3): `text::digit_value` ensures `result == c - 48`, a `scalar` standing for its code. **Inside its package, a call's result is also known by what its callee's body returns**, where a claim needs it ([ADR-359](adr/adr-359.md) D1-D3, D14): a body without a loop that changes a name it reads, a `match` or a call that can come back to it - of a function, or of a method that is no trait's - gives for each exit that returns a whole number the prover reads the path to it and the value returned, over the parameters and the lengths of its list parameters; an exit it cannot read gives no fact, and the others keep theirs. A claim that what is known leaves open, an `assert` or a callee's precondition at a call, is asked once more with it, and the summaries it pulls in are followed through their own names. It is observed, not promised: the ledger writes it as `inferred`, a caller in another package does not see it, and a change to it is not warned of. So `example(2)` over `fn example(a: i64) -> i64 { let whole = 10 + a; return positive(whole) }` is 12, and `assert(4 / example(2) > 10)` is refused, the note naming the value of each call it read. Where only the body of a function in another package the build reads from a path would decide a claim, the claim stays as it is and a hint, `NK1263`, names the fact and the `assert` on the result that would promise it. **A call whose arguments are all values the build knows is run while the program is built**, where a claim that what is known leaves open reads its result ([ADR-359](adr/adr-359.md) D11-D13): compiled and run as a `comptime` is (Part II 10.2), its body `sync` with an empty touch set, under the same budget; its value is a fact, so `assert(fib(10) == 54)` is refused. A call that cannot be run - not `sync`, touching anything, outside this build or over the budget - leaves the claim a check; one that stops is told as a check that fails every time it is reached (`NK1207`). **The ledger publishes both** - `requires`, `ensures`, and the `assert` each came from - so a caller in another package proves the one and relies on the other; a guard is only observed and is not published. **A function with a precondition has one body** ([ADR-269](adr/adr-269.md) D20): every call proves the precondition, or checks it where it stands - with its arguments in place, or bound to the parameters first where the prover does not read one - a call in another file or package as one in the same file. A function with a precondition taken as a value is refused (`NK2711`), and so is one a caller outside Nikaia reaches, a `pub extern fn` (`NK2710`). A method of a trait's implementation has no precondition. **A contract changed in the breaking direction** - a precondition stronger, a postcondition weaker than the committed ledger's, decided by the solver - warns its author (`NK1208`) until the ledger is committed.
+ 
+ **A claim about data from outside the program is refused** (`NK1202`, ADR-269 D6; standard input and files are such data unless the manifest's `[trust]` names them, [ADR-365](adr/adr-365.md), [ADR-trust-v1](adr/adr-trust-v1.md)): it is not a defect when such data is wrong, so it is checked where it arrives, with a guard the program handles (ADR-010); after the guard, the claim is proved. **`main`'s parameters are such data, and the check is made for them** (Part I 5.5, [ADR-cli-v1](adr/adr-cli-v1.md) D3, D4): `main`'s preconditions are derived as any function's are, carried back to its entry, and are checked after the words the program was started with are read and before the body runs; a breach ends the program with exit status 2 (A.2). `--asserts` reports each as a precondition of `main` checked where the words arrive. **An index reached by data from outside the program is refused unless it is proved** (`NK1302`, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D6, D7): a list, string or slice index whose value depends on such data, followed through every call whose body the compiler reads. The refusal stands at the call where the outside value enters, or at the index when both are in one function; it names the source and a value that breaks the index, and the help writes the guard to put where the value arrives, a `return if` or a `match`, not an `assert`. An index with no outside data behind it keeps `NK1207` and `NK1300` as before. `unproved-claims = "warn"` makes it a warning and a check where the index is reached (13.3).
+ 
+@@ -2037,7 +2037,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
+ | `NK24xx` | Contract changes | `NK2401` a borrow contract change broke a caller, narrated from the ledger diff (13.5). `NK2402` (**warning**) an error that **newly reaches a `catch`** with `else`, or one that does not match on `error`, narrated from the same diff: such a handler takes everything that reaches it, so nothing is refused (a `match` that named every type is `NK1151`). The warning is at the call rather than at the `catch`, once, and the committed ledger diff is the acknowledgement. Reserved: the same over a boolean. `NK2404` (**warning**) a `pub` function whose `throws` set gained a type since the committed ledger, at the statement that brings it in, with the calls that lead there: callers whose `catch` names every type stop building; committing the ledger acknowledges it ([ADR-357](adr/adr-357.md) D4). `NK2403` (**warning**) a parameter whose `keeps` changed since the committed ledger, on a type whose teardown does something (`Drop` or `Cleanup`, on it or on a field): the call that hands it a name is told where that name's cleanup runs now, once. **A backend error at a boundary** — *is not a future*, a `?` on a value that is not a `Result`, a `Result` where none was expected — is reported as *the ledger of `X` does not match its sources*, or *the description of `X` does not match the crate*, with the backend's words as a note (ADR-100 D6). |
+ | `NK25xx` | Portability | The `Send` rules that parallel code needs, decided the same way at every number of workers, and asked of a value **and a destination**, so the two codes below may answer differently: a lock goes into a task of the program's own and not into code nothing describes. `NK2501` a value that may not cross a thread is used by a task (Part II, 11.2): an **error**. `NK2502` a value that may not cross a thread is handed to a call this compiler cannot see the end of: an error. Worked through in C.5. `NK2503` a call into foreign code from which a **lock** is reachable through its arguments, transitively and through the fields of a struct. A call that can reach no lock is allowed without a word, and the way out of one that can is keeping the lock out of its reach (15.2). Worked through in C.6. `NK2504` a call, or a written type, reaching into a **Rust crate no ledger describes**. Once per crate, and only where the manifest declared the crate with `type = "rust"` (C.4). `NK2505` a described crate whose **sources have moved** since the description was reviewed: the description is reviewed again, not derived again. Once per crate, and only where a recorded hash disagrees; a crate declared by version, and a description that recorded no hash, answer *nothing moved*. `NK2506` a list or text handed to a Rust function that **owns** it (`Vec<T>`, `String`), which the compiler cannot follow back to where it was built in the package: a `pub` function's parameter, a value read out of a shared value. The help names the `.clone()` to write; a copy is never inserted (15.2, [ADR-327](adr/adr-327.md) D8). `NK2507` a **Rust module and a Nikaia module of the same package with the same name**: a `use` whose prefix is a module the package's `[rust-library] root` declares. The help names both, and renaming either ends it (15.2, [ADR-rust-boundary-1](adr/adr-rust-boundary-1.md) D28). `NK2508` an entry of `contracts/crate.contracts` saying **`pub = true`**: the package's own Rust stays the package's. Once per entry, at its line in `contracts/crate.contracts`, whether anything calls it or not (15.2, ADR-rust-boundary-1 D26). |
+ | `NK26xx` | Failure declaration, resource cleanup & crash path | `NK2601` an `impl Cleanup` that is not the one method `fn cleanup(mut self)`: another method, another shape, or a `drop`, which the message points at its own `impl Drop` (Part I, 6.4). `NK2602` is retired: a value with a pausable cleanup dying where nothing may pause is the pause rules' own case — `NK2202` in a door, `NK2209` in a `fold` lambda, `NK2206` in a lambda handed to a `sync` function type — named as *the cleanup of `f`* ([ADR-297](adr/adr-297.md) D3). `NK2603` is **retired** and not reused: an expired `cleanup-deadline` is exit status 70 with the message on the panic path (Appendix A, [ADR-297](adr/adr-297.md) D7-D8). `NK2604` only the application may set the panic hook, and the hook must be `sync` (Part I, 7.2). `NK2606` a lambda that can **fail**, handed to a parameter whose function type does not say `throws`: `NK2605`'s shape one level over, reported alone, without `NK2605` beside it. Where the type does say `throws`, the failure travels to the caller and `NK2605` applies. `NK2607` is **retired** and not reused: `process::exit` throws a fatal error, which ends a task like any error ([ADR-345](adr/adr-345.md) D5). `NK2605` a **written** call that can fail, in a function that does not declare `throws` (Part I, 7.1): answered from the ledger (13.5), so it says which contract it read. The cleanup the compiler writes where a value dies is a call too, and a failing one is `NK2605`'s, named as *the cleanup of `f`* (Part I, 6.4). The same rule as `NK2701`. |
+-| `NK27xx` | Implicit calls and sequences | `NK2701` a loop whose step can fail, in a function that does not declare `throws`. The same rule as a cleanup's `NK2605`: where the language performs a call nobody wrote, a failure of it fails the enclosing function. `NK2702` a sequence used after something took it — a walk, a `let`, an argument, or a loop or lambda that takes it again on its next turn. `NK2703` a sequence asked for what it is not: walked from the back where it has no back end, or its length asked where it is not known. `NK2704` a `Some(…)` pattern over a `T?`, and `NK2705` a `None` pattern over a `T?`: a `T?` has no constructors, its value is the `T` itself and its nothing is `null` (`Some(x) =>` is `x =>`, `None =>` is `null =>`, [ADR-352](adr/adr-352.md) D5); a type of the program's own with a variant of that name keeps it. |
++| `NK27xx` | Implicit calls and sequences | `NK2701` a loop whose step can fail, in a function that does not declare `throws`. The same rule as a cleanup's `NK2605`: where the language performs a call nobody wrote, a failure of it fails the enclosing function. `NK2702` a sequence used after something took it — a walk, a `let`, an argument, or a loop or lambda that takes it again on its next turn. `NK2703` a sequence asked for what it is not: walked from the back where it has no back end, or its length asked where it is not known. `NK2704` a `Some(…)` pattern over a `T?`, and `NK2705` a `None` pattern over a `T?`: a `T?` has no constructors, its value is the `T` itself and its nothing is `null` (`Some(x) =>` is `x =>`, `None =>` is `null =>`, [ADR-352](adr/adr-352.md) D5); a type of the program's own with a variant of that name keeps it. `NK2710` a function with a precondition that a caller outside Nikaia reaches, a `pub extern fn`: it cannot be shown the precondition, so the function checks the condition and hands the failure back in its result. `NK2711` a function with a precondition taken as a value: a call through the value is not seen, so nothing proves or checks it there; a lambda that calls it is seen ([ADR-269](adr/adr-269.md) D20, #3254). |
+ 
+ Every NK code the compiler emits has a reproduction test and a worked example in the relevant chapter.
+ 
+diff --git a/docs/specification/adr/adr-269.md b/docs/specification/adr/adr-269.md
+index 1937a1054..67518992a 100644
+--- a/docs/specification/adr/adr-269.md
++++ b/docs/specification/adr/adr-269.md
+@@ -285,9 +285,10 @@ fn report(done: i64, total: i64) -> i64 {
+ 
+ Which claims are preconditions is computed, not read off the line (D15): a
+ claim carried back to the entry that names only the parameters is one. Where
+-the calls cannot all be seen - a `pub fn`, a method, a function handed on as a
+-value - the precondition is published in the ledger (D18) and the function has
+-two entries (D20), so none of them is an exception.
++the calls are in another file or package, the precondition is published in the
++ledger (D18) and each call proves it or checks it; a function handed on as a
++value, or one a caller outside Nikaia reaches, is refused (D20), so none of
++them is an exception.
+ 
+ ### D6 — A claim about data from outside the program is a guard's job, and is refused.
+ 
+@@ -518,21 +519,33 @@ or the line of code that moved it — which is the case D15 makes possible: a
+ touching the `assert`. Committing the new ledger acknowledges it, and the
+ warning is not repeated (ADR-288 D32's mechanism).
+ 
+-### D20 — A function with a published precondition has two entries.
+-
+-* The **checked entry** checks the precondition and continues into the body.
+-  It is what every caller that cannot read the ledger reaches: Rust through
+-  [ADR-rust-boundary-1](adr-rust-boundary-1.md)'s route, a function handed on as a value, a consumer
+-  holding an older ledger.
+-* The **unchecked entry** is what a Nikaia caller that read the ledger calls:
+-  free where it proved the precondition, behind D5's check at the call
+-  where it did not.
+-
+-So a `pub fn`, a method and a function handed on as a value have
+-preconditions like any other function (D5). A method is called through its
+-type's ledger entry as a free function through its own; a method called
+-through a trait reaches the checked entry until a trait carries contracts
+-(§6).
++### D20 — A function with a precondition has one body, and every way in proves it or is refused.
++
++*Amended 2026-12-05 (#3205, #3254): it had two entries, a checked one every
++caller the compiler could not see reached, and an unchecked one. #3245 found
++every checked entry dead code; the owner decided the twins go.*
++
++* The function is emitted **once**, its body assuming the precondition. Every
++  call calls that body: free where it proves the precondition; where it does
++  not, the build refuses it (`NK1300`, ADR-380 D1), or at `unproved-claims =
++  "warn"` the call checks it where it stands (D5), never a second entry. A
++  call that can check it with its arguments in place does so; one an argument
++  of which the prover does not read binds its arguments to the parameters
++  first and checks it over those. A copy made per type checks at the top of
++  its body.
++* A call in **another file or package** is held to the precondition its
++  ledger publishes (D18) as a call in the same file is: the precondition at the
++  call is a claim of the program, as a `std` one is.
++* A function with a precondition **taken as a value** is refused (`NK2711`): a
++  call through the value is one the compiler does not see. Called in a lambda,
++  the call is seen.
++* A function with a precondition that **a caller outside Nikaia reaches** - a
++  `pub extern fn` C calls - is refused (`NK2710`): the message names the guard
++  to write, the condition checked in the function and the failure handed back
++  in its result. A function the Rust host calls states its failure in its
++  result for the same reason.
++* A method of a trait's implementation has no precondition: a call through
++  the trait does not know it (§6).
+ 
+ ### D21 — A failure names both ends.
+ 

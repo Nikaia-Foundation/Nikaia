@@ -1,0 +1,42 @@
+/// A call to a function of the package's other file is held to its
+/// precondition as a call in the same file is (#3254, ADR-269 D20): proved,
+/// or refused (`NK1300`); under `unproved-claims = "warn"` the call checks it
+/// and stops. Before, such a call reached the function's checked entry, and
+/// the build said nothing; the function now has one body, with no such entry.
+/// A method of the other file is held the same way.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(text: ref String) -> String {
+	let mut kept: Vec[String] = []
+	for line in text.lines() {
+		if line.starts_with("error[") || line.starts_with("warning[") || line.contains("precondition of") {
+			kept.push(line.trim().to_string())
+		}
+	}
+	return kept.join("\n")
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"across\"\nversion = \"0.1.0\"\n")
+	fs::write("src/half.nika", tmp, "pub fn half(n: i64) -> i64 {\n\tassert(n >= 2)\n\treturn n / 2\n}\n\npub struct Box {\n\tpub k: i64,\n}\n\nimpl Box {\n\tpub fn take(self, n: i64) -> i64 {\n\t\tassert(n >= 1)\n\t\treturn self.k + n\n\t}\n}\n")
+	fs::write("src/main.nika", tmp, "fn main() throws {\n\tprintln(half(4))\n\tlet b = Box { k: 1 }\n\tprintln(b.take(2))\n\tlet v: Vec[i64] = [0, 1]\n\tlet n: i64 = v.iter().sum()\n\tprintln(b.take(n + 1))\n\tprintln(half(n))\n}\n")
+	let refused = process::run(nikaia, ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"error: exit {refused.code}")
+	println(said(refused.stderr))
+	let warned = process::run(nikaia, ["run", "--unproved-claims=warn"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"warn: exit {warned.code}")
+	print(warned.stdout)
+	println(said(warned.stderr))
+}
