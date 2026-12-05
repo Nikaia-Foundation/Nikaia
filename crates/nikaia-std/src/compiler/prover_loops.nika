@@ -61,6 +61,13 @@ pub struct LoopRecord {
 	/// past this loop is said of those values, so a claim past both is asked
 	/// through each. Empty until a later loop changes one of its names.
 	pub past: collections::BTreeMap[String, String],
+	/// **The test a turn ends on** (#3058): a body whose last statement is
+	/// `if c { break }` reaches the next head only where `c` was false, so
+	/// `!c` read over the head (and, for the first turn, `!c` or no state
+	/// name moved yet) is a guess of its own, proved or dropped as any is
+	/// (D4). Empty where the body ends otherwise, or `c` reads a local of
+	/// the body.
+	pub tail: Vec[i64],
 }
 
 /// One path through a turn that reaches the next head: the conditions it
@@ -294,6 +301,32 @@ fn loop_record_of(
 		let begins = arena.substitute(low, before)
 		fixed.push(arena.equal(ghost, begins))
 	}
+	let mut tail_test: i64? = null
+	let n_stmts = body.stmts.len()
+	if n_stmts >= 1 {
+		match body.stmts[n_stmts - 1].node {
+			Stmt::Expr(expr) => match expr {
+				Expr::If { cond, then_branch, else_branch, .. } => {
+					let only_break = then_branch.stmts.len() == 1
+						&& match then_branch.stmts[0].node {
+							Stmt::Break => true,
+							else => false,
+						}
+					if else_branch == null && only_break {
+						let at_head = LoopPath {
+							constraints: [],
+							values: head.clone(),
+							unread: collections::BTreeSet(),
+							asserted: [],
+						}
+						tail_test = loop_read(arena, cond, at_head, ints, pinned, words, true)
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
 	let first = LoopPath {
 		constraints: [],
 		values: head,
@@ -426,6 +459,38 @@ fn loop_record_of(
 			}
 		}
 	}
+	// The tail test holds at a head only where it reads state names and
+	// names the loop never binds: no local of the body.
+	let mut tail: Vec[i64] = []
+	let t = tail_test ?? -1
+	if t >= 0 {
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		arena.variables(t, read)
+		let mut local = false
+		for end in ends {
+			for n in read {
+				if !state.contains(n)
+					&& (end.path.values.contains_key(n) || end.path.unread.contains(n)) {
+						local = true
+					}
+			}
+		}
+		if !local {
+			let goes_on = arena.not(t)
+			tail.push(goes_on)
+			let mut unmoved: Vec[i64] = [goes_on]
+			let mut same: Vec[i64] = []
+			for name in state {
+				let here = arena.var(name)
+				let ghost = arena.var(loop_before_name(name, start))
+				same.push(arena.equal(here, ghost))
+			}
+			if !same.is_empty() {
+				unmoved.push(arena.and(same))
+				tail.push(arena.or(unmoved))
+			}
+		}
+	}
 	let problem = logic::LgLoop {
 		state: state.clone(),
 		fixed: fixed,
@@ -446,6 +511,7 @@ fn loop_record_of(
 		asserts: asserts,
 		guard: [],
 		past: collections::BTreeMap(),
+		tail: tail,
 	}
 }
 
@@ -846,7 +912,13 @@ fn loop_block(
 						// constrains it (`let d: i64 = ds[k]`, then
 						// `return 0 if d > 15`).
 						let n = words.resolve(names[0]).clone()
-						term = arena.var(f"{n}~{arena.nodes.len()}")
+						let fresh = arena.var(f"{n}~{arena.nodes.len()}")
+						// An unsigned one is not negative, by its type.
+						if loop_unsigned_let(ty, value, words) {
+							let zero = arena.int(0)
+							p.constraints.push(arena.ge(fresh, zero))
+						}
+						term = fresh
 					}
 					if term != null {
 						let n = words.resolve(names[0]).clone()
@@ -1588,6 +1660,10 @@ fn loop_candidates(
 	for claim in record.asserts {
 		found.push((claim, "asserts"))
 	}
+	// The test a turn ends on, which every later turn met false (#3058).
+	for guess in record.tail {
+		found.push((guess, "tail test"))
+	}
 	found.extend(loop_octagons(arena, record))
 	found.extend(loop_flagged(arena, record))
 	found.extend(loop_unrolled(arena, record, steady, proved, asked))
@@ -2087,6 +2163,21 @@ fn loop_whole_let(
 ) -> bool sync {
 	let declared = ty ?? return loop_whole_value(value, words)
 	return declared.generics.is_empty() && is_whole_number(words.resolve(declared.name))
+}
+
+/// Whether a `let` that [`loop_whole_let`] takes holds an unsigned number:
+/// its declared type, else a cast to one (`let d: u32 = w.trailing_zeros()`,
+/// `let b = xs[k] as u64`), which is never negative.
+fn loop_unsigned_let(
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> bool sync {
+	let declared = ty ?? return match value {
+		Expr::Cast { ty, .. } => ty.generics.is_empty() && is_unsigned(words.resolve(ty.name)),
+		else => false,
+	}
+	return declared.generics.is_empty() && is_unsigned(words.resolve(declared.name))
 }
 
 /// Whether `value` is a cast to a whole number, or a sum, difference or
