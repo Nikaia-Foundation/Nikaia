@@ -1,3 +1,4 @@
 0
 main
-end slow
+the dropped task was waited for: true
+the cancelled task stopped at its pause: true

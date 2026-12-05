@@ -3,7 +3,7 @@
 > **Note (ADR-threads-v1, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v1](adr-threads-v1.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D20 is reworded: a task runs in parallel only at more than one worker. The text below keeps the switch as it stood.
 
 **Status:** Accepted
-**Date:** November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
+**Date:** December 5, 2026 (D46 added, owner, #3146); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); D1-D42 keep their numbers; read them only for how the decision was reached
 **Answers:** what a program writes to run work beside the code that follows it - one value, a task it may wait for, cancel or let go, work over every element of a collection - without coloring functions and without `await`; and what rules every such task follows, whatever form started it
 **Supersedes / Related:**
@@ -713,7 +713,8 @@ loop's body (D30); `NK2121` a deferred handle not started, or started twice, on
 some path (D12); `NK2122` a child handle that leaves its group (D11). `NK2123`, `NK2124` and `NK2125`
 were warnings on a `spawn`, an `overlap` block and a `task::scope` call (D39);
 the forms are removed (#991), and the three codes are retired, not reused. `NK2109`
-is asked of a `join(within:)` as D17 says. `NK2113`, `NK2114`, `NK2116` and
+is asked of a `join(within:)` as D17 says. `NK2127` (warning) a task `NK2104`
+skips because a call it reaches has touches nothing describes (D46). `NK2113`, `NK2114`, `NK2116` and
 `NK2117` are retired and not reused.
 
 ### D34 - The names are final.
@@ -1040,3 +1041,27 @@ segments between pauses (more machinery for the same gain). A written form for a
 value needed in the next statement (`async(pool) e`) was rejected too (owner,
 2026-12-03): `NK2110` stands until a measured counter-example shows a program
 today's forms cannot write.
+
+### D46 - A pause touches no data; pausing is read from the missing `sync`, never from `touches` (owner, 2026-12-05, by D7; #3146).
+
+*Narrows D7's "a task the compiler cannot account for is not refused" for a
+task that waits.*
+
+`time::sleep` and `task::yield` carry `touches = []` in `std.contracts`. A wait
+is a scheduling point, not an access to data: Rust's borrow checker, Swift's
+`Sendable` checks and Go's race detector all check data and ignore sleeps. So a
+task that sleeps is checked against its window and its siblings like any other
+(`NK2104`); before, the missing `touches` made every caller of a wait
+unaccounted for, and D7 left nearly every real task unchecked.
+
+That a call pauses is a fact of its own, its missing `sync` line (ADR-288), and
+**every rule that orders by pausing reads that line, never `touches`**:
+ADR-379's reorder moves only statements that call nothing, and a rule that
+reorders by touch sets alone has to ask `sync` first. A new touch kind for
+time ("the clock") was rejected: two tasks that both sleep would conflict, a
+false refusal, for nothing a rule needs.
+
+Where `NK2104` still skips a task because a call in it, or in a statement of
+its window, has touches nothing describes, the checker says so: `NK2127`
+(**warning**) at the task, naming the call. A program is not refused for it
+(Part III C.4); the warning is what makes README's "the report says so" true.

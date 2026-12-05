@@ -28,10 +28,13 @@ fn main() throws {
 	for setting in ["1", "2"] {
 		let out = process::run(
 			toolchain(),
-			["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
+			["run", "child.nika"]; dir: tmp.path().to_text(),
+			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
 		)
 		println(f"user-pool {setting}, exit {out.code}:")
 		println(out.stdout.trim())
-		println(out.stderr.trim())
+		if out.code != 0 {
+			println(out.stderr.trim())
+		}
 	}
 }

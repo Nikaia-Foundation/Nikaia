@@ -1,4 +1,3 @@
-main line goes on
-task 1
-task 2
+main line goes on: true
+the tasks ran one at a time: true
 x 5
