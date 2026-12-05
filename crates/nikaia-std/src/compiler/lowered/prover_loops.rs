@@ -17,6 +17,7 @@ pub struct LoopRecord {
     pub asserts: Vec<i64>,
     pub guard: Vec<i64>,
     pub past: collections::BTreeMap<String, String>,
+    pub tail: Vec<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -96,6 +97,24 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
         entry.push(arena.equal(here, ghost));
         let begins = arena.substitute(low, &before);
         fixed.push(arena.equal(ghost, begins));
+    }
+    let mut tail_test: Option<i64> = None;
+    let n_stmts = body.stmts.len() as i64;
+    if n_stmts >= 1 {
+        match &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(n_stmts, 1)) as usize) }.node {
+            Stmt::Expr(expr) => { match expr {
+                Expr::If { cond, then_branch, else_branch, .. } => {
+                    let cond = nikaia_std::boxed::open(cond);
+                    let only_break = then_branch.stmts.len() == 1 && matches!(unsafe { nikaia_std::proven::read(&then_branch.stmts, (0) as usize) }.node, Stmt::Break);
+                    if else_branch.is_none() && only_break {
+                        let at_head = LoopPath { constraints: vec![], values: head.copy_owned(), unread: collections::BTreeSet::new(), asserted: vec![] };
+                        tail_test = loop_read(arena, cond, &at_head, ints, &mut *pinned, words, true);
+                    }
+                },
+                _ => { },
+            }; },
+            _ => { },
+        }
     }
     let first = LoopPath { constraints: vec![], values: head, unread: collections::BTreeSet::new(), asserted: vec![] };
     let mut ends: Vec<LoopEnd> = vec![];
@@ -191,8 +210,31 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
             }
         }
     }
+    let mut tail: Vec<i64> = vec![];
+    let t = nikaia_std::index::or(tail_test, || -1);
+    if t >= 0 {
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+        arena.variables(t, &mut read);
+        let mut local = false;
+        for end in ends.iter() { for n in read.iter() { if !nikaia_std::list::contains(&state, &n) && (end.path.values.contains_key(nikaia_std::index::as_text(&n)) || end.path.unread.contains(nikaia_std::index::as_text(&n))) { local = true; } } }
+        if !local {
+            let goes_on = arena.not(t);
+            tail.push(goes_on);
+            let mut unmoved: Vec<i64> = vec![goes_on];
+            let mut same: Vec<i64> = vec![];
+            same.reserve(state.iter().size_hint().0); for name in state.iter() {
+                let here = arena.var(name);
+                let ghost = arena.var(&loop_before_name(name, start));
+                same.push(arena.equal(here, ghost));
+            }
+            if !same.is_empty() {
+                unmoved.push(arena.and(same));
+                tail.push(arena.or(unmoved));
+            }
+        }
+    }
     let problem = logic::LgLoop { state: state.copy_owned(), fixed, entry, condition, step, exits, goals: vec![] };
-    Some(LoopRecord { start, problem, steps, ranged, grows, counter: nikaia_std::block::Text::from(counter.to_string()), turns: kept_turns, asserts, guard: vec![], past: collections::BTreeMap::new() })
+    Some(LoopRecord { start, problem, steps, ranged, grows, counter: nikaia_std::block::Text::from(counter.to_string()), turns: kept_turns, asserts, guard: vec![], past: collections::BTreeMap::new(), tail })
 }
 
 pub(crate) fn loop_one_way(arena: &mut logic::TermArena, name: &str, turns: &[LoopTurn]) -> Option<bool> {
@@ -803,6 +845,10 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
     found.reserve(record.asserts.iter().size_hint().0); for claim in record.asserts.iter() {
         let claim = nikaia_std::num::value(claim);
         found.push((claim, String::from("asserts")));
+    }
+    found.reserve(record.tail.iter().size_hint().0); for guess in record.tail.iter() {
+        let guess = nikaia_std::num::value(guess);
+        found.push((guess, String::from("tail test")));
     }
     found.extend(loop_octagons(arena, record));
     found.extend(loop_flagged(arena, record));
