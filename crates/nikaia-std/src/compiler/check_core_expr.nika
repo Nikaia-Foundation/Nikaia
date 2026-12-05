@@ -591,7 +591,11 @@ fn check_core_value_of[H: CheckHost](
 		},
 		Expr::Field { base, name, .. } => {
 			check_core_expr_a_made_base(state, base)
+			let other_part = check_core_expr_another_part(state, world, base, name)
 			let read = check_core_field(state, world, host, expr, false, base, name, span)
+			if other_part.0 >= 0 {
+				state.flow.empty_lists.insert(other_part.0, other_part.1.clone())
+			}
 			check_core_expr_kept_copy(state, world, expr, read)
 			read
 		},
@@ -1025,6 +1029,32 @@ fn check_core_expr_interpolated[H: CheckHost](
 fn check_core_expr_empty_list(state: ref CheckState, name: ref String) -> i64 sync {
 	let local = state.binding(name) ?? return -1
 	return local.empty_list ?? -1
+}
+
+/// **A tuple's other part read** (#3005, ADR-135 D2): `p.1` of
+/// `let p = ([], 1)` says nothing of what `p.0` holds, so its mark is put
+/// back after the read. The mark's key and entry, or `-1`.
+fn check_core_expr_another_part(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	base: ref Expr,
+	field: winnow_grammar::Symbol,
+) -> (i64, (String, Span)) sync {
+	let none = (-1, (String(), Span { start: 0, end: 0 }))
+	let name: String = match base {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return none,
+	}
+	let at = check_core_expr_empty_list(state, name)
+	if at < 0 {
+		return none
+	}
+	let held: (String, Span) = state.flow.empty_lists[at]?.clone() ?? return none
+	let part = f"{name}.{world.words.resolve(field)}"
+	if held.0 == part || held.0.find(".") == null {
+		return none
+	}
+	return (at, held)
 }
 
 /// **A name read.**

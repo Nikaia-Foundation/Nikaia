@@ -538,10 +538,10 @@ fn check_walked_prove[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 }
 
 /// **Every way into a function with a precondition proves it or is
-/// refused** (#3205, #3254, ADR-269 D20), the step before its checked entry
-/// goes: a function named as a value is called where nobody sees the call
-/// (`NK2711`); one a caller outside Nikaia reaches, an `extern` entry point C
-/// calls, cannot be shown the precondition (`NK2710`).
+/// refused** (#3205, #3254, ADR-269 D20): the function has one body, with no
+/// entry that checks; a function named as a value is called where nobody
+/// sees the call (`NK2711`); one a caller outside Nikaia reaches, an `extern`
+/// entry point C calls, cannot be shown the precondition (`NK2710`).
 fn check_walked_entries_kept(mut state: CheckState, world: ref CheckWorld) sync {
 	for (key, span) in state.facts.functions_as_values {
 		let mut has = state.facts.entries.contains_key(key)

@@ -1569,6 +1569,7 @@ fn prover_let(
 	written_of: fn(ref Expr) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
+	prover_typed_lambda(walk, ty, value, words)
 	prover_expr(
 		walk,
 		value,
@@ -9918,12 +9919,20 @@ fn prover_blocks_in(
 			condition,
 		),
 		Expr::Closure { params, mutable, body, .. } => {
-			let mut names: Vec[String] = []
-			for p in params {
-				names.push(words.resolve(p).clone())
+			// **Each parameter with the whole-number type its `let`'s function
+			// type gives it**, else `""` (#3274); one written `mut` is none.
+			let declared: Vec[String] = walk.state.typed_lambdas.get(id_of(expr) as i64)?.clone()
+				?? []
+			let mut names: Vec[(String, String)] = []
+			for (i, p) in params.iter().enumerate() {
+				let mut whole: String = ""
+				if i < declared.len() && !mutable.contains(p) {
+					whole = declared[i].clone()
+				}
+				names.push((words.resolve(p).clone(), whole))
 			}
 			for p in mutable {
-				names.push(words.resolve(p).clone())
+				names.push((words.resolve(p).clone(), ""))
 			}
 			prover_nested(
 				walk,
@@ -10260,11 +10269,12 @@ fn prover_blocks_in(
 
 /// A nested block: a lambda's body, `lambda` its parameters, knows what the
 /// bindings around it hold - called as often as the callee likes, or never;
-/// any other block's bindings this walk cannot see, so it starts blind.
+/// any other block's bindings this walk cannot see, so it starts blind. A
+/// parameter is a whole number where its pair names that type (#3274).
 fn prover_nested(
 	mut walk: ProverWalk,
 	block: ref Block,
-	lambda: Vec[String]?,
+	lambda: Vec[(String, String)]?,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
@@ -10282,10 +10292,16 @@ fn prover_nested(
 	let is_lambda = lambda != null
 	if is_lambda {
 		let mut inner = scope.clone()
-		for param in lambda ?? [] {
+		for (param, whole) in lambda ?? [] {
 			inner.rebind(walk.arena, param)
 			inner.maps.remove(param)
 			inner.loose.insert(param.clone())
+			if !whole.is_empty() {
+				inner.ints.insert(param.clone())
+				if whole.starts_with("u") {
+					inner.not_negative(walk.arena, param)
+				}
+			}
 		}
 		inner.path = null
 		inner.exact = false
@@ -10565,6 +10581,7 @@ fn prover_call_precondition(
 		return
 	}
 	let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return
+	prover_unread_foreign(walk, callee, own, foreign, call, span)
 	if !foreign.requires.is_empty() {
 		// **A function of the package's other file is a claim at the call**
 		// (ADR-269 D20, #3272): proved, or refused, or checked there.
@@ -10733,11 +10750,18 @@ fn prover_a_call_on(
 	let mine = own_method(program, words, owner, name)
 	// **A method of the package's other file** (ADR-269 D5, #3272): held
 	// to the precondition its ledger entry carries, as a free function of
-	// that file is, the receiver put in for `self`.
-	if mine == null && own.functions.contains_key(callee) && prover_same_package(own, callee) {
+	// that file is, the receiver put in for `self`. A dependency's method
+	// is held to it too, and checked at the call where it is not proved:
+	// the method has one body, with no entry that checks (D20, #3254).
+	if mine == null && own.functions.contains_key(callee) {
 		let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return
+		prover_unread_foreign(walk, callee, own, foreign, call, span)
 		if foreign.requires.is_empty() {
 			return
+		}
+		let mut at_call: i64? = null
+		if prover_same_package(own, callee) {
+			at_call = call
 		}
 		let mut all: Vec[Expr] = [receiver.clone()]
 		all.extend(args.clone())
@@ -10747,7 +10771,7 @@ fn prover_a_call_on(
 			foreign.params,
 			foreign.requires,
 			all,
-			call,
+			at_call,
 			span,
 			scope,
 			at,
@@ -11260,6 +11284,31 @@ fn prover_foreign_contract(
 	let foreign = foreign_from(contract, shape, requires, ensures)
 	walk.state.foreign.insert(key.clone(), foreign.clone())
 	return foreign
+}
+
+/// **A precondition of another file's or package's function that does not
+/// read back** as a claim the prover reads (#3254): the call can neither
+/// prove it nor carry its check, and the function has one body, with no
+/// entry that checks it (ADR-269 D20); so it is a claim of the program not
+/// proved (`NK1300`), as a `std` rule that does not read back is.
+fn prover_unread_foreign(
+	mut walk: ProverWalk,
+	callee: ref String,
+	own: ref Ledger,
+	foreign: ref Foreign,
+	call: i64,
+	span: Span,
+) {
+	let contract = own.functions[callee] ?? return
+	if contract.requires.len() <= foreign.requires.len() || walk.state.in_test {
+		return
+	}
+	let key = (span.start as i64, call)
+	walk.std_claims.insert(key, f"{callee}: {contract.requires.join(" && ")}")
+	walk.held.insert(
+		key,
+		ClaimHeld::AtRunTime("the precondition does not read back as a claim the prover reads"),
+	)
 }
 
 /// **A `std` function's contract, where it has a precondition** (ADR-269
@@ -13133,6 +13182,36 @@ fn prover_unsigned_list(ty: ref Type, words: ref winnow_grammar::InternerContext
 		return element.generics.is_empty() && is_unsigned(words.resolve(element.name))
 	}
 	return false
+}
+
+/// **A lambda takes its parameters' types from the function type its `let`
+/// writes** (ADR-269 D4, #3274): `let f: fn(i64) -> i64 = fn(x) { … }` binds
+/// `x` as an `i64`, so a guard on it in the body proves. Kept by the lambda's
+/// node for `prover_blocks_in`; a nullable, view or `mut` parameter type is no
+/// whole number.
+fn prover_typed_lambda(
+	mut walk: ProverWalk,
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let t = ty ?? return
+	if t.code == null || t.is_nullable {
+		return
+	}
+	match value {
+		Expr::Closure { .. } => {},
+		else => return,
+	}
+	let mut types: Vec[String] = []
+	for param in t.generics {
+		let whole = !param.is_nullable
+			&& !param.is_view
+			&& !param.is_mut
+			&& prover_typed(param, words, 0)
+		types.push(if whole { words.resolve(param.name).clone() } else { "" })
+	}
+	walk.state.typed_lambdas.insert(id_of(value) as i64, types)
 }
 
 /// `prover_typed` of a `let`'s type, where a `let` written without one has

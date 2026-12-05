@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1629] — 2026-12-05
+
+**Builders' changes (#3274)**
+- A guard on a lambda's parameter now proves a callee's precondition when the lambda's `let` writes its function type (`let f: fn(i64) -> i64 = fn(x) { if x >= 1 { return need(x) } ... }`), as NK2711's help says.
+- A function with a precondition taken as a value is refused (NK2710 for a `pub extern fn` C calls, NK2711 for a value): every way into a precondition proves it or is refused; the Rust host's two such functions return their failure instead (#3254)
+
 ## [0.0.1628] — 2026-12-05
 
 **bounds rules: check the found rules in batches under the fact cap and keep their facts past it (ADR-369 D4) (#2786)**

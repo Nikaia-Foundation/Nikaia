@@ -1,0 +1,130 @@
+// #3254 (ADR-269 D20): a function with a precondition is emitted once, with
+// no `__unchecked` twin and no checked entry, and every call calls that body.
+// The program's calls prove the precondition: a free function, a method on
+// another receiver and on `self`, a call in a lambda behind a guard, a copy
+// made per type. `scripts/twins.nika` counts no twin in the lowered Rust.
+// At `unproved-claims = "warn"` the call that does not prove it checks it
+// where it stands, over a call's result bound to the parameter first: `abc`
+// runs, an empty text stops at the method's precondition.
+use std::env
+use std::fs
+use std::process
+
+// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn proved_source() -> String {
+	return "struct Counter {
+	total: i64,
+}
+
+impl Counter {
+	fn add(self, n: i64) -> i64 {
+		assert(n > 0)
+		return self.total + n
+	}
+	fn twice(self, n: i64) -> i64 {
+		assert(n > 0)
+		return self.add(n) + self.add(n)
+	}
+}
+
+fn half(n: i64) -> i64 {
+	assert(n >= 0)
+	return n / 2
+}
+
+fn first[T: Clone](xs: Vec[T], at: i64) -> T {
+	assert(0 <= at && at < xs.len())
+	return xs[at].clone()
+}
+
+fn main() throws {
+	let c = Counter { total: 1 }
+	let k = 5
+	println(half(4))
+	println(c.add(2))
+	println(c.twice(k))
+	let f: fn(i64) -> i64 = fn(x) {
+		if x >= 0 {
+			return half(x)
+		}
+		return 0
+	}
+	println(f(8))
+	let v: Vec[i64] = [7, 8, 9]
+	println(first(v, 2))
+}
+"
+}
+
+fn warned_source() -> String {
+	return "struct Counter {
+	total: i64,
+}
+
+impl Counter {
+	fn add(self, n: i64) -> i64 {
+		assert(n > self.total)
+		return self.total + n
+	}
+}
+
+fn count(s: String) -> i64 {
+	return s.len() as i64
+}
+
+fn main() throws {
+	let c = Counter { total: 1 }
+	println(c.add(count(\"TEXT\")))
+}
+"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain(repo.clone())
+	fs::write("proved.nika", tmp, proved_source())
+	let ran = process::run(nikaia.clone(), ["run", "proved.nika"]; dir: tmp.path().to_text())
+	print(ran.stdout)
+	println(f"exit {ran.code}")
+	let lowered = process::run(
+		nikaia.clone(),
+		["lower", "proved.nika", "-o", "proved.rs"]; dir: tmp.path().to_text(),
+	)
+	println(f"lower exit {lowered.code}")
+	let twins = process::run(
+		nikaia.clone(),
+		["run", f"{repo}/scripts/twins.nika", "--", "proved.rs"]; dir: tmp.path().to_text(),
+	)
+	for line in twins.stdout.lines() {
+		if line.starts_with("| total") {
+			let cells: Vec[String] = line.split("|").map(fn(c) { c.trim().clone() }).collect()
+			println(f"twins: {cells[2]}")
+		}
+	}
+	for text in ["abc", ""] {
+		fs::write("warned.nika", tmp, warned_source().replace("TEXT", text))
+		let out = process::run(
+			nikaia.clone(),
+			["run", "--unproved-claims=warn", "warned.nika"]; dir: tmp.path().to_text(),
+		)
+		print(out.stdout)
+		for line in out.stderr.lines() {
+			let t = line.trim()
+			if t.starts_with("precondition of") || t.starts_with("n is ") || t.contains("NK1343") {
+				println(t)
+			}
+		}
+		println(f"exit {out.code}")
+	}
+}
