@@ -2592,6 +2592,15 @@ fn uri_decoded(s: String) -> String sync {
 	return Bytes(out).text_lossy()
 }
 
+// A node's tag resolved, as text of its own: an event does not view the
+// document's tag, so the events outlive the document they were walked from.
+fn owned_tag(ds: ref Vec[Dir], t: String?) -> String? sync {
+	return match resolved(ds, t) {
+		null => null
+		x => x.clone()
+	}
+}
+
 // A node's start event: its span, anchor and tag (resolved, by `resolved`).
 fn opening(kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event sync {
 	return Event {
@@ -2601,7 +2610,7 @@ fn opening(kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event sync {
 		explicit: false,
 		flow: n.flow,
 		anchor: n.anchor,
-		tag: resolved(ds, n.tag),
+		tag: owned_tag(ds, n.tag),
 		style: Style::Plain,
 		value: "",
 		text: null,
@@ -2647,7 +2656,7 @@ fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 			explicit: false,
 			flow: false,
 			anchor: n.anchor,
-			tag: resolved(ds, n.tag),
+			tag: owned_tag(ds, n.tag),
 			style: s.style,
 			value: n.raw,
 			text: text(s),
@@ -2659,7 +2668,7 @@ fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 			explicit: false,
 			flow: false,
 			anchor: n.anchor,
-			tag: resolved(ds, n.tag),
+			tag: owned_tag(ds, n.tag),
 			style: n.style,
 			value: n.raw,
 			text: null,

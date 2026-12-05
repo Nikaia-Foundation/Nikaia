@@ -68,6 +68,7 @@ signature = "(ref mut self, keep root: ref Node) -> String from self"
 
 [fn."Writer::double"]
 sync = true
+mixed = ["t"]
 panics = true
 touches = []
 views = ["t: borrowed"]
@@ -101,6 +102,7 @@ signature = "(ref mut self)"
 
 [fn."Writer::literal"]
 sync = true
+mixed = ["t"]
 panics = true
 touches = []
 views = ["t: borrowed"]
@@ -116,6 +118,7 @@ signature = "(ref mut self, keep n: ref Node, mapping: bool, simple: bool)"
 
 [fn."Writer::plain"]
 sync = true
+mixed = ["t"]
 panics = true
 touches = []
 views = ["t: borrowed"]
@@ -143,6 +146,7 @@ signature = "(ref mut self)"
 
 [fn."Writer::put_text"]
 sync = true
+mixed = ["s"]
 panics = true
 touches = []
 views = ["s: borrowed"]
@@ -164,6 +168,7 @@ signature = "(ref mut self, keep n: ref Node, simple: bool)"
 
 [fn."Writer::single"]
 sync = true
+mixed = ["t"]
 panics = true
 touches = []
 views = ["t: borrowed"]
@@ -189,6 +194,7 @@ signature = "(keep input: ?, keep lim: Limits) -> Vec[Document]"
 
 [fn."allowed"]
 sync = true
+mixed = ["t"]
 panics = true
 touches = []
 views = ["t: borrowed"]
@@ -296,6 +302,7 @@ signature = "(n: ref Node) -> i64"
 
 [fn."digits_in"]
 sync = true
+mixed = ["s"]
 panics = false
 touches = []
 views = ["s: borrowed"]
@@ -357,6 +364,7 @@ signature = "(c: scalar) -> String"
 
 [fn."escape_event"]
 sync = true
+mixed = ["v"]
 panics = false
 touches = []
 views = ["v: borrowed"]
@@ -401,6 +409,7 @@ signature = "(input: ref Bytes, at: i64) -> bool"
 
 [fn."fits"]
 sync = true
+mixed = ["s"]
 panics = true
 touches = []
 views = ["s: borrowed"]
@@ -490,6 +499,7 @@ signature = "(x: scalar) -> bool"
 
 [fn."is_false"]
 sync = true
+mixed = ["s"]
 panics = false
 touches = []
 views = ["s: borrowed"]
@@ -497,6 +507,7 @@ signature = "(s: String) -> bool"
 
 [fn."is_float"]
 sync = true
+mixed = ["s"]
 panics = false
 touches = []
 views = ["s: borrowed"]
@@ -516,6 +527,7 @@ signature = "(x: scalar) -> bool"
 
 [fn."is_int"]
 sync = true
+mixed = ["s"]
 panics = true
 touches = []
 views = ["s: borrowed"]
@@ -537,6 +549,7 @@ signature = "(k: ref Node) -> bool"
 
 [fn."is_null"]
 sync = true
+mixed = ["s"]
 panics = false
 touches = []
 views = ["s: borrowed"]
@@ -550,6 +563,7 @@ signature = "(x: scalar) -> bool"
 
 [fn."is_true"]
 sync = true
+mixed = ["s"]
 panics = false
 touches = []
 views = ["s: borrowed"]
@@ -598,6 +612,7 @@ signature = "(t: ref String) -> i64"
 
 [fn."leading_zero_digits"]
 sync = true
+mixed = ["t"]
 panics = false
 touches = []
 views = ["t: borrowed"]
@@ -747,6 +762,14 @@ touches = []
 views = ["n: borrowed", "ds: borrowed", "<result>: borrowed"]
 signature = "(keep kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event"
 
+[fn."owned_tag"]
+sync = true
+mixed = ["t"]
+panics = false
+touches = []
+views = ["ds: borrowed", "t: borrowed"]
+signature = "(ds: ref Vec[Dir], t: String?) -> String?"
+
 [fn."pair_fits"]
 sync = true
 panics = true
@@ -828,6 +851,7 @@ signature = "(keep t: String) -> Node"
 
 [fn."radix_value"]
 sync = true
+mixed = ["t"]
 panics = true
 touches = []
 views = ["t: borrowed"]
@@ -845,6 +869,7 @@ signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, by
 
 [fn."reads_as_other"]
 sync = true
+mixed = ["t"]
 panics = false
 touches = []
 views = ["t: borrowed"]
@@ -852,6 +877,7 @@ signature = "(t: String) -> bool"
 
 [fn."requested"]
 sync = true
+mixed = ["t"]
 panics = false
 touches = []
 views = ["n: borrowed", "t: borrowed"]
@@ -866,9 +892,11 @@ signature = "(k: TagKind, s: ref String, plain: bool) -> Kind"
 
 [fn."resolved"]
 sync = true
+returns = "ref(t)"
+mixed = ["t", "<result>"]
 panics = false
 touches = []
-views = ["ds: borrowed", "t: borrowed"]
+views = ["ds: borrowed", "t: borrowed", "<result>: borrowed"]
 signature = "(ds: ref Vec[Dir], t: String?) -> String?"
 
 [fn."scalar_fits"]
@@ -881,6 +909,7 @@ signature = "(k: TagKind) -> bool"
 sync = true
 returns = "ref(n)"
 keeps = ["n"]
+mixed = ["<result>"]
 panics = true
 touches = []
 views = ["n: borrowed", "<result>: borrowed"]
@@ -932,6 +961,7 @@ signature = "(n: ref Node) -> String?"
 
 [fn."tag_kind"]
 sync = true
+mixed = ["t"]
 panics = false
 touches = []
 views = ["ds: borrowed", "t: borrowed"]
@@ -946,6 +976,7 @@ signature = "(tag: ref String?) -> i64"
 
 [fn."tag_written"]
 sync = true
+mixed = ["tag"]
 panics = true
 touches = []
 views = ["tag: borrowed"]
@@ -981,6 +1012,7 @@ signature = "(s: ref Scalar) -> String"
 sync = true
 returns = "ref(s)"
 keeps = ["s"]
+mixed = ["<result>"]
 panics = false
 touches = []
 views = ["s: borrowed", "<result>: borrowed"]
@@ -988,6 +1020,7 @@ signature = "(keep s: ref String) -> String"
 
 [fn."uri_escaped"]
 sync = true
+mixed = ["t"]
 panics = true
 touches = []
 views = ["t: borrowed"]
@@ -1003,6 +1036,7 @@ signature = "(c: scalar) -> i64"
 sync = true
 returns = "ref(s)"
 keeps = ["s"]
+mixed = ["<result>"]
 panics = true
 touches = []
 views = ["s: borrowed", "<result>: borrowed"]
@@ -1034,6 +1068,7 @@ signature = "() -> Writer"
 [fn."written_tag"]
 pub = true
 sync = true
+mixed = ["tag"]
 panics = true
 touches = []
 views = ["tag: borrowed"]
@@ -1189,6 +1224,7 @@ compares = true
 equates = true
 hashes = true
 tethered = ["anchor", "tag", "raw", "value"]
+mixed = ["tag"]
 
 [type."Props"]
 fields = ["start: u32", "end: u32", "anchor: ref String?", "tag: ref String?"]
@@ -1204,6 +1240,7 @@ compares = true
 equates = true
 hashes = true
 tethered = ["raw", "value"]
+mixed = ["value"]
 
 [type."Style"]
 pub = true
