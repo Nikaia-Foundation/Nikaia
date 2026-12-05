@@ -1,0 +1,35 @@
+// #3185: a `ref` struct parameter holding mixed text, whose result hands back
+// only a view field or text of its own, is lent for what it views, not borrowed
+// whole (`fn ev_text<'r>(s: &Sc<'r, 'r>)`), so a loop-local argument lives long enough.
+struct Sc { raw: String, value: String, quoted: bool }
+struct Doc { root: Sc }
+struct Ev { text: String, n: i64 }
+fn decoded(raw: String) -> String { return f"<{raw}>" }
+fn docs(input: String) -> Vec[Doc] {
+	let mut out: Vec[Doc] = []
+	for w in input.split(" ") {
+		let value = if w.starts_with("q") { decoded(w) } else { w }
+		out.push(Doc { root: Sc { raw: w, value: value, quoted: w.starts_with("q") } })
+	}
+	return out
+}
+fn ev_text(s: ref Sc) -> String {
+	if s.quoted { return s.value.clone() }
+	if s.raw.starts_with("x") { return f"{s.raw}~" }
+	return s.raw
+}
+fn handed_over(d: ref Doc) -> Vec[Ev] {
+	let mut out: Vec[Ev] = []
+	out.push(Ev { text: ev_text(d.root), n: 1 })
+	return out
+}
+fn main() throws {
+	let input = f"a xb qc {1}"
+	let mut all: Vec[Ev] = []
+	let ds = docs(input)
+	for d in ds.drain() {
+		let some = handed_over(d)
+		for e in some.drain() { all.push(e) }
+	}
+	for e in all { println(f"{e.text} {e.n}") }
+}

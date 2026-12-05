@@ -940,6 +940,28 @@ impl EmitState {
 							source_mixed = false
 						},
 					}
+					// **Whether the body lends text the parameter itself holds**
+					// (#3185): `ev_text(s: ref Sc) -> String` handing back `s.raw`,
+					// a view, or text of its own views only what `s` views, mixed
+					// result or not.
+					let mut lends_own = true
+					match ret_type {
+						each => {
+							if source_mixed || each.either {
+								let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
+								callers.insert(own_name.clone())
+								lends_own = emit_lends_own_text(
+									world,
+									body,
+									emit_text(world, args[at].name),
+									args[at].ty,
+									callers,
+								)
+							}
+						},
+						null => {},
+					}
+					source_mixed = source_mixed && lends_own
 					if self.carries_a_view(world, args[at].ty)
 						&& self.borrows(world, args[at].ty.name)
 						&& args[at].ty.generics.is_empty() {
@@ -948,7 +970,7 @@ impl EmitState {
 									// A result both kinds flow into may hand back
 									// the parameter's own text, so it is a borrow
 									// of the parameter (#1341).
-									source_nested = !each.either
+									source_nested = (!each.either || !lends_own)
 										&& !source_mixed
 										&& (each.name != args[at].ty.name || !emit_holds_a_ref_of_a_type(
 											world,
@@ -2062,6 +2084,227 @@ fn emit_holds_mixed_text(
 		}
 	}
 	return false
+}
+
+/// Whether a type holds text the value itself owns or may own: an owned
+/// `String`, mixed text (ADR-text-representation-v2 D15), in itself, its
+/// generics or a field of a struct of this file. A view read out of such text
+/// points into the value, not into what the value views (#3185).
+fn emit_holds_own_text(
+	world: ref EmitWorld,
+	ty: ref Type,
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	if ty.either {
+		return true
+	}
+	let own = world.words.resolve(ty.name)
+	if own == "String" && !ty.is_view {
+		return true
+	}
+	for inner in ty.generics {
+		if emit_holds_own_text(world, inner, seen) {
+			return true
+		}
+	}
+	if seen.contains(own) {
+		return false
+	}
+	seen.insert(own.clone())
+	for item in world.items {
+		match item.node {
+			Item::Struct { name, fields, .. } => {
+				if world.words.resolve(name) == own {
+					for field in fields {
+						if emit_holds_own_text(world, field.ty, seen) {
+							return true
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// Whether `expr` is the parameter `param` or a chain of fields read off it.
+fn emit_rooted_at(world: ref EmitWorld, expr: ref Expr, param: ref String) -> bool {
+	return match expr {
+		Expr::Variable(name, _) => world.words.resolve(name) == param,
+		Expr::Field { base, .. } => emit_rooted_at(world, base, param),
+		else => false,
+	}
+}
+
+/// The type of such a chain, where every struct on it is one of this file
+/// without generics; `null` where it is not known.
+fn emit_rooted_type(world: ref EmitWorld, expr: ref Expr, param_ty: ref Type) -> Type? {
+	match expr {
+		Expr::Field { base, name, .. } => {
+			let outer = emit_rooted_type(world, base, param_ty) ?? return null
+			if !outer.generics.is_empty() || outer.is_nullable {
+				return null
+			}
+			let own = world.words.resolve(outer.name)
+			let wanted = world.words.resolve(name)
+			for item in world.items {
+				match item.node {
+					Item::Struct { name: declared, generics, fields, .. } => {
+						if world.words.resolve(declared) == own && generics.is_empty() {
+							for field in fields {
+								if world.words.resolve(field.name) == wanted {
+									return field.ty.clone()
+								}
+							}
+						}
+					},
+					else => {},
+				}
+			}
+			return null
+		},
+		else => {
+			return param_ty.clone()
+		},
+	}
+}
+
+/// **Whether a body lends text the parameter itself holds** (#3185): reads
+/// an owned or mixed text of `param`, or a part holding such text, anywhere
+/// but where it is copied or only looked at (`.clone()`, `.len()`, an
+/// f-string's hole, a comparison) or handed to a function of this file that
+/// lends no such text of its own parameter. Only then is a mixed result a
+/// borrow of the parameter itself (#1341, #3179); else it views only what
+/// the parameter views (ADR-text-representation-v2 D21): `fn ev_text<'r>(s:
+/// &Sc<'r, 'r>) -> EitherText<'r>`.
+fn emit_lends_own_text(
+	world: ref EmitWorld,
+	body: ref Block,
+	param: ref String,
+	param_ty: ref Type,
+	mut callers: collections::BTreeSet[String],
+) -> bool {
+	let all = visited_in_block(body)
+	let mut fine: collections::BTreeSet[u32] = collections::BTreeSet()
+	for each in all {
+		match each {
+			// The longer chain is judged on its own.
+			Expr::Field { base, .. } => {
+				fine.insert(id_of(base))
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let called = world.words.resolve(method)
+				if ["clone", "len", "is_empty", "starts_with", "ends_with", "contains"].contains(
+					called,
+				) {
+					fine.insert(id_of(receiver))
+					for arg in args {
+						fine.insert(id_of(arg))
+					}
+				}
+			},
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Hole { expr, .. } => {
+							fine.insert(id_of(expr))
+						},
+						else => {},
+					}
+				}
+			},
+			Expr::Binary { op, lhs, rhs, .. } => {
+				match op {
+					BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => {
+						fine.insert(id_of(lhs))
+						fine.insert(id_of(rhs))
+					},
+					else => {},
+				}
+			},
+			Expr::Call { func, args, .. } => {
+				match func {
+					Expr::Variable(callee, _) => {
+						for at in 0..<args.len() {
+							if emit_rooted_at(world, args[at], param)
+								&& !emit_callee_lends_own_text(
+									world,
+									world.words.resolve(callee),
+									at,
+									callers,
+								) {
+									fine.insert(id_of(args[at]))
+								}
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+	for each in all {
+		let id = id_of(each)
+		if (id == 0 || !fine.contains(id)) && emit_rooted_at(world, each, param) {
+			match emit_rooted_type(world, each, param_ty) {
+				ty => {
+					let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+					if emit_holds_own_text(world, ty, seen) {
+						return true
+					}
+				},
+				null => {
+					return true
+				},
+			}
+		}
+	}
+	return false
+}
+
+/// Whether the function `callee` of this file lends, through its parameter
+/// at `at`, text that parameter itself holds; `true` where that is not known
+/// (a function on the way to itself, a `keep` or `mut` parameter).
+fn emit_callee_lends_own_text(
+	world: ref EmitWorld,
+	callee: ref String,
+	at: i64,
+	mut callers: collections::BTreeSet[String],
+) -> bool {
+	if callers.contains(callee) {
+		return true
+	}
+	for item in world.items {
+		match item.node {
+			Item::Fn { name, receiver, generics, args, body, .. } => {
+				let named = match name {
+					each => world.words.resolve(each) == callee,
+					null => false,
+				}
+				if named {
+					if receiver != null || !generics.is_empty() || at >= args.len() {
+						return true
+					}
+					for arg in args {
+						if arg.mutable || arg.keep || world.words.resolve(arg.name) == "" {
+							return true
+						}
+					}
+					callers.insert(callee.clone())
+					return emit_lends_own_text(
+						world,
+						body,
+						world.words.resolve(args[at].name),
+						args[at].ty,
+						callers,
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	return true
 }
 
 /// **The trait of code that may change what it captures** (ADR-views-v4 D17):
