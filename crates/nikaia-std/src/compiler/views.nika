@@ -2562,9 +2562,6 @@ struct ResultSrcKnown {
 	// The parameters by position, `self` first where there is a receiver.
 	params: Vec[String],
 	reach: collections::BTreeSet[String],
-	// The parameters both kinds of text flow into (`String` or `String?`):
-	// what is given there is moved in (ADR-text-representation-v2 D14).
-	mixed: collections::BTreeSet[String],
 }
 
 // The walk of one body: the parameters each name may carry a view of, and the
@@ -4224,7 +4221,7 @@ fn rsrc_callee(
 	everything: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
 	let found = known[key]?.clone()
-		?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none(), mixed: rsrc_none() }
+		?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none() }
 	if found.declared {
 		let mut out = rsrc_none()
 		for entry in found.reach {
@@ -4245,11 +4242,7 @@ fn rsrc_callee(
 			if at < 0 || at >= positional.len() {
 				return everything.clone()
 			}
-			let mut given = positional[at].clone()
-			if found.mixed.contains(borrowed) {
-				given = rsrc_moved_in(given)
-			}
-			let mapped = rsrc_under(rsrc_path_of(entry), given)
+			let mapped = rsrc_under(rsrc_path_of(entry), positional[at])
 			if written.starts_with("~") {
 				rsrc_join(out, rsrc_all_loose(mapped))
 			} else {
@@ -4286,54 +4279,6 @@ fn rsrc_callee(
 			return everything.clone()
 		}
 		rsrc_join(out, rsrc_under(path, positional[at]))
-	}
-	return out
-}
-
-// The parameters of a function both kinds of text flow into, `String` or
-// `String?` (ADR-text-representation-v2 D13, D14).
-//
-// **Only one the callee keeps is moved in** (#3178): a mixed parameter the
-// body only reads from (a view cut from it handed back) is lent what it is
-// given, so the result still views the argument.
-fn rsrc_mixed_params(
-	asked: ref Asked,
-	args: ref Vec[FnArg],
-	contract: ref FnContract?,
-) -> collections::BTreeSet[String] {
-	let mut out = rsrc_none()
-	let own = contract ?? return out
-	for arg in args {
-		let name = asked.names.resolve(arg.name).clone()
-		if arg.ty.either && rsrc_text_or_none(asked, arg.ty) && own.keeps.contains(name) {
-			out.insert(name)
-		}
-	}
-	return out
-}
-
-// **What is given to a parameter both kinds flow into is moved in**
-// (ADR-text-representation-v2 D14, #3162): text a parameter taken by value
-// holds itself (`^a`) goes in as what `a` views, not a view cut from `a`,
-// and a parameter's own text handed on whole (`=a`) leaves no view at all.
-fn rsrc_moved_in(given: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
-	let mut out = rsrc_none()
-	for entry in given {
-		let param = rsrc_param_of(entry)
-		if param.starts_with("=") {
-			continue
-		}
-		if !param.starts_with("^") {
-			out.insert(entry.clone())
-			continue
-		}
-		let path = rsrc_path_of(entry)
-		let plain = rsrc_unheld(param)
-		if path.len() == 0 {
-			out.insert(plain)
-		} else {
-			out.insert(f"{path}:{plain}")
-		}
 	}
 	return out
 }
@@ -4518,14 +4463,12 @@ fn rsrc_seed(
 			if buffered(unit, asked, ret_type) {
 				let owner = text_of(asked, subject)
 				let key = rsrc_key(owner, function_name(asked.names, name))
-				let own_contract = asked.own.functions[key]?.clone()
 				known.insert(
 					key,
 					ResultSrcKnown {
 						declared: true,
 						params: rsrc_params(asked, receiver, args, config),
 						reach: rsrc_none(),
-						mixed: rsrc_mixed_params(asked, args, own_contract),
 					},
 				)
 			}
@@ -4663,21 +4606,11 @@ fn rsrc_function(
 				reach.extend(sources.clone())
 			}
 			let before = known[key]?.clone()
-				?? ResultSrcKnown {
-					declared: false,
-					params: [],
-					reach: rsrc_none(),
-					mixed: rsrc_none(),
-				}
+				?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none() }
 			let changed = before.reach.len() != reach.len()
 			known.insert(
 				key.clone(),
-				ResultSrcKnown {
-					declared: true,
-					params: params,
-					reach: reach.clone(),
-					mixed: rsrc_mixed_params(asked, args, own_contract),
-				},
+				ResultSrcKnown { declared: true, params: params, reach: reach.clone() },
 			)
 			if report {
 				let of = of_what(owner, function)
