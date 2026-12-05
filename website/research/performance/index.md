@@ -38,6 +38,14 @@ inputs. Most rows count more, often several times more. The table says what
 is known of the cause of each loss, keeps every row and names the commit
 whose lock its Rust was built with.
 
+A workflow counts the same programs every day on the newest tested state.
+The chart shows each one's instructions divided by those of its Rust entry
+over the last 30 days, on a scale that doubles at each line. Below 1 a Nikaia
+program does less work than its Rust entry. A dashed line is the program as
+first written, a solid one the program written for speed.
+
+<!-- bench-history -->
+
 ## The questions
 
 ### Can safe code reach the speed of the fastest unsafe code?

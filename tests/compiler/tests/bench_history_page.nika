@@ -1,0 +1,55 @@
+// tools/bench-history.nika page (#3290): on a history of three days, the
+// chart of the last 30 days, Nikaia's instructions divided by the Rust
+// entry's (`first` dashed, `speed` solid, a case without `speed` with one
+// line), and the table of the newest day.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	let mut history = String()
+	for day in [["2026-11-23", "300", "50"], ["2026-12-04", "250", "90"], ["2026-12-05", "180", "110"]] {
+		let head = f"{day[0]}\t123456789\t0.0.1700\tgame"
+		history.push_str(f"{head}\tn-body\trust\t100\t1\n")
+		history.push_str(f"{head}\tn-body\tfirst\t{day[1]}\t1\n")
+		history.push_str(f"{head}\tn-body\tspeed\t{day[2]}\t1\n")
+		history.push_str(f"{head}\tbinary-trees\trust\t1000\t1\n")
+		history.push_str(f"{head}\tbinary-trees\tfirst\t3400\t1\n")
+	}
+	fs::write("history.tsv", tmp, history)
+	fs::create_dir("out", tmp)
+	let r = process::run(
+		nikaia,
+		[
+			"run",
+			f"{repo}/tools/bench-history.nika",
+			"--",
+			"page",
+			"--history",
+			"history.tsv",
+			"--out",
+			"out",
+			"--rustc",
+			"rustc 1.97.0",
+		]; dir: dir,
+	)
+	if !r.ok { println(f"page failed: {r.stderr}") }
+	println("table.md:")
+	print(fs::read_to_string("out/table.md", tmp))
+	println("chart.svg:")
+	print(fs::read_to_string("out/chart.svg", tmp))
+}

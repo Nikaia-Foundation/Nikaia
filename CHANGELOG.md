@@ -8,6 +8,17 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1632] — 2026-12-05
+
+**Builders' changes (#3290)**
+- Compiler: the checker's expression and block walks reuse one scratch list instead of allocating two lists per node (about 2 % fewer instructions on a gate check, #2382)
+- Benchmark history | The website's performance page shows each Benchmarks Game program's instructions against its Rust entry, counted daily by the workflow bench-history, as a 30-day chart and the newest table.
+
+## [0.0.1631] — 2026-12-05
+
+**docs: README, guide, website and benches say what holds after the switch user-parallelism went (one build, user-pool) (#3308)**
+- docs: the README, guide and website show user-pool in the runtime configuration instead of the removed manifest key user-parallelism, and state async(deferred) and a panic ending only its task as built
+
 ## [0.0.1630] — 2026-12-05
 
 **task-block: the program's allocator takes blocks up to 1 KiB from size classes of its own (#3298)**

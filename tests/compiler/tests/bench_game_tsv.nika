@@ -1,0 +1,61 @@
+// benches/game/game.nika -- --tsv (#3290): the rows of the daily history,
+// one per program counted, `game case variant instructions mispredicted`.
+// `--dry-run` counts nothing and gives every Nikaia program one fixed count
+// and every Rust entry counted another; `--rust-from FILE` takes the `rust`
+// rows FILE holds, here every problem's but fasta's, which is counted.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let mut rows = String()
+	for case in [
+		"n-body",
+		"spectral-norm",
+		"fannkuch-redux",
+		"binary-trees",
+		"k-nucleotide",
+		"reverse-complement",
+		"json-small",
+		"json-large",
+		"json-deep",
+	] {
+		rows.push_str(f"game\t{case}\trust\t{case.len() * 1000}\t{case.len()}\n")
+	}
+	fs::write("rust.tsv", tmp, rows)
+	let dir = tmp.path().to_text()
+	let all = process::run(
+		nikaia.clone(),
+		["run", f"{repo}/benches/game/game.nika", "--", "--tsv", "--dry-run"]; dir: dir.clone(),
+	)
+	println("every entry counted:")
+	print(all.stdout)
+	let taken = process::run(
+		nikaia,
+		[
+			"run",
+			f"{repo}/benches/game/game.nika",
+			"--",
+			"--tsv",
+			"--dry-run",
+			"--rust-from",
+			"rust.tsv",
+		]; dir: dir,
+	)
+	println("the entries from rust.tsv, fasta's counted:")
+	print(taken.stdout)
+	if !taken.ok { println(taken.stderr) }
+}
