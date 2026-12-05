@@ -468,7 +468,9 @@ impl ProverState {
                     operands.push((property_shown(name), rust_text(&arena, value, &mut *escape)));
                 }
                 let check = PreconditionCheck { rust: rust_text(&arena, nikaia_std::index::or(goal, || 0), &mut *escape), written: pre.failure(callee), message: claim_text_of((pre.message).as_deref()), operands };
-                this_reach = CallReach::Checked(vec![check]);
+                let mut in_goal: collections::BTreeSet<String> = collections::BTreeSet::new();
+                arena.variables(nikaia_std::index::or(goal, || 0), &mut in_goal);
+                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match in_goal.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { name.starts_with("result@") || name.starts_with("divisor@") }) { __nikaia_found = true; break; } } __nikaia_found } } }) { this_reach = CallReach::Checked(vec![check]); }
             }
             outcome.reach = joined_reach(outcome.reach, this_reach);
         }
