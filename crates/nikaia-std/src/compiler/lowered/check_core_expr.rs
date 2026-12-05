@@ -195,6 +195,13 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
         },
         None => { state.flow.guarded = None; },
     }
+    if found.fallible && state.facts.async_received.contains(&(id_of(expr) as i64)) {
+        let function = nikaia_std::index::or(match state.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because a task reads the pending value started here before this line does.", "Where that value fails, the task that names it first receives the failure; a later read of the value itself throws `task::Abandoned` (ADR-async-v7 D43).", &format!("Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", function));
+    }
     ty
 }
 

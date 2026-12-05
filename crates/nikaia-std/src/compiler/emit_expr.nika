@@ -883,6 +883,7 @@ impl EmitState {
 						walk,
 						out,
 						host,
+						node,
 						receiver,
 						method,
 						args,

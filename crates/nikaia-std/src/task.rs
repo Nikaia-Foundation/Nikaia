@@ -33,7 +33,7 @@ pub use gate::{
     admission_first, admitted, admitted_sent, asked, limit,
 };
 pub use group::{
-    ChildHandle, Deferred, Ended, Polled, Read, Receiver, Rest, Settles, settled_after,
+    ChildHandle, Deferred, Ended, Here, Polled, Read, Receiver, Rest, Settles, settled_after,
 };
 use group::{Group, ended, ran};
 pub use moved::{Moved, moved};
@@ -911,6 +911,9 @@ pub struct Abandoned {
     pub(crate) waits_for: String,
     /// What `a`'s failure said.
     pub(crate) cause: AbandonedCause,
+    /// The read is of `a` itself, whose failure an earlier mention received
+    /// (ADR-async-v7 D43), not of a waiter of it (D41).
+    pub(crate) received_earlier: bool,
 }
 
 /// **The failure an [`Abandoned`] waiter waited for**, as its words: the error
@@ -933,7 +936,15 @@ impl Abandoned {
             waiter: String::new(),
             waits_for: waits_for.to_string(),
             cause: AbandonedCause(cause),
+            received_earlier: false,
         }
+    }
+
+    /// **A read of `a` itself after an earlier mention received its failure**
+    /// (ADR-async-v7 D43): it has no value to read.
+    pub(crate) fn received_earlier(mut self) -> Abandoned {
+        self.received_earlier = true;
+        self
     }
 
     /// A waiter cancelled where nothing recorded what it waited for.
@@ -959,6 +970,17 @@ impl Abandoned {
 
 impl std::fmt::Display for Abandoned {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.received_earlier {
+            match self.waits_for.is_empty() {
+                true => f.write_str("the pending value has no value")?,
+                false => write!(f, "`{}` has no value", self.waits_for)?,
+            }
+            return write!(
+                f,
+                ": it failed, and an earlier mention of it received the failure: {}",
+                self.cause
+            );
+        }
         match self.waiter.is_empty() {
             true => f.write_str("the task did not run to its end")?,
             false => write!(f, "`{}` did not run to its end", self.waiter)?,

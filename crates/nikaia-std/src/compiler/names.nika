@@ -276,6 +276,45 @@ pub fn diamond_waiters(
 	return out
 }
 
+/// **The pending values whose own read can be abandoned** (ADR-async-v7 D43,
+/// D8), by statement index: `let a = async e` with no fallback whose first
+/// mention in written order starts a task, and which a later statement that
+/// starts no task reads. Where `a` fails, that task receives the failure, so
+/// the later read of `a` throws `task::Abandoned`; whether `a` can fail is the
+/// caller's to ask.
+pub fn received_reads(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[i64] {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	let count = block.stmts.len() as i64
+	let mut at: i64 = 0
+	while at < count {
+		let shared = diamond_bare_binding(block.stmts[at].node, words) ?? ""
+		if shared != "" {
+			let mut task_first = false
+			let mut later = at + 1
+			while later < count {
+				let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+				names_in_statement(block.stmts[later].node, words, seen)
+				if seen.contains(shared) {
+					if diamond_starts_a_task(block.stmts[later].node) {
+						task_first = true
+					} else {
+						if task_first {
+							out.insert(at)
+						}
+						break
+					}
+				}
+				later += 1
+			}
+		}
+		at += 1
+	}
+	return out
+}
+
 /// The name of `let x = async e`, one name and no fallback; `null` for any
 /// other statement.
 fn diamond_bare_binding(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> String? {

@@ -33,7 +33,6 @@ impl EmitState {
         let (entry, element) = match recorded.split_once(" ") { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let (wide, low, bits) = emit_wide_native(element);
         if bits == 0 { return Ok(false); }
-        let signed = element.starts_with('i');
         let on: Option<Expr> = match receiver {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
@@ -67,28 +66,52 @@ impl EmitState {
         out.push(&format!("{{ let __wide: {} = ", wide));
         self.emit_core_nested(world, walk, out, host, &value, 0, depth, flow, scope)?;
         out.push("; ");
-        if args.len() == 1 && (AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("add")) || AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("sub"))) {
+        self.emit_wide_operation(world, walk, out, host, entry, element, args, depth, flow, scope)?;
+        Ok(true)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_wide_reached<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: i64, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+        let recorded: String = match match *nikaia_std::index::get(&self.facts.wide_calls, &at) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        let (entry, element) = match recorded.split_once(" ") { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        let (wide, _, bits) = emit_wide_native(element);
+        if bits == 0 { return Ok(false); }
+        out.push(&format!("{{ let __wide: {} = *::core::borrow::Borrow::<{}>::borrow(&__nikaia_it); ", wide, wide));
+        self.emit_wide_operation(world, walk, out, host, entry, element, args, depth, flow, scope)?;
+        Ok(true)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_wide_operation<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, entry: &str, element: &str, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let (wide, low, bits) = emit_wide_native(element);
+        let signed = element.starts_with('i');
+        if args.len() == 1 && (entry == "add" || entry == "sub") {
             out.push(&format!("__wide.checked_{}(", entry));
             self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
             out.push(") }");
-            return Ok(true);
+            return Ok(());
         }
-        if args.len() == 1 && AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("mul")) {
+        if args.len() == 1 && entry == "mul" {
             out.push("__wide.checked_mul((");
             self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
             out.push(&format!(") as {}) }}", wide));
-            return Ok(true);
+            return Ok(());
         }
-        if args.len() == 1 && (AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("div_rem")) || AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("rem"))) {
+        if args.len() == 1 && (entry == "div_rem" || entry == "rem") {
             out.push("let __by = (");
             self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
             out.push(&format!(") as {}; ", wide));
-            if AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("rem")) { out.push(&format!("if __by == 0 {{ None }} else {{ Some(__wide.wrapping_rem(__by) as {}) }} }}", element)); } else { out.push(&format!("match (__wide.checked_div(__by), __wide.checked_rem(__by)) {{ (Some(__q), Some(__r)) => Some((__q, __r as {})), _ => None }} }}", element)); }
-            return Ok(true);
+            if entry == "rem" { out.push(&format!("if __by == 0 {{ None }} else {{ Some(__wide.wrapping_rem(__by) as {}) }} }}", element)); } else { out.push(&format!("match (__wide.checked_div(__by), __wide.checked_rem(__by)) {{ (Some(__q), Some(__r)) => Some((__q, __r as {})), _ => None }} }}", element)); }
+            return Ok(());
         }
         if !args.is_empty() {
             out.push("__wide }");
-            return Ok(true);
+            return Ok(());
         }
         let done = match entry {
             "halves" => format!("(__wide as {}, (__wide >> {}) as {}) }}", low, bits, element),
@@ -99,7 +122,7 @@ impl EmitState {
             _ => String::from("__wide }"),
         };
         out.push(&done);
-        Ok(true)
+        Ok(())
     }
 }
 

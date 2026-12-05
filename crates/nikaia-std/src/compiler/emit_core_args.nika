@@ -4010,11 +4010,20 @@ impl EmitState {
 				scope,
 			)
 			walk.async_fallback = false
-			let mut joined = emit_async_joined(handle, channel, falls_back, emit_async_site(scope))
-			let mut alone = joined.clone()
+			// **The main line's own read of a shared value** (ADR-async-v7
+			// D43): where a task's earlier mention received its failure, it
+			// throws `task::Abandoned`; a task's mention is cancelled instead.
+			let line_handle = if shared { f"{handle}.here()" } else { handle.clone() }
+			let mut joined = emit_async_joined(
+				line_handle,
+				channel,
+				falls_back,
+				emit_async_site(scope),
+			)
+			let mut alone = emit_async_joined(handle, channel, falls_back, emit_async_site(scope))
 			if started.buf.ends_with(".await") {
 				joined = emit_async_joined_paused(
-					handle,
+					line_handle,
 					channel,
 					falls_back,
 					emit_async_line(walk.async_gates),

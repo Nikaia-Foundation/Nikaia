@@ -2953,11 +2953,12 @@ fn check_core_safe_call_type_keys(
 
 /// **`x?.m(…)` over a `T?`** (Part I 3.5): the same call, on the value
 /// inside, and the result flattened (ADR-278). A witness of `join` is its
-/// `within`, of a door's `set` its `after`.
+/// `within`, of a door's `set` its `after`. `expr` is the whole call.
 fn check_core_a_safe_call[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
+	expr: ref Expr,
 	inner: Ty,
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
@@ -3066,6 +3067,13 @@ fn check_core_a_safe_call[H: CheckHost](
 			written,
 			span,
 		)
+		// **A `Wide[T]`'s method** (Part I 2.2, #2936): recorded for the
+		// emitter as the plain call's is, with the types the ledger leaves
+		// open.
+		let widened: Ty? = state.wide_method(world, expr, inner, name, span)
+		if widened != null {
+			reached = widened ?? Ty::Unknown
+		}
 	}
 	// **A view out of a temporary needs something to point into** (ADR-278
 	// D21).
