@@ -1,0 +1,17 @@
+error[NK1235]: `@twin_of` is `std`'s own: only `std`'s source may write it.
+   --> tests/twin_of_outside_std.nika:12:5
+    |
+ 12 |     @twin_of("add")
+    |     ^^^^^^^^^^^^^^^
+    |
+    = note: It marks a method of a `std` type as the consuming twin of another, which the emitter writes where the receiver is not read again (ADR-text-representation-v2 D43).
+    = help: Remove it.
+error[NK1235]: `@twin_of` stands before a method of a `std` type, and this is a function.
+   --> tests/twin_of_outside_std.nika:18:1
+    |
+ 18 | @twin_of("main")
+    | ^^^^^^^^^^^^^^^^
+    |
+    = note: It marks a method of a `std` type as the consuming twin of another, which the emitter writes where the receiver is not read again (ADR-text-representation-v2 D43).
+    = help: Remove it.
+2 type errors

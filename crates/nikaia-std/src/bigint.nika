@@ -606,11 +606,11 @@ impl BigInt {
 
     /// **The consuming twins** (ADR-text-representation-v2 D42): `add`, `sub`, `neg`
     /// and `abs` where the receiver is not read again, the result written
-    /// into its digits. The emitter picks them at such a site; no program
-    /// writes their names (they are in the ledger like any `pub` method
-    /// until #2837 keeps them out of a program's reach).
+    /// into its digits. The emitter picks them at such a site, by their
+    /// `@twin_of` (D43); no program can name them (`NK1171`).
     /// A receiver of one digit has no buffer to work in, and its result
     /// needs none unless `other`'s is copied.
+    @twin_of("add")
     pub fn add_own(keep self, other: ref BigInt) -> BigInt sync {
         if self.digits.len() == 0 {
             return summed(self.sign, self, other.sign, other)
@@ -618,6 +618,7 @@ impl BigInt {
         return added_in(self.sign, self.digits, other.sign, other)
     }
 
+    @twin_of("sub")
     pub fn sub_own(keep self, other: ref BigInt) -> BigInt sync {
         if self.digits.len() == 0 {
             return summed(self.sign, self, -other.sign, other)
@@ -625,6 +626,7 @@ impl BigInt {
         return added_in(self.sign, self.digits, -other.sign, other)
     }
 
+    @twin_of("neg")
     pub fn neg_own(keep self) -> BigInt sync {
         let sign = self.sign
         if self.digits.len() == 0 {
@@ -633,6 +635,7 @@ impl BigInt {
         return made(-sign, self.digits)
     }
 
+    @twin_of("abs")
     pub fn abs_own(keep self) -> BigInt sync {
         if self.digits.len() == 0 {
             return small(1, self.low)
