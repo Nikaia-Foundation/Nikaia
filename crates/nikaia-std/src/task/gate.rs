@@ -172,6 +172,8 @@ pub trait Pollable {
     fn running(&self) -> bool;
     /// Whether it waits, unstarted, for a place (D37).
     fn queued(&self) -> bool;
+    /// Whether it ended: its gate keeps it no longer (#3237).
+    fn ended(&self) -> bool;
     /// Start it, a place being free: it runs to its first pause. `true`
     /// where it ended there.
     fn begin(&self, cx: &mut std::task::Context<'_>) -> bool;
@@ -188,6 +190,10 @@ impl Pollable for super::group::Rested<'_> {
 
     fn queued(&self) -> bool {
         self.is_queued()
+    }
+
+    fn ended(&self) -> bool {
+        self.is_ended()
     }
 
     fn begin(&self, cx: &mut std::task::Context<'_>) -> bool {
@@ -541,7 +547,18 @@ impl<'x> Waiting<'x> {
         self.gates.iter().all(|gate| gate.room_for(waiting))
     }
 
+    /// **Its tasks that may still run** (#3237): one that ended, or whose
+    /// cell is gone, is dropped, so neither a start nor a pump of the main
+    /// line walks the tasks that are done, which made a group's cost grow
+    /// with the square of its tasks.
+    fn prune(&self) {
+        self.members
+            .borrow_mut()
+            .retain(|member| member.cell.upgrade().is_some_and(|cell| !cell.ended()));
+    }
+
     fn queued_members(&self) -> i64 {
+        self.prune();
         self.members
             .borrow()
             .iter()
@@ -699,6 +716,7 @@ impl Waiting<'_> {
             outer.pump(cx);
         }
         loop {
+            self.prune();
             let members: Vec<_> = self
                 .members
                 .borrow()
@@ -739,9 +757,6 @@ impl Waiting<'_> {
                 }
             }
             drop(members);
-            self.members
-                .borrow_mut()
-                .retain(|member| member.cell.strong_count() > 0);
             if !progressed {
                 return;
             }
