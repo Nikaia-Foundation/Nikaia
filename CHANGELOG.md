@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1610] — 2026-12-05
+
+**CI: unsafe_crates runs 4 crates at once, so the test shards do not queue behind it (#3218)**
+- CI: the unsafe crates' matrix runs 4 jobs at once instead of 14, leaving runner slots to the test shards (which queued 8-11 min in run 47476361396).
+
 ## [0.0.1609] — 2026-12-05
 
 **ci: build the compiler shards' scripts once in the build and re-record the test times**
