@@ -2,7 +2,7 @@
 //
 // **A function or a method**, moved from `emit/mod.rs` (ADR-294, #125, #558,
 // E10-4): its signature - the lifetimes of every parameter and of the result,
-// the failure channel, the hidden map parameters, the unchecked entry - and
+// the failure channel, the hidden map parameters, a copy's checks - and
 // the call of the body (`emit_function_body`). What the Rust side keeps are
 // the seed table and its place (`seeds_begin`, `seeds_finish`, `seeded`), the
 // split of a result's lifetimes over several parameters, the `@inline` attribute and
@@ -1789,72 +1789,21 @@ impl EmitState {
 					},
 					null => {},
 				}
-				// **A function with a precondition has two entries** (ADR-269
-				// D20): `f` checks it and calls `f__unchecked`, which is the
-				// body. A copy made per type checks at the top of its body.
+				// **A function with a precondition has one body** (ADR-269
+				// D20, #3254): every way in proves it or is refused, and a
+				// call that does not prove it checks it where it stands. A
+				// copy made per type checks at the top of its body.
 				let checks: Vec[PreconditionCheck] = self.facts.entries.get(key)?.clone() ?? []
 				let mut check_lines: String = ""
 				for each in checks {
 					check_lines.push_str(emit_call_failed_check(each))
 				}
 				let mut pending: String? = null
-				if !checks.is_empty() && !copy {
-					out.push("#[allow(non_snake_case)]\n")
-					out.push(pad)
-					out.push(emit_fn_signature(
-						vis,
-						pausing,
-						f"{emitted}__unchecked",
-						declared,
-						params,
-						ret,
-					))
-					// The checked entry is written after the body, below, and
-					// carries the written hint too: a call from elsewhere
-					// reaches it first.
-					let mut hint_line: String = ""
-					match written_hint {
-						text => {
-							hint_line = f"{pad}{text}\n"
-						},
-						null => {},
-					}
-					let mut call: String = emitted.clone()
-					if receiver != null {
-						call = f"self.{emitted}"
-					} else if has_owner {
-						call = f"Self::{emitted}"
-					}
-					let mut names: Vec[String] = []
-					for each in params {
-						if !each.ends_with("self") {
-							let head = (each.split(":").next() ?? "").trim()
-							names.push((head.strip_prefix("mut ") ?? head).clone())
-						}
-					}
-					let mut entry: String = f"{pad}#[allow(dead_code)]\n{hint_line}{pad}"
-					if only_in_tests {
-						entry = f"{pad}#[cfg(test)]\n{entry}"
-					}
-					entry.push_str(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
-					entry.push_str("{ ")
-					entry.push_str(check_lines)
-					entry.push_str(call)
-					entry.push_str("__unchecked(")
-					entry.push_str(names.join(", "))
-					entry.push_str(")")
-					if pausing != "" {
-						entry.push_str(".await")
-					}
-					entry.push_str(" }\n")
-					pending = entry
-				} else if !checks.is_empty() {
-					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+				out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+				if !checks.is_empty() && copy {
 					out.push("{ ")
 					out.push(check_lines)
 					pending = "}"
-				} else {
-					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
 				}
 				// **The parameters a call has to await** (ADR-277 D11): those
 				// whose type is code and does not say `sync`.
@@ -1943,16 +1892,12 @@ impl EmitState {
 					},
 				}
 				walk.unpinned = outer_unpinned
-				// The checked entry after the unchecked one's body, or the brace
-				// that closes a copy's checks around its body.
+				// The brace that closes a copy's checks around its body.
 				match pending {
 					closing => {
-						if closing == "}" {
-							out.push(" }\n")
-						} else {
-							out.push("\n")
-							out.push(closing)
-						}
+						out.push(" ")
+						out.push(closing)
+						out.push("\n")
 					},
 					null => {
 						out.push("\n")

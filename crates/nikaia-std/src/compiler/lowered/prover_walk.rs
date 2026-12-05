@@ -3945,6 +3945,7 @@ pub(crate) fn prover_call_precondition(walk: &mut ProverWalk, callee: &str, call
         return;
     }
     let foreign = match prover_foreign_contract(walk, callee, own, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return };
+    prover_unread_foreign(walk, callee, own, &foreign, call, &span);
     if !foreign.requires.is_empty() {
         let mut at_call: Option<i64> = None;
         if prover_same_package(own, callee) { at_call = Some(call); }
@@ -3994,12 +3995,15 @@ pub(crate) fn prover_a_call_on(walk: &mut ProverWalk, receiver: &Expr, method: w
     let owner = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&callee, 0, __nikaia_at) } }.to_string());
     let name = nikaia_std::block::Text::from(words.resolve(method).to_string());
     let mine = own_method(program, words, &owner, &name);
-    if mine.is_none() && own.functions.contains_key(nikaia_std::index::as_text(&callee)) && prover_same_package(own, &callee) {
+    if mine.is_none() && own.functions.contains_key(nikaia_std::index::as_text(&callee)) {
         let foreign = match prover_foreign_contract(walk, &callee, own, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return };
+        prover_unread_foreign(walk, &callee, own, &foreign, call, &span);
         if foreign.requires.is_empty() { return; }
+        let mut at_call: Option<i64> = None;
+        if prover_same_package(own, &callee) { at_call = Some(call); }
         let mut all: Vec<Expr> = vec![receiver.clone()];
         all.extend(args.iter().cloned());
-        prover_record_call(walk, &callee, &foreign.params, &foreign.requires, &all, Some(call), span, scope, at, words, &mut *ask, &mut *model, &mut *escape, &mut *written_of);
+        prover_record_call(walk, &callee, &foreign.params, &foreign.requires, &all, at_call, span, scope, at, words, &mut *ask, &mut *model, &mut *escape, &mut *written_of);
         return;
     }
     if mine.is_none() {
@@ -4203,6 +4207,14 @@ pub(crate) fn prover_foreign_contract(walk: &mut ProverWalk, key: &str, own: &Le
     let foreign = foreign_from(contract, shape, &requires, &ensures);
     walk.state.foreign.insert(nikaia_std::block::Text::from(key.to_string()), Some(foreign.clone()));
     Some(foreign)
+}
+
+pub(crate) fn prover_unread_foreign(walk: &mut ProverWalk, callee: &str, own: &Ledger, foreign: &Foreign, call: i64, span: &Span) {
+    let contract = match *nikaia_std::index::get(&own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if (contract.requires.len() as i64) <= foreign.requires.len() as i64 || walk.state.in_test { return; }
+    let key = (span.start as i64, call);
+    walk.std_claims.insert(key, format!("{}: {}", callee, nikaia_std::block::Text::from(contract.requires.join(" && "))));
+    walk.held.insert(key, ClaimHeld::AtRunTime(String::from("the precondition does not read back as a claim the prover reads")));
 }
 
 pub(crate) fn prover_std_requires(walk: &mut ProverWalk, key: &str, library: &Ledger, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> Option<Foreign> {

@@ -834,8 +834,9 @@ impl ProverState {
 	/// `params`, is proved here, carried back to the caller's entry in the
 	/// first pass (D15), shown broken - every time, or for a state that
 	/// reaches the call (D8) - or checked by the call itself; where an
-	/// argument is one the prover does not read, the call reaches the checked
-	/// entry (D20). `escape` writes a name as the language below does.
+	/// argument is one the prover does not read, the call binds its arguments
+	/// to the parameters and checks them there (D20, #3254). `escape` writes
+	/// a name as the language below does.
 	/// `of_std`: a precondition `std`'s ledger publishes (`scalar::from`,
 	/// #1003). No `assert` of the program stands for it, so the call is the
 	/// claim: the outcome says how each condition is held there - proved,
@@ -1009,7 +1010,7 @@ impl ProverState {
 			// arguments in place of the parameters - where every argument is
 			// one the prover reads, which also makes it pure, so evaluating it
 			// once more for the check changes nothing. Where one is not, the
-			// call reaches the checked entry (D20).
+			// call binds its arguments to the parameters first (D20, #3254).
 			if of_std && !self.in_test {
 				if outcome.findings.len() != told {
 					outcome.held.push(ClaimHeld::AtRunTime("it is false at this call"))
@@ -1019,7 +1020,10 @@ impl ProverState {
 					outcome.held.push(ClaimHeld::AtRunTime("nothing before the call shows it"))
 				}
 			}
-			let mut this_reach = CallReach::Through
+			let mut this_reach = CallReach::Through(
+				names_at_call(params, escape),
+				checks_over_parameters(arena, callee, claims, escape),
+			)
 			if goal != null {
 				let mut operands: Vec[(String, String)] = []
 				for name in read {
@@ -1034,9 +1038,9 @@ impl ProverState {
 				}
 				// A goal that reads a value of the prover's own (`result@N`, a
 				// call's result in the argument; `divisor@N`) names nothing
-				// the language below has at the call: the call reaches the
-				// checked entry, which checks it over the parameters the
-				// arguments are bound to (#3273).
+				// the language below has at the call: the call binds its
+				// arguments to the parameters first and checks it over those
+				// (#3273, #3254).
 				let mut in_goal: collections::BTreeSet[String] = collections::BTreeSet()
 				arena.variables(goal ?? 0, in_goal)
 				if !in_goal.iter().any(fn(name) {
@@ -2146,4 +2150,45 @@ pub struct MutPlan {
 	pub scan: MutScan,
 	pub params: collections::BTreeSet[String],
 	pub taken: collections::BTreeSet[String],
+}
+
+/// **The parameters a call binds its arguments to** (#3254), in order, as
+/// the language below names them: `self` stays `self`, the receiver.
+fn names_at_call(params: ref Vec[String], escape: fn(ref String) -> String sync) -> Vec[String] {
+	let mut names: Vec[String] = []
+	for param in params {
+		if param == "self" {
+			names.push("self")
+		} else {
+			names.push(escape(param))
+		}
+	}
+	return names
+}
+
+/// **Every precondition of `callee` over its own parameters** (ADR-269 D20,
+/// #3254), as its body would have checked them: what a call that binds its
+/// arguments to the parameters checks.
+fn checks_over_parameters(
+	arena: ref logic::TermArena,
+	callee: ref String,
+	claims: ref Vec[PreClaim],
+	escape: fn(ref String) -> String sync,
+) -> Vec[PreconditionCheck] {
+	let mut checks: Vec[PreconditionCheck] = []
+	for claim in claims {
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		arena.variables(claim.term, read)
+		let mut operands: Vec[(String, String)] = []
+		for name in read {
+			operands.push((property_shown(name), rust_of_name(name, escape)))
+		}
+		checks.push(PreconditionCheck {
+			rust: rust_text(arena, claim.term, escape),
+			written: claim.failure(callee),
+			message: claim_text_of(claim.message),
+			operands: operands,
+		})
+	}
+	return checks
 }

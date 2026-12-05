@@ -461,7 +461,7 @@ impl ProverState {
                 }
             }
             if of_std && !self.in_test { if (outcome.findings.len() as i64) != told { outcome.held.push(ClaimHeld::AtRunTime(String::from("it is false at this call"))); } else if goal.is_none() { outcome.held.push(ClaimHeld::AtRunTime(String::from("an argument is not a whole number the prover reads"))); } else { outcome.held.push(ClaimHeld::AtRunTime(String::from("nothing before the call shows it"))); } }
-            let mut this_reach = CallReach::Through;
+            let mut this_reach = CallReach::Through(names_at_call(params, &mut *escape), checks_over_parameters(&arena, callee, claims, &mut *escape));
             if goal.is_some() {
                 let mut operands: Vec<(String, String)> = vec![];
                 operands.reserve(read.iter().size_hint().0); for name in read.iter() {
@@ -1044,5 +1044,24 @@ pub struct MutPlan {
     pub scan: MutScan,
     pub params: collections::BTreeSet<String>,
     pub taken: collections::BTreeSet<String>,
+}
+
+#[inline(always)]
+pub(crate) fn names_at_call(params: &[String], escape: &mut impl FnMut(&str) -> String) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    for param in params.iter() { if param == "self" { names.push(String::from("self")); } else { names.push(escape(param)); } }
+    names
+}
+
+pub(crate) fn checks_over_parameters(arena: &logic::TermArena, callee: &str, claims: &[PreClaim], escape: &mut impl FnMut(&str) -> String) -> Vec<PreconditionCheck> {
+    let mut checks: Vec<PreconditionCheck> = vec![];
+    checks.reserve(claims.iter().size_hint().0); for claim in claims.iter() {
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+        arena.variables(claim.term, &mut read);
+        let mut operands: Vec<(String, String)> = vec![];
+        operands.reserve(read.iter().size_hint().0); for name in read.iter() { operands.push((property_shown(name), rust_of_name(name, &mut *escape))); }
+        checks.push(PreconditionCheck { rust: rust_text(arena, claim.term, &mut *escape), written: claim.failure(callee), message: claim_text_of((claim.message).as_deref()), operands });
+    }
+    checks
 }
 
