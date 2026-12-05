@@ -66,7 +66,7 @@ row spectral-norm.nikaia run 122480374 1 4f44d8ca1b8c1656 NIKAIA_RUNTIME_CONFIG=
 count perf-aarch64 spectral-norm.nikaia 58003286
 on callgrind-x86_64 row spectral-norm.rust run 78973180 1 4f44d8ca1b8c1656 RAYON_NUM_THREADS=1 {work}/game-target/release/spectral-norm 300
 row fannkuch-redux.nikaia run 619300260 1 8240a83dc671a190 NIKAIA_RUNTIME_CONFIG={work}/fannkuch-redux/runtime.toml {work}/bin/fannkuch-redux 9
-count perf-aarch64 fannkuch-redux.nikaia 239993107
+count perf-aarch64 fannkuch-redux.nikaia 41237954
 on callgrind-x86_64 row fannkuch-redux.rust run 72032416 1 8240a83dc671a190 RAYON_NUM_THREADS=1 {work}/game-target/release/fannkuch-redux 9
 row binary-trees.nikaia run 893299628 1 b0af3a8c1c6ccf57 NIKAIA_RUNTIME_CONFIG={work}/binary-trees/runtime.toml {work}/bin/binary-trees 14
 count perf-aarch64 binary-trees.nikaia 431999116

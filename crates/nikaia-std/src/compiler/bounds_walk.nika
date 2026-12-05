@@ -3093,12 +3093,106 @@ fn bounding_range_of(
 			if second != null {
 				mask = second
 			}
-			let most = mask ?? return null
+			let most = mask ?? return bounding_and_range(
+				walk,
+				lhs,
+				rhs,
+				facts,
+				context,
+				program,
+				words,
+				ask,
+			)
 			return Range { lo: 0, hi: most }
+		},
+		// **`a | b` of two values not below zero lies between the larger of
+		// them and their sum**, and below the power of two above both: it
+		// sets no bit neither has (#3173). Of values inside `-2^m..<2^m` it
+		// stays inside it, as `^` does.
+		BinaryOp::BitOr => {
+			let a = bounding_range(walk, lhs, facts, context, program, words, ask) ?? return null
+			let b = bounding_range(walk, rhs, facts, context, program, words, ask) ?? return null
+			let m = (bounding_sign_bits(a) ?? return null).max(bounding_sign_bits(b) ?? return null)
+			let half = 1 << m
+			let a_lo = a.lo ?? -1
+			let b_lo = b.lo ?? -1
+			if a_lo >= 0 && b_lo >= 0 {
+				let sum = (a.hi ?? 0) + (b.hi ?? 0)
+				return Range { lo: a_lo.max(b_lo), hi: sum.min(half - 1) }
+			}
+			return Range { lo: -half, hi: half - 1 }
+		},
+		// **`x << k` by a constant keeps its value where it stays inside the
+		// type**, and else lies somewhere in the type: a shift loses the bits
+		// it moves out (ADR-285, #3173), so `(b as u32) << 24` of a byte is
+		// below `2^32`, and `(b as u32) << 25` only inside `u32`.
+		BinaryOp::Shl => {
+			let ty = context.shifts[at] ?? return null
+			let inside = Range::of_type(ty) ?? return null
+			// Any `i64` lies in its type: no bound worth a fact.
+			let mut held: Range? = null
+			if ty != "i64" && ty != "isize" {
+				held = Range::held_by_type(ty)
+			}
+			let by = bounding_range(walk, rhs, facts, context, program, words, ask) ?? return held
+			let k = by.lo ?? return held
+			let same = by.hi ?? return held
+			if k != same || k < 0 || k >= 62 {
+				return held
+			}
+			let x = bounding_range(walk, lhs, facts, context, program, words, ask) ?? return held
+			let lo = x.lo ?? return held
+			let hi = x.hi ?? return held
+			if lo < 0 {
+				return held
+			}
+			let top = hi.checked_mul(1 << k) ?? return held
+			if top > (inside.hi ?? 0) {
+				return held
+			}
+			return Range { lo: lo << k, hi: top }
 		},
 		else => {},
 	}
 	return null
+}
+
+/// **`a & b` where a side is not below zero lies between zero and that
+/// side** (#3173): it sets no bit that side lacks, and so not the sign.
+fn bounding_and_range(
+	mut walk: BoundsWalk,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Range? {
+	let a = bounding_below_mask(walk, lhs, facts, context, program, words, ask)
+	let b = bounding_below_mask(walk, rhs, facts, context, program, words, ask)
+	let first = a ?? return b
+	let second = b ?? return first
+	return Range { lo: 0, hi: (first.hi ?? 0).min(second.hi ?? 0) }
+}
+
+/// `0..=hi` where `side` lies inside it, not below zero.
+fn bounding_below_mask(
+	mut walk: BoundsWalk,
+	side: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Range? {
+	let r = bounding_range(walk, side, facts, context, program, words, ask) ?? return null
+	let lo = r.lo ?? return null
+	let hi = r.hi ?? return null
+	if lo < 0 {
+		return null
+	}
+	return Range { lo: 0, hi: hi }
 }
 
 /// The least `m <= 62` with `range` inside `-2^m..<2^m`; nothing where it
