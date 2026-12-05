@@ -1,0 +1,22 @@
+// A handle task with a fallback, joined under a `catch` that reads its
+// error in a `main` whose set is `IoError` alone (ADR-async-v7 D22, #2945):
+// the handle hands `task::OrCrash` of that envelope, which the handler
+// opens as the box. The task succeeds, so the join's value is printed.
+use std::time
+
+fn slow() -> i64 throws {
+	time::sleep(5.millis())
+	return 1
+}
+
+fn main() throws {
+	let h = async(handle) fn { slow() } catch {
+		println("fallback")
+		7
+	}
+	let n = h.join() catch {
+		println(f"join caught {error}")
+		9
+	}
+	println(f"{n}")
+}
