@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1608] — 2026-12-05
+
+**Tasks in a loop: a value a task takes there is NK2105, and channel::Sender has a clone for several producers (#3189)**
+- Checker: a value a task (or a kept function) takes, inside a loop around the task's statement, is NK2105 with the help to hand over a copy, not an internal error from rustc. std: `channel::Sender` has `clone`, another sending end of the same channel, so several producer tasks each get their own (ADR-149 D3).
+
 ## [0.0.1607] — 2026-12-05
 
 **A published field or result both kinds of text flow into is mixed, and another package reads it from the ledger (ADR-text-representation-v2 D22, D24, D25) (#3162)**
