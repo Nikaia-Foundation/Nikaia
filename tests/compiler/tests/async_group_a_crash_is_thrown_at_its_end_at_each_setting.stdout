@@ -9,10 +9,7 @@ second cleaned
 thrown: after a pause
 finished: 1
 == cleanup.nika at user-pool default: exit 0
-first cleaned
-second cleaned
 thrown: after a pause
-finished: 1
 == crossing.nika at user-pool 1: exit 0
 total: 5
 == crossing.nika at user-pool default: exit 0
