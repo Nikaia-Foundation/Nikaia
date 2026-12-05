@@ -1,0 +1,129 @@
+name: bench-history
+
+# **The daily history of the benchmark figures against Rust** (#3290). Once a
+# day, and by hand, on `main`: `benches/game/game.nika -- --tsv` counts the
+# Benchmarks Game programs with callgrind (instructions, never time:
+# `docs/measuring.md`), `tools/bench-history.nika append` adds the day to
+# `history.tsv` on the branch `bench-history` (a second run on one day
+# replaces that day's rows), and `page` draws the last 30 days as
+# `chart.svg` and the newest day as `table.md`, which `scripts/site-build.sh`
+# takes into the page `research/performance/`. Then the website is rebuilt.
+#
+# The branch is a history of its own, never merged: one commit a day, pushed
+# with the job's token. It starts from `tools/bench-history.seed.tsv`, the
+# table of `benches/game/README.md` counted on 2026-11-23. The Rust entries'
+# rows are kept there as `rust.tsv`, whose first line names the
+# `benches/game/Cargo.lock` and the `rustc --version` they were counted with;
+# while both are the same the entries are not counted again
+# (`--rust-from`). It runs on its own, not in promote.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: bench-history
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Install the toolchain the repository names
+        run: rustup show
+
+      - name: Install valgrind
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q valgrind
+          valgrind --version
+
+      - name: Restore the build of an earlier run
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-bench-history-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-bench-history-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
+
+      - name: Build nikaia
+        run: cargo build --profile fast -p nikaia
+
+      # The branch in a worktree below the checkout (the tools open their
+      # files relative to the working directory); a new one from the seed.
+      - name: The history branch
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          rm -rf target/bench-history
+          git worktree prune
+          mkdir -p target/bench-history
+          if git fetch -q --depth 1 origin +refs/heads/bench-history:refs/remotes/origin/bench-history; then
+            git worktree add -q -B bench-history "$H" origin/bench-history
+          else
+            git worktree add -q --orphan -b bench-history "$H"
+            cp tools/bench-history.seed.tsv "$H/history.tsv"
+          fi
+          wc -l "$H/history.tsv"
+
+      - name: Count the benchmark game
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          key="# $(sha256sum benches/game/Cargo.lock | cut -d' ' -f1) $(rustc --version)"
+          from=""
+          if [ -f "$H/rust.tsv" ] && [ "$(head -1 "$H/rust.tsv")" = "$key" ]; then
+            cp "$H/rust.tsv" target/bench-history/rust-from.tsv
+            from="--rust-from target/bench-history/rust-from.tsv"
+            echo "the Rust entries from rust.tsv ($key)"
+          fi
+          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/game/game.nika -- --tsv $from \
+            > target/bench-history/run.tsv
+          cat target/bench-history/run.tsv
+          { echo "$key"; grep -P '^[^\t]*\t[^\t]*\trust\t' target/bench-history/run.tsv; } > "$H/rust.tsv"
+
+      - name: Append the day and draw the page
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          version="$(sed -n 's/^\*\*Version:\*\* \([0-9.]*\).*/\1/p' docs/specification/10-nikaia-light.md)"
+          target/fast/nikaia run tools/bench-history.nika -- append --history "$H/history.tsv" \
+            --run target/bench-history/run.tsv --date "$(date -u +%F)" \
+            --commit "$(git rev-parse --short=9 HEAD)" --version "$version"
+          target/fast/nikaia run tools/bench-history.nika -- page --history "$H/history.tsv" \
+            --out "$H" --rustc "$(rustc --version | cut -d' ' -f1-2)"
+          cat "$H/table.md"
+
+      - name: Push the history
+        run: |
+          set -eu
+          cd target/bench-history/branch
+          git add history.tsv rust.tsv chart.svg table.md
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+          else
+            git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "bench-history: $(date -u +%F) at $(git -C ../../.. rev-parse --short=9 HEAD)"
+          fi
+          git push -q origin HEAD:refs/heads/bench-history
+
+      - name: Rebuild the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run website.yml --ref main
