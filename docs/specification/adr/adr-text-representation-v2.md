@@ -636,6 +636,23 @@ belongs to.
 one decoded the use that needs it whole: `main.nika:12: e.text is decoded here:
 find needs it in one piece`. The language server shows the same as a hint.
 
+**Reuse beyond text.**
+
+### D42 — Any `std` method with a consuming lowering of itself works as D34 says.
+
+Added December 5, 2026 (supervisor decision of November 23, issue #2823,
+from the spike #2795). D34 is not particular to `replace`: a `std` method
+that declares a consuming lowering of itself, a twin that builds its result
+in the receiver's own buffer, is lowered to that twin wherever its receiver
+is dead by D34's test (`x = x.m(…)`, `let y = x.m(…)` with `x` not read
+again, a temporary nobody reads again), and to the method itself everywhere
+else. The first are `bigint::BigInt`'s `add`, `sub`, `neg` and `abs`: the
+sum, the difference and the sign are written into the receiver's digits. The
+method a program writes stays the one method; the twin is no name a program
+calls (one way to say it, as in D34). `--tethers` narrates each site as D35
+does: `main.nika:9: add works in the buffer of acc`, and for a temporary
+`add works in the buffer the mul before it made`.
+
 ## 5. Consequences
 
 * **The text wall is down for the ordinary program.** A literal stands where a

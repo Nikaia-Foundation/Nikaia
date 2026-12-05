@@ -564,19 +564,34 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_arm_body_led<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, nest_count: i64, body: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope, lead: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut taken_apart = nikaia_std::block::Text::from(lead.to_string());
+        let read_by_body = self.emit_holes_names_read(world, host, body);
+        let mut allow = ""; #[allow(clippy::redundant_locals)] let read_by_body = read_by_body;
+        #[allow(unused_mut)] let mut guard_only: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let read_by_body = read_by_body;
+        match self.facts.guards_reading_boxes.get(&node_key(body)) {
+            None => { },
+            Some(names) => {
+                for name in names.iter() {
+                    if !nikaia_std::list::contains(&read_by_body, &name) {
+                        allow = "#[allow(unused_variables)] ";
+                        guard_only.push(nikaia_std::block::Text::from(name.to_string()));
+                    }
+                }
+            },
+        }
         for at in 0..nest_count {
             let mut written = EmitOut::empty();
             self.emit_core_nest_written(world, walk, &mut written, host, pattern, at, 0, false, depth, flow, scope)?;
             let mut bound = nikaia_std::block::Text::from(written.buf.to_string());
             if self.nest_alternatives(world, pattern, at, 0).1 { bound = format!("({})", bound); }
-            { use ::core::fmt::Write as _; let _ = taken_apart.write_fmt(format_args!("let __nikaia_box{} = nikaia_std::boxed::open(__nikaia_box{}); let {} = __nikaia_box{} else {{ unreachable!(\"the guard matched it\") }}; ", at, at, bound, at)); };
+            { use ::core::fmt::Write as _; let _ = taken_apart.write_fmt(format_args!("let __nikaia_box{} = nikaia_std::boxed::open(__nikaia_box{}); {}let {} = __nikaia_box{} else {{ unreachable!(\"the guard matched it\") }}; ", at, at, allow, bound, at)); };
         }
-        let opened = self.boxed_bindings(world, pattern);
-        let read = self.emit_holes_names_read(world, host, body);
-        #[allow(unused_mut)] let mut copied: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let opened = opened; #[allow(clippy::redundant_locals)] let read = read;
+        #[allow(unused_mut)] let mut opened: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut guard_only = guard_only;
+        for name in self.boxed_bindings(world, pattern) { if !nikaia_std::list::contains(&guard_only, &name) { opened.push(nikaia_std::block::Text::from(name.to_string())); } }
+        let read = read_by_body;
+        #[allow(unused_mut)] let mut copied: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut opened = opened; #[allow(clippy::redundant_locals)] let read = read;
         for name in self.emit_copied_bindings(node_key(body)) { if nikaia_std::list::contains(&read, &name) && self.facts.changed_copies.contains(&(node_key(body), nikaia_std::block::Text::from(name.to_string()))) { copied.push(format!("let mut {} = *{}; ", name, name)); } else if nikaia_std::list::contains(&read, &name) { copied.push(format!("let {} = *{}; ", name, name)); } }
         for one in self.facts.changed_bindings.iter() { if one.0 == node_key(body) { copied.push(format!("let mut {} = {}; ", one.1, one.1)); } }
-        let mut cloned: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let opened = opened; #[allow(unused_mut, clippy::redundant_locals)] let mut copied = copied;
+        let mut cloned: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut opened = opened; #[allow(unused_mut, clippy::redundant_locals)] let mut copied = copied;
         for one in self.facts.cloned_bindings.iter() { if one.0 == node_key(body) { cloned.push(nikaia_std::block::Text::from(one.1.to_string())); } }
         let statements = flow.arms_are_statements;
         let inside = EmitFlow { arms_are_statements: false, subject_copies: false, ..flow };
