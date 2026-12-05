@@ -20,6 +20,13 @@ fn root() -> String throws {
     return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
 }
 
+// The real `cargo`, the one Cargo names, else the one on PATH: the stub is
+// the drive's `cargo`, never the compiler's, which builds drive.nika with
+// `CARGO` whenever its run bundle's record is stale (#3256).
+fn real_cargo() -> String throws {
+    return env::var("CARGO") ?? process::run("sh", ["-c", "command -v cargo"]).stdout.trim().clone()
+}
+
 fn sh(dir: String, script: String) -> String throws {
     let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
@@ -48,7 +55,7 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, committed
         sh(work.clone(), f"echo walk-2 > {src}")
     }
     let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "cargo build -q --profile fast -p nikaia"]; dir: work.clone(), env: [("PATH", f"{work}/bin:{path}")])
+    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "cargo build -q --profile fast -p nikaia"]; dir: work.clone(), env: [("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo())])
     println(f"== {name}")
     println(out.stdout.trim())
     println(f"exit ok: {out.ok}")
@@ -59,9 +66,6 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    // `nikaia run` builds drive.nika with the `cargo` on PATH, so a cold cache
-    // (CI's) would build it with the stub below: one run with the real PATH first.
-    process::run(nikaia.clone(), ["run", f"{repo}/scripts/drive.nika", "--", "--wip-after", "done", "none", "none"])
     case(nikaia.clone(), repo.clone(), tmp, "uncommitted compiler source", false)
     case(nikaia, repo, tmp, "committed compiler source", true)
 }
