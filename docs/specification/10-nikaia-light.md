@@ -4100,8 +4100,12 @@ them on the main line. A pair that meets on a resource is refused with
 `NK2104`, and the message names the resource: two tasks that both write to
 stdout are refused. A binding that the window changes - a `mut` method, an
 assignment, a `mut` argument - while a task names it is refused the same way,
-naming the binding. Two reads meet on nothing. A task this compiler cannot
-account for is not refused (Part III C.4). `--overlaps` reports each task, its
+naming the binding. Two reads meet on nothing. A pause touches nothing: a task
+that waits (`time::sleep`, `task::yield`, any call that pauses) is checked like
+any other, since whether a call pauses is its missing `sync` line, never its
+touch set ([ADR-async-v7](adr/adr-async-v7.md) D46). A task this compiler cannot
+account for is not refused (Part III C.4), and is warned with `NK2127`, naming
+the call whose touches nothing describes. `--overlaps` reports each task, its
 window, its wait point and its group.
 
 **A pending binding named in another task is waited for in that task.**

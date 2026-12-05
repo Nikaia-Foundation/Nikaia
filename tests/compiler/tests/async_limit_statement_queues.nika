@@ -1,25 +1,29 @@
 // A statement task queues for its place like any task (ADR-async-v7 D9, D37,
-// #986): under `limit: 1` it does not stop the main line, which goes on to
-// its `println` before the statement task runs.
+// #986): under `limit: 1` it does not stop the main line, which goes on
+// before the statement tasks run, one after the other. The tasks print
+// nothing: the main line reads the clock, so no task writes what the main
+// line writes (#3146).
 use std::time
 
 fn work(n: i64) -> i64 {
-	time::sleep(1.millis())
+	time::sleep(50.millis())
 	return n
 }
 
-fn say(n: i64) throws {
-	time::sleep(1.millis())
-	println(f"task {n}")
+fn say(n: i64) {
+	time::sleep(n.millis())
 }
 
 fn main() throws {
+	let begun = time::now()
 	let x = async(limit: 1) {
 		let a = async work(5)
-		async say(1)
-		async say(2)
-		println("main line goes on")
+		async say(50)
+		async say(50)
+		let went = begun.elapsed()
+		println(f"main line goes on: {went < 50.millis()}")
 		a
 	}
+	println(f"the tasks ran one at a time: {begun.elapsed() >= 150.millis()}")
 	println(f"x {x}")
 }

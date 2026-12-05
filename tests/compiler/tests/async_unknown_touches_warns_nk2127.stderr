@@ -1,0 +1,9 @@
+warning[NK2127]: This task isn't checked against what runs beside it: what `look` touches isn't known.
+   --> tests/async_unknown_touches_warns_nk2127.nika:11:13
+    |
+ 11 | 	let seen = async look()
+    |             ^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `look`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
