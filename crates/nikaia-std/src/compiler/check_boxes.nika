@@ -15,7 +15,7 @@ pub enum CheckDepth {
 	Arm,
 	/// Inside a boxed part the arm looks into.
 	InsideABox,
-	/// One alternative of an `|`.
+	/// One alternative of an `|` below the top of the arm's pattern.
 	InAlternative,
 }
 
@@ -28,7 +28,17 @@ impl CheckState {
 		pattern: ref MatchPattern,
 		span: ref Span,
 	) sync {
-		self.a_pattern_inside_a_box_at(world, pattern, span, CheckDepth::Arm)
+		// **An alternative of an `|` at the top of the arm's pattern is an arm
+		// of its own** (ADR-246 D5 item 4, #3247): the lowering writes it as
+		// one. An `|` further down stays `CheckDepth::InAlternative`.
+		match pattern {
+			MatchPattern::Or(alternatives) => {
+				for alternative in alternatives {
+					self.a_pattern_inside_a_box_at(world, alternative, span, CheckDepth::Arm)
+				}
+			}
+			else => self.a_pattern_inside_a_box_at(world, pattern, span, CheckDepth::Arm),
+		}
 	}
 
 	fn a_pattern_inside_a_box_at(
@@ -105,7 +115,7 @@ impl CheckState {
 				why = "inside a part that is itself behind a pointer"
 			}
 			CheckDepth::InAlternative => {
-				why = "in one alternative of an `|` pattern"
+				why = "in one alternative of an `|` below the top of the arm's pattern"
 			}
 		}
 		let mut written: Vec[String] = []
@@ -117,7 +127,7 @@ impl CheckState {
 			"NK1193",
 			span,
 			f"This pattern looks inside {what} of `{owner}`, which holds its own type, {why}, and patterns can't look that far yet.",
-			["A part that holds its own type is stored behind a pointer. A pattern can look inside one such part per arm, outside an `|`."],
+			["A part that holds its own type is stored behind a pointer. A pattern can look one level inside such parts, from the arm's pattern or from an alternative of an `|` at its top."],
 			"Bind the part to a name here, and `match` on that name inside the arm.",
 		))
 	}
@@ -466,8 +476,25 @@ impl CheckState {
 		let variants = self.enums[name]?.clone() ?? collections::BTreeSet()
 		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 		for arm in arms {
-			if arm.guard == null && !self.looks_inside_a_box(world, arm.pattern) {
-				variants_named(world, arm.pattern, named)
+			if arm.guard != null {
+				continue
+			}
+			// **An `|` at the top that looks into a box is an arm per
+			// alternative** (ADR-246 D5 item 4): one that looks into no box
+			// names its variant, as a plain arm does.
+			match arm.pattern {
+				MatchPattern::Or(alternatives) => {
+					for alternative in alternatives {
+						if !self.looks_inside_a_box(world, alternative) {
+							variants_named(world, alternative, named)
+						}
+					}
+				}
+				else => {
+					if !self.looks_inside_a_box(world, arm.pattern) {
+						variants_named(world, arm.pattern, named)
+					}
+				}
 			}
 		}
 		let mut missing: Vec[String] = []

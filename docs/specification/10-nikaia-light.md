@@ -1945,10 +1945,13 @@ somewhere else and the program never names where: it is built, read, matched
 and assigned as the type it declares (ADR-246). What that costs is one
 allocation per such field built. A pattern may look one level *inside* such a
 part, `Expr::Add(Expr::Num(0), b)`, and into several parts of the arm at once,
-`Expr::Add(Expr::Num(a), Expr::Num(b))` (ADR-246 D5). It may not yet look
-further, `Expr::Mul(Expr::Add(Expr::Num(x), y), z)`, nor inside such a part in
-one alternative of an `|` (3.4); both are refused with `NK1193` (ADR-246 D4).
-There a name binds the part, and a `match` in the arm asks the question.
+`Expr::Add(Expr::Num(a), Expr::Num(b))`, and in the alternatives of an `|` at
+the top of the arm's pattern, `Expr::Add(Expr::Num(0), x) | Expr::Add(x,
+Expr::Num(0)) => x`, which is then tried as one arm per alternative (ADR-246
+D5). It may not yet look further, `Expr::Mul(Expr::Add(Expr::Num(x), y), z)`,
+nor inside such a part from an `|` further down the pattern (3.4); both are
+refused with `NK1193` (ADR-246 D4). There a name binds the part, and a `match`
+in the arm asks the question.
 
 **An enum with one variant is built by its type's name** (ADR-347): the
 variant adds nothing the type does not say.

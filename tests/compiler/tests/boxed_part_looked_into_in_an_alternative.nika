@@ -1,0 +1,65 @@
+// #3247: an arm whose `|` alternatives look into a boxed part is the arms of
+// its alternatives in order, each with the arm's guard and body (ADR-246 D5
+// item 4). Over a value, with a guard that reads a name bound in the box, over
+// a lent value, and with an alternative that looks into no box beside one
+// that does, which names its variant for the `match`'s cases (NK1151).
+enum Expr {
+	Num(i64),
+	Add(Expr, Expr),
+	Mul(Expr, Expr),
+}
+
+fn show(e: ref Expr) -> String {
+	return match e {
+		Expr::Num(n) => f"{n}",
+		Expr::Add(a, b) => f"({show(a)} + {show(b)})",
+		Expr::Mul(a, b) => f"({show(a)} * {show(b)})",
+	}
+}
+
+fn simplify(e: Expr) -> Expr {
+	return match e {
+		Expr::Add(Expr::Num(0), x) | Expr::Add(x, Expr::Num(0)) => x,
+		Expr::Mul(Expr::Num(1), x) | Expr::Mul(x, Expr::Num(1)) => x,
+		else => e,
+	}
+}
+
+fn guarded(e: Expr) -> Expr {
+	return match e {
+		Expr::Add(Expr::Num(a), x) | Expr::Add(x, Expr::Num(a)) if a == 0 => x,
+		else => e,
+	}
+}
+
+fn lent(e: ref Expr) -> String {
+	return match e {
+		Expr::Add(Expr::Num(0), x) | Expr::Add(x, Expr::Num(0)) => show(x),
+		else => "kept",
+	}
+}
+
+fn first(e: Expr) -> i64 {
+	return match e {
+		Expr::Num(n) | Expr::Add(Expr::Num(n), _) => n,
+		Expr::Add(_, _) => -1,
+		Expr::Mul(_, _) => -2,
+	}
+}
+
+fn main() throws {
+	println(show(simplify(Expr::Add(Expr::Num(0), Expr::Num(5)))))
+	println(show(simplify(Expr::Add(Expr::Num(7), Expr::Num(0)))))
+	println(show(simplify(Expr::Mul(Expr::Num(2), Expr::Num(1)))))
+	println(show(simplify(Expr::Add(Expr::Num(2), Expr::Num(3)))))
+	println(f"guarded: {show(guarded(Expr::Add(Expr::Num(0), Expr::Num(4))))}")
+	println(f"guarded: {show(guarded(Expr::Add(Expr::Num(6), Expr::Num(0))))}")
+	println(f"guarded: {show(guarded(Expr::Add(Expr::Num(1), Expr::Num(2))))}")
+	let left = Expr::Add(Expr::Num(0), Expr::Mul(Expr::Num(2), Expr::Num(3)))
+	let right = Expr::Add(Expr::Num(8), Expr::Num(0))
+	let neither = Expr::Add(Expr::Num(8), Expr::Num(9))
+	println(f"lent: {lent(left)} {lent(right)} {lent(neither)}")
+	println(f"lent again: {show(left)}")
+	println(f"first: {first(Expr::Num(3))} {first(Expr::Add(Expr::Num(4), Expr::Num(5)))}")
+	println(f"first: {first(Expr::Add(Expr::Mul(Expr::Num(1), Expr::Num(1)), Expr::Num(5)))} {first(Expr::Mul(Expr::Num(1), Expr::Num(1)))}")
+}

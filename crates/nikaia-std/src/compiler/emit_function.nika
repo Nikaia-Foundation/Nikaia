@@ -949,7 +949,7 @@ impl EmitState {
 						each => {
 							if source_mixed || each.either {
 								let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
-								callers.insert(own_name.clone())
+								callers.insert(f"S|{own_name}#{at}")
 								lends_own = emit_lends_own_text(
 									world,
 									body,
@@ -2274,19 +2274,33 @@ fn emit_lends_own_text(
 
 /// Whether the function `callee` of this file lends, through its parameter
 /// at `at`, text that parameter itself holds; `true` where that is not known
-/// (a function on the way to itself, a `keep` or `mut` parameter).
+/// (that parameter taken `keep` or `mut`). Nothing is lent where neither the
+/// result nor a `mut` parameter can hold a view (`resolved(ds, n.tag) ->
+/// String?`, text of its own). `callers` keeps, by `callee#at`, the calls on
+/// the way (`S|`), whose cycle adds nothing, so the other uses decide, and the
+/// answers found (`T|`, `F|`): a function called twice is judged once, not
+/// taken for one on the way to itself (#2417). A `false` found while a cycle
+/// was cut (`|cut`) is not kept, since the cut call may still lend.
 fn emit_callee_lends_own_text(
 	world: ref EmitWorld,
 	callee: ref String,
 	at: i64,
 	mut callers: collections::BTreeSet[String],
 ) -> bool {
-	if callers.contains(callee) {
+	let key = f"{callee}#{at}"
+	if callers.contains(f"T|{key}") {
 		return true
+	}
+	if callers.contains(f"F|{key}") {
+		return false
+	}
+	if callers.contains(f"S|{key}") {
+		callers.insert("|cut")
+		return false
 	}
 	for item in world.items {
 		match item.node {
-			Item::Fn { name, receiver, generics, args, body, .. } => {
+			Item::Fn { name, receiver, generics, args, ret_type, body, .. } => {
 				let named = match name {
 					each => world.words.resolve(each) == callee,
 					null => false,
@@ -2295,19 +2309,115 @@ fn emit_callee_lends_own_text(
 					if receiver != null || !generics.is_empty() || at >= args.len() {
 						return true
 					}
-					for arg in args {
-						if arg.mutable || arg.keep || world.words.resolve(arg.name) == "" {
-							return true
+					// Only the parameter the text is handed to: another one
+					// taken `mut` (an `out` list the callee pushes onto) is
+					// judged by the walk of the body below, which reads every
+					// use of this one, a push onto that list among them.
+					let arg = args[at].clone()
+					if arg.mutable || arg.keep || world.words.resolve(arg.name) == "" {
+						return true
+					}
+					let mut reaches = match ret_type {
+						each => {
+							let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+							emit_may_hold_a_view(world, each, seen)
+						},
+						null => false,
+					}
+					for other in args {
+						if other.mutable || other.keep {
+							let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+							reaches = reaches || emit_may_hold_a_view(world, other.ty, seen)
 						}
 					}
-					callers.insert(callee.clone())
-					return emit_lends_own_text(
+					if !reaches {
+						return false
+					}
+					let cut_before = callers.contains("|cut")
+					callers.remove("|cut")
+					callers.insert(f"S|{key}")
+					let lends = emit_lends_own_text(
 						world,
 						body,
 						world.words.resolve(args[at].name),
 						args[at].ty,
 						callers,
 					)
+					callers.remove(f"S|{key}")
+					let cut = callers.contains("|cut")
+					if lends {
+						callers.insert(f"T|{key}")
+					} else if !cut {
+						callers.insert(f"F|{key}")
+					}
+					if cut_before || cut {
+						callers.insert("|cut")
+					}
+					return lends
+				}
+			},
+			else => {},
+		}
+	}
+	return true
+}
+
+/// Whether a value of the type may hold a view: text marked a view or mixed,
+/// in itself, its generics or a field of a struct of this file; `true` for a
+/// type this file does not declare, other than the scalars and the
+/// collections, whose elements decide.
+fn emit_may_hold_a_view(
+	world: ref EmitWorld,
+	ty: ref Type,
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	if ty.is_view || ty.either {
+		return true
+	}
+	for inner in ty.generics {
+		if emit_may_hold_a_view(world, inner, seen) {
+			return true
+		}
+	}
+	let own = world.words.resolve(ty.name)
+	if [
+		"String",
+		"bool",
+		"i8",
+		"i16",
+		"i32",
+		"i64",
+		"u8",
+		"u16",
+		"u32",
+		"u64",
+		"f32",
+		"f64",
+		"scalar",
+		"Vec",
+		"collections::HashMap",
+		"collections::BTreeMap",
+		"collections::BTreeSet",
+		"HashMap",
+		"BTreeMap",
+		"BTreeSet",
+	].contains(own) {
+		return false
+	}
+	if seen.contains(own) {
+		return false
+	}
+	seen.insert(own.clone())
+	for item in world.items {
+		match item.node {
+			Item::Struct { name, generics, fields, .. } => {
+				if world.words.resolve(name) == own && generics.is_empty() {
+					for field in fields {
+						if emit_may_hold_a_view(world, field.ty, seen) {
+							return true
+						}
+					}
+					return false
 				}
 			},
 			else => {},
