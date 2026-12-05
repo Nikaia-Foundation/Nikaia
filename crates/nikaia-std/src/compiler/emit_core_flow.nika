@@ -1811,7 +1811,31 @@ impl EmitState {
 			let copy = if self.on_block_types() { "copy_owned" } else { "to_owned" }
 			out.push(f" {{\n{pad}Ok(value) => value.{copy}(),\n")
 		} else {
-			out.push(f" {{\n{pad}Ok(value) => value,\n")
+			// **A call of both kinds of text beside the handler's owned text
+			// is made owned** (#2989), a tuple's such parts each on its own:
+			// the arms agree.
+			let parts = self.either_catch_parts(world, guarded_expr)
+			if parts.len() == 1 {
+				out.push(f" {{\n{pad}Ok(value) => value.into(),\n")
+			} else if parts.len() > 1 {
+				let mut names: Vec[String] = []
+				let mut made: Vec[String] = []
+				let mut i = 0
+				for either in parts {
+					names.push(f"__nikaia_part_{i}")
+					if either {
+						made.push(f"__nikaia_part_{i}.into()")
+					} else {
+						made.push(f"__nikaia_part_{i}")
+					}
+					i += 1
+				}
+				let bound = names.join(", ")
+				let back = made.join(", ")
+				out.push(f" {{\n{pad}Ok(({bound})) => ({back}),\n")
+			} else {
+				out.push(f" {{\n{pad}Ok(value) => value,\n")
+			}
 		}
 		// **What passes a guarded block, a group or a task's fallback** is
 		// in the box too (ADR-345 D2, #990): the checker said which fatal

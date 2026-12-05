@@ -1,0 +1,15 @@
+error[NK1102]: This value is a `String` of its own, but `push` keeps it where a view of a `String` is declared.
+  --> tests/own_text_kept_where_a_view_is_declared.nika:9:9
+   |
+ 9 | 	v.push(n)
+   |         ^
+   |
+   = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v4 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is `(?, String)`, but `push` keeps it where a `(u32, String)` whose parts are views is declared.
+   --> tests/own_text_kept_where_a_view_is_declared.nika:17:9
+    |
+ 17 | 	t.push((1, m))
+    |         ^^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v4 D4), or keep a view of a value that outlives them.
+2 type errors
