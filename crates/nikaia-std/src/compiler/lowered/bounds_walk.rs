@@ -8037,7 +8037,7 @@ pub(crate) fn bounding_by_frame(walk: &mut BoundsWalk, facts: &mut BoundsFacts, 
     let changed = frame_at_call(frame, (path_of(on, words)).as_deref(), &frame_handed(args, words));
     let mut grown: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for name in changed.lengths.iter() {
-        if frame_only_grows(&changed, name) {
+        if frame_only_grows(&changed, name) && bounding_reads_name(&walk, &facts, &length_of(name)) {
             let old = bounding_rename(walk, facts, &length_of(name));
             grown.push((nikaia_std::block::Text::from(name.to_string()), old));
         }

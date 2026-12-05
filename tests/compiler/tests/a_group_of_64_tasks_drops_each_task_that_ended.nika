@@ -1,0 +1,118 @@
+// A group of 64 pausing tasks (#3237): its gate drops each task that ended,
+// so neither a start nor a wait of the main line walks the tasks that are
+// done, and the group's cost grows with its tasks, not with their square
+// (counted with callgrind at user-pool = 1: about 18,650 instructions a task
+// from 4 to 16 tasks and from 16 to 64). Most tasks end at their first run (a
+// sleep of zero does not pause), every eighth pauses twice; half are
+// statements, half give their value, which the group's end sums.
+use std::time
+
+fn work(i: i64, pause: i64) -> i64 {
+	time::sleep(pause.millis())
+	time::sleep(pause.millis())
+	return i
+}
+
+fn main() throws {
+	let sum = async {
+		async work(1, 0)
+		async work(2, 0)
+		async work(3, 0)
+		async work(4, 0)
+		async work(5, 0)
+		async work(6, 0)
+		async work(7, 0)
+		async work(8, 1)
+		async work(9, 0)
+		async work(10, 0)
+		async work(11, 0)
+		async work(12, 0)
+		async work(13, 0)
+		async work(14, 0)
+		async work(15, 0)
+		async work(16, 1)
+		async work(17, 0)
+		async work(18, 0)
+		async work(19, 0)
+		async work(20, 0)
+		async work(21, 0)
+		async work(22, 0)
+		async work(23, 0)
+		async work(24, 1)
+		async work(25, 0)
+		async work(26, 0)
+		async work(27, 0)
+		async work(28, 0)
+		async work(29, 0)
+		async work(30, 0)
+		async work(31, 0)
+		async work(32, 1)
+		let t33 = async work(33, 0)
+		let t34 = async work(34, 0)
+		let t35 = async work(35, 0)
+		let t36 = async work(36, 0)
+		let t37 = async work(37, 0)
+		let t38 = async work(38, 0)
+		let t39 = async work(39, 0)
+		let t40 = async work(40, 1)
+		let t41 = async work(41, 0)
+		let t42 = async work(42, 0)
+		let t43 = async work(43, 0)
+		let t44 = async work(44, 0)
+		let t45 = async work(45, 0)
+		let t46 = async work(46, 0)
+		let t47 = async work(47, 0)
+		let t48 = async work(48, 1)
+		let t49 = async work(49, 0)
+		let t50 = async work(50, 0)
+		let t51 = async work(51, 0)
+		let t52 = async work(52, 0)
+		let t53 = async work(53, 0)
+		let t54 = async work(54, 0)
+		let t55 = async work(55, 0)
+		let t56 = async work(56, 1)
+		let t57 = async work(57, 0)
+		let t58 = async work(58, 0)
+		let t59 = async work(59, 0)
+		let t60 = async work(60, 0)
+		let t61 = async work(61, 0)
+		let t62 = async work(62, 0)
+		let t63 = async work(63, 0)
+		let t64 = async work(64, 1)
+		let mut sum = 0
+		sum += t33
+		sum += t34
+		sum += t35
+		sum += t36
+		sum += t37
+		sum += t38
+		sum += t39
+		sum += t40
+		sum += t41
+		sum += t42
+		sum += t43
+		sum += t44
+		sum += t45
+		sum += t46
+		sum += t47
+		sum += t48
+		sum += t49
+		sum += t50
+		sum += t51
+		sum += t52
+		sum += t53
+		sum += t54
+		sum += t55
+		sum += t56
+		sum += t57
+		sum += t58
+		sum += t59
+		sum += t60
+		sum += t61
+		sum += t62
+		sum += t63
+		sum += t64
+		sum
+	}
+	println(f"the 32 bound tasks gave {sum}")
+}
