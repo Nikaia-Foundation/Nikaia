@@ -1,0 +1,58 @@
+// scripts/twins.nika (#3245, step 1 of #3205): an emitted file with one
+// public and one private function with a precondition holds two unchecked
+// twins; each checked entry is its `#[allow(dead_code)]` line and the line of
+// the entry, so four entry lines of the file's 16, and both entries carry
+// `dead_code`, the public one too. A file without a twin counts in the
+// total only.
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test (CI builds target/release only); if the
+// test was started otherwise, the first built one in the checkout.
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain(repo.clone())
+	// What the emitter writes for them (`nikaia lower`), the checks cut
+	// short; a function without a precondition, and a call of a twin from
+	// elsewhere, count for nothing.
+	let mut rows: Vec[String] = [
+		"#[allow(non_snake_case)]",
+		"pub fn first__unchecked(xs: &[i64], at: i64) -> i64 {",
+		"    xs[at as usize]",
+		"}",
+		"#[allow(dead_code)]",
+		"pub fn first(xs: &[i64], at: i64) -> i64 { if !(0 <= at) { fail() } first__unchecked(xs, at) }",
+		"",
+		"#[allow(non_snake_case)]",
+		"fn half__unchecked(n: i64) -> i64 {",
+		"    n / 2",
+		"}",
+		"#[allow(dead_code)]",
+		"fn half(n: i64) -> i64 { if !(n >= 0) { fail() } half__unchecked(n) }",
+		"fn main() {",
+		"    let _ = first__unchecked(&[1, 2, 3], 1) + half(8);",
+		"}",
+	]
+	fs::write("p.rs", tmp, rows.join("\n") + "\n")
+	fs::write("plain.rs", tmp, "fn main() {}\n")
+	let out = process::run(
+		nikaia.clone(),
+		["run", f"{repo}/scripts/twins.nika", "--", "p.rs", "plain.rs"]; dir: tmp.path().to_text(),
+	)
+	println(f"exit {out.code}")
+	print(out.stdout)
+}
