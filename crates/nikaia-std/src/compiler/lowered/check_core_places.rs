@@ -1417,6 +1417,10 @@ pub(crate) fn check_pos_call(state: &mut CheckState, world: &CheckWorld<'_, '_, 
         check_pos_move(state, world, expr, receiver, &key, config, span);
         return;
     }
+    if key == "text::Pos::scalars" {
+        check_pos_scalars(state, world, expr, receiver, span);
+        return;
+    }
     if key == "str::before" || key == "str::after" || key == "str::between" || key == "str::split_at" {
         let mut proven = !args.is_empty();
         for arg in args.iter() { if !check_pos_in_text(state, world, receiver, arg, "cut", span) { proven = false; } }
@@ -1424,6 +1428,32 @@ pub(crate) fn check_pos_call(state: &mut CheckState, world: &CheckWorld<'_, '_, 
     }
     if key == "text::Cursor::go" && args.len() == 1 { check_pos_gone(state, world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
     if key == "str::find" { for option in config.iter() { if world.words.resolve(option.name) == "from" { check_pos_in_text(state, world, receiver, &option.value, "searched", span); } } }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_pos_scalars(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, receiver: &Expr, span: &Span) {
+    let held: Option<CheckPosText> = check_pos_text_of(&state, world, receiver);
+    let shown = written_expression(world.words, receiver);
+    let notes: Vec<String> = vec![String::from("A position is a byte offset below the language: its scalars are counted in the text it came from, which the compiler follows through names and branches (ADR-text-positions-v3 D5, D11).")];
+    let help: String = String::from("Take the position from the text it counts in: `t.start()`, `t.end()` or a match of `t.find(…)`, bound by a `let` in this function; or read `.bytes()`, which needs no text."); #[allow(clippy::redundant_locals)] let notes = notes;
+    match held {
+        None => {
+            if state.inside_an_action.is_some() {
+                state.facts.pos_input_scalars.insert(id_of(expr) as i64);
+                return;
+            }
+            state.findings.push(check_refusal("NK1214", span, format!("`{}.scalars()` counts in the text `{}` belongs to, which is not known here.", shown, shown), notes, Some(help)));
+        },
+        Some(ref text) => {
+            if text.chosen {
+                state.findings.push(check_refusal("NK1214", span, format!("`{}.scalars()` counts in the text `{}` belongs to, and that is chosen at run time.", shown, shown), notes, Some(help)));
+                return;
+            }
+            state.facts.pos_moves.insert(id_of(expr) as i64, text.text.clone());
+            if text.cursor { state.facts.pos_cursor_moves.insert(id_of(expr) as i64); }
+        },
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

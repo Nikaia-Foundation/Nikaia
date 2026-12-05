@@ -9001,6 +9001,28 @@ sync = true
 touches = []
 signature = "(self; scalars: i64 = 0, graphemes: i64 = 0, bytes: i64 = 0) -> text::Pos?"
 
+# **The bytes from the start of the position's text up to it**
+# (ADR-text-positions-v3 D11): `t.before(p).bytes.len()` for the text `t` it
+# belongs to, read where that text has no name (a grammar's action). It costs
+# nothing, a position being a byte offset; no number becomes a position again.
+[fn."text::Pos::bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> i64"
+
+# **The scalars from the start of the position's text up to it**
+# (ADR-text-positions-v3 D11): `t.before(p).scalars.count()`, one pass over
+# them, of the text the compiler finds it belongs to (D5, `NK1214`), or of the
+# input in a grammar's action.
+[fn."text::Pos::scalars"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> i64"
+
 # **A text and a position in it** (ADR-text-positions-v3 D6), a view of the text: what a
 # scanner that keeps its place holds, since a position is no field.
 [type."text::Cursor"]

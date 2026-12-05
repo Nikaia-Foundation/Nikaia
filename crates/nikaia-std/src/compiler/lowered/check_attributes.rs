@@ -11,6 +11,8 @@ pub(crate) fn check_attributes_mark_name() -> String { String::from("meta::Attri
 
 pub(crate) fn check_attributes_inline_name() -> &'static str { "inline" }
 
+pub(crate) fn check_attributes_text_name() -> &'static str { "text" }
+
 pub(crate) fn check_attributes_trait_fn() -> String { String::from("trait fn") }
 
 pub(crate) fn check_attributes_places() -> Vec<&'static str> { vec!["field", "struct", "enum", "variant", "fn", "parameter", "trait", "impl"] }
@@ -168,6 +170,7 @@ pub(crate) fn check_attributes_all<H: CheckHost>(state: &mut CheckState, world: 
             Item::Fn { .. } => String::from("fn"),
             Item::Trait { .. } => String::from("trait"),
             Item::Impl { .. } => String::from("impl"),
+            Item::Grammar(_) => String::from("grammar"),
             _ => String::from(""),
         };
         check_attributes_at(state, world, host, &item.attributes, &place, &marks);
@@ -212,6 +215,7 @@ pub(crate) fn check_attributes_parameters<H: CheckHost>(state: &mut CheckState, 
 pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, attributes: &[Attribute], place: &str, marks: &collections::BTreeMap<String, CheckAttributesMark>) {
     let mut seen: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut inlines: i64 = 0;
+    let mut texts: i64 = 0;
     let inline_name = check_attributes_inline_name();
     let mark_name = check_attributes_mark_name();
     let trait_fn = check_attributes_trait_fn();
@@ -221,6 +225,11 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
         if name == inline_name {
             inlines = unsafe { nikaia_std::proven::add::<i64>(inlines, 1) };
             check_attributes_the_inline(state, world, attribute, place, inlines);
+            continue;
+        }
+        if written == check_attributes_text_name() {
+            texts = unsafe { nikaia_std::proven::add::<i64>(texts, 1) };
+            check_attributes_the_text(state, attribute, place, texts);
             continue;
         }
         let mut here: String = nikaia_std::block::Text::from(place.to_string());
@@ -245,6 +254,33 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
         if count == 2 && !check_attributes_repeats(marks, &name) { check_attributes_written_twice(state, &name, &attribute.span); }
         check_attributes_arguments(state, world, host, &name, &fields, attribute);
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_attributes_the_text(state: &mut CheckState, attribute: &Attribute, place: &str, count: i64) {
+    if place != "grammar" {
+        let what = if place == "" { String::from("this is no grammar") } else { format!("this is a `{}`", place) };
+        state.findings.push(check_refusal("NK1235", &attribute.span, format!("`@text` stands before a grammar, and {}.", what), vec![String::from("It says that the grammar's format is text throughout, so its `Bytes` input is checked as UTF-8 once and cut as text (ADR-grammar-input-v1 D14).")], Some(String::from("Move it before a `grammar`, or remove it."))));
+        return;
+    }
+    if count == 2 {
+        state.findings.push(check_refusal("NK1236", &attribute.span, String::from("`@text` stands twice before one grammar."), vec![String::from("Once says it: the grammar's format is text throughout (ADR-grammar-input-v1 D14).")], Some(String::from("Remove the second `@text`."))));
+        return;
+    }
+    if !attribute.args.is_empty() || !attribute.config.is_empty() { state.findings.push(check_refusal("NK1235", &attribute.span, String::from("`@text` takes no arguments."), vec![String::from("It says only that the grammar's format is text throughout (ADR-grammar-input-v1 D14).")], Some(String::from("Write `@text` alone.")))); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn check_attributes_grammar_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Grammar(def) => { if world.here.text(def.name) == name { for attribute in item.attributes.iter() { if world.here.text(attribute.name) == check_attributes_text_name() { return true; } } } },
+            _ => { },
+        }
+    }
+    false
 }
 
 pub(crate) fn check_attributes_inline_refusal(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, attribute: &Attribute) -> Option<String> {

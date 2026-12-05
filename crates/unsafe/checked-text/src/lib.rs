@@ -49,6 +49,16 @@ impl CheckedText<Vec<u8>> {
     }
 }
 
+impl<'a> CheckedText<&'a [u8]> {
+    /// The checked bytes as text for as long as they are borrowed, without
+    /// checking them again.
+    pub fn into_str(self) -> &'a str {
+        // SAFETY: validated in `check`; the bytes are borrowed shared for
+        // `'a`, so nothing changes them while the text is read.
+        unsafe { std::str::from_utf8_unchecked(self.bytes) }
+    }
+}
+
 impl<B: AsRef<[u8]>> Deref for CheckedText<B> {
     type Target = str;
     fn deref(&self) -> &str {
