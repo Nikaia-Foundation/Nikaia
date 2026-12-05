@@ -938,6 +938,12 @@ pub async fn project_tests_reports<H: ProjectTestsProgramHost>(host: &H, program
 }
 
 pub async fn project_tests_program_test<H: ProjectTestsProgramHost>(host: &H, program: &ProgramTest, root: &std::path::Path, setting: &str, own: &std::path::Path, batched: Option<&ProjectTestsBatched>, reports: &ProjectTestsReports) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>> {
+    let outcome = project_tests_program_tested(host, program, root, setting, own, batched, reports).await?;
+    project_tests_empty_but(own, "project")?;
+    Ok(outcome)
+}
+
+pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(host: &H, program: &ProgramTest, root: &std::path::Path, setting: &str, own: &std::path::Path, batched: Option<&ProjectTestsBatched>, reports: &ProjectTestsReports) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>> {
     let project = nikaia_std::fs::path::join(&(own), std::path::Path::new(&("project")));
     let entry = project_tests_prepared(host, program, root, own).await?;
     let written = format!("tests/{}.nika", program.name);
