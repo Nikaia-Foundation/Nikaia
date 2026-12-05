@@ -762,14 +762,6 @@ touches = []
 views = ["n: borrowed", "ds: borrowed", "<result>: borrowed"]
 signature = "(keep kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event"
 
-[fn."owned_tag"]
-sync = true
-mixed = ["t"]
-panics = false
-touches = []
-views = ["ds: borrowed", "t: borrowed"]
-signature = "(ds: ref Vec[Dir], t: String?) -> String?"
-
 [fn."pair_fits"]
 sync = true
 panics = true
@@ -892,11 +884,10 @@ signature = "(k: TagKind, s: ref String, plain: bool) -> Kind"
 
 [fn."resolved"]
 sync = true
-returns = "ref(t)"
-mixed = ["t", "<result>"]
+mixed = ["t"]
 panics = false
 touches = []
-views = ["ds: borrowed", "t: borrowed", "<result>: borrowed"]
+views = ["ds: borrowed", "t: borrowed"]
 signature = "(ds: ref Vec[Dir], t: String?) -> String?"
 
 [fn."scalar_fits"]

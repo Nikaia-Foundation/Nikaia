@@ -2148,10 +2148,7 @@ impl Loader {
 			else => n.value
 		}
 		self.made += 1
-		let full = match resolved(self.directives, n.tag) {
-			null => null
-			t => t.clone()
-		}
+		let full = resolved(self.directives, n.tag)
 		let out = Node {
 			start: n.start,
 			end: n.end,
@@ -2547,7 +2544,7 @@ fn resolved(ds: ref Vec[Dir], t: String?) -> String? sync {
 	let inner = rest.strip_prefix("<") ?? ""
 	let verbatim = inner.strip_suffix(">")
 	if verbatim != null {
-		return uri_decoded(verbatim ?? "")
+		return f"{uri_decoded(verbatim ?? "")}"
 	}
 	let mut handle = "!"
 	if rest.starts_with("!") {
@@ -2592,15 +2589,6 @@ fn uri_decoded(s: String) -> String sync {
 	return Bytes(out).text_lossy()
 }
 
-// A node's tag resolved, as text of its own: an event does not view the
-// document's tag, so the events outlive the document they were walked from.
-fn owned_tag(ds: ref Vec[Dir], t: String?) -> String? sync {
-	return match resolved(ds, t) {
-		null => null
-		x => x.clone()
-	}
-}
-
 // A node's start event: its span, anchor and tag (resolved, by `resolved`).
 fn opening(kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event sync {
 	return Event {
@@ -2610,7 +2598,7 @@ fn opening(kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event sync {
 		explicit: false,
 		flow: n.flow,
 		anchor: n.anchor,
-		tag: owned_tag(ds, n.tag),
+		tag: resolved(ds, n.tag),
 		style: Style::Plain,
 		value: "",
 		text: null,
@@ -2656,7 +2644,7 @@ fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 			explicit: false,
 			flow: false,
 			anchor: n.anchor,
-			tag: owned_tag(ds, n.tag),
+			tag: resolved(ds, n.tag),
 			style: s.style,
 			value: n.raw,
 			text: text(s),
@@ -2668,7 +2656,7 @@ fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 			explicit: false,
 			flow: false,
 			anchor: n.anchor,
-			tag: owned_tag(ds, n.tag),
+			tag: resolved(ds, n.tag),
 			style: n.style,
 			value: n.raw,
 			text: null,
