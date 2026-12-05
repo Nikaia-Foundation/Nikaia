@@ -27,6 +27,14 @@ fn check_visit_block_one(block: ref Block) -> Vec[ref Block] {
 /// holds none here, being a detached context (Part I, 5.4).
 fn check_visit_children(expr: ref Expr) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
+	check_visit_children_into(expr, out)
+	return out
+}
+
+/// `check_visit_children`, pushed to the end of `out` (#2382): the walks below
+/// gather each node's children into one scratch list instead of a new list per
+/// node.
+fn check_visit_children_into(expr: ref Expr, mut out: Vec[ref Expr]) {
 	match expr {
 		Expr::Call { func, args, config, .. } => {
 			out.push(func)
@@ -89,7 +97,7 @@ fn check_visit_children(expr: ref Expr) -> Vec[ref Expr] {
 			out.push(value)
 			for arm in arms {
 				if arm.guard != null {
-					out.push(arm.guard ?? return out)
+					out.push(arm.guard ?? return)
 				}
 				out.extend(check_visit_one(arm.body))
 			}
@@ -97,7 +105,7 @@ fn check_visit_children(expr: ref Expr) -> Vec[ref Expr] {
 		Expr::StructLit { fields, .. } => {
 			for field in fields {
 				if field.value != null {
-					out.push(field.value ?? return out)
+					out.push(field.value ?? return)
 				}
 			}
 		},
@@ -114,13 +122,13 @@ fn check_visit_children(expr: ref Expr) -> Vec[ref Expr] {
 			out.push(base)
 			for field in fields {
 				if field.value != null {
-					out.push(field.value ?? return out)
+					out.push(field.value ?? return)
 				}
 			}
 		},
 		Expr::Return(value, _) => {
 			if value != null {
-				out.push(value ?? return out)
+				out.push(value ?? return)
 			}
 		},
 		Expr::Select(arms, _, _, _, _, _) => {
@@ -130,18 +138,33 @@ fn check_visit_children(expr: ref Expr) -> Vec[ref Expr] {
 		},
 		else => {},
 	}
-	return out
 }
 
 /// Every expression inside this one, this one included, outside the blocks it
 /// holds, in the order the walk meets them. A literal's holes come after the
 /// literal and before what follows it in the list; the caller puts them there.
 fn check_visit_preorder(expr: ref Expr) -> Vec[ref Expr] {
-	let mut out: Vec[ref Expr] = [expr]
-	for child in check_visit_children(expr) {
-		out.extend(check_visit_preorder(child))
-	}
+	let mut out: Vec[ref Expr] = []
+	check_visit_preorder_into(expr, out)
 	return out
+}
+
+/// `check_visit_preorder`, pushed to the end of `out`. **A stack and one
+/// scratch list for the children, not two lists per node** (#2382): what is
+/// still to visit waits on the stack, its children pushed last-first so the
+/// first child is visited next, which is the order of the recursive walk.
+fn check_visit_preorder_into(expr: ref Expr, mut out: Vec[ref Expr]) {
+	let mut waiting: Vec[ref Expr] = [expr]
+	let mut children: Vec[ref Expr] = []
+	while waiting.len() > 0 {
+		let next = waiting.pop() ?? return
+		out.push(next)
+		children.clear()
+		check_visit_children_into(next, children)
+		for child in children.iter().rev() {
+			waiting.push(child)
+		}
+	}
 }
 
 /// Whether the host can answer holes for this expression: an `f"…"` or a
@@ -186,28 +209,52 @@ fn check_visit_stmt(stmt: ref Stmt) -> Vec[ref Expr] {
 /// **Through every expression that holds others** (#494).
 fn check_visit_expr_blocks(expr: ref Expr) -> Vec[ref Block] {
 	let mut out: Vec[ref Block] = []
+	check_visit_expr_blocks_into(expr, out)
+	return out
+}
+
+/// `check_visit_expr_blocks`, pushed to the end of `out`: a stack and one
+/// scratch list for the children, as in `check_visit_preorder_into` (#2382).
+fn check_visit_expr_blocks_into(expr: ref Expr, mut out: Vec[ref Block]) {
+	let mut waiting: Vec[ref Expr] = [expr]
+	let mut children: Vec[ref Expr] = []
+	while waiting.len() > 0 {
+		let next = waiting.pop() ?? return
+		if check_visit_own_blocks_into(next, out) {
+			children.clear()
+			check_visit_children_into(next, children)
+			for child in children.iter().rev() {
+				waiting.push(child)
+			}
+		}
+	}
+}
+
+/// The blocks this expression holds itself, pushed to `out`, and whether the
+/// walk goes on into its children: a block, a lambda or `spawn` ends it.
+fn check_visit_own_blocks_into(expr: ref Expr, mut out: Vec[ref Block]) -> bool {
 	match expr {
 		Expr::Block(block, _) => {
 			out.push(block)
-			return out
+			return false
 		},
 		Expr::AsyncGroup(block, _, _, _, _) => {
 			out.push(block)
-			return out
+			return false
 		},
 		Expr::Unsafe(block, _) => {
 			out.push(block)
-			return out
+			return false
 		},
 		Expr::Closure { body, .. } => {
 			out.push(body)
-			return out
+			return false
 		},
-		Expr::Spawn { .. } => return out,
+		Expr::Spawn { .. } => return false,
 		Expr::If { then_branch, else_branch, .. } => {
 			out.push(then_branch)
 			if else_branch != null {
-				out.push(else_branch ?? return out)
+				out.push(else_branch ?? return true)
 			}
 		},
 		Expr::TryCatch { handler, .. } => out.push(handler),
@@ -218,10 +265,7 @@ fn check_visit_expr_blocks(expr: ref Expr) -> Vec[ref Block] {
 		},
 		else => {},
 	}
-	for child in check_visit_children(expr) {
-		out.extend(check_visit_expr_blocks(child))
-	}
-	return out
+	return true
 }
 
 /// The blocks a statement holds - an `if`, a loop, a lambda: their statements

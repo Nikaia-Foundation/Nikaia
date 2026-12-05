@@ -7,6 +7,11 @@ pub(crate) fn check_visit_block_one(block: &Block) -> Vec<&Block> { vec![block] 
 
 pub(crate) fn check_visit_children(expr: &Expr) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
+    check_visit_children_into(expr, &mut out);
+    out
+}
+
+pub(crate) fn check_visit_children_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -60,11 +65,11 @@ pub(crate) fn check_visit_children(expr: &Expr) -> Vec<&Expr> {
             let value = nikaia_std::boxed::open(value);
             out.push(value);
             for arm in arms.iter() {
-                if arm.guard.is_some() { out.push(match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out }); }
+                if arm.guard.is_some() { out.push(match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }); }
                 out.extend(check_visit_one(&arm.body));
             }
         },
-        Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_some() { out.push(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out }); } } },
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_some() { out.push(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }); } } },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             out.push(value);
@@ -74,22 +79,33 @@ pub(crate) fn check_visit_children(expr: &Expr) -> Vec<&Expr> {
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             out.push(base);
-            for field in fields.iter() { if field.value.is_some() { out.push(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out }); } }
+            for field in fields.iter() { if field.value.is_some() { out.push(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }); } }
         },
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
-            if value.is_some() { out.push(match value { Some(__nikaia_value) => __nikaia_value, None => return out }); }
+            if value.is_some() { out.push(match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
         },
         Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { out.extend(check_visit_one(&arm.value)); } },
         _ => { },
     }
-    out
 }
 
 pub(crate) fn check_visit_preorder(expr: &Expr) -> Vec<&Expr> {
-    let mut out: Vec<&Expr> = vec![expr];
-    for child in check_visit_children(expr) { out.extend(check_visit_preorder(child)); }
+    let mut out: Vec<&Expr> = vec![];
+    check_visit_preorder_into(expr, &mut out);
     out
+}
+
+pub(crate) fn check_visit_preorder_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+    #[allow(unused_mut)] let mut waiting: Vec<&Expr> = vec![expr];
+    let mut children: Vec<&Expr> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut waiting = waiting;
+    while !waiting.is_empty() {
+        let next = match waiting.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
+        out.push(next);
+        children.clear();
+        check_visit_children_into(next, &mut children);
+        for child in children.iter().rev() { waiting.push(child); }
+    }
 }
 
 pub(crate) fn check_visit_has_holes(expr: &Expr) -> bool { matches!(expr, Expr::LitInterpolated { .. } | Expr::Dsl { .. }) }
@@ -116,34 +132,52 @@ pub(crate) fn check_visit_stmt(stmt: &Stmt) -> Vec<&Expr> {
 
 pub(crate) fn check_visit_expr_blocks(expr: &Expr) -> Vec<&Block> {
     let mut out: Vec<&Block> = vec![];
+    check_visit_expr_blocks_into(expr, &mut out);
+    out
+}
+
+pub(crate) fn check_visit_expr_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) {
+    #[allow(unused_mut)] let mut waiting: Vec<&Expr> = vec![expr];
+    let mut children: Vec<&Expr> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut waiting = waiting;
+    while !waiting.is_empty() {
+        let next = match waiting.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
+        if check_visit_own_blocks_into(next, out) {
+            children.clear();
+            check_visit_children_into(next, &mut children);
+            for child in children.iter().rev() { waiting.push(child); }
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn check_visit_own_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) -> bool {
     match expr {
         Expr::Block(block, _) => {
             out.push(block);
-            return out;
+            return false;
         },
         Expr::AsyncGroup(block, _, _, _, _) => {
             out.push(block);
-            return out;
+            return false;
         },
         Expr::Unsafe(block, _) => {
             out.push(block);
-            return out;
+            return false;
         },
         Expr::Closure { body, .. } => {
             out.push(body);
-            return out;
+            return false;
         },
-        Expr::Spawn { .. } => { return out; },
+        Expr::Spawn { .. } => { return false; },
         Expr::If { then_branch, else_branch, .. } => {
             out.push(then_branch);
-            if else_branch.is_some() { out.push(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return out }); }
+            if else_branch.is_some() { out.push(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return true }); }
         },
         Expr::TryCatch { handler, .. } => { out.push(handler); },
         Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { out.extend(check_visit_block_one(&arm.body)); } },
         _ => { },
     }
-    for child in check_visit_children(expr) { out.extend(check_visit_expr_blocks(child)); }
-    out
+    true
 }
 
 pub(crate) fn check_visit_stmt_blocks(stmt: &Stmt) -> Vec<&Block> {
