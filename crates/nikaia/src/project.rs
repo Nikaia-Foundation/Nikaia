@@ -3969,11 +3969,14 @@ fn test_launch_vars(main: &Path, setting: &str) -> Vec<(&'static str, std::ffi::
 }
 
 /// **The seed a test's own builds read `std` from** (`sysroot_seed_var`,
-/// #3240): this run's own cache, where it compiled `std` for the tests.
+/// #3240): this run's own cache, where it compiled `std` for the tests, or
+/// the seed this run was handed (`sysroot_seed_handed`, #3238).
 fn seed_var() -> (&'static str, std::ffi::OsString) {
+    use nikaia_std::compiler::sysroot_cache::{sysroot_seed_handed, sysroot_seed_var};
     static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    let name = NAME.get_or_init(nikaia_std::compiler::sysroot_cache::sysroot_seed_var);
-    (name.as_str(), Layout::user_cache_dir().into_os_string())
+    let name = NAME.get_or_init(sysroot_seed_var);
+    let seed = sysroot_seed_handed(&Layout::user_cache_dir());
+    (name.as_str(), seed.into_os_string())
 }
 
 /// **The `user-pool` a test runs at** (ADR-threads-v1 D2): at `1`, a

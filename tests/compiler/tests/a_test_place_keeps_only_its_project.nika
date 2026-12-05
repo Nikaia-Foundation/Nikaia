@@ -1,0 +1,64 @@
+// #3238, ADR-247 D5: what `fs::scratch` makes under `nikaia test` is in the
+// test's own directory, which the runner removes when the test ends. A test
+// program's place is kept from one run to the next (`project_tests_places`,
+// #1750) for its `project/`, the build's record; a scratch directory a test
+// made there - with a seeded build in it, a package with its cache - is gone
+// once the test has run, not left until the next run.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+// The user cache `nikaia` uses (`Layout::user_cache_dir`).
+fn cache() -> String throws {
+	let given = env::var("NIKAIA_CACHE_DIR") ?? ""
+	if given.len() > 0 { return given }
+	let xdg = env::var("XDG_CACHE_HOME") ?? ""
+	if xdg.len() > 0 { return f"{xdg}/nikaia" }
+	let home = env::var("HOME") ?? ""
+	return f"{home}/.cache/nikaia"
+}
+
+// The place of the program `name` of the project at `dir`
+// (`project_tests_places`, then `<setting>-<name>`).
+fn place(cache: String, dir: String, name: String) -> String throws {
+	let tag = process::run(
+		"sh",
+		["-c", "printf %s \"$(realpath \"$1\")\" | sha256sum | cut -c1-16", "sh", dir],
+	).stdout.trim().clone()
+	return f"{cache}/test-places/{tag}/0-{name}"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().display()}/scratches"
+	fs::create_dir("scratches/src", tmp; recursive: true)
+	fs::create_dir("scratches/tests", tmp; recursive: true)
+	fs::write(
+		"scratches/nikaia.toml",
+		tmp,
+		"[package]\nname = \"scratches\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write("scratches/src/main.nika", tmp, "fn main() {}\n")
+	fs::write(
+		"scratches/tests/writes.nika",
+		tmp,
+		"use std::fs\n\nfn main() throws {\n    let left = fs::scratch()\n    fs::write(\"left\", left, \"x\")\n    println(\"wrote\")\n}\n",
+	)
+	fs::write("scratches/tests/writes.stdout", tmp, "wrote\n")
+	let at = cache()
+	let out = process::run(
+		toolchain(),
+		["test"]; dir: dir.clone(),
+		env: [("NIKAIA_CACHE_DIR", at.clone())],
+	)
+	println(f"test: exit {out.code}")
+	let names = process::run("ls", [place(at, dir, "writes")]).stdout
+	for name in names.lines() {
+		println(f"left in the place: {name}")
+	}
+}

@@ -478,6 +478,15 @@ pub(crate) async fn sysroot_written(partial: &std::path::Path, whole: &std::path
 
 pub fn sysroot_seed_var() -> String { String::from("NIKAIA_CACHE_SEED") }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sysroot_seed_handed(own: &std::path::Path) -> fs::Path {
+    let named = match env::var(&sysroot_seed_var()) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::fs::path::clone(&(own)) };
+    if named.is_empty() { return nikaia_std::fs::path::clone(&(own)); }
+    let seed: fs::Path = std::path::PathBuf::from(named);
+    seed
+}
+
 pub(crate) const SYSROOT_RLIB: &str = "rlib";
 
 pub(crate) const SYSROOT_LOWER_STD: &str = "lower-std";
