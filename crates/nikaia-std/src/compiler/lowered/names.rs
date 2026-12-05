@@ -191,6 +191,32 @@ pub fn diamond_waiters(block: &Block, words: &winnow_grammar::InternerContext) -
     out
 }
 
+pub fn received_reads(block: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<i64> {
+    let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let count = block.stmts.len() as i64;
+    let mut at: i64 = 0;
+    while at < count {
+        let shared = nikaia_std::index::or(diamond_bare_binding(&unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node, words), || "".into());
+        if shared != "" {
+            let mut task_first = false;
+            let mut later = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            while later < count {
+                let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+                names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, words, &mut seen);
+                if seen.contains(nikaia_std::index::as_text(&shared)) {
+                    if diamond_starts_a_task(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node) { task_first = true; } else {
+                        if task_first { out.insert(at); }
+                        break;
+                    }
+                }
+                later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
+            }
+        }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    out
+}
+
 pub(crate) fn diamond_bare_binding(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Option<String> {
     match stmt {
         Stmt::Let { names, value, .. } => match value {

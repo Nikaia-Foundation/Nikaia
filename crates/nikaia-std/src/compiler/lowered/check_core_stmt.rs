@@ -3432,6 +3432,12 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
             _ => { },
         }
     }
+    for received in received_reads(block, world.words) {
+        match &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(received)).node {
+            Stmt::Let { value, .. } => { state.facts.async_received.insert(id_of(value) as i64); },
+            _ => { },
+        }
+    }
     let mut group = unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::proven::read(&block.stmts, (0) as usize).span.start as i64) };
     let mut ends_group = true;
     if own.is_some() { group = nikaia_std::index::or(own, || group); } else if state.flow.async_group.is_some() {
