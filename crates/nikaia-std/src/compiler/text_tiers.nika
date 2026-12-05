@@ -989,6 +989,10 @@ struct Flows {
 	/// with what it goes into a view of it, where nothing else there owns its
 	/// text (ADR-text-representation-v2 D2, D5, D12).
 	lent_into: collections::BTreeSet[(String, String)],
+	/// A callee's text parameter handed back through it out of the function
+	/// walked, and the walked function's own parameter given to it: lent on
+	/// only while that parameter is a view itself (#3162).
+	lent_back: collections::BTreeSet[(String, String)],
 	/// What such a parameter would have put there, by its word: what goes
 	/// in where it is not lent.
 	lent_kinds: collections::BTreeMap[String, Kinds],
@@ -1054,6 +1058,7 @@ fn no_flows() -> Flows {
 		demoted: collections::BTreeSet(),
 		in_maps: collections::BTreeSet(),
 		lent_into: collections::BTreeSet(),
+		lent_back: collections::BTreeSet(),
 		lent_kinds: collections::BTreeMap(),
 		uses: collections::BTreeMap(),
 		lent_uses: collections::BTreeMap(),
@@ -1168,6 +1173,9 @@ struct TextTie {
 	/// enum: handed back out of the function walked, the local text it views
 	/// goes into the caller's keep (ADR-views-v4 D10).
 	through_value: bool,
+	/// The word of the walked function's own parameter the text came from,
+	/// at depth 0; empty otherwise.
+	from: String,
 }
 
 fn open_tier_scope(mut walk: TierWalk) {
@@ -4509,17 +4517,32 @@ fn call_ties(
 					let depth = tie_depth(name, walk)
 					if depth >= 0 && !lasting_tier(tier_of_kinds(kinds)) {
 						let word = seen(TextOwner::Param(callee.clone(), at), no_path(), walk)
+						let mut from = String()
+						if depth == 0 {
+							from = own_parameter_word(found, walk)
+						}
 						out.push(TextTie {
 							word: word,
 							depth: depth,
 							through_text: hands_back_text(function, ask),
 							through_value: hands_back_a_value(function, ask, walk),
+							from: from,
 						})
 					}
 				}
 			}
 		}
 		at += 1
+	}
+}
+
+/// The word of a parameter of the function walked, or empty for any other
+/// local.
+fn own_parameter_word(local: ref TierLocal, mut walk: TierWalk) -> String {
+	let declared = local.declared ?? return String()
+	return match declared.owner {
+		TextOwner::Param(_, _) => seen(declared.owner, no_path(), walk),
+		else => String(),
 	}
 }
 
@@ -4576,6 +4599,9 @@ fn tie_leaves(
 	// (ADR-views-v4 D10, ADR-tether-v1 D23): a struct or an enum a callee built over a
 	// local's text, handed back, leaves the callee's parameter lent.
 	for tie in ties {
+		if back && tie.depth == 0 && tie.through_text && tie.from.len() > 0 {
+			walk.flows.lent_back.insert((tie.word.clone(), tie.from.clone()))
+		}
 		if tie.depth > depth
 			&& !(back && tie.depth == 0 && tie.through_text)
 			&& !(back && tie.depth > 0 && tie.through_value) {
@@ -8914,6 +8940,7 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 	into.demoted.extend(from.demoted.clone())
 	into.in_maps.extend(from.in_maps.clone())
 	into.lent_into.extend(from.lent_into.clone())
+	into.lent_back.extend(from.lent_back.clone())
 	for (word, kinds) in from.lent_kinds {
 		let before = into.lent_kinds[word]?.clone() ?? no_kinds()
 		into.lent_kinds.insert(word.clone(), kinds_joined(before, kinds))
@@ -9812,6 +9839,18 @@ fn decide_tiers(
 			unlent.insert(from.clone())
 			lent.remove(from)
 		}
+	}
+	// **A parameter of the caller lent on through a callee's result is lent
+	// only while it is a view itself** (#3162): one that takes text of its
+	// own, or both kinds, is the body's, and a view of it cannot leave; the
+	// callee's parameter takes it moved in.
+	for (from, to) in flows.lent_back {
+		if lent.contains(from)
+			&& !lent.contains(to)
+			&& !same_tier(out[to]?.clone() ?? Tier::Owned, Tier::View) {
+				unlent.insert(from.clone())
+				lent.remove(from)
+			}
 	}
 	for word in lent {
 		out.insert(word.clone(), Tier::View)
