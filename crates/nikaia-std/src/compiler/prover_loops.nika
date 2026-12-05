@@ -912,7 +912,13 @@ fn loop_block(
 						// constrains it (`let d: i64 = ds[k]`, then
 						// `return 0 if d > 15`).
 						let n = words.resolve(names[0]).clone()
-						term = arena.var(f"{n}~{arena.nodes.len()}")
+						let fresh = arena.var(f"{n}~{arena.nodes.len()}")
+						// An unsigned one is not negative, by its type.
+						if loop_unsigned_let(ty, value, words) {
+							let zero = arena.int(0)
+							p.constraints.push(arena.ge(fresh, zero))
+						}
+						term = fresh
 					}
 					if term != null {
 						let n = words.resolve(names[0]).clone()
@@ -2157,6 +2163,21 @@ fn loop_whole_let(
 ) -> bool sync {
 	let declared = ty ?? return loop_whole_value(value, words)
 	return declared.generics.is_empty() && is_whole_number(words.resolve(declared.name))
+}
+
+/// Whether a `let` that [`loop_whole_let`] takes holds an unsigned number:
+/// its declared type, else a cast to one (`let d: u32 = w.trailing_zeros()`,
+/// `let b = xs[k] as u64`), which is never negative.
+fn loop_unsigned_let(
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> bool sync {
+	let declared = ty ?? return match value {
+		Expr::Cast { ty, .. } => ty.generics.is_empty() && is_unsigned(words.resolve(ty.name)),
+		else => false,
+	}
+	return declared.generics.is_empty() && is_unsigned(words.resolve(declared.name))
 }
 
 /// Whether `value` is a cast to a whole number, or a sum, difference or

@@ -454,7 +454,12 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                     }
                     if term.is_none() && names.len() == 1 && loop_whole_let((ty).as_ref(), value, words) {
                         let n = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
-                        term = Some(arena.var(&format!("{}~{}", n, arena.nodes.len() as i64)));
+                        let fresh = arena.var(&format!("{}~{}", n, arena.nodes.len() as i64));
+                        if loop_unsigned_let((ty).as_ref(), value, words) {
+                            let zero = arena.int(0);
+                            p.constraints.push(arena.ge(fresh, zero));
+                        }
+                        term = Some(fresh);
                     }
                     if term.is_some() {
                         let n = nikaia_std::block::Text::from(words.resolve(*nikaia_std::index::get(&names, 0)).to_string());
@@ -1205,6 +1210,16 @@ pub(crate) fn loop_atoms(arena: &mut logic::TermArena, c: i64, negated: bool, ou
 pub(crate) fn loop_whole_let(ty: Option<&Type>, value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
     let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return loop_whole_value(value, words) };
     declared.generics.is_empty() && is_whole_number(words.resolve(declared.name))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn loop_unsigned_let(ty: Option<&Type>, value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return match value {
+        Expr::Cast { ty, .. } => ty.generics.is_empty() && is_unsigned(words.resolve(ty.name)),
+        _ => false,
+    } };
+    declared.generics.is_empty() && is_unsigned(words.resolve(declared.name))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
