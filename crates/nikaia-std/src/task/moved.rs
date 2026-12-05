@@ -32,7 +32,7 @@ use super::{InATask, InFlight, PoolCrash, SITE, panicked_at};
 /// What the driver and the moved task share: the runnable waiting to be run,
 /// the wakers of both sides, and whether the moved task's future is gone.
 #[derive(Default)]
-struct Driving {
+pub struct Driving {
     runnable: Mutex<Option<moved_task::Runnable>>,
     /// The driver's waker, as the pool gave it at its last poll.
     driver: Mutex<Option<Waker>>,
@@ -153,36 +153,96 @@ impl Future for Driver {
 /// **The value of a moved task**, a future the group polls where the task
 /// is waited for; or the task itself, polled in place where there is no
 /// pool to move it to.
-pub enum Moved<T> {
+///
+/// **Dropped before it ended** - its group cancelling it after a sibling's
+/// crash (ADR-async-v7 D3) - a moved task is cancelled and its future dropped
+/// before the drop returns, as for a task polled in place: so its cleanup has
+/// run where its group cancels it, in the order the group cancels, and before
+/// the group's end is passed (D47, #3234).
+pub enum Moved<T: 'static> {
     Here(Pin<Box<dyn Future<Output = T>>>),
-    Away(moved_task::Join<Ended<T>>),
+    /// Its join, empty once the task's end has been taken, and what its
+    /// driver shares.
+    Away(Option<moved_task::Join<Ended<T>>>, Arc<Driving>),
 }
 
-impl<T> Future for Moved<T> {
+/// Wakes the thread that waits for a cancelled moved task's end.
+struct Unpark(std::thread::Thread);
+
+impl std::task::Wake for Unpark {
+    fn wake(self: Arc<Self>) {
+        self.0.unpark();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.0.unpark();
+    }
+}
+
+impl<T: 'static> Drop for Moved<T> {
+    fn drop(&mut self) {
+        let Moved::Away(held, driving) = self else {
+            return;
+        };
+        let Some(mut join) = held.take() else {
+            return;
+        };
+        // Paused, the cancel drops its future here at once. Queued, its
+        // runnable waits in the driver's slot: run here, it finds the cancel
+        // and drops the future. Polled by a worker just now, the worker drops
+        // it once that poll ends, and this thread waits for that: a poll runs
+        // to the task's next pause, and the task shares nothing this thread
+        // could hold it up with.
+        join.cancel();
+        let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+        let mut cx = Context::from_waker(&waker);
+        loop {
+            if Pin::new(&mut join).poll(&mut cx).is_ready() {
+                return;
+            }
+            let queued = locked(&driving.runnable).take();
+            match queued {
+                Some(runnable) => runnable.run(),
+                None => std::thread::park(),
+            }
+        }
+    }
+}
+
+impl<T: 'static> Future for Moved<T> {
     type Output = T;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T> {
         // `Moved` holds nothing pinned in place: `Here` is boxed, `Away` is
         // `Unpin`.
-        match self.get_mut() {
-            Moved::Here(future) => future.as_mut().poll(cx),
-            Moved::Away(join) => match Pin::new(join).poll(cx) {
-                Poll::Pending => Poll::Pending,
-                Poll::Ready(Ok(Ended(Ok((value, held_outside))))) => {
-                    if !crate::block::take_over(held_outside) {
-                        crate::block::full()
-                    }
-                    Poll::Ready(value)
+        let held = match self.get_mut() {
+            Moved::Here(future) => return future.as_mut().poll(cx),
+            Moved::Away(held, _) => held,
+        };
+        let join = held
+            .as_mut()
+            .expect("a moved task is not polled after its end");
+        let end = match Pin::new(join).poll(cx) {
+            Poll::Pending => return Poll::Pending,
+            Poll::Ready(end) => end,
+        };
+        // Ended: nothing is left to cancel or wait for where it is dropped.
+        *held = None;
+        match end {
+            Ok(Ended(Ok((value, held_outside)))) => {
+                if !crate::block::take_over(held_outside) {
+                    crate::block::full()
                 }
-                Poll::Ready(Ok(Ended(Err((crash, site))))) => {
-                    panicked_at(site);
-                    std::panic::resume_unwind(crash)
-                }
-                // Only this handle cancels, and only where it is dropped.
-                Poll::Ready(Err(moved_task::Cancelled)) => {
-                    unreachable!("a moved task was cancelled while its group waited for it")
-                }
-            },
+                Poll::Ready(value)
+            }
+            Ok(Ended(Err((crash, site)))) => {
+                panicked_at(site);
+                std::panic::resume_unwind(crash)
+            }
+            // Only this handle cancels, and only where it is dropped.
+            Err(moved_task::Cancelled) => {
+                unreachable!("a moved task was cancelled while its group waited for it")
+            }
         }
     }
 }
@@ -228,6 +288,6 @@ where
     });
     let (first, join) = hand(polled, schedule);
     *locked(&driving.runnable) = Some(first);
-    pool.start_task(Driver(driving));
-    Moved::Away(join)
+    pool.start_task(Driver(driving.clone()));
+    Moved::Away(Some(join), driving)
 }

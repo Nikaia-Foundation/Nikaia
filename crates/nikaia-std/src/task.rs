@@ -2270,8 +2270,8 @@ impl<E: From<Crashed>> Receiver<E> for Scope<'_, '_, E> {
         self.seen.borrow_mut().start()
     }
 
-    fn crashed(&self, _at: usize) {
-        self.seen.borrow_mut().crashed = true;
+    fn crashed(&self, at: usize) {
+        self.seen.borrow_mut().crashed_at(at);
     }
 
     fn has_crashed(&self) -> bool {
@@ -2300,7 +2300,7 @@ pub fn group<'env, T, E: From<Crashed> + crate::error::Joined>(
         env: std::marker::PhantomData,
     };
     let value = body(&scope);
-    let failed = std::mem::take(&mut scope.seen.borrow_mut().failed);
+    let failed = scope.seen.borrow_mut().unread();
     match value {
         Ok(value) => ended(value, failed),
         Err(first) => Err(group::left(first, failed)),
@@ -2317,7 +2317,7 @@ pub async fn group_paused<T, E: From<Crashed> + crate::error::Joined>(
     body: impl std::future::Future<Output = Result<T, E>>,
 ) -> Result<T, E> {
     let value = body.await;
-    let failed = std::mem::take(&mut scope.seen.borrow_mut().failed);
+    let failed = scope.seen.borrow_mut().unread();
     match value {
         Ok(value) => ended(value, failed),
         Err(first) => Err(group::left(first, failed)),
@@ -2331,7 +2331,7 @@ pub async fn group_paused_plain<T>(
     body: impl std::future::Future<Output = T>,
 ) -> T {
     let value = body.await;
-    let failed = std::mem::take(&mut scope.seen.borrow_mut().failed);
+    let failed = scope.seen.borrow_mut().unread();
     unfailing(ended(value, failed))
 }
 
@@ -2346,7 +2346,7 @@ pub fn group_plain<'env, T>(
         env: std::marker::PhantomData,
     };
     let value = body(&scope);
-    let failed = std::mem::take(&mut scope.seen.borrow_mut().failed);
+    let failed = scope.seen.borrow_mut().unread();
     unfailing(ended(value, failed))
 }
 
