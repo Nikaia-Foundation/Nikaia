@@ -1,0 +1,46 @@
+// #3253: a guard that reads a name bound inside a boxed part (ADR-246 D5 item
+// 1) is not answered by a warning that the name is unused, whether the arm's
+// body reads it or not; a name the program never reads still is.
+
+enum Expr {
+	Num(i64),
+	Neg(Expr),
+	Add(Expr, Expr),
+}
+
+fn is_num(e: ref Expr) -> bool {
+	return match e {
+		Expr::Num(_) => true,
+		else => false,
+	}
+}
+
+fn zero_first(e: Expr) -> i64 {
+	return match e {
+		Expr::Add(Expr::Num(a), _) if a == 0 => 1,
+		else => 0,
+	}
+}
+
+fn small_first(e: Expr) -> i64 {
+	return match e {
+		Expr::Add(Expr::Num(a), _) if a < 10 => a,
+		else => -1,
+	}
+}
+
+fn negated_number(e: ref Expr) -> bool {
+	return match e {
+		Expr::Add(Expr::Neg(inner), _) if is_num(inner) => true,
+		else => false,
+	}
+}
+
+fn main() throws {
+	println(f"{zero_first(Expr::Add(Expr::Num(0), Expr::Num(5)))}")
+	println(f"{zero_first(Expr::Add(Expr::Num(3), Expr::Num(5)))}")
+	println(f"{small_first(Expr::Add(Expr::Num(7), Expr::Num(5)))}")
+	println(f"{small_first(Expr::Add(Expr::Num(12), Expr::Num(5)))}")
+	println(f"{negated_number(Expr::Add(Expr::Neg(Expr::Num(2)), Expr::Num(5)))}")
+	println(f"{negated_number(Expr::Add(Expr::Neg(Expr::Neg(Expr::Num(2))), Expr::Num(5)))}")
+}

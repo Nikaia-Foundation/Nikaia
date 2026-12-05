@@ -8,6 +8,19 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1623] — 2026-12-05
+
+**A name a guard reads inside a boxed part is not reported unused (ADR-246 D5) (#3253)**
+- A guard that reads a name bound inside a part that holds its own type, `Expr::Add(Expr::Num(a), _) if a == 0 => 1`, no longer gives the warning "Unused variable: `a`" where the arm's body does not read it: the second binding the lowering writes for the body allows the lint for that one `let`, and the name is not opened for the body. A name neither the guard nor the body reads is still reported.
+
+## [0.0.1622] — 2026-12-05
+
+**Builders' changes (#2823, #2824)**
+- BigInt arithmetic reuses a dead operand's digits: add, sub, neg and abs on a BigInt not read again (x = x.add(y), let y = a.sub(b) with a dead, a temporary) work in its buffer; --tethers narrates "add works in the buffer of acc" (ADR-text-representation-v2 D42); the pidigits spigot allocates 13.8 % less and runs 2.1 % fewer instructions
+- BigInt arithmetic reuses a dead operand's digits: add, sub, neg and abs on a BigInt not read again (x = x.add(y), let y = a.sub(b) with a dead, a temporary) work in its buffer; --tethers narrates "add works in the buffer of acc" (ADR-text-reuse-1 D6); the spigot benchmark runs 7.7 % fewer instructions and 13.8 % fewer allocations
+- BigInt values of one digit live without a heap buffer: BigInt::of, and add, sub, mul, div_rem, gcd and compare on small numbers allocate nothing; the pidigits spigot runs 35.1 % fewer instructions and 29.5 % fewer allocations, the LRA pivot past i64 test 18.8 % and 26.4 %
+- BigInt values of one digit live without a heap buffer: BigInt::of, and add, sub, mul, div_rem, gcd and compare on small numbers allocate nothing; the pidigits spigot runs 23.6 % fewer instructions and 29.5 % fewer allocations, the LRA pivot past i64 test 14.4 % and 26.4 %
+
 ## [0.0.1621] — 2026-12-05
 
 **A function with many handle tasks needs stack independent of their number (#3258)**
