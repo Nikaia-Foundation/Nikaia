@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1613] — 2026-12-05
+
+**yaml: each implicit key is read once, where the mapping is detected (Map's first entry is MapFirst; a line without `:` is passed over by one search) (#3191)**
+- yaml: an implicit key is read once per entry, and a line without `:` is not read as a key first; events large -4.9 %, deep -31 %, suite -12 % (checks off).
+
 ## [0.0.1612] — 2026-12-05
 
 **A pausing task that shares nothing now moves to another thread (ADR-async-v7 D45)**
