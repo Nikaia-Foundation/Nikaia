@@ -1482,13 +1482,18 @@ pub fn project_tests_program_test[H: ProjectTestsProgramHost](
 	let limit = project_tests_time_limit()
 	let processes = project_tests_process_limit()
 	// **Run from the batch, where it is in one** (`project_tests_batches`):
-	// a pass that wrote nothing on standard error is the verdict; anything
-	// else is built and run alone. What a run writes there - a panic's place,
-	// a warning of the build - names the batch's Rust, which is not the
-	// program's own and differs between the settings.
+	// a pass whose run wrote nothing on standard error is the verdict;
+	// anything else is built and run alone. What a run writes there - a
+	// panic's place - names the batch's Rust, which is not the program's own
+	// and differs between the settings. **The build's warnings come first**,
+	// as they do from a build alone (#3228): the batch's build kept them
+	// beside the program's entry, its path written as the program's.
 	match batched {
 		null => {},
 		batch => {
+			let warned = fs::read(project_batch_warned(batch.entry), fs::Root::Anywhere) catch {
+				Bytes([])
+			}
 			let out = host.ran_batched(
 				setting,
 				batch.binary,
@@ -1520,7 +1525,12 @@ pub fn project_tests_program_test[H: ProjectTestsProgramHost](
 				program,
 				out.code,
 				out.stdout,
-				project_tests_relocated(out.stderr, batch.entry, written, root),
+				project_tests_relocated(
+					project_tests_joined(warned, out.stderr),
+					batch.entry,
+					written,
+					root,
+				),
 			)
 			let outcome = project_tests_bounds_outcome(
 				program,

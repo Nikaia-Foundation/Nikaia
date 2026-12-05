@@ -21,6 +21,7 @@ pub struct ProjectLowerOut {
     pub sources: Vec<fs::Path>,
     pub reused: bool,
     pub notes: String,
+    pub warnings: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -120,7 +121,7 @@ pub fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) ->
             },
         }
     }
-    Ok(ProjectLowerOut { rust: made.rust, ledger: made.ledger, derived: made.derived, sources, reused, notes })
+    Ok(ProjectLowerOut { rust: made.rust, ledger: made.ledger, derived: made.derived, sources, reused, notes, warnings: made.warnings })
 }
 
 pub(crate) fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<ProjectLowerArtifacts, std::boxed::Box<dyn std::error::Error>> {

@@ -40,6 +40,9 @@ pub struct ProjectLowerOut {
 	pub sources: Vec[fs::Path],
 	pub reused: bool,
 	pub notes: String,
+	/// **What the check said** (`ProjectLowerArtifacts::warnings`), which the
+	/// wrapper of a batch of test programs does not say itself (#3228).
+	pub warnings: String,
 }
 
 /// **One unit of the program to check**: its path as shown, and whether it
@@ -285,6 +288,7 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 		sources: sources,
 		reused: reused,
 		notes: notes,
+		warnings: made.warnings,
 	}
 }
 
