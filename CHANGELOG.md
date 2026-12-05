@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1631] — 2026-12-05
+
+**docs: README, guide, website and benches say what holds after the switch user-parallelism went (one build, user-pool) (#3308)**
+- docs: the README, guide and website show user-pool in the runtime configuration instead of the removed manifest key user-parallelism, and state async(deferred) and a panic ending only its task as built
+
 ## [0.0.1630] — 2026-12-05
 
 **task-block: the program's allocator takes blocks up to 1 KiB from size classes of its own (#3298)**
