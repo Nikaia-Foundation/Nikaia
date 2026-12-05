@@ -991,7 +991,8 @@ struct Flows {
 	lent_into: collections::BTreeSet[(String, String)],
 	/// A callee's text parameter handed back through it out of the function
 	/// walked, and the walked function's own parameter given to it: lent on
-	/// only while that parameter is a view itself (#3162).
+	/// only while that parameter is a view itself (#3162). Only where the
+	/// walked function's result is not a plain `String`, which lends it on.
 	lent_back: collections::BTreeSet[(String, String)],
 	/// What such a parameter would have put there, by its word: what goes
 	/// in where it is not lent.
@@ -4599,9 +4600,13 @@ fn tie_leaves(
 	// (ADR-views-v4 D10, ADR-tether-v1 D23): a struct or an enum a callee built over a
 	// local's text, handed back, leaves the callee's parameter lent.
 	for tie in ties {
-		if back && tie.depth == 0 && tie.through_text && tie.from.len() > 0 {
-			walk.flows.lent_back.insert((tie.word.clone(), tie.from.clone()))
-		}
+		if back
+			&& tie.depth == 0
+			&& tie.through_text
+			&& tie.from.len() > 0
+			&& !result_plain_text(ask, walk) {
+				walk.flows.lent_back.insert((tie.word.clone(), tie.from.clone()))
+			}
 		if tie.depth > depth
 			&& !(back && tie.depth == 0 && tie.through_text)
 			&& !(back && tie.depth > 0 && tie.through_value) {
