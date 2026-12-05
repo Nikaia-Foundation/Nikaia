@@ -9250,6 +9250,13 @@ panics = false
 touches = []
 signature = "(ref self) -> bigint::BigInt"
 
+[fn."bigint::BigInt::abs_own"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(self) -> bigint::BigInt"
+
 [fn."bigint::BigInt::add"]
 pub = true
 sync = true
@@ -9257,6 +9264,14 @@ panics = false
 touches = []
 views = ["other: borrowed"]
 signature = "(ref self, other: ref bigint::BigInt) -> bigint::BigInt"
+
+[fn."bigint::BigInt::add_own"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["other: borrowed"]
+signature = "(self, other: ref bigint::BigInt) -> bigint::BigInt"
 
 [fn."bigint::BigInt::bits"]
 pub = true
@@ -9318,6 +9333,13 @@ panics = true
 touches = []
 signature = "(ref self) -> bigint::BigInt"
 
+[fn."bigint::BigInt::neg_own"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(self) -> bigint::BigInt"
+
 [fn."bigint::BigInt::of"]
 pub = true
 sync = true
@@ -9348,6 +9370,14 @@ touches = []
 views = ["other: borrowed"]
 signature = "(ref self, other: ref bigint::BigInt) -> bigint::BigInt"
 
+[fn."bigint::BigInt::sub_own"]
+pub = true
+sync = true
+panics = true
+touches = []
+views = ["other: borrowed"]
+signature = "(self, other: ref bigint::BigInt) -> bigint::BigInt"
+
 [fn."bigint::BigInt::to_text"]
 pub = true
 sync = true
@@ -9355,6 +9385,14 @@ panics = true
 places = true
 touches = []
 signature = "(ref self) -> String"
+
+[fn."bigint::added_in"]
+sync = true
+keeps = ["kept"]
+panics = false
+touches = []
+views = ["digits: borrowed"]
+signature = "(own: i64, kept: Vec[u64], sign: i64, digits: ref Vec[u64]) -> bigint::BigInt"
 
 [fn."bigint::bits_from"]
 sync = true
@@ -9374,6 +9412,12 @@ sync = true
 panics = false
 touches = []
 signature = "(a: Vec[u64], b: Vec[u64]) -> Vec[u64]"
+
+[fn."bigint::magnitude_add_in"]
+sync = true
+panics = false
+touches = []
+signature = "(mut a: Vec[u64], b: Vec[u64])"
 
 [fn."bigint::magnitude_compare"]
 sync = true
@@ -9410,6 +9454,18 @@ sync = true
 panics = false
 touches = []
 signature = "(a: Vec[u64], b: Vec[u64]) -> Vec[u64]"
+
+[fn."bigint::magnitude_sub_from_in"]
+sync = true
+panics = false
+touches = []
+signature = "(mut a: Vec[u64], b: Vec[u64])"
+
+[fn."bigint::magnitude_sub_in"]
+sync = true
+panics = false
+touches = []
+signature = "(mut a: Vec[u64], b: Vec[u64])"
 
 [fn."bigint::shifted_down"]
 sync = true
