@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1624] — 2026-12-05
+
+**Bounds walk: bodies walked before a derived precondition their type's rules need are walked again; the field scan types an if and a method's result**
+- Bounds walk: rules that hold only under a callee's derived precondition now also stand in the bodies walked before that callee, and a field handed on through a local an `if` or a method call binds no longer drops that field's rules in other types of the package.
+
 ## [0.0.1623] — 2026-12-05
 
 **A name a guard reads inside a boxed part is not reported unused (ADR-246 D5) (#3253)**

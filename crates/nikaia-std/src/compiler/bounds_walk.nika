@@ -243,6 +243,11 @@ pub struct BoundsProven {
 	/// #2396), not given in `context.around.checked`: kept by
 	/// `bounds_proven` for the next bodies.
 	pub checked: collections::BTreeMap[String, RulesChecked],
+	/// **The rules of each type the walk started from** (`rules_settle`,
+	/// by `rules_key`), each type of its roots named even where none held:
+	/// `bounds_proven` walks the body again where the type's rules found
+	/// once every derived precondition is known are more (#2777).
+	pub used: collections::BTreeMap[String, collections::BTreeSet[String]],
 	/// **The work the walk did** (#2897): its `bounding_stmts` calls and
 	/// the questions it asked the solver (`BoundsWalk.walks`, `asks`).
 	pub walks: i64,
@@ -634,6 +639,7 @@ fn no_proofs() -> BoundsProven {
 		trace: [],
 		held: collections::BTreeMap(),
 		checked: collections::BTreeMap(),
+		used: collections::BTreeMap(),
 		walks: 0,
 		asks: 0,
 		questions: [],
@@ -804,6 +810,7 @@ fn bounds_rounds_settled(
 	}
 	walk.proven.held = found_held.clone()
 	walk.proven.checked = found_checked.clone()
+	walk.proven.used = rules_used(walk.rules, walk.rule_roots)
 	walk.proven.walks = walk.walks
 	walk.proven.asks = walk.asks
 	walk.proven.questions = bounding_kept_texts(walk, walk.kept)

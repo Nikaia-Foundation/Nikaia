@@ -362,6 +362,22 @@ pub(crate) fn fields_types(program: &Program, words: &winnow_grammar::InternerCo
                     if !inner.is_empty() { out.insert(format!("{}.{}[]", owner, f), inner); }
                 }
             },
+            Item::Impl { target, methods, .. } => {
+                if !target.generics.is_empty() { continue; }
+                let owner = rules_last_name(words.resolve(target.name));
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, generics, ret_type, receiver, .. } => {
+                            let name = *name;
+                            let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            let plain = fields_plain(ty, words);
+                            if receiver.is_some() && generics.is_empty() && !plain.is_empty() { out.insert(format!("{}.{}()", owner, words.resolve(named)), plain); }
+                        },
+                        _ => { },
+                    }
+                }
+            },
             _ => { },
         }
     }
@@ -392,7 +408,21 @@ pub(crate) fn fields_type_of(expr: &Expr, words: &winnow_grammar::InternerContex
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if words.resolve(method) == "clone" && args.is_empty() { return fields_type_of(receiver, words, scan); }
-            return String::from("");
+            let of = fields_type_of(receiver, words, scan);
+            if of.is_empty() { return String::from(""); }
+            return nikaia_std::index::or(match scan.field_types.get(nikaia_std::index::as_text(&(format!("{}.{}()", of, words.resolve(method))))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+        },
+        Expr::If { then_branch, else_branch, .. } => {
+            let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+            let mut ends = block_tail(then_branch);
+            ends.extend(block_tail(other));
+            if ends.len() != 2 { return String::from(""); }
+            let of = fields_type_of(*unsafe { nikaia_std::proven::read(&ends, (0) as usize) }, words, scan);
+            if of.is_empty() || fields_type_of(*unsafe { nikaia_std::proven::read(&ends, (1) as usize) }, words, scan) != of { return String::from(""); }
+            return of;
         },
         _ => return String::from(""),
     }

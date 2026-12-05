@@ -714,7 +714,8 @@ fn fields_item_type(ty: ref Type, words: ref winnow_grammar::InternerContext) ->
 }
 
 /// The type of each field of each struct `program` declares, by `T.f`,
-/// where it is one plain type, and a list field's item type by `T.f[]`.
+/// where it is one plain type, a list field's item type by `T.f[]`, and
+/// the result of each method by `T.m()`.
 fn fields_types(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -739,6 +740,27 @@ fn fields_types(
 					}
 				}
 			},
+			// The result each method declares, by `T.m()`, where it is
+			// one plain type and the method is not generic (#2777).
+			Item::Impl { target, methods, .. } => {
+				if !target.generics.is_empty() {
+					continue
+				}
+				let owner = rules_last_name(words.resolve(target.name))
+				for method in methods {
+					match method.node {
+						Item::Fn { name, generics, ret_type, receiver, .. } => {
+							let named = name ?? continue
+							let ty = ret_type ?? continue
+							let plain = fields_plain(ty, words)
+							if receiver != null && generics.is_empty() && !plain.is_empty() {
+								out.insert(f"{owner}.{words.resolve(named)}()", plain)
+							}
+						},
+						else => {},
+					}
+				}
+			},
 			else => {},
 		}
 	}
@@ -748,7 +770,8 @@ fn fields_types(
 /// The last name of the type `expr` has, where the scan can tell (#1943):
 /// `self` in an `impl`, a typed local or parameter, a field of one by
 /// the file's struct declarations (`field_types`), an item of a list it
-/// knows the items of, and a `clone()` of any of these; `""` otherwise.
+/// knows the items of, a `clone()` of any of these, a method's result
+/// and an `if` both of whose branches end in one of them; `""` otherwise.
 fn fields_type_of(
 	expr: ref Expr,
 	words: ref winnow_grammar::InternerContext,
@@ -774,7 +797,28 @@ fn fields_type_of(
 			if words.resolve(method) == "clone" && args.is_empty() {
 				return fields_type_of(receiver, words, scan)
 			}
-			return ""
+			// A method of a type the scan can tell, by the result it
+			// declares (#2777): `self.view(l, book)` in `impl SvSimplex`.
+			let of = fields_type_of(receiver, words, scan)
+			if of.is_empty() {
+				return ""
+			}
+			return scan.field_types.get(f"{of}.{words.resolve(method)}()")?.clone() ?? ""
+		},
+		// Both branches ending in a value of one type it can tell (#2777):
+		// `if upper { self.upper[v] } else { self.lower[v] }`.
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return ""
+			let mut ends = block_tail(then_branch)
+			ends.extend(block_tail(other))
+			if ends.len() != 2 {
+				return ""
+			}
+			let of = fields_type_of(ends[0], words, scan)
+			if of.is_empty() || fields_type_of(ends[1], words, scan) != of {
+				return ""
+			}
+			return of
 		},
 		else => return "",
 	}
