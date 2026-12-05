@@ -129,6 +129,18 @@ impl CheckState {
                 if outer.1 < 2 { return None; }
                 return Some((outer.0, unsafe { nikaia_std::proven::sub::<i64>(outer.1, 1) }));
             },
+            Expr::Field { base, name: field, .. } => {
+                let base = nikaia_std::boxed::open(base); let field = *field;
+                let held: String = match base {
+                    Expr::Variable(name, _) => { let name = *name; format!("{}", world.words.resolve(name)) },
+                    _ => return None,
+                };
+                let local = match self.binding(&held) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let opens = match self.flow.open_fields.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let wanted: String = format!("{}", world.words.resolve(field));
+                for open in opens.iter() { if open.0 == wanted { return Some((open.1, open.2)); } }
+                return None;
+            },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if !args.is_empty() || world.words.resolve(method) != "get" { return None; }

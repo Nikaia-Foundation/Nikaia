@@ -148,7 +148,7 @@ impl EmitState {
             out.push("\n");
             if framed && i < last && (walk.async_rests.len() as i64) > base {
                 let line = emit_async_line(&walk.async_gates);
-                out.push(&format!("{}let __nikaia_rested_{} = (async ||{} {{ let {} = nikaia_std::task::Waiting::within(&{});\n", inner_pad, frames.len() as i64, framing, line, line));
+                out.push(&format!("{}let __nikaia_rested_{} = std::boxed::Box::pin((async ||{} {{ let {} = nikaia_std::task::Waiting::within(&{});\n", inner_pad, frames.len() as i64, framing, line, line));
                 frames.push(base);
                 base = walk.async_rests.len() as i64;
             }
@@ -162,7 +162,7 @@ impl EmitState {
         if !returns_value && !leaves { out.push(&format!("{}Ok(())\n", inner_pad)); }
         while !frames.is_empty() {
             let below = match frames.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-            out.push(&format!("{}}})().await;\n", inner_pad));
+            out.push(&format!("{}}})()).await;\n", inner_pad));
             out.push(&emit_stmt_finish_rests(walk, below, &inner_pad));
             out.push(&format!("{}__nikaia_rested_{}\n", inner_pad, frames.len() as i64));
         }
