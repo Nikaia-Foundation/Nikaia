@@ -7,4 +7,4 @@ toolchain = "nikaia 0.1.0"
 inference = "described-from-signatures"
 
 [sources]
-"src/lib.rs" = "d2f827f6aa70e7ed87fabea1b3814841b41a2e238247378ccce62e424e7a7b05"
+"src/lib.rs" = "3e46aac0e2d2c2494b001eacd85f76654b0fffd78581b835dd57187dc9ec7514"
