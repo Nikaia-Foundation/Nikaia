@@ -81,9 +81,19 @@ files = true
 TOML
 }
 
+# How many threads run a program is no build setting but `user-pool` in its
+# runtime configuration (ADR-threads-v1 D1, D2). A program counted on one
+# core runs with this file; without it the pool takes every core, and
+# `fast.nika` cuts the file into pieces whose number depends on how the
+# threads were scheduled, each with a table of its own to fill and merge
+# (#3302).
+one_thread="$work/one-thread.toml"
+echo 'user-pool = 1' > "$one_thread"
+
 # Builds `$4` (default `examples/1brc.nika`) in the project at `$1` codegen
 # units, at the CPU level `$5` if one is given, and copies the binary out of
-# it, where the next build would overwrite it.
+# it, where the next build would overwrite it. `$3` is `no` for a program run
+# on one core: a file beside the binary says so to `runs`.
 build_nikaia() {
     local u=$1 name=$2 parallel=$3 source=${4:-$root/examples/1brc.nika} cpu=${5:-}
     cp "$source" "$proj/src/main.nika"
@@ -91,6 +101,23 @@ build_nikaia() {
     ( cd "$proj" && "$nikaia" build ${cpu:+--cpu=$cpu} >/dev/null 2>&1 ) \
         || { echo "nikaia build failed ($name, $u units)"; exit 1; }
     cp "$proj/target/nikaia/bin/brc" "$work/nikaia.$name.cu$u"
+    if [ "$parallel" = no ]; then
+        touch "$work/nikaia.$name.cu$u.one-thread"
+    else
+        rm -f "$work/nikaia.$name.cu$u.one-thread"
+    fi
+}
+
+# Runs the command after `$1`, on one core where the program `$1` was built
+# for one.
+runs() {
+    local program=$1
+    shift
+    if [ -e "$program.one-thread" ]; then
+        NIKAIA_RUNTIME_CONFIG="$one_thread" "$@"
+    else
+        "$@"
+    fi
 }
 
 # Each word written `off`: a name the words leave out is `on`
@@ -139,7 +166,7 @@ for u in $units; do
         "$work/nikaia.fast-v3.cu$u" "$work/nikaia.fast-parallel.cu$u" "$work/nikaia.fast-unsafe.cu$u" \
         "$work/nikaia.fast-unsafe-v3.cu$u" \
         "$work/nikaia.checked-safe.cu$u" "$work/nikaia.fast-safe.cu$u" "$work/nikaia.fast-safe-v3.cu$u"; do
-        "$p" "$input" | cmp -s - "$work/out.naive" \
+        runs "$p" "$p" "$input" | cmp -s - "$work/out.naive" \
             || { echo "FAIL: $p disagrees with naive"; exit 1; }
     done
 done
@@ -155,7 +182,7 @@ NIKAIA="$nikaia" "$root/benches/brc/human/humans.sh" "$rows" > "$work/humans.row
 
 # Instructions and mispredictions per row of one program, as two cells.
 count() {
-    valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file="$work/cg.out" "$@" >/dev/null 2>&1
+    runs "$1" valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file="$work/cg.out" "$@" >/dev/null 2>&1
     awk -v r="$rows" '/^summary:/ { printf "%.1f | %.2f", $2 / r, ($4 + $6) / r }' "$work/cg.out"
 }
 # Lengths by `scripts/tokens.nika`, one run for all seven files.
