@@ -317,7 +317,25 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             done.push(nikaia_std::block::Text::from(trait_name.to_string()));
         }
     }
+    ledger_twins_linked(&mut ledger);
     Ok(ledger)
+}
+
+pub(crate) fn ledger_twins_linked(ledger: &mut Ledger) {
+    let mut twins: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for (key, contract) in ledger.functions.iter() {
+        if contract.twin_of != "" {
+            let owner = match owner_of(key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let own = match after_prefix(key, &format!("{}::", owner)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            twins.insert(format!("{}::{}", owner, contract.twin_of), nikaia_std::block::Text::from(own.to_string()));
+        }
+    }
+    for (key, contract) in ledger.functions.iter_mut() {
+        (*contract).twin = nikaia_std::index::or(match *nikaia_std::index::get(&twins, key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+    }
 }
 
 pub(crate) fn header(ledger: &mut Ledger, key: &str, value: &str, n: i64) -> Result<(), nikaia_std::error::Thrown<Refused>> {
@@ -339,7 +357,7 @@ pub(crate) fn implemented(name: &str, n: i64) -> Result<(String, String), nikaia
 
 #[inline(always)]
 pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value: &str, n: i64) -> Result<(), nikaia_std::error::Thrown<Refused>> {
-    if key == "pub" { entry.public = value == "true"; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "throws" {
+    if key == "pub" { entry.public = value == "true"; } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "throws" {
         let through = throws_through(value);
         if !through.is_empty() { entry.throws_from = through; } else { entry.fails_with = throws_of(value, n)?; }
     } else if key == "returns" {

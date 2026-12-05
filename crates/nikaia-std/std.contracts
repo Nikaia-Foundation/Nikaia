@@ -9252,6 +9252,7 @@ signature = "(ref self) -> bigint::BigInt"
 
 [fn."bigint::BigInt::abs_own"]
 pub = true
+twin_of = "abs"
 sync = true
 panics = false
 touches = []
@@ -9267,6 +9268,7 @@ signature = "(ref self, other: ref bigint::BigInt) -> bigint::BigInt"
 
 [fn."bigint::BigInt::add_own"]
 pub = true
+twin_of = "add"
 sync = true
 panics = true
 touches = []
@@ -9335,6 +9337,7 @@ signature = "(ref self) -> bigint::BigInt"
 
 [fn."bigint::BigInt::neg_own"]
 pub = true
+twin_of = "neg"
 sync = true
 panics = true
 touches = []
@@ -9372,6 +9375,7 @@ signature = "(ref self, other: ref bigint::BigInt) -> bigint::BigInt"
 
 [fn."bigint::BigInt::sub_own"]
 pub = true
+twin_of = "sub"
 sync = true
 panics = true
 touches = []

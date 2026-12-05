@@ -1835,7 +1835,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() {
         let by: String = nikaia_std::index::or(check_core_stmt_consumes_itself(world, target, value), || "".into());
         let named: String = check_core_stmt_plain_target(world, target);
-        if by != "" && check_core_method_consumes(&into.unseen(), &by) && state.a_let_handed_to_itself(&named) {
+        if by != "" && check_core_method_consumes(world, &into.unseen(), &by) && state.a_let_handed_to_itself(&named) {
             match value {
                 Expr::MethodCall { receiver, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver);

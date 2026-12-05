@@ -1617,6 +1617,13 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
     }
     if found.is_none() { return check_core_call_on_undescribed(state, world, host, &on, receiver, method, args, entry, &type_name, span); }
     let resolved: CheckResolved<'_> = match found { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+    if resolved.contract.twin_of != "" {
+        for a in args.iter() { check_core_expr(state, world, host, a, span); }
+        check_core_call_on_reached(state, None);
+        let twin_of = nikaia_std::block::Text::from(resolved.contract.twin_of.to_string());
+        state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1171"), message: format!("`{}` has no method called `{}`.", type_name, entry), notes: vec![format!("`{}` is the lowering of `{}`: the emitter writes it where the receiver is not read again (ADR-text-representation-v2 D6).", entry, twin_of)], help: Some(format!("Write `{}`.", twin_of)), labels: vec![], edit: None });
+        return Ty::Unknown;
+    }
     check_core_call_on_described(state, world, host, &on, receiver, method, args, entry, &resolved.key, resolved.contract, span)
 }
 

@@ -13,6 +13,10 @@ pub(crate) fn check_attributes_inline_name() -> &'static str { "inline" }
 
 pub(crate) fn check_attributes_text_name() -> &'static str { "text" }
 
+pub fn check_attributes_twin_name() -> String { String::from("twin_of") }
+
+pub fn check_attributes_twin_outside_std() -> String { String::from("`@twin_of` is `std`'s own") }
+
 pub(crate) fn check_attributes_trait_fn() -> String { String::from("trait fn") }
 
 pub(crate) fn check_attributes_places() -> Vec<&'static str> { vec!["field", "struct", "enum", "variant", "fn", "parameter", "trait", "impl"] }
@@ -184,10 +188,15 @@ pub(crate) fn check_attributes_all<H: CheckHost>(state: &mut CheckState, world: 
                     }
                 }
             },
-            Item::Fn { args, .. } => { check_attributes_parameters(state, world, host, args, &marks); },
-            Item::Impl { methods, .. } => {
+            Item::Fn { args, .. } => {
+                check_attributes_twins_out_of_place(state, world, &item.attributes, "a function");
+                check_attributes_parameters(state, world, host, args, &marks);
+            },
+            Item::Impl { methods, target, .. } => {
+                let type_name = world.here.text(target.name);
                 for method in methods.iter() {
                     check_attributes_at(state, world, host, &method.attributes, "fn", &marks);
+                    check_attributes_twins(state, world, method, &type_name);
                     match &method.node {
                         Item::Fn { args, .. } => { check_attributes_parameters(state, world, host, args, &marks); },
                         _ => { },
@@ -231,6 +240,13 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
             check_attributes_the_text(state, attribute, place, texts);
             continue;
         }
+        if written == check_attributes_twin_name() {
+            if place != "fn" {
+                let here = if place == "" { String::from("this declaration") } else { format!("a `{}`", place) };
+                check_attributes_twin_refused(state, attribute, format!("`@twin_of` stands before a method of a `std` type, and this is {}.", here));
+            }
+            continue;
+        }
         let mut here: String = nikaia_std::block::Text::from(place.to_string());
         if place == trait_fn { here = String::from("fn"); }
         if name == mark_name {
@@ -252,6 +268,80 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
         let count = nikaia_std::index::or(seen.get(nikaia_std::index::as_text(&name)), || 0);
         if count == 2 && !check_attributes_repeats(marks, &name) { check_attributes_written_twice(state, &name, &attribute.span); }
         check_attributes_arguments(state, world, host, &name, &fields, attribute);
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_attributes_twin_refused(state: &mut CheckState, attribute: &Attribute, message: String) { state.findings.push(check_refusal("NK1235", &attribute.span, message, vec![String::from("It marks a method of a `std` type as the consuming twin of another, which the emitter writes where the receiver is not read again (ADR-text-representation-v2 D43).")], Some(String::from("Remove it.")))); }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_attributes_twins_out_of_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, attributes: &[Attribute], here: &str) { for attribute in attributes.iter() { if world.here.text(attribute.name) == check_attributes_twin_name() { check_attributes_twin_refused(state, attribute, format!("`@twin_of` stands before a method of a `std` type, and this is {}.", here)); } } }
+
+pub(crate) fn check_attributes_methods_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, type_name: &str) -> Vec<(String, bool, i64)> {
+    let mut found: Vec<(String, bool, i64)> = vec![];
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Impl { target, methods, .. } => {
+                if world.here.text(target.name) == type_name {
+                    for method in methods.iter() {
+                        match &method.node {
+                            Item::Fn { name, receiver, args, .. } => {
+                                let name = *name;
+                                if name.is_some() {
+                                    let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                                    found.push((world.here.text(symbol), receiver.is_some(), args.len() as i64));
+                                }
+                            },
+                            _ => { },
+                        }
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_attributes_twins(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, method: &Spanned<Item>, type_name: &str) {
+    let mut count = 0;
+    for attribute in method.attributes.iter() {
+        if world.here.text(attribute.name) != check_attributes_twin_name() { continue; }
+        count += 1;
+        state.findings.push(check_refusal("NK1235", &attribute.span, format!("{}: only `std`'s source may write it.", check_attributes_twin_outside_std()), vec![String::from("It marks a method of a `std` type as the consuming twin of another, which the emitter writes where the receiver is not read again (ADR-text-representation-v2 D43).")], Some(String::from("Remove it."))));
+        if count == 2 {
+            check_attributes_twin_refused(state, attribute, String::from("`@twin_of` stands twice before one method, which is the twin of one method at most."));
+            continue;
+        }
+        let mut named: String = String::from("");
+        if attribute.args.len() == 1 && attribute.config.is_empty() {
+            match unsafe { nikaia_std::proven::read(&attribute.args, (0) as usize) } {
+                Expr::LitStr { text, .. } => { named = nikaia_std::block::Text::from(text.to_string()); },
+                _ => { },
+            }
+        }
+        if named == "" {
+            check_attributes_twin_refused(state, attribute, String::from("`@twin_of` takes one text: the name of the method it is the twin of."));
+            continue;
+        }
+        let (keeps, params) = match &method.node {
+            Item::Fn { receiver, args, .. } => (nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_keep), || false), args.len() as i64),
+            _ => (false, -1),
+        };
+        let mut twinned = false;
+        let mut fits = false;
+        for (other, receiver, count_of) in check_attributes_methods_of(world, type_name) {
+            if other == named {
+                twinned = receiver;
+                fits = count_of == params;
+            }
+        }
+        if !twinned { check_attributes_twin_refused(state, attribute, format!("`{}` has no method `{}` for this to be the twin of.", type_name, named)); } else if !keeps || !fits { check_attributes_twin_refused(state, attribute, format!("A twin of `{}` takes `keep self` and otherwise `{}`'s parameters.", named, named)); }
     }
 }
 

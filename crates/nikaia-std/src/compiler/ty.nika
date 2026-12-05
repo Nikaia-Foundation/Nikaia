@@ -1900,6 +1900,18 @@ impl Signature {
 /// parameters.
 pub struct FnContract {
 	pub public: bool,
+	/// **The method this one is the consuming twin of**
+	/// (ADR-text-representation-v2 D43): `twin_of = "add"` on
+	/// `bigint::BigInt::add_own`, from its `@twin_of("add")`. A program
+	/// cannot name such a method (`NK1171`); the emitter writes it where
+	/// the named method's receiver is at its last use. Empty for every
+	/// other function.
+	pub twin_of: String,
+	/// **The consuming twin of this method**, by its name (D43): `add_own`
+	/// on `bigint::BigInt::add`. Linked where a ledger is read, from the
+	/// twin's `twin_of`; never written into a ledger. Empty where it has
+	/// none.
+	pub twin: String,
 	/// What the entry claims about `sync` (Part II 12.1). `sync` is a word
 	/// this language reserves, so it cannot name the field.
 	pub sync_claim: Sync,
@@ -2049,6 +2061,8 @@ impl FnContract {
 	pub fn empty() -> FnContract {
 		return FnContract {
 			public: false,
+			twin_of: "",
+			twin: "",
 			sync_claim: Sync::No,
 			fails_with: [],
 			throws_from: [],
