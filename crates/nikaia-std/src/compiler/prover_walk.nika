@@ -1565,6 +1565,7 @@ fn prover_let(
 	written_of: fn(ref Expr) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
+	prover_typed_lambda(walk, ty, value, words)
 	prover_expr(
 		walk,
 		value,
@@ -9914,12 +9915,20 @@ fn prover_blocks_in(
 			condition,
 		),
 		Expr::Closure { params, mutable, body, .. } => {
-			let mut names: Vec[String] = []
-			for p in params {
-				names.push(words.resolve(p).clone())
+			// **Each parameter with the whole-number type its `let`'s function
+			// type gives it**, else `""` (#3274); one written `mut` is none.
+			let declared: Vec[String] = walk.state.typed_lambdas.get(id_of(expr) as i64)?.clone()
+				?? []
+			let mut names: Vec[(String, String)] = []
+			for (i, p) in params.iter().enumerate() {
+				let mut whole: String = ""
+				if i < declared.len() && !mutable.contains(p) {
+					whole = declared[i].clone()
+				}
+				names.push((words.resolve(p).clone(), whole))
 			}
 			for p in mutable {
-				names.push(words.resolve(p).clone())
+				names.push((words.resolve(p).clone(), ""))
 			}
 			prover_nested(
 				walk,
@@ -10256,11 +10265,12 @@ fn prover_blocks_in(
 
 /// A nested block: a lambda's body, `lambda` its parameters, knows what the
 /// bindings around it hold - called as often as the callee likes, or never;
-/// any other block's bindings this walk cannot see, so it starts blind.
+/// any other block's bindings this walk cannot see, so it starts blind. A
+/// parameter is a whole number where its pair names that type (#3274).
 fn prover_nested(
 	mut walk: ProverWalk,
 	block: ref Block,
-	lambda: Vec[String]?,
+	lambda: Vec[(String, String)]?,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
 	program: ref Program,
@@ -10278,10 +10288,16 @@ fn prover_nested(
 	let is_lambda = lambda != null
 	if is_lambda {
 		let mut inner = scope.clone()
-		for param in lambda ?? [] {
+		for (param, whole) in lambda ?? [] {
 			inner.rebind(walk.arena, param)
 			inner.maps.remove(param)
 			inner.loose.insert(param.clone())
+			if !whole.is_empty() {
+				inner.ints.insert(param.clone())
+				if whole.starts_with("u") {
+					inner.not_negative(walk.arena, param)
+				}
+			}
 		}
 		inner.path = null
 		inner.exact = false
@@ -13129,6 +13145,36 @@ fn prover_unsigned_list(ty: ref Type, words: ref winnow_grammar::InternerContext
 		return element.generics.is_empty() && is_unsigned(words.resolve(element.name))
 	}
 	return false
+}
+
+/// **A lambda takes its parameters' types from the function type its `let`
+/// writes** (ADR-269 D4, #3274): `let f: fn(i64) -> i64 = fn(x) { … }` binds
+/// `x` as an `i64`, so a guard on it in the body proves. Kept by the lambda's
+/// node for `prover_blocks_in`; a nullable, view or `mut` parameter type is no
+/// whole number.
+fn prover_typed_lambda(
+	mut walk: ProverWalk,
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let t = ty ?? return
+	if t.code == null || t.is_nullable {
+		return
+	}
+	match value {
+		Expr::Closure { .. } => {},
+		else => return,
+	}
+	let mut types: Vec[String] = []
+	for param in t.generics {
+		let whole = !param.is_nullable
+			&& !param.is_view
+			&& !param.is_mut
+			&& prover_typed(param, words, 0)
+		types.push(if whole { words.resolve(param.name).clone() } else { "" })
+	}
+	walk.state.typed_lambdas.insert(id_of(value) as i64, types)
 }
 
 /// `prover_typed` of a `let`'s type, where a `let` written without one has

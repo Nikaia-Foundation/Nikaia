@@ -74,6 +74,10 @@ pub struct ProverState {
 	/// **A `let` without a written type that binds a whole number**, by its
 	/// statement's start, with the type the checker gave it (#1358).
 	pub whole_lets: collections::BTreeMap[i64, String],
+	/// **A lambda bound by a `let` that writes its function type**, by the
+	/// lambda's node: the type each parameter has there, a whole number's
+	/// name or `""` (ADR-269 D4, #3274), so a guard in its body proves.
+	pub typed_lambdas: collections::BTreeMap[i64, Vec[String]],
 	/// **The parameters of the function walked whose elements are unsigned
 	/// whole numbers** (ADR-269 D9, #3160): a `Vec[u8]`, an `Array[u16, N]`,
 	/// `Bytes`, each one the body never binds again. An element read of one
@@ -223,6 +227,7 @@ impl ProverState {
 			pinned: collections::BTreeMap(),
 			comptime_at: collections::BTreeMap(),
 			whole_lets: collections::BTreeMap(),
+			typed_lambdas: collections::BTreeMap(),
 			unsigned_lists: collections::BTreeSet(),
 			zero_divisors: collections::BTreeSet(),
 			field_owners: collections::BTreeMap(),
