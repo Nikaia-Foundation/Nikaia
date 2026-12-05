@@ -54,6 +54,14 @@ impl CheckState {
             self.findings.push(check_refusal("NK1153", span, format!("`{}` is a map, and nothing says what it holds.", name), vec![String::from("A map gets its key and value types from what is written into it, and nothing is written into it here.")], Some(format!("Write the type, `let {}: collections::HashMap[String, i64] = collections::HashMap()`, or write a first entry into it.", name))));
             return;
         }
+        let whole: String = match nikaia_std::text::find_first(&name, &".") {
+            None => String::from(""),
+            Some(dot) => nikaia_std::block::Text::from(name.before(dot.start).to_string()),
+        };
+        if whole != "" {
+            self.findings.push(check_refusal("NK1153", span, format!("`{}` is an empty list, and nothing says what it holds.", name), vec![String::from("An empty list gets its element type from how it's used, and it isn't used here.")], Some(format!("Write the type of `{}` on its `let`, with `Vec[i64]` (or the element type you mean) for `{}`, or give the list a first element.", whole, name))));
+            return;
+        }
         self.findings.push(check_refusal("NK1153", span, format!("`{}` is an empty list, and nothing says what it holds.", name), vec![String::from("An empty list gets its element type from how it's used, and it isn't used here.")], Some(format!("Write the type, `let {}: Vec[i64] = []`, or give it a first element.", name))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
