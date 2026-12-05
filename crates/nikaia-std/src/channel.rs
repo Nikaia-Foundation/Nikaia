@@ -164,6 +164,17 @@ impl<T> std::future::Future for Sending<'_, T> {
     }
 }
 
+impl<T> Clone for Sender<T> {
+    /// **Another sending end of the same channel** (#3189): counted, so the
+    /// channel closes only when the last one is gone (D3).
+    fn clone(&self) -> Self {
+        self.shared.senders.fetch_add(1, Ordering::AcqRel);
+        Sender {
+            shared: self.shared.clone(),
+        }
+    }
+}
+
 impl<T> Drop for Sender<T> {
     /// **The last sender going away is what closes the channel** (D3), and it
     /// has to wake whoever is waiting — otherwise a `recv` that will never be
