@@ -830,7 +830,11 @@ impl EmitState {
             if own_sum.is_some() { sum = std::convert::identity(own_sum); } else if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
                 sum = Some(String::from(""));
                 boxed = true;
-            } else if scope.channel.starts_with("nikaia_std::error::Thrown<") { named = true; }
+            } else if scope.channel.starts_with("nikaia_std::error::Thrown<") && self.emit_channel_holds_a_crash(&scope.channel) { named = true; } else if scope.channel.starts_with("nikaia_std::error::Thrown<") {
+                sum = Some(String::from(""));
+                boxed = true;
+                named = false;
+            }
         }
         if caught && sum.is_none() && self.emit_catch_is_a_timed_read(guarded_expr) {
             sum = Some(String::from(""));

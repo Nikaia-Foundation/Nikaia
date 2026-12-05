@@ -1658,9 +1658,18 @@ impl EmitState {
 				} else if scope.channel == "std::boxed::Box<dyn std::error::Error>" {
 					sum = ""
 					boxed = true
-				} else if scope.channel.starts_with("nikaia_std::error::Thrown<") {
-					named = true
-				}
+				} else if scope.channel.starts_with("nikaia_std::error::Thrown<")
+					&& self.emit_channel_holds_a_crash(scope.channel) {
+						named = true
+					} else if scope.channel.starts_with("nikaia_std::error::Thrown<") {
+						// **An envelope that holds no crash is raised** (D35, #2945):
+						// the handle hands `task::OrCrash` of it, the task's failure
+						// or its crash, which is opened as the box, by the type each
+						// arm names.
+						sum = ""
+						boxed = true
+						named = false
+					}
 			}
 		// **A call through a function field fails in the box** (ADR-351 D2):
 		// the stored code's channel is the box, opened by the type each arm
