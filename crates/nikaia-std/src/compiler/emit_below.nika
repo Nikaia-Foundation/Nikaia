@@ -202,6 +202,17 @@ impl EmitState {
 			else => return false,
 		}
 		let callee = emit_callee_text(world, func) ?? return false
+		// **A function another package's ledger lists with a `mixed` result**
+		// (Part III 13.5, ADR-text-representation-v2 D22).
+		if callee.contains("::") {
+			let found = self.own_contracts.functions.get(callee)
+			if found != null {
+				let entry = found ?? return false
+				let signature = entry.signature ?? return false
+				let result = signature.result ?? return false
+				return entry.mixed.contains("<result>") && result.text() == "String"
+			}
+		}
 		let own = emit_base(callee)
 		for item in world.items {
 			match item.node {
@@ -263,8 +274,9 @@ impl EmitState {
 	}
 
 	/// **A choice handed back as owned text makes its arms of both kinds
-	/// owned** (#2417): a published result is one kind (ADR-text-representation-v2 D22), so an
-	/// arm that calls a function of both kinds is copied (`.into()`), as a
+	/// owned** (#2417): where the tiers made the result text of its own
+	/// (ADR-text-representation-v2 D13, D29), an arm that calls a function of
+	/// both kinds is made owned (`.into()`), as a
 	/// call handed back whole is (#1993); noted in `walk.owned_either_arms`.
 	fn note_owned_either_arms(
 		ref self,
@@ -373,6 +385,50 @@ impl EmitState {
 			&& self.either_result(world, value)
 	}
 
+	/// **Whether `value` calls a function another package's ledger lists
+	/// with a `mixed` result** (Part III 13.5, ADR-text-representation-v2
+	/// D22): `either_result`'s answer for a call of a dependency alone.
+	fn ledger_either_result(ref self, world: ref EmitWorld, value: ref Expr) -> bool {
+		let func = match value {
+			Expr::Call { func, .. } => func,
+			else => return false,
+		}
+		let callee = emit_callee_text(world, func) ?? return false
+		if !callee.contains("::") || !self.own_contracts.functions.contains_key(callee) {
+			return false
+		}
+		return self.either_result(world, value)
+	}
+
+	/// Whether a struct this file declares holds `field` as plain text of its
+	/// own: a `String`, neither a view nor of both kinds.
+	fn owned_text_field(
+		ref self,
+		world: ref EmitWorld,
+		owner: ref String,
+		field: ref String,
+	) -> bool {
+		for item in world.items {
+			match item.node {
+				Item::Struct { name, fields, .. } => {
+					if world.words.resolve(name) == owner {
+						for each in fields {
+							if world.words.resolve(each.name) == field {
+								return world.words.resolve(each.ty.name) == "String"
+									&& !each.ty.is_view
+									&& !each.ty.either
+									&& !each.ty.is_nullable
+									&& each.ty.generics.is_empty()
+							}
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		return false
+	}
+
 	/// Whether a struct's field is text both kinds of which flow into
 	/// (ADR-text-representation-v2 D14).
 	fn either_field(
@@ -382,6 +438,16 @@ impl EmitState {
 		field: winnow_grammar::Symbol,
 	) -> bool {
 		let wanted = world.words.resolve(field)
+		// **A field another package's ledger lists as `mixed`** (Part III
+		// 13.5, ADR-text-representation-v2 D22): what goes into it is wrapped
+		// as into one of the file's own.
+		if owner.contains("::") {
+			let found = self.own_contracts.types.get(owner)
+			if found != null {
+				let entry = found ?? return false
+				return entry.mixed.contains(wanted)
+			}
+		}
 		let own = emit_base(owner)
 		for item in world.items {
 			match item.node {

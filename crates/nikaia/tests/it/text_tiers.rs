@@ -282,45 +282,6 @@ fn the_tiers_are_reported() {
     );
 }
 
-/// **A published field is never both kinds** (ADR-text-representation-v2 D22): its
-/// representation leaves with the package, before the programs that build it
-/// exist. The view is refused as before, saying why.
-#[test]
-fn a_published_field_both_kinds_would_flow_into_stays_text_of_its_own() {
-    let source = r##"pub struct Person {
-    pub name: String,
-}
-
-pub fn named(n: ref String) -> Person {
-    return Person { name: n }
-}
-
-pub fn built(n: i64) -> Person {
-    return Person { name: f"person {n}" }
-}
-
-fn main() throws {
-    println(named("ada").name)
-}
-"##;
-    let found = findings(source);
-    assert!(
-        found.iter().any(|f| f.code == "NK1106"
-            && f.message
-                .contains("`Person.name` holds a `String` of its own")),
-        "{found:#?}"
-    );
-    // The same for one that may be absent (ADR-text-representation-v2 D12).
-    let nullable = source
-        .replace("pub name: String,", "pub name: String?,")
-        .replace(
-            "println(named(\"ada\").name)",
-            "println(named(\"ada\").name ?? \"-\")",
-        );
-    let found = findings(&nullable);
-    assert!(found.iter().any(|f| f.code == "NK1106"), "{found:#?}");
-}
-
 // ---------------------------------------------------------------------------
 // Every other place a program declares `String`
 // ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md))
@@ -774,8 +735,9 @@ fn a_view_of_a_borrowed_parameter_handed_back_is_a_view_result() {
 
 /// **A result both kinds flow into takes the view of `self` beside text of
 /// its own** (ADR-text-representation-v2 D13, D15, #738): it is lent into the mixed result. A
-/// published one is one kind, so there the view is refused, naming
-/// `.clone()` (D22), and with the copy the result owns its text.
+/// published one is mixed too (D22, #3162, the program test
+/// `a_published_method_result_both_kinds_flow_into_hands_back_a_field`), and
+/// with the copy the result owns its text.
 #[test]
 fn a_result_both_kinds_flow_into_owns_its_text() {
     let mixed = r##"struct Head { path: String }
@@ -792,9 +754,6 @@ fn main() throws {
 }
 "##;
     runs("mixed-result-lent", mixed, "/1\nown1");
-    let published = mixed.replace("    fn pick", "    pub fn pick");
-    let found = findings(&published);
-    assert!(found.iter().any(|f| f.code == "NK1131"), "{found:#?}");
     let copied = mixed.replace("return self.path }", "return self.path.clone() }");
     runs("mixed-result", &copied, "/1\nown1");
     let rust = lowered(&copied, Build::default());
@@ -2107,22 +2066,6 @@ fn a_view_kept_in_a_list_the_walk_cannot_link_is_refused() {
     );
     let owned = include_str!("../../../../tests/accepted/738_unlinked_list_argument.nika");
     runs("unlinked-list-argument", owned, "3\n2");
-}
-
-/// **An element of a lent list handed back through a published result
-/// beside text of its own is refused** (#738 item 1, ADR-text-representation-v2 D22, D25), as
-/// `return h.name` is: a published result is one kind.
-#[test]
-fn an_element_of_a_lent_list_into_a_mixed_published_result_is_refused() {
-    let source = "pub fn pick(v: ref Vec[String], c: bool) -> String {\n    if c { return v[0] }\n    return f\"x{1}\"\n}\n\
-                  fn main() throws {\n    let v = [f\"a{1}\"]\n    println(pick(v, true))\n}\n";
-    let found = findings(source);
-    assert!(
-        found
-            .iter()
-            .any(|f| f.code == "NK1131" && f.message.contains("`v[…]`")),
-        "{found:#?}"
-    );
 }
 
 /// **A local lent to a parameter that keeps it in a list the caller's own

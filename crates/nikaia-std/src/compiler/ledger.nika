@@ -421,6 +421,8 @@ fn function_key(
 		entry.par_iter = entries(value, n)
 	} else if key == "os_text" {
 		entry.os_text = entries(value, n)
+	} else if key == "mixed" {
+		entry.mixed = entries(value, n)
 	} else if key == "mutates" {
 		entry.mutates = value == "true"
 	} else if key == "locks" {
@@ -556,6 +558,8 @@ fn type_key(mut entry: TypeContract, key: ref String, value: ref String, n: i64)
 		entry.copies = value.trim() == "true"
 	} else if key == "tethered" {
 		entry.tethered = entries(value, n)
+	} else if key == "mixed" {
+		entry.mixed = entries(value, n)
 	} else if key == "attribute" {
 		entry.mark = unquoted(value, n)
 	} else if key == "constant" {
@@ -1176,7 +1180,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 				if kept {
 					keeps.push(name.clone())
 				}
-				// **`p: text::Pos from a`** (ADR-text-positions-v2 D10): the
+				// **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the
 				// text parameter a position parameter belongs to. Only a
 				// position's type is cut there: a function type's own
 				// `-> String from s` stays the type.

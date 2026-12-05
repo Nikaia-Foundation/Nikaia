@@ -4,6 +4,6 @@ error[NK1214]: `p` is a position, but which of the texts `a`, `b` it belongs to 
  6 | fn two(a: String, b: String, p: text::Pos) -> text::Pos? {
    |                              ^^^^^^^^^^^^
    |
-   = note: A position parameter belongs to the text parameter the body uses it with; where it uses it with none of several, the signature says which (ADR-text-positions-v2 D10).
+   = note: A position parameter belongs to the text parameter the body uses it with; where it uses it with none of several, the signature says which (ADR-text-positions-v3 D10).
    = help: Say which text it belongs to after its type: `p: text::Pos from a`, or `p: text::Pos from b`.
 1 type error

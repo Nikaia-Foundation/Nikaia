@@ -1,5 +1,5 @@
 // `before`, `after` and `between` hand back a view of the text they cut, as
-// `trim` does (ADR-text-positions-v2 D3, ADR-text-representation-v2): a cut of a text parameter is handed back
+// `trim` does (ADR-text-positions-v3 D3, ADR-text-representation-v2): a cut of a text parameter is handed back
 // where a `String` is asked for, as the cut by brackets was (#743).
 use std::text
 

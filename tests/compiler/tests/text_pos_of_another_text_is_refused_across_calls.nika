@@ -1,4 +1,4 @@
-// A position belongs to one text across calls too (ADR-text-positions-v2 D5,
+// A position belongs to one text across calls too (ADR-text-positions-v3 D5,
 // D6, #743): a call handing a function a position of another text than the
 // one it hands beside it, a function handing back a position of a text of
 // its own, and a cursor sent to a position of another text are `NK1214`.

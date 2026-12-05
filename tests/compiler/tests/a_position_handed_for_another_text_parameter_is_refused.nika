@@ -1,5 +1,5 @@
 // A caller hands a position parameter a position of the text it hands for
-// the text parameter it belongs to (ADR-text-positions-v2 D10, #3165): `p` is
+// the text parameter it belongs to (ADR-text-positions-v3 D10, #3165): `p` is
 // `a`'s, and handing a position of `u` while `a` is `t` is `NK1214`.
 use std::text
 

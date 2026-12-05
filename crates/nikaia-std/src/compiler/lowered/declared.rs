@@ -243,7 +243,18 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
     contract.signature = Some(signature);
     contract.borrows = borrows;
     contract.mutates = mutates;
+    for arg in args.iter() { if arg.ty.either { contract.mixed.push(nikaia_std::block::Text::from(names.resolve(arg.name).to_string())); } }
+    match item {
+        Item::Fn { ret_type, .. } => { if nikaia_std::index::or(ret_type.as_ref().map(|__nikaia_it| __nikaia_it.either), || false) { contract.mixed.push(String::from("<result>")); } },
+        _ => { },
+    }
     Some(DeclaredFn { key, contract })
+}
+
+pub(crate) fn mixed_fields(names: &winnow_grammar::InternerContext, fields: &[FieldDef]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for field in fields.iter() { if field.ty.either { out.push(nikaia_std::block::Text::from(names.resolve(field.name).to_string())); } }
+    out
 }
 
 pub(crate) fn returns_a_view(ret_type: Option<&Type>) -> bool {

@@ -1,4 +1,5 @@
-// #562: the same through a `let` in a `pub` function stays refused.
+// #562, #3162, ADR-text-representation-v2 D22: the same through a `let` in a
+// `pub` function is handed back too: the published result is mixed.
 fn int_text(n: i64) -> String {
     return f"{n}"
 }

@@ -1277,7 +1277,7 @@ pub struct FnArg {
 	pub keep: bool,
 	/// `p: text::Pos from a`: the text parameter a position parameter
 	/// belongs to, written where the body uses it with none of several
-	/// (ADR-text-positions-v2 D10, the spelling of ADR-views-v4 D32).
+	/// (ADR-text-positions-v3 D10, the spelling of ADR-views-v4 D32).
 	pub from_param: winnow_grammar::Symbol?,
 	/// Where the parameter is written.
 	///

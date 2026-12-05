@@ -2065,12 +2065,12 @@ fn check_core_stmt_let[H: CheckHost](
 			state.facts.text_bytes_typed_lets.insert(span.start as i64)
 		}
 	}
-	// **A position, or a match, keeps the text it belongs to** (ADR-text-positions-v2 D5).
+	// **A position, or a match, keeps the text it belongs to** (ADR-text-positions-v3 D5).
 	if names.len() == 1 && shape.len() == 0 {
 		let held: CheckPosText? = check_pos_text_of(state, world, value)
 		if held != null {
 			let text: CheckPosText = held ?? return check_core_stmt_unit()
-			// **While it is used, its text stays as it was** (ADR-text-positions-v2
+			// **While it is used, its text stays as it was** (ADR-text-positions-v3
 			// D9, #2523): a view of the text for `NK2305`.
 			if !text.chosen && !text.cursor {
 				state.facts.pos_views.insert(
@@ -3247,7 +3247,7 @@ fn check_core_stmt_while[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	// **The condition is read again on every turn** (ADR-382 D5), after
-	// what the body gives a new value (ADR-text-positions-v2 D9, #2523).
+	// what the body gives a new value (ADR-text-positions-v3 D9, #2523).
 	check_pos_loop_renews(state, world, body)
 	check_narrow_turn_begins(state, state.scope.len() as i64)
 	let cond_ty = check_core_expr(state, world, host, cond, span)
@@ -3912,7 +3912,7 @@ fn check_core_stmt_for[H: CheckHost](
 	state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, body))
 	check_narrow_turn_begins(state, depth)
 	// **A text the body gives a new value is another text in it**
-	// (ADR-text-positions-v2 D9, #2523).
+	// (ADR-text-positions-v3 D9, #2523).
 	check_pos_loop_renews(state, world, body)
 	state.scope.push(frame)
 	// **The element of a `for mut` is only borrowed from its list** (D5): a part

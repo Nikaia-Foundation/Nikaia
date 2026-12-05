@@ -87,6 +87,10 @@ impl EmitState {
                     return Ok(());
                 }
             },
+            Expr::LitStr { text, .. } => {
+                out.push(&format!("nikaia_std::either_text::either(\"{}\")", text));
+                return Ok(());
+            },
             _ => { },
         }
         out.push("nikaia_std::either_text::either(");
@@ -550,6 +554,7 @@ impl EmitState {
                 out.push(&before);
                 if self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
                 self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                if self.ledger_either_result(world, value) && self.owned_text_field(world, &owner, &plain) { out.push(".into()"); }
                 if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
                 out.push(&after);
             } else if wrapped || boxed || self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) {
