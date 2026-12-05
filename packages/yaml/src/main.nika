@@ -416,7 +416,7 @@ pub grammar Yaml {
 	rule EBlockAt(ds: Vec[Dir], left: i64, m: i64, n: i64, p: Props, d: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> u32 =
 		if(m > n) not("\t") => b:EContent(ds, left, m, n, p, d; c: c, k: k) -> { b }
 		| if(c == Ctx::BlockOut && m == n) => b:ESeq(ds, left, m, p, d; k: k) -> { b }
-		| if(m > n) Sep1 b:ESpaced(ds, left, n, p, d; c: c, k: k) -> { b }
+		| if(m > n) Sep1 => b:ESpaced(ds, left, n, p, d; c: c, k: k) -> { b }
 	// `Content`: a block sequence, a block mapping, or what `Spaced` reads.
 	rule EContent(ds: Vec[Dir], left: i64, m: i64, n: i64, p: Props, d: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> u32 =
 		peek(Dash) => b:ESeq(ds, left, m, p, d; k: k) -> { b }
@@ -774,7 +774,7 @@ pub grammar Yaml {
 		| b:EFlowNode(ds, left, n, none_props(), TagKind::Untagged) -> { b }
 	// `FlowPropTail`: a node after the properties `p`, or none.
 	rule EFlowPropTail(ds: Vec[Dir], left: i64, n: i64, p: Props) -> u32 =
-		Fs(n) not("," | "]" | "}") not(":" not(PlainSafe(true))) => b:EFlowNode(ds, left, n, p, tag_kind(ds, p.tag)) -> {
+		Fs(n) not("," | "]" | "}" | ":" not(PlainSafe(true))) => b:EFlowNode(ds, left, n, p, tag_kind(ds, p.tag)) -> {
 			b
 		}
 		| if(empty_fits(tag_kind(ds, p.tag)), "a node its tag fits") -> {
