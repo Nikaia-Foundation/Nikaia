@@ -119,6 +119,7 @@ fn shifted_down(a: &[u64], by: u32) -> Vec<u64> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 fn magnitude_div_digit(a: &[u64], d: u64) -> (Vec<u64>, u64) {
     let mut quotient: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(a.len() as i64));
     for _ in 0..a.len() as i64 { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut quotient, __nikaia_pushed) } }; }

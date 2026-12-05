@@ -87,6 +87,7 @@ pub(crate) fn numbers_attributes(attributes: Vec<Attribute>, st: &mut NodeNumber
     out
 }
 
+#[inline(always)]
 pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
     match item {
         Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => {
@@ -183,6 +184,7 @@ pub(crate) fn numbers_config_params(params: Vec<ConfigParam>, st: &mut NodeNumbe
     out
 }
 
+#[inline(always)]
 pub(crate) fn numbers_field_defs(fields: Vec<FieldDef>, st: &mut NodeNumbersState) -> Vec<FieldDef> {
     let mut out: Vec<FieldDef> = vec![];
     for f in fields.into_iter() {

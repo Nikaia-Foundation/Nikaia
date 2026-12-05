@@ -118,6 +118,7 @@ pub fn sends(bounds: &str) -> Vec<String> {
     out
 }
 
+#[inline(always)]
 pub(crate) fn unreferenced(ty: &str) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(ty.chars());
     let mut from: i64 = 0;

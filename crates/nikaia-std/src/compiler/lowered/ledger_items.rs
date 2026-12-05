@@ -57,6 +57,7 @@ pub fn a_literal(expr: &Expr) -> bool {
 
 pub(crate) fn is_a_number(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. } | Expr::LitFloat(_, _)) }
 
+#[inline(always)]
 pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>]) -> Vec<DeclaredFn> {
     let mut out: Vec<DeclaredFn> = vec![];
     out.reserve(declarations.iter().size_hint().0); for declaration in declarations.iter() {
@@ -68,6 +69,7 @@ pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: 
     out
 }
 
+#[inline(always)]
 pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, definition: &GrammarDef) -> Vec<DeclaredFn> {
     let owner = nikaia_std::block::Text::from(words.resolve(definition.name).to_string());
     let mut out: Vec<DeclaredFn> = vec![];
@@ -100,6 +102,7 @@ pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases:
     out
 }
 
+#[inline(always)]
 pub(crate) fn grammar_entry_interns(words: &winnow_grammar::InternerContext, definition: &GrammarDef, entry: &str) -> bool {
     let mut rules: collections::BTreeSet<String> = collections::BTreeSet::new();
     for r in definition.rules.iter() { rules.insert(nikaia_std::block::Text::from(words.resolve(r.name).to_string())); }
@@ -224,6 +227,7 @@ pub struct PublishedEnsures {
     pub condition: String,
 }
 
+#[inline(always)]
 pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerContext, ledger: &Ledger, reads_back: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> bool) -> Option<PublishedEnsures> {
     let (name, receiver, args, config, ret_type, body) = match item {
         Item::Fn { name, receiver, args, config, ret_type, body, .. } => { let name = *name; (name, receiver, args, config, ret_type, body) },
@@ -345,6 +349,7 @@ pub fn ledger_declared_functions(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>
     ledger.functions.keys().cloned().collect()
 }
 
+#[inline(always)]
 pub(crate) fn computed_defaults(into: &mut Vec<ComputedAt>, key: &str, unit: i64, item: i64, method: Option<i64>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, function: &Item) {
     let config = match function {
         Item::Fn { config, .. } => config,

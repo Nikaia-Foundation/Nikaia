@@ -2262,6 +2262,10 @@ fn check_pos_call(
 		check_pos_move(state, world, expr, receiver, key, config, span)
 		return
 	}
+	if key == "text::Pos::scalars" {
+		check_pos_scalars(state, world, expr, receiver, span)
+		return
+	}
 	if key == "str::before"
 		|| key == "str::after"
 		|| key == "str::between"
@@ -2288,6 +2292,54 @@ fn check_pos_call(
 				check_pos_in_text(state, world, receiver, option.value, "searched", span)
 			}
 		}
+	}
+}
+
+/// **`p.scalars()` counts the scalars of `p`'s text before it**
+/// (ADR-text-positions-v3 D11): of the text the compiler follows `p` to (D5),
+/// as a move is; in a grammar's action, where a position the compiler cannot
+/// follow is one of the input (D7), of the input.
+fn check_pos_scalars(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	receiver: ref Expr,
+	span: ref Span,
+) sync {
+	let held: CheckPosText? = check_pos_text_of(state, world, receiver)
+	let shown = written_expression(world.words, receiver)
+	let notes: Vec[String] = ["A position is a byte offset below the language: its scalars are counted in the text it came from, which the compiler follows through names and branches (ADR-text-positions-v3 D5, D11)."]
+	let help: String = "Take the position from the text it counts in: `t.start()`, `t.end()` or a match of `t.find(…)`, bound by a `let` in this function; or read `.bytes()`, which needs no text."
+	match held {
+		null => {
+			if state.inside_an_action != null {
+				state.facts.pos_input_scalars.insert(id_of(expr) as i64)
+				return
+			}
+			state.findings.push(check_refusal(
+				"NK1214",
+				span,
+				f"`{shown}.scalars()` counts in the text `{shown}` belongs to, which is not known here.",
+				notes,
+				help,
+			))
+		},
+		text => {
+			if text.chosen {
+				state.findings.push(check_refusal(
+					"NK1214",
+					span,
+					f"`{shown}.scalars()` counts in the text `{shown}` belongs to, and that is chosen at run time.",
+					notes,
+					help,
+				))
+				return
+			}
+			state.facts.pos_moves.insert(id_of(expr) as i64, text.text.clone())
+			if text.cursor {
+				state.facts.pos_cursor_moves.insert(id_of(expr) as i64)
+			}
+		},
 	}
 }
 

@@ -13,6 +13,7 @@ pub(crate) fn raw_sinks_allow_keys() -> Vec<String> { vec![String::from("untrust
 
 pub(crate) fn raw_sinks_allow_sources() -> Vec<String> { vec![String::from("args"), String::from("stdin"), String::from("env"), String::from("request"), String::from("file"), String::from("process"), String::from("network")] }
 
+#[inline(always)]
 pub(crate) fn raw_sinks_allow_value(table: &str, key: &str, word: &str, text: &str) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
     let value = text.trim();
     if value == "true" { return Ok(vec![nikaia_std::block::Text::from(word.to_string())]); }
@@ -357,6 +358,7 @@ pub fn manifest_foreign_crates(manifest: &ManifestFile) -> collections::BTreeSet
     out
 }
 
+#[inline(always)]
 pub(crate) fn manifest_text_at(items: &[ManifestItem], section: &str, name: &str, key: &str) -> Option<String> {
     for item in items.iter() {
         if item.section == section && item.name == name && item.key == key {
@@ -400,6 +402,7 @@ pub(crate) fn manifest_libraries(items: &[ManifestItem]) -> Result<collections::
     Ok(out)
 }
 
+#[inline(always)]
 pub(crate) fn manifest_codegen(items: &[ManifestItem], table: &ManifestItem) -> Result<collections::BTreeMap<String, String>, nikaia_std::error::Thrown<Refused>> {
     let target = nikaia_std::block::Text::from(table.name.to_string());
     if !table.machine { codegen_table(&target)?; }
@@ -438,6 +441,7 @@ pub(crate) fn manifest_dependencies(items: &[ManifestItem]) -> Result<collection
 
 pub(crate) fn by_version_keys() -> Vec<String> { vec![String::from("version")] }
 
+#[inline(always)]
 pub(crate) fn manifest_by_version(items: &[ManifestItem], value: &ManifestItem) -> Result<String, nikaia_std::error::Thrown<Refused>> {
     let key = nikaia_std::block::Text::from(value.name.to_string());
     if !manifest_an_identifier(&key) {
@@ -466,6 +470,7 @@ pub(crate) fn manifest_by_version(items: &[ManifestItem], value: &ManifestItem) 
 
 pub(crate) fn git_keys() -> Vec<String> { vec![String::from("git"), String::from("rev"), String::from("subdir")] }
 
+#[inline(always)]
 pub(crate) fn manifest_git(items: &[ManifestItem], value: &ManifestItem) -> Result<ManifestGit, nikaia_std::error::Thrown<Refused>> {
     let key = nikaia_std::block::Text::from(value.name.to_string());
     if !manifest_an_identifier(&key) {

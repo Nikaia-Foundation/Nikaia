@@ -611,6 +611,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn emit_bridge<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: &str, declared: &TraitMethod, target: &str, method: &Item) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let mut own_throws = false;
         match method {
@@ -652,6 +653,7 @@ pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_>, own: &
     names.iter().cloned().collect::<Vec<_>>()
 }
 
+#[inline(always)]
 pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, String)], vis: &str, borrowing: &collections::BTreeSet<String>) -> String {
     let count = if lifetimes > 0 { lifetimes } else { 1 };
     #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);

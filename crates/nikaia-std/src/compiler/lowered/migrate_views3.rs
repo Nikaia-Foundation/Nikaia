@@ -49,6 +49,7 @@ impl MigrateLexer {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn skip_gap(&mut self) {
         while self.at < self.c.len() as i64 {
             let c = *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at));
@@ -72,6 +73,7 @@ impl MigrateLexer {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn scan(&mut self) -> MigrateKind {
         let c = *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at));
         let d = migrate_ahead(&self.c, unsafe { nikaia_std::proven::add::<i64>(self.at, 1) });
@@ -109,6 +111,7 @@ impl MigrateLexer {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn quoted(&mut self) {
         while self.at < self.c.len() as i64 {
             let c = *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at));
@@ -205,6 +208,7 @@ pub(crate) fn migrate_closing(tokens: &[MigrateToken], open: i64) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn migrate_extern_end(tokens: &[MigrateToken], at: i64) -> i64 {
     let mut k = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     if k < tokens.len() as i64 && unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind == MigrateKind::Text { k = unsafe { nikaia_std::proven::add::<i64>(k, 1) }; }
@@ -317,6 +321,7 @@ pub(crate) fn migrate_a_ref_code(tokens: &[MigrateToken], k: i64, in_brackets: b
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn migrate_name_a_code(tokens: &[MigrateToken], k: i64, prefix: &mut Vec<String>, suffix: &mut Vec<String>) {
     let open = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     let close = migrate_closing(tokens, open);
@@ -368,6 +373,7 @@ pub(crate) fn migrate_letter(position: i64) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn migrate_from_of_a_declaration(tokens: &[MigrateToken], k: i64, suffix: &mut Vec<String>) {
     if migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(k, 1) }) == "(" || unsafe { nikaia_std::proven::add::<i64>(k, 1) } >= tokens.len() as i64 || unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.kind != MigrateKind::Word { return; }
     let mut open = unsafe { nikaia_std::proven::add::<i64>(k, 2) };
@@ -397,6 +403,7 @@ pub(crate) fn migrate_from_of_a_declaration(tokens: &[MigrateToken], k: i64, suf
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn migrate_trait_result(tokens: &[MigrateToken], k: i64) -> (i64, i64, String, Vec<String>) {
     let none: (i64, i64, String, Vec<String>) = (-1, -1, String::from(""), vec![]);
     if unsafe { nikaia_std::proven::add::<i64>(k, 1) } >= tokens.len() as i64 || unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.kind != MigrateKind::Word { return none; }
@@ -435,6 +442,7 @@ pub(crate) fn migrate_trait_result(tokens: &[MigrateToken], k: i64) -> (i64, i64
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn migrate_trait_end(tokens: &[MigrateToken], k: i64) -> i64 {
     if unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind != MigrateKind::Word || unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.text != "trait" || unsafe { nikaia_std::proven::add::<i64>(k, 1) } >= tokens.len() as i64 || unsafe { nikaia_std::proven::read(&tokens, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }.kind != MigrateKind::Word { return -1; }
     let mut j = unsafe { nikaia_std::proven::add::<i64>(k, 2) };
@@ -478,6 +486,7 @@ pub fn migrate_views3_markdown_unwritten(source: &str) -> Vec<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn migrate_unwritten_from(code: &str, before: i64) -> Vec<String> {
     let mut lexer = MigrateLexer { c: nikaia_std::list::scalars(code.chars()), at: 0, tokens: vec![] };
     lexer.run();
@@ -509,6 +518,7 @@ pub(crate) fn migrate_unwritten_from(code: &str, before: i64) -> Vec<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn migrate_ordinal_of(items: &[i64], wanted: i64) -> i64 {
     for at in 0..items.len() as i64 { if *unsafe { nikaia_std::proven::read(&items, (at) as usize) } == wanted { return at; } }
     -1
@@ -685,6 +695,7 @@ pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: 
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding], plain: &collections::BTreeSet<String>, out: &mut Vec<i64>) {
     match &item.node {
         Item::Fn { args, is_extern, receiver, .. } => {

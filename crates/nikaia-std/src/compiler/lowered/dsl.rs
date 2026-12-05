@@ -372,6 +372,7 @@ pub(crate) fn option_names(config: &[ConfigArg], words: &winnow_grammar::Interne
     passed
 }
 
+#[inline(always)]
 pub(crate) fn nearest_parameter(name: &str, declared: &[String]) -> Option<String> {
     for candidate in declared.iter() { if one_edit_apart(name, candidate) { return Some(nikaia_std::block::Text::from(candidate.to_string())); } }
     None

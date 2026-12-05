@@ -365,6 +365,7 @@ impl CheckState {
         }
         lent
     }
+    #[inline(always)]
     pub(crate) fn gives_back_a_moving_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr, name: &str, ty: &Ty) -> bool {
         for path in check_gives_back_parts(body, name, world.words) {
             let mut at: Ty = ty.clone();
@@ -389,6 +390,7 @@ impl CheckState {
     }
 }
 
+#[inline(always)]
 pub(crate) fn compare_wrapped_by_the_tiers(body: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool {
     for expr in visited_in_expr(body) {
         match expr {

@@ -241,6 +241,7 @@ pub(crate) fn propagate(facts: &[i64], term_of: &mut impl FnMut(i64) -> logic::S
     known
 }
 
+#[inline(always)]
 pub(crate) fn least_of_the_rest(atom: &Form, x: &str, known: &collections::BTreeMap<String, Range>) -> Option<i64> {
     let mut rest = atom.k;
     for (y, cy) in atom.vars.iter() {

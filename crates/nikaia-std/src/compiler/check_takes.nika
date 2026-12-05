@@ -719,6 +719,33 @@ impl CheckState {
 		))
 	}
 
+	/// **A value a task takes, in a loop around its statement** (#3189): the
+	/// task's statement runs again next turn and would take the value again,
+	/// which is gone, so it is `NK2105` as a `push` there is, not the rustc
+	/// error the moved capture became. A loop that gives the name a new value,
+	/// or that a `break` or a `return` ends after the task, is left alone, as
+	/// for any taking.
+	fn taken_by_a_task_in_a_loop(
+		ref mut self,
+		name: ref String,
+		ty: ref Ty,
+		who: ref String,
+		span: ref Span,
+	) sync {
+		let bound = self.frame_of(name)
+		if bound < 0 {
+			return
+		}
+		let to = f"taken by {who}"
+		let around = self.around_a_repeat(bound, name)
+		if around < 0 {
+			self.held_in_a_loop(bound, name, ty, to, span)
+			return
+		}
+		let what = self.repeats[around].what.clone()
+		self.handed_over_again(what, name, ty, to, span)
+	}
+
 	/// **A taking in a loop that a `break` or a `return` may end** (#1366):
 	/// held on the innermost such loop, to be asked where it ends. Not when
 	/// the loop gives `path` a new value, nor inside a lambda, whose ways out

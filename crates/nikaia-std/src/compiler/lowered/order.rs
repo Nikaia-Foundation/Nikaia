@@ -124,6 +124,7 @@ pub fn group_of(run: &[Operation]) -> i64 {
     taken
 }
 
+#[inline(always)]
 pub(crate) fn fits_with_the_front(run: &[Operation], at: i64) -> bool {
     for i in 0..at { if !verdict(unsafe { nikaia_std::proven::read(&run, (i) as usize) }, unsafe { nikaia_std::proven::read(&run, (at) as usize) }).is_overlap() { return false; } }
     true
@@ -191,6 +192,7 @@ pub(crate) fn accounted_reduced(binds: Option<String>, mentions: collections::BT
     Accounted::Operation(Operation { binds, mentions, reaches, callee: nikaia_std::block::Text::from(named_by.join(" + ")) })
 }
 
+#[inline(always)]
 pub(crate) fn a_call_reaches(call: &OneCall, caught: bool, walking: &Walking<'_, '_>, reaches: &mut Vec<Reached>, named_by: &mut Vec<String>) -> Option<Accounted> {
     let key = nikaia_std::block::Text::from(call.key.to_string());
     let contract = match touches_described(&key, walking) { Some(__nikaia_value) => __nikaia_value, None => return Some(Accounted::NoTouches(key)) };
@@ -228,6 +230,7 @@ pub(crate) fn touches_described(key: &str, walking: &Walking<'_, '_>) -> Option<
     Some(found)
 }
 
+#[inline(always)]
 pub(crate) fn known_kind(kind: &str) -> bool {
     for known in KNOWN_KINDS.iter() {
         let known = *known;
@@ -242,6 +245,7 @@ pub(crate) fn call_parameters(signature: &Signature) -> Vec<String> {
     out
 }
 
+#[inline(always)]
 pub(crate) fn argument_named(parameter: Option<&str>, parameters: &[String], handed: &[Option<String>]) -> Option<String> {
     let wanted = match parameter { Some(__nikaia_value) => __nikaia_value, None => return None };
     for at in 0..parameters.len() as i64 {
@@ -263,6 +267,7 @@ pub(crate) fn literal_text(expr: &Expr) -> Option<String> {
     }
 }
 
+#[inline(always)]
 pub(crate) fn reaches_nothing(method: &str, walking: &Walking<'_, '_>) -> bool {
     let mut candidates = method_entries(method, walking.own);
     if candidates.is_empty() { candidates = method_entries(method, walking.library); }
@@ -527,6 +532,7 @@ pub(crate) struct TaskWalk {
     pub(crate) groups: collections::BTreeMap<i64, i64>,
 }
 
+#[inline(always)]
 pub(crate) fn tasks_of_function(key: &str, body: &Block, lines: &[&str], waits: &collections::BTreeMap<i64, CheckAsyncWait>, pauses: &mut impl FnMut(&Expr) -> bool, out: &mut String) {
     let mut walk = TaskWalk { sites: collections::BTreeMap::new(), ends: vec![], groups: collections::BTreeMap::new() };
     tasks_in_block(body, &mut walk, &mut *pauses);
@@ -553,6 +559,7 @@ pub(crate) fn tasks_of_function(key: &str, body: &Block, lines: &[&str], waits: 
     }
 }
 
+#[inline(always)]
 pub(crate) fn task_fields(id: i64, site: &TaskSite, line: i64, lines: &[&str], walk: &TaskWalk, waits: &collections::BTreeMap<i64, CheckAsyncWait>) -> (String, String, String) {
     if site.detached { return (format!("from line {}, past its group", line), String::from("where its handle is joined, if it is"), String::from("none: it may outlive its group (ADR-async-v7 D13)")); }
     let wait = match waits.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return (format!("from line {}", line), String::from("not recorded by the checker"), String::from("not recorded by the checker")) };
@@ -735,6 +742,7 @@ pub(crate) struct ParWalkSite {
     pub(crate) cause: Option<ParPause>,
 }
 
+#[inline(always)]
 pub(crate) fn par_walks_of_function(key: &str, body: &Block, names: &winnow_grammar::InternerContext, fanned: &mut impl FnMut(i64) -> bool, pauses: &mut impl FnMut(&Expr) -> bool, out: &mut Vec<ParSite>) {
     let mut sites: collections::BTreeMap<i64, ParWalkSite> = collections::BTreeMap::new();
     par_walks_in_block(body, &mut sites, names, &mut *fanned, &mut *pauses);
@@ -794,6 +802,7 @@ pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMa
     }
 }
 
+#[inline(always)]
 pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r winnow_grammar::InternerContext) -> Option<(&'r Expr, &'r Expr)> {
     let (receiver, method, args) = match each {
         Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, names.resolve(method), args) },
@@ -815,6 +824,7 @@ pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r winnow_grammar::Int
     None
 }
 
+#[inline(always)]
 pub(crate) fn par_pausing_call(lambda: &Expr, names: &winnow_grammar::InternerContext, pauses: &mut impl FnMut(&Expr) -> bool) -> Option<ParPause> {
     let body: &Block = match lambda {
         Expr::Closure { body, .. } => body,
@@ -834,6 +844,7 @@ pub(crate) fn par_pausing_call(lambda: &Expr, names: &winnow_grammar::InternerCo
     None
 }
 
+#[inline(always)]
 pub(crate) fn par_call_inside_pauses(call: &Expr, pauses: &mut impl FnMut(&Expr) -> bool) -> bool {
     let own = id_of(call);
     for each in visited_in_expr(call) {

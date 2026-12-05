@@ -1189,6 +1189,7 @@ pub(crate) fn project_drive_features_refused<H: ProjectDriveHost>(host: &H, refu
     1
 }
 
+#[inline(always)]
 pub(crate) fn project_drive_rust_manifest(generated: &str, crate_name: &str, members: &[ProjectMembersMember]) -> String {
     let mut out = String::from("# Written by `nikaia build` (`artifact = \"rust-library\"`, ADR-393 D1) from\n# `nikaia.toml`. Do not edit: every build rewrites it.\n");
     let mut section: String = String::from("");

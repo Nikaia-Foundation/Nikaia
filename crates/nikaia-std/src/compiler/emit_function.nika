@@ -1734,6 +1734,15 @@ impl EmitState {
 				if hint == null && self.fold_callees.contains(own_name) {
 					hint = "#[inline(always)]"
 				}
+				// **A body with a loop that a loop calls from one of at most
+				// two places** (#3208, ADR-370 D2): rustc leaves it out of
+				// line. A function of this crate only, and not an `async fn`.
+				if hint == null
+					&& !is_public
+					&& pausing == ""
+					&& self.loop_callees.contains(own_name) {
+						hint = "#[inline(always)]"
+					}
 				match hint {
 					text => {
 						out.push(text)

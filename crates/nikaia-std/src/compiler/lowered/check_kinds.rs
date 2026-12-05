@@ -135,6 +135,7 @@ pub(crate) fn kind_a_literal_misfit(literal: &Expr, kind: &str) -> bool {
     true
 }
 
+#[inline(always)]
 pub(crate) fn kind_an_update_only_replaces(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, body: &Block) -> bool {
     let mut assigned = false;
     let mut read = false;

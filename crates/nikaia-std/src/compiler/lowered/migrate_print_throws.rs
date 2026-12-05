@@ -125,6 +125,7 @@ pub(crate) fn print_throws_fails_at(tokens: &[MigrateToken], k: i64, free: &coll
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn print_throws_body_fails(tokens: &[MigrateToken], open: i64, close: i64, free: &collections::BTreeSet<String>, methods: &collections::BTreeSet<String>) -> bool {
     let mut k = open + 1;
     while k < close {
@@ -170,6 +171,7 @@ pub(crate) fn print_throws_lambdas(tokens: &[MigrateToken]) -> Vec<(i64, i64, i6
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn print_throws_handed_to_method(tokens: &[MigrateToken], k: i64) -> bool {
     if migrate_text_at(tokens, unsafe { nikaia_std::proven::sub::<i64>(k, 2) }) == "." && nikaia_std::index::get(&tokens, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(k, 1) })).kind == MigrateKind::Word { return true; }
     let mut depth = 0;
@@ -189,6 +191,7 @@ pub(crate) fn print_throws_handed_to_method(tokens: &[MigrateToken], k: i64) -> 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn print_throws_line(tokens: &[MigrateToken], k: i64) -> i64 {
     let mut line: i64 = 1;
     for i in 0..k + 1 {

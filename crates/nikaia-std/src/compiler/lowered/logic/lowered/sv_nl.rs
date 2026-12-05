@@ -63,6 +63,7 @@ pub(crate) fn sv_nl_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: 
 
 pub(crate) fn sv_nl_worked(run: &SvEngineRun, work: i64) -> SvEngineRun { SvEngineRun { driven: run.driven.clone(), work, path: nikaia_std::block::Text::from(run.path.to_string()), carried: run.carried.copy_owned(), stats: run.stats.clone() } }
 
+#[inline(always)]
 pub(crate) fn sv_nl_rats(model: &LgModel) -> collections::BTreeMap<String, SvRat> {
     let mut out: collections::BTreeMap<String, SvRat> = collections::BTreeMap::new();
     for (name, v) in model.values.iter() {
@@ -72,6 +73,7 @@ pub(crate) fn sv_nl_rats(model: &LgModel) -> collections::BTreeMap<String, SvRat
     out
 }
 
+#[inline(always)]
 pub(crate) fn sv_nl_driven(reals: &collections::BTreeSet<String>, values: &collections::BTreeMap<String, SvRat>) -> Option<SvDriven> {
     if !reals.is_empty() { return Some(SvDriven::RealModel(values.copy_owned())); }
     let mut ints: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
@@ -83,6 +85,7 @@ pub(crate) fn sv_nl_driven(reals: &collections::BTreeSet<String>, values: &colle
     Some(SvDriven::Answer(LgAnswer::Refuted { model: LgModel { values: ints } }))
 }
 
+#[inline(always)]
 pub(crate) fn sv_nl_settled(defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>) -> Option<collections::BTreeMap<String, SvRat>> {
     let mut out = values.copy_owned();
     for t in defs.iter() {
@@ -95,6 +98,7 @@ pub(crate) fn sv_nl_settled(defs: &[SvNl], values: &collections::BTreeMap<String
     Some(out)
 }
 
+#[inline(always)]
 pub(crate) fn sv_nl_answers(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>) -> bool {
     for (name, v) in values.iter() {
         let v = *v;
@@ -103,6 +107,7 @@ pub(crate) fn sv_nl_answers(arena: &TermArena, facts: &[i64], goal: i64, reals: 
     sv_nl_holds(defs, values) && sv_real_model_holds(arena, facts, goal, values)
 }
 
+#[inline(always)]
 pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>) -> Option<collections::BTreeMap<String, SvRat>> {
     let settled = sv_nl_settled(defs, values);
     match settled {
@@ -199,6 +204,7 @@ pub(crate) fn sv_nl_isqrt(n: i64) -> Option<i64> {
     if r * r == n { Some(r) } else { None }
 }
 
+#[inline(always)]
 pub(crate) fn sv_nl_candidates(defs: &[SvNl], values: &collections::BTreeMap<String, SvRat>) -> Vec<SvLemma> {
     let mut out: Vec<SvLemma> = vec![];
     for i in 0..defs.len() as i64 {
@@ -264,6 +270,7 @@ pub(crate) fn sv_nl_candidates(defs: &[SvNl], values: &collections::BTreeMap<Str
     out
 }
 
+#[inline(always)]
 pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut defs: Vec<SvNl> = vec![];

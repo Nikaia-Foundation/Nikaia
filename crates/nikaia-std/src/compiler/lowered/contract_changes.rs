@@ -33,6 +33,7 @@ pub fn changed_contracts(now: &Ledger, committed: &Ledger, keepers: &collections
     out
 }
 
+#[inline(always)]
 pub(crate) fn mixed_moved(who: &str, old: &[String], new: &[String]) -> String {
     let mut out: String = String::from("");
     for position in new.iter() { if !nikaia_std::list::contains(&old, &position) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: {} changed its contract since the committed ledger.\n   = note: both kinds of text flow into `{}` now, and the committed ledger says one does.\n   = note: a user in another package reads it as lent text now, and wraps what it puts there.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", who, position)); }; } }
@@ -40,6 +41,7 @@ pub(crate) fn mixed_moved(who: &str, old: &[String], new: &[String]) -> String {
     out
 }
 
+#[inline(always)]
 pub(crate) fn rule_claims(rules: &[String]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     out.reserve(rules.iter().size_hint().0); for rule in rules.iter() {
@@ -52,6 +54,7 @@ pub(crate) fn rule_claims(rules: &[String]) -> Vec<String> {
     out
 }
 
+#[inline(always)]
 pub(crate) fn field_names(contract: &TypeContract) -> collections::BTreeSet<String> {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for field in contract.fields.iter() {
@@ -61,6 +64,7 @@ pub(crate) fn field_names(contract: &TypeContract) -> collections::BTreeSet<Stri
     names
 }
 
+#[inline(always)]
 pub(crate) fn column_moved(key: &str, old: &FnContract, new: &FnContract, by_parameter: &collections::BTreeMap<String, Vec<String>>) -> String {
     let mut out: String = String::from("");
     for parameter in new.keeps.iter() {
@@ -80,6 +84,7 @@ pub(crate) fn column_moved(key: &str, old: &FnContract, new: &FnContract, by_par
     out
 }
 
+#[inline(always)]
 pub(crate) fn keeps_moved(key: &str, old: &FnContract, new: &FnContract) -> String {
     let mut out: String = String::from("");
     for parameter in new.keeps.iter() {
@@ -89,6 +94,7 @@ pub(crate) fn keeps_moved(key: &str, old: &FnContract, new: &FnContract) -> Stri
     out
 }
 
+#[inline(always)]
 pub(crate) fn sources_moved(key: &str, old: &FnContract, new: &FnContract) -> String {
     let mut out: String = String::from("");
     for parameter in new.borrows.iter() {
@@ -98,6 +104,7 @@ pub(crate) fn sources_moved(key: &str, old: &FnContract, new: &FnContract) -> St
     out
 }
 
+#[inline(always)]
 pub(crate) fn sources_said(list: &[String]) -> String {
     if list.is_empty() { return String::from("no parameter"); }
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -105,6 +112,7 @@ pub(crate) fn sources_said(list: &[String]) -> String {
     nikaia_std::block::Text::from(said.join(" or "))
 }
 
+#[inline(always)]
 pub(crate) fn condition_names(contract: &FnContract) -> collections::BTreeSet<String> {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     names.insert(String::from("result"));

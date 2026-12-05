@@ -157,12 +157,14 @@ impl EmitState {
         self.emit_stmt_block_plain(world, walk, out, host, block, depth, flow, scope, &tail, opening)?;
         Ok(())
     }
+    #[inline(always)]
     pub(crate) fn emit_view_list_drops(&self, out: &mut EmitOut, start: i64) {
         for ended in nikaia_std::index::or(match self.facts.view_list_drops.get(&start) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into()) { out.push(&format!(" ::core::mem::drop({});", ended)); }
     }
+    #[inline(always)]
     pub(crate) fn emit_view_list_rebinds(&self, out: &mut EmitOut, start: i64) {
         for (name, changing) in nikaia_std::index::or(match self.facts.view_list_rebinds.get(&start) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -509,6 +511,7 @@ impl EmitState {
         }
         Some(nikaia_std::block::Text::from(keeps.join(", ")))
     }
+    #[inline(always)]
     pub(crate) fn emit_stmt_late_puts(&self, walk: &mut EmitWalk, function: &str, statement: i64) -> String {
         let key = match self.keep_plan_key(&walk, function) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -1716,6 +1719,7 @@ pub(crate) fn emit_stmt_finish_rests(walk: &mut EmitWalk, rests: i64, pad: &str)
     finished
 }
 
+#[inline(always)]
 pub(crate) fn emit_stmt_replaced(plan: &BufferPlan, at: i64) -> bool {
     for (_, buffer) in plan.reput_places.iter() {
         let buffer = nikaia_std::num::value(buffer);

@@ -1,2 +1,29 @@
+warning[NK2127]: This task isn't checked against what runs beside it: what `look` touches isn't known.
+   --> tests/locks_a_door_re_entered_through_a_parameter_stops_the_task.nika:20:10
+    |
+ 20 | 	let a = async look(list, fn { list.get().len() }) catch { -1 }
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `look`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+warning[NK2127]: This task isn't checked against what runs beside it: what `look` touches isn't known.
+   --> tests/locks_a_door_re_entered_through_a_parameter_stops_the_task.nika:23:10
+    |
+ 23 | 	let b = async look(list, fn { put(list) }) catch { -1 }
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `look`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+warning[NK2127]: This task isn't checked against what runs beside it: what `look` touches isn't known.
+   --> tests/locks_a_door_re_entered_through_a_parameter_stops_the_task.nika:26:10
+    |
+ 26 | 	let c = async look(list, fn { 0 }) catch { -1 }
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `look`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
 tests/locks_a_door_re_entered_through_a_parameter_stops_the_task.nika:20: a task stopped: this lock is already held by the same task: `access` cannot be re-entered
 tests/locks_a_door_re_entered_through_a_parameter_stops_the_task.nika:12: a task stopped: this lock is already held by the same task: `access` cannot be re-entered

@@ -71,6 +71,7 @@ pub(crate) fn either_param(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, key: &
     false
 }
 
+#[inline(always)]
 pub(crate) fn item_impl_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, t: &Type, methods: &[Spanned<Item>], target: &str, own: &str, at: i64) -> bool {
     if view.text(t.name) != target { return false; }
     for method in methods.iter() { if item_takes_either(view, &method.node, own, at) { return true; } }
@@ -89,6 +90,7 @@ pub(crate) fn either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, owner:
     false
 }
 
+#[inline(always)]
 pub(crate) fn item_has_either_field(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, fields: &[FieldDef], field: &str) -> bool {
     for f in fields.iter() { if f.ty.either && view.text(f.name) == field { return true; } }
     false
@@ -181,6 +183,7 @@ pub(crate) fn implements_error(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, be
     false
 }
 
+#[inline(always)]
 pub(crate) fn item_implements_error(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ty: &str) -> bool {
     for item in unit.items.iter() {
         let found = match &item.node {
@@ -299,6 +302,7 @@ pub(crate) fn check_payload_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ty
     None
 }
 
+#[inline(always)]
 pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name: &str, variants: &[EnumVariant]) -> Option<String> {
     let mut best: Option<String> = None;
     let mut best_size: i64 = -1;
@@ -347,6 +351,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
     best
 }
 
+#[inline(always)]
 pub(crate) fn item_enum_placeholder_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> Option<String> {
     for item in view.items.iter() {
         let found: Option<String> = match &item.node {
@@ -394,6 +399,7 @@ pub(crate) fn item_declared_variants(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
     None
 }
 
+#[inline(always)]
 pub(crate) fn item_variant_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, variants: &[EnumVariant]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     out.reserve(variants.iter().size_hint().0); for v in variants.iter() { out.push(view.text(v.name)); }
@@ -586,6 +592,7 @@ pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &P
     }
 }
 
+#[inline(always)]
 pub(crate) fn item_reaches(from: &str, to: &str, holds: &collections::BTreeMap<String, collections::BTreeSet<String>>) -> bool {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut stack: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(from.to_string())], nikaia_std::block::Place::Block);
@@ -603,6 +610,7 @@ pub(crate) fn item_reaches(from: &str, to: &str, holds: &collections::BTreeMap<S
     false
 }
 
+#[inline(always)]
 pub(crate) fn item_members_of(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, node: &Item) -> Vec<ItemMember> {
     let mut out: Vec<ItemMember> = vec![];
     match node {

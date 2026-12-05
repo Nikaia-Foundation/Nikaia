@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
 
 [dependencies]
-ahash = ["0.8.15"]
+ahash = ["0.8.16"]
 aho-corasick = ["1.1.5"]
 allocator-api2 = ["0.2.22"]
 anstream = ["0.6.21"]
@@ -146,4 +146,4 @@ zerocopy-derive = ["0.8.66"]
 zeroize = ["1.9.2"]
 
 [units."src/main.nika"]
-source = "e8a4d414451f0a925c6d5623c8ccfa6dce74358dbab9026ee2b46e960fa428dd"
+source = "414af2ddab417892121e34d31c740fe579adf7b2da345fd9d37e1f40fbd13459"

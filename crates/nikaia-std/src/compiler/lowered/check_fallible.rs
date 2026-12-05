@@ -13,6 +13,7 @@ pub(crate) fn check_base(name: &str) -> String {
     nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string())
 }
 
+#[inline(always)]
 pub(crate) fn check_implements_in(ledger: &Ledger, teardown: &str, base: &str) -> bool {
     let types = match *nikaia_std::index::get(&ledger.implementations, teardown) { Some(__nikaia_value) => __nikaia_value, None => return false };
     for one in types.iter() { if check_base(one) == base { return true; } }

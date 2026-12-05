@@ -26,6 +26,20 @@ impl Pos {
     pub fn byte(self) -> usize {
         self.0
     }
+
+    /// `p.bytes()` (ADR-text-positions-v3 D11): the bytes from the start of
+    /// its text up to it, the offset it already is.
+    #[inline]
+    pub fn bytes(self) -> i64 {
+        self.0 as i64
+    }
+}
+
+/// `p.scalars()` (ADR-text-positions-v3 D11), handed the text the compiler
+/// found `p` belongs to (D5): the scalars before `p`, one pass over them.
+#[inline]
+pub fn scalars_before(text: &str, p: Pos) -> i64 {
+    text[..p.0].chars().count() as i64
 }
 
 /// **The two ends of `between` at proven positions** (ADR-text-positions-v3

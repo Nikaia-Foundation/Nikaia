@@ -22,6 +22,7 @@ impl PackageTypes {
     pub fn empty() -> PackageTypes { PackageTypes { borrowing: collections::BTreeSet::new(), named: collections::BTreeSet::new() } }
 }
 
+#[inline(always)]
 pub(crate) fn declare_unit(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], package: &mut PackageTypes) {
     package.borrowing.extend(borrowing_types(names, items));
     for item in items.iter() {
@@ -299,6 +300,7 @@ pub(crate) fn buffer_named(plan: &BufferPlan, wanted: i64) -> Option<String> {
     None
 }
 
+#[inline(always)]
 pub(crate) fn padded(word: &str, width: i64) -> String {
     let mut out = nikaia_std::block::Text::from(word.to_string());
     let mut n = word.chars().count() as i64;

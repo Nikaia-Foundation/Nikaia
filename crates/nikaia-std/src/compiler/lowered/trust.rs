@@ -318,6 +318,7 @@ pub(crate) fn a_source(library: &Ledger, name: &str) -> bool {
     contract.provenance.is_some()
 }
 
+#[inline(always)]
 pub(crate) fn line_of_byte(text: &str, at: i64) -> i64 {
     let mut line: i64 = 1;
     let mut i: i64 = 0;
@@ -640,6 +641,7 @@ pub(crate) fn tm_remember(name: Option<winnow_grammar::Symbol>, words: &winnow_g
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses) {
     let ret = format!("r:{}", fname);
     let mut first: collections::BTreeMap<winnow_grammar::Symbol, i64> = collections::BTreeMap::new();
@@ -1228,6 +1230,7 @@ pub fn escaped_sinks(program: &Program, words: &winnow_grammar::InternerContext,
     plan
 }
 
+#[inline(always)]
 pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, plan: &mut EscapePlan) {
     let mut classes = MapClasses { parent: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), lets: vec![], slots: vec![], unread: false, escaped: vec![] };
     let mut first: collections::BTreeMap<winnow_grammar::Symbol, i64> = collections::BTreeMap::new();
@@ -1292,6 +1295,7 @@ pub(crate) fn es_sink_name(func: &Expr, words: &winnow_grammar::InternerContext,
     }
 }
 
+#[inline(always)]
 pub(crate) fn es_sink_call(func: &Expr, args: &[Expr], config: &[ConfigArg], words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
     let sink = es_sink_name(func, words, env, &walk);
     if sink.is_empty() { return; }
@@ -1302,6 +1306,7 @@ pub(crate) fn es_sink_call(func: &Expr, args: &[Expr], config: &[ConfigArg], wor
     for a in args.iter() { es_value(&sink, a, words, library, env, walk); }
 }
 
+#[inline(always)]
 pub(crate) fn es_value(sink: &str, value: &Expr, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, walk: &mut MapWalk) {
     match value {
         Expr::LitStr { .. } => { },

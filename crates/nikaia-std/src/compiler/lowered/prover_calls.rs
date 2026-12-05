@@ -438,6 +438,7 @@ pub(crate) fn outside_fills_block(block: &Block, tainted: &mut collections::BTre
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn outside_fills_stmt(stmt: &Stmt, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, locals: &mut collections::BTreeSet<String>, declared: &mut collections::BTreeSet<String>, fills: &mut collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) {
     match stmt {
         Stmt::Let { names, value, .. } => {
@@ -623,6 +624,7 @@ pub(crate) fn prover_outside(program: &Program, words: &winnow_grammar::Interner
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn prover_outside_function(found: &mut ProverOutside, item: &Spanned<Item>, owner: Option<&str>, leaving: &ProverLeaving, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
     match &item.node {
         Item::Fn { name, body, ret_type, receiver, args, .. } => {
@@ -979,6 +981,7 @@ impl OutsideProof {
         self.operands.remove(nikaia_std::index::as_text(&name));
         self.lists.remove(nikaia_std::index::as_text(&name));
     }
+    #[inline(always)]
     pub(crate) fn list_proved(&self, value: &Expr, outside: &ProverOutside, words: &winnow_grammar::InternerContext) -> bool {
         match value {
             Expr::ListLit { items, .. } => {
@@ -1130,6 +1133,7 @@ impl OutsideProof {
             _ => false,
         }
     }
+    #[inline(always)]
     pub(crate) fn bind(&mut self, names: &[winnow_grammar::Symbol], mutable: bool, value: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
         let mut leads: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let carried = names.len() == 1 && !mutable && !literal_only(value) && self.proved(value, words, &mut *holes_of, &mut leads);
@@ -1325,6 +1329,7 @@ impl ProverLeaving {
             _ => false,
         }
     }
+    #[inline(always)]
     pub(crate) fn within(&self, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> ProverLeaving {
         let mut here = self.clone();
         let mut alone: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -1436,6 +1441,7 @@ pub(crate) fn always_leaves(block: &Block, leaving: &ProverLeaving, words: &winn
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &str, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
     match expr {
         Expr::Return(value, _) => {

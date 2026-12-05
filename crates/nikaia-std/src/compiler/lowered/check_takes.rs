@@ -58,6 +58,7 @@ impl CheckState {
         for held in pending.iter() { if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } }
         self.cleanups_pending = vec![];
     }
+    #[inline(always)]
     pub(crate) fn closed_by_hand(&self, held: &CheckPendingCleanup) -> bool {
         for taken in self.handed.iter() {
             if taken.path != held.name || !held.handed_on && taken.to != "closed by `close`" || taken.binding != held.binding || taken.from < held.from || taken.until.is_some() || taken.choices != held.choices { continue; }
@@ -347,6 +348,20 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn taken_by_a_task_in_a_loop(&mut self, name: &str, ty: &Ty, who: &str, span: &Span) {
+        let bound = self.frame_of(name);
+        if bound < 0 { return; }
+        let to = format!("taken by {}", who);
+        let around = self.around_a_repeat(bound, name);
+        if around < 0 {
+            self.held_in_a_loop(bound, name, ty, &to, span);
+            return;
+        }
+        let what = nikaia_std::block::Text::from(nikaia_std::index::get(&self.repeats, nikaia_std::index::at(around)).what.to_string());
+        self.handed_over_again(&what, name, ty, &to, span);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn held_in_a_loop(&mut self, bound: i64, path: &str, ty: &Ty, to: &str, span: &Span) {
         let mut loops: Vec<i64> = vec![];
         let mut holder: i64 = -1;
@@ -388,6 +403,7 @@ impl CheckState {
             }
         }
     }
+    #[inline(always)]
     pub(crate) fn a_turn_follows(&self, ending: i64, taking: &CheckHeldTaking) -> bool {
         let mut at = taking.from;
         while at < self.ways_out.len() as i64 {
@@ -528,6 +544,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn read_later_beside(&self, taken: &CheckTaken) -> bool {
         for read in self.reads_on_paths.iter() { if read.binding == taken.binding && read.seq > taken.seq && a_path_overlaps(&read.path, &taken.path) && read.at >= taken.from && read.at < taken.at { return true; } }
         false
@@ -541,6 +558,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn read_beside(&self, taken: &CheckTaken) -> bool {
         let target = self.assigned_read(taken);
         for read in self.reads_on_paths.iter() { if read.binding == taken.binding && read.seq != taken.seq && read.seq != target && a_path_overlaps(&read.path, &taken.path) && read.at >= taken.from && read.at < taken.at { return true; } }
@@ -695,6 +713,7 @@ impl CheckState {
         said.reserve(reports.iter().size_hint().0); for report in reports.iter() { said.push(self.a_part_is_missing(&outs, &ways, report)); }
         for one in said.iter() { self.findings.push(one.clone()); }
     }
+    #[inline(always)]
     pub(crate) fn a_part_is_missing(&self, outs: &[CheckPartOut], ways: &[CheckWayOut], report: &CheckMissing) -> CheckFinding {
         let out = (*nikaia_std::index::get(&outs, nikaia_std::index::at(*nikaia_std::index::get(&report.parts, 0)))).clone();
         let taken = (*nikaia_std::index::get(&self.handed, nikaia_std::index::at(out.handed))).clone();
@@ -791,6 +810,7 @@ pub(crate) fn a_root_segment(path: &str) -> String {
     nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&first, (0) as usize) }).to_string())
 }
 
+#[inline(always)]
 pub(crate) fn by_position(ahead: &[(i64, i64, i64)]) -> Vec<(i64, i64, i64)> {
     let mut out: Vec<(i64, i64, i64)> = vec![];
     for item in ahead.iter() {
@@ -826,6 +846,7 @@ pub(crate) fn gives_cover(gives: &[Vec<(i64, i64)>], base: &[(i64, i64)], arms: 
     false
 }
 
+#[inline(always)]
 pub(crate) fn every_choice_held(given: &[(i64, i64)], taking: &[(i64, i64)], way: &[(i64, i64)]) -> bool {
     for choice in given.iter() {
         let choice = *choice;
@@ -1233,10 +1254,12 @@ impl CheckState {
             });
         }
     }
+    #[inline(always)]
     pub(crate) fn a_clone_read_after(&self, one: &CheckClone) -> bool {
         for read in self.reads_on_paths.iter() { if read.binding == one.binding && read.seq > one.seq && !choices_apart(&one.choices, &read.choices) { return true; } }
         false
     }
+    #[inline(always)]
     pub(crate) fn a_view_read_after(&self, view: &str, one: &CheckClone) -> bool {
         for read in self.reads_on_paths.iter() { if read.seq > one.seq && a_root_segment(&read.path) == view && !choices_apart(&one.choices, &read.choices) { return true; } }
         false

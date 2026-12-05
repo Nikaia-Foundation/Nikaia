@@ -33,6 +33,7 @@ pub struct EmitState {
     pub view_slots: collections::BTreeMap<String, Vec<String>>,
     pub carries_input: collections::BTreeMap<i64, collections::BTreeSet<String>>,
     pub fold_callees: collections::BTreeSet<String>,
+    pub loop_callees: collections::BTreeSet<String>,
     pub structs: collections::BTreeSet<String>,
     pub structs_beside: collections::BTreeSet<String>,
     pub prelude_taken: collections::BTreeSet<String>,

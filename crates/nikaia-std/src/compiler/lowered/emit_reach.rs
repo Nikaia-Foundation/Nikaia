@@ -100,6 +100,7 @@ pub(crate) fn reach_method_name(words: &winnow_grammar::InternerContext, name: O
     nikaia_std::block::Text::from(words.resolve(held).to_string())
 }
 
+#[inline(always)]
 pub(crate) fn reach_last_segment(key: &str) -> String {
     let mut last: String = nikaia_std::block::Text::from(key.to_string());
     for part in key.split("::") { last = nikaia_std::block::Text::from(part.to_string()); }

@@ -123,6 +123,7 @@ pub(crate) fn imported(items: &[RustItem<'_>], out: &mut collections::BTreeMap<S
     }
 }
 
+#[inline(always)]
 pub(crate) fn imports_of(text: &str, out: &mut collections::BTreeMap<String, String>) {
     for one in exported("", text) {
         if one.name.is_none() { continue; }
@@ -216,6 +217,7 @@ pub(crate) fn directly_under(path: &str, under: &str) -> Option<String> {
     Some(rest)
 }
 
+#[inline(always)]
 pub(crate) fn before_colon(written: &str) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(written.chars());
     let mut end = c.len() as i64;
@@ -224,6 +226,7 @@ pub(crate) fn before_colon(written: &str) -> String {
     nikaia_std::block::Text::from(head.trim().to_string())
 }
 
+#[inline(always)]
 pub(crate) fn before_generics(written: &str) -> String {
     let mut out: String = String::from("");
     for c in written.chars() {

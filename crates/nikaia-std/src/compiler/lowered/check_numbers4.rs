@@ -699,6 +699,7 @@ pub(crate) fn open_walk_hands_back(ty: &Ty, name: &str) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn open_walk_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, ty: &Ty, held: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let types: Vec<Ty> = match ty {
@@ -862,6 +863,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn open_lambda_value(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lambda: &Expr, names: &[String], number: i64) -> Option<i64> {
         let mut frame: Vec<CheckLocal> = vec![];
         frame.reserve(names.iter().size_hint().0); for name in names.iter() {

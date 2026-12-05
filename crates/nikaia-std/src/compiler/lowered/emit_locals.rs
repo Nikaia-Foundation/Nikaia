@@ -81,6 +81,7 @@ pub(crate) fn nn_range_from_literal(iter: &Expr) -> bool {
     }
 }
 
+#[inline(always)]
 pub(crate) fn nn_note(stmt: &Stmt, state: &mut NnState) {
     match stmt {
         Stmt::Let { names, ty, value, .. } => {

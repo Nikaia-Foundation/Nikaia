@@ -26,6 +26,7 @@ pub(crate) fn not_a_module(name: &str) -> bool { name == "f64" || name == "i32" 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn something_public_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, module: &str) -> bool {
     let prefix = format!("{}::", module);
     for (key, contract) in world.library.functions.iter() { if contract.public && key.starts_with(AsRef::<str>::as_ref(&prefix)) { return true; } }

@@ -8,6 +8,26 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1611] — 2026-12-05
+
+**async: a pause touches no data, so a task that waits is checked by NK2104; NK2127 warns where a task stays unchecked (ADR-async-v7 D46) (#3146)**
+- Pauses touch no data: a task that sleeps or yields is now checked against what runs beside it (NK2104), and a task the checker skips for unknown touches warns with NK2127, naming the call (ADR-async-v7 D46).
+
+## [0.0.1610] — 2026-12-05
+
+**CI: unsafe_crates runs 4 crates at once, so the test shards do not queue behind it (#3218)**
+- CI: the unsafe crates' matrix runs 4 jobs at once instead of 14, leaving runner slots to the test shards (which queued 8-11 min in run 47476361396).
+
+## [0.0.1609] — 2026-12-05
+
+**ci: build the compiler shards' scripts once in the build and re-record the test times**
+- CI: the compiler shards no longer compile drive.nika and shards.nika themselves; the build compiles them once and hands the run cache over with its artifact, and the shards are dealt by fresh test times.
+
+## [0.0.1608] — 2026-12-05
+
+**Tasks in a loop: a value a task takes there is NK2105, and channel::Sender has a clone for several producers (#3189)**
+- Checker: a value a task (or a kept function) takes, inside a loop around the task's statement, is NK2105 with the help to hand over a copy, not an internal error from rustc. std: `channel::Sender` has `clone`, another sending end of the same channel, so several producer tasks each get their own (ADR-149 D3).
+
 ## [0.0.1607] — 2026-12-05
 
 **A published field or result both kinds of text flow into is mixed, and another package reads it from the ledger (ADR-text-representation-v2 D22, D24, D25) (#3162)**

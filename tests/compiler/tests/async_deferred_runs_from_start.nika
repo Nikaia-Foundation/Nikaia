@@ -2,7 +2,9 @@
 // (ADR-async-v7 D12, D13, #2512): the task runs only from the handle's
 // `start()`, then is joined as any task; the handle is `let mut`, since
 // `start()` changes it. A deferred task with a fallback (D22), and one that
-// pauses, start the same way; one cancelled on its path never runs.
+// pauses, start the same way; one cancelled on its path never runs. The task
+// that pauses prints nothing, so it does not write stdout beside the one
+// started with it (#3146).
 use std::time
 
 struct Bad {}
@@ -32,7 +34,6 @@ fn fails(n: i64) -> i64 throws {
 
 fn slow(n: i64) -> i64 throws {
 	time::sleep(1.millis())
-	println(f"slow {n} ran")
 	return n + 1
 }
 

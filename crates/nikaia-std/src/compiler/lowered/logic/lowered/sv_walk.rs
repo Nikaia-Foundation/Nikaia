@@ -113,6 +113,7 @@ impl SvWalk {
         self.unsat.pop();
         { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut self.unsat_at, (c) as usize, __nikaia_stored) }; }
     }
+    #[inline(always)]
     pub(crate) fn score(&mut self, m: &SvMove) -> Option<i64> {
         let mut i: i64 = 0;
         let mut overflow = false;
@@ -156,6 +157,7 @@ impl SvWalk {
         if overflow { return None; }
         Some(change)
     }
+    #[inline(always)]
     pub(crate) fn apply(&mut self, m: &SvMove) {
         self.values[nikaia_std::index::at(m.col)] += m.delta;
         let mut i: i64 = 0;
@@ -305,6 +307,7 @@ pub(crate) fn sv_walk_test_smt(status: &str, sort: &str, names: &[&'static str],
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(text, body)), "(check-sat)\n"))
 }
 
+#[inline(always)]
 pub(crate) fn sv_walk_test_each(name: &str, source: &str) -> String {
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
     let script = match sv_smtlib_script(&nikaia_std::block::Text::from(source.to_string())) {

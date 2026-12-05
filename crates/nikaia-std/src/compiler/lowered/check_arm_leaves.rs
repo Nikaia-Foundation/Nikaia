@@ -515,6 +515,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn a_view_kept_in_a_tuple_part(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, value: &Expr, found: &Ty, want: &Ty, span: &Span) -> bool {
         let given: Vec<Expr> = match value {
             Expr::Tuple(parts, _) => parts.copy_owned(),
@@ -563,6 +564,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn a_lent_tuple_kept(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, given: &Expr, found: &Ty, want: &Ty, span: &Span) -> bool {
         let parts: Vec<Ty> = match found {
             Ty::Tuple(parts) => parts.copy_owned(),

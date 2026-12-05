@@ -157,6 +157,7 @@ pub fn fb_least_width(source: &FbSource<'_, '_>, named: &str, rule: &str) -> Opt
     None
 }
 
+#[inline(always)]
 pub(crate) fn fb_rule_width(source: &FbSource<'_, '_>, def: &GrammarDef, rule: &str) -> Option<u64> {
     let mut rules: collections::BTreeMap<String, &GrammarRule> = collections::BTreeMap::new();
     for r in def.rules.iter() { rules.insert(nikaia_std::block::Text::from(source.words.resolve(r.name).to_string()), r); }
@@ -189,6 +190,7 @@ pub(crate) fn fb_invariant_term(a: &mut logic::TermArena, k: i64, k0: i64, x: i6
     a.and(vec![low, high])
 }
 
+#[inline(always)]
 pub(crate) fn fb_invariant_checked<H: FbHost>(host: &H, k: u64, k0: u64, merged: bool) -> bool {
     let limit: u64 = 9223372036854775807u64;
     if k > limit || k0 > limit { return false; }
@@ -417,6 +419,7 @@ pub(crate) fn fb_text_opt(words: &winnow_grammar::InternerContext, sym: Option<w
     nikaia_std::block::Text::from(words.resolve(held).to_string())
 }
 
+#[inline(always)]
 pub(crate) fn fb_kept_by(ix: &FbIndex<'_, '_, '_>, callees: &[i64], i: i64) -> bool {
     if callees.is_empty() { return false; }
     for at in callees.iter() {
@@ -595,6 +598,7 @@ pub(crate) fn fb_acc_name(words: &winnow_grammar::InternerContext, init: &Expr) 
 }
 
 impl FbWalk {
+    #[inline(always)]
     pub(crate) fn touched(&self) -> collections::BTreeSet<String> {
         let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
         for (name, _) in self.k.iter() { out.insert(nikaia_std::block::Text::from(name.to_string())); }
@@ -678,6 +682,7 @@ impl FbWalk {
         let mut inner = env.copy_owned();
         for stmt in block.stmts.iter() { inner = self.stmt(host, ix, stmt, &inner, looped); }
     }
+    #[inline(always)]
     pub(crate) fn stmt<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, stmt: &Spanned<Stmt>, env: &collections::BTreeMap<String, FbTy>, looped: bool) -> collections::BTreeMap<String, FbTy> {
         let mut env = env.copy_owned();
         let mut here = looped;

@@ -2,50 +2,57 @@
 // (ADR-async-v7 D44, D22): a loser's fallback does not run, a loser does not
 // run to its end, and a group the loser started is cancelled with it, as a
 // server's tasks are where the race against its stop signal is lost. (std
-// has no `shutdown` value yet; a function that waits stands in for it.)
+// has no `shutdown` value yet; a function that waits stands in for it.) Of
+// the server's two tasks only one prints, so no two tasks write stdout beside
+// each other (#3146).
 use std::time
 
 fn tick(n: i64) throws {
-    time::sleep(200.millis())
-    println(f"tick {n} ran to its end")
+	time::sleep(200.millis())
+	println(f"tick {n} ran to its end")
+}
+
+// A server's other task, which prints nothing.
+fn idle() {
+	time::sleep(200.millis())
 }
 
 fn serve() throws {
-    async {
-        async tick(1)
-        async tick(2)
-    }
+	async {
+		async tick(1)
+		async idle()
+	}
 }
 
 fn stop_signal() {
-    time::sleep(20.millis())
+	time::sleep(20.millis())
 }
 
 fn slow(n: i64) -> i64 {
-    time::sleep(30.millis())
-    return n
+	time::sleep(30.millis())
+	return n
 }
 
 fn loser() -> i64 throws {
-    time::sleep(200.millis())
-    println("loser ran to its end")
-    return 0
+	time::sleep(200.millis())
+	println("loser ran to its end")
+	return 0
 }
 
 fn main() throws {
-    async(race) {
-        serve()
-        stop_signal()
-    }
-    println("stopped")
-    let won = async(race) {
-        slow(3)
-        loser() catch {
-            println("fallback ran")
-            0
-        }
-    }
-    println(f"won {won}")
-    time::sleep(300.millis())
-    println("end")
+	async(race) {
+		serve()
+		stop_signal()
+	}
+	println("stopped")
+	let won = async(race) {
+		slow(3)
+		loser() catch {
+			println("fallback ran")
+			0
+		}
+	}
+	println(f"won {won}")
+	time::sleep(300.millis())
+	println("end")
 }

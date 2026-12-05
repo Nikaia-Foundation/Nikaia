@@ -31,6 +31,7 @@ pub fn check_claims_unproved(findings: &[CheckFinding], claims: &collections::BT
     unproved
 }
 
+#[inline(always)]
 pub(crate) fn check_claims_refuted_at(findings: &[CheckFinding], start: i64) -> bool {
     for f in findings.iter() { if f.code == "NK1207" && (f.span.start as i64) == start { return true; } }
     false

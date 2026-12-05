@@ -353,6 +353,7 @@ pub(crate) fn check_overflow_list_into_nullables(state: &mut CheckState, given: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_overflow_tuple_into_nullables(state: &mut CheckState, given: &Expr, found: &Ty, want: &Ty) -> bool {
     let items = match given {
         Expr::Tuple(items, _) => items,

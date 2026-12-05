@@ -63,6 +63,7 @@ pub(crate) fn sv_reduced(ks: Vec<i64>) -> Vec<i64> {
     out
 }
 
+#[inline(always)]
 pub(crate) fn sv_max_abs(ks: &[i64]) -> Option<i64> {
     let mut most: i64 = 0;
     for k in ks.iter() {
@@ -102,6 +103,7 @@ pub(crate) fn sv_dense_eliminate(x: &[i64], y: &[i64], j: i64) -> Option<Vec<i64
     sv_dense_combine(*nikaia_std::index::get(&ab, 0), x, *nikaia_std::index::get(&ab, 1), y)
 }
 
+#[inline(always)]
 pub(crate) fn sv_pick_column(x: &[i64], y: &[i64], width: i64, opposite: bool) -> i64 {
     let mut best: i64 = -1;
     let mut best_cost: i64 = 0;
@@ -408,6 +410,7 @@ pub(crate) fn sv_big_delta_cmp_small(a: &SvBigDelta, b: &SvDelta) -> i64 { sv_bi
 
 pub(crate) fn sv_num_test_partner(n: i64) -> Vec<i64> { vec![-2, 1, 5, unsafe { nikaia_std::proven::add::<i64>(1, n % 7) }] }
 
+#[inline(always)]
 pub(crate) fn sv_num_test_naive(x: &[i64], y: &[i64], j: i64) -> Option<Vec<i64>> {
     let mut a = *nikaia_std::index::get(&y, nikaia_std::index::at(j));
     let mut b = *nikaia_std::index::get(&x, nikaia_std::index::at(j));

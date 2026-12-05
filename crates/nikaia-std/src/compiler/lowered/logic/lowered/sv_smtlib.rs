@@ -797,6 +797,7 @@ impl SvSmtReader {
         }
         Some(SvReadWhy::Unsupported(format!("the sort {} of {}", sort, name)))
     }
+    #[inline(always)]
     pub(crate) fn define(&mut self, command: &LgSexp, items: &[LgSexp]) -> Option<SvReadWhy> {
         if items.len() != 5 || !lg_is_atom(items, 1) { return Some(SvReadWhy::Unsupported(lg_show(command))); }
         let name = lg_unquoted(&lg_atom_at(items, 1));
@@ -982,6 +983,7 @@ pub fn sv_smtlib_read(source: &str) -> LgRead {
     }
 }
 
+#[inline(always)]
 pub(crate) fn sv_smtlib_test_row(name: &str, source: &'static str) -> String {
     match sv_smtlib_script(source) {
         SvSmtRead::Script(ref s, ref sorts) => {

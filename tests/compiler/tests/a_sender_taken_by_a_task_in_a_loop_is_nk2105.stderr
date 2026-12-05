@@ -1,0 +1,10 @@
+error[NK2105]: `tx` is taken by a detached task inside a loop, but it was declared outside it.
+   --> tests/a_sender_taken_by_a_task_in_a_loop_is_nk2105.nika:13:3
+    |
+ 13 | 		async(detached) fn {
+    |   ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `tx` is a `channel::Sender[String]`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `tx.clone()`.
+

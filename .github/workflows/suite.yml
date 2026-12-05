@@ -236,13 +236,24 @@ jobs:
       # in its slot by `env::current_main`, an absolute path, and the path
       # shown is part of the program's Rust (ADR-300 D9); run as
       # `scripts/solver.nika` it was lowered twice, about 3.5 s.
+      # Beside it, the scripts every compiler shard ran itself before
+      # (#3158): `drive.nika`, which the 44 drive tests start, cost a shard
+      # 7 to 219 s on its first start (runs 47454230445, 47450750473), and
+      # `shards.nika -- pick` about 18 s; built once here, they reach the
+      # shards in the packed run cache.
       - name: Build the solver program
         if: inputs.tests
         continue-on-error: true
         run: |
           trace="$RUNNER_TEMP/solver-trace"
-          env -u CARGO_TARGET_DIR NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests" NIKAIA_WRAPPER_TRACE="$trace" \
+          mkdir -p target/shards
+          ls tests/compiler/tests/*.nika >target/shards/all
+          export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
+          (env -u CARGO_TARGET_DIR ./target/release/nikaia run scripts/drive.nika -- --named-filters </dev/null >/dev/null || true) &
+          (env -u CARGO_TARGET_DIR ./target/release/nikaia run scripts/shards.nika -- pick 0 1 target/shards/all >/dev/null || true) &
+          env -u CARGO_TARGET_DIR NIKAIA_WRAPPER_TRACE="$trace" \
             ./target/release/nikaia run "$PWD/scripts/solver.nika" -- build
+          wait
           echo "rustc per crate (ran: compiled; reused: from the store):"
           sort "$trace" 2>/dev/null | uniq -c || true
 
@@ -250,14 +261,17 @@ jobs:
       # with `--extern` into `deps/`) and the test binaries; not cargo's
       # bookkeeping. Every shard runs on the same path, so the paths compiled
       # into the binaries (`CARGO_BIN_EXE_nikaia`, the checkout) hold there.
+      # With them the run cache of the scripts built above, not the rlibs
+      # and the rustc store the shards restore themselves (#3158).
       - name: Pack the build
         if: inputs.tests
         run: |
           rustc -V >target/release/rustc-version
           rustc --print sysroot >target/release/rustc-sysroot
           tar --exclude=target/release/incremental --exclude=target/release/.fingerprint -I 'zstd -T0 -1' \
+            --exclude=target/nikaia-project-tests/rlib --exclude=target/nikaia-project-tests/rustc \
             -cf "$RUNNER_TEMP/release.tar.zst" target/release \
-            $(ls -d target/solver-rod 2>/dev/null)
+            $(ls -d target/solver-rod target/nikaia-project-tests 2>/dev/null)
 
       - uses: actions/upload-artifact@v4
         if: inputs.tests
@@ -476,7 +490,8 @@ jobs:
   # are the whole-tree tests, two or three to a runner where they fit beside
   # each other; `compiler-K` is the K-th part of the programs of
   # `tests/compiler`, dealt by their measured times (`scripts/shards.nika`,
-  # `.github/test-durations.tsv`, #2477; the short tests of `it` print no
+  # `.github/test-durations-<arch>.tsv`, #2477, one file per architecture
+  # since #3158; the short tests of `it` print no
   # time, so they stay round-robin), at both settings - the test `the_compiler_test_package_passes_at_both_settings`
   # runs that package in one go and is skipped in the `it` shards for it.
   # A new whole-tree test that makes an `it` shard slow belongs in `HEAVY`.
@@ -715,12 +730,14 @@ jobs:
             ;;
           compiler-*)
             k=${SHARD#compiler-}
-            # Dealt by the times `.github/test-durations.tsv` holds, longest
-            # first onto the shard with the least so far; a program it does
-            # not know goes round-robin by name (#2477).
+            # Dealt by the times `.github/test-durations-<arch>.tsv` holds,
+            # longest first onto the shard with the least so far; a program
+            # it does not know goes round-robin by name (#2477). A file per
+            # architecture: some programs take ten times as long on one
+            # (#3158).
             mkdir -p target/shards
             ls tests/compiler/tests/*.nika | sed 's|.*/||; s|\.nika$||' >target/shards/all
-            ./target/release/nikaia run scripts/shards.nika -- pick "$k" "$COMPILER_SHARDS" target/shards/all >target/shards/mine || exit 1
+            ./target/release/nikaia run scripts/shards.nika -- pick --arch "${{ inputs.arch }}" "$k" "$COMPILER_SHARDS" target/shards/all >target/shards/mine || exit 1
             # No filter would run the whole package.
             [ -s target/shards/mine ] || { echo "::error::no program dealt to $SHARD"; exit 1; }
             echo "$(wc -l <target/shards/mine) of $(wc -l <target/shards/all) programs of tests/compiler"
@@ -735,8 +752,9 @@ jobs:
           esac
 
       # **Each program's time, into the log** (#2477): `nikaia run
-      # scripts/shards.nika -- record LOG...` reads these lines from the logs
-      # of a run and rewrites `.github/test-durations.tsv`, which deals the
+      # scripts/shards.nika -- record --arch ARCH LOG...` reads these lines
+      # from the logs of one architecture's shards and rewrites
+      # `.github/test-durations-ARCH.tsv`, which deals the
       # `compiler-*` shards. Only the programs this shard ran: the restored
       # times file also holds those an earlier dealing gave it.
       - name: Print the test times

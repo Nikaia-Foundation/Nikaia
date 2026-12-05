@@ -28,7 +28,7 @@ signature = "(value: Json) -> i64"
 throws = ["io::IoError"]
 locks = true
 panics = true
-trusted = ["[trust] args = true", "cli::args at main.nika:211 (args)"]
+trusted = ["[trust] args = true", "cli::args at main.nika:212 (args)"]
 signature = "()"
 
 [fn."show"]

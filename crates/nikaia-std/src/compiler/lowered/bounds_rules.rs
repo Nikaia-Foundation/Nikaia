@@ -324,6 +324,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     (out, unread)
 }
 
+#[inline(always)]
 pub(crate) fn rules_has(rules: &[BoundsRule], owner: &str, kind: &str, a: &str, b: &str) -> bool {
     for rule in rules.iter() { if rule.owner == owner && rule.kind == kind && rule.a == a && rule.b == b { return true; } }
     false
@@ -369,6 +370,7 @@ pub(crate) fn rules_built_times(a: &[String], b: &[String], times: i64) -> bool 
 
 pub(crate) fn rules_shape_length(shape: &str) -> i64 { nikaia_std::index::or(text::parse_i64(nikaia_std::index::or(shape.strip_prefix("n:"), || "")), || -1) }
 
+#[inline(always)]
 pub(crate) fn rules_inner_shape(value: Option<&Expr>) -> String {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return String::from("other") };
     match given {
@@ -397,6 +399,7 @@ pub(crate) fn rules_scalar_shape(value: Option<&Expr>) -> String {
     }
 }
 
+#[inline(always)]
 pub(crate) fn rules_scalar_values(literals: &[String], a: &str, default: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut out: Vec<String> = vec![];
     let key = format!("{}=", a); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
@@ -415,6 +418,7 @@ pub(crate) fn rules_scalar_values(literals: &[String], a: &str, default: &str) -
     out
 }
 
+#[inline(always)]
 pub(crate) fn rules_built_within(values: &[String], lengths: &[String]) -> bool {
     if (values.len() as i64) != lengths.len() as i64 { return false; }
     for at in 0..values.len() as i64 {
@@ -426,6 +430,7 @@ pub(crate) fn rules_built_within(values: &[String], lengths: &[String]) -> bool 
     true
 }
 
+#[inline(always)]
 pub(crate) fn rules_built_at_most(values: &[String], limits: &[String]) -> bool {
     if (values.len() as i64) != limits.len() as i64 { return false; }
     for at in 0..values.len() as i64 {
@@ -438,6 +443,7 @@ pub(crate) fn rules_built_at_most(values: &[String], limits: &[String]) -> bool 
     true
 }
 
+#[inline(always)]
 pub(crate) fn rules_paired(program: &Program, owner: &str, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
@@ -821,6 +827,7 @@ pub(crate) fn rules_typed_lets(block: &Block, twice: &collections::BTreeSet<Stri
     }
 }
 
+#[inline(always)]
 pub(crate) fn rules_inside(owner: &str, changed: &BoundsChanged, types: &collections::BTreeMap<String, String>, lists: &collections::BTreeMap<String, Vec<String>>, every_field: &collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut lengths: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut away = nothing_changed();
@@ -907,6 +914,7 @@ pub(crate) fn rules_built_all(exprs: &[Expr], owner: &str, lists: &collections::
 pub(crate) fn rules_built_fields(fields: &[FieldInit], owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) { for field in fields.iter() { rules_built_maybe((field.value).as_ref(), owner, lists, defaults, built, dropped, words); } }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn rules_literal(name: &str, fields: &[FieldInit], lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, loose: bool, named: bool, words: &winnow_grammar::InternerContext) {
     let own = match lists.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut given = String::from("");
@@ -990,6 +998,7 @@ pub(crate) fn rules_list_path(given: &Expr, words: &winnow_grammar::InternerCont
     None
 }
 
+#[inline(always)]
 pub(crate) fn rules_names_lists(body: &Block, owner: &str, of_impl: &str, held: &[BoundsRule], words: &winnow_grammar::InternerContext) -> bool {
     #[allow(unused_mut)] let mut fields: Vec<String> = vec![];
     #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields;
@@ -1057,6 +1066,7 @@ pub(crate) fn rules_literal_holds(walk: &mut BoundsWalk, name: &str, fields: &[F
     } } } }
 }
 
+#[inline(always)]
 pub(crate) fn rules_literal_value(walk: &mut BoundsWalk, fields: &[FieldInit], f: &str, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     for field in fields.iter() {
         if words.resolve(field.name) != f { continue; }
@@ -1067,6 +1077,7 @@ pub(crate) fn rules_literal_value(walk: &mut BoundsWalk, fields: &[FieldInit], f
     None
 }
 
+#[inline(always)]
 pub(crate) fn rules_literal_side(walk: &mut BoundsWalk, fields: &[FieldInit], f: &str, words: &winnow_grammar::InternerContext) -> (bool, i64) {
     for field in fields.iter() {
         if words.resolve(field.name) != f { continue; }
@@ -1289,6 +1300,7 @@ pub(crate) fn rules_why_note(why: &mut RulesWhy, body: &str, held: &[BoundsRule]
     }
 }
 
+#[inline(always)]
 pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy) -> Vec<BoundsRule> {
     let mut held: Vec<BoundsRule> = vec![];
     let mut ids: Vec<i64> = vec![];
@@ -1448,11 +1460,13 @@ pub(crate) fn rules_locals(owner: &str, args: &[FnArg], body: &Block, self_of: &
     out
 }
 
+#[inline(always)]
 pub(crate) fn rules_has_result(rules: &[BoundsRule], method: &str) -> bool {
     for rule in rules.iter() { if rule.kind == "result" && rule.a == method { return true; } }
     false
 }
 
+#[inline(always)]
 pub(crate) fn rules_given_key(owner: &str, ids: &[i64]) -> String {
     let mut out = format!("{}\t", owner);
     for id in ids.iter() {
@@ -1717,6 +1731,7 @@ pub(crate) fn rules_capped_drop(walk: &mut BoundsWalk, element: &str, length: &s
     walk.rule_facts = left;
 }
 
+#[inline(always)]
 pub(crate) fn rules_standing(walk: &BoundsWalk, facts: &BoundsFacts, fact: i64) -> bool {
     let mut marked = false;
     for (marker, length, _, high) in walk.capped.iter() {
@@ -1952,6 +1967,7 @@ pub(crate) fn rules_exit(walk: &mut BoundsWalk, facts: &BoundsFacts, returned: O
     } } } }
 }
 
+#[inline(always)]
 pub(crate) fn rules_lengths_hold(walk: &mut BoundsWalk, facts: &BoundsFacts, root: &str, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     let owner = match match walk.rule_roots.get(nikaia_std::index::as_text(&root)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2172,6 +2188,7 @@ pub(crate) fn rules_element_write(walk: &mut BoundsWalk, facts: &BoundsFacts, ta
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn rules_positions(walk: &mut BoundsWalk, facts: &BoundsFacts, value: &Expr, of: &str, b: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> bool {
     let items = match value {
         Expr::ListLit { items, .. } => items,

@@ -63,14 +63,16 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         at += 1;
         if at > 1 { continue; }
         let given = check_core_expr(state, world, host, arg, span);
-        let over_bytes = match given {
+        let a_bytes = match given {
             Ty::Named { ref name, args: ref inner, .. } => name == "Bytes" && inner.is_empty(),
             _ => false,
         };
+        let text_format = key.contains("::") && check_attributes_grammar_text(world, { let __nikaia_at = (nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into())).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } });
+        let over_bytes = a_bytes && !text_format;
         let over_text = match given {
             Ty::Named { ref name, args: ref inner, .. } => (name == "String" || name == "str" || name == "Mapped" || name == "fs::Mapped") && inner.is_empty(),
             _ => false,
-        };
+        } || a_bytes && text_format;
         let over_string = match given {
             Ty::Named { ref name, args: ref inner, .. } => (name == "String" || name == "str") && inner.is_empty(),
             _ => false,
@@ -151,6 +153,7 @@ pub(crate) fn check_holds_a_symbol(state: &CheckState, world: &CheckWorld<'_, '_
     }
 }
 
+#[inline(always)]
 pub(crate) fn check_grammar_entry_interns(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<bool> {
     let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let owner = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
@@ -164,6 +167,7 @@ pub(crate) fn check_grammar_entry_interns(world: &CheckWorld<'_, '_, '_, '_, '_,
     None
 }
 
+#[inline(always)]
 pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
     for item in view.items.iter() {
         match &item.node {
@@ -640,6 +644,7 @@ pub(crate) fn check_reflect_case_parts(case: &str) -> i64 {
     }
 }
 
+#[inline(always)]
 pub(crate) fn check_reflect_arm(words: &winnow_grammar::InternerContext, pattern: &MatchPattern) -> Option<(String, Vec<String>)> {
     match pattern {
         MatchPattern::Otherwise => {

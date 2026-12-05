@@ -21,6 +21,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn a_text_without_room_at(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, out: &str, span: &Span) {
         let count = block.stmts.len() as i64;
         let mut loop_at: i64 = -1;
@@ -96,6 +97,7 @@ pub(crate) fn room_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn room_binds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, name: &str) -> bool {
     match stmt {
         Stmt::Let { names, .. } => {

@@ -95,6 +95,7 @@ pub(crate) fn library_module(key: &str, known: &mut collections::BTreeSet<String
     if !module.is_empty() { known.insert(format!("{}::", module)); }
 }
 
+#[inline(always)]
 pub(crate) fn generic_names(names: &winnow_grammar::InternerContext, item: &Item) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match item {

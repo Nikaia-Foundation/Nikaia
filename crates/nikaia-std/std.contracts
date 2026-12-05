@@ -6881,9 +6881,14 @@ signature = "() -> i64"
 # Give the thread up once (Part II 11.1): a suspension point with no I/O and
 # no time behind it. The task goes behind the ready ones and returns when it
 # is polled again; no `sync` line, like `time::sleep`.
+#
+# `touches = []`, as `time::sleep`'s and for its reason
+# ([ADR-async-v7](../../docs/specification/adr/adr-async-v7.md) D7, #3146): a
+# pause touches no data; that it pauses is the missing `sync` line.
 [fn."task::yield"]
 pub = true
 panics = false
+touches = []
 signature = "()"
 
 # **One mechanism, said three ways rather than three things**
@@ -7306,15 +7311,19 @@ signature = "(self, earlier: time::Instant) -> time::Duration"
 # while it does. That is the whole difference between this and the language
 # below's `thread::sleep`, and it is why the entry is here rather than nowhere.
 #
-# No `touches`, and its absence is the fail-closed answer rather than an
-# omission: what a wait orders against is everything, because the point of it is
-# that time passes in between.
+# **`touches = []`: a pause touches no data**
+# ([ADR-async-v7](../../docs/specification/adr/adr-async-v7.md) D7, #3146).
+# That it pauses is a fact of its own, the missing `sync` line, and every rule
+# that orders by pausing reads that line, never `touches`; so a task that
+# sleeps is still checked against what runs beside it (`NK2104`), as a wait is
+# a scheduling point and not an access.
 # Wait out a span of time.
 #
 # The thread is given up rather than held, so other tasks run while this waits.
 [fn."time::sleep"]
 pub = true
 panics = false
+touches = []
 signature = "(span: time::Duration)"
 
 # --- Message passing (ADR-149) -----------------------------------------------
@@ -7346,6 +7355,19 @@ signature = "[T](capacity: i64) -> (channel::Sender[T], channel::Receiver[T])"
 # channel carries may go to another thread.
 [type."channel::Sender"]
 pub = true
+
+# **A second sending end of the same channel** (#3189): the channel counts
+# its senders and closes when the last is gone (ADR-149 D3), so several
+# producers each take a copy, as with Rust's `mpsc::Sender`.
+# Another sending end of the same channel.
+#
+# The channel ends for the receiver only when every sender is gone.
+[fn."channel::Sender::clone"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](self: ref channel::Sender[T]) -> channel::Sender[T]"
 
 # The receiving end of a channel.
 #
@@ -8987,6 +9009,28 @@ panics = true
 sync = true
 touches = []
 signature = "(self; scalars: i64 = 0, graphemes: i64 = 0, bytes: i64 = 0) -> text::Pos?"
+
+# **The bytes from the start of the position's text up to it**
+# (ADR-text-positions-v3 D11): `t.before(p).bytes.len()` for the text `t` it
+# belongs to, read where that text has no name (a grammar's action). It costs
+# nothing, a position being a byte offset; no number becomes a position again.
+[fn."text::Pos::bytes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> i64"
+
+# **The scalars from the start of the position's text up to it**
+# (ADR-text-positions-v3 D11): `t.before(p).scalars.count()`, one pass over
+# them, of the text the compiler finds it belongs to (D5, `NK1214`), or of the
+# input in a grammar's action.
+[fn."text::Pos::scalars"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> i64"
 
 # **A text and a position in it** (ADR-text-positions-v3 D6), a view of the text: what a
 # scanner that keeps its place holds, since a position is no field.

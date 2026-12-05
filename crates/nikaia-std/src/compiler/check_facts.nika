@@ -622,6 +622,10 @@ pub struct CheckFacts {
 	/// **Such a move of a cursor's position** (D6, #743), by the call: the
 	/// text it walks is the one the cursor holds, `c.text()`.
 	pub pos_cursor_moves: collections::BTreeSet[i64],
+	/// **`p.scalars()` in a grammar's action of a position of the input**
+	/// (ADR-text-positions-v3 D7, D11), by the call: counted in the input the
+	/// action's rule reads.
+	pub pos_input_scalars: collections::BTreeSet[i64],
 	/// **A position is a view of its text while it is used** (ADR-text-positions-v3
 	/// D9, #2523): by the first byte of the `let` that binds one, the name
 	/// and the text it belongs to; by the first byte of a function, each
@@ -1278,6 +1282,7 @@ impl CheckFacts {
 			pos_texts: collections::BTreeMap(),
 			pos_moves: collections::BTreeMap(),
 			pos_cursor_moves: collections::BTreeSet(),
+			pos_input_scalars: collections::BTreeSet(),
 			pos_views: collections::BTreeMap(),
 			text_given: collections::BTreeMap(),
 			pos_cuts: collections::BTreeSet(),

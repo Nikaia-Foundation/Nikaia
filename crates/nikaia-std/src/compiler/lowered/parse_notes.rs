@@ -56,6 +56,7 @@ pub(crate) fn unclosed_bracket(source: &str) -> i64 {
     *unsafe { nikaia_std::proven::read(&stack, (nikaia_std::proven::sub::<i64>(stack.len() as i64, 1)) as usize) }
 }
 
+#[inline(always)]
 pub(crate) fn past_the_line(c: &[scalar], at: i64) -> i64 {
     let mut k = at;
     while k < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (k) as usize) } != '\n' { k = unsafe { nikaia_std::proven::add::<i64>(k, 1) }; }

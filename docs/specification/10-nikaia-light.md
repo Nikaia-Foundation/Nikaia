@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1607 (Draft)
+**Version:** 0.0.1611 (Draft)
 **Date:** 2026-12-05
 
 ---
@@ -1019,7 +1019,14 @@ for c in name.scalars { if c == 'ä' { … } }
 comes from the text: `s.start()`, `s.end()`, a match, a move, a grammar run
 over the text. No number becomes one, and it takes no arithmetic; two
 positions of one text compare with `<` and `==`. Below the language it is a
-byte offset.
+byte offset. **A position reads as a number in a unit it names**
+([ADR-text-positions-v3](adr/adr-text-positions-v3.md) D11): `p.bytes()` is the
+number of bytes from the start of its text up to it, `p.scalars()` the number of
+scalars, both `i64`; they are `t.before(p).bytes.len()` and
+`t.before(p).scalars.count()` for the text `t` it belongs to, written where that
+text has no name, as in a grammar's action. `bytes()` costs nothing;
+`scalars()` counts, one pass over the scalars before `p`. No number becomes a
+position again.
 
 **A search gives a match.** `s.find(needle; from: text::Pos) -> text::Match?`
 finds the first match at or after `from` (default `s.start()`), `s.rfind(needle)
@@ -4093,8 +4100,12 @@ them on the main line. A pair that meets on a resource is refused with
 `NK2104`, and the message names the resource: two tasks that both write to
 stdout are refused. A binding that the window changes - a `mut` method, an
 assignment, a `mut` argument - while a task names it is refused the same way,
-naming the binding. Two reads meet on nothing. A task this compiler cannot
-account for is not refused (Part III C.4). `--overlaps` reports each task, its
+naming the binding. Two reads meet on nothing. A pause touches nothing: a task
+that waits (`time::sleep`, `task::yield`, any call that pauses) is checked like
+any other, since whether a call pauses is its missing `sync` line, never its
+touch set ([ADR-async-v7](adr/adr-async-v7.md) D46). A task this compiler cannot
+account for is not refused (Part III C.4), and is warned with `NK2127`, naming
+the call whose touches nothing describes. `--overlaps` reports each task, its
 window, its wait point and its group.
 
 **A pending binding named in another task is waited for in that task.**

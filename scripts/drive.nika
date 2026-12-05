@@ -1503,14 +1503,18 @@ fn drive_proved_report(dir: String) throws {
 // The short checks on a merge of `origin/develop` before it is pushed (owner,
 // 2026-11-08): the compiler built from the merged tree (the lowered `.rs` of
 // both sides meet rustc here), then the tests named after the scripts changed
-// on either side since BASE and the tests changed themselves. Red: the output,
-// else "".
+// on either side since BASE and the tests changed themselves (a deleted file
+// names nothing: `--diff-filter=d`). Red: the output, else "".
 fn drive_merge_check(base: String, merge: String) -> String throws {
 	drive_log(f"MERGE {drive_short(merge.clone())} short checks")
 	let built = process::run("sh", ["-c", "cargo build -q --profile fast -p nikaia 2>&1"])
 	if !built.ok { return "cargo build --profile fast -p nikaia\n" + built.stdout + built.stderr }
 	let mut paths: Vec[String] = []
-	let diff = process::run("git", ["diff", "--name-only", base, merge.clone()]).stdout
+	// Not the deleted: a test a pulled commit removed again has no name to filter by.
+	let diff = process::run(
+		"git",
+		["diff", "--name-only", "--diff-filter=d", base, merge.clone()],
+	).stdout
 	for line in diff.split("\n") {
 		let p = line.trim().clone()
 		if p != "" { paths.push(p) }
@@ -1768,10 +1772,11 @@ fn drive_merge_in_way(said: String) -> Vec[String] {
 }
 
 // True for a file the toolchain writes and the merge's regeneration writes
-// again: the lowered files, the badges, and the ledgers of a package.
+// again: the lowered files, the badges, and the ledgers of a package
+// (the four `scripts/ledgers.nika` refreshes).
 fn drive_is_generated(path: String) -> bool throws {
 	if drive_is_lowered(path) || path.starts_with("assets/badges/") { return true }
-	for ledger in ["nikaia.lock", "nikaia.proofs", "nikaia.contracts"] {
+	for ledger in ["nikaia.lock", "nikaia.proofs", "nikaia.contracts", "nikaia.derived"] {
 		if path == ledger || path.ends_with("/" + ledger) { return true }
 	}
 	return false
@@ -3318,6 +3323,8 @@ fn drive_docs_only(paths: Vec[String]) -> bool {
 // The scripts a workflow runs, as X for each `scripts/X.nika` written on a
 // line of a .github/workflows/*.yml outside a comment (`#` at the line's
 // start or after a blank): read each time, so the list never goes stale.
+// A line that ends its command in `|| true` is left out: a run whose failure
+// the workflow ignores (a cache warmed, #3158) checks nothing.
 // scripts/ci-changes.sh reads the same list.
 fn drive_workflow_scripts() -> Vec[String] throws {
 	let mut out: Vec[String] = []
@@ -3330,6 +3337,7 @@ fn drive_workflow_scripts() -> Vec[String] throws {
 		for raw in fs::read_to_string(file, at).split("\n") {
 			if raw.trim().starts_with("#") { continue }
 			let line = raw.split(" #").collect()[0].clone()
+			if line.contains("|| true") { continue }
 			let parts: Vec[String] = line.split("scripts/").collect()
 			let mut i: i64 = 1
 			while i < parts.len() {

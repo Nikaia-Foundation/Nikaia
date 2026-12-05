@@ -96,6 +96,7 @@ pub(crate) async fn project_git_run(dir: &std::path::Path, url: &str, args: Vec<
 
 pub(crate) fn project_git_u64(out: &mut Vec<u8>, n: u64) { for i in 0..8 { out.push(u8::try_from(unsafe { nikaia_std::proven::shr::<u64>(n, (nikaia_std::proven::sub::<u64>(56u64, nikaia_std::proven::mul::<u64>(8u64, u64::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))))) as u32) } & 255u64).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))); } }
 
+#[inline(always)]
 pub(crate) fn project_git_field(out: &mut Vec<u8>, bytes: &[u8]) {
     project_git_u64(out, u64::try_from(bytes.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")));
     out.reserve(bytes.iter().size_hint().0); for b in bytes.iter() {

@@ -645,8 +645,12 @@ pub struct VacantEntry<'a, K, V, S> {
 }
 
 impl<'a, K: Hash, V, S: BuildHasher> Entry<'a, K, V, S> {
+    // The combinators are **always inlined**, as `HashMap::entry` is: a
+    // fold's step is `entry(k).and_modify(..).or_insert_with(..)` and little
+    // else (ADR-grammar-lowering-v1 D4), and at 16 codegen units rustc left
+    // `or_insert_with` out of line, about 18 instructions a row (#3200).
     /// The value there, or `default` put there first.
-    #[inline]
+    #[inline(always)]
     pub fn or_insert(self, default: V) -> &'a mut V {
         match self {
             Entry::Occupied(found) => found.into_mut(),
@@ -655,7 +659,7 @@ impl<'a, K: Hash, V, S: BuildHasher> Entry<'a, K, V, S> {
     }
 
     /// The value there, or what `default` makes put there first.
-    #[inline]
+    #[inline(always)]
     pub fn or_insert_with<F: FnOnce() -> V>(self, default: F) -> &'a mut V {
         match self {
             Entry::Occupied(found) => found.into_mut(),
@@ -664,7 +668,7 @@ impl<'a, K: Hash, V, S: BuildHasher> Entry<'a, K, V, S> {
     }
 
     /// The value there, or what `default` makes of the key put there first.
-    #[inline]
+    #[inline(always)]
     pub fn or_insert_with_key<F: FnOnce(&K) -> V>(self, default: F) -> &'a mut V {
         match self {
             Entry::Occupied(found) => found.into_mut(),
@@ -676,7 +680,7 @@ impl<'a, K: Hash, V, S: BuildHasher> Entry<'a, K, V, S> {
     }
 
     /// The value there, or the default value put there first.
-    #[inline]
+    #[inline(always)]
     pub fn or_default(self) -> &'a mut V
     where
         V: Default,
@@ -685,7 +689,7 @@ impl<'a, K: Hash, V, S: BuildHasher> Entry<'a, K, V, S> {
     }
 
     /// Changes the value where there is one.
-    #[inline]
+    #[inline(always)]
     pub fn and_modify<F: FnOnce(&mut V)>(self, f: F) -> Self {
         match self {
             Entry::Occupied(mut found) => {

@@ -298,6 +298,7 @@ pub fn bm_names_text(ledger: &Ledger) -> bool {
     false
 }
 
+#[inline(always)]
 pub(crate) fn bm_read_params(contract: &FnContract) -> (Vec<(String, bool)>, Vec<(String, String)>) {
     #[allow(unused_mut)] let mut params: Vec<(String, bool)> = vec![];
     let mut options: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;

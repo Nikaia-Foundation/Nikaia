@@ -187,6 +187,7 @@ pub(crate) fn sv_trim_renumber(query: &SvQuery, log: &[SvStep], keep: &[bool], e
     Some(out)
 }
 
+#[inline(always)]
 pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut Vec<bool>, column_need: &mut Vec<bool>, made: i64) -> bool {
     match step {
         SvStep::Learn(lits, hints) => {

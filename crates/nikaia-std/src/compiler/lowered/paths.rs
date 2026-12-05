@@ -147,6 +147,7 @@ pub(crate) fn find_last_text(c: &[scalar], word: &str) -> i64 {
     found
 }
 
+#[inline(always)]
 pub(crate) fn stands_at(c: &[scalar], at: i64, w: &[scalar]) -> bool {
     for k in 0..w.len() as i64 { if *nikaia_std::index::get(&c, nikaia_std::index::at(at + k)) != *unsafe { nikaia_std::proven::read(&w, (k) as usize) } { return false; } }
     true

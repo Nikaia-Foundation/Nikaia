@@ -189,6 +189,7 @@ pub(crate) fn list_at(value: &str, at: &str) -> Result<Vec<String>, nikaia_std::
     Ok(out)
 }
 
+#[inline(always)]
 pub(crate) fn unescaped(inside: &str) -> String {
     if !inside.contains("\\") { return nikaia_std::block::Text::from(inside.to_string()); }
     let mut out: String = String::from("");
@@ -336,6 +337,7 @@ pub(crate) fn implemented(name: &str, n: i64) -> Result<(String, String), nikaia
     Ok((trimmed(&slice(&c, 0, at)), trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64))))
 }
 
+#[inline(always)]
 pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value: &str, n: i64) -> Result<(), nikaia_std::error::Thrown<Refused>> {
     if key == "pub" { entry.public = value == "true"; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "throws" {
         let through = throws_through(value);
@@ -394,6 +396,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
     Ok(())
 }
 
+#[inline(always)]
 pub(crate) fn type_key(entry: &mut TypeContract, key: &str, value: &str, n: i64) -> Result<(), nikaia_std::error::Thrown<Refused>> {
     if key == "pub" { entry.public = value == "true"; } else if key == "crosses" { if value == "true" { entry.crosses = Crosses::May; } else if value == "false" { entry.crosses = Crosses::MayNot; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `crosses` is `true` or `false`, not `{}` - and leaving the line out is the third answer", n, value)), &"type_key")); } } else if key == "compares" { entry.compares = value.trim() == "true"; } else if key == "equates" { entry.equates = value.trim() == "true"; } else if key == "orders" { entry.orders = value.trim() == "true"; } else if key == "hashes" { entry.hashes = value.trim() == "true"; } else if key == "copies" { entry.copies = value.trim() == "true"; } else if key == "tethered" { entry.tethered = entries(value, n)?; } else if key == "mixed" { entry.mixed = entries(value, n)?; } else if key == "attribute" { entry.mark = unquoted(value, n)?; } else if key == "constant" { entry.constant = unquoted(value, n)?; } else if key == "touches" { entry.touches = entries(value, n)?; } else if key == "iterates" {
         let said = unquoted(value, n)?;
@@ -495,6 +498,7 @@ pub(crate) fn path_borrows_of(value: &str, n: i64) -> Result<Vec<String>, nikaia
     Ok(names)
 }
 
+#[inline(always)]
 pub(crate) fn borrows_of(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
     let c: Vec<scalar> = nikaia_std::list::scalars(value.chars());
     let mut from: i64 = -1;
@@ -1181,6 +1185,7 @@ pub(crate) fn top_level_from(text: &str) -> i64 {
     found
 }
 
+#[inline(always)]
 pub(crate) fn parameter_name(part: &str) -> String {
     let mut rest = trimmed(part);
     while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
@@ -1205,6 +1210,7 @@ pub(crate) fn receiver(written: &str, key: &str, mutates: bool) -> String {
     format!("self: {}", written)
 }
 
+#[inline(always)]
 pub(crate) fn is_named(part: &str) -> bool {
     let mut rest = trimmed(part);
     while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
