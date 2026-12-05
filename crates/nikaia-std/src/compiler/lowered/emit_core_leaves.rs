@@ -752,7 +752,6 @@ pub(crate) fn emit_bytes_grammar(name: &str) -> String { format!("{}OverBytes", 
 
 pub(crate) fn emit_fold_options(book: &str, rule: &str) -> String { format!("__nk_fold_{}_{}", book, rule) }
 
-#[inline(always)]
 pub(crate) fn emit_leaf_a_changing_method(world: &EmitWorld<'_, '_, '_, '_>, wanted: &str) -> bool {
     for item in world.items.iter() {
         match &item.node {

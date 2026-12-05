@@ -192,7 +192,6 @@ pub(crate) fn claims_text(key: &str, claims: &[String]) -> String {
     format!("{} = [{}]\n", key, quoted_all(&escaped))
 }
 
-#[inline(always)]
 pub(crate) fn type_text(contract: &TypeContract) -> String {
     let mut out: String = String::from("");
     if contract.public { out.push_str("pub = true\n"); }

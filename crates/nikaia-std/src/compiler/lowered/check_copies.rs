@@ -11,7 +11,6 @@ pub fn check_parts_beside(beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], her
     parts
 }
 
-#[inline(always)]
 pub(crate) fn copies_parts_of(other: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, parts: &mut collections::BTreeMap<String, Vec<Ty>>) {
     match item {
         Item::Struct { name, generics, fields, .. } => {

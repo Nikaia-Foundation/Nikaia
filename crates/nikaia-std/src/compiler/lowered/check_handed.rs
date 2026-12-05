@@ -30,7 +30,6 @@ pub(crate) fn check_handed_follow(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_handed_closed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, closed: &mut collections::BTreeSet<String>) {
     for item in view.items.iter() {
         match &item.node {
@@ -62,7 +61,6 @@ pub(crate) fn check_handed_valued_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_handed_seed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) {
     for item in view.items.iter() {
         match &item.node {
@@ -75,7 +73,6 @@ pub(crate) fn check_handed_seed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_handed_round_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
     let mut changed = false;
     for item in view.items.iter() {
@@ -402,7 +399,6 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_handed_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, key: &str, expr: &Expr, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
     let mut changed = false;
     match expr {

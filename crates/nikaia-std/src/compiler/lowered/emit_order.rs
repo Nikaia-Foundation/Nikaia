@@ -54,7 +54,6 @@ pub(crate) fn emit_order_written(count: i64) -> Vec<i64> {
     order
 }
 
-#[inline(always)]
 pub(crate) fn emit_order_independent(moved: &EmitOrderTouch, passed: &EmitOrderTouch) -> bool {
     for w in moved.writes.iter() {
         for r in passed.reads.iter() { if emit_order_overlap(w, r) { return false; } }

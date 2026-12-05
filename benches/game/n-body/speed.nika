@@ -39,11 +39,6 @@ impl System {
 	}
 
 	// One step: every pair pulls on both of its bodies, then every body moves.
-	// `@inline(never)`: called once from `main`'s loop, the body with its nested
-	// loops written `#[inline(always)]` there (ADR-370 D2, #3208) counts 28 %
-	// more instructions (134.9 M against 105.7 M at 200 000 steps, callgrind,
-	// x86_64, 2026-12-05); the call stays out of line.
-	@inline(never)
 	fn advance(mut self, dt: f64) sync {
 		for i in 0..<4 {
 			for j in i + 1..<5 {

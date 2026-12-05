@@ -1,0 +1,32 @@
+// An action that fails sends the parse on to the next alternative (Part II
+// 10.1), so two alternatives written alike are both reached where the first
+// one's action can fail: neither `NK1386` (Part II 10.8) nor the backend's
+// own shadowing check refuses them (winnow-grammar #53).
+
+enum TooBig {
+	Digit,
+}
+
+impl Error for TooBig {
+	fn message(ref self) -> String {
+		"above 5"
+	}
+}
+
+fn small(n: i64) -> i64 throws {
+	if n > 5 {
+		throw TooBig::Digit
+	}
+	return n
+}
+
+grammar Small {
+	entry rule v -> i64 =
+		d:dec[i64](digit+) -> { small(d) }
+		| d:dec[i64](digit+) -> { 100 + d }
+}
+
+fn main() throws {
+	println(f"{Small::v("3")}")
+	println(f"{Small::v("9")}")
+}

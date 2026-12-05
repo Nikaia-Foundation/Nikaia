@@ -29,7 +29,6 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub(crate) fn collect_types_beside(&mut self, other: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item) {
         match item {
             Item::Enum { name, variants, .. } => {
@@ -116,7 +115,6 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub(crate) fn collect_enum(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: winnow_grammar::Symbol, variants: &[EnumVariant], span: &Span) {
         let own = world.here.text(name);
         self.nameable(&own, span, "an enum");

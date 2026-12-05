@@ -302,7 +302,6 @@ pub(crate) fn check_payload_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, ty
     None
 }
 
-#[inline(always)]
 pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name: &str, variants: &[EnumVariant]) -> Option<String> {
     let mut best: Option<String> = None;
     let mut best_size: i64 = -1;
@@ -592,7 +591,6 @@ pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &P
     }
 }
 
-#[inline(always)]
 pub(crate) fn item_reaches(from: &str, to: &str, holds: &collections::BTreeMap<String, collections::BTreeSet<String>>) -> bool {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut stack: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(from.to_string())], nikaia_std::block::Place::Block);
@@ -610,7 +608,6 @@ pub(crate) fn item_reaches(from: &str, to: &str, holds: &collections::BTreeMap<S
     false
 }
 
-#[inline(always)]
 pub(crate) fn item_members_of(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, node: &Item) -> Vec<ItemMember> {
     let mut out: Vec<ItemMember> = vec![];
     match node {

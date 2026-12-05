@@ -484,7 +484,6 @@ pub(crate) fn derived_leaves(claims: &[DerivedClaim], counted: &[DerivedCounted]
     out
 }
 
-#[inline(always)]
 pub(crate) fn derived_only_grows(block: &Block, list: &str, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> bool {
     let mut named = 0;
     let mut kept = 0;
@@ -816,7 +815,6 @@ pub(crate) fn derived_tally_expr(expr: &Expr, tally: DerivedTally, list: &str, f
     Some(next)
 }
 
-#[inline(always)]
 pub(crate) fn derived_call_count(func: &Expr, args: &[Expr], list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> Option<DerivedCount> {
     let mut handed = false;
     for a in args.iter() { if derived_appends_in(&visited_in_expr(a), list, words) || derived_mentions(a, list, words) { handed = true; } }

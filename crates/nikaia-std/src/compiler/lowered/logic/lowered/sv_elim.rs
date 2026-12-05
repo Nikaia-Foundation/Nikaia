@@ -183,7 +183,6 @@ pub(crate) fn sv_extended(held: &mut Vec<SvHeld>, lo: i64, hi: i64, book: &mut S
     Some(col)
 }
 
-#[inline(always)]
 pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, book: &mut SvBook) -> bool {
     let mut top: i64 = -1;
     for h in held.iter() {

@@ -513,7 +513,6 @@ pub(crate) fn cx_node_field_code(field: &str, part: &CxPart, owner: &str, at: &s
     }
 }
 
-#[inline(always)]
 pub(crate) fn cx_node_record_text(record: &CxRecord, ctx: &CxCtx) -> String {
     let ty = nikaia_std::block::Text::from(record.name.to_string());
     let mut reads: String = String::from("");

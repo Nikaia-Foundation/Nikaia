@@ -191,7 +191,6 @@ pub(crate) fn print_throws_handed_to_method(tokens: &[MigrateToken], k: i64) -> 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn print_throws_line(tokens: &[MigrateToken], k: i64) -> i64 {
     let mut line: i64 = 1;
     for i in 0..k + 1 {

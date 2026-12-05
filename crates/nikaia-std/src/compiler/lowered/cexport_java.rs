@@ -600,7 +600,6 @@ impl CxJava {
         out.push_str("}\n");
         out
     }
-    #[inline(always)]
     pub(crate) fn record(&self, record: &CxRecord, ctx: &CxCtx) -> String {
         let name = nikaia_std::block::Text::from(record.name.to_string());
         let (layout, _, _) = cx_java_record_laid(record, ctx);

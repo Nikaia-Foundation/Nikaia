@@ -379,7 +379,6 @@ pub(crate) fn lg_lemma_of(step: &LgStep, bounds: &[LgLin], source_text: &[String
     })
 }
 
-#[inline(always)]
 pub(crate) fn lg_hulled(arena: &mut TermArena, proof: &mut LgProof, clause: &LgClause) -> Vec<LgClause> {
     let mut parts: Vec<i64> = vec![];
     for part in clause.parts.iter() {
