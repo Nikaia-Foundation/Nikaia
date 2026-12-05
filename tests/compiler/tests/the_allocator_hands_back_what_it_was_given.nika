@@ -29,7 +29,7 @@ fn total(xs: Vec[i64]) -> i64 {
 
 fn built() -> Vec[Vec[i64]] {
 	let mut all: Vec[Vec[i64]] = []
-	for n in 1..140 {
+	for n in 1..<141 {
 		all.push(numbers(n, n))
 	}
 	return all
@@ -39,7 +39,7 @@ fn main() throws {
 	let there = async(detached) fn { built() }
 	let here = built()
 	let mut texts: Vec[String] = []
-	for n in 1..1100 {
+	for n in 1..<1101 {
 		texts.push(digits(n))
 	}
 	let theirs = there.join()
