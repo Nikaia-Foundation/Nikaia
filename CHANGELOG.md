@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1617] — 2026-12-05
+
+**A group's gate drops each task that ended, so its cost grows with its tasks, not their square (ADR-async-v7 D15, D37) (#3237)**
+- A group of many tasks no longer slows down with its size: its gate stops looking at tasks that ended, so a group of 64 tasks costs per task what a group of 4 does.
+
 ## [0.0.1616] — 2026-12-05
 
 **Builders' changes (#3234, #3236)**
