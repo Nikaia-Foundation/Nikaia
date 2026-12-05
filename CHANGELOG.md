@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1621] — 2026-12-05
+
+**A function with many handle tasks needs stack independent of their number (#3258)**
+- Many handle tasks in one function no longer overflow the stack: the rest of the body after each handle start is a boxed future, so the stack a function needs does not grow with its handles (#3258).
+
 ## [0.0.1620] — 2026-12-05
 
 **A `match` arm whose `|` alternatives look into a boxed part is written once (ADR-246 D5) (#3246, #3247)**

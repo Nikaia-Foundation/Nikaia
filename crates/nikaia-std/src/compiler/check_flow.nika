@@ -407,6 +407,11 @@ pub struct CheckFlow {
 	/// **A tuple written in numbers** (#837): the binding and, per part, the
 	/// entry of `open_numbers` it is, or -1.
 	pub open_parts: collections::BTreeMap[i64, Vec[i64]],
+	/// **A generic struct's fields that hold a list written in numbers**
+	/// (ADR-285 D1, #2966): the binding and, per such field, its name, the
+	/// entry of `open_numbers` its innermost elements are and how many lists
+	/// stand around them.
+	pub open_fields: collections::BTreeMap[i64, Vec[(String, i64, i64)]],
 	/// The entries of `open_numbers` that are a map's keys or values, by the
 	/// entry: `true` for the keys, and the other part's type as written, for
 	/// the message.
@@ -738,6 +743,7 @@ impl CheckFlow {
 			open_levels: collections::BTreeMap(),
 			open_keys: collections::BTreeMap(),
 			open_parts: collections::BTreeMap(),
+			open_fields: collections::BTreeMap(),
 			open_map_parts: collections::BTreeMap(),
 			open_literal_lists: collections::BTreeSet(),
 			open_hulls: collections::BTreeSet(),
