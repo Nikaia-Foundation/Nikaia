@@ -2867,7 +2867,11 @@ fn made_here(
 			if called == "to_string" && formats(receiver, ask, walk) {
 				return Buffer::Named("String")
 			}
-			let owned = text_by_every_method(ask, called)
+			let owned = text_by_every_method(
+				ask,
+				called,
+				receiver_written_type(receiver, ask, walk),
+			)
 			if owned != null {
 				return Buffer::Named(owned ?? "")
 			}
@@ -3003,10 +3007,23 @@ fn ending_of(block: ref Block) -> Expr? {
 // host.hex(seed)` is then this frame's buffer, and so is `let t =
 // s.replace(")", "")` (#2688): a view of it that leaves lives in the caller's
 // keep.
-fn text_by_every_method(ask: ref BufferAsk, method: ref String) -> String? {
+//
+// **A receiver whose type is written narrows the candidates to its type's**
+// (#2961): `xs.join(", ")` over `xs: Vec[String]` is `Vec::join`, which hands
+// back owned text, not also `fs::Path::join` or `TaskHandle::join`. When no
+// candidate is of that type, every one by the name is judged, as before.
+fn text_by_every_method(ask: ref BufferAsk, method: ref String, owner: String?) -> String? {
 	let mut found: String? = null
+	let typed = owner?.clone() ?? ""
+	let narrowed = owner != null
+		&& (methods_of(ask.own_methods, method, typed).len() > 0
+				|| methods_of(ask.library_methods, method, typed).len() > 0)
 	for (ledger, index) in [(ask.own, ask.own_methods), (ask.library, ask.library_methods)] {
-		for key in method_keys(index, method) {
+		let keys = match narrowed {
+			true => methods_of(index, method, typed),
+			false => method_keys(index, method),
+		}
+		for key in keys {
 			let contract = ledger.functions[key] ?? return null
 			if takes_a_keep(contract) {
 				return null
@@ -3025,6 +3042,28 @@ fn text_by_every_method(ask: ref BufferAsk, method: ref String) -> String? {
 		}
 	}
 	return found
+}
+
+// The keys of `method` on the type named `owner`: `Vec::join`, or one ending
+// in `::Path::join` for `owner` `Path`.
+fn methods_of(index: ref MethodIndex, method: ref String, owner: ref String) -> Vec[String] {
+	let own = f"{owner}::{method}"
+	let suffix = f"::{own}"
+	let mut out: Vec[String] = []
+	for key in method_keys(index, method) {
+		if key == own || key.ends_with(ref suffix) {
+			out.push(key)
+		}
+	}
+	return out
+}
+
+// The written type of a method's receiver, when it is a local declared with one.
+fn receiver_written_type(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
+	return match receiver {
+		Expr::Variable(name, _) => written_type_of(ask.names.resolve(name), ask, walk),
+		else => null,
+	}
 }
 
 // The struct a call hands back as a value of its own, holding text of its own:

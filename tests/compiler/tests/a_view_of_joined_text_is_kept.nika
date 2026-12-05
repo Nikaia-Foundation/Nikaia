@@ -1,0 +1,27 @@
+// A `let` bound to the text `join` makes of a list whose type is written, then
+// viewed, is this frame's buffer: the view that leaves lives in the caller's
+// keep (#2961). The receiver's type picks `Vec::join`, which hands back owned
+// text, among the methods named `join` (`fs::Path::join`, `TaskHandle::join`).
+fn first(xs: Vec[String]) -> String {
+    let t = xs.join(", ")
+    return t.trim()
+}
+
+fn first_lent(xs: ref Vec[String]) -> String {
+    let t = xs.join("-")
+    return t.trim()
+}
+
+fn first_local() -> String {
+    let xs: Vec[String] = [" x", "y "]
+    let t = xs.join("+")
+    let r = t.trim()
+    return r
+}
+
+fn main() throws {
+    println(first(["a ", "b "]))
+    let ys: Vec[String] = [" c", "d "]
+    println(first_lent(ys))
+    println(first_local())
+}

@@ -267,9 +267,10 @@ pub fn project_tests_tests_of(root: ref fs::Path, input: ref fs::Path) -> bool {
 /// **The manifest a test program is built under**: the one
 /// `project_tests_program_test` writes, a package of its own that depends on
 /// the project's package, by its name, where the project names one (#972),
-/// and on every Nikaia package `file`, the package's manifest, declares, as a
-/// Cargo integration test reaches them (ADR-269 D22, #2686). A Rust crate it
-/// declares stays out: the test program is built without its contracts.
+/// and on every package and Rust crate `file`, the package's manifest,
+/// declares, as a Cargo integration test reaches them (ADR-269 D22, #2686,
+/// #2955): a crate under the name a program writes it by, described by the
+/// package's `contracts/` (`project_tests_contracts_copied`).
 pub fn project_tests_program_manifest(
 	root: ref fs::Path,
 	file: ref ManifestFile,
@@ -309,7 +310,7 @@ pub fn project_tests_program_manifest(
 		keys: keys,
 		paths: paths,
 		versions: versions,
-		foreign: [],
+		foreign: manifest_foreign_crates(file).iter().map(fn(x) { x.clone() }).collect(),
 		has_build: false,
 		uses_in: root.join("tests"),
 		within_std: false,
@@ -320,9 +321,9 @@ pub fn project_tests_program_manifest(
 
 /// **The `nikaia.toml` a test program is built with**
 /// (`project_tests_program_manifest`, ADR-269 D22): the package `root`, by
-/// the name its manifest `file` gives, and each Nikaia package `file`
-/// declares, one by path at its canonical directory, since the program is
-/// built elsewhere, one by version or by `git` as written.
+/// the name its manifest `file` gives, and each package and Rust crate
+/// `file` declares, one by path at its canonical directory, since the program
+/// is built elsewhere, one by version or by `git` as written.
 fn project_tests_program_toml(root: ref fs::Path, file: ref ManifestFile) -> String {
 	let mut table = String()
 	match file.name {
@@ -345,7 +346,16 @@ fn project_tests_program_toml(root: ref fs::Path, file: ref ManifestFile) -> Str
 			// By `git` as written: the commit pinned, fetched from the same
 			// cache as the package's own build (#2958).
 			DependencyShape::Git => table.push_str(f"{key} = {declared.text}\n"),
-			DependencyShape::Rust => {},
+			// A crate as written, its `path` (relative to the package) made
+			// the canonical directory (#2955).
+			DependencyShape::Rust => match declared.path {
+				null => table.push_str(f"{key} = {declared.text}\n"),
+				path => {
+					let at = project_members_canonical(root.join(path)).display()
+					let text = declared.text.replace(f"{path:?}", f"{at:?}")
+					table.push_str(f"{key} = {text}\n")
+				},
+			},
 		}
 	}
 	if table.is_empty() {
@@ -1151,6 +1161,7 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 		made = made + 1
 		fs::create_dir(dir.join("project").join("src"), fs::Root::Anywhere; recursive: true)
 		fs::write(dir.join("project").join("nikaia.toml"), fs::Root::Anywhere, manifest.clone())
+		project_tests_contracts_copied(root, dir.join("project"))
 		fs::write(
 			dir.join("project").join("src").join("main.nika"),
 			fs::Root::Anywhere,
@@ -1165,6 +1176,7 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 			let at: fs::Path = program.name.clone()
 			fs::create_dir(at.join("src"), programs; recursive: true)
 			fs::write(at.join("nikaia.toml"), programs, manifest.clone())
+			project_tests_contracts_copied(root, dir.join("programs").join(at))
 			let entry = dir.join("programs").join(at).join("src").join("main.nika")
 			let source = program.dir.join(f"{program.name}.nika")
 			let text = fs::read(f"{program.name}.nika", fs::Root::Dir(program.dir.clone())) catch {
@@ -1386,7 +1398,33 @@ fn project_tests_prepared[H: ProjectTestsProgramHost](
 		fs::Root::Anywhere,
 		project_tests_program_toml(root, host.manifest(root)),
 	)
+	project_tests_contracts_copied(root, project)
 	return entry
+}
+
+/// **The package's descriptions of its Rust crates, beside a test program's
+/// copy** (ADR-269 D22, #2955): `contracts/` of the package at `root`, each
+/// file as it is, into `contracts/` of `to`, where the build of the program
+/// reads them as its own (ADR-rust-boundary-1 D1). A package without one
+/// copies nothing.
+fn project_tests_contracts_copied(root: ref fs::Path, to: ref fs::Path) throws {
+	let from = fs::Root::Dir(root.join("contracts"))
+	let names = fs::read_dir(".", from) catch { return }
+	let into = to.join("contracts")
+	fs::create_dir(into, fs::Root::Anywhere; recursive: true) catch {
+		throw ProjectTestsRefusal::Refused(f"copying {root.join("contracts").display()}: {error}")
+	}
+	for name in names {
+		if !project_tests_is_file_under(name, from) {
+			continue
+		}
+		let text = fs::read(name, from) catch {
+			throw ProjectTestsRefusal::Refused(f"copying {root.join("contracts").join(name).display()}: {error}")
+		}
+		fs::write(into.join(name), fs::Root::Anywhere, text) catch {
+			throw ProjectTestsRefusal::Refused(f"copying {root.join("contracts").join(name).display()}: {error}")
+		}
+	}
 }
 
 /// **A test program's `--bounds`, `--asserts` and `--sharing` reports**,
