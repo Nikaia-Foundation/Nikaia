@@ -794,7 +794,7 @@ fn check_arguments[H: CheckHost](
 		// **A type variable only this argument decides takes the argument's
 		// own type** (0.0.230, #155): a text literal is a `String`.
 		let mut literal_wants = want.clone()
-		if kept && state.decided_by_this_argument(signature, wanted, at) {
+		if kept && at >= 0 && state.decided_by_this_argument(signature, wanted, at) {
 			literal_wants = Ty::Named { name: "String", args: [], view: false }
 		}
 		let literal_var = check_arguments_var_name(declared)

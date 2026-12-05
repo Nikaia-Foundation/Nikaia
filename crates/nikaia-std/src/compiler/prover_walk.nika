@@ -5359,6 +5359,7 @@ fn prover_calls_in(
 				at,
 				program,
 				words,
+				own,
 				library,
 				ask,
 				model,
@@ -10529,6 +10530,11 @@ fn prover_call_precondition(
 		)
 		return
 	}
+	// **A function of this file is read off the walk alone**: its
+	// precondition is the walk's, which the ledger's only repeats.
+	if free_function(program, words, callee) != null {
+		return
+	}
 	// **`std`'s ledger is read where the program's is silent** (ADR-269
 	// D5, #1003): `scalar::from` publishes its precondition there, and a
 	// call by name is held to it as to another package's - and the
@@ -10556,13 +10562,19 @@ fn prover_call_precondition(
 	}
 	let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return
 	if !foreign.requires.is_empty() {
+		// **A function of the package's other file is a claim at the call**
+		// (ADR-269 D20, #3272): proved, or refused, or checked there.
+		let mut at_call: i64? = null
+		if prover_same_package(own, callee) {
+			at_call = call
+		}
 		prover_record_call(
 			walk,
 			callee,
 			foreign.params,
 			foreign.requires,
 			args,
-			null,
+			at_call,
 			span,
 			scope,
 			at,
@@ -10573,6 +10585,15 @@ fn prover_call_precondition(
 			written_of,
 		)
 	}
+}
+
+/// **Whether `key` is an entry of the program's own package** (#3272): a
+/// free function, or a method of a type the package declares; a
+/// dependency's entries are qualified with its name (ADR-286 D1).
+fn prover_same_package(own: ref Ledger, key: ref String) -> bool {
+	let cut = key.rfind("::") ?? return true
+	let owner = key.before(cut.start)
+	return !owner.contains("::") && own.types.contains_key(owner)
 }
 
 /// **A call `self.m(…)` in a method of a type to that type's own method**
@@ -10592,6 +10613,7 @@ fn prover_a_method_call(
 	at: ref ProverWhere,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
@@ -10612,6 +10634,7 @@ fn prover_a_method_call(
 			at,
 			program,
 			words,
+			own,
 			library,
 			ask,
 			model,
@@ -10691,6 +10714,7 @@ fn prover_a_call_on(
 	at: ref ProverWhere,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
 	library: ref Ledger,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
@@ -10703,6 +10727,34 @@ fn prover_a_call_on(
 	let owner = callee.before(cut.start).clone()
 	let name = words.resolve(method).clone()
 	let mine = own_method(program, words, owner, name)
+	// **A method of the package's other file** (ADR-269 D5, #3272): held
+	// to the precondition its ledger entry carries, as a free function of
+	// that file is, the receiver put in for `self`.
+	if mine == null && own.functions.contains_key(callee) && prover_same_package(own, callee) {
+		let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return
+		if foreign.requires.is_empty() {
+			return
+		}
+		let mut all: Vec[Expr] = [receiver.clone()]
+		all.extend(args.clone())
+		prover_record_call(
+			walk,
+			callee,
+			foreign.params,
+			foreign.requires,
+			all,
+			call,
+			span,
+			scope,
+			at,
+			words,
+			ask,
+			model,
+			escape,
+			written_of,
+		)
+		return
+	}
 	if mine == null {
 		prover_std_method_call(
 			walk,
