@@ -1,0 +1,9 @@
+error[NK2711]: `need` has a precondition, and is taken here as a value.
+   --> tests/a_function_value_with_an_unproved_precondition_is_refused.nika:10:2
+    |
+ 10 | 	let f = need
+    |  ^^^^^^^^^^^^
+    |
+    = note: A call through the value is not one the compiler sees, so nothing proves the precondition there, and nothing checks it where the call stands.
+    = help: Call `need` where it is seen, in a lambda: `fn(x) { need(x) }`; or check the condition in `need` and hand the failure back in its result.
+1 other error

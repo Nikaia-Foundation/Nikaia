@@ -1,0 +1,4 @@
+exit 1
+error[NK2710]: `half` has a precondition, and a caller outside Nikaia reaches it.
+= help: Check the condition in `half` with a guard and hand the failure back in its result: `if !(…) { throw … }` in place of the `assert`.
+exit 0

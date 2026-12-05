@@ -743,7 +743,9 @@ impl<'p> Emitter<'p> {
                 environment_untrusted: crate::contracts::environment_is_untrusted(),
             },
             graphs,
-        );
+        )
+        // `units` starts with the file itself, so it is never empty (#3254).
+        .expect("the units start with the file being emitted");
         let nonnegative_bodies = host.nonnegative_locals.take();
         Self {
             parsed,
