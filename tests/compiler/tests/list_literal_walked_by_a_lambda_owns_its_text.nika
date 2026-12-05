@@ -1,0 +1,23 @@
+// A list of literals whose elements a lambda or a `for` hands to a function
+// whose tuple parameter holds a `String` builds its text, as the named form
+// `t.sort_by_key(first)` does (#3004): the lambda forms were refused with
+// NK1102 ("whose parts are views"), the `for` form an internal error (NK1343).
+
+fn first(site: (int, String, int)) -> int sync { return site.0 }
+
+fn second(site: (int, String, int)) -> int sync { return site.1.len() as int }
+
+fn main() throws {
+	let mut t: Vec[(int, String, int)] = [(5, "a", 1), (2, "b", 3)]
+	t.sort_by_key(fn(s) { first(s) })
+	println(f"{t.len()} {t[0].0}")
+	let u: Vec[(int, String, int)] = [(1, "abc", 0), (2, "de", 0)]
+	let lengths: Vec[int] = u.iter().map(fn(s) { second(s) }).collect()
+	println(f"{lengths[0]} {lengths[1]}")
+	let w: Vec[(int, String, int)] = [(7, "x", 0), (8, "yz", 0)]
+	let mut sum = 0
+	for s in w {
+		sum += first(s) + second(s)
+	}
+	println(f"{sum}")
+}
