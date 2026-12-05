@@ -4347,6 +4347,123 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](
 	return null
 }
 
+/// **A lambda bound by `let` that no use types is refused where it stands**
+/// (Part I 5.3, ADR-lambdas-v2 D5, #2949): where the rest of the block never
+/// hands the name on (it is only called, or not used at all), nothing can say
+/// what its arguments are, and `NK1245` names the first. A name handed on in
+/// any other way is left to the place it goes to.
+fn check_core_stmt_lambda_untyped[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	stmt: ref Stmt,
+	span: ref Span,
+	block: ref Block,
+	at: i64,
+) sync {
+	let name: String = match stmt {
+		Stmt::Let { names, ty, value, .. } => {
+			if ty != null || names.len() != 1 || !check_core_stmt_an_untyped_lambda(value) {
+				return
+			}
+			world.words.resolve(names[0]).clone()
+		},
+		else => return,
+	}
+	let first: String = match stmt {
+		Stmt::Let { value, .. } => match value {
+			Expr::Closure { params, .. } => world.words.resolve(params[0]).clone(),
+			else => return,
+		},
+		else => return,
+	}
+	let mut i = at + 1
+	while i < block.stmts.len() as i64 {
+		if check_core_stmt_uses_as_value(world, host, name, block.stmts[i].node) {
+			return
+		}
+		i += 1
+	}
+	state.flow.unknown_said += 1
+	state.findings.push(check_refusal(
+		"NK1245",
+		span,
+		f"The compiler can't tell what type `{first}` is.",
+		[
+			f"`{first}` is an argument of the lambda `{name}`, and no use of `{name}` says its type: it is never handed to a parameter or a field of a function type (Part I 5.3).",
+			"What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.",
+		],
+		f"Hand `{name}` to a parameter or a field that declares its type, such as `fn(i64) -> i64`.",
+	))
+}
+
+/// Whether a statement, or a block it holds, uses `name` other than as the
+/// code a call runs: hands it on, returns, stores or calls a method on it. A
+/// `spawn`, whose body the walk does not enter, counts as one.
+fn check_core_stmt_uses_as_value[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	name: ref String,
+	stmt: ref Stmt,
+) -> bool sync {
+	let mut uses = 0
+	for expr in check_visit_stmt(stmt) {
+		uses += check_core_stmt_value_uses(world, host, name, expr)
+	}
+	if uses > 0 {
+		return true
+	}
+	for inner in check_visit_stmt_blocks(stmt) {
+		for each in inner.stmts {
+			if check_core_stmt_uses_as_value(world, host, name, each.node) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// How often one expression names `name` as a value: each mention counts
+/// one, and the callee of a call takes its own back. A `spawn` counts, since
+/// what it holds is not walked.
+fn check_core_stmt_value_uses[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	name: ref String,
+	expr: ref Expr,
+) -> i64 sync {
+	let mut uses = 0
+	if check_visit_has_holes(expr) {
+		for hole in host.literal_holes(expr) {
+			for inner in check_visit_preorder(hole) {
+				uses += check_core_stmt_value_uses(world, host, name, inner)
+			}
+		}
+	}
+	match expr {
+		Expr::Variable(n, _) => {
+			if world.words.resolve(n) == name {
+				uses += 1
+			}
+		},
+		Expr::Call { func, .. } => {
+			match func {
+				Expr::Variable(n, _) => {
+					if world.words.resolve(n) == name {
+						uses -= 1
+					}
+				},
+				else => {},
+			}
+		},
+		Expr::Spawn { .. } => {
+			uses += 1
+		},
+		else => {},
+	}
+	return uses
+}
+
 /// Whether `value` is a lambda, in brackets or not.
 fn check_core_stmt_a_lambda(value: ref Expr) -> bool sync {
 	return match check_peeled(value) {
@@ -4473,9 +4590,14 @@ fn check_core_block[H: CheckHost](
 				else => {},
 			}
 		}
-		state.flow.let_lambda_use = check_core_stmt_lambda_by_use(world, host, stmt.node, block, at)
+		let by_use: Ty? = check_core_stmt_lambda_by_use(world, host, stmt.node, block, at)
+		let typed_by_use = by_use != null
+		state.flow.let_lambda_use = by_use
 		let changes_from = state.flow.changes_bound.len() as i64
 		let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
+		if !typed_by_use {
+			check_core_stmt_lambda_untyped(state, world, host, stmt.node, stmt.span, block, at)
+		}
 		// **What the statement changed**, for a task's window (D8, #3026).
 		state.flow.statement_changes.insert(
 			stmt.span.start as i64,

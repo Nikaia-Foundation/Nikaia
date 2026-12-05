@@ -2431,6 +2431,69 @@ pub(crate) fn check_core_stmt_lambda_by_use<H: CheckHost>(world: &CheckWorld<'_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_stmt_lambda_untyped<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, stmt: &Stmt, span: &Span, block: &Block, at: i64) {
+    let name: String = match stmt {
+        Stmt::Let { names, ty, value, .. } => {
+            if ty.is_some() || names.len() != 1 || !check_core_stmt_an_untyped_lambda(value) { return; }
+            nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string())
+        },
+        _ => return,
+    };
+    let first: String = match stmt {
+        Stmt::Let { value, .. } => match value {
+            Expr::Closure { params, .. } => nikaia_std::block::Text::from(world.words.resolve(*nikaia_std::index::get(&params, 0)).to_string()),
+            _ => return,
+        },
+        _ => return,
+    };
+    let mut i = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    while i < block.stmts.len() as i64 {
+        if check_core_stmt_uses_as_value(world, host, &name, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node) { return; }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    state.flow.unknown_said += 1;
+    state.findings.push(check_refusal("NK1245", span, format!("The compiler can't tell what type `{}` is.", first), vec![format!("`{}` is an argument of the lambda `{}`, and no use of `{}` says its type: it is never handed to a parameter or a field of a function type (Part I 5.3).", first, name, name), String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(format!("Hand `{}` to a parameter or a field that declares its type, such as `fn(i64) -> i64`.", name))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_uses_as_value<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, stmt: &Stmt) -> bool {
+    let mut uses: i64 = 0;
+    for expr in check_visit_stmt(stmt) { uses += check_core_stmt_value_uses(world, host, name, expr); }
+    if uses > 0 { return true; }
+    for inner in check_visit_stmt_blocks(stmt) { for each in inner.stmts.iter() { if check_core_stmt_uses_as_value(world, host, name, &each.node) { return true; } } }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_value_uses<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, expr: &Expr) -> i64 {
+    let mut uses: i64 = 0;
+    if check_visit_has_holes(expr) { for hole in host.literal_holes(expr) { for inner in check_visit_preorder(&hole) { uses += check_core_stmt_value_uses(world, host, name, inner); } } }
+    match expr {
+        Expr::Variable(n, _) => {
+            let n = *n;
+            if world.words.resolve(n) == name { uses += 1; }
+        },
+        Expr::Call { func, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            match func {
+                Expr::Variable(n, _) => {
+                    let n = *n;
+                    if world.words.resolve(n) == name { uses -= 1; }
+                },
+                _ => { },
+            }
+        },
+        Expr::Spawn { .. } => { uses += 1; },
+        _ => { },
+    }
+    uses
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_lambda(value: &Expr) -> bool { matches!(check_peeled(value), Expr::Closure { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2524,9 +2587,12 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
                 _ => { },
             }
         }
-        state.flow.let_lambda_use = check_core_stmt_lambda_by_use(world, host, &stmt.node, block, at);
+        let by_use: Option<Ty> = check_core_stmt_lambda_by_use(world, host, &stmt.node, block, at);
+        let typed_by_use = by_use.is_some();
+        state.flow.let_lambda_use = by_use;
         let changes_from = state.flow.changes_bound.len() as i64;
         let ty = check_core_stmt(state, world, host, &stmt.node, &stmt.span);
+        if !typed_by_use { check_core_stmt_lambda_untyped(state, world, host, &stmt.node, &stmt.span, block, at); }
         state.flow.statement_changes.insert(stmt.span.start as i64, (stmt.span.end as i64, changes_from, state.flow.changes_bound.len() as i64));
         state.coalesces_not_lent_are_taken(world);
         state.failing_cleanups_bound();

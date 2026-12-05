@@ -1,0 +1,7 @@
+// #2949: a lambda bound by `let` whose argument no use types, and that is
+// never called or handed on, is refused with `NK1245` naming the argument
+// (Part I 5.3, ADR-lambdas-v2 D5), not passed to the language below, which
+// refused it as an internal error (NK1343, "type annotations needed").
+fn main() throws {
+    let h = fn(a) { a + 1 }
+}
