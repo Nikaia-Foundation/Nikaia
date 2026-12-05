@@ -24,6 +24,17 @@ use nikaia::parser::parse_to_ast;
 const APP_CONF: &str = "# settings\nhost = example.org\nport = 8080\ninclude = extra.conf\n";
 const EXTRA_CONF: &str = "mode = fast\nhost = override.org\n";
 
+/// Whether the program's own values are `EitherText`. The inline
+/// `__NikaiaSlotText` trait of a text-slot collect (#2983) names the type in
+/// one impl whatever the slots are, so that impl is left out.
+fn uses_either_text(rust: &str) -> bool {
+    rust.replace(
+        "impl<'a, 'c> __NikaiaSlotText<'a> for &'a nikaia_std::either_text::EitherText<'c> { fn __nikaia_text(self) -> &'a str { ::core::convert::AsRef::<str>::as_ref(self) } }",
+        "",
+    )
+    .contains("EitherText")
+}
+
 fn lowered(source: &str, how: Build) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
     emit_program(&parsed, how).expect("the source lowers").rust
@@ -1583,7 +1594,7 @@ fn the_map_examples_without_ref_on_their_keys_lower_as_their_ref_twins() {
         let found = example_findings(&path, &source);
         assert!(found.is_empty(), "{example}: {found:#?}");
         let rust = lowered(&source, Build::default());
-        assert!(!rust.contains("EitherText"), "{example}: {rust}");
+        assert!(!uses_either_text(&rust), "{example}: {rust}");
         assert_eq!(rust, lowered(&written, Build::default()), "{example}");
     }
 }
@@ -1688,7 +1699,7 @@ fn main() throws {
         rust.contains("fn cut(dna: &str) -> collections::TrustedMap<&str, i64>"),
         "{rust}"
     );
-    assert!(!rust.contains("EitherText"), "{rust}");
+    assert!(!uses_either_text(&rust), "{rust}");
     runs("map-field-of-views", field, "3 1 4 2");
 }
 
@@ -2148,7 +2159,7 @@ fn an_interpolated_arm_beside_a_lent_option_field_is_either() {
                   fn main() throws {\n    let r = Rule { action: f\"go{1}\" }\n    let q = Rule { action: null }\n    println(action_of(r, 1))\n    println(action_of(q, 2))\n}\n";
     runs("some-beside-an-owned-arm", source, "go1\nnone2");
     let rust = lowered(source, Build::default());
-    assert!(rust.contains("EitherText"), "{rust}");
+    assert!(uses_either_text(&rust), "{rust}");
 }
 
 /// **A match over an owned local stays a move**: no lent parameter, no view.

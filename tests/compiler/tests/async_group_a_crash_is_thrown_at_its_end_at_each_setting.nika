@@ -5,7 +5,9 @@
 // first, so its count is not shown). A
 // crash after a pause cancels the siblings still running, each at its pause,
 // so each one's cleanup runs once; the task that does not pause ran before
-// it. A group inside a free task runs a task that pauses beside one that does
+// it. On a larger pool only the crash is fixed (D47): a sibling moved to the
+// pool can be cancelled before its first poll, before it built what it cleans
+// up or set its count, so neither is shown there (#3277). A group inside a free task runs a task that pauses beside one that does
 // not. These replace the earlier scope children of this test (#990), which
 // replaced the Rust tests of `task.rs` (#2206).
 use std::env
@@ -102,9 +104,9 @@ fn crossing() -> String {
 }
 
 // Runs `file` at `setting` and prints what it wrote, the cleanups sorted
-// (the tasks are dropped in no fixed order) and the lines that start with
-// `hidden` left out.
-fn child(tmp: ref fs::Root, file: String, setting: String, hidden: String) throws {
+// (the tasks are dropped in no fixed order), or left out where `cleanups` is
+// false, and the lines that start with `hidden` left out.
+fn child(tmp: ref fs::Root, file: String, setting: String, hidden: String, cleanups: bool) throws {
     let out = process::run(toolchain(), ["run", file.clone()]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")])
     println(f"== {file} at user-pool {setting}: exit {out.code}")
     let mut cleaned: Vec[String] = []
@@ -117,7 +119,9 @@ fn child(tmp: ref fs::Root, file: String, setting: String, hidden: String) throw
         }
     }
     cleaned.sort()
-    for line in cleaned { println(line) }
+    if cleanups {
+        for line in cleaned { println(line) }
+    }
     for line in rest { println(line) }
 }
 
@@ -128,10 +132,10 @@ fn main() throws {
     fs::write("crossing.nika", tmp, crossing())
     fs::write("pool-1.toml", tmp, "user-pool = 1\n")
     fs::write("pool-default.toml", tmp, "# the defaults\n")
-    child(tmp, "crash.nika", "1", "")
-    child(tmp, "crash.nika", "default", "ran:")
-    child(tmp, "cleanup.nika", "1", "")
-    child(tmp, "cleanup.nika", "default", "")
-    child(tmp, "crossing.nika", "1", "")
-    child(tmp, "crossing.nika", "default", "")
+    child(tmp, "crash.nika", "1", "", true)
+    child(tmp, "crash.nika", "default", "ran:", true)
+    child(tmp, "cleanup.nika", "1", "", true)
+    child(tmp, "cleanup.nika", "default", "finished:", false)
+    child(tmp, "crossing.nika", "1", "", true)
+    child(tmp, "crossing.nika", "default", "", true)
 }
