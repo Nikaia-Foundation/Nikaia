@@ -110,9 +110,10 @@ binary-trees, depth 14, all the same output:
 The Nikaia row did not record its build setting. The run of "The program
 allocator takes small blocks from size classes of its own" (#3298) counts
 564,946,428 for the same program with opt 3, one unit and overflow checks
-on, Nikaia's default. Which setting gave the 446.8 M row is not known;
-the gap fits a build with `remove-overflow-checks:on`. Measure an arena
-against the default build and name the setting with each figure.
+on (`RUSTFLAGS='-C overflow-checks=on'`, the checks the prover could not
+remove; those it proved are gone in every build, ADR-prover-checks-v1
+D11). Which setting gave the 446.8 M row is not known. Name the setting
+with each figure and compare an arena against the same one.
 
 The task's block already beats glibc by 45 % and matches mimalloc; its
 `Boxed::at` costs 48 instructions a box, the drop with `give_chained` 55
