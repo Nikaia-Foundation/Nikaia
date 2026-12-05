@@ -1007,6 +1007,11 @@ pub struct Read<'g, T, E> {
     value: std::cell::OnceCell<T>,
     /// The task failed and its first waiter received it.
     failed: std::cell::Cell<bool>,
+    /// A waiter is polling the pausing task: the first to wait, which is the
+    /// first mention in written order (ADR-async-v7 D8). Another waiter does
+    /// not poll it, or its waker would replace the first's and the failure
+    /// would go to the last.
+    polling: std::cell::Cell<bool>,
     /// The tasks waiting for a pausing one besides the one polling it.
     waiting: std::cell::RefCell<Vec<std::task::Waker>>,
     /// **Why every later waiter is cancelled**, once the first received the
@@ -1035,6 +1040,7 @@ impl<'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Read<'g, T, E> {
             handle: std::cell::RefCell::new(Some(handle)),
             value: std::cell::OnceCell::new(),
             failed: std::cell::Cell::new(false),
+            polling: std::cell::Cell::new(false),
             waiting: std::cell::RefCell::new(Vec::new()),
             why: std::cell::RefCell::new(None),
             name,
@@ -1055,12 +1061,22 @@ impl<'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Read<'g, T, E> {
 
     /// The value of a task that pauses: whoever waits polls it.
     pub async fn join(&self) -> Result<&T, E> {
+        let first = FirstWaiter {
+            read: self,
+            mine: std::cell::Cell::new(false),
+        };
         std::future::poll_fn(|cx| {
             if self.value.get().is_some() || self.failed.get() {
                 return std::task::Poll::Ready(self.read());
             }
+            if self.polling.get() && !first.mine.get() {
+                self.waiting.borrow_mut().push(cx.waker().clone());
+                return std::task::Poll::Pending;
+            }
             let end = match self.handle.borrow().as_ref() {
                 Some(handle) => {
+                    self.polling.set(true);
+                    first.mine.set(true);
                     handle.claimed.set(true);
                     handle.poll_end(cx)
                 }
@@ -1109,6 +1125,25 @@ impl<'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Read<'g, T, E> {
     fn cancelled_waiter<V>(&self) -> V {
         let why = self.why.borrow().clone().unwrap_or_else(Abandoned::unknown);
         std::panic::resume_unwind(Box::new(WaitCancelled(Box::new(why))))
+    }
+}
+
+/// **The waiter that polls a pausing task** of a [`Read`]: where its wait ends
+/// without the task's end (it is cancelled, or dropped), the next waiter takes
+/// the polling over.
+struct FirstWaiter<'r, 'g, T, E> {
+    read: &'r Read<'g, T, E>,
+    mine: std::cell::Cell<bool>,
+}
+
+impl<T, E> Drop for FirstWaiter<'_, '_, T, E> {
+    fn drop(&mut self) {
+        if self.mine.get() {
+            self.read.polling.set(false);
+            for waker in self.read.waiting.borrow_mut().drain(..) {
+                waker.wake();
+            }
+        }
     }
 }
 

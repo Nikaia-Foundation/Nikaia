@@ -391,7 +391,6 @@ pub(crate) fn rules_scalar_shape(value: Option<&Expr>) -> String {
     }
 }
 
-#[inline(always)]
 pub(crate) fn rules_scalar_values(literals: &[String], a: &str, default: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut out: Vec<String> = vec![];
     let key = format!("{}=", a); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
@@ -435,7 +434,6 @@ pub(crate) fn rules_built_at_most(values: &[String], limits: &[String]) -> bool 
     true
 }
 
-#[inline(always)]
 pub(crate) fn rules_paired(program: &Program, owner: &str, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
@@ -799,7 +797,6 @@ pub(crate) fn rules_built_all(exprs: &[Expr], owner: &str, lists: &collections::
 pub(crate) fn rules_built_fields(fields: &[FieldInit], owner: &str, lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) { for field in fields.iter() { rules_built_maybe((field.value).as_ref(), owner, lists, defaults, built, dropped, words); } }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn rules_literal(name: &str, fields: &[FieldInit], lists: &collections::BTreeMap<String, Vec<String>>, defaults: &collections::BTreeMap<String, String>, built: &mut collections::BTreeMap<String, Vec<String>>, loose: bool, named: bool, words: &winnow_grammar::InternerContext) {
     let own = match lists.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut given = String::from("");
@@ -883,7 +880,6 @@ pub(crate) fn rules_list_path(given: &Expr, words: &winnow_grammar::InternerCont
     None
 }
 
-#[inline(always)]
 pub(crate) fn rules_names_lists(body: &Block, owner: &str, of_impl: &str, held: &[BoundsRule], words: &winnow_grammar::InternerContext) -> bool {
     #[allow(unused_mut)] let mut fields: Vec<String> = vec![];
     #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields;
@@ -1185,7 +1181,6 @@ pub(crate) fn rules_why_note(why: &mut RulesWhy, body: &str, held: &[BoundsRule]
     }
 }
 
-#[inline(always)]
 pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy) -> Vec<BoundsRule> {
     let mut held: Vec<BoundsRule> = vec![];
     let mut ids: Vec<i64> = vec![];

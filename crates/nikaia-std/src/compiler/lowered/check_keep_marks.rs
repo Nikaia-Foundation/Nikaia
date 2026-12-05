@@ -61,7 +61,6 @@ pub(crate) fn keep_marks_of_traits(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>
     marks
 }
 
-#[inline(always)]
 pub(crate) fn keep_marks_traits_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, marks: &mut collections::BTreeMap<String, Vec<bool>>) {
     for item in view.items.iter() {
         match &item.node {

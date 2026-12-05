@@ -107,7 +107,6 @@ pub struct TouchGraph {
     pub reaches: collections::BTreeMap<String, Reach>,
 }
 
-#[inline(always)]
 pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
     for item in items.iter() {
         match &item.node {
@@ -200,7 +199,6 @@ pub(crate) fn in_ledger_order(touches: &[Touch]) -> Vec<Touch> {
     kept
 }
 
-#[inline(always)]
 pub(crate) fn touches_of_unit(unit: &[String], reaches: &collections::BTreeMap<String, Reach>, stored: &collections::BTreeMap<String, Vec<Touch>>) -> collections::BTreeMap<String, Vec<Touch>> {
     let mut members: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut known: collections::BTreeMap<String, bool> = collections::BTreeMap::new();

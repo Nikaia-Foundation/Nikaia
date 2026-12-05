@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1612] — 2026-12-05
+
+**A pausing task that shares nothing now moves to another thread (ADR-async-v7 D45)**
+- Pausing tasks really move | A pausing task that shares nothing runs on another thread of the user pool; before, the main block's budget kept every task in place.
+
 ## [0.0.1611] — 2026-12-05
 
 **async: a pause touches no data, so a task that waits is checked by NK2104; NK2127 warns where a task stays unchecked (ADR-async-v7 D46) (#3146)**

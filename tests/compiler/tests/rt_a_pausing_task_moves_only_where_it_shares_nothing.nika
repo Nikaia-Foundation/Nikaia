@@ -1,0 +1,43 @@
+// A pausing task that shares nothing moves to the pool as a whole
+// (ADR-async-v7 D45, #1232): on a pool above one thread, a task that pauses
+// and reads from outside only words and owned text it takes resumes on a
+// thread of the pool, so `thread::id()` read in it after its pauses differs
+// from the main line's (`shares nothing`). A task that shares stays on its
+// group's thread and still works: its text read again after it (`read
+// again`), a shared handle whose other holder the main line keeps (`a
+// holder kept back`), one inside a list (`in a list`), and text two
+// siblings name (`two siblings`). At `user-pool = 1` every task runs on the
+// one thread. Before, every program ran under its main block's budget, and a
+// task under a budget never moved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+	fs::write("pool-2.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::thread\nuse std::time\n\nstruct Settings { name: String, retries: i64 }\n\nfn paused(main: thread::Id) -> bool {\n\tlet mut round = 0\n\twhile round < 3 {\n\t\ttime::sleep(1.millis())\n\t\tround += 1\n\t}\n\treturn thread::id() != main\n}\n\nfn text(s: String, main: thread::Id) -> String {\n\tlet away = paused(main)\n\treturn f\"{away} {s.len()}\"\n}\n\nfn shared(s: Shared[Settings], main: thread::Id) -> String {\n\tlet away = paused(main)\n\treturn f\"{away} {s.retries}\"\n}\n\nfn listed(all: Vec[Shared[Settings]], main: thread::Id) -> String {\n\tlet away = paused(main)\n\treturn f\"{away} {all.len()}\"\n}\n\nfn shares_nothing() -> String {\n\tlet main = thread::id()\n\tlet s = \"alpha\"\n\tlet a = async(handle) fn { text(s, main) }\n\treturn a.join()\n}\n\nfn read_again() -> String {\n\tlet main = thread::id()\n\tlet s = \"alpha\"\n\tlet a = async(handle) fn { text(s, main) }\n\treturn f\"{a.join()} {s}\"\n}\n\nfn a_holder_kept_back() -> String {\n\tlet main = thread::id()\n\tlet s = Shared(Settings { name: \"prod\", retries: 3 })\n\tlet c = s\n\tlet a = async(handle) fn { shared(c, main) }\n\treturn f\"{a.join()} {s.name}\"\n}\n\nfn in_a_list() -> String {\n\tlet main = thread::id()\n\tlet s = Shared(Settings { name: \"prod\", retries: 3 })\n\tlet all = [s]\n\tlet a = async(handle) fn { listed(all, main) }\n\treturn f\"{a.join()} {s.name}\"\n}\n\nfn two_siblings() -> String {\n\tlet main = thread::id()\n\tlet s = \"alpha\"\n\tlet a = async(handle) fn { text(s, main) }\n\tlet b = async(handle) fn { text(s, main) }\n\treturn f\"{a.join()} {b.join()}\"\n}\n\nfn main() throws {\n\tprintln(f\"shares nothing: {shares_nothing()}\")\n\tprintln(f\"read again: {read_again()}\")\n\tprintln(f\"a holder kept back: {a_holder_kept_back()}\")\n\tprintln(f\"in a list: {in_a_list()}\")\n\tprintln(f\"two siblings: {two_siblings()}\")\n}\n",
+	)
+	for setting in ["1", "2"] {
+		let out = process::run(
+			toolchain(),
+			["run", "child.nika"]; dir: tmp.path().to_text(),
+			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
+		)
+		println(f"user-pool {setting}, exit {out.code}:")
+		println(out.stdout.trim())
+		if out.code != 0 {
+			println(out.stderr.trim())
+		}
+	}
+}

@@ -824,7 +824,6 @@ pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r winnow_grammar::Int
     None
 }
 
-#[inline(always)]
 pub(crate) fn par_pausing_call(lambda: &Expr, names: &winnow_grammar::InternerContext, pauses: &mut impl FnMut(&Expr) -> bool) -> Option<ParPause> {
     let body: &Block = match lambda {
         Expr::Closure { body, .. } => body,

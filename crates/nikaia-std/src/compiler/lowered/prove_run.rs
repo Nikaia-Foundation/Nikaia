@@ -145,7 +145,6 @@ pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerCo
     ProveWalked { walk, answers, summaries: collections::BTreeMap::new() }
 }
 
-#[inline(always)]
 pub(crate) fn prove_summaries(walk: &ProverWalk, program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Ensured> {
     let mut out: collections::BTreeMap<String, Ensured> = collections::BTreeMap::new();
     for (key, exits) in walk.state.summaries.iter() {

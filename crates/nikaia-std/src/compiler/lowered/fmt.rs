@@ -129,7 +129,6 @@ impl FmtLexer {
         }
         return Err(nikaia_std::error::throwing(Refused::Because(String::from("a string that is never closed")), &"quoted"));
     }
-    #[inline(always)]
     pub(crate) fn interpolated(&mut self) -> Result<(), nikaia_std::error::Thrown<Refused>> {
         while self.at < self.c.len() as i64 {
             let c = *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at));
@@ -606,7 +605,6 @@ impl FmtPrinter {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub(crate) fn reshape(&self, line: &FmtLine, indent: i64) -> Vec<FmtLine> {
         let toks = line.toks.copy_owned();
         let n = toks.len() as i64;

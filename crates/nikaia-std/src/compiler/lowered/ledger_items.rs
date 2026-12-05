@@ -69,7 +69,6 @@ pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: 
     out
 }
 
-#[inline(always)]
 pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, definition: &GrammarDef) -> Vec<DeclaredFn> {
     let owner = nikaia_std::block::Text::from(words.resolve(definition.name).to_string());
     let mut out: Vec<DeclaredFn> = vec![];
@@ -102,7 +101,6 @@ pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases:
     out
 }
 
-#[inline(always)]
 pub(crate) fn grammar_entry_interns(words: &winnow_grammar::InternerContext, definition: &GrammarDef, entry: &str) -> bool {
     let mut rules: collections::BTreeSet<String> = collections::BTreeSet::new();
     for r in definition.rules.iter() { rules.insert(nikaia_std::block::Text::from(words.resolve(r.name).to_string())); }

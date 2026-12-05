@@ -620,7 +620,6 @@ pub(crate) fn walk_block(unit: &Unit, asked: &Asked<'_, '_, '_>, block: &Block, 
     }
 }
 
-#[inline(always)]
 pub(crate) fn local_vec_handed_back(asked: &Asked<'_, '_, '_>, block: &Block, at: i64, tail: bool, names: &[winnow_grammar::Symbol], value: &Expr) -> i64 {
     if !list_shaped(value) { return -1; }
     if names.len() != 1 { return -1; }
@@ -2593,7 +2592,6 @@ pub(crate) struct RsrcTraitResult {
     pub(crate) from: Vec<i64>,
 }
 
-#[inline(always)]
 pub(crate) fn rsrc_trait_result(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], trait_name: Option<&winnow_grammar::Symbol>, method: &Item) -> RsrcTraitResult {
     let wanted = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return RsrcTraitResult { found: false, view: false, from: vec![] } };
     let mut function: String = String::from("");
@@ -2815,7 +2813,6 @@ pub fn places_stored_in(asked: &Asked<'_, '_, '_>, package: &ResultPackage, item
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn places_of(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, at: &Span, item: &Item, own_buffer: &mut impl FnMut(&Expr) -> bool, known: &collections::BTreeMap<String, ResultSrcKnown>, out: &mut Vec<PlacesStored>) {
     match item {
         Item::Fn { name, receiver, args, config, body, .. } => {
@@ -2885,7 +2882,6 @@ pub(crate) fn rsrc_lent(asked: &Asked<'_, '_, '_>, contract: Option<&FnContract>
     lends_in_own(own, at, &vec![asked.library])
 }
 
-#[inline(always)]
 pub(crate) fn rsrc_returns_text(params: &[String], reach: &collections::BTreeSet<String>) -> String {
     let mut whole: collections::BTreeSet<String> = rsrc_none();
     let mut paths: collections::BTreeSet<String> = rsrc_none();

@@ -49,7 +49,6 @@ impl MigrateLexer {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub(crate) fn skip_gap(&mut self) {
         while self.at < self.c.len() as i64 {
             let c = *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at));
@@ -486,7 +485,6 @@ pub fn migrate_views3_markdown_unwritten(source: &str) -> Vec<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn migrate_unwritten_from(code: &str, before: i64) -> Vec<String> {
     let mut lexer = MigrateLexer { c: nikaia_std::list::scalars(code.chars()), at: 0, tokens: vec![] };
     lexer.run();

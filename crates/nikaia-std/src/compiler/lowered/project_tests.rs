@@ -1110,7 +1110,6 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
     Ok(())
 }
 
-#[inline(always)]
 pub(crate) fn project_tests_explain_settings(outcomes: &[(String, ProjectTestsOutcome)]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let base = &nikaia_std::index::get(&outcomes, 0).1;
     let named = &unsafe { nikaia_std::proven::read(&outcomes, (0) as usize) }.0;
