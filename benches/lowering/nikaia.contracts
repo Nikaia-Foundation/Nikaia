@@ -424,17 +424,13 @@ signature = "(k: TagKind, v: ref Node) -> bool"
 
 [fn."fold"]
 sync = true
+returns = "ref(raw)"
+keeps = ["raw"]
+mixed = ["<result>"]
 panics = true
 touches = []
-views = ["raw: borrowed"]
-signature = "(raw: ref String, single: bool) -> String"
-
-[fn."folds"]
-sync = true
-panics = false
-touches = []
-views = ["raw: borrowed"]
-signature = "(raw: ref String, single: bool) -> bool"
+views = ["raw: borrowed", "<result>: borrowed"]
+signature = "(keep raw: ref String, single: bool) -> String"
 
 [fn."handed_over"]
 sync = true
@@ -995,9 +991,11 @@ signature = "(input: ref Bytes, ds: ref Vec[Dir], n: ref Node)"
 [fn."text"]
 pub = true
 sync = true
+returns = "ref(s)"
+mixed = ["<result>"]
 panics = true
 touches = []
-views = ["s: borrowed"]
+views = ["s: borrowed", "<result>: borrowed"]
 signature = "(s: ref Scalar) -> String"
 
 [fn."uri_decoded"]
@@ -1164,7 +1162,8 @@ fields = ["pub kind: EventKind", "pub start: u32", "pub end: u32", "pub explicit
 compares = true
 equates = true
 hashes = true
-tethered = ["anchor", "value"]
+tethered = ["anchor", "value", "text"]
+mixed = ["text"]
 
 [type."EventKind"]
 pub = true
