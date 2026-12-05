@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1606] — 2026-12-05
+
+**emit: a ref struct parameter is borrowed whole for a mixed result only where the body lends text it holds itself (#3185)**
+- Emitter: a `ref` struct parameter holding mixed text is borrowed whole for a mixed result only where the body hands back owned or mixed text of it, so a loop-local struct lent to `fn ev_text(s: ref Sc) -> String` that returns only a view field builds (was NK1343).
+
 ## [0.0.1605] — 2026-12-04
 
 **emit: a view read out of a mixed text field of a `ref` struct parameter borrows the struct, `fn again<'r>(n: &'r Node<'r>) -> Node<'r>` (#3179)**
