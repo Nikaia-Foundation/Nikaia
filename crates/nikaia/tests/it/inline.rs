@@ -149,8 +149,7 @@ fn both_entries_of_a_checked_function_carry_the_hint() {
          }\n\
          \n\
          fn main() throws {\n\
-         \x20   let g = half\n\
-         \x20   println(f\"{half(4)} {g(6)}\")\n\
+         \x20   println(f\"{half(4)} {half(6)}\")\n\
          }\n",
     );
     let always = hinted(&rust, "#[inline(always)]");

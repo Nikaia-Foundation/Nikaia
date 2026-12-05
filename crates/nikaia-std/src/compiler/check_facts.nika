@@ -771,6 +771,10 @@ pub struct CheckFacts {
 	/// as a value (#757), with which parameters of that type are views: the
 	/// lowering lends the others the function lends in a closure around it.
 	pub named_fn_values: collections::BTreeMap[i64, Vec[bool]],
+	/// **Each declared function named as a value**, by its key, with the
+	/// span where it first is (#3254): one with a precondition is refused
+	/// there (`NK2711`), since a call through the value is not seen.
+	pub functions_as_values: collections::BTreeMap[String, Span],
 	/// Of those, the ones whose parameter of function type takes a type
 	/// variable (#2018), with which of its parameters do: the closure the
 	/// lowering writes around the function types them as it wrote them.
@@ -1336,6 +1340,7 @@ impl CheckFacts {
 			boxed_fn_values: collections::BTreeMap(),
 			infallible_fn_values: collections::BTreeMap(),
 			named_fn_values: collections::BTreeMap(),
+			functions_as_values: collections::BTreeMap(),
 			generic_fn_slots: collections::BTreeMap(),
 			pausing_lambdas: collections::BTreeMap(),
 			fused_maps: collections::BTreeSet(),

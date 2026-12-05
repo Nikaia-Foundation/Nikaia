@@ -293,9 +293,8 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
 
 pub(crate) const SYSROOT_PACKAGE_HANDED: &[&str] = &["scalar", "IntoEither", "IntoEitherMaybe", "TextQuoted"];
 
-#[allow(non_snake_case)]
-pub fn sysroot_package_with_dependencies__unchecked(package: &[(String, String)], dependencies: &[(String, Vec<(String, String)>)]) -> Vec<(String, String)> {
-    ();
+pub fn sysroot_package_with_dependencies(package: &[(String, String)], dependencies: &[(String, Vec<(String, String)>)]) -> Option<Vec<(String, String)>> {
+    if package.is_empty() { return None; }
     let mut index = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&package, (0) as usize) }.1.to_string());
     #[allow(unused_mut)] let mut files: Vec<(String, String)> = vec![];
     for at in 1..package.len() as i64 { files.push((*unsafe { nikaia_std::proven::read(&package, (at) as usize) }).clone()); }
@@ -310,10 +309,8 @@ pub fn sysroot_package_with_dependencies__unchecked(package: &[(String, String)]
     { use ::core::fmt::Write as _; let _ = index.write_fmt(format_args!("\n/// **The digest of this lowered set** (#1610): every file `lower-std` wrote\n/// beside this index, and the index above this line. Compiled into the same\n/// crate as the code it names, it is the compiler's identity for its caches.\npub const LOWERED_DIGEST: &str = \"{}\";\n", digest)); };
     let mut all: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&package, (0) as usize) }.0.to_string()), index)];
     all.extend(files);
-    all
+    Some(all)
 }
-#[allow(dead_code)]
-pub fn sysroot_package_with_dependencies(package: &[(String, String)], dependencies: &[(String, Vec<(String, String)>)]) -> Vec<(String, String)> { if !((package.len() as i128) > (0i128)) { nikaia_std::abort::assertion_failed("precondition of `sysroot_package_with_dependencies`: `package.len() > 0`", None, &[("package.len()", (&&nikaia_std::abort::Operand(&(package.len() as i128))).shown()), ]) } sysroot_package_with_dependencies__unchecked(package, dependencies) }
 
 pub(crate) fn sysroot_package_tests(package: &[(String, String)], dependencies: &[(String, Vec<(String, String)>)]) -> String {
     let mut calls: String = String::from("");
@@ -360,3 +357,19 @@ pub(crate) fn sysroot_package_digest(index: &str, files: &[(String, String)]) ->
     hash::sha256_hex(all.as_bytes())
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let none: Vec<(String, String)> = vec![];
+    let theirs: Vec<(String, Vec<(String, String)>)> = vec![]; #[allow(clippy::redundant_locals)] let none = none;
+    if !(sysroot_package_with_dependencies(&none, &theirs).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(none, theirs) == null)", None, &[("sysroot_package_with_dependencies(none, theirs)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&none, &theirs)))).shown()), ]) };
+    let one: Vec<(String, String)> = vec![(String::from("lowered.rs"), String::from(""))]; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    if !(sysroot_package_with_dependencies(&one, &theirs).is_some()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(one, theirs) != null)", None, &[("sysroot_package_with_dependencies(one, theirs)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&one, &theirs)))).shown()), ]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn sysroot_package_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("sysroot_package::an_empty_package_is_a_failure_in_the_result_not_a_stop", __nikaia_test_0),
+    ]
+}

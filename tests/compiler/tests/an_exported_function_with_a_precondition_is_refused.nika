@@ -1,0 +1,34 @@
+/// An entry point C calls with a precondition is refused (`NK2710`, #3254,
+/// ADR-269 D20): a caller outside Nikaia cannot be shown it. The same
+/// library with the guard the help names, the failure in the result, builds.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn built(nikaia: ref String, body: ref String) -> String throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"halves\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"c-library\"\n")
+	fs::write("src/main.nika", tmp, body)
+	let ran = process::run(nikaia, ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	let mut said: Vec[String] = [f"exit {ran.code}"]
+	for line in ran.stderr.lines() {
+		if line.starts_with("error") || line.contains("= help") {
+			said.push(line.trim().clone())
+		}
+	}
+	return said.join("\n")
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	println(built(nikaia, "pub extern fn half(n: i64) -> i64 sync {\n\tassert(n >= 2)\n\treturn n / 2\n}\n"))
+	println(built(nikaia, "pub extern fn half(n: i64) -> i64? sync {\n\tif n < 2 {\n\t\treturn null\n\t}\n\treturn n / 2\n}\n"))
+}

@@ -3949,6 +3949,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sync_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sysroot_package_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(tether_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(threads_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(throws_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -3996,4 +3997,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ae2bbe2418549c8a374c5d63645c6c7aa9762b02419a88f66c89d13952237066";
+pub const LOWERED_DIGEST: &str = "35517bc2fb2525a513e6e9c40de5ccc595a05fcc7ba77abc550a93a0a63e5ae3";

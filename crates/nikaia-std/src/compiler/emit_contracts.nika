@@ -91,6 +91,7 @@ pub trait EmitContractsHost {
 /// that must hold text of its own (`Parsed::refused_moves`); `graphs` the
 /// package's call graphs where they were worked out once for all its files
 /// (`emit_contracts_package_graphs`, #1279), else they are worked out here.
+/// `null` where `units` is empty.
 pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	host: ref H,
 	parsed: ref P,
@@ -105,8 +106,12 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	refused: ref collections::BTreeMap[i64, TierRefusal],
 	build: ref EmitContractsBuild,
 	graphs: EmitReachGraphs?,
-) -> EmitContractsMade sync {
-	assert(units.len() > 0)
+) -> EmitContractsMade? sync {
+	// No unit is no file to emit: the Rust host calls this, so the failure
+	// is in the result, not a precondition (#3254, ADR-269 D20).
+	if units.is_empty() {
+		return null
+	}
 	let words = units[0].words
 	let items = units[0].items
 	let tables = emit_tables_items(words, items)

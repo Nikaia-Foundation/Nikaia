@@ -537,6 +537,60 @@ fn check_walked_prove[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 	state.facts.raw_paths = proved.raw_paths
 }
 
+/// **Every way into a function with a precondition proves it or is
+/// refused** (#3205, #3254, ADR-269 D20), the step before its checked entry
+/// goes: a function named as a value is called where nobody sees the call
+/// (`NK2711`); one a caller outside Nikaia reaches, an `extern` entry point C
+/// calls, cannot be shown the precondition (`NK2710`).
+fn check_walked_entries_kept(mut state: CheckState, world: ref CheckWorld) sync {
+	for (key, span) in state.facts.functions_as_values {
+		let mut has = state.facts.entries.contains_key(key)
+		if !has {
+			match world.own.functions.get(key) {
+				contract => {
+					has = !contract.requires.is_empty()
+				},
+				null => {},
+			}
+		}
+		if !has {
+			continue
+		}
+		state.findings.push(check_refusal(
+			"NK2711",
+			span,
+			f"`{key}` has a precondition, and is taken here as a value.",
+			[
+				"A call through the value is not one the compiler sees, so nothing proves the precondition there, and nothing checks it where the call stands.",
+			],
+			f"Call `{key}` where it is seen, in a lambda: `fn(x) {{ {key}(x) }}`; or check the condition in `{key}` and hand the failure back in its result.",
+		))
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, receiver, is_public, is_extern, .. } => {
+				if !is_extern || !is_public || receiver != null {
+					continue
+				}
+				let called = world.words.resolve(name ?? continue).clone()
+				if !state.facts.entries.contains_key(called) {
+					continue
+				}
+				state.findings.push(check_refusal(
+					"NK2710",
+					item.span,
+					f"`{called}` has a precondition, and a caller outside Nikaia reaches it.",
+					[
+						"A caller outside Nikaia cannot be shown the precondition, so nothing proves it where that call stands.",
+					],
+					f"Check the condition in `{called}` with a guard and hand the failure back in its result: `if !(…) {{ throw … }}` in place of the `assert`.",
+				))
+			},
+			else => {},
+		}
+	}
+}
+
 /// **Where values and views go** (`NK2302`, `NK2305`, `NK2303`).
 @inline(never)
 fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P) sync {
@@ -613,6 +667,7 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
 	// a proof.
 	if computes {
 		check_walked_prove(state, passes)
+		check_walked_entries_kept(state, world)
 		check_walked_views(state, passes)
 	}
 	// Part I 4.7: it reads the ledger's **finished** `sync` column (ADR-080).
