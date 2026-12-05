@@ -491,6 +491,10 @@ impl EmitState {
                 let already = written.buf.ends_with(AsRef::<str>::as_ref(&open));
                 out.append(&written);
                 if already { return Ok(()); }
+            } else if !lent && self.emit_flow_leads_with_a_match(world, operand, &flow) {
+                out.push("(");
+                self.emit_core_nested(world, walk, out, host, operand, 255, depth, flow, scope)?;
+                out.push(")");
             } else { self.emit_core_nested(world, walk, out, host, operand, 255, depth, flow, scope)?; }
             out.push(&format!(" as {}", into));
             if lent { out.push(")"); }

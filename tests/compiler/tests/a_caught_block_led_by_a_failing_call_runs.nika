@@ -1,0 +1,35 @@
+// A caught block whose value starts with a call that can fail: the call is
+// written as a `match` that leaves to the `catch`, and a `match` at the start
+// of a statement is a statement to Rust, so the operator after it did not
+// parse (#2978, Part I 7.1).
+struct Refused { code: i64 }
+
+impl Error for Refused {
+	fn message(ref self) -> String {
+		return f"refused {self.code}"
+	}
+}
+
+fn boom(n: i64) -> i64 throws {
+	if n > 0 {
+		throw Refused { code: n }
+	}
+	return n
+}
+
+fn main() throws {
+	let added = { boom(3) + 1 } catch { error.code }
+	println(f"{added}")
+	let passed = { boom(0) + 1 } catch { error.code }
+	println(f"{passed}")
+	let nested = { boom(0) + 1 + 2 } catch { 9 }
+	println(f"{nested}")
+	let both = { boom(0) + boom(4) } catch { error.code }
+	println(f"{both}")
+	let same = { boom(0) == 0 } catch { false }
+	println(f"{same}")
+	let cast = { boom(0) as f64 } catch { 1.5 }
+	println(f"{cast}")
+	let left = { boom(2) as f64 } catch { 1.5 }
+	println(f"{left}")
+}
