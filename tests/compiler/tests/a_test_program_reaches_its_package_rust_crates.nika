@@ -1,0 +1,87 @@
+// #2955: a test program `tests/NAME.nika` reaches every crate its package's
+// `[dependencies]` names, a Rust crate too, as the package's own code does
+// (ADR-269 D22). `use keeper` drew NK1341 *`keeper` is declared in the
+// project's `nikaia.toml`, but this file can't reach it*: the test program was
+// checked with no foreign crates (`program_test_open`,
+// `modules_collect_program_test`) and built under a manifest without them
+// (`project_tests_program_manifest`, `project_tests_program_toml`). Now
+// `check` of the test program, `nikaia test` of one program built alone, and
+// of eight built as one batch, each call `keeper` through `r`'s manifest and
+// its `contracts/keeper.contracts`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// The summary line of a `nikaia test` run.
+fn summary(said: String) -> String {
+	for line in said.lines() {
+		if line.starts_with("test result") {
+			return line.clone()
+		}
+	}
+	return "no summary"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/rs/src", f"{tmp.path().to_text()}/r/src", f"{tmp.path().to_text()}/r/tests", f"{tmp.path().to_text()}/r/contracts"])
+	let env = [
+		("RUST_BACKTRACE", "0"),
+		("CARGO_TERM_COLOR", "never"),
+		("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"),
+	]
+	// The crate `keeper`, described by hand as `nikaia describe` drafts it
+	// (`rust_owns_a_list_where_it_was_built`).
+	fs::write("rs/Cargo.toml", tmp, "[package]\nname = \"keeper\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n")
+	fs::write("rs/src/lib.rs", tmp, "pub fn seven() -> u64 {\n    7\n}\n")
+	let r = tmp.join("r")
+	fs::write(
+		"nikaia.toml",
+		r,
+		"[package]\nname = \"r\"\nversion = \"0.1.0\"\n\n[dependencies]\nkeeper = { type = \"rust\", path = \"../rs\" }\n",
+	)
+	fs::write("contracts/keeper.contracts", r, "version = 4\n\n[fn.\"keeper::seven\"]\npub = true\nsync = true\nsignature = \"() -> u64\"\n")
+	let hash = process::run("sh", ["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"]).stdout.trim().clone()
+	fs::write("contracts/keeper.derived", r, "version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \"" + hash + "\"\n")
+	fs::write("src/lib.nika", r, "pub fn one() -> i64 {\n\treturn 1\n}\n")
+	fs::write("tests/t.nika", r, "use keeper\n\nfn main() throws {\n\tprintln(f\"{keeper::seven()}\")\n}\n")
+	fs::write("tests/t.stdout", r, "7\n")
+
+	let checked = process::run(nikaia, ["check", "tests/t.nika"]; dir: r.path().to_text(), env: env.clone())
+	println(f"check: {checked.code}")
+	// Line by line: a line break inside the text printed is escaped.
+	for line in f"{checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+		println(line)
+	}
+	let alone = process::run(nikaia, ["test"]; dir: r.path().to_text(), env: env.clone())
+	println(f"test alone: {alone.code}, {summary(alone.stdout)}")
+	if alone.code != 0 {
+		eprintln(alone.stdout)
+		eprintln(alone.stderr)
+	}
+
+	for k in 1..<8 {
+		fs::write(
+			f"tests/more{k}.nika",
+			r,
+			f"use keeper\n\nfn main() throws {{\n\tprintln(f\"{{keeper::seven() + {k}}}\")\n}}\n",
+		)
+		fs::write(f"tests/more{k}.stdout", r, f"{7 + k}\n")
+	}
+	let batched = process::run(nikaia, ["test"]; dir: r.path().to_text(), env: env)
+	println(f"test batched: {batched.code}, {summary(batched.stdout)}")
+	if batched.code != 0 {
+		eprintln(batched.stdout)
+		eprintln(batched.stderr)
+	}
+}

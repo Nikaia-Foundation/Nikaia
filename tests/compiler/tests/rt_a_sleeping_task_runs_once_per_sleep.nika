@@ -23,11 +23,11 @@ fn main() throws {
 	let tmp = fs::scratch()
 	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
 	let mut child = "use std::time\n\nfn work(i: i64, pause: i64) -> i64 {\n\ttime::sleep(pause.millis())\n\ttime::sleep(pause.millis())\n\ttime::sleep(pause.millis())\n\treturn i\n}\n\nfn main() throws {\n\tlet sum = async {\n"
-	for i in 1..64 {
+	for i in 1..<65 {
 		child += f"\t\tlet t{i} = async work({i}, {i % 4 + 1})\n"
 	}
 	child += "\t\tlet mut sum = 0\n"
-	for i in 1..64 {
+	for i in 1..<65 {
 		child += f"\t\tsum += t{i}\n"
 	}
 	child += "\t\tsum\n\t}\n\tprintln(f\"{sum}\")\n}\n"
