@@ -43,7 +43,7 @@ pub struct EmitSig {
 	pub has_kept: bool,
 	pub kept: EmitLifetimes,
 	pub stores: Vec[EmitPair],
-	pub inner_views: winnow_grammar::Symbol?,
+	pub inner_views: Vec[winnow_grammar::Symbol],
 	pub carries_input: collections::BTreeSet[String],
 	pub source_kept: bool,
 	pub source_name: winnow_grammar::Symbol?,
@@ -496,7 +496,7 @@ impl EmitState {
 		if sig.has_kept && sig.source_kept && emit_same_symbol(sig.source_name, name) {
 			return sig.kept.clone()
 		}
-		if emit_same_symbol(sig.inner_views, name) {
+		if sig.inner_views.contains(name) {
 			return EmitLifetimes::Named
 		}
 		if sig.carries_input.contains(text) {
@@ -649,7 +649,7 @@ impl EmitState {
 
 				// **A view handed back out of a parameter that holds views**
 				// (ADR-text-representation-v2 D20).
-				let mut inner_views: winnow_grammar::Symbol? = null
+				let mut inner_views: Vec[winnow_grammar::Symbol] = []
 				if emit_is_elided(lifetimes) && receiver == null && !has_kept {
 					match ret_type {
 						ty => {
@@ -677,8 +677,34 @@ impl EmitState {
 									if !args[one].ty.is_view
 										&& !args[one].ty.either
 										&& (lent || changed) {
-											inner_views = args[one].name
+											inner_views.push(args[one].name)
 										}
+								} else if carrying.len() > 1 {
+									// **Several lent parameters that hold views**
+									// (ADR-views-v4 D16, #3197): a result that
+									// points into no other place is from what
+									// they view, so each is written over the one
+									// `'a` the result is, as one such parameter
+									// is above; elided, rustc cannot tell which
+									// of their lifetimes it is from.
+									let mut all: Vec[winnow_grammar::Symbol] = []
+									let mut names: Vec[String] = []
+									for one in carrying {
+										let lent = self.emit_fn_lends(world, key, one)
+											&& !self.emit_fn_written_as_view(key, one)
+										if !args[one].ty.is_view && !args[one].ty.either && lent {
+											all.push(args[one].name)
+											names.push(emit_text(world, args[one].name))
+										}
+									}
+									let within = (self.emit_fn_borrows(key) ?? [])
+										.iter()
+										.all(fn(n) {
+											names.contains(n)
+										})
+									if all.len() == carrying.len() && within {
+										inner_views = all
+									}
 								}
 							}
 						},
@@ -777,7 +803,7 @@ impl EmitState {
 					null => {},
 				}
 				let plain_signature = (emit_is_elided(lifetimes) || emit_is_inner(lifetimes))
-					&& inner_views == null
+					&& inner_views.is_empty()
 					&& input_empty
 					&& result_is_a_view
 				let result_borrows = self.emit_fn_borrows(key)
@@ -1027,7 +1053,7 @@ impl EmitState {
 				if shared
 					&& !source_nested
 					&& emit_is_elided(lifetimes)
-					&& inner_views == null
+					&& inner_views.is_empty()
 					&& stores.is_empty() {
 						match source_at {
 							at => {
@@ -1081,7 +1107,7 @@ impl EmitState {
 					has_kept: has_kept,
 					kept: kept_lt,
 					stores: stores.clone(),
-					inner_views: inner_views,
+					inner_views: inner_views.clone(),
 					carries_input: carries_input.clone(),
 					source_kept: source_kept,
 					source_name: source_name,
@@ -1435,7 +1461,7 @@ impl EmitState {
 				// **The buffer a struct parameter carries is named on the
 				// function** where no `impl` names it already.
 				if emit_is_elided(lifetimes)
-					&& (!input_empty || inner_views != null || !stores.is_empty()) {
+					&& (!input_empty || !inner_views.is_empty() || !stores.is_empty()) {
 						declared.insert(0, "'a")
 					}
 				if lifted_whole && !declared.contains("'a") {
@@ -1511,7 +1537,7 @@ impl EmitState {
 								result = EmitLifetimes::Shared
 							} else if widens {
 								result = EmitLifetimes::Static
-							} else if inner_views != null {
+							} else if !inner_views.is_empty() {
 								result = EmitLifetimes::Named
 							} else if emit_is_elided(lifetimes) && receiver == null && !walk.either_prelude.is_empty() && !lifetimes_of_args {
 								// **A published parameter's `'e` is the one

@@ -859,6 +859,15 @@ fn emit_guard_reads(world: ref EmitWorld, pattern: ref Pattern, name: String) ->
 		Pattern::Choose { .. } => false,
 		Pattern::Members { .. } => false,
 		Pattern::Guard { cond, .. } => emit_mentions(world, cond, name),
+		// **A rule's values and a bound read it as a guard does** (#3197):
+		// the backend writes them where the action's prelude is out of
+		// reach too, so the name is bound before them the same way.
+		Pattern::Call { args, config, .. } => args.iter().any(fn(arg) {
+			emit_mentions(world, arg, name)
+		}) || config.iter().any(fn(given) { emit_mentions(world, given.value, name) }),
+		Pattern::Counted { pat, low, high, .. } => emit_guard_reads(world, pat.node, name)
+			|| emit_mentions(world, low, name)
+			|| (high != null && emit_mentions(world, high ?? low, name)),
 		Pattern::Seq(parts) => parts.iter().any(fn(part) {
 			emit_guard_reads(world, part.node, name)
 		}),
@@ -870,7 +879,6 @@ fn emit_guard_reads(world: ref EmitWorld, pattern: ref Pattern, name: String) ->
 			emit_guard_reads(world, arg.node, name)
 		}),
 		Pattern::Repeat { pat, .. } => emit_guard_reads(world, pat.node, name),
-		Pattern::Counted { pat, .. } => emit_guard_reads(world, pat.node, name),
 		Pattern::Group(pat) => emit_guard_reads(world, pat.node, name),
 		else => false,
 	}

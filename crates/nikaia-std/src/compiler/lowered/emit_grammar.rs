@@ -27,6 +27,8 @@ pub(crate) fn emit_any_writes_a_list(world: &EmitWorld<'_, '_, '_, '_>, parts: &
 
 pub(crate) fn emit_span_rule() -> String { String::from("__nikaia_span") }
 
+pub(crate) fn emit_grammar_plain_bytes(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool { emit_text(world, ty.name) == "Bytes" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_slice }
+
 pub(crate) fn emit_grammar_input_lifetime(written: &str) -> String {
     let mut out = String::new();
     let mut rest: &str = written;
@@ -490,7 +492,7 @@ impl EmitState {
             let mut owned = arg.ty.clone();
             owned.is_view = false;
             let mut written = host.ty_named(walk, &owned)?;
-            if arg.ty.is_view && written == "String" { written = String::from("&str"); } else if arg.ty.is_view { written = format!("&{}", written); }
+            if arg.ty.is_view && written == "String" { written = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { written = String::from("&[u8]"); } else if arg.ty.is_view { written = format!("&{}", written); }
             values.push(format!("{}: {}", emit_text(world, arg.name), written));
         }
         values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(format!("{}: {}", emit_text(world, option.name), host.ty_named(walk, &option.ty)?)); }
@@ -1014,7 +1016,7 @@ impl EmitState {
                         let mut owned = arg.ty.clone();
                         owned.is_view = false;
                         let mut ty = host.ty_named(walk, &owned)?;
-                        if arg.ty.is_view && ty == "String" { ty = String::from("&str"); } else if arg.ty.is_view { ty = format!("&{}", ty); }
+                        if arg.ty.is_view && ty == "String" { ty = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { ty = String::from("&[u8]"); } else if arg.ty.is_view { ty = format!("&{}", ty); }
                         held.push(MembersHeld { callee: nikaia_std::block::Text::from(callee.to_string()), options: nikaia_std::block::Text::from(options.to_string()), param: format!("{}{}", prefix, i), ty, arg: emit_text(world, arg.name), value: (*unsafe { nikaia_std::proven::read(&args, (i) as usize) }).clone(), view: arg.ty.is_view });
                     }
                 }
