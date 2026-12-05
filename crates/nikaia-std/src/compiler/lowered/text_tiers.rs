@@ -400,10 +400,59 @@ pub(crate) fn declare_rules(def: &GrammarDef, names: &winnow_grammar::InternerCo
     }
 }
 
+pub(crate) fn as_written_text(names: &winnow_grammar::InternerContext, ty: &Type, is_extern: bool) -> Type {
+    let mut plain = ty.clone();
+    if !is_extern && ty.is_view && !ty.is_mut && !ty.is_slice && !ty.is_tuple && ty.generics.is_empty() && names.resolve(ty.name) == "String" { plain.is_view = false; }
+    plain
+}
+
+pub fn tier_text_as_written(program: &mut Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut written: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in program.items.iter_mut() {
+        match &mut (*item).node {
+            Item::Fn { .. } => { as_written_params(&mut (*item).node, words, "", &mut written); },
+            Item::Impl { trait_name, target, methods } => {
+                let trait_name = *trait_name;
+                if trait_name.is_none() {
+                    let prefix = format!("{}::", words.resolve(target.name));
+                    for method in methods.iter_mut() { as_written_params(&mut (*method).node, words, &prefix, &mut written); }
+                }
+            },
+            _ => { },
+        }
+    }
+    written
+}
+
+#[inline(always)]
+pub(crate) fn as_written_params(item: &mut Item, words: &winnow_grammar::InternerContext, owner: &str, written: &mut collections::BTreeSet<String>) {
+    match item {
+        Item::Fn { name, args, is_extern, .. } => {
+            let is_extern = *is_extern; let name = *name;
+            if is_extern { return; }
+            let mut key = nikaia_std::block::Text::from(owner.to_string());
+            match name {
+                None => { key.push_str("new"); },
+                Some(symbol) => { key.push_str(words.resolve(symbol)); },
+            }
+            let mut at = 0;
+            for arg in args.iter_mut() {
+                let plain = as_written_text(words, &(*arg).ty, false);
+                if plain.is_view != (*arg).ty.is_view {
+                    (*arg).ty = plain;
+                    written.insert(format!("written param {} {}", key, at));
+                }
+                at += 1;
+            }
+        },
+        _ => { },
+    }
+}
+
 #[inline(always)]
 pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow_grammar::InternerContext, declared: &mut TextDeclared, of_a_trait: bool, beside_calls: &collections::BTreeSet<String>) {
-    let (name, receiver, args, config, ret_type, is_public) = match item {
-        Item::Fn { name, receiver, args, config, ret_type, is_public, .. } => { let is_public = *is_public; let name = *name; (name, receiver, args, config, ret_type, is_public) },
+    let (name, receiver, args, config, ret_type, is_public, is_extern) = match item {
+        Item::Fn { name, receiver, args, config, ret_type, is_public, is_extern, .. } => { let is_extern = *is_extern; let is_public = *is_public; let name = *name; (name, receiver, args, config, ret_type, is_public, is_extern) },
         _ => return,
     };
     let changes_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
@@ -414,7 +463,7 @@ pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow
     let mut changes: Vec<bool> = vec![];
     let mut keeps: Vec<bool> = vec![];
     for arg in args.iter() {
-        params.push(arg.ty.clone());
+        params.push(as_written_text(names, &arg.ty, is_extern));
         changes.push(arg.mutable);
         keeps.push(arg.keep);
     }
@@ -5951,8 +6000,8 @@ pub(crate) fn grammar_reference_kinds(gname: &str, rules: &collections::BTreeSet
 }
 
 pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
-    let (name, receiver, args, config, body, ret_type) = match item {
-        Item::Fn { name, receiver, args, config, body, ret_type, .. } => { let name = *name; (name, receiver, args, config, body, ret_type) },
+    let (name, receiver, args, config, body, ret_type, is_extern) = match item {
+        Item::Fn { name, receiver, args, config, body, ret_type, is_extern, .. } => { let is_extern = *is_extern; let name = *name; (name, receiver, args, config, body, ret_type, is_extern) },
         _ => return,
     };
     let key = tier_key(target, &own_name((name).as_ref(), ask.names));
@@ -5974,9 +6023,9 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
     let mut at = 0;
     for arg in args.iter() {
         let owner = TextOwner::Param(nikaia_std::block::Text::from(key.to_string()), at);
-        let kinds = kinds_of(&owner, &arg.ty, &mut vec![], ask, walk);
+        let mut ty = as_written_text(ask.names, &arg.ty, is_extern);
+        let kinds = kinds_of(&owner, &ty, &mut vec![], ask, walk);
         let of: String = nikaia_std::block::Text::from(ask.names.resolve(arg.ty.name).to_string());
-        let mut ty = arg.ty.clone();
         if lent_fields.contains(nikaia_std::index::as_text(&(ask.names.resolve(arg.name)))) { ty.is_view = true; }
         let local = TierLocal { kinds, of: Some(of), literal: -1, declared: Some(Declaring { owner, ty }), from: None, empty: -1, listed: -1, through: vec![], lent: false, made: false, unkept: false, items_of: None, walked: false, cut: false, element_of: None, text_items: false, called: false, inner: None, lent_walk: None };
         bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string()), local, walk);
@@ -6908,11 +6957,18 @@ pub(crate) fn tw_mark_field(item: &mut Item, words: &winnow_grammar::InternerCon
     }
 }
 
-pub(crate) fn tw_mark_fn(item: &mut Item, returned: bool, at: i64, path: &[i64], tier: &Tier) {
+pub(crate) fn tw_mark_fn(item: &mut Item, words: &winnow_grammar::InternerContext, returned: bool, at: i64, path: &[i64], tier: &Tier) {
     match item {
-        Item::Fn { args, ret_type, .. } => {
+        Item::Fn { args, ret_type, is_extern, .. } => {
+            let is_extern = *is_extern;
             if returned { tw_mark_maybe(&mut *ret_type, path, &tier); } else {
                 let arg = match args.get_mut(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+                if path.is_empty() && !is_extern {
+                    match tier {
+                        Tier::Owned => { arg.ty = as_written_text(words, &arg.ty, false); },
+                        _ => { },
+                    }
+                }
                 tw_mark(&mut arg.ty, path, 0, &tier);
             }
         },
@@ -6923,7 +6979,7 @@ pub(crate) fn tw_mark_fn(item: &mut Item, returned: bool, at: i64, path: &[i64],
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tw_mark_callable(item: &mut Item, words: &winnow_grammar::InternerContext, target: Option<&str>, own: &str, returned: bool, at: i64, path: &[i64], tier: &Tier) {
     if target.is_none() {
-        if tw_fn_name(&item, words) == own { tw_mark_fn(item, returned, at, path, &tier); }
+        if tw_fn_name(&item, words) == own { tw_mark_fn(item, words, returned, at, path, &tier); }
         return;
     }
     let wanted: String = nikaia_std::index::or(match target {
@@ -6935,7 +6991,7 @@ pub(crate) fn tw_mark_callable(item: &mut Item, words: &winnow_grammar::Interner
             if words.resolve(of.name) != wanted { return; }
             let j = match methods.iter().position(|m| { tw_fn_name(&m.node, words) == own }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => return };
             let method = match methods.get_mut(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
-            tw_mark_fn(&mut method.node, returned, at, path, &tier);
+            tw_mark_fn(&mut method.node, words, returned, at, path, &tier);
         },
         _ => { },
     }

@@ -144,7 +144,7 @@ impl EmitState {
         if self.borrows_named(world, member) { return sum_member_type(kind, member, params, self.is_std); }
         sum_member_type(kind, member, "", self.is_std)
     }
-    pub(crate) fn sum_member_value(&self, world: &EmitWorld<'_, '_, '_, '_>, member: &str, value: &str) -> String {
+    pub(crate) fn sum_member_value(&self, world: &EmitWorld<'_, '_, '_, '_>, member: &'static str, value: &str) -> String {
         if self.name_of_error(world, member) == 0 { return nikaia_std::block::Text::from(value.to_string()); }
         format!("nikaia_std::error::Thrown::from({})", value)
     }

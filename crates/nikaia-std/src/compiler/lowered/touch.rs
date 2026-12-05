@@ -115,7 +115,7 @@ pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
                 let key = key_of_function((name).as_ref(), "", names);
                 let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
                 let doors = lock_doors(args, body, names, &mut *holes_of);
-                reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, names, own, library, &doors.locks, &mut reach);
+                reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, names, own, library, &doors.locks, &mut reach);
                 methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &doors, &mut reach);
                 graph.reaches.insert(key, reach);
             },
@@ -128,7 +128,7 @@ pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
                             let key = key_of_function((name).as_ref(), &owner, names);
                             let mut reach = Reach { unknown: false, outside: vec![], calls: collections::BTreeSet::new(), passes: vec![] };
                             let doors = lock_doors(args, body, names, &mut *holes_of);
-                            reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, names, own, library, &doors.locks, &mut reach);
+                            reached_by(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, names, own, library, &doors.locks, &mut reach);
                             methods_reach(*nikaia_std::index::get(&graph.methods, &key), own, library, &doors, &mut reach);
                             graph.reaches.insert(key, reach);
                         },
@@ -142,7 +142,7 @@ pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::Inte
                 for rule in def.rules.iter() {
                     for alt in rule.alts.iter() {
                         let action = match alt.action.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        reached_by(&seen_in(action, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, names, own, library, &none, &mut whole);
+                        reached_by(&seen_in(action, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, names, own, library, &none, &mut whole);
                     }
                 }
                 rules_into(def, names, &whole, own, library, graph);

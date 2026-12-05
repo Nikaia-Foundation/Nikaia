@@ -717,6 +717,88 @@ fn declare_rules(
 	}
 }
 
+/// **A parameter written `ref String` walks as one written `String`**
+/// (ADR-text-representation-v2 D2, #3230): `ref` on text adds nothing inside
+/// Nikaia, so the walk decides keep and lend for both alike; `types` still
+/// warns `NK1261` on the word. An `extern` function keeps the pointer C
+/// expects.
+fn as_written_text(names: ref winnow_grammar::InternerContext, ty: ref Type, is_extern: bool) -> Type {
+	let mut plain = ty.clone()
+	if !is_extern
+		&& ty.is_view
+		&& !ty.is_mut
+		&& !ty.is_slice
+		&& !ty.is_tuple
+		&& ty.generics.len() == 0
+		&& names.resolve(ty.name) == "String"
+	{
+		plain.is_view = false
+	}
+	return plain
+}
+
+/// **A `ref String` parameter of our own is a `String`, once, for every
+/// reader** (ADR-text-representation-v2 D2, #3230): right after parsing, a
+/// parameter of a function or an inherent method written `ref String` is
+/// rewritten to `String`, so the tiers, the checker, the ledger and the
+/// emitter all read the one type the program means. An `extern` keeps what it
+/// writes; a method of an impl of a trait keeps the trait's signature. It
+/// returns the positions it rewrote, keyed `written param {owner} {at}` as
+/// `types` keys them, so `NK1261` still names the `ref` written there.
+pub fn tier_text_as_written(
+	mut program: Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut written: collections::BTreeSet[String] = collections::BTreeSet()
+	for mut item in program.items {
+		match item.node {
+			Item::Fn { .. } => {
+				as_written_params(item.node, words, "", written)
+			},
+			Item::Impl { trait_name, target, methods } => {
+				if trait_name == null {
+					let prefix = f"{words.resolve(target.name)}::"
+					for mut method in methods {
+						as_written_params(method.node, words, prefix, written)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return written
+}
+
+fn as_written_params(
+	mut item: Item,
+	words: ref winnow_grammar::InternerContext,
+	owner: ref String,
+	mut written: collections::BTreeSet[String],
+) {
+	match item {
+		Item::Fn { name, args, is_extern, .. } => {
+			if is_extern {
+				return
+			}
+			let mut key = owner.clone()
+			match name {
+				null => key.push_str("new"),
+				symbol => key.push_str(words.resolve(symbol)),
+			}
+			let mut at = 0
+			for mut arg in args {
+				let plain = as_written_text(words, arg.ty, false)
+				if plain.is_view != arg.ty.is_view {
+					arg.ty = plain
+					written.insert(f"written param {key} {at}")
+				}
+				at += 1
+			}
+		},
+		else => {},
+	}
+}
+
 fn declare_function(
 	item: ref Item,
 	target: String?,
@@ -725,14 +807,15 @@ fn declare_function(
 	of_a_trait: bool,
 	beside_calls: ref collections::BTreeSet[String],
 ) {
-	let (name, receiver, args, config, ret_type, is_public) = match item {
-		Item::Fn { name, receiver, args, config, ret_type, is_public, .. } => (
+	let (name, receiver, args, config, ret_type, is_public, is_extern) = match item {
+		Item::Fn { name, receiver, args, config, ret_type, is_public, is_extern, .. } => (
 			name,
 			receiver,
 			args,
 			config,
 			ret_type,
 			is_public,
+			is_extern,
 		),
 		else => return,
 	}
@@ -9638,14 +9721,15 @@ fn grammar_reference_kinds(
 }
 
 fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: TierWalk) {
-	let (name, receiver, args, config, body, ret_type) = match item {
-		Item::Fn { name, receiver, args, config, body, ret_type, .. } => (
+	let (name, receiver, args, config, body, ret_type, is_extern) = match item {
+		Item::Fn { name, receiver, args, config, body, ret_type, is_extern, .. } => (
 			name,
 			receiver,
 			args,
 			config,
 			body,
 			ret_type,
+			is_extern,
 		),
 		else => return,
 	}
@@ -9687,9 +9771,9 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 	let mut at = 0
 	for arg in args {
 		let owner = TextOwner::Param(key.clone(), at)
-		let kinds = kinds_of(owner, arg.ty, [], ask, walk)
-		let of: String = ask.names.resolve(arg.ty.name).clone()
 		let mut ty = arg.ty.clone()
+		let kinds = kinds_of(owner, ty, [], ask, walk)
+		let of: String = ask.names.resolve(arg.ty.name).clone()
 		if lent_fields.contains(ask.names.resolve(arg.name)) {
 			ty.is_view = true
 		}

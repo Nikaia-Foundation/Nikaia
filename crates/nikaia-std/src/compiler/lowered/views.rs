@@ -2171,17 +2171,13 @@ pub(crate) fn rsrc_method(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, k
     }
     let name = asked.names.resolve(method);
     if name == "clone" || name == "to_string" { return rsrc_copy(unit, asked, here, &flow, receiver, &on); }
-    let mut stored = rsrc_none();
-    for i in 1..positional.len() as i64 { rsrc_join(&mut stored, unsafe { nikaia_std::proven::read(&positional, (i) as usize) }); }
     let root = rsrc_root_local(asked, here, &flow, receiver);
-    let ty = nikaia_std::index::or_maybe(rsrc_type(unit, asked, here, &flow, receiver), || rsrc_local_type(asked, &flow, receiver));
-    if !stored.is_empty() && !flow.places.is_empty() && rsrc_changes_described(asked, (ty).as_ref(), name) {
-        let mut kept = rsrc_none();
-        let params = rsrc_described_params(asked, (ty).as_ref(), name);
-        for i in 1..positional.len() as i64 { if ((i) as usize) >= params.len() || unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1 { rsrc_join(&mut kept, unsafe { nikaia_std::proven::read(&positional, (i) as usize) }); } }
-        rsrc_store(asked, receiver, &kept, flow);
-    }
-    if !stored.is_empty() && root.is_some() {
+    let ty = nikaia_std::index::or_maybe(rsrc_type(unit, asked, here, &flow, receiver), || rsrc_local_type(unit, asked, &flow, receiver));
+    let mut kept = rsrc_none();
+    let params = rsrc_described_params(asked, (ty).as_ref(), name);
+    for i in 1..positional.len() as i64 { if ((i) as usize) >= params.len() || unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1 { rsrc_join(&mut kept, unsafe { nikaia_std::proven::read(&positional, (i) as usize) }); } }
+    if !kept.is_empty() && !flow.places.is_empty() && rsrc_changes_described(asked, (ty).as_ref(), name) { rsrc_store(asked, receiver, &kept, flow); }
+    if !kept.is_empty() && root.is_some() {
         let mut changes = true;
         if ty.is_some() {
             let kind = match match ty.as_ref() {
@@ -2201,7 +2197,7 @@ pub(crate) fn rsrc_method(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, k
             }
         }
         let local = nikaia_std::block::Text::from(nikaia_std::index::or(root.as_deref(), || "").to_string());
-        if changes && rsrc_may_hold(unit, asked, &flow, &local) { rsrc_bind(flow, &local, &stored); }
+        if changes && rsrc_may_hold(unit, asked, &flow, &local) { rsrc_bind(flow, &local, &kept); }
     }
     let owned = unit.owned_results.contains(nikaia_std::index::as_text(&name));
     let known_type = match ty { Some(__nikaia_value) => __nikaia_value, None => return rsrc_unless(owned, &everything) };
@@ -2211,7 +2207,7 @@ pub(crate) fn rsrc_method(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, k
     rsrc_callee(asked, known, &key, &positional, &everything)
 }
 
-pub(crate) fn rsrc_local_type(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, receiver: &Expr) -> Option<Type> {
+pub(crate) fn rsrc_local_type(unit: &Unit, asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, receiver: &Expr) -> Option<Type> {
     match receiver {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::index::or_maybe(match *nikaia_std::index::get(&flow.annotated, asked.names.resolve(name)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2220,8 +2216,16 @@ pub(crate) fn rsrc_local_type(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, r
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }) },
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; rsrc_local_field_type(unit, asked, flow, base, asked.names.resolve(name)) },
         _ => None,
     }
+}
+
+pub(crate) fn rsrc_local_field_type(unit: &Unit, asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, base: &Expr, name: &str) -> Option<Type> {
+    let ty = match rsrc_local_type(unit, asked, flow, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let fields = match *nikaia_std::index::get(&unit.fields, asked.names.resolve(ty.name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for (field, kind) in fields.iter() { if field == name { return Some(kind.clone()); } }
+    None
 }
 
 pub(crate) fn rsrc_unless(owned: bool, reach: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {

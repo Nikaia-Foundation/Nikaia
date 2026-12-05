@@ -1093,44 +1093,47 @@ fn check_function_frame[H: CheckHost](
 	for arg in args {
 		let name = world.words.resolve(arg.name).clone()
 		state.nameable(name, arg.span, "a parameter")
+		// A `ref String` arrives here already written `String`
+		// (`tier_text_as_written`, ADR-text-representation-v2 D2, #3230).
+		let written = arg.ty
 		// **A `String` both kinds of text flow into is lent the same way**
 		// (ADR-text-representation-v2 D15, #1479): the tier pass marks it `either` over a view,
 		// and it is lent as a `&str`, so what its callers hand it does not
 		// change its type in the body.
-		let plain_text = world.words.resolve(arg.ty.name) == "String"
-			&& arg.ty.generics.len() == 0
-			&& (!arg.ty.is_view || arg.ty.either)
-			&& !arg.ty.is_nullable
-			&& !arg.ty.is_slice
+		let plain_text = world.words.resolve(written.name) == "String"
+			&& written.generics.len() == 0
+			&& (!written.is_view || written.either)
+			&& !written.is_nullable
+			&& !written.is_slice
 			&& !arg.mutable
 		// **And a `T?` it only reads is the option of a view** (#1256): `ref
 		// String?`, `ref T?`, as the lowering writes it.
-		let plain_option = arg.ty.is_nullable
-			&& !arg.ty.is_view
-			&& !arg.ty.is_slice
-			&& arg.ty.code == null
+		let plain_option = written.is_nullable
+			&& !written.is_view
+			&& !written.is_slice
+			&& written.code == null
 			&& !arg.mutable
 		// **And a type parameter it only reads is a view of one** (ADR-views-v4
 		// D2, #1342): `c: C` lowers `c: &C`, so `c` handed on to another lent
 		// `C` is passed as it is, not behind a second `&`.
-		let type_parameter = arg.ty.generics.len() == 0
-			&& !arg.ty.is_view
-			&& !arg.ty.is_nullable
-			&& !arg.ty.is_slice
-			&& arg.ty.code == null
+		let type_parameter = written.generics.len() == 0
+			&& !written.is_view
+			&& !written.is_nullable
+			&& !written.is_slice
+			&& written.code == null
 			&& !arg.mutable
-			&& state.type_parameters.contains_key(world.words.resolve(arg.ty.name))
+			&& state.type_parameters.contains_key(world.words.resolve(written.name))
 		let mut ty = Ty::Unknown
 		if (plain_text || plain_option || type_parameter)
 			&& check_function_lends(world, key, at + offset) {
-				let mut viewed = arg.ty.clone()
+				let mut viewed = written.clone()
 				viewed.is_view = true
 				viewed.either = false
 				ty = check_walked_declared(state, world, viewed, arg.span)
 			} else {
-				ty = check_walked_declared(state, world, arg.ty, arg.span)
+				ty = check_walked_declared(state, world, written, arg.span)
 			}
-		check_reflected_field_kept(state, world, arg.ty, arg.span, true)
+		check_reflected_field_kept(state, world, written, arg.span, true)
 		let id = state.a_new_binding()
 		state.declared_binding(id, arg.span, name)
 		let mut local = CheckLocal::free(name, ty.erase(parameters), id)

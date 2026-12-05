@@ -39,7 +39,7 @@ pub const TURN_MARK: &str = "__nikaia_comptime_turn";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn comptime_turn_marked(on: &str, field: &str, local: &str, value: &Expr) -> Expr {
+pub(crate) fn comptime_turn_marked(on: String, field: String, local: String, value: &Expr) -> Expr {
     let texts: Vec<Expr> = vec![on, field, local].iter().map(|text| { Expr::LitStr { text: nikaia_std::block::Text::from(text.to_string()), id: fresh_id() } }).collect::<Vec<_>>();
     let mut args = texts;
     args.push(value.clone());

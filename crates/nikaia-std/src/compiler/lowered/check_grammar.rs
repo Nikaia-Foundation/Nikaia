@@ -264,8 +264,8 @@ impl CheckState {
             if (called == "until" || called == "text") && !args.is_empty() { return pattern_text(); }
             if called == "ident" && args.is_empty() || called == "intern" && args.len() == 1 { return pattern_named("winnow_grammar::Symbol", false); }
             if called == "bytes" && !args.is_empty() { return pattern_named("Bytes", true); }
-            if called == "span" && args.len() == 1 { return pattern_named(if self.a_grammar_over_text() { "text::Match" } else { "text::Span" }, false); }
-            if called == "here" && args.is_empty() { return pattern_named(if self.a_grammar_over_text() { "text::Pos" } else { "u32" }, false); }
+            if called == "span" && args.len() == 1 { return pattern_named(&if self.a_grammar_over_text() { "text::Match" } else { "text::Span" }, false); }
+            if called == "here" && args.is_empty() { return pattern_named(&if self.a_grammar_over_text() { "text::Pos" } else { "u32" }, false); }
             if called == "same_line" && args.is_empty() { return Ty::Tuple(vec![]); }
             if called == "count" && args.len() == 1 { return pattern_named("i64", false); }
             if called == "peek" && args.len() == 1 { return self.pattern_type(world, &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node, rules); }

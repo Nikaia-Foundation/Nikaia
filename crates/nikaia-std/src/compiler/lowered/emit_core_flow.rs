@@ -259,9 +259,9 @@ impl EmitState {
                 out.push(&format!("-> {}<_, {}> ", self.rust_result(), channel));
                 failing_scope = EmitScope { channel: nikaia_std::block::Text::from(channel.to_string()), ..inside_scope };
             }
-            out.push(if leaves { "{ " } else { "{ let __nikaia_done = " });
+            out.push(&if leaves { String::from("{ ") } else { String::from("{ let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, EmitFlow { can_throw: true, ..inside }, &failing_scope, &value_tail)?;
-            out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
+            out.push(&if leaves { String::from(" }") } else { String::from("; Ok(__nikaia_done) }") });
             if blocked { out.push(")"); }
             return Ok(());
         }
@@ -333,9 +333,9 @@ impl EmitState {
         let leaves = emit_a_body_that_leaves(world, body);
         if pauses { walk.in_a_pausing_kept_lambda += 1; }
         if fails {
-            out.push(if leaves { "{ " } else { "{ let __nikaia_done = " });
+            out.push(&if leaves { String::from("{ ") } else { String::from("{ let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &if valueless { EmitTail::Statement } else { EmitTail::Value })?;
-            out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" });
+            out.push(&if leaves { String::from(" }") } else { String::from("; Ok(__nikaia_done) }") });
         } else { self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &if valueless { EmitTail::Statement } else { EmitTail::Return })?; }
         if pauses { walk.in_a_pausing_kept_lambda -= 1; }
         if pauses {
@@ -363,7 +363,7 @@ impl EmitState {
         let site = at.start as i64;
         if self.facts.kind_compares.contains(&node_key(node)) {
             let same = self.kind_named(world, &walk, lhs) == self.kind_named(world, &walk, rhs);
-            out.push(if same == (op == BinaryOp::Eq) { "true" } else { "false" });
+            out.push(&if same == (op == BinaryOp::Eq) { String::from("true") } else { String::from("false") });
             return Ok(());
         }
         let mut wide = flow;
@@ -946,7 +946,7 @@ impl EmitState {
         let mut handler_tail = EmitTail::Value;
         if dropped { handler_tail = EmitTail::Statement; }
         let handler_depth = if an_else { depth } else { depth + 1 };
-        self.emit_stmt_block_opening_with(world, walk, out, host, handler, handler_depth, inside, &inside_scope, &handler_tail, opening)?;
+        self.emit_stmt_block_opening_with(world, walk, out, host, handler, handler_depth, inside, &inside_scope, &handler_tail, (opening).as_deref())?;
         if !an_else { out.push(&format!(",\n{}}}", close)); }
         Ok(())
     }
@@ -1209,7 +1209,7 @@ impl EmitState {
             let mut opening: Option<String> = None;
             if first != "" { opening = Some(String::from("nikaia_std::task::admission_first(__nikaia_admission).await;")); }
             if fell_inside { walk.async_fell = String::from("paused"); }
-            self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, inside, &inside_scope, &EmitTail::Return, opening)?;
+            self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, inside, &inside_scope, &EmitTail::Return, (opening).as_deref())?;
             walk.async_bound = String::from("");
             walk.async_fell = String::from("");
             out.push(")");

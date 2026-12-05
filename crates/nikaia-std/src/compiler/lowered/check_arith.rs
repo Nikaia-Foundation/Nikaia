@@ -139,13 +139,13 @@ pub(crate) fn an_or_a_named(ty: &str) -> &'static str {
     "a"
 }
 
-pub(crate) fn arith_symbol(op: &BinaryOp) -> String {
+pub(crate) fn arith_symbol(op: &BinaryOp) -> &'static str {
     match op {
-        BinaryOp::Add => String::from("+"),
-        BinaryOp::Sub => String::from("-"),
-        BinaryOp::Mul => String::from("*"),
-        BinaryOp::Div => String::from("/"),
-        _ => String::from("%"),
+        BinaryOp::Add => "+",
+        BinaryOp::Sub => "-",
+        BinaryOp::Mul => "*",
+        BinaryOp::Div => "/",
+        _ => "%",
     }
 }
 
@@ -267,7 +267,7 @@ impl CheckState {
         let symbol = arith_symbol(&op);
         let left_collection = is_a_collection_type(left);
         if !left_collection && !is_a_collection_type(right) {
-            if declared_with_no_arithmetic(&world.here, left).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, left_expr, left, right_expr, right, 0, compound, span); } else if declared_with_no_arithmetic(&world.here, right).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, right_expr, right, left_expr, left, 1, compound, span); } else if is_a_text_position(left) || is_a_text_position(right) {
+            if declared_with_no_arithmetic(&world.here, left).is_some() { self.arithmetic_on_a_declared_type(world, symbol, left_expr, left, right_expr, right, 0, compound, span); } else if declared_with_no_arithmetic(&world.here, right).is_some() { self.arithmetic_on_a_declared_type(world, symbol, right_expr, right, left_expr, left, 1, compound, span); } else if is_a_text_position(left) || is_a_text_position(right) {
                 let kind = if is_a_text_position(left) { text_position_kind(left) } else { text_position_kind(right) };
                 let note: String = String::from("A `text::Pos` is a boundary in one text, not a number, and takes no arithmetic; a `text::Match`'s `start` and `end` are two (ADR-text-positions-v3 D1, D2).");
                 let help: String = String::from("Cut the text there with `before`, `after` or `between`; the bytes before it are `t.before(p).bytes.len()`.");

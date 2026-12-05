@@ -409,9 +409,9 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_grammar_entry<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, grammar_symbol: winnow_grammar::Symbol, entry: winnow_grammar::Symbol, input: &Expr, values: &[Expr], config: &[ConfigArg], parallelism: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let question = match flow.caught {
-            true => "",
-            false => "?",
+        let question: String = match flow.caught {
+            true => String::from(""),
+            false => String::from("?"),
         };
         let name = emit_text(world, grammar_symbol);
         if !self.grammars.contains_key(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no grammar called `{}` in this file.", name), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
@@ -469,7 +469,7 @@ impl EmitState {
         if streamed && each_body.is_some() {
             walk.each_body = None;
             let rule = match entered { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-            self.emit_core_grammar_each(world, walk, out, host, &rule, &name, &lowered, &rule_name, input, values, config, (table).as_ref(), &match each_body { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }, question, depth, flow, scope)?;
+            self.emit_core_grammar_each(world, walk, out, host, &rule, &name, &lowered, &rule_name, input, values, config, (table).as_ref(), &match each_body { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }, &question, depth, flow, scope)?;
             return Ok(());
         }
         if streamed {
@@ -657,9 +657,9 @@ impl EmitState {
         if group != 0 && !walk.async_groups.contains(&group) {
             out.push("{ ");
             self.emit_async_group(world, walk, out, host, block, group, None, None, None, depth, flow, scope)?;
-            out.push(match tail {
-                EmitTail::Statement => "; }",
-                _ => " }",
+            out.push(&match tail {
+                EmitTail::Statement => String::from("; }"),
+                _ => String::from(" }"),
             });
             return Ok(());
         }

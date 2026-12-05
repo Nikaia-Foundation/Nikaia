@@ -3275,7 +3275,7 @@ pub(crate) fn check_core_place_boxes(state: &mut CheckState, world: &CheckWorld<
         let last = at == unsafe { nikaia_std::proven::sub::<i64>(count, 1) };
         match &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node {
             Stmt::Let { value, .. } => { check_core_box_sites_outside(state, world, value, &function, "it is handed on as a value"); },
-            Stmt::Expr(value) => { check_core_box_sites_outside(state, world, value, &function, if last { "it is its block's value, which leaves the block (across calls, ADR-327 D17)" } else { "it is handed on as a value" }); },
+            Stmt::Expr(value) => { check_core_box_sites_outside(state, world, value, &function, &if last { "it is its block's value, which leaves the block (across calls, ADR-327 D17)" } else { "it is handed on as a value" }); },
             Stmt::Return(value) => { match value {
                 None => { },
                 Some(given) => { check_core_box_sites_outside(state, world, given, &function, "it is returned (across calls, ADR-327 D17)"); },

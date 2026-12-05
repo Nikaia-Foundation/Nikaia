@@ -385,7 +385,7 @@ pub(crate) fn holds_a_view(ty: &Ty) -> bool {
     }
 }
 
-pub(crate) fn viewed_parts(ty: &Ty) -> Option<String> {
+pub(crate) fn viewed_parts(ty: &Ty) -> Option<&'static str> {
     match ty {
         Ty::Named { name, args, .. } => {
             if args.is_empty() { return None; }
@@ -393,26 +393,26 @@ pub(crate) fn viewed_parts(ty: &Ty) -> Option<String> {
             if mapping && args.len() == 2 {
                 let keys = holds_a_view(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
                 let values = holds_a_view(unsafe { nikaia_std::proven::read(&args, (1) as usize) });
-                if keys && values { return Some(String::from("keys and values")); }
-                if keys { return Some(String::from("keys")); }
-                if values { return Some(String::from("values")); }
+                if keys && values { return Some("keys and values"); }
+                if keys { return Some("keys"); }
+                if values { return Some("values"); }
                 return None;
             }
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(String::from("items")); }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some("items"); }
             return None;
         },
         Ty::Tuple(parts) => {
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(String::from("parts")); }
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { holds_a_view(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some("parts"); }
             return None;
         },
         Ty::Nullable(inner) => {
             let inner = nikaia_std::boxed::open(inner);
-            if holds_a_view(inner) { return Some(String::from("content")); }
+            if holds_a_view(inner) { return Some("content"); }
             return None;
         },
         Ty::Seq { item, .. } => {
             let item = nikaia_std::boxed::open(item);
-            if holds_a_view(item) { return Some(String::from("items")); }
+            if holds_a_view(item) { return Some("items"); }
             return None;
         },
         Ty::Fn { result, .. } => {
@@ -420,7 +420,7 @@ pub(crate) fn viewed_parts(ty: &Ty) -> Option<String> {
             if nikaia_std::index::or(match result {
                 Some(__nikaia_it) => Some(__nikaia_it.holds_views()),
                 None => None,
-            }, || false) { return Some(String::from("result")); }
+            }, || false) { return Some("result"); }
             return None;
         },
         _ => { return None; },
@@ -460,7 +460,7 @@ pub fn spoken(ty: &Ty, other: Option<&Ty>) -> String {
     if holds_a_view(ty) {
         let mut out = if a_whole_view(ty) { format!("a view of {} `{}`", article_of(&written), written) } else { format!("{} `{}`", article_of(&written), written) };
         let parts = viewed_parts(ty);
-        if parts.is_some() { out.push_str(&format!(" {}", parts_said_as_views(ty, nikaia_std::index::or(parts.as_deref(), || "")))); }
+        if parts.is_some() { out.push_str(&format!(" {}", parts_said_as_views(ty, nikaia_std::index::or(parts, || "")))); }
         return out;
     }
     let timed = match ty {
@@ -472,7 +472,7 @@ pub fn spoken(ty: &Ty, other: Option<&Ty>) -> String {
     if !holds_a_view(against) || ty_shown(against) != written { return format!("`{}`", written); }
     if a_whole_view(against) { return format!("{} `{}` of its own", article_of(&written), written); }
     let parts = match viewed_parts(against) { Some(__nikaia_value) => __nikaia_value, None => return format!("`{}`", written) };
-    format!("{} `{}` {}", article_of(&written), written, parts_said_as_own(&parts))
+    format!("{} `{}` {}", article_of(&written), written, parts_said_as_own(parts))
 }
 
 pub(crate) fn spoken_in(message: &str, first: &Ty, second: Option<&Ty>) -> String {
@@ -1737,7 +1737,7 @@ pub(crate) fn method_keys(index: &MethodIndex, method: &str) -> Vec<String> {
     out
 }
 
-pub(crate) fn ty_test_bound(pattern: &str, actual: &str) -> collections::BTreeMap<String, Ty> {
+pub(crate) fn ty_test_bound(pattern: &'static str, actual: &str) -> collections::BTreeMap<String, Ty> {
     let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
     bind(&parse(pattern), &parse(actual), &mut out);
     out

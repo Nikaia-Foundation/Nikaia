@@ -65,8 +65,8 @@ pub struct KeepsBody {
 
 // The walk's state: what it found, and the names a `let` bound to what may be
 // a parameter - `let s = name` and then `return s` hands `name` out. Per body
-// and not per scope, so a shadowing `let` counts both, which can only keep
-// more. `views` holds the names bound to a call's result that points into a
+// and not per scope; a `let` that shadows a parameter ends the parameter for
+// the rest of its block (`keeps_block_from`). `views` holds the names bound to a call's result that points into a
 // parameter (#697): the parameter leaves only where that name does.
 struct KeepsWalk {
 	uses: Uses,
@@ -117,9 +117,89 @@ fn keeps_block(
 	library: ref Ledger,
 	mut walk: KeepsWalk,
 ) {
-	for stmt in block.stmts {
-		keeps_statement(stmt.node, interner, holes_of, context, own, library, walk)
+	keeps_block_from(block, 0, interner, holes_of, context, own, library, walk)
+}
+
+// **A `let` that shadows a parameter ends the parameter for the rest of its
+// block**: past `let name = ..`, `name` is the new value, so handing it on keeps
+// nothing of the parameter. The rest of the block is walked with a context
+// without that name; the block's end ends the shadow, as its scope does.
+fn keeps_block_from(
+	block: ref Block,
+	from: i64,
+	interner: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut walk: KeepsWalk,
+) {
+	let mut at = from
+	while at < block.stmts.len() {
+		let stmt = block.stmts[at].node
+		keeps_statement(stmt, interner, holes_of, context, own, library, walk)
+		at += 1
+		let shadowed = keeps_shadowed_parameters(stmt, interner, context)
+		if shadowed.len() > 0 {
+			let inner = keeps_without(context, shadowed)
+			keeps_block_from(block, at, interner, holes_of, inner, own, library, walk)
+			return
+		}
 	}
+}
+
+// The parameters a `let` binds anew.
+fn keeps_shadowed_parameters(
+	stmt: ref Stmt,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+) -> collections::BTreeSet[String] {
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	match stmt {
+		Stmt::Let { names, .. } => {
+			for bound in names {
+				let name = interner.resolve(bound)
+				if context.parameters.contains(name) {
+					found.insert(name.clone())
+				}
+			}
+		},
+		else => {},
+	}
+	return found
+}
+
+// `context` without the `shadowed` names, which are no longer parameters.
+fn keeps_without(
+	context: ref KeepsBody,
+	shadowed: ref collections::BTreeSet[String],
+) -> KeepsBody {
+	let mut inner = KeepsBody {
+		parameters: context.parameters.clone(),
+		lent: context.lent.clone(),
+		fields: context.fields.clone(),
+		returns_a_view: context.returns_a_view,
+		hands_back_its_last: context.hands_back_its_last,
+		unresolved: context.unresolved,
+		types: context.types.clone(),
+		own_methods: context.own_methods,
+		library_methods: context.library_methods,
+		cloned_keeps: context.cloned_keeps.clone(),
+		options: context.options.clone(),
+		code_lends: context.code_lends.clone(),
+		bounds: context.bounds.clone(),
+	}
+	for name in shadowed {
+		inner.parameters.remove(name)
+		inner.lent.remove(name)
+		inner.fields.remove(name)
+		inner.types.remove(name)
+		inner.cloned_keeps.remove(name)
+		inner.options.remove(name)
+		inner.code_lends.remove(name)
+		inner.bounds.remove(name)
+	}
+	return inner
 }
 
 fn keeps_statement(
@@ -835,7 +915,16 @@ fn keeps_expression(
 				} else {
 					keeps_expression(receiver, interner, holes_of, context, own, library, walk)
 				}
-			keeps_expressions(args, interner, holes_of, context, own, library, walk)
+			// **`p ?? e` handed to a method is handed as `p`** (#1523), as
+			// to a function above: the method keeps `p` only where it keeps
+			// that position (`keeps_handed`).
+			for arg in args {
+				if a_read_option(arg, interner, context) {
+					keeps_read_option(arg, interner, holes_of, context, own, library, walk)
+				} else {
+					keeps_expression(arg, interner, holes_of, context, own, library, walk)
+				}
+			}
 			for setting in config {
 				keeps_expression(setting.value, interner, holes_of, context, own, library, walk)
 			}
@@ -2878,8 +2967,18 @@ pub fn keeps_infer[H: KeepsHost](
 							continue
 						}
 						let mut uses = no_uses()
-						if a_parse_that_views(view.words, rule.ret_type, package) {
-							uses.kept.insert(INPUT_POSITION.clone())
+						let called = view.text(rule.name)
+						// **A parse whose result views its input points into
+						// it** (ADR-tether-v1, #3230): the input is lent to the
+						// result, not kept, exactly as a function whose
+						// result is `ref(input)`; a caller's text stays a
+						// view as long as the result does.
+						let entry = f"{named}::{called}"
+						if a_parse_that_views(view.words, rule.ret_type, package) && ledger.functions.contains_key(entry) {
+							let mut contract = ledger.functions[entry] ?? continue
+							if !contract.borrows.contains(INPUT_POSITION) {
+								contract.borrows.push(INPUT_POSITION.clone())
+							}
 						}
 						// **The values an entry takes after its input are
 						// kept** (ADR-grammar-syntax-v1 D12, #1041): the rule's parser
@@ -2904,8 +3003,7 @@ pub fn keeps_infer[H: KeepsHost](
 								}
 							}
 						}
-						let called = view.text(rule.name)
-						graph.insert(f"{named}::{called}", uses)
+						graph.insert(entry, uses)
 					}
 				},
 				else => {},

@@ -669,7 +669,7 @@ impl EmitState {
             let mut opening: Option<String> = None;
             if fallible { if arm.binding.is_some() { opening = Some(format!("let {} = __nikaia_won?;", named)); } else { opening = Some(String::from("__nikaia_won?;")); } }
             let st = out.mark();
-            self.emit_stmt_block_opening_with(world, walk, out, host, &arm.body, depth + 1, flow, scope, &EmitTail::Value, opening)?;
+            self.emit_stmt_block_opening_with(world, walk, out, host, &arm.body, depth + 1, flow, scope, &EmitTail::Value, (opening).as_deref())?;
             out.record(&Span { start: arm.at, end: arm.at }, st);
             out.push("\n");
         }

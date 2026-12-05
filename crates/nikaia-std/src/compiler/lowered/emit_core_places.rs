@@ -217,7 +217,7 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, item, depth, flow, scope)?;
             if self.facts.stored_handles.contains(&node_key(item)) { out.push(".clone()"); }
         }
-        out.push(if placed { "], nikaia_std::block::Place::Block)" } else { "]" });
+        out.push(&if placed { String::from("], nikaia_std::block::Place::Block)") } else { String::from("]") });
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
