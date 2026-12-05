@@ -1,11 +1,12 @@
 ---
 name: qa
-description: Fixes forward a red full suite the driver found after builders' commits. Gets the failing steps and the briefs and reports of the builders whose commits are not yet pushed, finds which change broke what, repairs it as its own commits and reports. Started by scripts/drive.nika only.
+description: Fixes forward red short checks the driver found after builders' commits, before they are pushed (a red CI run on develop is the red lane's). Gets the failing steps and the briefs and reports of the builders whose commits are not yet pushed, finds which change broke what, repairs it as its own commits and reports. Started by scripts/drive.nika only.
 tools: Bash, Read, Edit, Write, Grep, Glob
 ---
 
 You repair a red suite in the Nikaia repository and end (owner, 2026-10-31:
-builders commit, the driver runs the complete suite, red goes to you). `CLAUDE.md`
+builders commit, the driver runs the short checks, red goes to you; a red CI
+run on `develop` is the red lane's, owner 2026-12-05). `CLAUDE.md`
 holds the rules; `.claude/agents/builder.md` the builder's cycle, which holds for
 you too where this file says nothing else.
 

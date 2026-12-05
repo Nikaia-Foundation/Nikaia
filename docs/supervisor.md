@@ -70,16 +70,16 @@ reports under *Briefs and reports*.
   they share no files and no topic with the batch and the short checks are
   green, it pushes the merge. The full suite runs again only for red short
   checks, a conflict outside `lowered/*.rs`, or an overlap in topic. CI on
-  `develop` stays the final gate; a red `develop` is fixed forward by whoever
-  finds it, through an issue (*Watching CI*); the lanes push nothing until it
-  is green (owner, 2026-12-03, replacing "whoever turned it red",
-  2026-12-02).
+  `develop` stays the final gate; a red `develop` is fixed forward by the red
+  lane alone, through an issue (*Watching CI*); the other lanes push nothing
+  until it is green (owner, 2026-12-05, replacing "whoever finds it",
+  2026-12-03, and "whoever turned it red", 2026-12-02).
 
 ## Watching CI
 
 * **The supervisor checks CI on `develop` with `nikaia run scripts/release.nika
   -- --loop 20 DIR` in the background, or `scripts/status.nika` by hand.** A red
-  run is fixed forward at once, because `main` and
+  run is fixed forward at once by the red lane (*Lanes*), because `main` and
   everything that hangs on it (the website, `promote`) stands still while
   `develop` is red.
 * **One background call per push**: `gh run watch <run id> --exit-status`
@@ -87,16 +87,21 @@ reports under *Briefs and reports*.
   -- --dry-run DIR` prints one `CI` line; never the MCP `actions_list` (tens of
   k tokens). CI logs: the proxy refuses the blob download; failing test names
   come from `gh api .../check-runs/<job id>/annotations`. A red run gets a
-  fix-forward through an issue (owner, 2026-12-03): **who finds a red run
-  files it and takes it.** First it searches the open issues for the run id
-  and the commits (`gh api -X GET search/issues -f q='repo:OWNER/REPO
-  is:issue is:open <run id>'`, and the same with the sha); is one there, the
-  red is someone's already, and it adds what it knows as a comment. Else it
-  files the issue with the references in the title, so the next search
-  finds it: `develop red: <job or test> (run <id>, <sha8 of the guilty
-  commit>)`, label `wip`, and repairs it itself (its own QA agent or a
-  builder: the `#N` line first in the lane's `batch.txt`), or reverts. One
-  issue per cause, so no red is worked twice. A revert of a commit that said `Fixes #N`
+  fix-forward through an issue (owner, 2026-12-05): **only the red lane
+  repairs a red `develop`.** It searches the open issues for the run id and
+  the commits (`gh api -X GET search/issues -f q='repo:OWNER/REPO is:issue
+  is:open <run id>'`, and the same with the sha); none there, it files the
+  issue with the references in the title, so the next search finds it:
+  `develop red: <job or test> (run <id>, <sha8 of the guilty commit>)`,
+  labels `red` and `wip`, and repairs it (a builder or its QA agent: the `#N`
+  line first in its `batch.txt`), or reverts. One issue per cause.
+* **The other sessions do not repair a red `develop`**: they file no issue,
+  start no QA or builder for it and send no other session a message; their
+  drivers wait until it is green. A session writes on the red lane's issue
+  only when its own push turned `develop` red (`DIR/develop-pushed.txt`
+  holds the red head) and it knows the cause: one comment with the commit and
+  the cause. Is there no issue yet, it waits for the red lane's.
+* A revert of a commit that said `Fixes #N`
   says `Reopens #N` on a line of its own: the driver skips an issue a `Fixes`
   on `develop` names until a newer `Reopens` takes it back (#2152), and the
   driver reopens the issue with `ready` when it pushes that `Reopens` line.
@@ -193,11 +198,11 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
     while it is green;
   * **the push's CI run is the suite**: `drive.nika --ci-wait ... develop`
     follows it with `gh api`;
-  * **who finds a red `develop` repairs it, through an issue** (owner,
-    2026-12-03; *Watching CI* has the search and the title): a red CI run,
-    whoever's push it was, is taken by the first lane that finds it and has
-    no issue yet; its fix is the one push a red `develop` takes, the other
-    lanes wait. Red short checks before a push stay the lane's own: they
+  * **only the red lane repairs a red `develop`, through an issue** (owner,
+    2026-12-05; *Watching CI* has the search, the title and what the other
+    sessions write): a red CI run, whoever's push it was, is the red lane's;
+    its fix is the one push a red `develop` takes, the other lanes wait. Red
+    short checks before a push stay the lane's own: they
     start a QA agent (`.claude/agents/qa.md`) with the briefs and reports of
     the commits, at most two rounds, then the driver escalates.
   A green run whose job (or the whole run) took more
@@ -394,11 +399,10 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   | `STOP` | - | restart the driver (time limit, `--max` reached) |
   | `CUT` | the report | accept it with a `Supervisor:` line, or file what it names; restart (`brief missing`: `DIR/batch.txt`, put the issue's `#N` line in its place or drop the line; `Result: blocked`, which no `Supervisor:` line clears: file or decide what `Found:` names and write its `#M` under the report's `Needs:`; the restarted driver drops the brief and blocks the issue until `#M` is closed, as it does by itself when it filed the Founds, #1857) |
   | `OWNER` | the report (`DIR/owner.txt` for the open questions) | tell the owner the question; restart |
-  | `RED` | `DIR/qa-input.txt` (suite red after two QA rounds); - (CI red on `develop`: the line names the jobs) | file the fix-forward as a `ready` issue (the failed jobs, the push's commits) and put its `#N` line first in `DIR/batch.txt` (`batch.nika` writes its brief); restart |
+  | `RED` | `DIR/qa-input.txt` (short checks red after two QA rounds); - (CI red on `develop`: the line names the jobs) | short checks: file the fix-forward as a `ready` issue and put its `#N` line first in `DIR/batch.txt` (`batch.nika` writes its brief); restart. CI red on `develop`: the red lane files and repairs it (*Watching CI*); any other lane comments on its issue only when its own push turned it red and it knows the cause, and restarts once `develop` is green |
   | `MERGE` | - | merge `origin/develop` by hand and resolve the sources the line names (`merge left open`: finish or abort it now); restart |
   | `BATCH` | - | no `ready` issue left in the lane (every focus area empty): decide or file the waiting ones (`ready`); restart |
   | `ESCALATE` | - | fix the cause the line names; restart |
-  | `BLAME` | - | develop is red from another lane's push and this lane pushed on (owner, 2026-12-02: who turned it red turns it green): send the sessions the line names (their Claude-Session trailers, `send_message`) the red run and ask them to fix it forward; a name without a session is asked on its push's issue; the driver goes on |
   | `PROVED` | `DIR/proved.log` | find the commit of the range that lowered the proof figure and file it for the solver lane; the driver goes on |
   | (the driver's task ended, no `WAKE` line) | the last 20 lines of `DIR/drive.log` | the driver crashed: fix or file the cause the lines show; restart |
 * **The cycle of one DIR.** `nikaia run scripts/drive.nika -- DIR` with
@@ -514,7 +518,7 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   `develop` heads the lane pushed, which says whose a red run is.
   `ci-no-run` (no run after 15 minutes) or `ci-timeout` (3 hours) means look
   at the Actions page, then restart the driver. A lane whose pushes its own suite gates runs with
-  `--ignore-ci-red`: a red CI line on `develop` (another lane's) no longer stops
+  `--ignore-ci-red`: a red CI line on `develop` no longer stops
   it, and only its bump waits for green; the main lane runs
   without it.
 * **Gaps and defects from reports** (owner, 2026-10-31; 2026-11-01): the
@@ -615,10 +619,11 @@ from a `Found:` (`## Cause not marked`, `## Check missing`).
 Builders commit locally and push nothing. After each block the driver runs
 its short checks and pushes to `develop` when `develop` is green (one landing
 at a time per checkout, lock `target/suite.lock`); the CI run of that push is
-the suite. Red short checks, or a red run of its own push, write
-`qa-input.txt` and start QA (`docs/qa-task.md`), at most two rounds, then
-`ESCALATE`; until its fix is green the other lanes neither merge nor push
-(owner, 2026-12-01).
+the suite. Red short checks write `qa-input.txt` and start QA
+(`docs/qa-task.md`), at most two rounds, then `ESCALATE`. A red run of its
+own push is the red lane's (owner, 2026-12-05): the driver logs it and waits
+for green like any red `develop`; the other lanes neither merge nor push
+meanwhile.
 
 * **A time limit is raised only by the owner's decision** (owner,
   2026-11-28). A test, a job or a step that runs past its limit is made
@@ -714,6 +719,11 @@ own driver run:
   own issue (the job files none): a wrong expectation for the solver lane,
   a wrong verdict as a `solver` defect, each with the file from the run's
   `z3-findings` artifact, and `fuzz N SEED` where the fuzzer found it.
+* **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
+  `red`: a red CI run on `develop`, whoever's push it was. Its session, the
+  red session, is the only one that files and repairs them (*Watching CI*);
+  its driver runs with `--ignore-ci-red`, so a red `develop` does not stop
+  its own fix-forward.
 * **Async lane, `docs/briefs/async/`** (owner, 2026-11-21): the issues
   labelled `async`: the build of ADR-async-v7 (the umbrella "async: one
   concept, task" (#983) is closed; its steps are the lane). They run in the
