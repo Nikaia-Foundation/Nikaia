@@ -5188,7 +5188,16 @@ fn places_of(
 												// text, pushed into the place, points into the caller's
 												// text as a lent one does.
 												sources.push(named.clone())
-											}
+											} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && !rsrc_lent(asked,
+												own_contract,
+												position) && rsrc_type_holds_view(asked,
+													arg.ty) {
+														// **A value holding views handed over** (#2417): a
+														// `Node` the function takes, whose parts are pushed
+														// into the place, points into what the caller's
+														// value viewed.
+														sources.push(named.clone())
+													}
 				position += 1
 			}
 			if places.len() == 0 || sources.len() == 0 {
