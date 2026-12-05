@@ -1,0 +1,65 @@
+// #2986, ADR-270 D19: one build from no book is the book's fixpoint, for
+// packages/yaml too. Its Emitter's field facts (`self.column >= 0`,
+// `self.indents.len() >= 1`) come from the field pre-walk; before the fix
+// a rebuild took the walk with the book alone, lost them and kept fewer
+// questions, so `--locked` right after the first build said "it holds
+// entries no question asked" and a second build was needed. Fixed by
+// "nikaia.proofs: a walk keeps every proved answer, a rejected guess's too"
+// (#2991) and "a walk whose questions the book does not answer is searched,
+// not adopted as one that kept nothing"; the reduced shape is
+// a_rejected_guess_keeps_its_proved_answers.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	if !out.ok {
+		println(f"setup failed: {script}\n{out.stderr}")
+	}
+	return out.stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let repo = root()
+	let at = tmp.path().to_text()
+	sh(
+		at.clone(),
+		f"mkdir yaml && cd {repo}/packages/yaml && tar --exclude=./target -cf - . | tar -xf - -C {at}/yaml && : > {at}/yaml/nikaia.proofs",
+	)
+	let p = f"{at}/yaml"
+	let env = [("RUST_BACKTRACE", "0")]
+	let first = process::run(nikaia, ["build", "--no-cache"]; dir: p.clone(), env: env.clone())
+	println(f"built from no book: {first.code}")
+	if first.code != 0 {
+		println(first.stderr.replace(p.clone(), "yaml"))
+	}
+	println(f"book written: {sh(p.clone(), "test -s nikaia.proofs && echo yes || echo no")}")
+	sh(p.clone(), "cp nikaia.proofs first.proofs && rm -rf target")
+	let locked = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: p.clone(),
+		env: env.clone(),
+	)
+	println(f"--locked: {locked.code}")
+	if locked.code != 0 {
+		println(locked.stderr.replace(p.clone(), "yaml"))
+	}
+	let second = process::run(nikaia, ["build", "--no-cache"]; dir: p.clone(), env: env)
+	println(f"rebuilt from the book: {second.code}, same book: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes || echo no")}")
+}
