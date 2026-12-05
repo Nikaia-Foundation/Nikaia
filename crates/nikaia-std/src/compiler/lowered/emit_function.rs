@@ -445,7 +445,7 @@ impl EmitState {
                         Some(each) => {
                             if source_mixed || each.either {
                                 let mut callers: collections::BTreeSet<String> = collections::BTreeSet::new();
-                                callers.insert(nikaia_std::block::Text::from(own_name.to_string()));
+                                callers.insert(format!("S|{}#{}", own_name, at));
                                 lends_own = emit_lends_own_text(world, body, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, &mut callers);
                             }
                         },
@@ -1108,10 +1108,16 @@ pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Bloc
 }
 
 pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, callee: &str, at: i64, callers: &mut collections::BTreeSet<String>) -> bool {
-    if callers.contains(nikaia_std::index::as_text(&callee)) { return true; }
+    let key = format!("{}#{}", callee, at);
+    if callers.contains(nikaia_std::index::as_text(&(format!("T|{}", key)))) { return true; }
+    if callers.contains(nikaia_std::index::as_text(&(format!("F|{}", key)))) { return false; }
+    if callers.contains(nikaia_std::index::as_text(&(format!("S|{}", key)))) {
+        callers.insert(String::from("|cut"));
+        return false;
+    }
     for item in world.items.iter() {
         match &item.node {
-            Item::Fn { name, receiver, generics, args, body, .. } => {
+            Item::Fn { name, receiver, generics, args, ret_type, body, .. } => {
                 let name = *name;
                 let named = match name {
                     Some(each) => world.words.resolve(each) == callee,
@@ -1119,9 +1125,53 @@ pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, call
                 };
                 if named {
                     if receiver.is_some() || !generics.is_empty() || at >= args.len() as i64 { return true; }
-                    for arg in args.iter() { if arg.mutable || arg.keep || world.words.resolve(arg.name) == "" { return true; } }
-                    callers.insert(nikaia_std::block::Text::from(callee.to_string()));
-                    return emit_lends_own_text(world, body, world.words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, callers);
+                    let arg = (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone();
+                    if arg.mutable || arg.keep || world.words.resolve(arg.name) == "" { return true; }
+                    let mut reaches = match ret_type {
+                        Some(each) => {
+                            let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+                            emit_may_hold_a_view(world, each, &mut seen)
+                        },
+                        None => false,
+                    };
+                    for other in args.iter() {
+                        if other.mutable || other.keep {
+                            let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+                            reaches = reaches || emit_may_hold_a_view(world, &other.ty, &mut seen);
+                        }
+                    }
+                    if !reaches { return false; }
+                    let cut_before = callers.contains("|cut");
+                    callers.remove("|cut");
+                    callers.insert(format!("S|{}", key));
+                    let lends = emit_lends_own_text(world, body, world.words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, callers);
+                    callers.remove(nikaia_std::index::as_text(&(format!("S|{}", key))));
+                    let cut = callers.contains("|cut");
+                    if lends { callers.insert(format!("T|{}", key)); } else if !cut { callers.insert(format!("F|{}", key)); }
+                    if cut_before || cut { callers.insert(String::from("|cut")); }
+                    return lends;
+                }
+            },
+            _ => { },
+        }
+    }
+    true
+}
+
+pub(crate) fn emit_may_hold_a_view(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
+    if ty.is_view || ty.either { return true; }
+    for inner in ty.generics.iter() { if emit_may_hold_a_view(world, inner, seen) { return true; } }
+    let own = world.words.resolve(ty.name);
+    if nikaia_std::list::contains(&vec!["String", "bool", "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64", "scalar", "Vec", "collections::HashMap", "collections::BTreeMap", "collections::BTreeSet", "HashMap", "BTreeMap", "BTreeSet"], &own) { return false; }
+    if seen.contains(nikaia_std::index::as_text(&own)) { return false; }
+    seen.insert(nikaia_std::block::Text::from(own.to_string()));
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Struct { name, generics, fields, .. } => {
+                let name = *name;
+                if world.words.resolve(name) == own && generics.is_empty() {
+                    for field in fields.iter() { if emit_may_hold_a_view(world, &field.ty, seen) { return true; } }
+                    return false;
                 }
             },
             _ => { },

@@ -300,7 +300,7 @@ pub fn project_tests_program_manifest(root: &std::path::Path, file: &ManifestFil
     }
     keys.sort();
     paths.sort();
-    ProjectMembersManifest { name: Some(String::from("program_test")), keys, paths, versions, foreign: vec![], has_build: false, uses_in: Some(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), within_std: false, described: None, rust_root: None }
+    ProjectMembersManifest { name: Some(String::from("program_test")), keys, paths, versions, foreign: manifest_foreign_crates(file).iter().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>(), has_build: false, uses_in: Some(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), within_std: false, described: None, rust_root: None }
 }
 
 pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &ManifestFile) -> String {
@@ -321,7 +321,14 @@ pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &Manifest
             },
             DependencyShape::Nikaia => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
             DependencyShape::Git => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
-            DependencyShape::Rust => { },
+            DependencyShape::Rust => { match &declared.path {
+                None => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
+                Some(path) => {
+                    let at = nikaia_std::fs::path::display(&(project_members_canonical(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(path))))));
+                    let text = nikaia_std::block::Text::from(declared.text.replace(&*format!("{:?}", path), &*format!("{:?}", at)));
+                    { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, text)); };
+                },
+            }; },
         }
     }
     if table.is_empty() { return String::from("[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n"); }
@@ -747,6 +754,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
         made = made + 1;
         fs::create_dir(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("src"))), &fs::Root::Anywhere, true)?;
         fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, nikaia_std::block::Text::from(manifest.to_string()), false, true).await?;
+        project_tests_contracts_copied(root, &nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))).await?;
         fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))), &fs::Root::Anywhere, project_tests_batch_carrier(), false, true).await?;
         let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         fs::create_dir(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))), &fs::Root::Anywhere, true)?;
@@ -755,6 +763,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
             let at: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(program.name.to_string()));
             fs::create_dir(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("src"))), &programs, true)?;
             fs::write(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml"))), &programs, nikaia_std::block::Text::from(manifest.to_string()), false, true).await?;
+            project_tests_contracts_copied(root, &nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs")))), &at)).await?;
             let entry = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs")))), &at)), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika")));
             let source = nikaia_std::fs::path::join(&(program.dir), std::path::Path::new(&(format!("{}.nika", program.name))));
             let text = match fs::read(std::path::Path::new(&(format!("{}.nika", program.name))), &fs::Root::Dir(nikaia_std::fs::path::clone(&(program.dir)))).await {
@@ -880,7 +889,33 @@ pub(crate) async fn project_tests_prepared<H: ProjectTestsProgramHost>(host: &H,
         Err(error) => { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_prepared")); },
     };
     fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, project_tests_program_toml(root, &host.manifest(root)?), false, true).await?;
+    project_tests_contracts_copied(root, &project).await?;
     Ok(entry)
+}
+
+pub(crate) async fn project_tests_contracts_copied(root: &std::path::Path, to: &std::path::Path) -> Result<(), nikaia_std::error::Thrown<ProjectTestsRefusal>> {
+    let from = fs::Root::Dir(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("contracts"))));
+    let names = match fs::read_dir(std::path::Path::new(&(".")), &from) {
+        Ok(value) => value,
+        Err(_error) => { return Ok(()); },
+    };
+    let into = nikaia_std::fs::path::join(&(to), std::path::Path::new(&("contracts")));
+    match fs::create_dir(&into, &fs::Root::Anywhere, true) {
+        Ok(_) => {},
+        Err(error) => { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("contracts"))))), error)), &"project_tests_contracts_copied")); },
+    };
+    for name in names.iter() {
+        if !project_tests_is_file_under(name, &from) { continue; }
+        let text = match fs::read(name, &from).await {
+            Ok(value) => value,
+            Err(error) => { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("contracts")))), name))), error)), &"project_tests_contracts_copied")) },
+        };
+        match fs::write(&nikaia_std::fs::path::join(&(into), name), &fs::Root::Anywhere, text, false, true).await {
+            Ok(_) => {},
+            Err(error) => { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("contracts")))), name))), error)), &"project_tests_contracts_copied")); },
+        };
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -1,0 +1,62 @@
+// A task that runs in place and sleeps is polled once per sleep, plus its
+// start, not at every wake of the main line (#3251, ADR-async-v7 D45). The
+// child program starts 64 tasks at `user-pool = 1`, each sleeping three
+// times, 1 to 4 ms, so their wakes interleave; with
+// `NIKAIA_COUNT_TASK_RUNS` set, each says on standard error how often it was
+// polled. Its start and its three wakes are four polls, fewer where a sleep
+// was over by its first poll. Before, a sleeping task stored no waker, so
+// every wake polled every running task, and the cost of a wake grew with the
+// tasks (counted with callgrind: 46,500 instructions a task from 4 to 16
+// tasks, 61,300 from 16 to 64; now about 54,400 and 55,700).
+use std::env
+use std::fs
+use std::process
+use std::text
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+	let mut child = "use std::time\n\nfn work(i: i64, pause: i64) -> i64 {\n\ttime::sleep(pause.millis())\n\ttime::sleep(pause.millis())\n\ttime::sleep(pause.millis())\n\treturn i\n}\n\nfn main() throws {\n\tlet sum = async {\n"
+	for i in 1..<65 {
+		child += f"\t\tlet t{i} = async work({i}, {i % 4 + 1})\n"
+	}
+	child += "\t\tlet mut sum = 0\n"
+	for i in 1..<65 {
+		child += f"\t\tsum += t{i}\n"
+	}
+	child += "\t\tsum\n\t}\n\tprintln(f\"{sum}\")\n}\n"
+	fs::write("child.nika", tmp, child)
+	let out = process::run(
+		toolchain(),
+		["run", "child.nika"]; dir: tmp.path().to_text(),
+		env: [
+			("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-1.toml"),
+			("NIKAIA_COUNT_TASK_RUNS", "1"),
+		],
+	)
+	println(f"exit {out.code}: {out.stdout.trim()}")
+	let mut tasks = 0
+	let mut bounded = true
+	for line in out.stderr.lines() {
+		let runs = line.strip_prefix("nikaia: a task ran ") ?? ""
+		let count = runs.strip_suffix(" times") ?? ""
+		if count.len() > 0 {
+			tasks += 1
+			let n = text::parse_i64(count) ?? 0
+			if n < 1 || n > 4 {
+				bounded = false
+				println(f"a task was polled {n} times")
+			}
+		}
+	}
+	println(f"{tasks} tasks, each polled at most once per sleep and its start: {bounded}")
+	if out.code != 0 {
+		println(out.stderr.trim())
+	}
+}

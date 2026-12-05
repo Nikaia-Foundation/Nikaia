@@ -59,6 +59,11 @@ fn untimed(said: String) -> String throws {
     return lines.join("\n")
 }
 
+// The real `cargo`: the one Cargo names, else the one on PATH.
+fn real_cargo() -> String throws {
+    return env::var("CARGO") ?? process::run("sh", ["-c", "command -v cargo"]).stdout.trim().clone()
+}
+
 fn sh(dir: String, script: String) -> String throws {
     let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
@@ -135,11 +140,17 @@ fn case_built(nikaia: String, repo: String, tmp: ref fs::Root, name: String, kin
     // The stub badges: the sources of the tree they are measured on.
     let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
     let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]; dir: work.clone(), env: [("PATH", f"{work}/bin:{path}")])
+    // The stub is the drive's `cargo`, never the compiler's (#3256): `nikaia
+    // run` builds drive.nika with `CARGO`, else the `cargo` on PATH, whenever
+    // its run bundle's record is stale (a `std` source changed, another
+    // process rebuilt the bundle), and with the stub it ended without a word.
+    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", lower, build, badges]; dir: work.clone(), env: [("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo())])
     let head = sh(work.clone(), "git rev-parse HEAD").bytes[0..<8].text().clone()
     println(f"== {name}")
     println(untimed(out.stdout.trim().replace(head, "SHA")))
     println(f"exit ok: {out.ok}")
+    // A drive that ended without a word (one CI run, flaky): its stderr says why.
+    if !out.ok && out.stdout.trim() == "" { eprintln(f"drive_relower {name}: the drive failed silently, its stderr:\n{out.stderr}") }
     let state = sh(work, "git log --format=%s -1; git log --format=%p -1 | wc -w; test -f .git/MERGE_HEAD && echo merge open || echo no merge open; git status --porcelain --untracked-files=all; git show --format= --name-only HEAD | sort; cat crates/nikaia-std/src/compiler/lowered/a.rs; cat crates/nikaia-std/src/compiler/lowered.rs; cat crates/nikaia-std/src/runtime/lowered.rs 2>/dev/null || true; cat assets/badges/self-hosted.svg; echo; cat notes.txt; cat examples/a/nikaia.contracts 2>/dev/null || true")
     println(state)
     if kind.starts_with("example") { println("cargo runs: " + sh(work, "cat target/cargo-runs 2>/dev/null | wc -l")) }
