@@ -277,6 +277,20 @@ fn check_core_task_walked[H: CheckHost](
 			state.flow.guarded = null
 		},
 	}
+	// **A read of it after a task received its failure** (ADR-async-v7
+	// D43): a task that names it first receives its failure, and the main
+	// line's later read throws `task::Abandoned`.
+	if found.fallible && state.facts.async_received.contains(id_of(expr) as i64) {
+		let function = state.current?.clone() ?? ""
+		check_core_async_fails(
+			state,
+			span,
+			"task::Abandoned",
+			"This function can fail, because a task reads the pending value started here before this line does.",
+			"Where that value fails, the task that names it first receives the failure; a later read of the value itself throws `task::Abandoned` (ADR-async-v7 D43).",
+			f"Add `throws` to `{function}`, or catch it where its binding is read: `… catch {{ … }}`.",
+		)
+	}
 	return ty
 }
 

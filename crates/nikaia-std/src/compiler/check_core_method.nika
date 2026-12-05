@@ -2025,6 +2025,7 @@ fn check_core_method_walked[H: CheckHost](
 					state,
 					world,
 					host,
+					expr,
 					inner.clone(),
 					receiver,
 					method,
