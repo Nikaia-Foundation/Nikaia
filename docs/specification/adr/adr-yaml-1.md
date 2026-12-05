@@ -1,7 +1,7 @@
 # ADR-yaml-1: `yaml` Is an Official Package in `packages/yaml/`: a Grammar Over `Bytes` Builds a Zero-Copy Tree With Spans, YAML 1.2 Core Schema, Limits On by Default; the serde_yaml Facade and `stream` Come Later
 
 **Status:** Accepted
-**Date:** October 30, 2026 (#928; the owner's decisions of 2026-10-28 and 2026-10-29 recorded there; D5's conversion of numbers, D11 and D4's private `Scalar` value are the owner's of 2026-10-30)
+**Date:** October 30, 2026 (#928; the owner's decisions of 2026-10-28 and 2026-10-29 recorded there; D5's conversion of numbers, D11 and D4's private `Scalar` value are the owner's of 2026-10-30); D7's events from the parse and the span of a start event December 5, 2026 (yaml supervisor, #3197)
 **Answers:** where the official package `yaml` lives, what its native API is,
 what it is tested against, and in which order its later layers come (#928)
 **Supersedes / Related:**
@@ -184,6 +184,19 @@ an alias and an empty node have `""` and `Style::Plain` (the suite writes an
 empty node `=VAL :`). Not payloads on `Value::Null` and `Value::Bool`: that
 changes every `match` on `Value` and still loses a tagged scalar's quotes. A
 `Value::Str`'s `Scalar` keeps its own `raw` and `style`, which `text()` reads.
+
+**Events come from the parse, not from a walk of the tree** (yaml supervisor,
+2026-12-05, #3197, on the owner's goal of an event stream faster than
+saphyr-parser's). `events` hands each event over as the grammar reads it,
+in document order, and builds no tree; `documents`, `parse` and `load` keep
+the tree. So a start event cannot carry its node's end, which is not read
+yet: **a document's, a mapping's and a sequence's start event has the empty
+span at its node's start**, as an end event has the empty span at its node's
+end. A node's whole span is its start event's start to its end event's end.
+A scalar's and an alias's event keep their node's span, and the stream's start
+and end stay as they are. This is how libyaml and saphyr-parser mark a start
+event too (from memory, not checked): with the position where the node
+begins, not its end.
 
 ### D8 — Limits are on by default, a value the caller may pass, and an exceeded limit is an error.
 
