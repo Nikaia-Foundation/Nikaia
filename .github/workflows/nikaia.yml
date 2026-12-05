@@ -366,3 +366,8 @@ jobs:
       arch: arm64
       runner: ubuntu-24.04-arm
       tests: ${{ needs.changes.outputs.arm64 == 'true' }}
+      # At most 8 arm64 shards at once (#3223): its 15 shards (about 59
+      # job-minutes) still end before the x86 leg, and the 16 x86 shards and
+      # their support jobs find free slots in the account's 20 instead of
+      # queueing behind arm64, which is built first.
+      shards_at_once: 8

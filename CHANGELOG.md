@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1614] — 2026-12-05
+
+**ci: cap the arm64 test shards at 8 at once so the critical x86 shards find free slots (#3223)**
+- CI: the arm64 test shards run at most 8 at once, so the critical x86 shards no longer queue behind them for the account's 20 job slots
+
 ## [0.0.1613] — 2026-12-05
 
 **yaml: each implicit key is read once, where the mapping is detected (Map's first entry is MapFirst; a line without `:` is passed over by one search) (#3191)**
