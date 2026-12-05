@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1615] — 2026-12-05
+
+**A task that calls a small function stays in place (ADR-async-v7 D20) (#3231)**
+- Small tasks that call a function stay in place | A task whose body is a call to a small function of the same file (no loop, no recursion, no call into std), also through `async(handle) fn { … }`, now runs where it starts instead of on the pool (ADR-async-v7 D20).
+
 ## [0.0.1614] — 2026-12-05
 
 **ci: cap the arm64 test shards at 8 at once so the critical x86 shards find free slots (#3223)**
