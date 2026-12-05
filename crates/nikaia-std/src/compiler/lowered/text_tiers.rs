@@ -2826,7 +2826,7 @@ pub(crate) fn hands_back_a_value(function: &FnDecl, ask: &TierAsk<'_, '_, '_, '_
 
 pub(crate) fn hands_back_text(function: &FnDecl, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> bool {
     let result = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    a_text_or_maybe(ask.names, result)
+    a_text_parameter(ask.names, result)
 }
 
 pub(crate) fn tie_leaves(value: &Expr, depth: i64, into: Option<String>, back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {

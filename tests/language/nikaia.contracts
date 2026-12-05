@@ -313,8 +313,7 @@ signature = "(ref self) -> String"
 sync = "inferred"
 panics = false
 touches = []
-views = ["<result>: tethered"]
-signature = "(ref self) -> ref String?"
+signature = "(ref self) -> String?"
 
 [fn."NullableTag::shown"]
 sync = "inferred"
@@ -533,6 +532,7 @@ signature = "(ref self, wanted: ViewsKeptShape) -> Vec[ref String]"
 
 [fn."async_groups_asleep"]
 panics = false
+touches = []
 signature = "() -> ref String"
 
 [fn."async_groups_boom"]
@@ -548,6 +548,7 @@ signature = "() -> String"
 
 [fn."async_groups_paused_len"]
 panics = false
+touches = []
 views = ["config: borrowed"]
 inferred = ["result == config.len()"]
 signature = "(config: String) -> i64"
@@ -1895,10 +1896,10 @@ signature = "(cs: ref Vec[NullableContract]) -> i64"
 
 [fn."nullable_long_enough"]
 sync = "inferred"
+keeps = ["name"]
 panics = false
 touches = []
-views = ["name: borrowed", "<result>: borrowed"]
-signature = "(name: ref String) -> String? from name"
+signature = "(keep name: String) -> String?"
 
 [fn."nullable_make"]
 sync = "inferred"
@@ -2168,11 +2169,13 @@ signature = "(w: String) -> i64"
 
 [fn."pausing_lambdas_slow"]
 panics = true
+touches = []
 inferred = ["result == x * 2"]
 signature = "(x: i64) -> i64"
 
 [fn."pausing_lambdas_slow_len"]
 panics = false
+touches = []
 views = ["w: borrowed"]
 inferred = ["result == w.len()"]
 signature = "(w: String) -> i64"
