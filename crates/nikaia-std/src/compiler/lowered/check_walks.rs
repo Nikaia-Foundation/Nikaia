@@ -616,6 +616,7 @@ impl CheckState {
         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut inside = inside;
         for each in check_visit_preorder(guard) { check_walks_reads(world, host, each, &inside, &mut read); }
         if read.is_empty() { return; }
+        self.facts.guards_reading_boxes.insert(id_of(body) as i64, read.copy_owned());
         let mut typed: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
         self.typed_inside_boxes(world, pattern, &mut typed);
         let mut copied: collections::BTreeSet<String> = collections::BTreeSet::new();

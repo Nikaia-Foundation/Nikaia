@@ -558,6 +558,10 @@ pub struct CheckFacts {
 	/// the `match` is over what it points to.
 	pub arm_subjects: collections::BTreeMap[i64, i64],
 	pub guards_inside_boxes: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// **Every name a guard reads inside a boxed part**, by the arm's body
+	/// (#3253): the arm binds them again for the body, and a `let` that binds
+	/// one the body does not read is not reported as unused.
+	pub guards_reading_boxes: collections::BTreeMap[i64, collections::BTreeSet[String]],
 	pub collected_into: collections::BTreeSet[i64],
 	/// **A `collect` of text views read from `String` slots**, by the
 	/// receiver (#1388): the items are `&String` below, so they are made the
@@ -1268,6 +1272,7 @@ impl CheckFacts {
 			text_parts: collections::BTreeMap(),
 			arm_subjects: collections::BTreeMap(),
 			guards_inside_boxes: collections::BTreeMap(),
+			guards_reading_boxes: collections::BTreeMap(),
 			collected_into: collections::BTreeSet(),
 			text_slot_collects: collections::BTreeSet(),
 			tuple_collects: collections::BTreeSet(),
