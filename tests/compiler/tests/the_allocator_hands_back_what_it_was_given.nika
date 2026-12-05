@@ -1,0 +1,61 @@
+// The program's allocator hands back what it was given (#3298): lists and
+// text of every size class (8 B to 1 KiB) and past it, grown by
+// reallocation across the classes, built on a spawned task's thread and
+// freed on this one.
+
+fn numbers(n: i64, seed: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for i in 0..<n {
+		xs.push(i * 7 + seed)
+	}
+	return xs
+}
+
+fn digits(n: i64) -> String {
+	let mut s = String()
+	for i in 0..<n {
+		s.push_str(f"{i % 10}")
+	}
+	return s
+}
+
+fn total(xs: Vec[i64]) -> i64 {
+	let mut sum = 0
+	for x in xs {
+		sum = sum + x
+	}
+	return sum
+}
+
+fn built() -> Vec[Vec[i64]] {
+	let mut all: Vec[Vec[i64]] = []
+	for n in 1..140 {
+		all.push(numbers(n, n))
+	}
+	return all
+}
+
+fn main() throws {
+	let there = async(detached) fn { built() }
+	let here = built()
+	let mut texts: Vec[String] = []
+	for n in 1..1100 {
+		texts.push(digits(n))
+	}
+	let theirs = there.join()
+	let mut same = 0
+	let mut sum = 0
+	for i in 0..<here.len() {
+		if total(here[i]) == total(theirs[i]) {
+			same = same + 1
+		}
+		sum = sum + total(theirs[i])
+	}
+	let mut letters = 0
+	for t in texts {
+		letters = letters + t.len()
+	}
+	println(f"lists {theirs.len()}, the same on both threads {same}, sum {sum}")
+	println(f"{theirs[2][0]} {theirs[2][2]} {theirs[139][138]} {texts[11]}")
+	println(f"texts {texts.len()}, letters {letters}, last ends {texts[1098].ends_with("78")}")
+}

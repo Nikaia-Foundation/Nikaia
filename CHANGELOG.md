@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1630] — 2026-12-05
+
+**task-block: the program's allocator takes blocks up to 1 KiB from size classes of its own (#3298)**
+- Programs allocate small blocks from size classes of their own: the program's allocator (`Counting`) now takes blocks of up to 1 KiB from 64 KiB pages per size class and thread instead of glibc's malloc, so `check --bounds` of gate.nika runs 22 % fewer instructions, drive.nika 24 % fewer, at the same peak memory (#3298)
+
 ## [0.0.1629] — 2026-12-05
 
 **Builders' changes (#3274)**
