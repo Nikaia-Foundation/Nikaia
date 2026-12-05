@@ -2359,9 +2359,13 @@ pub(crate) fn rsrc_callee(asked: &Asked<'_, '_, '_>, known: &collections::BTreeM
     out
 }
 
-pub(crate) fn rsrc_mixed_params(asked: &Asked<'_, '_, '_>, args: &[FnArg]) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_mixed_params(asked: &Asked<'_, '_, '_>, args: &[FnArg], contract: Option<&FnContract>) -> collections::BTreeSet<String> {
     let mut out = rsrc_none();
-    for arg in args.iter() { if arg.ty.either && rsrc_text_or_none(asked, &arg.ty) { out.insert(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); } }
+    let own = match contract { Some(__nikaia_value) => __nikaia_value, None => return out };
+    for arg in args.iter() {
+        let name = nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string());
+        if arg.ty.either && rsrc_text_or_none(asked, &arg.ty) && nikaia_std::list::contains(&own.keeps, &name) { out.insert(name); }
+    }
     out
 }
 
@@ -2485,7 +2489,11 @@ pub(crate) fn rsrc_seed(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<
             if buffered(unit, asked, (ret_type).as_ref()) {
                 let owner = text_of(asked, subject);
                 let key = rsrc_key((owner).as_deref(), &function_name(asked.names, name));
-                known.insert(key, ResultSrcKnown { declared: true, params: rsrc_params(asked, (receiver).as_ref(), args, config), reach: rsrc_none(), mixed: rsrc_mixed_params(asked, args) });
+                let own_contract = match *nikaia_std::index::get(&asked.own.functions, &key) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+                known.insert(key, ResultSrcKnown { declared: true, params: rsrc_params(asked, (receiver).as_ref(), args, config), reach: rsrc_none(), mixed: rsrc_mixed_params(asked, args, (own_contract).as_ref()) });
             }
         },
         _ => { },
@@ -2576,7 +2584,7 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
                 None => None,
             }, || ResultSrcKnown { declared: false, params: vec![], reach: rsrc_none(), mixed: rsrc_none() });
             let changed = (before.reach.len() as i64) != reach.len() as i64;
-            known.insert(nikaia_std::block::Text::from(key.to_string()), ResultSrcKnown { declared: true, params, reach: reach.copy_owned(), mixed: rsrc_mixed_params(asked, args) });
+            known.insert(nikaia_std::block::Text::from(key.to_string()), ResultSrcKnown { declared: true, params, reach: reach.copy_owned(), mixed: rsrc_mixed_params(asked, args, (own_contract).as_ref()) });
             if report {
                 let of = of_what((owner).as_deref(), &function);
                 let mut plain_ways: Vec<ResultSrcWay> = vec![];

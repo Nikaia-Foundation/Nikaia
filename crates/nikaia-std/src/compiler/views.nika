@@ -4292,11 +4292,21 @@ fn rsrc_callee(
 
 // The parameters of a function both kinds of text flow into, `String` or
 // `String?` (ADR-text-representation-v2 D13, D14).
-fn rsrc_mixed_params(asked: ref Asked, args: ref Vec[FnArg]) -> collections::BTreeSet[String] {
+//
+// **Only one the callee keeps is moved in** (#3178): a mixed parameter the
+// body only reads from (a view cut from it handed back) is lent what it is
+// given, so the result still views the argument.
+fn rsrc_mixed_params(
+	asked: ref Asked,
+	args: ref Vec[FnArg],
+	contract: ref FnContract?,
+) -> collections::BTreeSet[String] {
 	let mut out = rsrc_none()
+	let own = contract ?? return out
 	for arg in args {
-		if arg.ty.either && rsrc_text_or_none(asked, arg.ty) {
-			out.insert(asked.names.resolve(arg.name).clone())
+		let name = asked.names.resolve(arg.name).clone()
+		if arg.ty.either && rsrc_text_or_none(asked, arg.ty) && own.keeps.contains(name) {
+			out.insert(name)
 		}
 	}
 	return out
@@ -4508,13 +4518,14 @@ fn rsrc_seed(
 			if buffered(unit, asked, ret_type) {
 				let owner = text_of(asked, subject)
 				let key = rsrc_key(owner, function_name(asked.names, name))
+				let own_contract = asked.own.functions[key]?.clone()
 				known.insert(
 					key,
 					ResultSrcKnown {
 						declared: true,
 						params: rsrc_params(asked, receiver, args, config),
 						reach: rsrc_none(),
-						mixed: rsrc_mixed_params(asked, args),
+						mixed: rsrc_mixed_params(asked, args, own_contract),
 					},
 				)
 			}
@@ -4652,7 +4663,12 @@ fn rsrc_function(
 				reach.extend(sources.clone())
 			}
 			let before = known[key]?.clone()
-				?? ResultSrcKnown { declared: false, params: [], reach: rsrc_none(), mixed: rsrc_none() }
+				?? ResultSrcKnown {
+					declared: false,
+					params: [],
+					reach: rsrc_none(),
+					mixed: rsrc_none(),
+				}
 			let changed = before.reach.len() != reach.len()
 			known.insert(
 				key.clone(),
@@ -4660,7 +4676,7 @@ fn rsrc_function(
 					declared: true,
 					params: params,
 					reach: reach.clone(),
-					mixed: rsrc_mixed_params(asked, args),
+					mixed: rsrc_mixed_params(asked, args, own_contract),
 				},
 			)
 			if report {
