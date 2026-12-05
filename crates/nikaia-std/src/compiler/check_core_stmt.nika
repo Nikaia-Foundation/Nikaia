@@ -144,6 +144,8 @@ fn check_core_stmt_arms_all_reads(state: ref CheckState, value: ref Expr) -> boo
 fn check_core_stmt_a_get(world: ref CheckWorld, read: ref Expr) -> bool sync {
 	return match read {
 		Expr::MethodCall { method, .. } => world.words.resolve(method) == "get",
+		// `o?.get(k)` answers the same `Option` of a reference (#3008).
+		Expr::SafeMethod { method, .. } => world.words.resolve(method) == "get",
 		else => false,
 	}
 }
