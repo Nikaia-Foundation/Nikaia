@@ -74,7 +74,7 @@ fn sh(dir: String, script: String) -> String throws {
 // `other` pushes, `work` commits, keeps an uncommitted change and fetches.
 // KIND "lowered": both sides change the lowered file, theirs a new source;
 // "both": both also change the same source; "clean": theirs a new source,
-// ours another file; "docs": theirs only a note in `docs/`; "index": both
+// ours another source; "docs": theirs only a note in `docs/`; "index": both
 // change only the lowered index `lowered.rs`, theirs a new source;
 // "runtime": both change only the runtime's lowered index, theirs a new source;
 // "emitter": as "lowered" (theirs brings the new emitter, #2432).
@@ -97,7 +97,10 @@ fn setup(tmp: ref fs::Root, name: String, kind: String) -> String throws {
     if kind == "index" { theirs = f"echo theirs > {low}.rs; {theirs}" }
     if kind == "runtime" { theirs = f"echo theirs > {rt}.rs; {theirs}" }
     sh(other, f"{id}; {theirs}git add -A; git commit -q -m theirs; git push -q origin develop")
-    let mut ours = if kind == "both" { "echo ours > crates/src/a.nika; " } else { "echo ours > ours.txt; " }
+    // Ours changes a generator input too (but for "docs"): with only one side
+    // changing inputs the merge takes that side's generated files unchanged
+    // (drive_merge_one_side, tests/compiler/tests/drive_merge_one_side.nika).
+    let mut ours = if kind == "both" { "echo ours > crates/src/a.nika; " } else if kind == "docs" { "echo ours > ours.txt; " } else { "echo ours > ours.txt; echo ours-side > crates/src/c.nika; " }
     if lowered { ours = f"echo ours > {low}/a.rs; {ours}" }
     if kind == "index" { ours = f"echo ours > {low}.rs; {ours}" }
     if kind == "runtime" { ours = f"echo ours > {rt}.rs; {ours}" }

@@ -64,7 +64,7 @@ impl CheckState {
             self.nameable(&bound, span, "a `let`");
             self.a_tuple_part_is_lent(lent, &bound, nikaia_std::index::get(&parts, nikaia_std::index::at(index)), at, frame);
             let mut ty = (*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).clone();
-            if self.facts.copied_tuple_parts.contains(&(at, nikaia_std::block::Text::from(bound.to_string()))) { ty = ty.owned(); }
+            if self.facts.copied_tuple_parts.contains(&(at, nikaia_std::block::Text::from(bound.to_string()))) { ty = ty.owned(); } else if lent && bound != "_" && !a_copy_by_value(&ty) { ty = ty.as_a_view(); }
             let id = self.a_new_binding();
             let mut local = CheckLocal::free(nikaia_std::block::Text::from(bound.to_string()), ty, id);
             let changeable = mutable && (mut_names.is_empty() || *nikaia_std::index::get(&mut_names, nikaia_std::index::at(index)));

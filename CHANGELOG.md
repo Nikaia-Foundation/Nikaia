@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1626] — 2026-12-05
+
+**nikaia test hands on the seed it was handed, so a nikaia test inside a test reads std from the outer run**
+- nikaia test: a test's scratch directories go when it ends, and a nikaia test inside a test reads std from the outer run's seed
+
 ## [0.0.1625] — 2026-12-05
 
 **BigInt's consuming twins carry @twin_of and no program names them (ADR-text-representation-v2 D6, D43) (#2837)**

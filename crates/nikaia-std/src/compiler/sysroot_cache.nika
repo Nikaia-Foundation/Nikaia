@@ -734,6 +734,21 @@ pub fn sysroot_seed_var() -> String {
 	return "NIKAIA_CACHE_SEED"
 }
 
+/// **The seed `nikaia test` hands each test it runs** (#3238): the seed this
+/// run was handed itself, where it was handed one, so a `nikaia test` that a
+/// test starts with a fresh cache passes the outer run's `std` on to its own
+/// builds and tests instead of that fresh cache, which holds no `std` yet;
+/// else `own`, this run's cache. An empty seed handed is a test asking for a
+/// cold build, and its runs hand their own cache, as before.
+pub fn sysroot_seed_handed(own: ref fs::Path) -> fs::Path sync {
+	let named = env::var(sysroot_seed_var()) ?? return own.clone()
+	if named.len() == 0 {
+		return own.clone()
+	}
+	let seed: fs::Path = named
+	return seed
+}
+
 /// The directory of a cache that holds `std`'s compiled crates, one tree a key
 /// (`Sysroot::rlib_cache`).
 comptime SYSROOT_RLIB: ref String = "rlib"
