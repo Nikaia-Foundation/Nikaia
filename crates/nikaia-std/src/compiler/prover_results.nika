@@ -2,7 +2,7 @@
 //
 // **What the prover hands the rest of the compiler** (ADR-269), moved from
 // the compiler's `prove` (ADR-294, #436 step 4): how each `assert` is held,
-// what a checked entry checks, how a call reaches a function with a
+// what a precondition checks, how a call reaches a function with a
 // precondition, and the contract the ledger publishes.
 
 /// How the compiler holds one `assert` (ADR-269 D4-D6, D11).
@@ -47,24 +47,28 @@ pub struct PreconditionCheck {
 
 /// **How a call reaches a function with a precondition** (ADR-269 D20).
 pub enum CallReach {
-	/// Every precondition is proved here: the unchecked entry.
+	/// Every precondition is proved here: the call checks nothing.
 	Proved,
 	/// The call checks what it does not prove, with its arguments in place
-	/// of the parameters, then takes the unchecked entry.
+	/// of the parameters, then calls the body.
 	Checked(Vec[PreconditionCheck]),
-	/// The call cannot check it - an argument the prover doesn't read - and
-	/// reaches the checked entry.
-	Through,
+	/// The call cannot check it with its arguments in place - one the prover
+	/// doesn't read - so it binds them to the callee's parameters first, the
+	/// names given (`self` the receiver), and checks every precondition over
+	/// those (#3254): the function has one body, with no entry that checks.
+	Through(Vec[String], Vec[PreconditionCheck]),
 }
 
 /// Two calls that read the same are one key: the more careful answer holds
 /// for both.
 pub fn joined_reach(a: CallReach, b: CallReach) -> CallReach {
+	// A `Through` checks every precondition of the callee, so it holds for
+	// the other call too.
 	return match a {
-		CallReach::Through => CallReach::Through,
+		CallReach::Through(names, checks) => CallReach::Through(names, checks),
 		CallReach::Proved => b,
 		CallReach::Checked(first) => match b {
-			CallReach::Through => CallReach::Through,
+			CallReach::Through(names, checks) => CallReach::Through(names, checks),
 			CallReach::Proved => CallReach::Checked(first),
 			CallReach::Checked(second) => CallReach::Checked(both_checks(first, second)),
 		},

@@ -213,7 +213,7 @@ fn a_parameter_claim_is_a_precondition_the_caller_proves() {
     );
     assert_eq!(out, "25 75 0\n");
     assert_eq!(call_checks(&rust), 0, "{rust}");
-    assert!(rust.contains("percent__unchecked(1, 4)"), "{rust}");
+    assert!(rust.contains("percent(1, 4)"), "{rust}");
 
     let (out, rust) = ran(
         "prove-call-check",
@@ -244,12 +244,11 @@ fn a_parameter_claim_is_a_precondition_the_caller_proves() {
     assert_eq!(call_checks(&rust), 1, "{rust}");
 }
 
-/// **ADR-269 D20: a caller the prover doesn't see reaches the checked
-/// entry**: a `pub fn` and a method have a precondition like any function,
-/// and a function handed on as a value is its checked entry, while the calls
-/// the prover saw prove theirs and take the unchecked one.
+/// **ADR-269 D20: a function with a precondition has one body** (#3254): a
+/// `pub fn` and a method have a precondition like any function, and the
+/// calls that prove it call the body with no check.
 #[test]
-fn a_caller_the_prover_does_not_see_reaches_the_checked_entry() {
+fn a_function_with_a_precondition_has_one_body() {
     let source = "struct Counter {\n\
                   \x20   total: i64,\n\
                   }\n\
@@ -279,12 +278,13 @@ fn a_caller_the_prover_does_not_see_reaches_the_checked_entry() {
     );
     let (out, rust) = ran("prove-entries", source);
     assert_eq!(out, "2 3 3\n");
-    assert!(rust.contains("pub fn half__unchecked(n: i64)"), "{rust}");
-    assert!(rust.contains("half__unchecked(4)"), "{rust}");
+    // One body (ADR-269 D20, #3254), called where the call proves it.
+    assert!(rust.contains("pub fn half(n: i64)"), "{rust}");
+    assert!(!rust.contains("__unchecked"), "{rust}");
+    assert!(rust.contains("half(4)"), "{rust}");
     // The bounds walk proves a method's precondition at a call on another
     // receiver (#776).
-    assert!(rust.contains("c.add__unchecked(2)"), "{rust}");
-    assert!(rust.contains("self.add__unchecked(n)"), "{rust}");
+    assert!(rust.contains("c.add(2)"), "{rust}");
 }
 
 /// **D6: a claim about data from outside the program** is refused with where
@@ -671,7 +671,7 @@ fn a_callee_precondition_is_carried_back_through_the_call() {
     );
     assert_eq!(out, "50 1\n");
     assert_eq!(call_checks(&rust), 0, "{rust}");
-    assert!(rust.contains("percent__unchecked(1, x - 2)"), "{rust}");
+    assert!(rust.contains("percent(1, x - 2)"), "{rust}");
 }
 
 /// **A call that comes back to its own function is not carried back**:

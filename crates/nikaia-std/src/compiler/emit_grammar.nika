@@ -50,6 +50,14 @@ fn emit_span_rule() -> String {
 	return "__nikaia_span"
 }
 
+/// Whether a rule's value is a plain `Bytes`: lent, it is the run `&[u8]`.
+fn emit_grammar_plain_bytes(world: ref EmitWorld, ty: ref Type) -> bool {
+	return emit_text(world, ty.name) == "Bytes"
+		&& ty.generics.is_empty()
+		&& !ty.is_nullable
+		&& !ty.is_slice
+}
+
 /// **A `text::Match` a rule hands back is a view of the input** (ADR-text-positions-v3
 /// D7): its lifetime is the input's, `'a`, which the backend's head declares.
 fn emit_grammar_input_lifetime(written: ref String) -> String {
@@ -949,6 +957,10 @@ impl EmitState {
 			let mut written = host.ty_named(walk, owned)
 			if arg.ty.is_view && written == "String" {
 				written = "&str"
+			} else if arg.ty.is_view && emit_grammar_plain_bytes(world, arg.ty) {
+				// **A lent `Bytes` is a run of bytes** (ADR-373 D4, ADR-320
+				// D11), as a function's is: a bound `bytes(..)` is one (#3197).
+				written = "&[u8]"
 			} else if arg.ty.is_view {
 				written = f"&{written}"
 			}
@@ -1973,6 +1985,8 @@ impl EmitState {
 						let mut ty = host.ty_named(walk, owned)
 						if arg.ty.is_view && ty == "String" {
 							ty = "&str"
+						} else if arg.ty.is_view && emit_grammar_plain_bytes(world, arg.ty) {
+							ty = "&[u8]"
 						} else if arg.ty.is_view {
 							ty = f"&{ty}"
 						}

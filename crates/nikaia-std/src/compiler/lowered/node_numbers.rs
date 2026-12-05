@@ -313,6 +313,7 @@ pub(crate) fn numbers_stmt(stmt: Stmt, st: &mut NodeNumbersState) -> Stmt {
         },
         Stmt::Return(value) => { return Stmt::Return(numbers_maybe_expr(value, st)); },
         Stmt::Expr(value) => { return Stmt::Expr(numbers_expr(value, st)); },
+        Stmt::Emit(value) => { return Stmt::Emit(numbers_expr(value, st)); },
         other => { return other; },
     }
 }

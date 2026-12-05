@@ -533,6 +533,13 @@ fn numbers_stmt(stmt: Stmt, mut st: NodeNumbersState) -> Stmt {
 		Stmt::Expr(value) => {
 			return Stmt::Expr(numbers_expr(value, st))
 		},
+		// **An `emit`'s item is numbered as any value is** (ADR-383 D2,
+		// #3197): left out, every node of every item kept the one parsed
+		// id, so what the checker learnt of one (an argument lent) it
+		// learnt of all of them.
+		Stmt::Emit(value) => {
+			return Stmt::Emit(numbers_expr(value, st))
+		},
 		other => {
 			return other
 		},
