@@ -427,6 +427,7 @@ impl EmitState {
             out.push("          empty @ at\n");
             out.push("            -> { ::nikaia_std::text::Span::of(at).start }\n");
         }
+        walk.grammar_lexical = false;
         let mut at: i64 = 0;
         while at < walk.grammar_members.len() as i64 {
             let members = (*unsafe { nikaia_std::proven::read(&walk.grammar_members, (at) as usize) }).clone();
@@ -445,9 +446,20 @@ impl EmitState {
             out.push("          sep x:item\n");
             out.push("            -> { x }\n");
         }
+        for i in 0..walk.grammar_scan_conds.len() as i64 {
+            out.push(&format!("\n        use super::__nikaia_scan_{}_{} as __nikaia_scan_{};\n", name, i, i));
+            let params = nikaia_std::block::Text::from((*nikaia_std::index::get(&walk.grammar_scan_params, nikaia_std::index::at(i))).to_string());
+            let taken = if !params.is_empty() { format!("({})", params) } else { String::from("") };
+            out.push(&format!("        extern rule __nikaia_scan_{}{} -> ();\n", i, taken));
+        }
         out.push("    }\n");
         if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push("} }\n"); } else { out.push("}\n"); }
         if lines { out.push(&emit_same_line_function(name, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |rule| { rule.stream && rule.is_entry }) { __nikaia_found = true; break; } } __nikaia_found } } }))); }
+        for i in 0..walk.grammar_scan_conds.len() as i64 { out.push(&emit_scan_function(name, i, nikaia_std::index::get(&walk.grammar_scan_params, nikaia_std::index::at(i)), nikaia_std::index::get(&walk.grammar_scan_names, nikaia_std::index::at(i)), unsafe { nikaia_std::proven::read(&walk.grammar_scan_conds, (i) as usize) })); }
+        walk.grammar_scan_params = vec![];
+        walk.grammar_scan_names = vec![];
+        walk.grammar_scan_conds = vec![];
+        walk.grammar_lexical = false;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -469,7 +481,7 @@ impl EmitState {
             Some(text) => { label = format!(" # {}", rust_string(text)); },
             None => { },
         }
-        #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut values: Vec<String> = vec![];
         let taken: GrammarRule = nikaia_std::index::or(match walk.grammar_values.get(nikaia_std::index::as_text(&(emit_text(world, rule.name)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -482,6 +494,17 @@ impl EmitState {
             values.push(format!("{}: {}", emit_text(world, arg.name), written));
         }
         values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(format!("{}: {}", emit_text(world, option.name), host.ty_named(walk, &option.ty)?)); }
+        let mut value_names: Vec<String> = vec![];
+        value_names.reserve(taken.args.iter().size_hint().0); for arg in taken.args.iter() { value_names.push(emit_text(world, arg.name)); }
+        value_names.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { value_names.push(emit_text(world, option.name)); }
+        walk.grammar_value_names = value_names;
+        walk.grammar_value_params = values.copy_owned();
+        let mut labels: Vec<String> = vec![];
+        for alt in rule.alts.iter() { emit_label_names(world, &alt.pattern.node, &mut labels); }
+        walk.grammar_labels = labels;
+        let own_name = emit_text(world, rule.name);
+        let first = own_name.as_bytes();
+        walk.grammar_lexical = !first.is_empty() && *unsafe { nikaia_std::proven::read(&first, (0) as usize) } >= 65 && *unsafe { nikaia_std::proven::read(&first, (0) as usize) } <= 90;
         let taken = if values.is_empty() { String::from("") } else { format!("({})", nikaia_std::block::Text::from(values.join(", "))) };
         let rule_name = if renamed.is_empty() { emit_text(world, rule.name) } else { nikaia_std::block::Text::from(renamed.to_string()) };
         if rule.stream && rule.is_entry {

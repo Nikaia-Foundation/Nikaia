@@ -849,6 +849,7 @@ impl EmitState {
 			out.push("          empty @ at\n")
 			out.push("            -> { ::nikaia_std::text::Span::of(at).start }\n")
 		}
+		walk.grammar_lexical = false
 		let mut at: i64 = 0
 		while at < walk.grammar_members.len() as i64 {
 			let members = walk.grammar_members[at].clone()
@@ -867,6 +868,14 @@ impl EmitState {
 			out.push("          sep x:item\n")
 			out.push("            -> { x }\n")
 		}
+		// **Each guarded run's scan is an `extern rule`** (#3193,
+		// `emit_scanned_run`) over the function written after the grammar.
+		for i in 0..<walk.grammar_scan_conds.len() {
+			out.push(f"\n        use super::__nikaia_scan_{name}_{i} as __nikaia_scan_{i};\n")
+			let params = walk.grammar_scan_params[i].clone()
+			let taken = if params.len() > 0 { f"({params})" } else { "" }
+			out.push(f"        extern rule __nikaia_scan_{i}{taken} -> ();\n")
+		}
 		out.push("    }\n")
 		if !bytes && emit_stream_readers(def, self.offered_to_rust).len() > 0 {
 			out.push("} }\n")
@@ -879,6 +888,19 @@ impl EmitState {
 				def.rules.iter().any(fn(rule) { rule.stream && rule.is_entry }),
 			))
 		}
+		for i in 0..<walk.grammar_scan_conds.len() {
+			out.push(emit_scan_function(
+				name,
+				i,
+				walk.grammar_scan_params[i],
+				walk.grammar_scan_names[i],
+				walk.grammar_scan_conds[i],
+			))
+		}
+		walk.grammar_scan_params = []
+		walk.grammar_scan_names = []
+		walk.grammar_scan_conds = []
+		walk.grammar_lexical = false
 	}
 
 	fn emit_grammar_rule[H: EmitHost](
@@ -935,6 +957,28 @@ impl EmitState {
 		for option in rule.config {
 			values.push(f"{emit_text(world, option.name)}: {host.ty_named(walk, option.ty)}")
 		}
+		// What a guarded run's scan may read (#3193, `emit_scanned_run`):
+		// the rule's values as its header writes them, and the names its
+		// labels bind, which a scan cannot see.
+		let mut value_names: Vec[String] = []
+		for arg in taken.args {
+			value_names.push(emit_text(world, arg.name))
+		}
+		for option in rule.config {
+			value_names.push(emit_text(world, option.name))
+		}
+		walk.grammar_value_names = value_names
+		walk.grammar_value_params = values.clone()
+		let mut labels: Vec[String] = []
+		for alt in rule.alts {
+			emit_label_names(world, alt.pattern.node, labels)
+		}
+		walk.grammar_labels = labels
+		// lexical: the backend's test, an upper-case first letter; one past
+		// ASCII is left to the backend's form
+		let own_name = emit_text(world, rule.name)
+		let first = own_name.bytes
+		walk.grammar_lexical = first.len() > 0 && first[0] >= 65 && first[0] <= 90
 		let taken = if values.is_empty() { "" } else { f"({values.join(", ")})" }
 		// A grammar's own `WS` under the recording one keeps its body and
 		// takes `renamed` (`emit_grammar_body`).
