@@ -1,0 +1,18 @@
+refuted: exit 1
+error[NK1207]: This call breaks `half`'s precondition `n >= 2` every time it is reached.
+error[NK1207]: This call breaks `Box::take`'s precondition `n >= 1` every time it is reached.
+proved: exit 0
+2
+1
+4
+
+unproved: exit 1
+error[NK1300]: `Box::take: n >= 1` is not proved: nothing before the call shows it.
+error[NK1300]: `half: n >= 2` is not proved: nothing before the call shows it.
+warn: exit 101
+2
+3
+3
+warning[NK1300]: `Box::take: n >= 1` is not proved: nothing before the call shows it.
+warning[NK1300]: `half: n >= 2` is not proved: nothing before the call shows it.
+precondition of `half`: `n >= 2`

@@ -143,17 +143,17 @@ pub fn infer(
     nika::panics_settle(&graph, ledger);
 }
 
-/// **The unit's facts with the result summaries its check proves** (ADR-359
-/// D14, #2684): the ledger's check proves nothing (#727), so the private
-/// functions' summaries the program's check hands its lowering are proved
-/// here, by the same prover, and the lowering's question matches the
-/// ledger's.
-fn with_summaries(
+/// **The unit proved as the build proves it, from the ledger's check**
+/// (ADR-269 D5, D18, #3272): what it publishes, before any unit of the
+/// package is proved for the build.
+pub(super) fn proved_for_the_ledger(
     parsed: &Parsed,
-    facts: &crate::check::CheckFacts,
+    facts: Option<&crate::check::CheckFacts>,
     own: &Ledger,
     library: &Ledger,
-) -> crate::check::CheckFacts {
+) -> crate::prove::Proved {
+    let empty = crate::check::CheckFacts::empty();
+    let facts = facts.unwrap_or(&empty);
     let claims: BTreeSet<(i64, i64)> = facts.claims.keys().cloned().collect();
     let comptimes = crate::prove::comptimes_of(
         parsed,
@@ -168,8 +168,21 @@ fn with_summaries(
         &facts.unfit_numbers,
         &facts.map_indices,
     );
+    crate::prove::prove(parsed, own, library, &claims, &comptimes, None)
+}
+
+/// **The unit's facts with the result summaries its check proves** (ADR-359
+/// D14, #2684): the ledger's check proves nothing (#727), so the private
+/// functions' summaries the program's check hands its lowering are proved
+/// here, by the same prover, and the lowering's question matches the
+/// ledger's.
+fn with_summaries(
+    parsed: &Parsed,
+    facts: &crate::check::CheckFacts,
+    own: &Ledger,
+    library: &Ledger,
+) -> crate::check::CheckFacts {
     let mut summed = facts.clone();
-    summed.summaries =
-        crate::prove::prove(parsed, own, library, &claims, &comptimes, None).summaries;
+    summed.summaries = proved_for_the_ledger(parsed, Some(facts), own, library).summaries;
     summed
 }

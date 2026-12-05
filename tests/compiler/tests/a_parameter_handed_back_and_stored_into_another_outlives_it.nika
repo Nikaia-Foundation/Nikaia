@@ -1,0 +1,32 @@
+// A parameter a function hands back as a view and also stores a view of
+// into a `mut` list parameter outlives that list's items (found under
+// #2989): `fn walk<'r: 'a, 'a>(value: &'r Shape, seen: &mut Vec<&'a
+// Inner>) -> &'r Shape`. The two lifetimes were unrelated before, and
+// rustc refused the push (NK1343, "lifetime may not live long enough").
+struct Inner { n: i64 }
+
+enum Shape {
+	One(Inner),
+	Two(Inner, Inner),
+}
+
+fn walk(value: ref Shape, mut seen: Vec[ref Inner]) -> ref Shape {
+	match value {
+		Shape::Two(a, _) => {
+			seen.push(a)
+			return value
+		},
+		else => return value,
+	}
+}
+
+fn main() throws {
+	let s = Shape::Two(Inner { n: 1 }, Inner { n: 2 })
+	let mut seen: Vec[ref Inner] = []
+	let back = walk(s, seen)
+	println(f"{seen.len()}")
+	match back {
+		Shape::One(_) => println("one"),
+		else => println("two"),
+	}
+}

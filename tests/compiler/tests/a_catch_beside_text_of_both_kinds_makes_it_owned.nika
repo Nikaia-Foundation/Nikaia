@@ -1,0 +1,43 @@
+// #2989: a `catch` whose guarded call hands back text of both kinds (a
+// view of its parameter on one path, text of its own on the other) and
+// whose handler hands back owned text makes the call's text owned, as an
+// `if`'s arm beside owned text is (Part I 7.1, ADR-async-v7 D22): on a
+// plain call, a tuple of two, a group of two tasks as a tuple, a group
+// whose tasks a `let` binds, and a tuple beside a number. The arms of the
+// Rust `match` disagreed before (NK1343).
+struct Boom { code: i64 }
+
+impl Error for Boom {
+	fn message(ref self) -> String {
+		return "boom"
+	}
+}
+
+fn load(name: String) -> String throws {
+	if name == "b" {
+		throw Boom { code: 1 }
+	}
+	if name.len() > 3 {
+		return name
+	}
+	return name + "!"
+}
+
+fn main() throws {
+	let one = load("long") catch { "fallback" }
+	println(one)
+	let caught = load("b") catch { "fallback" }
+	println(caught)
+	let pair = (load("a") catch { "x" }, load("b") catch { "y" })
+	println(f"{pair.0} {pair.1}")
+	let p = async { (async load("a"), async load("b")) } catch { ("x", "y") }
+	println(f"{p.0} {p.1}")
+	let q = async { (async load("a"), async load("long")) } catch { ("x", "y") }
+	println(f"{q.0} {q.1}")
+	let g = async {
+		let first = async load("a")
+		let second = async load("c")
+		(first, second)
+	} catch { ("x", "y") }
+	println(f"{g.0} {g.1}")
+}

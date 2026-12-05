@@ -1,0 +1,82 @@
+/// What a function returning `i64?` hands back at every present return holds
+/// of the value a caller has past the null test (ADR-prover-found-facts-v1
+/// D4, #2784): `at` returns `null` or a `for` index of `xs`, and `Tab.at`
+/// `null` or a position it pushed below `self.ys.len()`; past `?? return`,
+/// `?? continue`, a `match` arm's name or `!= null` the value indexes the
+/// list.
+fn at(xs: Vec[i64], v: i64) -> i64? sync {
+	for i in 0..<xs.len() {
+		if xs[i] == v {
+			return i
+		}
+	}
+	return null
+}
+
+fn first(xs: Vec[i64]) -> i64 sync {
+	let i = at(xs, 3) ?? return 0
+	return xs[i]
+}
+
+fn each(xs: Vec[i64]) -> i64 sync {
+	let mut s = 0
+	for k in 0..<3 {
+		let i = at(xs, k) ?? continue
+		s = xs[i]
+	}
+	return s
+}
+
+struct Tab {
+	xs: Vec[i64],
+	ys: Vec[i64],
+}
+
+impl Tab {
+	fn add(ref mut self, x: i64) -> i64 sync {
+		let v = self.ys.len()
+		self.xs.push(x)
+		self.ys.push(0)
+		return v
+	}
+
+	fn at(ref mut self, x: i64) -> i64? sync {
+		if x < 0 {
+			return null
+		}
+		return self.add(x)
+	}
+
+	fn read(ref mut self, x: i64) -> i64 sync {
+		let v = self.at(x) ?? return -1
+		if self.ys[v] == 0 {
+			return self.xs[v]
+		}
+		return -1
+	}
+
+	fn pick(ref mut self, x: i64) -> i64 sync {
+		match self.at(x) {
+			null => {
+				return -1
+			}
+			v => {
+				return self.ys[v]
+			}
+		}
+	}
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 3, 2]
+	println(first(xs))
+	println(each(xs))
+	let j = at(xs, 2)
+	if j != null {
+		println(xs[j])
+	}
+	let mut t = Tab { xs: [], ys: [] }
+	println(t.read(4))
+	println(t.pick(5))
+	println(t.pick(-1))
+}

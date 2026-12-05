@@ -1050,7 +1050,7 @@ signature = "(ref mut self, l: u32, by: i64)"
 
 [fn."logic::SvSimplex::integer_values"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref self) -> collections::BTreeMap[String, i64]"
 
