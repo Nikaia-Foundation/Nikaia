@@ -1150,7 +1150,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
                     state.facts.map_gets.insert(id_of(expr) as i64);
                     if check_core_method_a_list(inner) { state.flow.list_gets.insert(id_of(expr) as i64); }
                 }
-                return check_core_a_safe_call(state, world, host, &inner.clone(), receiver, method, args, config, witness, span);
+                return check_core_a_safe_call(state, world, host, expr, &inner.clone(), receiver, method, args, config, witness, span);
             },
             Ty::Unknown => {
                 unknown = true;

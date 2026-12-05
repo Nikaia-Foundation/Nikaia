@@ -1645,7 +1645,7 @@ pub(crate) fn check_core_safe_call_type_keys(world: &CheckWorld<'_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, inner: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], witness: i64, span: &Span) -> Ty {
+pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, inner: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], witness: i64, span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
     let read_within = witness >= 0 && check_core_method_connection(&inner) && name == "read";
     let within = witness >= 0 && check_core_call_on_task_handle(&inner) && name == "join" || read_within;
@@ -1693,7 +1693,11 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
     let inside = state.inside_a_door;
     let called: Option<Ty> = check_core_a_called_field(state, world, host, &inner, receiver, method, &given, inside, span);
     let mut reached: Ty = Ty::Unknown;
-    if called.is_some() { reached = nikaia_std::index::or(called, || Ty::Unknown); } else { reached = check_core_call_on(state, world, host, &inner, receiver, method, &given, &written, span); }
+    if called.is_some() { reached = nikaia_std::index::or(called, || Ty::Unknown); } else {
+        reached = check_core_call_on(state, world, host, &inner, receiver, method, &given, &written, span);
+        let widened: Option<Ty> = state.wide_method(world, expr, &inner, &name, span);
+        if widened.is_some() { reached = nikaia_std::index::or(widened, || Ty::Unknown); }
+    }
     let mut a_view = reached.is_a_view();
     let mut flattened = false;
     let mut unknown = false;

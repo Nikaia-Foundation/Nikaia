@@ -192,6 +192,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
+		node: ref Expr,
 		receiver: ref Expr,
 		method: winnow_grammar::Symbol,
 		args: ref Vec[Expr],
@@ -262,6 +263,19 @@ impl EmitState {
 			out.push("{ let __nikaia_tuple = &__nikaia_it; ")
 			out.push(emit_tuple_part_copies(parts))
 			out.push(" }")
+			done = true
+		} else if self.emit_wide_reached(
+			world,
+			walk,
+			out,
+			host,
+			node_key(node),
+			args,
+			depth + 1,
+			flow,
+			scope,
+		) {
+			// **A method of `std`'s `Wide[T]`** (#2936, `emit_core_wide.nika`).
 			done = true
 		} else if text_copy {
 			out.push(f"{block_text_open(self.on_block_types())}__nikaia_it.to_string(){block_text_close(self.on_block_types())}")
