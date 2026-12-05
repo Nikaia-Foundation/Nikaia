@@ -379,7 +379,11 @@ pub grammar Yaml {
 			}
 		}
 		| Bom? v:Explicit([], left) e:Ended z:AtEnd -> {
-			let mut all = handed_over(Document { root: v, start: true, end: e, directives: [] }, e, z)
+			let mut all = handed_over(
+				Document { root: v, start: true, end: e, directives: [] },
+				e,
+				z,
+			)
 			for ev in all.drain() {
 				emit ev
 			}
@@ -508,7 +512,9 @@ pub grammar Yaml {
 	// indentation `Block` counts, with each line's spaces scanned once. On
 	// that next line the step of the fold fails at its first character.
 	rule Indentation -> i64 =
-		m:count(" ") r:fold(BlankThenSpaces, no_line, fn(_a, s) { s }) -> { if r < 0 { m } else { r } }
+		m:count(" ") r:fold(BlankThenSpaces, no_line, fn(_a, s) { s }) -> {
+			if r < 0 { m } else { r }
+		}
 	rule BlankThenSpaces -> i64 = (" " | "\t")* Comment? "\n" m:count(" ") -> { m }
 	// No document marker begins a node: one stands at the start of a line.
 	rule Unmarked(m: i64) = if(m > 0) -> { } | not(Marker) -> { }
@@ -2142,11 +2148,15 @@ impl Loader {
 			else => n.value
 		}
 		self.made += 1
+		let full = match resolved(self.directives, n.tag) {
+			null => null
+			t => t.clone()
+		}
 		let out = Node {
 			start: n.start,
 			end: n.end,
 			anchor: n.anchor,
-			tag: resolved(self.directives, n.tag),
+			tag: full,
 			flow: n.flow,
 			raw: n.raw,
 			style: n.style,
