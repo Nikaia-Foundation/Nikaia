@@ -199,7 +199,6 @@ pub(crate) fn names_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn as_this_program_says(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, trait_name: &str) -> String {
     if world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { return nikaia_std::block::Text::from(trait_name.to_string()); }
     let segments: Vec<&str> = key.split("::").collect::<Vec<_>>();

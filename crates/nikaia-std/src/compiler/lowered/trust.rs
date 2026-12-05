@@ -641,7 +641,6 @@ pub(crate) fn tm_remember(name: Option<winnow_grammar::Symbol>, words: &winnow_g
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses) {
     let ret = format!("r:{}", fname);
     let mut first: collections::BTreeMap<winnow_grammar::Symbol, i64> = collections::BTreeMap::new();
@@ -1230,7 +1229,6 @@ pub fn escaped_sinks(program: &Program, words: &winnow_grammar::InternerContext,
     plan
 }
 
-#[inline(always)]
 pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, plan: &mut EscapePlan) {
     let mut classes = MapClasses { parent: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), lets: vec![], slots: vec![], unread: false, escaped: vec![] };
     let mut first: collections::BTreeMap<winnow_grammar::Symbol, i64> = collections::BTreeMap::new();

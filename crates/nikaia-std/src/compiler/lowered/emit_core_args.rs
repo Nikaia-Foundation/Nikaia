@@ -1709,7 +1709,6 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    #[inline(always)]
     pub(crate) fn emit_async_share(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, block: &Block, id: i64, from: i64, to: i64, started: &[(String, i64, i64)]) {
         if self.facts.async_shared.contains(&id) || (nikaia_std::index::get(&block.stmts, nikaia_std::index::at(to)).span.start as i64) != self.emit_async_waits_before(id) { return; }
         #[allow(unused_mut)] let mut owned: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);

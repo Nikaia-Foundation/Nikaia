@@ -251,7 +251,6 @@ pub(crate) fn cx_claim(symbols: &mut collections::BTreeSet<String>, symbol: &str
     Ok(())
 }
 
-#[inline(always)]
 pub(crate) fn cx_record_type(record: &CxRecord, ctx: &CxCtx) -> String {
     let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
     let upper = nikaia_std::block::Text::from(ctx.upper.to_string());
@@ -435,7 +434,6 @@ pub(crate) struct CxParams {
     pub(crate) call_args: Vec<String>,
 }
 
-#[inline(always)]
 pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, contracts: &Ledger, entry: &CxEntry, build: &mut CxBuild) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
     let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
     let written = entry.written();

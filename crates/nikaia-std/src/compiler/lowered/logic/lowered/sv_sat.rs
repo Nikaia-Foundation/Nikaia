@@ -241,7 +241,6 @@ impl SvSat {
         self.assign(l, -1);
         { let __nikaia_stored = id as i64; nikaia_std::index::set(&mut self.unit, nikaia_std::index::at(v), __nikaia_stored); }
     }
-    #[inline(always)]
     pub(crate) fn propagate(&mut self) -> i64 {
         while self.head < self.trail.len() as i64 {
             let p = *nikaia_std::index::get(&self.trail, nikaia_std::index::at(self.head));

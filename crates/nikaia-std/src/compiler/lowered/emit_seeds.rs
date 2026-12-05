@@ -60,7 +60,6 @@ impl EmitSeedsTables {
         for w in words.iter() { if emit_seeds_is_map(w) { sum += 1; } else { sum += self.arity(w); } }
         sum
     }
-    #[inline(always)]
     pub(crate) fn count_types(&mut self, declared: &[EmitSeedsDeclared]) {
         self.types.clear();
         for d in declared.iter() { if !self.excluded.contains(nikaia_std::index::as_text(&d.name)) { self.types.insert(nikaia_std::block::Text::from(d.name.to_string()), 0); } }
@@ -238,7 +237,6 @@ pub(crate) fn emit_seeds_structs(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>
     declared
 }
 
-#[inline(always)]
 pub(crate) fn emit_seeds_read_barriers(tables: &mut EmitSeedsTables, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) {
     for unit in units.iter() {
         for item in unit.items.iter() {

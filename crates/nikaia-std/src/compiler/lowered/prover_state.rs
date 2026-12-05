@@ -124,7 +124,6 @@ impl ProverState {
             if !shown { self.broken.insert((nikaia_std::block::Text::from(owner.to_string()), index)); }
         }
     }
-    #[inline(always)]
     pub(crate) fn through_loops(&mut self, arena: &mut logic::TermArena, scope: &ProverScope, claim: i64, base: Vec<i64>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<String> {
         let mut facts = base;
         let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -683,7 +682,6 @@ pub(crate) fn postconditions_for(arena: &mut logic::TermArena, posts: &[PostClai
     out
 }
 
-#[inline(always)]
 pub(crate) fn summed_read(arena: &logic::TermArena, scope: &ProverScope, claim: i64) -> Vec<String> {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     arena.variables(claim, &mut names);
@@ -736,7 +734,6 @@ pub(crate) fn summed_ties(read: &collections::BTreeSet<String>, names: &collecti
     false
 }
 
-#[inline(always)]
 pub(crate) fn summed_facts(arena: &mut logic::TermArena, scope: &ProverScope, read: &[String]) -> Vec<i64> {
     let mut facts = scope.facts.copy_owned();
     for bound in read.iter() {
@@ -851,7 +848,6 @@ pub(crate) fn given_paths(arena: &mut logic::TermArena, words: &winnow_grammar::
     }
 }
 
-#[inline(always)]
 pub(crate) fn property_given(rest: &str, params: &[String], args: &[Expr], words: &winnow_grammar::InternerContext) -> Option<String> {
     if !rest.starts_with(&*property_mark()) && !::core::convert::identity(match (AsRef::<str>::as_ref(&(rest)), AsRef::<str>::as_ref(&(property_mark())), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find(".") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + ".".len()..].strip_prefix(__nikaia_f1).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { return Some(nikaia_std::block::Text::from(rest.to_string())); }
     let open = match nikaia_std::text::find_first(&rest, &"(") { Some(__nikaia_value) => __nikaia_value, None => return Some(nikaia_std::block::Text::from(rest.to_string())) };

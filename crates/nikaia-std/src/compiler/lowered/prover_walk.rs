@@ -2077,7 +2077,6 @@ pub(crate) fn prover_pattern_names(pattern: &MatchPattern, words: &winnow_gramma
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn prover_side(arena: &mut logic::TermArena, side: &ProverScope, own: &collections::BTreeSet<String>, before: &collections::BTreeSet<i64>, outer: &collections::BTreeSet<String>, dropped: &collections::BTreeSet<String>, earlier: &collections::BTreeMap<String, String>, assigns: &collections::BTreeSet<String>, tag: &str) -> i64 {
     let mut parts: Vec<i64> = vec![];
     for fact in side.with_history() {
@@ -2105,7 +2104,6 @@ pub(crate) fn prover_side(arena: &mut logic::TermArena, side: &ProverScope, own:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn prover_carried_loops(arena: &logic::TermArena, side: &ProverScope, outer_loops: &collections::BTreeSet<i64>, own: &collections::BTreeSet<String>, outer: &collections::BTreeSet<String>, dropped: &collections::BTreeSet<String>) -> Vec<LoopRecord> {
     let mut kept: Vec<LoopRecord> = vec![];
     for record in side.loops.iter() {
@@ -2559,7 +2557,6 @@ pub(crate) fn raw_sink_through(walk: &mut ProverWalk, callee: &str, args: &[Expr
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn raw_sink_root_through(walk: &mut ProverWalk, sink: &ParamSink, shown: &str, written: &Expr, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
     let mut joins: Vec<Expr> = vec![];
     let arg = raw_sink_root(written, scope, words, &mut *written_of, &mut joins);

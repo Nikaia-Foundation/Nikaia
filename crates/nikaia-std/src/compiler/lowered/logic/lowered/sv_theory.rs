@@ -58,7 +58,6 @@ pub(crate) struct SvSpelled {
     pub(crate) multipliers: Vec<i64>,
 }
 
-#[inline(always)]
 pub(crate) fn sv_spelled_sum(a: i64, x: &SvSpelled, b: i64, y: &SvSpelled) -> Option<SvSpelled> {
     let mut out = SvSpelled { sources: vec![], multipliers: vec![] };
     for (src, m) in x.sources.iter().zip(x.multipliers.iter().copied()) {

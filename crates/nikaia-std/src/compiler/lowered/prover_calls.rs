@@ -1329,7 +1329,6 @@ impl ProverLeaving {
             _ => false,
         }
     }
-    #[inline(always)]
     pub(crate) fn within(&self, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> ProverLeaving {
         let mut here = self.clone();
         let mut alone: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);

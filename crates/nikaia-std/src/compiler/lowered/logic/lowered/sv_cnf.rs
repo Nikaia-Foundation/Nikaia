@@ -397,7 +397,6 @@ pub(crate) fn sv_cnf_test_row(r: &SvRow, names: &[String]) -> String {
 
 pub(crate) fn sv_cnf_test_lit(l: u32) -> String { if l % 2u32 == 0u32 { format!("a{}", l / 2u32) } else { format!("-a{}", l / 2u32) } }
 
-#[inline(always)]
 pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool {
     let mut truth: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut d = 0;

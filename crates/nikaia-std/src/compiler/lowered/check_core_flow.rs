@@ -580,7 +580,6 @@ pub(crate) fn check_core_flow_covers_null_at(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_core_flow_set_tuple(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], at: i64, typed: &Ty) -> Option<Ty> {
     let types: Vec<Ty> = match typed {
         Ty::Tuple(types) => types.copy_owned(),
@@ -622,7 +621,6 @@ pub(crate) fn check_core_flow_set_fields(state: &mut CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_core_flow_fields_set(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], at: i64, pattern: &MatchPattern, typed: &Ty) -> Vec<i64> {
     let mut set: Vec<i64> = vec![];
     let fields: Vec<PatternField> = match check_core_flow_named_parts(pattern) { Some(__nikaia_value) => __nikaia_value, None => return set };
@@ -660,7 +658,6 @@ pub(crate) fn check_core_flow_set_variant(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_core_flow_variant_set(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], at: i64, pattern: &MatchPattern, typed: &Ty) -> Vec<i64> {
     let mut set: Vec<i64> = vec![];
     let parts: Vec<MatchPattern> = match check_core_flow_variant_values(pattern) { Some(__nikaia_value) => __nikaia_value, None => return set };
@@ -774,7 +771,6 @@ pub(crate) fn check_core_flow_field_type(declared: &[FieldContract], name: &str)
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_core_flow_covers_null_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, earlier: &[PatternField], parts: &[PatternField], at: &str, declared: &[FieldContract]) -> bool {
     let mut null_there = false;
     for each in earlier.iter() {

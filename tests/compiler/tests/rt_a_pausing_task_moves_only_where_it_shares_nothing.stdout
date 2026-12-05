@@ -1,0 +1,12 @@
+user-pool 1, exit 0:
+shares nothing: false 5
+read again: false 5 alpha
+a holder kept back: false 3 prod
+in a list: false 1 prod
+two siblings: false 5 false 5
+user-pool 2, exit 0:
+shares nothing: true 5
+read again: false 5 alpha
+a holder kept back: false 3 prod
+in a list: false 1 prod
+two siblings: false 5 false 5

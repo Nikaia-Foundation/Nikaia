@@ -445,7 +445,6 @@ pub(crate) fn bt_rule_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], unit:
     None
 }
 
-#[inline(always)]
 pub(crate) fn bt_entry_result(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, which: &str, rule: &str) -> Option<Ty> {
     for item in file.items.iter() {
         match &item.node {

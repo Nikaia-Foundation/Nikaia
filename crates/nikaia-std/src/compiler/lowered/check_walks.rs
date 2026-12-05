@@ -52,7 +52,6 @@ pub(crate) fn check_walks_the_child(expr: &Expr, id: u32) -> Option<bool> {
     }
 }
 
-#[inline(always)]
 pub(crate) fn check_walks_named_after(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, at: i64, names: &[String]) -> i64 {
     let count = block.stmts.len() as i64;
     let mut index: i64 = 0;
@@ -366,7 +365,6 @@ pub(crate) fn check_walks_task_clash(earlier: &CheckWalksTask, later: &CheckWalk
     check_walks_operations_clash(first, second)
 }
 
-#[inline(always)]
 pub(crate) fn check_walks_operations_clash(first: &[Operation], second: &[Operation]) -> Option<Verdict> {
     for a in first.iter() {
         for b in second.iter() {
@@ -415,7 +413,6 @@ pub(crate) fn check_walks_warn_once(out: &mut Vec<CheckFinding>, span: &Span, ca
     out.push(check_walks_untouched_warning(span, call, inside));
 }
 
-#[inline(always)]
 pub(crate) fn check_walks_changes_a_name(state: &CheckState, span: &Span, names: &[(String, i64)]) -> Option<(String, bool)> {
     if names.is_empty() { return None; }
     let (end, from, to) = nikaia_std::index::or(match state.flow.statement_changes.get(&(span.start as i64)) {
@@ -838,7 +835,6 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_walks_share_in_traits(groups: &collections::BTreeMap<String, String>, marked: &mut collections::BTreeSet<String>) -> bool {
     let mut added: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for one in marked.iter() {
