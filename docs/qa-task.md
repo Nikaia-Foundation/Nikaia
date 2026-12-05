@@ -1,8 +1,8 @@
 # QA: the suite is red
 
-The driver's short checks of the batch's commits, or the CI run of the lane's
-push of them to `develop`, are red. A red `develop` from this lane's push holds
-up every other lane until your fix is green (owner, 2026-12-01). You are the QA agent (`.claude/agents/qa.md`): find which unpushed
+The driver's short checks of the batch's commits are red, before anything is
+pushed (owner, 2026-12-01). A red CI run on `develop` is not yours: the red
+lane repairs it (owner, 2026-12-05, `docs/supervisor.md`, *Watching CI*). You are the QA agent (`.claude/agents/qa.md`): find which unpushed
 commit broke what, fix it forward as its own commits, and report. This file is
 the template (`scripts/drive.nika`, `drive_qa_copy`); the driver runs QA on the
 lane's copy, with the two paths below made the lane's own.
