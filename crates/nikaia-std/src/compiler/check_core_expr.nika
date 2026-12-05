@@ -1118,6 +1118,9 @@ fn check_core_expr_variable[H: CheckHost](
 			?? CheckStoredCode::empty()
 		entry.free.insert(name.clone())
 		state.stored_code.insert(AS_VALUE.clone(), entry)
+		if !state.facts.functions_as_values.contains_key(name) {
+			state.facts.functions_as_values.insert(name.clone(), span.clone())
+		}
 		return as_value ?? Ty::Unknown
 	}
 	// **`NK1230`: a type where a value belongs** (Part II 10.3, #704): a
@@ -1194,6 +1197,10 @@ fn check_core_expr_path(
 		// **A method named as a value** (#507): `Summary::merge`.
 		let as_value: Ty? = state.function_as_a_value(world, f"{ty}::{member}")
 		if as_value != null {
+			let key = f"{ty}::{member}"
+			if !state.facts.functions_as_values.contains_key(key) {
+				state.facts.functions_as_values.insert(key, span.clone())
+			}
 			return as_value ?? Ty::Unknown
 		}
 		// **`T::fields` is a list of the type's fields** (ADR-304 D2).

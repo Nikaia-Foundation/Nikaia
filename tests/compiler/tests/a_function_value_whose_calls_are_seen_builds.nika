@@ -1,0 +1,19 @@
+/// The function of `a_function_value_with_an_unproved_precondition_is_refused`
+/// called in a lambda (#3254): the call is seen and proved by its guard, so
+/// the value builds and runs.
+fn need(n: i64) -> i64 {
+	assert(n >= 1)
+	return n
+}
+
+fn main() throws {
+	let f: fn(i64) -> i64 = fn(x) {
+		let n: i64 = x
+		if n < 1 {
+			return 0
+		}
+		return need(n)
+	}
+	println(f(3))
+	println(f(0))
+}

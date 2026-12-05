@@ -1,0 +1,12 @@
+/// A function with a precondition taken as a value is refused (`NK2711`,
+/// #3254, ADR-269 D20): a call through the value is not one the compiler
+/// sees, so nothing proves the precondition there.
+fn need(n: i64) -> i64 {
+	assert(n >= 1)
+	return n
+}
+
+fn main() throws {
+	let f = need
+	println(f(3))
+}
