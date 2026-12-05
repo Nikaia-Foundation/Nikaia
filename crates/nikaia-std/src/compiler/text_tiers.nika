@@ -9845,9 +9845,8 @@ fn decide_tiers(
 	// own, or both kinds, is the body's, and a view of it cannot leave; the
 	// callee's parameter takes it moved in.
 	for (from, to) in flows.lent_back {
-		if lent.contains(from)
-			&& !lent.contains(to)
-			&& !same_tier(out[to]?.clone() ?? Tier::Owned, Tier::View) {
+		let tier = out[to]?.clone() ?? continue
+		if lent.contains(from) && !lent.contains(to) && !same_tier(tier, Tier::View) {
 				unlent.insert(from.clone())
 				lent.remove(from)
 			}
