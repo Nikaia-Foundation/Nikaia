@@ -4,10 +4,10 @@ workers before a spawn 0
 workers after a group's tasks 0
 a worker after a detached task: false, squared 49
 order: 11 21 12 22
-joined: 3
+steps: 4
 user-pool four, exit 0:
 cores 4
 workers before a spawn 0
 workers after a group's tasks 0
 a worker after a detached task: true, squared 49
-joined: 3
+steps: 4

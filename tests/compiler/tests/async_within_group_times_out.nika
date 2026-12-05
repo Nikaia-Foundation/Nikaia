@@ -1,7 +1,8 @@
 // `async(within: d) { … }` (Part I 8.1.2, ADR-async-v7 D16, #986): `d` counts
 // from the group's start; a task of it still running when it runs out is
 // cancelled at its pause and ends with `task::TimedOut`, which arrives at the
-// group's end. A task that ended in time has done its work.
+// group's end. A task that ended in time has done its work. Only that task
+// prints, so no two tasks write stdout beside each other (#3146).
 
 use std::time
 
@@ -12,7 +13,6 @@ fn quick() throws {
 
 fn slow() throws {
 	time::sleep(500.millis())
-	println("never printed")
 }
 
 fn run() throws {

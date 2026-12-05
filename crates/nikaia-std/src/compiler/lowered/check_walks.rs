@@ -15,6 +15,7 @@ pub(crate) struct CheckWalksTask {
     pub(crate) span: Span,
     pub(crate) until: i64,
     pub(crate) operations: Option<Vec<Operation>>,
+    pub(crate) untouched: Option<String>,
     pub(crate) names: Vec<(String, i64)>,
 }
 
@@ -200,7 +201,61 @@ pub(crate) fn check_walks_task(state: &CheckState, world: &CheckWorld<'_, '_, '_
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || vec![].into());
-    Some(CheckWalksTask { span: Span { start: at.start, end: at.end }, until, operations: check_walks_task_operations(state, inner, world.words, walking), names })
+    Some(CheckWalksTask { span: Span { start: at.start, end: at.end }, until, operations: check_walks_task_operations(state, inner, world.words, walking), untouched: check_walks_task_untouched(state, inner, world.words, walking), names })
+}
+
+pub(crate) fn check_walks_task_untouched(state: &CheckState, inner: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
+    let mut values: Vec<Expr> = vec![];
+    match inner {
+        Expr::Closure { body, .. } => {
+            for stmt in body.stmts.iter() {
+                match &stmt.node {
+                    Stmt::Let { value, .. } => { values.push(value.clone()); },
+                    Stmt::Expr(value) => { values.push(value.clone()); },
+                    Stmt::Assign { value, .. } => { values.push(value.clone()); },
+                    _ => { return None; },
+                }
+            }
+        },
+        _ => { values.push(inner.clone()); },
+    }
+    check_walks_values_untouched(state, &mut values, words, walking)
+}
+
+pub(crate) fn check_walks_values_untouched(state: &CheckState, values: &mut Vec<Expr>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
+    for value in values.drain(..) {
+        match check_walks_lock_door(state, &value, words, walking) {
+            CheckWalksDoor::Door(_) => { continue; },
+            CheckWalksDoor::Unaccounted => {
+                let args = match value {
+                    Expr::MethodCall { ref args, .. } => args.copy_owned(),
+                    _ => vec![],
+                };
+                for arg in args.iter() {
+                    let found = check_walks_task_untouched(state, arg, words, walking);
+                    if found.is_some() { return std::convert::identity(found); }
+                }
+                return None;
+            },
+            CheckWalksDoor::NotADoor => { },
+        }
+        match accounted_beside(&Stmt::Expr(value), words, walking) {
+            Accounted::Operation(_) => { },
+            Accounted::NotAnOperation => { },
+            Accounted::NoTouches(ref name) => { return Some(nikaia_std::block::Text::from(name.to_string())); },
+            Accounted::UnknownResource { ref callee, .. } => { return Some(nikaia_std::block::Text::from(callee.to_string())); },
+            _ => { return None; },
+        }
+    }
+    None
+}
+
+pub(crate) fn check_walks_untouched_warning(span: &Span, call: &str, inside: bool) -> CheckFinding {
+    let r#where = if inside { "in this task" } else { "in this statement, which runs beside a task" };
+    let what = if inside { "This task isn't checked against what runs beside it" } else { "This statement isn't checked against the task it runs beside" };
+    let mut warned = check_refusal("NK2127", span, format!("{}: what `{}` touches isn't known.", what, call), vec![String::from("A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing."), format!("What `{}`, called {}, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).", call, r#where)], Some(String::from("If the order matters, move the statement after the task's wait point, or write the task without `async`.")));
+    warned.severity = CheckSeverity::Warning;
+    warned
 }
 
 pub(crate) fn check_walks_task_operations(state: &CheckState, inner: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<Vec<Operation>> {
@@ -344,6 +399,22 @@ pub(crate) fn check_walks_statement_operations(state: &CheckState, stmt: &Stmt, 
     check_walks_values_operations(state, &mut vec![value], words, walking)
 }
 
+pub(crate) fn check_walks_statement_untouched(state: &CheckState, stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
+    let value = match stmt {
+        Stmt::Let { value, .. } => value.clone(),
+        Stmt::Expr(value) => value.clone(),
+        Stmt::Assign { value, .. } => value.clone(),
+        _ => return None,
+    };
+    check_walks_values_untouched(state, &mut vec![value], words, walking)
+}
+
+#[inline(always)]
+pub(crate) fn check_walks_warn_once(out: &mut Vec<CheckFinding>, span: &Span, call: &str, inside: bool) {
+    for found in out.iter() { if found.code == "NK2127" && found.span.start == span.start { return; } }
+    out.push(check_walks_untouched_warning(span, call, inside));
+}
+
 #[inline(always)]
 pub(crate) fn check_walks_changes_a_name(state: &CheckState, span: &Span, names: &[(String, i64)]) -> Option<(String, bool)> {
     if names.is_empty() { return None; }
@@ -404,9 +475,20 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
                 out.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: String::from("NK2104"), message: format!("This statement {} `{}`, which a task before it reads.", what, name), notes: vec![format!("The task reads `{}` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.", name)], help: Some(format!("Change `{}` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.", name)), labels: vec![there, here], edit: None });
                 break;
             }
+            if task.operations.is_none() {
+                let call = match task.untouched.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                check_walks_warn_once(out, &task.span, call, true);
+                continue;
+            }
             let operations = match task.operations.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !read {
-                main = match check_walks_statement_operations(state, &stmt.node, world.words, walking) { Some(__nikaia_value) => __nikaia_value, None => break };
+                let found = check_walks_statement_operations(state, &stmt.node, world.words, walking);
+                if found.is_none() {
+                    let call = match check_walks_statement_untouched(state, &stmt.node, world.words, walking) { Some(__nikaia_value) => __nikaia_value, None => break };
+                    check_walks_warn_once(out, &stmt.span, &call, false);
+                    break;
+                }
+                main = match found { Some(__nikaia_value) => __nikaia_value, None => break };
                 read = true;
             }
             let clash = check_walks_operations_clash(operations, &main);
@@ -500,7 +582,7 @@ impl CheckState {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into());
-                    tasks.push(CheckWalksTask { span: window.span, until: window.until, operations: check_walks_task_operations(self, body, world.words, &walking), names });
+                    tasks.push(CheckWalksTask { span: window.span, until: window.until, operations: check_walks_task_operations(self, body, world.words, &walking), untouched: check_walks_task_untouched(self, body, world.words, &walking), names });
                 },
                 _ => { },
             }

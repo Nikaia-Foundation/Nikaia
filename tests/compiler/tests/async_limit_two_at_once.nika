@@ -1,31 +1,52 @@
 // `limit: 2` on `async { … }` (ADR-async-v7 D15, #986): of four tasks that pause,
 // never more than two run at once; the others wait, unstarted, in written order.
+// Each task returns when it ran, and the main line counts the overlap after
+// the join, so no task writes what another reads (#3146).
 use std::time
 
-fn work(n: i64, now: SharedMut[i64], most: SharedMut[i64]) -> i64 {
-	now.update fn(mut v) { v += 1 }
-	let seen = now.get()
-	most.update fn(mut m) {
-		if seen > m {
-			m = seen
+struct Ran {
+	n: i64,
+	from: i64,
+	to: i64,
+}
+
+fn at(t0: time::Instant) -> i64 {
+	return time::now().since(t0).in_nanos()
+}
+
+// The most runs that hold one moment: at each run's start, the runs open there.
+fn most_at_once(runs: Vec[Ran]) -> i64 {
+	let mut most = 0
+	for r in runs {
+		let mut open = 0
+		for o in runs {
+			if o.from <= r.from && r.from < o.to {
+				open += 1
+			}
+		}
+		if open > most {
+			most = open
 		}
 	}
+	return most
+}
+
+fn work(n: i64, t0: time::Instant) -> Ran {
+	let from = at(t0)
 	time::sleep(2.millis())
-	now.update fn(mut v) { v -= 1 }
-	return n
+	return Ran { n: n, from: from, to: at(t0) }
 }
 
 fn main() throws {
-	let now = SharedMut(0)
-	let most = SharedMut(0)
-	let total = async(limit: 2) {
-		let a = async work(1, now, most)
-		let b = async work(2, now, most)
-		let c = async work(3, now, most)
-		let d = async work(4, now, most)
+	let t0 = time::now()
+	let runs = async(limit: 2) {
+		let a = async work(1, t0)
+		let b = async work(2, t0)
+		let c = async work(3, t0)
+		let d = async work(4, t0)
 		println("started")
-		a + b + c + d
+		[a, b, c, d]
 	}
-	let m = most.get()
-	println(f"total {total}, at most {m} at once")
+	let total = runs[0].n + runs[1].n + runs[2].n + runs[3].n
+	println(f"total {total}, at most {most_at_once(runs)} at once")
 }

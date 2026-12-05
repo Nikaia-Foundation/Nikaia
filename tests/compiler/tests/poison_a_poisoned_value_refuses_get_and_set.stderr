@@ -1,3 +1,12 @@
+warning[NK2127]: This task isn't checked against what runs beside it: what `grow` touches isn't known.
+   --> tests/poison_a_poisoned_value_refuses_get_and_set.nika:28:10
+    |
+ 28 | 	let a = async grow(list) catch { 0 }
+    |          ^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `grow`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
 tests/poison_a_poisoned_value_refuses_get_and_set.nika:9: a task stopped: half-way
 tests/poison_a_poisoned_value_refuses_get_and_set.nika:15: a task stopped: a task panicked while it held this lock, so the value may be half-changed: it is never read again
 tests/poison_a_poisoned_value_refuses_get_and_set.nika:19: a task stopped: a task panicked while it held this lock, so the value may be half-changed: it is never read again

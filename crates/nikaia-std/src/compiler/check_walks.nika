@@ -42,6 +42,9 @@ struct CheckWalksTask {
 	span: Span,
 	until: i64,
 	operations: Vec[Operation]?,
+	/// Where `operations` is `null` because a call has touches nothing
+	/// describes, that call (`NK2127`, ADR-async-v7 D46).
+	untouched: String?,
 	names: Vec[(String, i64)],
 }
 
@@ -339,8 +342,97 @@ fn check_walks_task(
 		span: Span { start: at.start, end: at.end },
 		until: until,
 		operations: check_walks_task_operations(state, inner, world.words, walking),
+		untouched: check_walks_task_untouched(state, inner, world.words, walking),
 		names: names,
 	}
+}
+
+/// **The call that leaves a task unaccounted for by its touches** (ADR-async-v7
+/// D46, `NK2127`): the first call of `inner`'s statements whose touches
+/// nothing describes, or describes in a kind this compiler does not know;
+/// `null` where there is none, or another reason comes first.
+fn check_walks_task_untouched(
+	state: ref CheckState,
+	inner: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> String? {
+	let mut values: Vec[Expr] = []
+	match inner {
+		Expr::Closure { body, .. } => {
+			for stmt in body.stmts {
+				match stmt.node {
+					Stmt::Let { value, .. } => values.push(value.clone()),
+					Stmt::Expr(value) => values.push(value.clone()),
+					Stmt::Assign { value, .. } => values.push(value.clone()),
+					else => return null,
+				}
+			}
+		},
+		else => values.push(inner.clone()),
+	}
+	return check_walks_values_untouched(state, values, words, walking)
+}
+
+/// [`check_walks_task_untouched`] for the values of some statements, read
+/// as `check_walks_values_operations` reads them.
+fn check_walks_values_untouched(
+	state: ref CheckState,
+	mut values: Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> String? {
+	for value in values.drain() {
+		match check_walks_lock_door(state, value, words, walking) {
+			CheckWalksDoor::Door(_) => continue,
+			CheckWalksDoor::Unaccounted => {
+				let args = match value {
+					Expr::MethodCall { args, .. } => args.clone(),
+					else => [],
+				}
+				for arg in args {
+					let found = check_walks_task_untouched(state, arg, words, walking)
+					if found != null {
+						return found
+					}
+				}
+				return null
+			},
+			CheckWalksDoor::NotADoor => {},
+		}
+		match accounted_beside(Stmt::Expr(value), words, walking) {
+			Accounted::Operation(_) => {},
+			Accounted::NotAnOperation => {},
+			Accounted::NoTouches(name) => return name.clone(),
+			Accounted::UnknownResource { callee, .. } => return callee.clone(),
+			else => return null,
+		}
+	}
+	return null
+}
+
+/// **`NK2127` (warning): a task `NK2104` does not check** (ADR-async-v7
+/// D46), because what `call`, in the task (`inside`) or in a statement of
+/// its window, touches is not known; at `span`, the task or the statement.
+fn check_walks_untouched_warning(span: ref Span, call: ref String, inside: bool) -> CheckFinding {
+	let where = if inside { "in this task" } else { "in this statement, which runs beside a task" }
+	let what = if inside {
+		"This task isn't checked against what runs beside it"
+	} else {
+		"This statement isn't checked against the task it runs beside"
+	}
+	let mut warned = check_refusal(
+		"NK2127",
+		span,
+		f"{what}: what `{call}` touches isn't known.",
+		[
+			"A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.",
+			f"What `{call}`, called {where}, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).",
+		],
+		"If the order matters, move the statement after the task's wait point, or write the task without `async`.",
+	)
+	warned.severity = CheckSeverity::Warning
+	return warned
 }
 
 /// What a task performs, one operation per statement of a run lambda or the
@@ -602,6 +694,39 @@ fn check_walks_statement_operations(
 	return check_walks_values_operations(state, [value], words, walking)
 }
 
+/// [`check_walks_task_untouched`] for a main-line statement, read as
+/// `check_walks_statement_operations` reads it.
+fn check_walks_statement_untouched(
+	state: ref CheckState,
+	stmt: ref Stmt,
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> String? {
+	let value = match stmt {
+		Stmt::Let { value, .. } => value.clone(),
+		Stmt::Expr(value) => value.clone(),
+		Stmt::Assign { value, .. } => value.clone(),
+		else => return null,
+	}
+	return check_walks_values_untouched(state, [value], words, walking)
+}
+
+/// `NK2127` at `span` for `call`, once: a task meets many statements of its
+/// window, and is said once.
+fn check_walks_warn_once(
+	mut out: Vec[CheckFinding],
+	span: ref Span,
+	call: ref String,
+	inside: bool,
+) {
+	for found in out {
+		if found.code == "NK2127" && found.span.start == span.start {
+			return
+		}
+	}
+	out.push(check_walks_untouched_warning(span, call, inside))
+}
+
 /// **A binding a task names that a main-line statement changes or moves**
 /// (ADR-async-v7 D8, Part I 8.1.2, #3026): an assignment to it or to any
 /// part of it, a `mut` method on it, a `mut` argument, or a move of it,
@@ -727,10 +852,26 @@ fn check_walks_window(
 				})
 				break
 			}
+			if task.operations == null {
+				let call = task.untouched ?? continue
+				check_walks_warn_once(out, task.span, call, true)
+				continue
+			}
 			let operations = task.operations ?? continue
 			if !read {
-				main = check_walks_statement_operations(state, stmt.node, world.words, walking)
-					?? break
+				let found = check_walks_statement_operations(state, stmt.node, world.words, walking)
+				if found == null {
+					let call = check_walks_statement_untouched(
+						state,
+						stmt.node,
+						world.words,
+						walking,
+					)
+						?? break
+					check_walks_warn_once(out, stmt.span, call, false)
+					break
+				}
+				main = found ?? break
 				read = true
 			}
 			let clash = check_walks_operations_clash(operations, main)
@@ -876,6 +1017,7 @@ impl CheckState {
 						span: window.span,
 						until: window.until,
 						operations: check_walks_task_operations(self, body, world.words, walking),
+						untouched: check_walks_task_untouched(self, body, world.words, walking),
 						names: names,
 					})
 				},

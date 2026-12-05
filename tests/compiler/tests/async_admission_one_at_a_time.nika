@@ -1,6 +1,8 @@
 // `admission:` on `async { … }` (ADR-async-v7 D18, #986): a strategy of the
 // program's own that lets a task start only where none runs, so of three tasks
 // that pause never more than one runs at once.
+// Each task returns when it ran, and the main line counts the overlap after
+// the join, so no task writes what another reads (#3146).
 use std::time
 
 struct OneAtATime {}
@@ -14,27 +16,47 @@ impl task::Admission for OneAtATime {
 	}
 }
 
-fn work(n: i64, now: SharedMut[i64], most: SharedMut[i64]) -> i64 {
-	now.update fn(mut v) { v += 1 }
-	let seen = now.get()
-	most.update fn(mut m) {
-		if seen > m {
-			m = seen
+struct Ran {
+	n: i64,
+	from: i64,
+	to: i64,
+}
+
+fn at(t0: time::Instant) -> i64 {
+	return time::now().since(t0).in_nanos()
+}
+
+// The most runs that hold one moment: at each run's start, the runs open there.
+fn most_at_once(runs: Vec[Ran]) -> i64 {
+	let mut most = 0
+	for r in runs {
+		let mut open = 0
+		for o in runs {
+			if o.from <= r.from && r.from < o.to {
+				open += 1
+			}
+		}
+		if open > most {
+			most = open
 		}
 	}
+	return most
+}
+
+fn work(n: i64, t0: time::Instant) -> Ran {
+	let from = at(t0)
 	time::sleep(1.millis())
-	now.update fn(mut v) { v -= 1 }
-	return n
+	return Ran { n: n, from: from, to: at(t0) }
 }
 
 fn main() throws {
-	let now = SharedMut(0)
-	let most = SharedMut(0)
-	let total = async(admission: OneAtATime {}) {
-		let a = async work(1, now, most)
-		let b = async work(2, now, most)
-		let c = async work(3, now, most)
-		a + b + c
+	let t0 = time::now()
+	let runs = async(admission: OneAtATime {}) {
+		let a = async work(1, t0)
+		let b = async work(2, t0)
+		let c = async work(3, t0)
+		[a, b, c]
 	}
-	println(f"total {total}, at most {most.get()} at once")
+	let total = runs[0].n + runs[1].n + runs[2].n
+	println(f"total {total}, at most {most_at_once(runs)} at once")
 }
