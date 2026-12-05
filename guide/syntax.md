@@ -589,8 +589,8 @@ a task's `update`: give each task its own value, or read it after the group has 
 above.
 
 Whether this runs on one core or on all of them is not written here at all. It is one line
-in `nikaia.toml` ([Getting started](getting-started.md#the-two-build-settings)), and
-the source stays the same.
+in the runtime configuration, `user-pool`
+([Getting started](getting-started.md#machine-and-threads)), and the source stays the same.
 
 **Specification:** [Part I, §6.2 Unified types](../docs/specification/10-nikaia-light.md#62-unified-types) · [§6.3 The four doors](../docs/specification/10-nikaia-light.md#63-changing-shared-data-the-four-doors) · [Part II, Chapter 12 Thread safety](../docs/specification/20-nikaia-advance.md#chapter-12-thread-safety-and-synchronization)
 

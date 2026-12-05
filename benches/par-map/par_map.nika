@@ -9,8 +9,7 @@
 //
 // Both sides are built at opt-level 3, 16 codegen units, without LTO: the
 // Rust side at the workspace's `release` profile, the Nikaia side through
-// `[build.x86_64-linux]`, with `user-parallelism = "yes"` (at `no` the chain
-// is the list's `iter`). What was built is asserted: the emitted Rust must
+// `[build.x86_64-linux]`, one build. What was built is asserted: the emitted Rust must
 // walk through `nikaia_std::par::`, or the count would be of a sequential
 // loop. Both run on Rayon's global pool, its size pinned by
 // `RAYON_NUM_THREADS` for both.
