@@ -1,0 +1,94 @@
+/// A loop counter a parameter starts, clamped (`let mut p = from.max(0)`),
+/// takes its bound from the callers (ADR-269 D5, D15, #3188): every call of
+/// `sum_window` passes `0 <= from <= data.len()`, so the derived
+/// precondition `from <= data.len()` holds at its entry, `p <= end` at the
+/// loop head, and `p + 4` needs no check. `pub_window`, the same body
+/// public, has no callers to ask and keeps `p + 4` checked. `far_window`
+/// is called once with a `from` no fact bounds, so it derives nothing and
+/// keeps its check. `near_window` is called only through the private `mid`,
+/// which compares nothing of its own `a` and so derives no bound of it to
+/// hand on: its `from` stays unbounded, and its check stays (no claim
+/// passes through a function that does not ask it itself).
+fn sum_window(data: ref Vec[u8], from: i64, to: i64) -> i64 {
+	let end = to.min(data.len())
+	let mut p = from.max(0)
+	let mut t = 0
+	while p + 4 <= end {
+		t += data[p + 3] as i64
+		p += 4
+	}
+	return t
+}
+
+pub fn pub_window(data: ref Vec[u8], from: i64, to: i64) -> i64 sync {
+	let end = to.min(data.len())
+	let mut p = from.max(0)
+	let mut t = 0
+	while p + 4 <= end {
+		t += data[p + 3] as i64
+		p += 4
+	}
+	return t
+}
+
+fn far_window(data: ref Vec[u8], from: i64, to: i64) -> i64 {
+	let end = to.min(data.len())
+	let mut p = from.max(0)
+	let mut t = 0
+	while p + 4 <= end {
+		t += data[p + 3] as i64
+		p += 4
+	}
+	return t
+}
+
+fn near_window(data: ref Vec[u8], from: i64, to: i64) -> i64 {
+	let end = to.min(data.len())
+	let mut p = from.max(0)
+	let mut t = 0
+	while p + 4 <= end {
+		t += data[p + 3] as i64
+		p += 4
+	}
+	return t
+}
+
+fn mid(data: ref Vec[u8], a: i64, b: i64) -> i64 {
+	return near_window(data, a, b)
+}
+
+pub fn walk(data: Vec[u8]) -> i64 sync {
+	let n = data.len()
+	let mut t = 0
+	let mut pos = 0
+	while pos < n {
+		let q = (pos + 8).min(n)
+		t += sum_window(data, pos, q)
+		pos = q
+	}
+	return t
+}
+
+pub fn walk_mid(data: Vec[u8]) -> i64 sync {
+	let n = data.len()
+	let mut t = 0
+	let mut pos = 0
+	while pos < n {
+		let q = (pos + 8).min(n)
+		t += mid(data, pos, q)
+		pos = q
+	}
+	return t
+}
+
+pub fn far(data: Vec[u8], from: i64) -> i64 sync {
+	return far_window(data, from, data.len())
+}
+
+fn main() throws {
+	let d: Vec[u8] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+	println(f"{walk(d)}")
+	println(f"{walk_mid(d)}")
+	println(f"{pub_window(d, 9223372036854775800, 10)}")
+	println(f"{far(d, 9223372036854775800)}")
+}
