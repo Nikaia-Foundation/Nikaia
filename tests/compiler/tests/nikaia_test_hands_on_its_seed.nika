@@ -1,0 +1,42 @@
+// #3238: `nikaia test` hands each test it runs a seed cache to read `std`
+// from (`NIKAIA_CACHE_SEED`, #3240). A `nikaia test` that a test starts with
+// a fresh cache of its own handed its tests that fresh cache, which holds no
+// `std`, and compiled `std` again for its own builds: the seed it was handed
+// itself was dropped one level down. It now hands on the seed it was handed
+// (`sysroot_seed_handed`), so the inner test sees this run's seed.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().display()}/inner"
+	fs::create_dir("inner/src", tmp; recursive: true)
+	fs::create_dir("inner/tests", tmp; recursive: true)
+	fs::write("inner/nikaia.toml", tmp, "[package]\nname = \"inner\"\nversion = \"0.1.0\"\n")
+	fs::write("inner/src/main.nika", tmp, "fn main() {}\n")
+	fs::write(
+		"inner/tests/seeded.nika",
+		tmp,
+		"use std::env\n\nfn main() throws {\n    let seed = env::var(\"NIKAIA_CACHE_SEED\") ?? \"none\"\n    let outer = env::var(\"OUTER_SEED\") ?? \"\"\n    println(f\"the outer seed: {seed == outer}\")\n}\n",
+	)
+	fs::write("inner/tests/seeded.stdout", tmp, "the outer seed: true\n")
+	let seed = env::var("NIKAIA_CACHE_SEED") ?? ""
+	println(f"handed a seed: {seed.len() > 0}")
+	let out = process::run(
+		toolchain(),
+		["test"]; dir: dir,
+		env: [("NIKAIA_CACHE_DIR", f"{tmp.path().display()}/cache"), ("OUTER_SEED", seed)],
+	)
+	println(f"test: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("the outer seed") || line.starts_with("test result") {
+			println(line)
+		}
+	}
+}
