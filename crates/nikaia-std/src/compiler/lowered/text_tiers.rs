@@ -538,6 +538,7 @@ pub(crate) struct Flows {
     pub(crate) demoted: collections::BTreeSet<String>,
     pub(crate) in_maps: collections::BTreeSet<String>,
     pub(crate) lent_into: collections::BTreeSet<(String, String)>,
+    pub(crate) lent_back: collections::BTreeSet<(String, String)>,
     pub(crate) lent_kinds: collections::BTreeMap<String, Kinds>,
     pub(crate) uses: collections::BTreeMap<String, i64>,
     pub(crate) lent_uses: collections::BTreeMap<String, i64>,
@@ -554,7 +555,7 @@ pub(crate) struct Flows {
     pub(crate) forced: collections::BTreeMap<String, TierForced>,
 }
 
-pub(crate) fn no_flows() -> Flows { Flows { positions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), literal_lets: collections::BTreeMap::new(), owned_lets: collections::BTreeSet::new(), wraps: collections::BTreeMap::new(), param_into: collections::BTreeSet::new(), handed_beyond: collections::BTreeSet::new(), hole_wraps: collections::BTreeMap::new(), links: collections::BTreeSet::new(), unwrappable: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), still_into: collections::BTreeSet::new(), adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), in_maps: collections::BTreeSet::new(), lent_into: collections::BTreeSet::new(), lent_kinds: collections::BTreeMap::new(), uses: collections::BTreeMap::new(), lent_uses: collections::BTreeMap::new(), arg_into: collections::BTreeSet::new(), read_into: collections::BTreeSet::new(), unlinked: collections::BTreeSet::new(), arg_uses: collections::BTreeMap::new(), changed: collections::BTreeSet::new(), viewed_arms: collections::BTreeSet::new(), given_cuts: collections::BTreeSet::new(), param_arm_into: collections::BTreeMap::new(), kept_through: collections::BTreeSet::new(), forced: collections::BTreeMap::new(), arm_uses: collections::BTreeMap::new() } }
+pub(crate) fn no_flows() -> Flows { Flows { positions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), literal_lets: collections::BTreeMap::new(), owned_lets: collections::BTreeSet::new(), wraps: collections::BTreeMap::new(), param_into: collections::BTreeSet::new(), handed_beyond: collections::BTreeSet::new(), hole_wraps: collections::BTreeMap::new(), links: collections::BTreeSet::new(), unwrappable: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), still_into: collections::BTreeSet::new(), adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), in_maps: collections::BTreeSet::new(), lent_into: collections::BTreeSet::new(), lent_back: collections::BTreeSet::new(), lent_kinds: collections::BTreeMap::new(), uses: collections::BTreeMap::new(), lent_uses: collections::BTreeMap::new(), arg_into: collections::BTreeSet::new(), read_into: collections::BTreeSet::new(), unlinked: collections::BTreeSet::new(), arg_uses: collections::BTreeMap::new(), changed: collections::BTreeSet::new(), viewed_arms: collections::BTreeSet::new(), given_cuts: collections::BTreeSet::new(), param_arm_into: collections::BTreeMap::new(), kept_through: collections::BTreeSet::new(), forced: collections::BTreeMap::new(), arm_uses: collections::BTreeMap::new() } }
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TierWalk {
@@ -597,6 +598,7 @@ pub(crate) struct TextTie {
     pub(crate) depth: i64,
     pub(crate) through_text: bool,
     pub(crate) through_value: bool,
+    pub(crate) from: String,
 }
 
 pub(crate) fn open_tier_scope(walk: &mut TierWalk) { walk.frames.push(vec![]); }
@@ -2801,12 +2803,22 @@ pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
                     let depth = tie_depth(&name, &walk);
                     if depth >= 0 && !lasting_tier(&tier_of_kinds(&kinds)) {
                         let word = seen(&TextOwner::Param(nikaia_std::block::Text::from(callee.to_string()), at), &no_path(), walk);
-                        out.push(TextTie { word, depth, through_text: hands_back_text(&function, ask), through_value: hands_back_a_value(&function, ask, &walk) });
+                        let mut from = String::new();
+                        if depth == 0 { from = own_parameter_word(&found, walk); }
+                        out.push(TextTie { word, depth, through_text: hands_back_text(&function, ask), through_value: hands_back_a_value(&function, ask, &walk), from });
                     }
                 }
             }
         }
         at += 1;
+    }
+}
+
+pub(crate) fn own_parameter_word(local: &TierLocal, walk: &mut TierWalk) -> String {
+    let declared = match local.declared.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::new() };
+    match &declared.owner {
+        TextOwner::Param(_, _) => seen(&declared.owner, &no_path(), walk),
+        _ => String::new(),
     }
 }
 
@@ -2832,7 +2844,10 @@ pub(crate) fn hands_back_text(function: &FnDecl, ask: &TierAsk<'_, '_, '_, '_, '
 pub(crate) fn tie_leaves(value: &Expr, depth: i64, into: Option<String>, back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     let ties = ties_of(value, ask, walk);
     if ties.is_empty() { return; }
-    for tie in ties.iter() { if tie.depth > depth && !(back && tie.depth == 0 && tie.through_text) && !(back && tie.depth > 0 && tie.through_value) { walk.unlent.insert(nikaia_std::block::Text::from(tie.word.to_string())); } }
+    for tie in ties.iter() {
+        if back && tie.depth == 0 && tie.through_text && !tie.from.is_empty() { walk.flows.lent_back.insert((nikaia_std::block::Text::from(tie.word.to_string()), nikaia_std::block::Text::from(tie.from.to_string()))); }
+        if tie.depth > depth && !(back && tie.depth == 0 && tie.through_text) && !(back && tie.depth > 0 && tie.through_value) { walk.unlent.insert(nikaia_std::block::Text::from(tie.word.to_string())); }
+    }
     let name = match into { Some(__nikaia_value) => __nikaia_value, None => return };
     let all = walk.ties.entry(String::from(name)).or_insert(vec![]);
     for tie in ties.iter() { tie_add(&mut *all, tie); }
@@ -5507,6 +5522,7 @@ pub(crate) fn merge_flows(into: &mut Flows, from: &Flows) {
     into.demoted.extend(from.demoted.iter().cloned());
     into.in_maps.extend(from.in_maps.iter().cloned());
     into.lent_into.extend(from.lent_into.iter().cloned());
+    into.lent_back.extend(from.lent_back.iter().cloned());
     for (word, kinds) in from.lent_kinds.iter() {
         let kinds = *kinds;
         let before = nikaia_std::index::or(match *nikaia_std::index::get(&into.lent_kinds, word) {
@@ -6042,6 +6058,15 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
     }
     for (from, to) in flows.lent_into.iter() {
         if lent.contains(nikaia_std::index::as_text(&from)) && !same_tier(&nikaia_std::index::or(match *nikaia_std::index::get(&out, to) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Tier::Owned), &Tier::View) {
+            unlent.insert(nikaia_std::block::Text::from(from.to_string()));
+            lent.remove(nikaia_std::index::as_text(&from));
+        }
+    }
+    for (from, to) in flows.lent_back.iter() {
+        if lent.contains(nikaia_std::index::as_text(&from)) && !lent.contains(nikaia_std::index::as_text(&to)) && !same_tier(&nikaia_std::index::or(match *nikaia_std::index::get(&out, to) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Tier::Owned), &Tier::View) {
