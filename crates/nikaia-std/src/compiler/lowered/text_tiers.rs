@@ -2798,8 +2798,7 @@ pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
                 if local.is_some() {
                     let found: TierLocal = nikaia_std::index::or(local, || plain_local(no_kinds()).into());
                     let kinds = found.kinds.clone();
-                    let mut depth = tie_depth(&name, &walk);
-                    if depth == 0 && a_value_parameter(&found, &walk) { depth = 1; }
+                    let depth = tie_depth(&name, &walk);
                     if depth >= 0 && !lasting_tier(&tier_of_kinds(&kinds)) {
                         let word = seen(&TextOwner::Param(nikaia_std::block::Text::from(callee.to_string()), at), &no_path(), walk);
                         out.push(TextTie { word, depth, through_text: hands_back_text(&function, ask), through_value: hands_back_a_value(&function, ask, &walk) });
@@ -2809,12 +2808,6 @@ pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
         }
         at += 1;
     }
-}
-
-pub(crate) fn a_value_parameter(local: &TierLocal, walk: &TierWalk) -> bool {
-    let declared = match local.declared.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let param = matches!(declared.owner, TextOwner::Param(_, _));
-    param && !declared.ty.is_view && !declared.ty.is_nullable && !declared.ty.is_tuple && !declared.ty.is_slice && declared.ty.generics.is_empty() && (*declared.ty.code).is_none() && walk.declared.types.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(local.of.as_deref(), || ""))))
 }
 
 pub(crate) fn field_ties(field: &FieldInit, shorthand: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Vec<TextTie> {
