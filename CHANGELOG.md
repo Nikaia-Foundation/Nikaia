@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1618] — 2026-12-05
+
+**A read-only seed cache: NIKAIA_CACHE_SEED, set by nikaia test, gives a fresh cache std's compiled crate and lowering (#3240)**
+- Faster tests that build in a fresh cache: a new read-only seed cache, NIKAIA_CACHE_SEED. On a miss, a build takes std's compiled crate and std's lowering from the seed by the same content key, and never writes the seed. nikaia test points each test's seed at its own cache, so a test that gives its child builds an empty NIKAIA_CACHE_DIR no longer compiles std cold. A test of a cold build sets NIKAIA_CACHE_SEED to "".
+
 ## [0.0.1617] — 2026-12-05
 
 **A group's gate drops each task that ended, so its cost grows with its tasks, not their square (ADR-async-v7 D15, D37) (#3237)**

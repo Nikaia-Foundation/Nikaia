@@ -115,10 +115,15 @@ jobs:
         id: incr
         uses: actions/cache/restore@v4
         with:
+          # The save's path list ("Save the build for the next commit"):
+          # with another list the version differs and nothing hits.
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
+            target/*
+            !target/nikaia-project-tests
+            !target/solver-rod
+            !target/shards
           key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
@@ -188,6 +193,120 @@ jobs:
         env:
           CARGO_INCREMENTAL: 1
         run: cargo build --workspace --release
+
+      # The tree the next commit restores is final here: nothing below
+      # writes into `target/release` (the solver build below writes only
+      # `target/nikaia-project-tests`, `target/solver-rod` and
+      # `target/shards`, which the build's cache leaves out). Only the newest
+      # incremental session of each crate is kept; rustc would otherwise
+      # carry every earlier one along. The rustc the build used is written
+      # here, not in "Pack the build", so the save started below does not
+      # read a directory that still changes.
+      - name: Keep the newest incremental session
+        if: inputs.tests
+        run: |
+          # `target/debug` is no longer built (#2083); a cache from before
+          # still holds one.
+          rm -rf target/debug
+          for d in target/release/incremental/*/; do
+            ls -dt "$d"s-*/ 2>/dev/null | tail -n +2 | while read -r old; do
+              rm -rf "$old" "${old%/}.lock"
+            done
+          done
+          rustc -V >target/release/rustc-version
+          rustc --print sysroot >target/release/rustc-sysroot
+          du -sh target ~/.cargo/registry || true
+
+      # **The saves run in the background of the steps that still run**
+      # (#3241). The shards wait for the whole job (`needs` is per job, not
+      # per step), and the saves after the artifact held every shard back by
+      # about 22 s on x86 (run 47483558739). `actions/cache/save` cannot run
+      # beside a step, so a detached `node` saves with the same
+      # `@actions/cache` the action uses (same key, same version: the
+      # restores below find the entries), started from `github-script`,
+      # whose environment holds the cache service's token; the token never
+      # reaches `$GITHUB_ENV`. Each save writes `NAME.log` and, when it
+      # ends, `NAME.done`; "Wait for the background saves" prints them.
+      # **The big caches are saved on `develop` only** (#2087): every other
+      # branch restores, never saves. One run wrote about 3.5 GB (both
+      # arches), the repository holds 10 GB, and the `ci/*` runs saved theirs
+      # like a `develop` run, so `develop`'s own entries were evicted before
+      # the next commit could restore them (x64 missed in most runs). GitHub
+      # lets a branch restore only its own and the default branch's entries,
+      # so a `ci/*` run's saves served nobody but its own next run.
+      - name: Write the background saver
+        if: inputs.tests && github.ref == 'refs/heads/develop'
+        run: |
+          d="$RUNNER_TEMP/cache-saver"
+          mkdir -p "$d"
+          cat >"$d/save.js" <<'EOF'
+          const cache = require('@actions/cache');
+          const [key, ...paths] = process.argv.slice(2);
+          cache.saveCache(paths, key).then(
+            (id) => console.log(id === -1 ? `not saved: ${key} (the lines above say why)` : `saved ${key}`),
+            (e) => { console.log(`::warning::save of ${key} failed: ${e.message}`); process.exitCode = 1; });
+          EOF
+          # Started by the `github-script` steps below, with their environment.
+          cat >"$d/start.js" <<'EOF'
+          module.exports = (core) => {
+            const fs = require('fs');
+            const d = `${process.env.RUNNER_TEMP}/cache-saver`;
+            const { SAVE_NAME: name, SAVE_KEY: key } = process.env;
+            const paths = process.env.SAVE_PATHS.split('\n').map((p) => p.trim()).filter((p) => p);
+            const log = fs.openSync(`${d}/${name}.log`, 'a');
+            require('child_process').spawn('bash', [`${d}/saver.sh`, name, key, ...paths],
+              { detached: true, stdio: ['ignore', log, log], cwd: process.env.GITHUB_WORKSPACE }).unref();
+            core.info(`saving ${key} in the background`);
+          };
+          EOF
+          cat >"$d/saver.sh" <<'EOF'
+          d="$RUNNER_TEMP/cache-saver"; name=$1; shift
+          trap 'echo $? >"$d/$name.done"' EXIT
+          # One install for all saves; the second waits for the first.
+          (flock 9; [ -d "$d/node_modules/@actions/cache" ] ||
+            npm install --prefix "$d" --no-save --no-audit --no-fund --silent @actions/cache@4) 9>"$d/install.lock" || exit 1
+          start=$(date +%s)
+          node "$d/save.js" "$@"
+          s=$?; echo "took $(( $(date +%s) - start )) s"; exit $s
+          EOF
+
+      # The registry alone, for the shards' "Restore the cargo registry"
+      # (#2092): a cache hits only with the same path list, and nothing saved
+      # this one, so every shard missed. Once per `Cargo.lock`; a key that
+      # exists already is not written again. Filled by the builds above.
+      - name: Save the cargo registry for the shards, in the background
+        if: inputs.tests && github.ref == 'refs/heads/develop'
+        uses: actions/github-script@v7
+        env:
+          SAVE_NAME: registry
+          SAVE_KEY: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          SAVE_PATHS: |
+            ~/.cargo/registry
+            ~/.cargo/git
+        with:
+          script: require(`${process.env.RUNNER_TEMP}/cache-saver/start.js`)(core)
+
+      # **One rustc per tree** and **one entry per tree** (above and at
+      # "Drop the build of the earlier commit"). The path list leaves out
+      # what the solver build below writes while this save reads `target`;
+      # restores use the same list, or they miss (the cache's version is
+      # the hash of the path list). It overlaps the solver build, about
+      # 100 s, instead of following the artifact.
+      - name: Save the build for the next commit, in the background
+        if: inputs.tests && github.ref == 'refs/heads/develop'
+        uses: actions/github-script@v7
+        env:
+          SAVE_NAME: build
+          SAVE_KEY: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          SAVE_PATHS: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/*
+            !target/nikaia-project-tests
+            !target/solver-rod
+            !target/shards
+        with:
+          script: require(`${process.env.RUNNER_TEMP}/cache-saver/start.js`)(core)
 
       # **The solver program is built once per run and arch, here** (#2087),
       # not in every `compiler-*` shard that has a test running
@@ -262,6 +381,18 @@ jobs:
           echo "rustc per crate (ran: compiled; reused: from the store):"
           sort "$trace" 2>/dev/null | uniq -c || true
 
+      # On `develop` only, as the build (#2087). In the background of the
+      # packing and the upload (#3241); the store is not in the artifact.
+      - name: Save the solver's rustc store, in the background
+        if: ${{ !cancelled() && inputs.tests && github.ref == 'refs/heads/develop' }}
+        uses: actions/github-script@v7
+        env:
+          SAVE_NAME: solver-store
+          SAVE_KEY: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
+          SAVE_PATHS: target/nikaia-project-tests/rustc
+        with:
+          script: require(`${process.env.RUNNER_TEMP}/cache-saver/start.js`)(core)
+
       # The compiler, `std`'s rlibs (the tests hand emitted programs to rustc
       # with `--extern` into `deps/`) and the test binaries; not cargo's
       # bookkeeping. Every shard runs on the same path, so the paths compiled
@@ -271,8 +402,6 @@ jobs:
       - name: Pack the build
         if: inputs.tests
         run: |
-          rustc -V >target/release/rustc-version
-          rustc --print sysroot >target/release/rustc-sysroot
           tar --exclude=target/release/incremental --exclude=target/release/.fingerprint -I 'zstd -T0 -1' \
             --exclude=target/nikaia-project-tests/rlib --exclude=target/nikaia-project-tests/rustc \
             -cf "$RUNNER_TEMP/release.tar.zst" target/release \
@@ -294,13 +423,24 @@ jobs:
         if: inputs.tests
         run: echo "packed=true" >>"$GITHUB_OUTPUT"
 
-      # On `develop` only, as the build (#2087).
-      - name: Save the solver's rustc store
+      # What the background saves printed; each ended before the drops
+      # below look for its entry. Usually done long before: the build's
+      # save overlaps the solver build. A save that failed is a warning, as
+      # `actions/cache/save` makes it, never a red job.
+      - name: Wait for the background saves
         if: ${{ !cancelled() && inputs.tests && github.ref == 'refs/heads/develop' }}
-        uses: actions/cache/save@v4
-        with:
-          path: target/nikaia-project-tests/rustc
-          key: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
+        timeout-minutes: 15
+        run: |
+          d="$RUNNER_TEMP/cache-saver"
+          for log in "$d"/*.log; do
+            [ -e "$log" ] || continue
+            name=$(basename "$log" .log)
+            start=$(date +%s)
+            until [ -e "$d/$name.done" ]; do sleep 1; done
+            echo "::group::$name (waited $(( $(date +%s) - start )) s, exit $(cat "$d/$name.done"))"
+            cat "$log"
+            echo "::endgroup::"
+          done
 
       - name: Drop the solver's store of the earlier run
         if: ${{ !cancelled() && inputs.tests && github.ref == 'refs/heads/develop' }}
@@ -308,53 +448,6 @@ jobs:
         with:
           old: ${{ steps.solver-store.outputs.cache-matched-key }}
           new: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
-
-      # After the artifact; the shards still wait for these steps. The solver's
-      # caches and binary are not part of the build (their own keys). Only the newest
-      # incremental session of each crate is kept; rustc would otherwise
-      # carry every earlier one along.
-      - name: Keep the newest incremental session
-        if: inputs.tests
-        run: |
-          # `target/debug` is no longer built (#2083); a cache from before
-          # still holds one.
-          rm -rf target/nikaia-project-tests target/solver-rod target/debug
-          for d in target/release/incremental/*/; do
-            ls -dt "$d"s-*/ 2>/dev/null | tail -n +2 | while read -r old; do
-              rm -rf "$old" "${old%/}.lock"
-            done
-          done
-          du -sh target ~/.cargo/registry || true
-
-      # **The big caches are saved on `develop` only** (#2087): every other
-      # branch restores, never saves. One run wrote about 3.5 GB (both
-      # arches), the repository holds 10 GB, and the `ci/*` runs saved theirs
-      # like a `develop` run, so `develop`'s own entries were evicted before
-      # the next commit could restore them (x64 missed in most runs). GitHub
-      # lets a branch restore only its own and the default branch's entries,
-      # so a `ci/*` run's saves served nobody but its own next run.
-      # The registry alone, for the shards' "Restore the cargo registry"
-      # (#2092): a cache hits only with the same path list, and nothing saved
-      # this one, so every shard missed. Once per `Cargo.lock`; a key that
-      # exists already is not written again.
-      - name: Save the cargo registry for the shards
-        if: inputs.tests && github.ref == 'refs/heads/develop'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
-
-      - name: Save the build for the next commit
-        if: inputs.tests && github.ref == 'refs/heads/develop'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
 
       # **One build entry per tree, not one per commit** (owner, 2026-12-03):
       # each commit saved its own ~870 MB (x86, as much again on ARM), and
@@ -428,10 +521,15 @@ jobs:
         id: incr
         uses: actions/cache/restore@v4
         with:
+          # The save's path list ("Save the build for the next commit"):
+          # with another list the version differs and nothing hits.
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
+            target/*
+            !target/nikaia-project-tests
+            !target/solver-rod
+            !target/shards
           key: ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-

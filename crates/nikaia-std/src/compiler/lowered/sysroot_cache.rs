@@ -21,6 +21,7 @@ pub trait SysrootHost {
     fn use_entry(&self, entry: &std::path::Path);
     fn unique_beside(&self, path: &std::path::Path) -> fs::Path;
     fn rustc_cpus(&self, triple: &str, more: &[String]) -> Result<String, std::boxed::Box<dyn std::error::Error>>;
+    fn copy_kept(&self, from: &std::path::Path, to: &std::path::Path) -> bool;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -431,13 +432,11 @@ pub async fn sysroot_lowered_key<H: SysrootHost>(compiler: Option<&str>, what: &
     Some(hash::sha256_hex(&read))
 }
 
-pub async fn sysroot_lowered_get<H: SysrootHost>(root: &std::path::Path, cached: bool, key: Option<String>, host: &H) -> Option<String> {
-    let entry = nikaia_std::fs::path::join(&(root), std::path::Path::new(&(match key { Some(__nikaia_value) => __nikaia_value, None => return None })));
+pub async fn sysroot_lowered_get<H: SysrootHost>(root: &std::path::Path, cached: bool, key: Option<&str>, host: &H) -> Option<String> {
+    let at = match key { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let entry = nikaia_std::fs::path::join(&(root), std::path::Path::new(&(at)));
     if !cached { return None; }
-    let rust = match fs::read_to_string(&nikaia_std::fs::path::join(&(entry), std::path::Path::new(&(SYSROOT_LOWERED))), &fs::Root::Anywhere).await {
-        Ok(value) => value,
-        Err(_error) => { return None; },
-    };
+    let rust = if let Ok(value) = fs::read_to_string(&nikaia_std::fs::path::join(&(entry), std::path::Path::new(&(SYSROOT_LOWERED))), &fs::Root::Anywhere).await { value } else { return sysroot_lowered_seeded(root, at, host).await; };
     host.use_entry(&entry);
     Some(rust)
 }
@@ -445,6 +444,10 @@ pub async fn sysroot_lowered_get<H: SysrootHost>(root: &std::path::Path, cached:
 pub async fn sysroot_lowered_put<H: SysrootHost>(root: &std::path::Path, cached: bool, key: Option<&str>, rust: &str, host: &H) {
     let at = match key { Some(__nikaia_value) => __nikaia_value, None => return };
     if !cached { return; }
+    sysroot_lowered_write(root, at, rust, host).await;
+}
+
+pub(crate) async fn sysroot_lowered_write<H: SysrootHost>(root: &std::path::Path, at: &str, rust: &str, host: &H) {
     let entry = nikaia_std::fs::path::join(&(root), std::path::Path::new(&(at)));
     match fs::create_dir(&entry, &fs::Root::Anywhere, true) {
         Ok(_) => {},
@@ -470,6 +473,104 @@ pub(crate) async fn sysroot_written(partial: &std::path::Path, whole: &std::path
         Ok(_) => {},
         Err(_error) => { return false; },
     };
+    true
+}
+
+pub fn sysroot_seed_var() -> String { String::from("NIKAIA_CACHE_SEED") }
+
+pub(crate) const SYSROOT_RLIB: &str = "rlib";
+
+pub(crate) const SYSROOT_LOWER_STD: &str = "lower-std";
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn sysroot_seed_dir(part: &str, own: &std::path::Path) -> Option<fs::Path> {
+    let named = match env::var(&sysroot_seed_var()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if named.is_empty() { return None; }
+    let seed: fs::Path = std::path::PathBuf::from(named);
+    let dir = nikaia_std::fs::path::join(&(seed), std::path::Path::new(&(part)));
+    if nikaia_std::fs::path::display(&(dir)) == nikaia_std::fs::path::display(&(own)) { return None; }
+    Some(dir)
+}
+
+pub(crate) async fn sysroot_lowered_seeded<H: SysrootHost>(root: &std::path::Path, key: &str, host: &H) -> Option<String> {
+    let seed = match sysroot_seed_dir(SYSROOT_LOWER_STD, root) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let from = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(seed), std::path::Path::new(&(key)))), std::path::Path::new(&(SYSROOT_LOWERED)));
+    let rust = match fs::read_to_string(&from, &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { return None; },
+    };
+    sysroot_lowered_write(root, key, &rust, host).await;
+    Some(rust)
+}
+
+pub async fn sysroot_rlib_seeded<H: SysrootHost>(cache: &std::path::Path, key: &str, host: &H) {
+    let own = nikaia_std::fs::path::join(&(cache), std::path::Path::new(&(SYSROOT_RLIB)));
+    let tree = nikaia_std::fs::path::join(&(own), std::path::Path::new(&(key)));
+    if match fs::exists(&tree, &fs::Root::Anywhere) {
+        Ok(value) => value,
+        Err(_error) => { true },
+    } { return; }
+    let seed = match sysroot_seed_dir(SYSROOT_RLIB, &own) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let from = nikaia_std::fs::path::join(&(seed), std::path::Path::new(&(key)));
+    let names = match fs::walk(&from, &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { return; },
+    };
+    let tags = sysroot_seed_tags(&from);
+    match fs::create_dir(&own, &fs::Root::Anywhere, true) {
+        Ok(_) => {},
+        Err(_error) => { return; },
+    };
+    let partial = host.unique_beside(&tree);
+    for name in names.iter() {
+        if !sysroot_seed_takes(name, &tags) { continue; }
+        let to = nikaia_std::fs::path::join(&(partial), name);
+        match nikaia_std::fs::path::parent(&(to)) {
+            None => { },
+            Some(ref dir) => { match fs::create_dir(dir, &fs::Root::Anywhere, true) {
+                Ok(_) => {},
+                Err(_error) => { },
+            }; },
+        }
+        if !host.copy_kept(&nikaia_std::fs::path::join(&(from), name), &to) {
+            match fs::remove(&partial, &fs::Root::Anywhere, true) {
+                Ok(_) => {},
+                Err(_error) => { },
+            };
+            return;
+        }
+    }
+    match fs::rename(&partial, &tree, &fs::Root::Anywhere) {
+        Ok(_) => {},
+        Err(_error) => {
+            match fs::remove(&partial, &fs::Root::Anywhere, true) {
+                Ok(_) => {},
+                Err(_error) => { },
+            };
+        },
+    };
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn sysroot_seed_tags(from: &std::path::Path) -> Vec<String> {
+    let names = match fs::read_dir(&nikaia_std::fs::path::join(&(from), std::path::Path::new(&(PROJECT_DRIVE_PROJECTS))), &fs::Root::Anywhere) {
+        Ok(value) => value,
+        Err(_error) => { return vec![]; },
+    };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path::display(&(name)) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn sysroot_seed_takes(name: &std::path::Path, tags: &[String]) -> bool {
+    for part in nikaia_std::fs::path::parts(&(name)) {
+        let text = nikaia_std::fs::path::display(&(part));
+        if text.starts_with(".nikaia-") || text == "incremental" { return false; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match tags.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |tag| { ::core::convert::identity(match (AsRef::<str>::as_ref(&(text)), AsRef::<str>::as_ref(&(tag)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("_") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "_".len()..].strip_prefix(__nikaia_f1).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(text)), AsRef::<str>::as_ref(&(tag)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("-") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "-".len()..].strip_prefix(__nikaia_f1).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+    }
     true
 }
 
