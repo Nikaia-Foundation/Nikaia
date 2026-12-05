@@ -2900,6 +2900,26 @@ fn check_core_call_on[H: CheckHost](
 		)
 	}
 	let resolved: CheckResolved = found ?? return Ty::Unknown
+	// **A consuming twin is no method a program names** (ADR-text-representation-v2
+	// D6, D43): the emitter writes it where `add`'s receiver is not read again.
+	if resolved.contract.twin_of != "" {
+		for a in args {
+			check_core_expr(state, world, host, a, span)
+		}
+		check_core_call_on_reached(state, null)
+		let twin_of = resolved.contract.twin_of.clone()
+		state.findings.push(CheckFinding {
+			severity: CheckSeverity::Error,
+			span: span.clone(),
+			code: "NK1171",
+			message: f"`{type_name}` has no method called `{entry}`.",
+			notes: [f"`{entry}` is the lowering of `{twin_of}`: the emitter writes it where the receiver is not read again (ADR-text-representation-v2 D6)."],
+			help: f"Write `{twin_of}`.",
+			labels: [],
+			edit: null,
+		})
+		return Ty::Unknown
+	}
 	return check_core_call_on_described(
 		state,
 		world,

@@ -4166,16 +4166,23 @@ fn rsrc_call(
 		let contract = described ?? return rsrc_callee(asked, known, key, positional, everything)
 		let signature = contract.signature?.clone()
 			?? return rsrc_callee(asked, known, key, positional, everything)
+		// A function of this unit says what it keeps in which place
+		// (`stores`, below), so only a described one is taken to keep
+		// all of them (#2417): `walk(x, ds, out)` with `mut n` keeps
+		// nothing of `ds` in `x`.
+		let own_stores = asked.own.functions[key] != null
 		for i in 0..<args.len() {
-			if i < signature.params.len() && signature.mutable.contains(signature.params[i].0) {
-				let root = rsrc_root_local(asked, here, flow, args[i])
-				let kept_views = rsrc_ty_holds_view(asked, signature.params[i].1)
-				if root != null
-					&& kept_views
-					&& rsrc_may_hold(unit, asked, flow, (root ?? "").clone()) {
-						rsrc_bind(flow, (root ?? "").clone(), everything)
-					}
-			}
+			if !own_stores
+				&& i < signature.params.len()
+				&& signature.mutable.contains(signature.params[i].0) {
+					let root = rsrc_root_local(asked, here, flow, args[i])
+					let kept_views = rsrc_ty_holds_view(asked, signature.params[i].1)
+					if root != null
+						&& kept_views
+						&& rsrc_may_hold(unit, asked, flow, (root ?? "").clone()) {
+							rsrc_bind(flow, (root ?? "").clone(), everything)
+						}
+				}
 		}
 		// **A callee that keeps an argument in another's place keeps it in
 		// this function's place given there** (ADR-tether-v1 D27, #740):
@@ -4191,6 +4198,12 @@ fn rsrc_call(
 			let source = rsrc_param_index(signature, parts[1])
 			if place >= 0 && source >= 0 && place < args.len() && source < positional.len() {
 				rsrc_store(asked, args[place], positional[source], flow)
+				if own_stores {
+					let root = rsrc_root_local(asked, here, flow, args[place])
+					if root != null && rsrc_may_hold(unit, asked, flow, (root ?? "").clone()) {
+						rsrc_bind(flow, (root ?? "").clone(), positional[source])
+					}
+				}
 			}
 		}
 	}
@@ -5169,6 +5182,11 @@ fn places_of(
 					&& !rsrc_scalar(asked, arg.ty)
 					&& rsrc_type_holds_view(asked, arg.ty) {
 						places.insert(named.clone())
+						// **A changed value holding views is a source too**
+						// (#2417): `walk(mut n: Node, mut out: Vec[Event])`
+						// pushing `n.raw` into `out` points into what `n`
+						// views, as a taken one does.
+						sources.push(named.clone())
 					} else if !arg.mutable && arg.ty.code == null && (rsrc_plain_text(asked, arg.ty)
 							|| arg.ty.is_view) && (arg.ty.is_view
 									|| rsrc_lent(asked, own_contract, position)) {
@@ -5188,7 +5206,16 @@ fn places_of(
 												// text, pushed into the place, points into the caller's
 												// text as a lent one does.
 												sources.push(named.clone())
-											}
+											} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && !rsrc_lent(asked,
+												own_contract,
+												position) && rsrc_type_holds_view(asked,
+													arg.ty) {
+														// **A value holding views handed over** (#2417): a
+														// `Node` the function takes, whose parts are pushed
+														// into the place, points into what the caller's
+														// value viewed.
+														sources.push(named.clone())
+													}
 				position += 1
 			}
 			if places.len() == 0 || sources.len() == 0 {
@@ -5241,7 +5268,7 @@ fn places_of(
 			for (place, kept) in flow.stores {
 				let reached = rsrc_plain(kept)
 				for source in sources {
-					if reached.contains(source) {
+					if reached.contains(source) && source != place {
 						stores.push(f"{place}:{source}")
 					}
 				}

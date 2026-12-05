@@ -38,6 +38,19 @@ pub fn impl_parameters(words: &winnow_grammar::InternerContext, target: &Type, d
     out
 }
 
+#[inline(always)]
+pub(crate) fn ledger_items_twin_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, attributes: &[Attribute]) -> String {
+    for attribute in attributes.iter() {
+        if view.text(attribute.name) == "twin_of" && attribute.args.len() == 1 {
+            match unsafe { nikaia_std::proven::read(&attribute.args, (0) as usize) } {
+                Expr::LitStr { text, .. } => { return nikaia_std::block::Text::from(text.to_string()); },
+                _ => { },
+            }
+        }
+    }
+    String::from("")
+}
+
 pub fn a_literal(expr: &Expr) -> bool {
     match expr {
         Expr::LitInt { .. } => true,
@@ -292,7 +305,8 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                     }
                     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (m, method) = __nikaia_item; 
-                        let entry = match declared_function(view.words, view.aliases, &method.node, Some(&target), &outer, Some(&itself)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        let mut entry = match declared_function(view.words, view.aliases, &method.node, Some(&target), &outer, Some(&itself)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        entry.contract.twin_of = ledger_items_twin_of(view, &method.attributes);
                         computed_defaults(&mut defaults, &entry.key, u, i, Some(m), view, &method.node);
                         ledger.functions.insert(entry.key, entry.contract);
                     } } } }

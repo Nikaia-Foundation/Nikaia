@@ -1,0 +1,12 @@
+// ADR-text-representation-v2 D6, D43 (#2837): `add_own`, `sub_own`,
+// `neg_own` and `abs_own` are `bigint::BigInt`'s consuming twins, which the
+// emitter writes where the receiver is not read again; a program cannot
+// name them, and a call naming one is NK1171, as an unknown method is.
+use std::bigint
+
+fn main() throws {
+    let a = bigint::BigInt::of(2)
+    let b = bigint::BigInt::of(3)
+    print(a.add_own(b))
+    print(bigint::BigInt::of(5).neg_own())
+}

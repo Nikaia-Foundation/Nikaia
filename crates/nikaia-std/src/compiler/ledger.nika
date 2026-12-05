@@ -333,7 +333,25 @@ pub fn read(written: ref String) -> Ledger throws {
 			done.push(trait_name.clone())
 		}
 	}
+	ledger_twins_linked(ledger)
 	return ledger
+}
+
+/// **Each method learns its consuming twin** (ADR-text-representation-v2
+/// D43): `bigint::BigInt::add_own`'s `twin_of = "add"` makes `add_own` the
+/// `twin` of `bigint::BigInt::add`, which the checker hands the emitter.
+fn ledger_twins_linked(mut ledger: Ledger) {
+	let mut twins: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (key, contract) in ledger.functions {
+		if contract.twin_of != "" {
+			let owner = owner_of(key) ?? continue
+			let own = after_prefix(key, f"{owner}::") ?? continue
+			twins.insert(f"{owner}::{contract.twin_of}", own.clone())
+		}
+	}
+	for (key, mut contract) in ledger.functions {
+		contract.twin = twins[key]?.clone() ?? ""
+	}
 }
 
 // The header's three keys.
@@ -377,6 +395,8 @@ fn function_key(
 ) throws {
 	if key == "pub" {
 		entry.public = value == "true"
+	} else if key == "twin_of" {
+		entry.twin_of = unquoted(value, n)
 	} else if key == "sync" {
 		entry.sync_claim = sync_of(value, n)
 	} else if key == "throws" {

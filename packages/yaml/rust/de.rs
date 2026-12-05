@@ -392,11 +392,11 @@ impl Document<'_> {
 /// that fails is a document of its error, which the stream ends with.
 fn load(input: &[u8]) -> Result<Vec<Document<'_>>> {
     let read = native::read(input, native::default_limits());
-    let docs = read.documents;
+    let mut docs = read.documents;
     let lines = Lines::new(input);
     let mut documents = Vec::new();
     let mut anchors: BTreeMap<String, usize> = BTreeMap::new();
-    for event in native::events(&docs) {
+    for event in native::events(&mut docs) {
         let mark = lines.mark(event.start as usize);
         let converted = match event.kind {
             native::EventKind::StreamStart | native::EventKind::StreamEnd => continue,

@@ -86,6 +86,20 @@ pub fn impl_parameters(
 	return out
 }
 
+/// **The method `@twin_of("add")` names** (ADR-text-representation-v2 D43),
+/// which the ledger carries as `twin_of = "add"`; empty where none stands.
+fn ledger_items_twin_of(view: ref ParsedView, attributes: ref Vec[Attribute]) -> String {
+	for attribute in attributes {
+		if view.text(attribute.name) == "twin_of" && attribute.args.len() == 1 {
+			match attribute.args[0] {
+				Expr::LitStr { text, .. } => return text.clone(),
+				else => {},
+			}
+		}
+	}
+	return ""
+}
+
 /// A literal, as the grammar once required a default to be: its text is the
 /// value, in this language and the one below.
 pub fn a_literal(expr: ref Expr) -> bool {
@@ -547,7 +561,7 @@ fn declare_items(
 						},
 					}
 					for (m, method) in methods.iter().enumerate() {
-						let entry = declared_function(
+						let mut entry = declared_function(
 							view.words,
 							view.aliases,
 							method.node,
@@ -556,6 +570,7 @@ fn declare_items(
 							itself,
 						)
 							?? continue
+						entry.contract.twin_of = ledger_items_twin_of(view, method.attributes)
 						computed_defaults(defaults, entry.key, u, i, m, view, method.node)
 						ledger.functions.insert(entry.key, entry.contract)
 					}

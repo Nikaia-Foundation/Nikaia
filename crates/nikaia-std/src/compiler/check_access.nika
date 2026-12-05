@@ -429,7 +429,8 @@ fn a_last_segment(
 /// in `std_helpers_reached`, and the `NK1186` of each `use` of a module whose
 /// every entry is `std`'s own (`rt`, #2320). Only the caller that checks a file of `std`'s
 /// Nikaia knows the file is `std`'s; its Rust lives in the same crate as the
-/// helper, which is `pub(crate)` there or a sibling of it.
+/// helper, which is `pub(crate)` there or a sibling of it. It drops too
+/// the `NK1235` that says `@twin_of` is `std`'s own (ADR-text-representation-v2 D43).
 pub fn check_access_inside_std(
 	findings: ref Vec[CheckFinding],
 	reached: ref collections::BTreeSet[i64],
@@ -437,6 +438,10 @@ pub fn check_access_inside_std(
 	let mut kept: Vec[CheckFinding] = []
 	for f in findings {
 		if (f.code == "NK1110" || f.code == "NK1186") && reached.contains(f.span.start as i64) {
+			continue
+		}
+		// **`std` writes its consuming twins' `@twin_of`** (ADR-text-representation-v2 D43).
+		if f.code == "NK1235" && f.message.starts_with(check_attributes_twin_outside_std()) {
 			continue
 		}
 		kept.push(f.clone())

@@ -54,7 +54,7 @@ fn main() throws {
 	args.nth(0)
 	for path in args {
 		let input = fs::read(path, fs::Root::Anywhere)
-		let docs = yaml::documents(input) catch {
+		let mut docs = yaml::documents(input) catch {
 			out.push_str("error\n")
 			continue
 		}

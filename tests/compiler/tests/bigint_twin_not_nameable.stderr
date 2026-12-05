@@ -1,0 +1,17 @@
+error[NK1171]: `bigint::BigInt` has no method called `add_own`.
+   --> tests/bigint_twin_not_nameable.nika:10:5
+    |
+ 10 |     print(a.add_own(b))
+    |     ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `add_own` is the lowering of `add`: the emitter writes it where the receiver is not read again (ADR-text-representation-v2 D6).
+    = help: Write `add`.
+error[NK1171]: `bigint::BigInt` has no method called `neg_own`.
+   --> tests/bigint_twin_not_nameable.nika:11:5
+    |
+ 11 |     print(bigint::BigInt::of(5).neg_own())
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `neg_own` is the lowering of `neg`: the emitter writes it where the receiver is not read again (ADR-text-representation-v2 D6).
+    = help: Write `neg`.
+2 type errors
