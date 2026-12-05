@@ -193,6 +193,23 @@ impl CheckState {
 				}
 				return (outer.0, outer.1 - 1)
 			},
+			// **A generic struct's field holding such a list** (ADR-285 D1,
+			// #2966): `w.x` of `w = W { x: [5, 6] }` is that list's number.
+			Expr::Field { base, name: field, .. } => {
+				let held: String = match base {
+					Expr::Variable(name, _) => f"{world.words.resolve(name)}",
+					else => return null,
+				}
+				let local = self.binding(held) ?? return null
+				let opens = self.flow.open_fields.get(local.id) ?? return null
+				let wanted: String = f"{world.words.resolve(field)}"
+				for open in opens {
+					if open.0 == wanted {
+						return (open.1, open.2)
+					}
+				}
+				return null
+			},
 			// **What a lock hands out is the list it holds** (#2689):
 			// `n.get()` of `n = SharedMut([5, 6])` is that list's number.
 			Expr::MethodCall { receiver, method, args, .. } => {
