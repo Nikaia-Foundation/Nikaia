@@ -1,0 +1,32 @@
+bounds in tests/a_u32_built_from_bytes_keeps_its_range.nika: 17 indexes, 15 proved; 14 operations, 9 proved
+     8  q - h * 85 + 2 * h   proved
+     8  q - h * 85           proved
+     8  h * 85               proved
+     8  2 * h                proved
+    15  data[0]              proved
+    15  data[1]              proved
+    15  data[2]              proved
+    15  data[3]              proved
+    18  q - h * 85 + 2 * h   proved
+    18  q - h * 85           proved
+    18  h * 85               proved
+    18  2 * h                proved
+    26  data[0]              proved
+    26  data[1]              proved
+    26  data[2]              proved
+    26  data[3]              proved
+    29  q - h * 85 + 2 * h   checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    29  q - h * 85           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    29  h * 85               checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    29  2 * h                checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    39  data[0]              proved
+    40  w - 1                checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    47  data[0]              proved
+    48  table[…]             checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    58  data[0]              proved
+    58  data[1]              proved
+    59  (…) + (…)            proved
+    59  seven[i]             proved
+    59  six[i]               checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    67  table[(…) & mask]    proved
+    67  data[0]              proved

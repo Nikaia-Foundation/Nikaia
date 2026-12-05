@@ -1,0 +1,18 @@
+// A loop inside an `if` branch keeps what it proved past the join (#3021):
+// `cut <= 3` holds after `if n > 5 { while cut < 3 { cut += 1 } }`, on the
+// branch that ran the loop and on the one that left `cut` at 0.
+
+fn scan(b: ref Bytes) -> i64 {
+    let n = b.len()
+    let mut cut = 0
+    if n > 5 {
+        while cut < 3 { cut += 1 }
+    }
+    assert(cut <= 3)
+    return cut
+}
+
+fn main() throws {
+    println(scan(Bytes([1, 2, 3, 4, 5, 6, 7])))
+    println(scan(Bytes([1, 2])))
+}

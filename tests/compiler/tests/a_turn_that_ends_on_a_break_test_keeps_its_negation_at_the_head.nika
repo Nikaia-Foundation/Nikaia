@@ -1,0 +1,32 @@
+// A `while true` whose turn ends `if pos >= stop { break }` reaches the next
+// head only where `pos >= stop` was false, so `pos < stop` holds at every
+// head, and with it a claim that needs it next to facts of the turn (#3058),
+// as in the same loop written `while pos < stop`.
+
+fn walk(buf: ref Bytes, stop: i64) -> i64 {
+    if stop == 0 { return 0 }
+    assert(stop > 0 && stop <= buf.len() - 256)
+    let mut pos = 0
+    let mut sum = 0
+    while true {
+        let mut sep = pos
+        let hit: i64 = (buf[0] as i64) - 3
+        if !(hit >= 0 && hit <= 100) { panic("long") }
+        sep += hit
+        let len = sep - pos
+        if !(len >= 0 && len <= 100) { panic("long") }
+        assert(pos + len <= buf.len())
+        sum += len
+        pos = sep + 4
+        if pos >= stop { break }
+    }
+    return sum
+}
+
+fn main() throws {
+    let mut bytes: Vec[u8] = []
+    for _ in 0..<300 { bytes.push(10) }
+    let buf = Bytes(bytes)
+    if buf.len() < 286 { return }
+    println(walk(buf, 30))
+}

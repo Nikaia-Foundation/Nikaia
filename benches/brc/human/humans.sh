@@ -118,11 +118,13 @@ count_lehuyduc() {
 }
 
 # Tokens by `scripts/tokens.nika`, summed over the files a binary is built
-# from, each counted whole.
+# from, each counted whole. `tokens.nika` reads a file only by a relative
+# path below its working directory, so each path is given relative to the
+# checkout it runs in (every file counted lies inside it).
 nikaia=${NIKAIA:-$root/target/release/nikaia}
 [ -x "$nikaia" ] || cargo build --manifest-path "$root/Cargo.toml" --release --quiet -p nikaia
 tokens() {
-    ( cd "$root" && "$nikaia" run scripts/tokens.nika -- "$@" ) 2>/dev/null \
+    ( cd "$root" && "$nikaia" run scripts/tokens.nika -- "${@#"$root"/}" ) 2>/dev/null \
         | awk '{ n += $1 } END { print n }'
 }
 a="$here/automataia/src"
