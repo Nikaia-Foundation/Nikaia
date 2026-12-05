@@ -442,6 +442,9 @@ pub struct Lowered {
     /// D7), by unit, so that [`Project::report`] lowers the program as the
     /// build did and places the backend's messages on the right line.
     pub raw_path_checks: BTreeMap<usize, BTreeMap<i64, i64>>,
+    /// **The warnings the check said** (`ProjectLowerArtifacts::warnings`),
+    /// for a batch of test programs, whose wrapper says none of them (#3228).
+    pub warnings: String,
 }
 
 /// **The packages a project depends on by path**
@@ -1072,6 +1075,7 @@ pub fn lower_explaining(
         node,
         java,
         raw_path_checks,
+        warnings: out.warnings,
     })
 }
 
@@ -5598,7 +5602,7 @@ impl project_drive::ProjectDriveWrapperHost for WrapperHost {
         sources: &[PathBuf],
         roots: &[String],
         no_cache: bool,
-    ) -> Vec<Option<(String, Vec<PathBuf>)>> {
+    ) -> Vec<Option<(String, Vec<PathBuf>, String)>> {
         BATCH.store(true, std::sync::atomic::Ordering::Relaxed);
         let order: Vec<usize> = (0..sources.len()).collect();
         crate::sysroot::in_parallel(&order, None, |k| {
@@ -5606,7 +5610,7 @@ impl project_drive::ProjectDriveWrapperHost for WrapperHost {
                 wrapper_lower(&sources[k], no_cache, None, None, true, Some(&roots[k]))
             }));
             match lowered {
-                Ok(Ok(lowered)) => Some((lowered.rust, lowered.sources)),
+                Ok(Ok(lowered)) => Some((lowered.rust, lowered.sources, lowered.warnings)),
                 _ => None,
             }
         })
