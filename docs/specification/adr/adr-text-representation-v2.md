@@ -653,6 +653,31 @@ calls (one way to say it, as in D34). `--tethers` narrates each site as D35
 does: `main.nika:9: add works in the buffer of acc`, and for a temporary
 `add works in the buffer the mul before it made`.
 
+### D43 — A twin says which method it lowers with `@twin_of("m")`; a program cannot name it.
+
+Added December 5, 2026 (supervisor decision under *Language decisions*,
+obvious: the form the language already has, paid for by nobody outside
+`std`; issue #3268, from the run of #2837). D42 left open how a `std`
+method declares itself the consuming lowering of another. It does so with an
+attribute of the language's own, as `@inline` (ADR-370 D1) and `@text`
+(ADR-grammar-input-v1 D14) are:
+
+```nika
+@twin_of("add")
+pub fn add_own(keep self, other: ref BigInt) -> BigInt sync { … }
+```
+
+* **Only `std`'s source may write it**, before a method of the type whose
+  method it names, with `keep self` and otherwise the named method's
+  parameters and result; anywhere else, and naming a method the type lacks, it
+  is `NK1235` as an attribute out of place.
+* **The ledger carries it** as the method's entry key `twin_of = "add"`
+  beside `pub = true`: the twin stays `pub`, since the emitted call in the
+  program's crate reaches it, and the ledger agrees with the source.
+* **A call that names a twin is `NK1171`**, as an unknown method is; its note
+  says the method is the lowering of `add` and is written `add`.
+* **The emitter picks a twin by the key**, not by a list of names.
+
 ## 5. Consequences
 
 * **The text wall is down for the ordinary program.** A literal stands where a
