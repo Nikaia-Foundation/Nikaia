@@ -212,7 +212,7 @@ impl CheckState {
 	/// option is opened where it does. The left side is a `T?` whose `T` is
 	/// taken rather than copied; the fallback is one a view of which exists
 	/// for as long as the answer does: a text literal (a view already), a
-	/// name, or a variant of an enum this file declares. Anything else is
+	/// name, a field of a name, or a variant of an enum this file declares. Anything else is
 	/// taken as before, which is the direction that cannot be wrong below.
 	fn a_coalesce_that_may_lend(
 		ref self,
@@ -238,6 +238,10 @@ impl CheckState {
 			// A name of text is viewed either way below; a name of anything else
 			// is lent by a `&`, which a view already is not.
 			Expr::Variable(_, _) => text || !other.is_a_view(),
+			// So is a field of a name (#3197): `e.text ?? e.value` lends
+			// `e.value` as the `match` over `e.text` that spells it out does.
+			Expr::Field { .. } => (text || !other.is_a_view())
+				&& self.rooted_at(world, fallback) != null,
 			Expr::Path(segments, _) => !text
 				&& segments.len() == 2
 				&& self.is_variant(

@@ -868,14 +868,23 @@ impl CheckState {
     pub(crate) fn coalesces_not_lent_are_taken(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
         let pending = self.flow.pending_coalesces.copy_owned();
         self.flow.pending_coalesces = vec![];
-        for one in pending.iter() {
-            let key = (one.left, one.span.start as i64);
-            let found = *nikaia_std::index::get(&self.flow.read_index, &key);
-            if found.is_some() {
-                let at: i64 = match found { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
-                let read = (*nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at))).clone();
-                self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.ty, read.seq, "given to `??`", &one.span);
-            }
+        for one in pending.iter() { self.a_pending_coalesce_is_taken(world, one); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_pending_coalesce_is_taken(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &CheckPendingCoalesce) {
+        let found = *nikaia_std::index::get(&self.flow.read_index, &((one.left, one.span.start as i64)));
+        if found.is_some() {
+            let at: i64 = match found { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
+            let read = (*nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at))).clone();
+            self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.ty, read.seq, "given to `??`", &one.span);
+        }
+        if one.fallback < 0 { return; }
+        let given = *nikaia_std::index::get(&self.flow.read_index, &((one.fallback, one.span.start as i64)));
+        if given.is_some() {
+            let at: i64 = match given { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
+            let read = (*nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at))).clone();
+            self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.fallback_ty, read.seq, "given to `??` as its fallback", &one.span);
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -892,13 +901,7 @@ impl CheckState {
                 waiting.push(one.clone());
                 continue;
             }
-            let key = (one.left, one.span.start as i64);
-            let found = *nikaia_std::index::get(&self.flow.read_index, &key);
-            if found.is_some() {
-                let at: i64 = match found { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
-                let read = (*nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(at))).clone();
-                self.hands_over_path(world, &nikaia_std::block::Text::from(read.path.to_string()), &one.ty, read.seq, "given to `??`", &one.span);
-            }
+            self.a_pending_coalesce_is_taken(world, one);
         }
         self.flow.pending_coalesces = waiting;
     }

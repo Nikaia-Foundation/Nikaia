@@ -138,6 +138,7 @@ impl CheckState {
         let viewable = match fallback {
             Expr::LitStr { .. } => text,
             Expr::Variable(_, _) => text || !other.is_a_view(),
+            Expr::Field { .. } => (text || !other.is_a_view()) && self.rooted_at(world, fallback).is_some(),
             Expr::Path(segments, _) => !text && segments.len() == 2 && self.is_variant(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })),
             _ => false,
         };

@@ -622,6 +622,7 @@ impl EmitState {
             let mut a_name = false;
             match fallback {
                 Expr::Variable(_, _) => { a_name = true; },
+                Expr::Field { .. } => { a_name = true; },
                 _ => { },
             }
             if emit_flow_a_lit_str(fallback) { self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?; } else if a_name && opened == ".as_deref()" {
