@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1609] — 2026-12-05
+
+**ci: build the compiler shards' scripts once in the build and re-record the test times**
+- CI: the compiler shards no longer compile drive.nika and shards.nika themselves; the build compiles them once and hands the run cache over with its artifact, and the shards are dealt by fresh test times.
+
 ## [0.0.1608] — 2026-12-05
 
 **Tasks in a loop: a value a task takes there is NK2105, and channel::Sender has a clone for several producers (#3189)**
