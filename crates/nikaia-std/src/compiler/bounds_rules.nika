@@ -2303,7 +2303,7 @@ fn rules_why_note(
 		why.bodies.push(body.clone())
 	}
 	for at in failed {
-		if before.contains(at) || at >= held.len() {
+		if before.contains(at) || at < 0 || at >= held.len() {
 			continue
 		}
 		let key = rules_key(held[at])
@@ -2313,6 +2313,182 @@ fn rules_why_note(
 		}
 		why.broken.insert(key, by)
 	}
+}
+
+/// **One round of `rules_holding_why` over the candidates `held`** (their
+/// places among all candidates in `ids`): each body walked with them given
+/// at its start; hands back the places in `held` of those a body does not
+/// keep, and `rules_evicted_mark()` where a walk's cap evicted a given
+/// fact (#2786). Why each was dropped goes into `why`.
+fn rules_round(
+	owner: ref String,
+	held: ref Vec[BoundsRule],
+	ids: ref Vec[i64],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	mut checked: collections::BTreeMap[String, RulesChecked],
+	mut why: RulesWhy,
+) -> collections::BTreeSet[i64] {
+	let given = rules_given_key(owner, ids)
+	let shared = rules_checked_valid(context)
+	let mut failed: collections::BTreeSet[i64] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			// **A body outside the type's methods that holds a value of
+			// it by a name whose type it knows**: each write it makes is
+			// checked where it stands (ADR-prover-found-facts-v1 D3, D7).
+			Item::Fn { name, args, body, .. } => {
+				let locals = rules_locals(owner, args, body, "", context, words)
+				if !locals.is_empty() || rules_names_lists(body, owner, "", held, words) {
+					let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
+					owners.insert(owner.clone())
+					let made = rules_builder(body, owners, program, words)
+					let key = rules_checked_key(given, "", made.0, args, body, context)
+					let before = failed.clone()
+					rules_check_once(
+						key,
+						shared,
+						held,
+						owner,
+						"",
+						made.0,
+						args,
+						body,
+						locals,
+						context,
+						program,
+						words,
+						ask,
+						failed,
+						checked,
+					)
+					let called = match name {
+						written => words.resolve(written).clone(),
+						null => "the constructor",
+					}
+					rules_why_note(why, f"`{called}`", held, before, failed)
+				}
+			},
+			Item::Impl { target, methods, .. } => {
+				let impl_of = words.resolve(target.name)
+				let own = impl_of == owner
+				for method in methods {
+					match method.node {
+						Item::Fn { name, receiver, args, body, .. } => {
+							let written = name ?? continue
+							let m = words.resolve(written)
+							let changing = receiver?.is_mut ?? false
+							if own
+								&& receiver != null
+								&& (changing || rules_has_result(held, m)) {
+									let locals = rules_locals(
+										owner,
+										args,
+										body,
+										impl_of,
+										context,
+										words,
+									)
+									let key = rules_checked_key(
+										given,
+										m,
+										"",
+										args,
+										body,
+										context,
+									)
+									let before = failed.clone()
+									rules_check_once(
+										key,
+										shared,
+										held,
+										owner,
+										m,
+										"",
+										args,
+										body,
+										locals,
+										context,
+										program,
+										words,
+										ask,
+										failed,
+										checked,
+									)
+									rules_why_note(why, f"`{m}`", held, before, failed)
+									continue
+								}
+							let locals = rules_locals(
+								owner,
+								args,
+								body,
+								impl_of,
+								context,
+								words,
+							)
+							if !locals.is_empty()
+								|| rules_names_lists(body, owner, impl_of, held, words) {
+									let key = rules_checked_key(
+										given,
+										"",
+										"",
+										args,
+										body,
+										context,
+									)
+									let before = failed.clone()
+									rules_check_once(
+										key,
+										shared,
+										held,
+										owner,
+										"",
+										"",
+										args,
+										body,
+										locals,
+										context,
+										program,
+										words,
+										ask,
+										failed,
+										checked,
+									)
+									rules_why_note(
+										why,
+										f"`{impl_of}::{m}`",
+										held,
+										before,
+										failed,
+									)
+								}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return failed
+}
+
+/// The mark `rules_check` puts among the places it failed where the cap of
+/// `most_held()` evicted a given rule fact (`BoundsWalk.rule_evicted`,
+/// #2786).
+fn rules_evicted_mark() -> i64 {
+	return -1
+}
+
+/// **How many candidates one walk is given at once** (#2786): half the cap
+/// of `most_held()`. A length rule gives one fact and a floor of each field
+/// once (`rules_give`), so the walk's own facts fit beside them; a batch
+/// that does not fit is checked again in halves. A quarter walked the
+/// bodies more often and cost a third more time on `packages/logic`.
+fn rules_batch() -> i64 {
+	return most_held() / 2
 }
 
 /// `rules_holding`, with why each candidate held or not written into `why`.
@@ -2336,146 +2512,79 @@ fn rules_holding_why(
 	}
 	let mut round = 0
 	while !held.is_empty() && round < rules_rounds() {
-		let given = rules_given_key(owner, ids)
-		let shared = rules_checked_valid(context)
 		let mut failed: collections::BTreeSet[i64] = collections::BTreeSet()
-		for item in program.items {
-			match item.node {
-				// **A body outside the type's methods that holds a value of
-				// it by a name whose type it knows**: each write it makes is
-				// checked where it stands (ADR-prover-found-facts-v1 D3, D7).
-				Item::Fn { name, args, body, .. } => {
-					let locals = rules_locals(owner, args, body, "", context, words)
-					if !locals.is_empty() || rules_names_lists(body, owner, "", held, words) {
-						let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
-						owners.insert(owner.clone())
-						let made = rules_builder(body, owners, program, words)
-						let key = rules_checked_key(given, "", made.0, args, body, context)
-						let before = failed.clone()
-						rules_check_once(
-							key,
-							shared,
-							held,
-							owner,
-							"",
-							made.0,
-							args,
-							body,
-							locals,
-							context,
-							program,
-							words,
-							ask,
-							failed,
-							checked,
-						)
-						let called = match name {
-							written => words.resolve(written).clone(),
-							null => "the constructor",
-						}
-						rules_why_note(why, f"`{called}`", held, before, failed)
-					}
-				},
-				Item::Impl { target, methods, .. } => {
-					let impl_of = words.resolve(target.name)
-					let own = impl_of == owner
-					for method in methods {
-						match method.node {
-							Item::Fn { name, receiver, args, body, .. } => {
-								let written = name ?? continue
-								let m = words.resolve(written)
-								let changing = receiver?.is_mut ?? false
-								if own
-									&& receiver != null
-									&& (changing || rules_has_result(held, m)) {
-										let locals = rules_locals(
-											owner,
-											args,
-											body,
-											impl_of,
-											context,
-											words,
-										)
-										let key = rules_checked_key(
-											given,
-											m,
-											"",
-											args,
-											body,
-											context,
-										)
-										let before = failed.clone()
-										rules_check_once(
-											key,
-											shared,
-											held,
-											owner,
-											m,
-											"",
-											args,
-											body,
-											locals,
-											context,
-											program,
-											words,
-											ask,
-											failed,
-											checked,
-										)
-										rules_why_note(why, f"`{m}`", held, before, failed)
-										continue
-									}
-								let locals = rules_locals(
-									owner,
-									args,
-									body,
-									impl_of,
-									context,
-									words,
-								)
-								if !locals.is_empty()
-									|| rules_names_lists(body, owner, impl_of, held, words) {
-										let key = rules_checked_key(
-											given,
-											"",
-											"",
-											args,
-											body,
-											context,
-										)
-										let before = failed.clone()
-										rules_check_once(
-											key,
-											shared,
-											held,
-											owner,
-											"",
-											"",
-											args,
-											body,
-											locals,
-											context,
-											program,
-											words,
-											ask,
-											failed,
-											checked,
-										)
-										rules_why_note(
-											why,
-											f"`{impl_of}::{m}`",
-											held,
-											before,
-											failed,
-										)
-									}
-							},
-							else => {},
-						}
-					}
-				},
-				else => {},
+		// **The candidates in batches under the cap** (#2786): a batch whose
+		// walk evicted a given fact checks what it failed again in halves,
+		// down to one alone; a rule fails only where it is not kept, or
+		// where it is not kept even alone.
+		let mut batches: Vec[Vec[i64]] = []
+		let mut next: Vec[i64] = []
+		for at in 0..<held.len() {
+			next.push(at)
+			if next.len() >= rules_batch() {
+				batches.push(next)
+				next = []
 			}
+		}
+		if !next.is_empty() {
+			batches.push(next)
+		}
+		while !batches.is_empty() {
+			let batch = batches.pop() ?? break
+			let mut rules: Vec[BoundsRule] = []
+			let mut rule_ids: Vec[i64] = []
+			for at in batch {
+				rules.push(held[at].clone())
+				rule_ids.push(ids[at])
+			}
+			let mut noted = rules_why_none()
+			let got = rules_round(
+				owner,
+				rules,
+				rule_ids,
+				context,
+				program,
+				words,
+				ask,
+				checked,
+				noted,
+			)
+			let mut lost: Vec[i64] = []
+			for k in got {
+				if k >= 0 && k < batch.len() {
+					lost.push(batch[k])
+				}
+			}
+			for body in noted.bodies {
+				if !why.bodies.contains(body) {
+					why.bodies.push(body.clone())
+				}
+			}
+			if got.contains(rules_evicted_mark()) && batch.len() > 1 && !lost.is_empty() {
+				let half = (lost.len() + 1) / 2
+				let mut first: Vec[i64] = []
+				let mut second: Vec[i64] = []
+				for (k, at) in lost.iter().enumerate() {
+					if k < half {
+						first.push(at)
+					} else {
+						second.push(at)
+					}
+				}
+				batches.push(second)
+				batches.push(first)
+				continue
+			}
+			for (key, by) in noted.broken {
+				let mut all = why.broken.get(key)?.clone() ?? []
+				for body in by {
+					if !all.contains(body) {
+						all.push(body.clone())
+					}
+				}
+				why.broken.insert(key.clone(), all)
+			}
+			failed.extend(lost)
 		}
 		if failed.is_empty() {
 			return held
@@ -2919,6 +3028,9 @@ fn rules_check(
 		for at in walk.rule_failed {
 			failed.insert(at)
 		}
+		if walk.rule_evicted {
+			failed.insert(rules_evicted_mark())
+		}
 		return (
 			walk.assumed_read.clone(),
 			walk.self_read.clone(),
@@ -3032,7 +3144,7 @@ fn rules_give(
 		if rule.kind == "floor" {
 			let a = walk.arena.var(f"{root}.{rule.a}")
 			let low = walk.arena.ge(a, zero)
-			bounding_push(walk, facts, low)
+			rules_hold(walk, facts, low)
 			continue
 		}
 		// `a <= b` of two whole-number fields (#1681).
@@ -3040,7 +3152,7 @@ fn rules_give(
 			let a = walk.arena.var(f"{root}.{rule.a}")
 			let b = walk.arena.var(f"{root}.{rule.b}")
 			let capped = walk.arena.le(a, b)
-			bounding_push(walk, facts, capped)
+			rules_hold(walk, facts, capped)
 			continue
 		}
 		let b = walk.arena.var(length_of(f"{root}.{rule.b}"))
@@ -3050,12 +3162,12 @@ fn rules_give(
 			let multiple = rules_times(walk, rule.times, b)
 			let same = walk.arena.equal(a, multiple)
 			let a_floor = walk.arena.ge(a, zero)
-			bounding_push(walk, facts, same)
+			rules_hold(walk, facts, same)
 			if floored.insert(rule.a.clone()) {
-				bounding_push(walk, facts, a_floor)
+				rules_hold(walk, facts, a_floor)
 			}
 			if floored.insert(rule.b.clone()) {
-				bounding_push(walk, facts, b_floor)
+				rules_hold(walk, facts, b_floor)
 			}
 		} else if rule.kind == "index" || rule.kind == "inner" {
 			// Of every value of `a`, or of every inner list of it (`a[]`,
@@ -3073,7 +3185,7 @@ fn rules_give(
 				walk.rule_facts.push((name, high))
 			}
 			if floored.insert(rule.b.clone()) {
-				bounding_push(walk, facts, b_floor)
+				rules_hold(walk, facts, b_floor)
 			}
 		} else if rule.kind == "capped" {
 			// Of every value of `a`: `0 <=` it beside the facts, made once,
@@ -3090,18 +3202,18 @@ fn rules_give(
 				rules_capped_stand(walk, facts, name, each, b, length_of(f"{root}.{rule.b}"))
 			}
 			if floored.insert(rule.b.clone()) {
-				bounding_push(walk, facts, b_floor)
+				rules_hold(walk, facts, b_floor)
 			}
 		} else if rule.kind == "cap" {
 			// `a <= len(b)` of a whole-number field `a` (#1642).
 			let a = walk.arena.var(f"{root}.{rule.a}")
 			let capped = walk.arena.le(a, b)
-			bounding_push(walk, facts, capped)
+			rules_hold(walk, facts, capped)
 			if floored.insert(rule.b.clone()) {
-				bounding_push(walk, facts, b_floor)
+				rules_hold(walk, facts, b_floor)
 			}
 		} else if floored.insert(rule.b.clone()) {
-			bounding_push(walk, facts, b_floor)
+			rules_hold(walk, facts, b_floor)
 		}
 	}
 }
@@ -3116,6 +3228,28 @@ fn rules_give(
 /// given before stays known beside it: the walk state is one for every
 /// branch, and a branch that gives the rule again (after a call on
 /// `self`) must not take the bound from the facts of one that did not.
+/// **A rule's fact given in a checking walk** (#2786): kept past the cap of
+/// `most_held()` (`BoundsWalk.rule_given`), and where the cap evicted a
+/// given fact anyway, the walk says so (`rule_evicted`).
+fn rules_hold(mut walk: BoundsWalk, mut facts: BoundsFacts, fact: i64) {
+	if !walk.checking {
+		bounding_push(walk, facts, fact)
+		return
+	}
+	walk.rule_given.insert(fact)
+	let before = facts.evicted
+	bounding_push(walk, facts, fact)
+	if facts.evicted == before {
+		return
+	}
+	for held in facts.facts {
+		if !walk.rule_given.contains(held) {
+			return
+		}
+	}
+	walk.rule_evicted = true
+}
+
 fn rules_capped_stand(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
