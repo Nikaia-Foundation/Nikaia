@@ -108,9 +108,11 @@ fn runtime_dependencies() {
 /// SHA256 over everything that decides what the compiler emits but the
 /// lowered set (`crate::compiler_identity` adds its `LOWERED_DIGEST`): its own
 /// sources and the orchestrator's, the prover's logic layer - whether a claim is proved decides
-/// whether its check is emitted (ADR-269 D4, ADR-270) - the compiler's half
-/// written in Nikaia, `std`'s `tools` (ADR-294, #447), and the `std` ledger
-/// `contracts::STD` bakes in with `include_str!`.
+/// whether its check is emitted (ADR-269 D4, ADR-270) - the hand Rust and
+/// `.contracts` beside the compiler's half written in Nikaia, and the `std`
+/// ledger `contracts::STD` bakes in with `include_str!`. Only what the binary
+/// holds: the compiler's `.nika` are not in it, their lowered `.rs` are, and
+/// `LOWERED_DIGEST` names those (#3288).
 /// Deterministic - the files are visited in sorted order and each is hashed
 /// with its path, length-prefixed so two different file sets cannot agree.
 fn compiler_fingerprint() -> String {
@@ -122,16 +124,22 @@ fn compiler_fingerprint() -> String {
     collect(&manifest.join("../nikaia-logic/src"), &mut inputs);
     // The compiler's other Rust crate: the project driver and the cache.
     collect(&manifest.join("../orchestrator/src"), &mut inputs);
-    // The `.nika` of the compiler's half, not what `lower-std` wrote from it:
-    // the lowered set names itself by `LOWERED_DIGEST`, compiled into the
-    // same crate as its code (#1610). Read here, it could be rewritten by a
-    // `lower-std` in the same checkout between this script and nikaia-std's
-    // compile, and the binary would be named after code it does not hold.
+    // Of the compiler's half only what is compiled into the binary, its hand
+    // `.rs` and `.contracts`; neither its `.nika` (#3288: the binary holds
+    // their lowered code, so an edit not yet lowered changes nothing it runs,
+    // and keyed here it made the next `lower-std` miss every module) nor what
+    // `lower-std` wrote from them: the lowered set names itself by
+    // `LOWERED_DIGEST`, compiled into the same crate as its code (#1610).
+    // Read here, it could be rewritten by a `lower-std` in the same checkout
+    // between this script and nikaia-std's compile, and the binary would be
+    // named after code it does not hold.
     let compiler = manifest.join("../nikaia-std/src/compiler");
     let mut tools = Vec::new();
     collect(&compiler, &mut tools);
     inputs.extend(tools.into_iter().filter(|path| {
-        !path.starts_with(compiler.join("lowered")) && *path != compiler.join("lowered.rs")
+        path.extension().is_some_and(|e| e != "nika")
+            && !path.starts_with(compiler.join("lowered"))
+            && *path != compiler.join("lowered.rs")
     }));
     inputs.push(manifest.join("../nikaia-std/std.contracts"));
     inputs.push(manifest.join("../../Cargo.lock"));
