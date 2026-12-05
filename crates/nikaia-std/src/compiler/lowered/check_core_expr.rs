@@ -379,7 +379,9 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             check_core_expr_a_made_base(state, base);
+            let other_part = check_core_expr_another_part(&state, world, base, name);
             let read = check_core_field(state, world, host, expr, false, base, name, span);
+            if other_part.0 >= 0 { state.flow.empty_lists.insert(other_part.0, other_part.1.clone()); }
             check_core_expr_kept_copy(state, world, expr, &read);
             read
         },
@@ -639,6 +641,25 @@ pub(crate) fn check_core_expr_interpolated<H: CheckHost>(state: &mut CheckState,
 pub(crate) fn check_core_expr_empty_list(state: &CheckState, name: &str) -> i64 {
     let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     nikaia_std::index::or(local.empty_list, || -1)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_another_part(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, field: winnow_grammar::Symbol) -> (i64, (String, Span)) {
+    let none = (-1, (String::new(), Span { start: 0, end: 0 }));
+    let name: String = match base {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+        _ => return none,
+    };
+    let at = check_core_expr_empty_list(state, &name);
+    if at < 0 { return none; }
+    let held: (String, Span) = match match *nikaia_std::index::get(&state.flow.empty_lists, &at) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return none };
+    let part = format!("{}.{}", name, world.words.resolve(field));
+    if held.0 == part || nikaia_std::text::find_first(&held.0, &".").is_none() { return none; }
+    (at, held)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

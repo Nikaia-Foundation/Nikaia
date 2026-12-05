@@ -1,0 +1,12 @@
+// An empty list read for its length, then typed by a later `push`, is
+// accepted: the use that types it stands after the read (ADR-135 D2, #3005).
+fn main() throws {
+    let mut p = []
+    println(f"{p.len()} {p.is_empty()}")
+    p.push(1)
+    println(f"{p.len()} {p.is_empty()}")
+    let mut s = ([], 1)
+    println(f"{s.0.len()} {s.1}")
+    s.0.push(2)
+    println(f"{s.0.len()} {s.1}")
+}

@@ -141,32 +141,48 @@ fn check_core_method_map_opened(mut state: CheckState, name: ref String) sync {
 }
 
 /// The `let` of a map nothing has typed yet whose method only reads it or
-/// takes out of it, or `-1`.
+/// takes out of it, or of an empty list (or a tuple's empty-list part,
+/// `p.0`) whose method says nothing of its element type: `len`, `is_empty`,
+/// `clear` (ADR-135 D2, #3005); else `-1`.
 fn check_core_method_an_empty_map_read(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
 	method: ref String,
 ) -> i64 sync {
-	let reads = method == "len"
-		|| method == "is_empty"
+	let counts = method == "len" || method == "is_empty" || method == "clear"
+	let reads = counts
 		|| method == "contains_key"
 		|| method == "get"
 		|| method == "keys"
 		|| method == "values"
 		|| method == "iter"
-		|| method == "clear"
 		|| method == "remove"
 	if !reads {
 		return -1
 	}
-	let name: String = check_core_method_receiver_name(world, receiver) ?? return -1
+	let mut part: String? = null
+	let name: String = match receiver {
+		Expr::Field { base, name, .. } => {
+			part = f"{world.words.resolve(name)}"
+			check_core_method_receiver_name(world, base) ?? return -1
+		},
+		else => check_core_method_receiver_name(world, receiver) ?? return -1,
+	}
 	let local: CheckLocal = state.binding(name) ?? return -1
 	let at: i64 = local.empty_list ?? return -1
-	if !state.flow.empty_maps.contains(at) {
+	if state.flow.empty_maps.contains(at) {
+		return if part == null { at } else { -1 }
+	}
+	if !counts {
 		return -1
 	}
-	return at
+	let held: String = state.flow.empty_lists[at]?.0?.clone() ?? return -1
+	let wanted: String = match part {
+		null => name.clone(),
+		index => f"{name}.{index}",
+	}
+	return if held == wanted { at } else { -1 }
 }
 
 /// The option that is a witness: `set`'s `after`, `join`'s and a
