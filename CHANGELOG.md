@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1627] — 2026-12-05
+
+**Builders' changes (#3272, #3273)**
+- A function with a precondition taken as a value is refused (NK2710 for a `pub extern fn` C calls, NK2711 for a value): every way into a precondition proves it or is refused; the Rust host's two such functions return their failure instead (#3254)
+- A call to a function or method in another file of the same package is now held to the callee's precondition at build time: proved, refused with NK1207 or NK1300, or checked at the call under `unproved-claims = "warn"`. Before, the build accepted it silently and only the checked entry stopped the run.
+- A precondition left to run time (`unproved-claims = "warn"`) over an argument that is itself a call now builds and is checked when the program runs, instead of failing with NK1343.
+
 ## [0.0.1626] — 2026-12-05
 
 **nikaia test hands on the seed it was handed, so a nikaia test inside a test reads std from the outer run**

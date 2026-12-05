@@ -439,7 +439,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             state.a_handle_handed_on(world, value, &found_here, span);
         }
         let mut literal_wants = want.clone();
-        if kept && state.decided_by_this_argument(signature, &wanted, at) { literal_wants = Ty::Named { name: String::from("String"), args: vec![], view: false }; }
+        if kept && at >= 0 && state.decided_by_this_argument(signature, &wanted, at) { literal_wants = Ty::Named { name: String::from("String"), args: vec![], view: false }; }
         let literal_var = check_arguments_var_name(&declared);
         if kept && literal_var.is_some() && !declared.is_a_view() {
             match bound_by_others.get(nikaia_std::index::or(literal_var.as_deref(), || "")) {

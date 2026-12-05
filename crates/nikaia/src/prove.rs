@@ -69,6 +69,9 @@ pub struct Proved {
     /// **Each call that hands a path from outside to `fs::Root::Anywhere`
     /// unproved** (ADR-raw-sinks-1 D7), by the id of the root it writes.
     pub raw_paths: BTreeMap<i64, nikaia_std::compiler::prover_claims::RawPathCheck>,
+    /// **The ledger's keys whose contract a call read** (#3272): a unit
+    /// proved again once one of them changes.
+    pub asked: BTreeSet<String>,
 }
 
 /// Read off the checker's `comptime_values` (the type below and the literal,
@@ -294,6 +297,7 @@ fn finished(walked: prove_run::ProveWalked) -> Proved {
         outside: walk.outside,
         summaries,
         raw_paths: walk.raw_paths,
+        asked: walk.state.foreign.keys().cloned().collect(),
     }
 }
 
