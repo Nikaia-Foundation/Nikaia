@@ -82,6 +82,23 @@ impl<T: Source + ?Sized> Source for &T {
     }
 }
 
+/// **Bytes entering a grammar marked `@text`** (ADR-grammar-input-v1 D14):
+/// checked as UTF-8 once, whole, by the check `String` construction uses, and
+/// text from then on; the first byte that is not UTF-8 is the parse error.
+impl Source for [u8] {
+    fn text(&self) -> Result<&str, ParseError> {
+        checked_text::CheckedText::check(self)
+            .map(checked_text::CheckedText::into_str)
+            .map_err(|at| not_text(self, at))
+    }
+}
+
+impl Source for crate::bytes::Bytes {
+    fn text(&self) -> Result<&str, ParseError> {
+        Source::text(&**self)
+    }
+}
+
 impl Source for crate::fs::Pages {
     fn text(&self) -> Result<&str, ParseError> {
         self.checked().map_err(|at| not_text(self, at))
@@ -329,6 +346,20 @@ pub fn position<C: winnow_grammar::Ctx>(
     at: usize,
 ) -> crate::text::Pos {
     crate::text::Pos::at(at - winnow_grammar::Ctx::cx(&input.state).origin)
+}
+
+/// **`p.scalars()` in an action, of a position of the input**
+/// (ADR-text-positions-v3 D7, D11): the scalars of the input before `p`, one
+/// pass over them; the input is the text [`position`] counts from.
+#[doc(hidden)]
+#[inline]
+pub fn position_scalars<C: winnow_grammar::Ctx>(
+    input: &winnow_grammar::ParseInputOf<'_, C>,
+    p: crate::text::Pos,
+) -> i64 {
+    let mut whole = input.input;
+    whole.reset_to_start();
+    crate::text::scalars_before(*whole, p)
 }
 
 /// **`span(p)` over text, a `text::Match` of the input** (ADR-text-positions-v3 D7): the
