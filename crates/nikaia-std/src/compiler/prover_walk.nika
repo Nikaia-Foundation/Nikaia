@@ -1215,7 +1215,7 @@ fn prover_stmt(
 				// starts (D9).
 				let at_loop = scope.with_history()
 				let leaving = ProverLeaving::of(program, own, words).within([], body, words)
-				let record = loop_record(
+				let record = loop_record_typed(
 					walk.arena,
 					span.start as i64,
 					state,
@@ -1230,6 +1230,7 @@ fn prover_stmt(
 					holes_of,
 					fn(e) { prover_never_back(e, leaving, scope.locals, words) },
 					fn(e) { loop_no_array(e) },
+					fn(at) { walk.state.whole_lets.get(at)?.clone() },
 				)
 				if record != null {
 					records.push(record ?? return false)
@@ -3106,6 +3107,7 @@ fn prover_for(
 						holes_of,
 						fn(e) { prover_never_back(e, leaving, scope.locals, words) },
 						fn(e) { loop_no_array(e) },
+						fn(at) { walk.state.whole_lets.get(at)?.clone() },
 					)
 					if record != null {
 						records.push(record ?? return)
@@ -3161,6 +3163,7 @@ fn prover_for(
 							holes_of,
 							fn(e) { prover_never_back(e, leaving, scope.locals, words) },
 							fn(e) { loop_no_array(e) },
+							fn(at) { walk.state.whole_lets.get(at)?.clone() },
 						)
 						if record != null {
 							records.push(record ?? return)
