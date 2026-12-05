@@ -490,7 +490,8 @@ jobs:
   # are the whole-tree tests, two or three to a runner where they fit beside
   # each other; `compiler-K` is the K-th part of the programs of
   # `tests/compiler`, dealt by their measured times (`scripts/shards.nika`,
-  # `.github/test-durations.tsv`, #2477; the short tests of `it` print no
+  # `.github/test-durations-<arch>.tsv`, #2477, one file per architecture
+  # since #3158; the short tests of `it` print no
   # time, so they stay round-robin), at both settings - the test `the_compiler_test_package_passes_at_both_settings`
   # runs that package in one go and is skipped in the `it` shards for it.
   # A new whole-tree test that makes an `it` shard slow belongs in `HEAVY`.
@@ -729,12 +730,14 @@ jobs:
             ;;
           compiler-*)
             k=${SHARD#compiler-}
-            # Dealt by the times `.github/test-durations.tsv` holds, longest
-            # first onto the shard with the least so far; a program it does
-            # not know goes round-robin by name (#2477).
+            # Dealt by the times `.github/test-durations-<arch>.tsv` holds,
+            # longest first onto the shard with the least so far; a program
+            # it does not know goes round-robin by name (#2477). A file per
+            # architecture: some programs take ten times as long on one
+            # (#3158).
             mkdir -p target/shards
             ls tests/compiler/tests/*.nika | sed 's|.*/||; s|\.nika$||' >target/shards/all
-            ./target/release/nikaia run scripts/shards.nika -- pick "$k" "$COMPILER_SHARDS" target/shards/all >target/shards/mine || exit 1
+            ./target/release/nikaia run scripts/shards.nika -- pick --arch "${{ inputs.arch }}" "$k" "$COMPILER_SHARDS" target/shards/all >target/shards/mine || exit 1
             # No filter would run the whole package.
             [ -s target/shards/mine ] || { echo "::error::no program dealt to $SHARD"; exit 1; }
             echo "$(wc -l <target/shards/mine) of $(wc -l <target/shards/all) programs of tests/compiler"
@@ -749,8 +752,9 @@ jobs:
           esac
 
       # **Each program's time, into the log** (#2477): `nikaia run
-      # scripts/shards.nika -- record LOG...` reads these lines from the logs
-      # of a run and rewrites `.github/test-durations.tsv`, which deals the
+      # scripts/shards.nika -- record --arch ARCH LOG...` reads these lines
+      # from the logs of one architecture's shards and rewrites
+      # `.github/test-durations-ARCH.tsv`, which deals the
       # `compiler-*` shards. Only the programs this shard ran: the restored
       # times file also holds those an earlier dealing gave it.
       - name: Print the test times

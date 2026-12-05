@@ -1,7 +1,7 @@
 // CI's test shards, balanced by measured duration (#2477).
 //
-//     nikaia run scripts/shards.nika -- pick SHARD COUNT NAMES [DURATIONS]
-//     nikaia run scripts/shards.nika -- record [--to FILE] LOG...
+//     nikaia run scripts/shards.nika -- pick [--arch ARCH] SHARD COUNT NAMES [DURATIONS]
+//     nikaia run scripts/shards.nika -- record [--arch ARCH] [--to FILE] LOG...
 //
 // `pick` prints, one a line and sorted, the names of the file NAMES (one a
 // line) that shard SHARD of COUNT runs. The names DURATIONS holds a time
@@ -9,15 +9,23 @@
 // far (the lowest-numbered of equals); the others go round-robin over the
 // sorted names, as the shards were dealt before (#2477): the n-th of them,
 // counted from 1, to shard n mod COUNT.
-// DURATIONS defaults to `durations_file()`; a missing file deals every name
-// round-robin. Every file named lies below the working directory.
+// DURATIONS defaults to `durations_file(ARCH)`; a missing file deals every
+// name round-robin. Every file named lies below the working directory.
 //
-// `record` rewrites FILE (default `durations_file()`) from the logs of a CI
-// run's test jobs (`gh run view RUN --log`, or a job's log from the API,
-// saved below the working directory): each line holding
+// **One file per architecture** (#3158): ARCH is the workflow's `arch`
+// input, `x64` (the default) or `arm64`, and names the file
+// `.github/test-durations-ARCH.tsv`. A test's time differs by architecture
+// beyond the noise: `text_push_is_inlined_into_a_loop` 66-99 s on x86 (it
+// builds a `std` at opt-level 3 for `x86_64-linux` only) and 3 s on ARM,
+// `solver_regress` 18-50 s on x86 and 241 s on ARM (runs 47479747499,
+// 47483558739); one mean of both dealt each leg by times it does not have.
+//
+// `record` rewrites FILE (default `durations_file(ARCH)`) from the logs of
+// one architecture's `compiler-*` jobs of CI runs (a job's log from the
+// API, saved below the working directory): each line holding
 // `test-time<TAB>NAME<TAB>MS`, which the workflow prints after the tests of
-// a shard, gives NAME a time. A name in several logs (both architectures,
-// several runs) gets the mean of its times, rounded down; a name in no log
+// a shard, gives NAME a time. A name in several logs (several runs) gets
+// the mean of its times, rounded down; a name in no log
 // is left out, so a deleted test leaves the file with the next record.
 // Exit 1 when no log holds a time, which leaves the file as it was.
 //
@@ -33,12 +41,23 @@ use std::path
 use std::process
 use std::text
 
-fn durations_file() -> String {
-	return ".github/test-durations.tsv"
+fn durations_file(arch: String) -> String {
+	return f".github/test-durations-{arch}.tsv"
+}
+
+// The architecture `--arch` names at `args[at]`, and where the arguments
+// after it start; `x64` and `at` without it.
+fn arch_of(args: Vec[String], at: i64) -> (String, i64) throws {
+	if args.len() > at + 1 && args[at] == "--arch" {
+		let arch = args[at + 1].clone()
+		if arch != "x64" && arch != "arm64" { usage() }
+		return (arch, at + 2)
+	}
+	return ("x64", at)
 }
 
 fn usage() throws {
-	eprintln("usage: nikaia run scripts/shards.nika -- pick SHARD COUNT NAMES [DURATIONS] | record [--to FILE] LOG...") catch {}
+	eprintln("usage: nikaia run scripts/shards.nika -- pick [--arch x64|arm64] SHARD COUNT NAMES [DURATIONS] | record [--arch x64|arm64] [--to FILE] LOG...") catch {}
 	process::exit(2)
 }
 
@@ -116,14 +135,15 @@ fn deal(names: Vec[String], times: collections::BTreeMap[String, i64], count: i6
 }
 
 fn pick(args: Vec[String]) throws {
-	if args.len() < 5 || args.len() > 6 { usage() }
-	let shard = text::parse_i64(args[2]) ?? -1
-	let count = text::parse_i64(args[3]) ?? 0
+	let (arch, at) = arch_of(args, 2)
+	if args.len() < at + 3 || args.len() > at + 4 { usage() }
+	let shard = text::parse_i64(args[at]) ?? -1
+	let count = text::parse_i64(args[at + 1]) ?? 0
 	if count < 1 || shard < 0 || shard >= count { usage() }
-	let mut names = lines_of(args[4])
+	let mut names = lines_of(args[at + 2])
 	names.sort()
 	names.dedup()
-	let file = if args.len() == 6 { args[5].clone() } else { durations_file() }
+	let file = if args.len() == at + 4 { args[at + 3].clone() } else { durations_file(arch) }
 	let shard_of = deal(names, durations_read(file), count)
 	let mut k = 0
 	for name in names {
@@ -133,11 +153,12 @@ fn pick(args: Vec[String]) throws {
 }
 
 fn record(args: Vec[String]) throws {
-	let mut to = durations_file()
-	let mut i = 2
-	if args.len() > 3 && args[2] == "--to" {
-		to = args[3].clone()
-		i = 4
+	let (arch, at) = arch_of(args, 2)
+	let mut to = durations_file(arch)
+	let mut i = at
+	if args.len() > at + 1 && args[at] == "--to" {
+		to = args[at + 1].clone()
+		i = at + 2
 	}
 	if i >= args.len() || !path::is_below(to) { usage() }
 	let mut sums: collections::BTreeMap[String, (i64, i64)] = collections::BTreeMap()
@@ -155,7 +176,7 @@ fn record(args: Vec[String]) throws {
 		eprintln("no log holds a `test-time` line: the durations are left as they were")
 		process::exit(1)
 	}
-	let mut out = "# The measured time of each test of a CI shard, in milliseconds: the\n# mean over the logs `nikaia run scripts/shards.nika -- record` read.\n# Written by that command; `pick` deals the shards by it (#2477).\n"
+	let mut out = f"# The measured time of each test of a CI shard of `{arch}`, in milliseconds:\n# the mean over the logs `nikaia run scripts/shards.nika -- record` read.\n# Written by that command; `pick --arch {arch}` deals the shards by it (#2477, #3158).\n"
 	for (name, pair) in sums.iter() {
 		out = out + f"{name}\t{pair.0 / pair.1}\n"
 	}
