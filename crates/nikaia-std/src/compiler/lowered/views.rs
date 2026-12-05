@@ -1445,7 +1445,6 @@ pub(crate) struct ResultSrcKnown {
     pub(crate) declared: bool,
     pub(crate) params: Vec<String>,
     pub(crate) reach: collections::BTreeSet<String>,
-    pub(crate) mixed: collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -2310,7 +2309,7 @@ pub(crate) fn rsrc_callee(asked: &Asked<'_, '_, '_>, known: &collections::BTreeM
     let found = nikaia_std::index::or(match *nikaia_std::index::get(&known, key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || ResultSrcKnown { declared: false, params: vec![], reach: rsrc_none(), mixed: rsrc_none() });
+    }, || ResultSrcKnown { declared: false, params: vec![], reach: rsrc_none() });
     if found.declared {
         let mut out = rsrc_none();
         for entry in found.reach.iter() {
@@ -2320,9 +2319,7 @@ pub(crate) fn rsrc_callee(asked: &Asked<'_, '_, '_>, known: &collections::BTreeM
             let mut at: i64 = -1;
             for i in 0..found.params.len() as i64 { if at < 0 && *unsafe { nikaia_std::proven::read(&found.params, (i) as usize) } == borrowed { at = i; } }
             if at < 0 || at >= positional.len() as i64 { return everything.copy_owned(); }
-            let mut given = (*unsafe { nikaia_std::proven::read(&positional, (at) as usize) }).copy_owned();
-            if found.mixed.contains(nikaia_std::index::as_text(&borrowed)) { given = rsrc_moved_in(&given); }
-            let mapped = rsrc_under(&rsrc_path_of(entry), &given);
+            let mapped = rsrc_under(&rsrc_path_of(entry), unsafe { nikaia_std::proven::read(&positional, (at) as usize) });
             if written.starts_with('~') { rsrc_join(&mut out, &rsrc_all_loose(&mapped)); } else { rsrc_join(&mut out, &mapped); }
         }
         return out;
@@ -2355,28 +2352,6 @@ pub(crate) fn rsrc_callee(asked: &Asked<'_, '_, '_>, known: &collections::BTreeM
         for i in 0..signature.params.len() as i64 { if at < 0 && unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0 == borrowed { at = i; } }
         if at < 0 || at >= positional.len() as i64 { return everything.copy_owned(); }
         rsrc_join(&mut out, &rsrc_under(&path, unsafe { nikaia_std::proven::read(&positional, (at) as usize) }));
-    }
-    out
-}
-
-pub(crate) fn rsrc_mixed_params(asked: &Asked<'_, '_, '_>, args: &[FnArg]) -> collections::BTreeSet<String> {
-    let mut out = rsrc_none();
-    for arg in args.iter() { if arg.ty.either && rsrc_text_or_none(asked, &arg.ty) { out.insert(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); } }
-    out
-}
-
-pub(crate) fn rsrc_moved_in(given: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
-    let mut out = rsrc_none();
-    for entry in given.iter() {
-        let param = rsrc_param_of(entry);
-        if param.starts_with('=') { continue; }
-        if !param.starts_with('^') {
-            out.insert(nikaia_std::block::Text::from(entry.to_string()));
-            continue;
-        }
-        let path = rsrc_path_of(entry);
-        let plain = rsrc_unheld(&param);
-        if path.is_empty() { out.insert(plain); } else { out.insert(format!("{}:{}", path, plain)); }
     }
     out
 }
@@ -2485,7 +2460,7 @@ pub(crate) fn rsrc_seed(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<
             if buffered(unit, asked, (ret_type).as_ref()) {
                 let owner = text_of(asked, subject);
                 let key = rsrc_key((owner).as_deref(), &function_name(asked.names, name));
-                known.insert(key, ResultSrcKnown { declared: true, params: rsrc_params(asked, (receiver).as_ref(), args, config), reach: rsrc_none(), mixed: rsrc_mixed_params(asked, args) });
+                known.insert(key, ResultSrcKnown { declared: true, params: rsrc_params(asked, (receiver).as_ref(), args, config), reach: rsrc_none() });
             }
         },
         _ => { },
@@ -2574,9 +2549,9 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
             let before = nikaia_std::index::or(match *nikaia_std::index::get(&known, &key) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || ResultSrcKnown { declared: false, params: vec![], reach: rsrc_none(), mixed: rsrc_none() });
+            }, || ResultSrcKnown { declared: false, params: vec![], reach: rsrc_none() });
             let changed = (before.reach.len() as i64) != reach.len() as i64;
-            known.insert(nikaia_std::block::Text::from(key.to_string()), ResultSrcKnown { declared: true, params, reach: reach.copy_owned(), mixed: rsrc_mixed_params(asked, args) });
+            known.insert(nikaia_std::block::Text::from(key.to_string()), ResultSrcKnown { declared: true, params, reach: reach.copy_owned() });
             if report {
                 let of = of_what((owner).as_deref(), &function);
                 let mut plain_ways: Vec<ResultSrcWay> = vec![];
