@@ -27,7 +27,7 @@ pub struct EmitSig {
     pub has_kept: bool,
     pub kept: EmitLifetimes,
     pub stores: Vec<EmitPair>,
-    pub inner_views: Option<winnow_grammar::Symbol>,
+    pub inner_views: Vec<winnow_grammar::Symbol>,
     pub carries_input: collections::BTreeSet<String>,
     pub source_kept: bool,
     pub source_name: Option<winnow_grammar::Symbol>,
@@ -240,7 +240,7 @@ impl EmitState {
         if emit_store_place(&sig.stores, text) || emit_store_source(&sig.stores, text) && viewed { return EmitLifetimes::Named; }
         if sig.has_kept && self.tethered_position(&sig.key, text) { return sig.kept.clone(); }
         if sig.has_kept && sig.source_kept && emit_same_symbol(sig.source_name, name) { return sig.kept.clone(); }
-        if emit_same_symbol(sig.inner_views, name) { return EmitLifetimes::Named; }
+        if sig.inner_views.contains(&name) { return EmitLifetimes::Named; }
         if sig.carries_input.contains(nikaia_std::index::as_text(&text)) {
             if viewed { return sig.lifetimes.of_the_input(); }
             return sig.lifetimes.over_the_input();
@@ -313,7 +313,7 @@ impl EmitState {
                 let has_kept = kept.is_some();
                 let kept_lt: EmitLifetimes = nikaia_std::index::or(kept, || EmitLifetimes::Elided);
                 let input_empty = carries_input.is_empty();
-                let mut inner_views: Option<winnow_grammar::Symbol> = None;
+                let mut inner_views: Vec<winnow_grammar::Symbol> = vec![];
                 if emit_is_elided(&lifetimes) && receiver.is_none() && !has_kept {
                     match ret_type {
                         Some(ty) => {
@@ -328,7 +328,20 @@ impl EmitState {
                                     let one = *unsafe { nikaia_std::proven::read(&carrying, (0) as usize) };
                                     let lent = self.emit_fn_lends(world, &key, one) && !self.emit_fn_written_as_view(&key, one);
                                     let changed = self.emit_fn_changes(&key, &emit_text(world, nikaia_std::index::get(&args, nikaia_std::index::at(one)).name));
-                                    if !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && (lent || changed) { inner_views = Some(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name); }
+                                    if !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && (lent || changed) { inner_views.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name); }
+                                } else if carrying.len() > 1 {
+                                    let mut all: Vec<winnow_grammar::Symbol> = vec![];
+                                    let mut names: Vec<String> = vec![];
+                                    for one in carrying.iter() {
+                                        let one = nikaia_std::num::value(one);
+                                        let lent = self.emit_fn_lends(world, &key, one) && !self.emit_fn_written_as_view(&key, one);
+                                        if !nikaia_std::index::get(&args, nikaia_std::index::at(one)).ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && lent {
+                                            all.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name);
+                                            names.push(emit_text(world, unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name));
+                                        }
+                                    }
+                                    let within = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::or(self.emit_fn_borrows(&key), || vec![].into()).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |n| { nikaia_std::list::contains(&names, &n) }) { __nikaia_found = false; break; } } __nikaia_found } } });
+                                    if (all.len() as i64) == carrying.len() as i64 && within { inner_views = all; }
                                 }
                             }
                         },
@@ -381,7 +394,7 @@ impl EmitState {
                     Some(ty) => { result_is_a_view = emit_text(world, ty.name) != "Self::dsl" && self.carries_a_view(world, ty); },
                     None => { },
                 }
-                let plain_signature = (emit_is_elided(&lifetimes) || emit_is_inner(&lifetimes)) && inner_views.is_none() && input_empty && result_is_a_view;
+                let plain_signature = (emit_is_elided(&lifetimes) || emit_is_inner(&lifetimes)) && inner_views.is_empty() && input_empty && result_is_a_view;
                 let result_borrows = self.emit_fn_borrows(&key);
                 let has_borrows = result_borrows.is_some();
                 let named: Vec<String> = nikaia_std::index::or(result_borrows, || vec![].into()); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
@@ -474,7 +487,7 @@ impl EmitState {
                 let source_kept = source_name.is_some() && has_kept && self.tethered_position(&key, "<result>");
                 let shared = source_name.is_some() && !source_kept;
                 let mut lifted_whole = false;
-                if shared && !source_nested && emit_is_elided(&lifetimes) && inner_views.is_none() && stores.is_empty() {
+                if shared && !source_nested && emit_is_elided(&lifetimes) && inner_views.is_empty() && stores.is_empty() {
                     match source_at {
                         Some(at) => {
                             let ty = nikaia_std::index::get(&args, nikaia_std::index::at(at)).ty.clone();
@@ -501,7 +514,7 @@ impl EmitState {
                         None => { },
                     }
                 }
-                let sig = EmitSig { key: nikaia_std::block::Text::from(key.to_string()), lifetimes, has_kept, kept: kept_lt, stores: stores.copy_owned(), inner_views, carries_input: carries_input.copy_owned(), source_kept, source_name };
+                let sig = EmitSig { key: nikaia_std::block::Text::from(key.to_string()), lifetimes, has_kept, kept: kept_lt, stores: stores.copy_owned(), inner_views: inner_views.copy_owned(), carries_input: carries_input.copy_owned(), source_kept, source_name };
                 #[allow(unused_mut)] let mut lengths: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 let mut runs: Vec<bool> = vec![];
                 #[allow(unused_mut)] let mut open: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths;
@@ -642,7 +655,7 @@ impl EmitState {
                     declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
                 }
                 if has_kept && emit_is_kept(&kept_lt) { declared.insert(0, String::from("'k")); }
-                if emit_is_elided(&lifetimes) && (!input_empty || inner_views.is_some() || !stores.is_empty()) { declared.insert(0, String::from("'a")); }
+                if emit_is_elided(&lifetimes) && (!input_empty || !inner_views.is_empty() || !stores.is_empty()) { declared.insert(0, String::from("'a")); }
                 if lifted_whole && !nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'a")); }
                 if shared && source_stored && nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'r: 'a")); } else if shared { declared.insert(0, String::from("'r")); }
                 if !either_first.is_empty() { declared.insert(0, String::from("'e")); }
@@ -669,7 +682,7 @@ impl EmitState {
                             let mut lifetimes_of_args = false;
                             for each in args.iter() { if self.carries_a_view(world, &each.ty) && !(each.ty.either && each.ty.generics.is_empty()) { lifetimes_of_args = true; } }
                             let mut result: EmitLifetimes = lifetimes;
-                            if has_kept && self.tethered_position(&key, "<result>") { result = kept_lt; } else if lifted_whole { result = EmitLifetimes::SharedIn; } else if shared { result = EmitLifetimes::Shared; } else if widens { result = EmitLifetimes::Static; } else if inner_views.is_some() { result = EmitLifetimes::Named; } else if emit_is_elided(&lifetimes) && receiver.is_none() && !walk.either_prelude.is_empty() && !lifetimes_of_args { result = EmitLifetimes::Each; }
+                            if has_kept && self.tethered_position(&key, "<result>") { result = kept_lt; } else if lifted_whole { result = EmitLifetimes::SharedIn; } else if shared { result = EmitLifetimes::Shared; } else if widens { result = EmitLifetimes::Static; } else if !inner_views.is_empty() { result = EmitLifetimes::Named; } else if emit_is_elided(&lifetimes) && receiver.is_none() && !walk.either_prelude.is_empty() && !lifetimes_of_args { result = EmitLifetimes::Each; }
                             let fast = standalone && self.fast_slots.contains(nikaia_std::index::as_text(&(format!("r:{}", own_name))));
                             let outer = walk.trusting;
                             walk.trusting = fast;

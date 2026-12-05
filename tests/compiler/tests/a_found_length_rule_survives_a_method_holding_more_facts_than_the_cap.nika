@@ -1,0 +1,336 @@
+// A found length rule survives a method whose walk holds more than the
+// 256 facts the cap keeps (#2786): the rule's facts are kept past the cap
+// while it is checked, so `b[i]` below a length of `a` is proved.
+
+struct Pair {
+	a: Vec[i64],
+	b: Vec[i64],
+	total: i64,
+}
+
+impl Pair {
+	pub fn add(ref mut self, x: i64) {
+		self.a.push(x)
+		self.b.push(x + 1)
+	}
+
+	/// Many facts: each guard below is one more.
+	pub fn busy(ref mut self, k: i64) {
+		let mut t = k
+		if t < 1000 { t += 1 }
+		if t < 1001 { t += 1 }
+		if t < 1002 { t += 1 }
+		if t < 1003 { t += 1 }
+		if t < 1004 { t += 1 }
+		if t < 1005 { t += 1 }
+		if t < 1006 { t += 1 }
+		if t < 1007 { t += 1 }
+		if t < 1008 { t += 1 }
+		if t < 1009 { t += 1 }
+		if t < 1010 { t += 1 }
+		if t < 1011 { t += 1 }
+		if t < 1012 { t += 1 }
+		if t < 1013 { t += 1 }
+		if t < 1014 { t += 1 }
+		if t < 1015 { t += 1 }
+		if t < 1016 { t += 1 }
+		if t < 1017 { t += 1 }
+		if t < 1018 { t += 1 }
+		if t < 1019 { t += 1 }
+		if t < 1020 { t += 1 }
+		if t < 1021 { t += 1 }
+		if t < 1022 { t += 1 }
+		if t < 1023 { t += 1 }
+		if t < 1024 { t += 1 }
+		if t < 1025 { t += 1 }
+		if t < 1026 { t += 1 }
+		if t < 1027 { t += 1 }
+		if t < 1028 { t += 1 }
+		if t < 1029 { t += 1 }
+		if t < 1030 { t += 1 }
+		if t < 1031 { t += 1 }
+		if t < 1032 { t += 1 }
+		if t < 1033 { t += 1 }
+		if t < 1034 { t += 1 }
+		if t < 1035 { t += 1 }
+		if t < 1036 { t += 1 }
+		if t < 1037 { t += 1 }
+		if t < 1038 { t += 1 }
+		if t < 1039 { t += 1 }
+		if t < 1040 { t += 1 }
+		if t < 1041 { t += 1 }
+		if t < 1042 { t += 1 }
+		if t < 1043 { t += 1 }
+		if t < 1044 { t += 1 }
+		if t < 1045 { t += 1 }
+		if t < 1046 { t += 1 }
+		if t < 1047 { t += 1 }
+		if t < 1048 { t += 1 }
+		if t < 1049 { t += 1 }
+		if t < 1050 { t += 1 }
+		if t < 1051 { t += 1 }
+		if t < 1052 { t += 1 }
+		if t < 1053 { t += 1 }
+		if t < 1054 { t += 1 }
+		if t < 1055 { t += 1 }
+		if t < 1056 { t += 1 }
+		if t < 1057 { t += 1 }
+		if t < 1058 { t += 1 }
+		if t < 1059 { t += 1 }
+		if t < 1060 { t += 1 }
+		if t < 1061 { t += 1 }
+		if t < 1062 { t += 1 }
+		if t < 1063 { t += 1 }
+		if t < 1064 { t += 1 }
+		if t < 1065 { t += 1 }
+		if t < 1066 { t += 1 }
+		if t < 1067 { t += 1 }
+		if t < 1068 { t += 1 }
+		if t < 1069 { t += 1 }
+		if t < 1070 { t += 1 }
+		if t < 1071 { t += 1 }
+		if t < 1072 { t += 1 }
+		if t < 1073 { t += 1 }
+		if t < 1074 { t += 1 }
+		if t < 1075 { t += 1 }
+		if t < 1076 { t += 1 }
+		if t < 1077 { t += 1 }
+		if t < 1078 { t += 1 }
+		if t < 1079 { t += 1 }
+		if t < 1080 { t += 1 }
+		if t < 1081 { t += 1 }
+		if t < 1082 { t += 1 }
+		if t < 1083 { t += 1 }
+		if t < 1084 { t += 1 }
+		if t < 1085 { t += 1 }
+		if t < 1086 { t += 1 }
+		if t < 1087 { t += 1 }
+		if t < 1088 { t += 1 }
+		if t < 1089 { t += 1 }
+		if t < 1090 { t += 1 }
+		if t < 1091 { t += 1 }
+		if t < 1092 { t += 1 }
+		if t < 1093 { t += 1 }
+		if t < 1094 { t += 1 }
+		if t < 1095 { t += 1 }
+		if t < 1096 { t += 1 }
+		if t < 1097 { t += 1 }
+		if t < 1098 { t += 1 }
+		if t < 1099 { t += 1 }
+		if t < 1100 { t += 1 }
+		if t < 1101 { t += 1 }
+		if t < 1102 { t += 1 }
+		if t < 1103 { t += 1 }
+		if t < 1104 { t += 1 }
+		if t < 1105 { t += 1 }
+		if t < 1106 { t += 1 }
+		if t < 1107 { t += 1 }
+		if t < 1108 { t += 1 }
+		if t < 1109 { t += 1 }
+		if t < 1110 { t += 1 }
+		if t < 1111 { t += 1 }
+		if t < 1112 { t += 1 }
+		if t < 1113 { t += 1 }
+		if t < 1114 { t += 1 }
+		if t < 1115 { t += 1 }
+		if t < 1116 { t += 1 }
+		if t < 1117 { t += 1 }
+		if t < 1118 { t += 1 }
+		if t < 1119 { t += 1 }
+		if t < 1120 { t += 1 }
+		if t < 1121 { t += 1 }
+		if t < 1122 { t += 1 }
+		if t < 1123 { t += 1 }
+		if t < 1124 { t += 1 }
+		if t < 1125 { t += 1 }
+		if t < 1126 { t += 1 }
+		if t < 1127 { t += 1 }
+		if t < 1128 { t += 1 }
+		if t < 1129 { t += 1 }
+		if t < 1130 { t += 1 }
+		if t < 1131 { t += 1 }
+		if t < 1132 { t += 1 }
+		if t < 1133 { t += 1 }
+		if t < 1134 { t += 1 }
+		if t < 1135 { t += 1 }
+		if t < 1136 { t += 1 }
+		if t < 1137 { t += 1 }
+		if t < 1138 { t += 1 }
+		if t < 1139 { t += 1 }
+		if t < 1140 { t += 1 }
+		if t < 1141 { t += 1 }
+		if t < 1142 { t += 1 }
+		if t < 1143 { t += 1 }
+		if t < 1144 { t += 1 }
+		if t < 1145 { t += 1 }
+		if t < 1146 { t += 1 }
+		if t < 1147 { t += 1 }
+		if t < 1148 { t += 1 }
+		if t < 1149 { t += 1 }
+		if t < 1150 { t += 1 }
+		if t < 1151 { t += 1 }
+		if t < 1152 { t += 1 }
+		if t < 1153 { t += 1 }
+		if t < 1154 { t += 1 }
+		if t < 1155 { t += 1 }
+		if t < 1156 { t += 1 }
+		if t < 1157 { t += 1 }
+		if t < 1158 { t += 1 }
+		if t < 1159 { t += 1 }
+		if t < 1160 { t += 1 }
+		if t < 1161 { t += 1 }
+		if t < 1162 { t += 1 }
+		if t < 1163 { t += 1 }
+		if t < 1164 { t += 1 }
+		if t < 1165 { t += 1 }
+		if t < 1166 { t += 1 }
+		if t < 1167 { t += 1 }
+		if t < 1168 { t += 1 }
+		if t < 1169 { t += 1 }
+		if t < 1170 { t += 1 }
+		if t < 1171 { t += 1 }
+		if t < 1172 { t += 1 }
+		if t < 1173 { t += 1 }
+		if t < 1174 { t += 1 }
+		if t < 1175 { t += 1 }
+		if t < 1176 { t += 1 }
+		if t < 1177 { t += 1 }
+		if t < 1178 { t += 1 }
+		if t < 1179 { t += 1 }
+		if t < 1180 { t += 1 }
+		if t < 1181 { t += 1 }
+		if t < 1182 { t += 1 }
+		if t < 1183 { t += 1 }
+		if t < 1184 { t += 1 }
+		if t < 1185 { t += 1 }
+		if t < 1186 { t += 1 }
+		if t < 1187 { t += 1 }
+		if t < 1188 { t += 1 }
+		if t < 1189 { t += 1 }
+		if t < 1190 { t += 1 }
+		if t < 1191 { t += 1 }
+		if t < 1192 { t += 1 }
+		if t < 1193 { t += 1 }
+		if t < 1194 { t += 1 }
+		if t < 1195 { t += 1 }
+		if t < 1196 { t += 1 }
+		if t < 1197 { t += 1 }
+		if t < 1198 { t += 1 }
+		if t < 1199 { t += 1 }
+		if t < 1200 { t += 1 }
+		if t < 1201 { t += 1 }
+		if t < 1202 { t += 1 }
+		if t < 1203 { t += 1 }
+		if t < 1204 { t += 1 }
+		if t < 1205 { t += 1 }
+		if t < 1206 { t += 1 }
+		if t < 1207 { t += 1 }
+		if t < 1208 { t += 1 }
+		if t < 1209 { t += 1 }
+		if t < 1210 { t += 1 }
+		if t < 1211 { t += 1 }
+		if t < 1212 { t += 1 }
+		if t < 1213 { t += 1 }
+		if t < 1214 { t += 1 }
+		if t < 1215 { t += 1 }
+		if t < 1216 { t += 1 }
+		if t < 1217 { t += 1 }
+		if t < 1218 { t += 1 }
+		if t < 1219 { t += 1 }
+		if t < 1220 { t += 1 }
+		if t < 1221 { t += 1 }
+		if t < 1222 { t += 1 }
+		if t < 1223 { t += 1 }
+		if t < 1224 { t += 1 }
+		if t < 1225 { t += 1 }
+		if t < 1226 { t += 1 }
+		if t < 1227 { t += 1 }
+		if t < 1228 { t += 1 }
+		if t < 1229 { t += 1 }
+		if t < 1230 { t += 1 }
+		if t < 1231 { t += 1 }
+		if t < 1232 { t += 1 }
+		if t < 1233 { t += 1 }
+		if t < 1234 { t += 1 }
+		if t < 1235 { t += 1 }
+		if t < 1236 { t += 1 }
+		if t < 1237 { t += 1 }
+		if t < 1238 { t += 1 }
+		if t < 1239 { t += 1 }
+		if t < 1240 { t += 1 }
+		if t < 1241 { t += 1 }
+		if t < 1242 { t += 1 }
+		if t < 1243 { t += 1 }
+		if t < 1244 { t += 1 }
+		if t < 1245 { t += 1 }
+		if t < 1246 { t += 1 }
+		if t < 1247 { t += 1 }
+		if t < 1248 { t += 1 }
+		if t < 1249 { t += 1 }
+		if t < 1250 { t += 1 }
+		if t < 1251 { t += 1 }
+		if t < 1252 { t += 1 }
+		if t < 1253 { t += 1 }
+		if t < 1254 { t += 1 }
+		if t < 1255 { t += 1 }
+		if t < 1256 { t += 1 }
+		if t < 1257 { t += 1 }
+		if t < 1258 { t += 1 }
+		if t < 1259 { t += 1 }
+		if t < 1260 { t += 1 }
+		if t < 1261 { t += 1 }
+		if t < 1262 { t += 1 }
+		if t < 1263 { t += 1 }
+		if t < 1264 { t += 1 }
+		if t < 1265 { t += 1 }
+		if t < 1266 { t += 1 }
+		if t < 1267 { t += 1 }
+		if t < 1268 { t += 1 }
+		if t < 1269 { t += 1 }
+		if t < 1270 { t += 1 }
+		if t < 1271 { t += 1 }
+		if t < 1272 { t += 1 }
+		if t < 1273 { t += 1 }
+		if t < 1274 { t += 1 }
+		if t < 1275 { t += 1 }
+		if t < 1276 { t += 1 }
+		if t < 1277 { t += 1 }
+		if t < 1278 { t += 1 }
+		if t < 1279 { t += 1 }
+		if t < 1280 { t += 1 }
+		if t < 1281 { t += 1 }
+		if t < 1282 { t += 1 }
+		if t < 1283 { t += 1 }
+		if t < 1284 { t += 1 }
+		if t < 1285 { t += 1 }
+		if t < 1286 { t += 1 }
+		if t < 1287 { t += 1 }
+		if t < 1288 { t += 1 }
+		if t < 1289 { t += 1 }
+		if t < 1290 { t += 1 }
+		if t < 1291 { t += 1 }
+		if t < 1292 { t += 1 }
+		if t < 1293 { t += 1 }
+		if t < 1294 { t += 1 }
+		if t < 1295 { t += 1 }
+		if t < 1296 { t += 1 }
+		if t < 1297 { t += 1 }
+		if t < 1298 { t += 1 }
+		if t < 1299 { t += 1 }
+		self.total = t
+	}
+}
+
+pub fn pick(p: ref Pair, i: i64) -> i64 {
+	if i >= 0 && i < p.a.len() {
+		return p.b[i]
+	}
+	return 0
+}
+
+fn main() throws {
+	let mut p = Pair { a: [], b: [], total: 0 }
+	p.add(4)
+	p.busy(3)
+	println(f"{pick(p, 0)} {p.total}")
+}

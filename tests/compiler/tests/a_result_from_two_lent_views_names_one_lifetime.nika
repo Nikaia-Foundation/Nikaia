@@ -1,0 +1,34 @@
+// A result that holds views and says no `from`, of two lent parameters that
+// hold views (ADR-views-v4 D16, #3197): it is from both, so the signature
+// names one lifetime over the two and the result, as it does for one
+// (`fn joined<'a>(p: &Props<'a, 'a>, q: &Props<'a, 'a>) -> Props<'a, 'a>`);
+// elided, rustc refused it with "missing lifetime specifiers".
+struct Props {
+	start: u32,
+	anchor: String?,
+	tag: String?,
+}
+
+grammar Marks {
+	rule WS = "" -> { }
+	entry rule both -> Props = p:Anchor q:Tag eof -> { joined(p, q) }
+	rule Anchor -> Props = "&" s:text("a"+) -> { Props { start: 1, anchor: s, tag: null } }
+	rule Tag -> Props = "!" s:text("t"+) -> { Props { start: 2, anchor: null, tag: s } }
+}
+
+fn has_props(p: Props) -> bool sync {
+	return p.anchor != null || p.tag != null
+}
+
+fn joined(p: Props, q: Props) -> Props sync {
+	return Props {
+		start: if has_props(p) { p.start } else { q.start },
+		anchor: p.anchor ?? q.anchor,
+		tag: p.tag ?? q.tag,
+	}
+}
+
+fn main() throws {
+	let j = Marks::both("&aa!tt") catch { Props { start: 0, anchor: null, tag: null } }
+	println(f"{j.start} {j.anchor ?? "-"} {j.tag ?? "-"}")
+}

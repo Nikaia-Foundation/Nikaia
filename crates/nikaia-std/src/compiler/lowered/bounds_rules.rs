@@ -1299,8 +1299,8 @@ pub(crate) fn rules_why_note(why: &mut RulesWhy, body: &str, held: &[BoundsRule]
     if !nikaia_std::list::contains(&why.bodies, &body) { why.bodies.push(nikaia_std::block::Text::from(body.to_string())); }
     for at in failed.iter() {
         let at = nikaia_std::num::value(at);
-        if before.contains(&at) || at >= held.len() as i64 { continue; }
-        let key = rules_key(nikaia_std::index::get(&held, nikaia_std::index::at(at)));
+        if before.contains(&at) || at < 0 || at >= held.len() as i64 { continue; }
+        let key = rules_key(unsafe { nikaia_std::proven::read(&held, (at) as usize) });
         let mut by = nikaia_std::index::or(match why.broken.get(nikaia_std::index::as_text(&key)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -1310,9 +1310,73 @@ pub(crate) fn rules_why_note(why: &mut RulesWhy, body: &str, held: &[BoundsRule]
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rules_round(owner: &str, held: &[BoundsRule], ids: &[i64], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy) -> collections::BTreeSet<i64> {
+    let given = rules_given_key(owner, ids);
+    let shared = rules_checked_valid(context);
+    let mut failed: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { name, args, body, .. } => {
+                let name = *name;
+                let locals = rules_locals(owner, args, body, "", context, words);
+                if !locals.is_empty() || rules_names_lists(body, owner, "", held, words) {
+                    let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
+                    owners.insert(nikaia_std::block::Text::from(owner.to_string()));
+                    let made = rules_builder(body, &owners, program, words);
+                    let key = rules_checked_key(&given, "", &made.0, args, body, context);
+                    let before = failed.copy_owned();
+                    rules_check_once((key).as_deref(), shared, held, owner, "", &made.0, args, body, &locals, context, program, words, &mut *ask, &mut failed, checked);
+                    let called = match name {
+                        Some(written) => nikaia_std::block::Text::from(words.resolve(written).to_string()),
+                        None => String::from("the constructor"),
+                    };
+                    rules_why_note(why, &format!("`{}`", called), held, &before, &failed);
+                }
+            },
+            Item::Impl { target, methods, .. } => {
+                let impl_of = words.resolve(target.name);
+                let own = impl_of == owner;
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, receiver, args, body, .. } => {
+                            let name = *name;
+                            let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            let m = words.resolve(written);
+                            let changing = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
+                            if own && receiver.is_some() && (changing || rules_has_result(held, m)) {
+                                let locals = rules_locals(owner, args, body, impl_of, context, words);
+                                let key = rules_checked_key(&given, m, "", args, body, context);
+                                let before = failed.copy_owned();
+                                rules_check_once((key).as_deref(), shared, held, owner, m, "", args, body, &locals, context, program, words, &mut *ask, &mut failed, checked);
+                                rules_why_note(why, &format!("`{}`", m), held, &before, &failed);
+                                continue;
+                            }
+                            let locals = rules_locals(owner, args, body, impl_of, context, words);
+                            if !locals.is_empty() || rules_names_lists(body, owner, impl_of, held, words) {
+                                let key = rules_checked_key(&given, "", "", args, body, context);
+                                let before = failed.copy_owned();
+                                rules_check_once((key).as_deref(), shared, held, owner, "", "", args, body, &locals, context, program, words, &mut *ask, &mut failed, checked);
+                                rules_why_note(why, &format!("`{}::{}`", impl_of, m), held, &before, &failed);
+                            }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    failed
+}
+
+pub(crate) fn rules_evicted_mark() -> i64 { -1 }
+
+pub(crate) fn rules_batch() -> i64 { most_held() / 2 }
+
 pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy) -> Vec<BoundsRule> {
     let mut held: Vec<BoundsRule> = vec![];
-    let mut ids: Vec<i64> = vec![];
+    let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match context.around.rules.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, rule) = __nikaia_item; 
         if rule.owner == owner {
@@ -1322,60 +1386,55 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
     } } } }
     let mut round: i64 = 0;
     while !held.is_empty() && round < rules_rounds() {
-        let given = rules_given_key(owner, &ids);
-        let shared = rules_checked_valid(context);
         let mut failed: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        for item in program.items.iter() {
-            match &item.node {
-                Item::Fn { name, args, body, .. } => {
-                    let name = *name;
-                    let locals = rules_locals(owner, args, body, "", context, words);
-                    if !locals.is_empty() || rules_names_lists(body, owner, "", &held, words) {
-                        let mut owners: collections::BTreeSet<String> = collections::BTreeSet::new();
-                        owners.insert(nikaia_std::block::Text::from(owner.to_string()));
-                        let made = rules_builder(body, &owners, program, words);
-                        let key = rules_checked_key(&given, "", &made.0, args, body, context);
-                        let before = failed.copy_owned();
-                        rules_check_once((key).as_deref(), shared, &held, owner, "", &made.0, args, body, &locals, context, program, words, &mut *ask, &mut failed, checked);
-                        let called = match name {
-                            Some(written) => nikaia_std::block::Text::from(words.resolve(written).to_string()),
-                            None => String::from("the constructor"),
-                        };
-                        rules_why_note(why, &format!("`{}`", called), &held, &before, &failed);
-                    }
-                },
-                Item::Impl { target, methods, .. } => {
-                    let impl_of = words.resolve(target.name);
-                    let own = impl_of == owner;
-                    for method in methods.iter() {
-                        match &method.node {
-                            Item::Fn { name, receiver, args, body, .. } => {
-                                let name = *name;
-                                let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                                let m = words.resolve(written);
-                                let changing = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
-                                if own && receiver.is_some() && (changing || rules_has_result(&held, m)) {
-                                    let locals = rules_locals(owner, args, body, impl_of, context, words);
-                                    let key = rules_checked_key(&given, m, "", args, body, context);
-                                    let before = failed.copy_owned();
-                                    rules_check_once((key).as_deref(), shared, &held, owner, m, "", args, body, &locals, context, program, words, &mut *ask, &mut failed, checked);
-                                    rules_why_note(why, &format!("`{}`", m), &held, &before, &failed);
-                                    continue;
-                                }
-                                let locals = rules_locals(owner, args, body, impl_of, context, words);
-                                if !locals.is_empty() || rules_names_lists(body, owner, impl_of, &held, words) {
-                                    let key = rules_checked_key(&given, "", "", args, body, context);
-                                    let before = failed.copy_owned();
-                                    rules_check_once((key).as_deref(), shared, &held, owner, "", "", args, body, &locals, context, program, words, &mut *ask, &mut failed, checked);
-                                    rules_why_note(why, &format!("`{}::{}`", impl_of, m), &held, &before, &failed);
-                                }
-                            },
-                            _ => { },
-                        }
-                    }
-                },
-                _ => { },
+        let mut batches: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut next: Vec<i64> = vec![];
+        for at in 0..held.len() as i64 {
+            next.push(at);
+            if (next.len() as i64) >= rules_batch() {
+                batches.push(next);
+                next = vec![];
             }
+        }
+        if !next.is_empty() { batches.push(next); }
+        while !batches.is_empty() {
+            let batch = match batches.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+            let mut rules: Vec<BoundsRule> = vec![];
+            let mut rule_ids: Vec<i64> = vec![];
+            for at in batch.iter() {
+                let at = nikaia_std::num::value(at);
+                rules.push((*nikaia_std::index::get(&held, nikaia_std::index::at(at))).clone());
+                rule_ids.push(*nikaia_std::index::get(&ids, nikaia_std::index::at(at)));
+            }
+            let mut noted = rules_why_none();
+            let got = rules_round(owner, &rules, &rule_ids, context, program, words, &mut *ask, checked, &mut noted);
+            let mut lost: Vec<i64> = vec![];
+            for k in got.iter() {
+                let k = nikaia_std::num::value(k);
+                if k >= 0 && k < batch.len() as i64 { lost.push(*unsafe { nikaia_std::proven::read(&batch, (k) as usize) }); }
+            }
+            for body in noted.bodies.iter() { if !nikaia_std::list::contains(&why.bodies, &body) { why.bodies.push(nikaia_std::block::Text::from(body.to_string())); } }
+            if got.contains(&rules_evicted_mark()) && batch.len() > 1 && !lost.is_empty() {
+                let half = (unsafe { nikaia_std::proven::add::<i64>(lost.len() as i64, 1) }) / 2;
+                let mut first: Vec<i64> = vec![];
+                let mut second: Vec<i64> = vec![];
+                { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lost.iter().copied() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                    let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, at) = __nikaia_item; 
+                    if k < half { first.push(at); } else { second.push(at); }
+                } } } }
+                batches.push(second);
+                batches.push(first);
+                continue;
+            }
+            for (key, by) in noted.broken.iter() {
+                let mut all = nikaia_std::index::or(match why.broken.get(nikaia_std::index::as_text(&key)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into());
+                for body in by.iter() { if !nikaia_std::list::contains(&all, &body) { all.push(nikaia_std::block::Text::from(body.to_string())); } }
+                why.broken.insert(nikaia_std::block::Text::from(key.to_string()), all);
+            }
+            failed.extend(lost);
         }
         if failed.is_empty() { return held; }
         let mut kept: Vec<BoundsRule> = vec![];
@@ -1475,7 +1534,6 @@ pub(crate) fn rules_has_result(rules: &[BoundsRule], method: &str) -> bool {
     false
 }
 
-#[inline(always)]
 pub(crate) fn rules_given_key(owner: &str, ids: &[i64]) -> String {
     let mut out = format!("{}\t", owner);
     for id in ids.iter() {
@@ -1614,6 +1672,7 @@ pub(crate) fn rules_check(held: &[BoundsRule], owner: &str, method: &str, built:
         let at = nikaia_std::num::value(at);
         failed.insert(at);
     }
+    if walk.rule_evicted { failed.insert(rules_evicted_mark()); }
     (walk.assumed_read.copy_owned(), walk.self_read.copy_owned(), walk.found_asked.copy_owned(), walk.found_read.copy_owned())
 }
 
@@ -1660,14 +1719,14 @@ pub(crate) fn rules_give(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &
         if rule.kind == "floor" {
             let a = walk.arena.var(&format!("{}.{}", root, rule.a));
             let low = walk.arena.ge(a, zero);
-            bounding_push(&walk, facts, low);
+            rules_hold(walk, facts, low);
             continue;
         }
         if rule.kind == "atmost" {
             let a = walk.arena.var(&format!("{}.{}", root, rule.a));
             let b = walk.arena.var(&format!("{}.{}", root, rule.b));
             let capped = walk.arena.le(a, b);
-            bounding_push(&walk, facts, capped);
+            rules_hold(walk, facts, capped);
             continue;
         }
         let b = walk.arena.var(&length_of(&format!("{}.{}", root, rule.b)));
@@ -1677,9 +1736,9 @@ pub(crate) fn rules_give(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &
             let multiple = rules_times(walk, rule.times, b);
             let same = walk.arena.equal(a, multiple);
             let a_floor = walk.arena.ge(a, zero);
-            bounding_push(&walk, facts, same);
-            if floored.insert(nikaia_std::block::Text::from(rule.a.to_string())) { bounding_push(&walk, facts, a_floor); }
-            if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { bounding_push(&walk, facts, b_floor); }
+            rules_hold(walk, facts, same);
+            if floored.insert(nikaia_std::block::Text::from(rule.a.to_string())) { rules_hold(walk, facts, a_floor); }
+            if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { rules_hold(walk, facts, b_floor); }
         } else if rule.kind == "index" || rule.kind == "inner" {
             let name = bounding_element_of(&rules_values_of(&format!("{}.{}", root, rule.a), &rule.kind));
             if elements && !walk.pinned.contains(nikaia_std::index::as_text(&root)) {
@@ -1692,7 +1751,7 @@ pub(crate) fn rules_give(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &
                 walk.rule_facts.push((nikaia_std::block::Text::from(name.to_string()), low));
                 walk.rule_facts.push((name, high));
             }
-            if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { bounding_push(&walk, facts, b_floor); }
+            if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { rules_hold(walk, facts, b_floor); }
         } else if rule.kind == "capped" {
             if !walk.pinned.contains(nikaia_std::index::as_text(&root)) {
                 let name = bounding_element_of(&format!("{}.{}", root, rule.a));
@@ -1704,14 +1763,30 @@ pub(crate) fn rules_give(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &
                 }
                 rules_capped_stand(walk, facts, &name, each, b, &length_of(&format!("{}.{}", root, rule.b)));
             }
-            if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { bounding_push(&walk, facts, b_floor); }
+            if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { rules_hold(walk, facts, b_floor); }
         } else if rule.kind == "cap" {
             let a = walk.arena.var(&format!("{}.{}", root, rule.a));
             let capped = walk.arena.le(a, b);
-            bounding_push(&walk, facts, capped);
-            if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { bounding_push(&walk, facts, b_floor); }
-        } else if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { bounding_push(&walk, facts, b_floor); }
+            rules_hold(walk, facts, capped);
+            if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { rules_hold(walk, facts, b_floor); }
+        } else if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { rules_hold(walk, facts, b_floor); }
     } } } }
+}
+
+pub(crate) fn rules_hold(walk: &mut BoundsWalk, facts: &mut BoundsFacts, fact: i64) {
+    if !walk.checking {
+        bounding_push(&walk, facts, fact);
+        return;
+    }
+    walk.rule_given.insert(fact);
+    let before = facts.evicted;
+    bounding_push(&walk, facts, fact);
+    if facts.evicted == before { return; }
+    for held in facts.facts.iter() {
+        let held = nikaia_std::num::value(held);
+        if !walk.rule_given.contains(&held) { return; }
+    }
+    walk.rule_evicted = true;
 }
 
 pub(crate) fn rules_capped_stand(walk: &mut BoundsWalk, facts: &mut BoundsFacts, element: &str, each: i64, len: i64, length: &str) {

@@ -1,0 +1,14 @@
+// A bound `bytes(p)` whose `p` binds names is in scope in the rule calls
+// after it (#3197), as in a guard and in the action: the backend writes a
+// rule's values where the action's prelude is out of reach, so the name is
+// bound right after its element, as for a guard (#2409).
+grammar Pairs {
+	rule WS = "" -> { }
+	entry rule top -> i64 = kt:bytes(k:Num) n:Sized(k, kt) eof -> { n }
+	rule Num -> i64 = d:text("1"+) -> { d.len() as i64 }
+	rule Sized(n: i64, raw: Bytes) -> i64 = "" -> { n * 10 + raw.len() as i64 }
+}
+
+fn main() throws {
+	println(Pairs::top("111") catch { -1 })
+}

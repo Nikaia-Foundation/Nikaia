@@ -1,0 +1,38 @@
+// Each `emit`'s item has ids of its own (ADR-383 D2, #3197): the numbering
+// pass left an `emit` statement out, so every item kept the one parsed id,
+// and the `&` the checker wrote for `counted`'s list it wrote for every
+// argument of every emitted call, `bare(&Kind::Start, &0u32)` among them.
+enum Kind {
+	Start,
+	Run,
+}
+
+struct Event {
+	kind: Kind,
+	at: u32,
+}
+
+grammar Runs {
+	rule WS = "" -> { }
+	@stream entry rule events() -> Event = Opened Run* eof
+	rule Opened = "" -> { emit bare(Kind::Start, 0) }
+	rule Run = "a"+ -> { emit counted(1, [2, 3]) }
+}
+
+fn bare(kind: Kind, at: u32) -> Event sync {
+	return Event { kind: kind, at: at }
+}
+
+fn counted(at: u32, xs: Vec[i64]) -> Event sync {
+	return Event { kind: Kind::Run, at: at + xs.len() as u32 }
+}
+
+fn main() throws {
+	for e in Runs::events("aa") {
+		let name = match e.kind {
+			Kind::Start => "start"
+			Kind::Run => "run"
+		}
+		println(f"{name} {e.at}")
+	}
+}

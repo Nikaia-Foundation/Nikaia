@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1628] — 2026-12-05
+
+**bounds rules: check the found rules in batches under the fact cap and keep their facts past it (ADR-369 D4) (#2786)**
+- bounds: a type's found rules are checked in batches that fit the 256-fact cap, their facts kept past it, so a rule is no longer dropped because its fact was evicted (sv_simplex 150 -> 191 indexes proved).
+
 ## [0.0.1627] — 2026-12-05
 
 **Builders' changes (#3272, #3273)**
