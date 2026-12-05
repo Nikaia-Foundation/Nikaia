@@ -6,4 +6,13 @@ error[NK2107]: You're changing `a` in an `async` task, and `a` is bound outside 
    |
    = note: A task runs at the same time as everything after its start, so it would write `a` while the rest of the program reads or writes it.
    = help: Have the task produce a value, `let n = async count()`, and use it after, or keep `a` in a `SharedMut` and change it through `update`.
+warning[NK2127]: This statement isn't checked against the task it runs beside: what `len` touches isn't known.
+  --> tests/async_one_task_changes_what_one_reads.nika:4:5
+   |
+ 4 |     println(a.len().to_string())
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+   = note: What `len`, called in this statement, which runs beside a task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+   = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
 1 name changed from code that runs at the same time as other code

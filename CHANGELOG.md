@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1611] — 2026-12-05
+
+**async: a pause touches no data, so a task that waits is checked by NK2104; NK2127 warns where a task stays unchecked (ADR-async-v7 D46) (#3146)**
+- Pauses touch no data: a task that sleeps or yields is now checked against what runs beside it (NK2104), and a task the checker skips for unknown touches warns with NK2127, naming the call (ADR-async-v7 D46).
+
 ## [0.0.1610] — 2026-12-05
 
 **CI: unsafe_crates runs 4 crates at once, so the test shards do not queue behind it (#3218)**

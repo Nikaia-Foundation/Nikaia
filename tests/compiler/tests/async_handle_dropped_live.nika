@@ -1,24 +1,35 @@
 // A live child handle dropped unjoined is waited for at its group's end
 // (Part I 8.2, ADR-async-v7 D11, #987): the `join(within:)` times out, the
-// handler does not take the task up, and the group of `main` still waits for
-// the rest, whose value is nobody's. A handle cancelled in a branch taken
-// still stops at its pause.
+// handler does not take the task up, and the group still waits for the rest,
+// whose value is nobody's. A handle cancelled in a branch taken still stops
+// at its pause. The tasks print nothing: the main line reads how long the
+// group took, so no task writes what the main line writes (#3146).
 use std::time
 
-fn slow(s: String, n: i64) -> i64 throws {
-	time::sleep(50.millis())
-	println(f"end {s}")
+fn slow(s: String, n: i64, ms: i64) -> i64 throws {
+	time::sleep(ms.millis())
+	if s == "" {
+		return 0
+	}
 	return n
 }
 
-fn main() throws {
+fn run() throws {
 	let s = "slow"
-	let h = async(handle) fn { slow(s, 7) }
+	let h = async(handle) fn { slow(s, 7, 50) }
 	let v = h.join(within: 5.millis()) catch { 0 }
 	println(f"{v}")
-	let c = async(handle) fn { slow("cancelled", 8) }
+	let c = async(handle) fn { slow("cancelled", 8, 2000) }
 	if v == 0 {
 		c.cancel()
 	}
 	println("main")
+}
+
+fn main() throws {
+	let begun = time::now()
+	run()
+	let took = begun.elapsed()
+	println(f"the dropped task was waited for: {took >= 50.millis()}")
+	println(f"the cancelled task stopped at its pause: {took < 2.seconds()}")
 }

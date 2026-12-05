@@ -532,6 +532,7 @@ signature = "(ref self, wanted: ViewsKeptShape) -> Vec[ref String]"
 
 [fn."async_groups_asleep"]
 panics = false
+touches = []
 signature = "() -> ref String"
 
 [fn."async_groups_boom"]
@@ -547,6 +548,7 @@ signature = "() -> String"
 
 [fn."async_groups_paused_len"]
 panics = false
+touches = []
 views = ["config: borrowed"]
 inferred = ["result == config.len()"]
 signature = "(config: String) -> i64"
@@ -2167,11 +2169,13 @@ signature = "(w: String) -> i64"
 
 [fn."pausing_lambdas_slow"]
 panics = true
+touches = []
 inferred = ["result == x * 2"]
 signature = "(x: i64) -> i64"
 
 [fn."pausing_lambdas_slow_len"]
 panics = false
+touches = []
 views = ["w: borrowed"]
 inferred = ["result == w.len()"]
 signature = "(w: String) -> i64"

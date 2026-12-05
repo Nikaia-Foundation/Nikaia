@@ -1,16 +1,24 @@
 // `cancel()` on a child handle (Part I 8.1.2, ADR-async-v7 D11, #986): a task
 // that pauses stops at its pause, and its group does not wait for its rest.
+// The tasks print nothing: the main line reads how long the group took, so
+// no task writes what the main line writes (#3146).
 use std::time
 
-fn slow(n: i64) -> i64 throws {
-	time::sleep(1.millis())
-	println(f"slow {n} ended")
+fn slow(n: i64, ms: i64) -> i64 throws {
+	time::sleep(ms.millis())
 	return n
 }
 
-fn main() throws {
-	let h = async(handle) fn { slow(1) }
-	let k = async(handle) fn { slow(2) }
+// A group of two tasks, the second cancelled at its pause.
+fn both() -> i64 throws {
+	let h = async(handle) fn { slow(1, 1) }
+	let k = async(handle) fn { slow(2, 2000) }
 	k.cancel()
-	println(f"joined {h.join()}")
+	return h.join()
+}
+
+fn main() throws {
+	let begun = time::now()
+	println(f"joined {both()}")
+	println(f"the cancelled task's rest was not waited for: {begun.elapsed() < 2.seconds()}")
 }

@@ -1,22 +1,35 @@
 // A pause lets another task run (ADR-055 D4; Part II 11.1, 11.2): two tasks
-// that push to one list, yield and push again come out interleaved, each up
+// that note the time, yield and note it again come out interleaved, each up
 // to its pause before the other resumes. task::yield() takes no time, so the
-// order does not depend on how soon the second task starts.
+// order does not depend on how soon the second task starts. Each task returns
+// its two moments and the main line sorts them after the join, so no task
+// writes what another reads (#3146).
 use std::task
+use std::time
 
-fn work(order: SharedMut[Vec[i64]], name: i64) -> i64 {
-	order.update fn(mut list) { list.push(name * 10 + 1) }
+struct Step {
+	label: i64,
+	at: i64,
+}
+
+fn at(t0: time::Instant) -> i64 {
+	return time::now().since(t0).in_nanos()
+}
+
+fn work(t0: time::Instant, name: i64) -> Vec[Step] {
+	let first = Step { label: name * 10 + 1, at: at(t0) }
 	task::yield()
-	order.update fn(mut list) { list.push(name * 10 + 2) }
-	return name
+	let second = Step { label: name * 10 + 2, at: at(t0) }
+	return [first, second]
 }
 
 fn main() throws {
-	let order: SharedMut[Vec[i64]] = SharedMut([])
-	let first = async(handle) fn { work(order, 1) }
-	let second = async(handle) fn { work(order, 2) }
-	let done = first.join() + second.join()
-	let seen = order.get()
-	println(f"order: {seen[0]} {seen[1]} {seen[2]} {seen[3]}")
-	println(f"joined: {done}")
+	let t0 = time::now()
+	let first = async(handle) fn { work(t0, 1) }
+	let second = async(handle) fn { work(t0, 2) }
+	let mut steps = first.join()
+	steps.extend(second.join())
+	steps.sort_by(fn(a, b) { a.at.compare(b.at) })
+	println(f"order: {steps[0].label} {steps[1].label} {steps[2].label} {steps[3].label}")
+	println(f"steps: {steps.len()}")
 }

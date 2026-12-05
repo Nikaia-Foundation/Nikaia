@@ -1,12 +1,8 @@
-eager starts
-main goes on after eager
-main goes on after late
-late starts
+eager started before the main line went on
+late started after the main line went on
 3
-main goes on after lambda
-lambda starts
+lambda started after the main line went on
 3
-main goes on after handle
-handle starts
+handle started after the main line went on
 4
 41
