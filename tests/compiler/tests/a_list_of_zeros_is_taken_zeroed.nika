@@ -1,0 +1,31 @@
+// **A list of `n` copies of an all-zero value is taken from the allocator's
+// zeroed path** (#3317): `vec![v; n]`, and `resize` on a list just made
+// empty, with `v` a literal zero (`0`, `0.0`, `false`, a tuple of zeros)
+// or a literal of a struct of the file whose every field is one, lowers to
+// `List::zeroed` or `zeroed_list!`, which take the block from
+// `alloc_zeroed` and write nothing. A struct with a field that is not zero
+// keeps `vec!`, and the lists read the same as before.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let source = "struct Slot {\n    w0: u64,\n    len: i64,\n    sum: f64,\n    seen: bool,\n    pair: (i32, u8),\n}\n\nfn slots(n: i64) -> Vec[Slot] {\n    let mut slots: Vec[Slot] = []\n    slots.resize(n, Slot { w0: 0, len: 0, sum: 0.0, seen: false, pair: (0, 0) })\n    return slots\n}\n\nfn ones(n: i64) -> Vec[Slot] {\n    return [Slot { w0: 0, len: 1, sum: 0.0, seen: false, pair: (0, 0) }; n]\n}\n\nfn counts(n: i64) -> Vec[i64] {\n    let mut more: Vec[i64] = []\n    more.resize(n, 0)\n    return more\n}\n\nfn main() throws {\n    let n = 100000\n    let mut zs = slots(n)\n    zs[7].len = 3\n    zs[n - 1].sum = 2.5\n    zs[8].pair = (-1, 2)\n    let mut ints: Vec[i64] = [0; n]\n    ints[3] = 9\n    let mut more = counts(n)\n    more[5] = 4\n    let floats = [0.0; n]\n    let flags = [false; 10]\n    let os = ones(n)\n    let mut total = 0\n    let mut sum = 0.0\n    for s in zs {\n        total += s.len + s.w0 as i64 + s.pair.0 as i64 + s.pair.1 as i64\n        sum += s.sum\n        if s.seen { total += 1000 }\n    }\n    let mut ones_total = 0\n    for s in os {\n        ones_total += s.len\n    }\n    let mut int_total = 0\n    for i in ints { int_total += i }\n    for m in more { int_total += m }\n    let mut float_total = 0.0\n    for f in floats { float_total += f }\n    let mut set = 0\n    for b in flags { if b { set += 1 } }\n    println(f\"{zs.len()} {total} {sum} {ones_total} {ints.len()} {more.len()} {int_total} {float_total} {set} {flags.len()}\")\n}\n"
+    fs::write("p.nika", tmp, source)
+    let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+    if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
+    let rust = fs::read_to_string("p.rs", tmp)
+    println(f"zero structs taken zeroed: {rust.split("nikaia_std::block::zeroed_list!(").count() - 1}")
+    println(f"zero scalars taken zeroed: {rust.split("nikaia_std::block::List::zeroed(").count() - 1}")
+    println(f"filled by writing: {rust.split("vec![Slot").count() - 1}")
+    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    println(ran.stdout.trim())
+    println(ran.stderr.trim())
+}

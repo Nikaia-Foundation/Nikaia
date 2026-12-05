@@ -996,6 +996,23 @@ unsafe impl Allocator for Place {
         }
     }
 
+    /// **Outside, the global allocator's zeroed path** (#3317): `Counting`'s
+    /// `alloc_zeroed`, where a large block comes from the system already
+    /// zero and nothing is written. A block cut may be reused memory, so it
+    /// is zeroed here.
+    #[inline]
+    fn allocate_zeroed(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        match self.block() {
+            Some(_) if layout.size() != 0 && layout.align() <= PAGE => {
+                let taken = self.allocate(layout)?;
+                // SAFETY: a live cut of `layout.size()` bytes, just taken.
+                unsafe { taken.cast::<u8>().as_ptr().write_bytes(0, layout.size()) };
+                Ok(taken)
+            }
+            _ => Global.allocate_zeroed(layout),
+        }
+    }
+
     #[inline]
     unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
         let at = ptr.as_ptr();
@@ -1172,7 +1189,7 @@ pub mod text;
 
 pub use boxed::Boxed;
 pub use classes::Classes;
-pub use list::List;
+pub use list::{List, Zeroed, zeroed_field};
 pub use text::Text;
 
 /// A new, empty list placed at `place`.
