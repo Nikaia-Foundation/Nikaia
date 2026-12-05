@@ -20,10 +20,20 @@
 //! driver. A `sleep` in the moved task then leaves its time on that worker,
 //! and the pool takes it as the driver's; a wake-up from a waker that is
 //! stored (a channel, a join) reaches the driver through `schedule`.
+//!
+//! **A nudge only where the task's own wait may be over** (#3236). The pool
+//! polls every live task when any task's time comes, so a driver that
+//! nudged at every poll ran its sleeping task at every deadline of the
+//! pool, and its own nudge, which schedules the task and so wakes the
+//! driver while it runs, queued the driver again at once: the task was run
+//! over and over until its time came. So the driver keeps the time the
+//! task's last run asked for and the completion count before that run, and
+//! nudges only where the time has come or the count has moved; what wakes
+//! the task otherwise is a waker it stored, through `schedule`.
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
@@ -41,6 +51,44 @@ pub struct Driving {
     task: Mutex<Option<Waker>>,
     /// Set where the moved task's future is dropped: its end, or a cancel.
     gone: AtomicBool,
+    /// Set while the driver nudges the task: the runnable the nudge makes
+    /// is run by that same poll, so `schedule` does not wake the driver,
+    /// which would queue it again for nothing.
+    nudging: AtomicBool,
+    /// What the task's last run waits for, where nothing stores a waker
+    /// for it: the earliest time it asked for (`rt::timer::wake_at`), and
+    /// the completion count as of the run's start (an I/O future keeps its
+    /// place in the ring and no waker).
+    waits: Mutex<Waits>,
+    /// How often the task was run, for the test hook of [`counted`].
+    runs: AtomicU64,
+}
+
+/// What a paused moved task waits for, as its last run left it.
+#[derive(Default)]
+struct Waits {
+    until: Option<std::time::Instant>,
+    generation: i64,
+}
+
+impl Waits {
+    /// Whether the task may find its wait over: its time has come, or a
+    /// completion arrived since its run started.
+    fn over(&self) -> bool {
+        self.generation != crate::rt::io::generation()
+            || self
+                .until
+                .is_some_and(|until| until <= std::time::Instant::now())
+    }
+}
+
+/// **The test hook of #3236**: with `NIKAIA_COUNT_MOVED_RUNS` set, a moved
+/// task says on standard error how often it was run when its value is
+/// taken, so a test sees a sleeping task run once per wake and not as often
+/// as the pool's other deadlines come. Read once.
+fn counted() -> bool {
+    static COUNTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *COUNTED.get_or_init(|| std::env::var_os("NIKAIA_COUNT_MOVED_RUNS").is_some())
 }
 
 fn locked<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -129,15 +177,44 @@ impl Future for Driver {
             // **A nudge**: the pool polls this driver when a time came or a
             // completion arrived, for whichever task it was; a paused moved
             // task is scheduled by its own waker, which puts its runnable in
-            // the slot at once.
+            // the slot at once. Only where its own wait may be over: else
+            // its time goes back to the pool, which took it for this poll.
+            let waits = locked(&driving.waits);
+            if !waits.over() {
+                if let Some(until) = waits.until {
+                    crate::rt::timer::wake_at(until);
+                }
+                return Poll::Pending;
+            }
+            drop(waits);
             let task = locked(&driving.task).clone();
             if let Some(task) = task {
+                driving.nudging.store(true, Ordering::Relaxed);
                 task.wake();
             }
-            next = locked(&driving.runnable).take();
+            // **Cleared under the slot's lock**, where `schedule` reads it: a
+            // runnable put there by another thread while this nudged is
+            // taken here, and one put after finds the flag down and wakes
+            // the driver.
+            let mut slot = locked(&driving.runnable);
+            driving.nudging.store(false, Ordering::Relaxed);
+            next = slot.take();
+            drop(slot);
         }
         if let Some(runnable) = next {
+            // The count before the run: a completion during it is one the
+            // task may not have seen.
+            let generation = crate::rt::io::generation();
+            driving.runs.fetch_add(1, Ordering::Relaxed);
             runnable.run();
+            // The time the run asked for, on this worker's cell, which the
+            // pool took after the driver's last poll: kept, and left there
+            // for the pool to take as this poll's.
+            let until = crate::rt::timer::taken();
+            if let Some(until) = until {
+                crate::rt::timer::wake_at(until);
+            }
+            *locked(&driving.waits) = Waits { until, generation };
         }
         if driving.gone.load(Ordering::Acquire) {
             return Poll::Ready(());
@@ -215,9 +292,9 @@ impl<T: 'static> Future for Moved<T> {
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T> {
         // `Moved` holds nothing pinned in place: `Here` is boxed, `Away` is
         // `Unpin`.
-        let held = match self.get_mut() {
+        let (held, driving) = match self.get_mut() {
             Moved::Here(future) => return future.as_mut().poll(cx),
-            Moved::Away(held, _) => held,
+            Moved::Away(held, driving) => (held, driving),
         };
         let join = held
             .as_mut()
@@ -228,6 +305,10 @@ impl<T: 'static> Future for Moved<T> {
         };
         // Ended: nothing is left to cancel or wait for where it is dropped.
         *held = None;
+        if counted() {
+            let runs = driving.runs.load(Ordering::Relaxed);
+            eprintln!("nikaia: a moved task ran {runs} times");
+        }
         match end {
             Ok(Ended(Ok((value, held_outside)))) => {
                 if !crate::block::take_over(held_outside) {
@@ -283,8 +364,14 @@ where
     };
     let theirs = driving.clone();
     let schedule: Schedule = Box::new(move |runnable| {
-        *locked(&theirs.runnable) = Some(runnable);
-        theirs.wake_driver();
+        let nudged = {
+            let mut slot = locked(&theirs.runnable);
+            *slot = Some(runnable);
+            theirs.nudging.load(Ordering::Relaxed)
+        };
+        if !nudged {
+            theirs.wake_driver();
+        }
     });
     let (first, join) = hand(polled, schedule);
     *locked(&driving.runnable) = Some(first);
