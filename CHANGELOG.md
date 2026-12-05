@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1619] — 2026-12-05
+
+**A task that runs in place is polled only when it is due (ADR-async-v7 D45) (#3251)**
+- A task that runs in place (user-pool = 1, async { } and gated groups) is polled only when its waker rang or its sleep is over, not at every wake of the main line: a group of sleeping tasks costs the same per task at 16 and at 64 tasks.
+
 ## [0.0.1618] — 2026-12-05
 
 **A read-only seed cache: NIKAIA_CACHE_SEED, set by nikaia test, gives a fresh cache std's compiled crate and lowering (#3240)**
