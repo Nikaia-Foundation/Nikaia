@@ -5193,6 +5193,13 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
         }
     }
     if method == "filter" || method == "rev" || method == "skip" || method == "take" || method == "step_by" { return received; }
+    if method == "cloned" && args.is_empty() && received.still {
+        let walked = list_walked_by(receiver, ask, walk);
+        if walked.is_some() {
+            let found = match walked { Some(__nikaia_value) => __nikaia_value, None => return owned_kinds() };
+            if a_container(ask.names, &found.ty) { demote_inside(&found.owner, &found.ty, &mut vec![], ask, walk); }
+        }
+    }
     if method == "to_string" && args.is_empty() && (!no_text(&received) || a_text_read_whole(receiver, ask, &walk)) {
         if handed_parameter(Some(receiver), ask, &walk).is_some() { return received; }
         if tier_scalar_name(receiver, ask, walk) { return owned_kinds(); }

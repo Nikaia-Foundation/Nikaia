@@ -310,11 +310,10 @@ signature = "(s: String, from: i64, radix: i64) -> bool"
 
 [fn."document_events"]
 sync = true
-keeps = ["d"]
 panics = true
 touches = []
 views = ["d: borrowed", "out: borrowed"]
-signature = "(keep d: ref Document, ended: bool, mut out: Vec[Event])"
+signature = "(mut d: Document, ended: bool, mut out: Vec[Event])"
 
 [fn."documents"]
 pub = true
@@ -391,7 +390,7 @@ returns = "ref(docs)"
 panics = true
 touches = []
 views = ["docs: borrowed", "<result>: borrowed"]
-signature = "(docs: ref Vec[Document]) -> Vec[Event]"
+signature = "(mut docs: Vec[Document]) -> Vec[Event]"
 
 [fn."explicit_indent"]
 sync = true
@@ -439,7 +438,7 @@ keeps = ["d"]
 panics = true
 touches = []
 views = ["d: borrowed", "<result>: borrowed"]
-signature = "(keep d: ref Document, ended: bool, last: bool) -> Vec[Event]"
+signature = "(keep d: Document, ended: bool, last: bool) -> Vec[Event]"
 
 [fn."handles_once"]
 sync = true
@@ -751,12 +750,13 @@ signature = "(t: ref Bytes) -> bool"
 
 [fn."opening"]
 sync = true
-returns = "anchor: ref(n)"
+returns = "anchor: ref(anchor)"
 keeps = ["kind"]
+mixed = ["tag"]
 panics = false
 touches = []
-views = ["n: borrowed", "ds: borrowed", "<result>: borrowed"]
-signature = "(keep kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event"
+views = ["anchor: borrowed", "tag: borrowed", "ds: borrowed", "<result>: borrowed"]
+signature = "(keep kind: EventKind, start: u32, end: u32, flow: bool, anchor: ref String?, tag: String?, ds: ref Vec[Dir]) -> Event"
 
 [fn."pair_fits"]
 sync = true
@@ -988,6 +988,15 @@ touches = []
 views = ["input: borrowed", "ds: borrowed", "n: borrowed"]
 signature = "(input: ref Bytes, ds: ref Vec[Dir], n: ref Node)"
 
+[fn."taken_text"]
+sync = true
+returns = "ref(s)"
+mixed = ["<result>"]
+panics = true
+touches = []
+views = ["s: borrowed", "<result>: borrowed"]
+signature = "(mut s: Scalar) -> String"
+
 [fn."text"]
 pub = true
 sync = true
@@ -1034,11 +1043,10 @@ signature = "(keep s: ref Scalar) -> String"
 
 [fn."walk"]
 sync = true
-keeps = ["n"]
 panics = true
 touches = []
 views = ["n: borrowed", "ds: borrowed", "out: borrowed"]
-signature = "(keep n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event])"
+signature = "(mut n: Node, ds: ref Vec[Dir], mut out: Vec[Event])"
 
 [fn."write"]
 pub = true

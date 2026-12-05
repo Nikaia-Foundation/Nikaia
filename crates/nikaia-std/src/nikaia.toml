@@ -1,0 +1,10 @@
+# `std`'s loose modules (the `.nika` files directly here): read by every
+# `nikaia check` of them, so each is checked as `std` is (#1976), as
+# `lower-std` checks it. The packages below have their own manifests.
+[package]
+name = "std_modules"
+within = "std"
+
+[directories]
+"compiler" = "ignore"
+"runtime" = "ignore"

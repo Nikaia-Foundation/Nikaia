@@ -1,0 +1,37 @@
+// A value holding views a function takes, whose parts it pushes into a `mut`
+// list, points into what the caller's value viewed (#2417): the list and the
+// value are written over one lifetime, which was an internal compiler error.
+enum V {
+	S(String),
+	L(Vec[N]),
+}
+struct N {
+	v: V,
+	name: String,
+}
+struct E {
+	name: String,
+	text: String,
+}
+fn walk(n: N, mut out: Vec[E]) sync {
+	match n.v {
+		V::S(s) => out.push(E { name: n.name, text: s })
+		V::L(items) => {
+			for x in items.drain() {
+				walk(x, out)
+			}
+		}
+	}
+}
+fn main() throws {
+	let input = f"abc def"
+	let p = input.start()
+	let q = input.start().forward(bytes: 3) ?? input.start()
+	let a = input.between(p, q)
+	let mut d = String()
+	d.push_str("own")
+	let n = N { v: V::L([N { v: V::S(a), name: a }, N { v: V::S(d), name: a }]), name: a }
+	let mut out: Vec[E] = []
+	walk(n, out)
+	println(f"{out[0].name} {out[0].text} {out[1].text}")
+}

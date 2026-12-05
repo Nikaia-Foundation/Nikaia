@@ -8351,6 +8351,19 @@ fn method_kinds(
 		|| method == "step_by" {
 			return received
 		}
+	// **`cloned()` of a walk of a list is text of its own**
+	// (ADR-collections-v4 D11, #2982), and below it copies each element as
+	// it is: where the list holds static text, the copy would be static text
+	// too, so the list keeps text of its own, as `clone()` of it does.
+	if method == "cloned" && args.len() == 0 && received.still {
+		let walked = list_walked_by(receiver, ask, walk)
+		if walked != null {
+			let found = walked ?? return owned_kinds()
+			if a_container(ask.names, found.ty) {
+				demote_inside(found.owner, found.ty, [], ask, walk)
+			}
+		}
+	}
 	// **`to_string()` of text is the text itself** (ADR-text-representation-v2 D8): a view stays a view.
 	if method == "to_string"
 		&& args.len() == 0
@@ -9886,9 +9899,9 @@ fn decide_tiers(
 	for (from, to) in flows.lent_back {
 		let tier = out[to]?.clone() ?? continue
 		if lent.contains(from) && !lent.contains(to) && !same_tier(tier, Tier::View) {
-				unlent.insert(from.clone())
-				lent.remove(from)
-			}
+			unlent.insert(from.clone())
+			lent.remove(from)
+		}
 	}
 	for word in lent {
 		out.insert(word.clone(), Tier::View)

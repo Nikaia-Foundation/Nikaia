@@ -1194,6 +1194,18 @@ impl EmitState {
 					if ty.is_view && self.emit_store_nested(world, args, stores, each) {
 						how = EmitLifetimes::Inner
 					}
+					// **A changed value whose views are pushed into a place**
+					// (#2417): `walk(mut n: Node, mut out: Vec[Event])` is
+					// written `n: &mut Node<'a>` beside `out: &mut Vec<Event<'a>>`;
+					// the loan of `n` is the call's, what it views the place's.
+					if changes
+						&& !lifted
+						&& !(is_source && source_kept)
+						&& emit_store_source(stores, pname)
+						&& !emit_store_place(stores, pname)
+						&& self.carries_a_view(world, ty) {
+							how = EmitLifetimes::Inner
+						}
 					let mut spelled: String = ""
 					if lengths[k] != "" || runs[k] {
 						// **An array of any length is written with the length
@@ -2253,6 +2265,46 @@ fn emit_lends_own_text(
 			else => {},
 		}
 	}
+	// **What a loop over a part of the parameter binds is the parameter's
+	// own** (#2417): `for x in n.items` lends only what `x`'s uses lend, an
+	// element of a list of this file, not every text the list may hold.
+	let heads = loops_in_block(body)
+	for each in all {
+		let id = id_of(each)
+		if id == 0 || !emit_rooted_at(world, each, param) {
+			continue
+		}
+		for head in heads {
+			if head.0 == id {
+				match emit_rooted_type(world, each, param_ty) {
+					ty => {
+						let bound = world.words.resolve(head.1).clone()
+						let mark = f"L|{bound}"
+						if world.words.resolve(ty.name) == "Vec"
+							&& ty.generics.len() == 1
+							&& !ty.is_nullable
+							&& bound != param
+							&& !callers.contains(mark) {
+								callers.insert(mark.clone())
+								let lends = emit_lends_own_text(
+									world,
+									body,
+									bound,
+									ty.generics[0],
+									callers,
+								)
+								callers.remove(mark)
+								if lends {
+									return true
+								}
+								fine.insert(id)
+							}
+					},
+					null => {},
+				}
+			}
+		}
+	}
 	for each in all {
 		let id = id_of(each)
 		if (id == 0 || !fine.contains(id)) && emit_rooted_at(world, each, param) {
@@ -2269,7 +2321,97 @@ fn emit_lends_own_text(
 			}
 		}
 	}
+	// **What an arm binds of the parameter is the parameter's own** (#2417):
+	// `match n.value { Value::Str(s) => text(s) }` lends what `s` holds, a
+	// payload of a variant of this file, judged by its declared type.
+	for each in all {
+		match each {
+			Expr::Match { value, arms, .. } => {
+				if emit_rooted_at(world, value, param) {
+					let scrutinee = emit_rooted_type(world, value, param_ty) ?? continue
+					for arm in arms {
+						if emit_arm_lends_own_text(world, body, arm.pattern, scrutinee, callers) {
+							return true
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
 	return false
+}
+
+/// Whether a variant's pattern `E::V(a, b)` over an enum of this file binds a
+/// part whose uses in `body` lend text it holds itself (#2417).
+fn emit_arm_lends_own_text(
+	world: ref EmitWorld,
+	body: ref Block,
+	pattern: ref MatchPattern,
+	scrutinee: ref Type,
+	mut callers: collections::BTreeSet[String],
+) -> bool {
+	match pattern {
+		MatchPattern::Tuple { path, parts } => {
+			if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable {
+				return false
+			}
+			let own = world.words.resolve(scrutinee.name)
+			let variant = world.words.resolve(path[path.len() - 1])
+			for item in world.items {
+				match item.node {
+					Item::Enum { name, variants, .. } => {
+						if world.words.resolve(name) == own {
+							for v in variants {
+								if world.words.resolve(v.name) == variant {
+									match v.fields {
+										VariantFields::Tuple(types) => {
+											let mut at = 0
+											while at < parts.len() && at < types.len() {
+												match parts[at] {
+													MatchPattern::Path(segments) => {
+														if segments.len() == 1 {
+															let bound = world.words
+																.resolve(segments[0])
+																.clone()
+															let mark = f"M|{bound}"
+															if !names_a_type(bound)
+																&& !callers.contains(mark) {
+																	callers.insert(mark.clone())
+																	let lends = emit_lends_own_text(
+																		world,
+																		body,
+																		bound,
+																		types[at],
+																		callers,
+																	)
+																	callers.remove(mark)
+																	if lends {
+																		return true
+																	}
+																}
+														}
+													},
+													else => {},
+												}
+												at += 1
+											}
+										},
+										else => {},
+									}
+								}
+							}
+						}
+					},
+					else => {},
+				}
+			}
+			return false
+		}
+		else => {
+			return false
+		}
+	}
 }
 
 /// Whether the function `callee` of this file lends, through its parameter

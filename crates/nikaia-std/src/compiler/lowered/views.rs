@@ -2316,8 +2316,9 @@ pub(crate) fn rsrc_call(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kno
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return rsrc_callee(asked, known, &key, &positional, &everything) };
+        let own_stores = (*nikaia_std::index::get(&asked.own.functions, &key)).is_some();
         for i in 0..args.len() as i64 {
-            if ((i) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) {
+            if !own_stores && ((i) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) {
                 let root = rsrc_root_local(asked, here, &flow, unsafe { nikaia_std::proven::read(&args, (i) as usize) });
                 let kept_views = rsrc_ty_holds_view(asked, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.1);
                 if root.is_some() && kept_views && rsrc_may_hold(unit, asked, &flow, &nikaia_std::block::Text::from(nikaia_std::index::or(root.as_deref(), || "").to_string())) { rsrc_bind(flow, &nikaia_std::block::Text::from(nikaia_std::index::or(root.as_deref(), || "").to_string()), &everything); }
@@ -2328,7 +2329,13 @@ pub(crate) fn rsrc_call(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kno
             if parts.len() != 2 { continue; }
             let place = rsrc_param_index(&signature, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) });
             let source = rsrc_param_index(&signature, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
-            if place >= 0 && source >= 0 && place < args.len() as i64 && source < positional.len() as i64 { rsrc_store(asked, unsafe { nikaia_std::proven::read(&args, (place) as usize) }, unsafe { nikaia_std::proven::read(&positional, (source) as usize) }, flow); }
+            if place >= 0 && source >= 0 && place < args.len() as i64 && source < positional.len() as i64 {
+                rsrc_store(asked, unsafe { nikaia_std::proven::read(&args, (place) as usize) }, unsafe { nikaia_std::proven::read(&positional, (source) as usize) }, flow);
+                if own_stores {
+                    let root = rsrc_root_local(asked, here, &flow, unsafe { nikaia_std::proven::read(&args, (place) as usize) });
+                    if root.is_some() && rsrc_may_hold(unit, asked, &flow, &nikaia_std::block::Text::from(nikaia_std::index::or(root.as_deref(), || "").to_string())) { rsrc_bind(flow, &nikaia_std::block::Text::from(nikaia_std::index::or(root.as_deref(), || "").to_string()), unsafe { nikaia_std::proven::read(&positional, (source) as usize) }); }
+                }
+            }
         }
     }
     rsrc_callee(asked, known, &key, &positional, &everything)
@@ -2862,8 +2869,11 @@ pub(crate) fn places_of(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<
             }
             for arg in args.iter() {
                 let named = nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string());
-                if arg.mutable && (*arg.ty.code).is_none() && !rsrc_scalar(asked, &arg.ty) && rsrc_type_holds_view(asked, &arg.ty) { places.insert(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && (*arg.ty.code).is_none() && (rsrc_plain_text(asked, &arg.ty) || arg.ty.is_view) && (arg.ty.is_view || rsrc_lent(asked, (own_contract).as_ref(), position)) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && rsrc_text_list(unit, asked, &arg.ty) && rsrc_lent(asked, (own_contract).as_ref(), position) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && rsrc_views_inside(&arg.ty) { sources.push(nikaia_std::block::Text::from(named.to_string())); }
-                position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
+                if arg.mutable && (*arg.ty.code).is_none() && !rsrc_scalar(asked, &arg.ty) && rsrc_type_holds_view(asked, &arg.ty) {
+                    places.insert(nikaia_std::block::Text::from(named.to_string()));
+                    sources.push(nikaia_std::block::Text::from(named.to_string()));
+                } else if !arg.mutable && (*arg.ty.code).is_none() && (rsrc_plain_text(asked, &arg.ty) || arg.ty.is_view) && (arg.ty.is_view || rsrc_lent(asked, (own_contract).as_ref(), position)) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && rsrc_text_list(unit, asked, &arg.ty) && rsrc_lent(asked, (own_contract).as_ref(), position) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && rsrc_views_inside(&arg.ty) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && !rsrc_lent(asked, (own_contract).as_ref(), position) && rsrc_type_holds_view(asked, &arg.ty) { sources.push(nikaia_std::block::Text::from(named.to_string())); }
+                position += 1;
             }
             if places.is_empty() || sources.is_empty() { return; }
             let mut declared: Vec<(winnow_grammar::Symbol, Type)> = vec![];
@@ -2896,7 +2906,7 @@ pub(crate) fn places_of(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<
             let mut stores: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources;
             for (place, kept) in flow.stores.iter() {
                 let reached = rsrc_plain(kept);
-                for source in sources.iter() { if reached.contains(nikaia_std::index::as_text(&source)) { stores.push(format!("{}:{}", place, source)); } }
+                for source in sources.iter() { if reached.contains(nikaia_std::index::as_text(&source)) && source != place { stores.push(format!("{}:{}", place, source)); } }
             }
             if !stores.is_empty() { out.push(PlacesStored { key, stores }); }
         },

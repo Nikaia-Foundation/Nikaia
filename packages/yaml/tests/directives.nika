@@ -62,7 +62,7 @@ fn refusal(text: String) throws {
 fn events(text: String) throws {
 	println(f"# {text.replace("\n", "\\n")}")
 	let input = Bytes(text.bytes().collect())
-	let docs = yaml::documents(input) catch {
+	let mut docs = yaml::documents(input) catch {
 		println(f"error {error.line}:{error.column}")
 		return
 	}
