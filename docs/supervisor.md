@@ -637,7 +637,10 @@ the suite. Red short checks, or a red run of its own push, write
   that wins the figure back, anywhere in the compiler or the measured code,
   not only in the change that tipped it (owner, 2026-12-02). A raise that
   seems needed goes to the owner as a `decision` issue with its measurement.
-  Lowering is always allowed. The
+  Lowering is always allowed and the supervisor's own decision (owner,
+  2026-12-05): a row the gate names `stale` (more than 10 % under its
+  baseline) is lowered to its measured count at once, in a commit of its
+  own, since a baseline far above the count no longer stops a regression. The
   supervisor checks every QA commit for a raised line before it pushes it
   (3e2ff06b7 raised `grammar_at_build_time.nika` 4644 to 6966 walks and was
   dropped before its push).
