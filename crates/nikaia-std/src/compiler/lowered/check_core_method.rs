@@ -97,13 +97,31 @@ pub(crate) fn check_core_method_map_opened(state: &mut CheckState, name: &str) {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str) -> i64 {
-    let reads = method == "len" || method == "is_empty" || method == "contains_key" || method == "get" || method == "keys" || method == "values" || method == "iter" || method == "clear" || method == "remove";
+    let counts = method == "len" || method == "is_empty" || method == "clear";
+    let reads = counts || method == "contains_key" || method == "get" || method == "keys" || method == "values" || method == "iter" || method == "remove";
     if !reads { return -1; }
-    let name: String = match check_core_method_receiver_name(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let mut part: Option<String> = None;
+    let name: String = match receiver {
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            part = Some(format!("{}", world.words.resolve(name)));
+            match check_core_method_receiver_name(world, base) { Some(__nikaia_value) => __nikaia_value, None => return -1 }
+        },
+        _ => match check_core_method_receiver_name(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return -1 },
+    };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let at: i64 = match local.empty_list { Some(__nikaia_value) => __nikaia_value, None => return -1 };
-    if !state.flow.empty_maps.contains(&at) { return -1; }
-    at
+    if state.flow.empty_maps.contains(&at) { return if part.is_none() { at } else { -1 }; }
+    if !counts { return -1; }
+    let held: String = match match (*nikaia_std::index::get(&state.flow.empty_lists, &at)).as_ref().map(|__nikaia_it| __nikaia_it.0.as_str()) {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let wanted: String = match part {
+        None => nikaia_std::block::Text::from(name.to_string()),
+        Some(ref index) => format!("{}.{}", name, index),
+    };
+    if held == wanted { at } else { -1 }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -125,12 +125,13 @@ impl CheckState {
 	/// thing this checker may never do
 	/// ([Part III C.4](../../docs/specification/30-nikaia-tooling.md)).
 	///
-	/// **Asked only where nothing at all uses the name**, which is the case D2
-	/// writes down. A use this checker cannot read a type out of -
-	/// `xs.len()` and nothing else - leaves the question to the language below
-	/// rather than answering it wrongly, for C.4's reason again: the cost of
-	/// silence is a backend message, and the cost of speaking is a correct
-	/// program refused.
+	/// **Asked only where nothing uses the name but what says nothing of the
+	/// element type**, which is the case D2 writes down: `xs.len()`,
+	/// `xs.is_empty()` and `xs.clear()` do not count as a use (#3005); nor
+	/// does a tuple's other part, for `p.0.len()` of `let p = ([], 1)`. Any
+	/// other use leaves the question to the language below rather than
+	/// answering it wrongly, for C.4's reason again: the cost of silence is a
+	/// backend message, and the cost of speaking is a correct program refused.
 	fn an_empty_list_with_no_element_type(ref mut self, name: ref String, span: ref Span) sync {
 		// **A map nothing writes into and nothing types** (ADR-285 D43).
 		if self.flow.empty_maps.contains(span.start as i64) {
@@ -140,6 +141,21 @@ impl CheckState {
 				f"`{name}` is a map, and nothing says what it holds.",
 				["A map gets its key and value types from what is written into it, and nothing is written into it here."],
 				f"Write the type, `let {name}: collections::HashMap[String, i64] = collections::HashMap()`, or write a first entry into it.",
+			))
+			return
+		}
+		// **A tuple's part** (#3005): the type is written on the tuple's `let`.
+		let whole: String = match name.find(".") {
+			null => "",
+			dot => name.before(dot.start).clone(),
+		}
+		if whole != "" {
+			self.findings.push(check_refusal(
+				"NK1153",
+				span,
+				f"`{name}` is an empty list, and nothing says what it holds.",
+				["An empty list gets its element type from how it's used, and it isn't used here."],
+				f"Write the type of `{whole}` on its `let`, with `Vec[i64]` (or the element type you mean) for `{name}`, or give the list a first element.",
 			))
 			return
 		}
