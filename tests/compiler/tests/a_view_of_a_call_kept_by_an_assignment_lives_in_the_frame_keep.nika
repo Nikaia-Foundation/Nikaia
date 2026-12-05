@@ -1,0 +1,13 @@
+// #1922: `c = make().split(" ")` keeps a view of the call's result, which
+// is bound first and put into the frame's keep (ADR-tether-v1 D24).
+fn make() -> String {
+	let mut g = String()
+	g.push_str("a b")
+	g
+}
+
+fn main() throws {
+	let mut c: Vec[ref String] = []
+	c = make().split(" ").collect()
+	println(c.len())
+}

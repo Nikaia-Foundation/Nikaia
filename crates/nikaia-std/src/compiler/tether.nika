@@ -585,6 +585,10 @@ fn an_argument(key: ref String) -> String {
 	if key.starts_with("clone@") {
 		return "the copy `.clone()` makes of a struct of views"
 	}
+	// **A call bound first for the views cut from it** (#1922).
+	if key.starts_with("held@") {
+		return "the value a call hands back, bound for the views cut from it"
+	}
 	let parts: Vec[ref String] = key.split("#").collect()
 	if parts.len() < 2 {
 		return f"what `{key}` reads"
@@ -714,7 +718,7 @@ pub fn tethers_report(
 		// **An argument it made in a call** (D24) is there too.
 		for (id, keep) in plan.calls {
 			let (_, callee) = id
-			if (callee.contains("#") || callee.starts_with("clone@"))
+			if (callee.contains("#") || callee.starts_with("clone@") || callee.starts_with("held@"))
 				&& goes_in_the_callers_keep(keep) {
 					names.push(an_argument(callee))
 				}
@@ -729,7 +733,7 @@ pub fn tethers_report(
 		}
 		for (id, keep) in plan.calls {
 			let (_, callee) = id
-			if callee.contains("#") || callee.starts_with("clone@") {
+			if callee.contains("#") || callee.starts_with("clone@") || callee.starts_with("held@") {
 				said.push(f"    {an_argument(callee)} lives {keep_words(keep)}\n")
 				continue
 			}

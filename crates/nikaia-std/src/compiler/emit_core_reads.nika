@@ -421,8 +421,9 @@ impl EmitState {
 	/// **A view cut from a call's result outlives the statement only if the
 	/// result does** (#559). `let v = f().trim_start()` hands back a view of the
 	/// `String` `f()` made, and that value dies at the `;` - `rustc`'s E0716. So
-	/// the call is bound first, and the chain reads the binding. Only for a
-	/// `let`, and only where a method of the chain is one of text's views.
+	/// the call is bound first, and the chain reads the binding. For a `let`
+	/// and an assignment (#1922), and only where a method of the chain is one
+	/// of text's views.
 	fn emit_core_hold_owned_receiver[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -434,52 +435,52 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		match stmt {
-			Stmt::Let { value, .. } => {
-				// A chain that ends in text of its own holds nothing of the receiver.
-				let owns = match value {
-					Expr::MethodCall { method, .. } => owns_its_text(emit_text(world, method)),
-					else => false,
-				}
-				if owns {
-					return
-				}
-				self.emit_core_hold_chain_base(
-					world,
-					walk,
-					out,
-					host,
-					value,
-					node_key(value),
-					false,
-					depth,
-					flow,
-					scope,
-				)
-				self.emit_core_hold_viewed_arguments(
-					world,
-					walk,
-					out,
-					host,
-					value,
-					depth,
-					flow,
-					scope,
-				)
-				self.emit_core_hold_indexed_call(
-					world,
-					walk,
-					out,
-					host,
-					value,
-					false,
-					depth,
-					flow,
-					scope,
-				)
-			},
-			else => {},
+		let value = match stmt {
+			Stmt::Let { value, .. } => value,
+			Stmt::Assign { value, .. } => value,
+			else => return,
 		}
+		// A chain that ends in text of its own holds nothing of the receiver.
+		let owns = match value {
+			Expr::MethodCall { method, .. } => owns_its_text(emit_text(world, method)),
+			else => false,
+		}
+		if owns {
+			return
+		}
+		self.emit_core_hold_chain_base(
+			world,
+			walk,
+			out,
+			host,
+			value,
+			node_key(value),
+			false,
+			depth,
+			flow,
+			scope,
+		)
+		self.emit_core_hold_viewed_arguments(
+			world,
+			walk,
+			out,
+			host,
+			value,
+			depth,
+			flow,
+			scope,
+		)
+		self.emit_core_hold_indexed_call(
+			world,
+			walk,
+			out,
+			host,
+			value,
+			false,
+			depth,
+			flow,
+			scope,
+		)
 	}
 
 	/// **A result that views a parameter outlives the statement only if the
@@ -760,9 +761,18 @@ impl EmitState {
 		let key = node_key(at)
 		walk.held.remove(key)
 		let name = f"__nikaia_held_{walk.held.len()}"
-		out.push(f"let {name} = ")
-		self.emit_expr(world, walk, out, host, at, depth, flow, scope)
-		out.push(f";\n{"    ".repeat(depth)}")
+		// **Kept past its block, it goes into the keep** (ADR-tether-v1 D24,
+		// #1922): `c = make().split(" ")` read after the block.
+		let keep = self.held_keep(walk, scope.function, flow.statement, key)
+		if keep != null {
+			out.push(f"let {name} = {emit_stmt_put_call(keep ?? KeepAt::Frame, true)}")
+			self.emit_expr(world, walk, out, host, at, depth, flow, scope)
+			out.push(f");\n{"    ".repeat(depth)}")
+		} else {
+			out.push(f"let {name} = ")
+			self.emit_expr(world, walk, out, host, at, depth, flow, scope)
+			out.push(f";\n{"    ".repeat(depth)}")
+		}
 		walk.held.insert(key, name)
 	}
 

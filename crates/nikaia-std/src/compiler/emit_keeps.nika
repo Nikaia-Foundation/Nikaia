@@ -369,6 +369,21 @@ impl EmitState {
 		return emit_keep_expr(keep, true)
 	}
 
+	/// **The keep a call bound first goes into** (ADR-tether-v1 D24, #1922):
+	/// the call at `node`, held at the statement for the views cut from it,
+	/// where the plan keeps it past its block.
+	fn held_keep(
+		ref self,
+		walk: ref EmitWalk,
+		function: ref String,
+		statement: i64,
+		node: i64,
+	) -> KeepAt? {
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		return plan.calls.get((statement, f"held@{node}"))?.clone()
+	}
+
 	/// The keep a call to `callee` at the statement is handed.
 	fn keep_handed(
 		ref self,

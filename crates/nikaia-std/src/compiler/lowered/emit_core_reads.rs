@@ -208,19 +208,19 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_hold_owned_receiver<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, stmt: &Stmt, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        match stmt {
-            Stmt::Let { value, .. } => {
-                let owns = match value {
-                    Expr::MethodCall { method, .. } => { let method = *method; owns_its_text(&emit_text(world, method)) },
-                    _ => false,
-                };
-                if owns { return Ok(()); }
-                self.emit_core_hold_chain_base(world, walk, out, host, value, node_key(value), false, depth, flow, scope)?;
-                self.emit_core_hold_viewed_arguments(world, walk, out, host, value, depth, flow, scope)?;
-                self.emit_core_hold_indexed_call(world, walk, out, host, value, false, depth, flow, scope)?;
-            },
-            _ => { },
-        }
+        let value = match stmt {
+            Stmt::Let { value, .. } => value,
+            Stmt::Assign { value, .. } => value,
+            _ => return Ok(()),
+        };
+        let owns = match value {
+            Expr::MethodCall { method, .. } => { let method = *method; owns_its_text(&emit_text(world, method)) },
+            _ => false,
+        };
+        if owns { return Ok(()); }
+        self.emit_core_hold_chain_base(world, walk, out, host, value, node_key(value), false, depth, flow, scope)?;
+        self.emit_core_hold_viewed_arguments(world, walk, out, host, value, depth, flow, scope)?;
+        self.emit_core_hold_indexed_call(world, walk, out, host, value, false, depth, flow, scope)?;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -344,9 +344,16 @@ impl EmitState {
         let key = node_key(at);
         walk.held.remove(&key);
         let name = format!("__nikaia_held_{}", walk.held.len() as i64);
-        out.push(&format!("let {} = ", name));
-        self.emit_expr(world, walk, out, host, at, depth, flow, scope)?;
-        out.push(&format!(";\n{}", nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))));
+        let keep = self.held_keep(&walk, &scope.function, flow.statement, key);
+        if keep.is_some() {
+            out.push(&format!("let {} = {}", name, emit_stmt_put_call(nikaia_std::index::or(keep.as_ref(), || &KeepAt::Frame), true)));
+            self.emit_expr(world, walk, out, host, at, depth, flow, scope)?;
+            out.push(&format!(");\n{}", nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))));
+        } else {
+            out.push(&format!("let {} = ", name));
+            self.emit_expr(world, walk, out, host, at, depth, flow, scope)?;
+            out.push(&format!(";\n{}", nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))));
+        }
         walk.held.insert(key, name);
         Ok(())
     }

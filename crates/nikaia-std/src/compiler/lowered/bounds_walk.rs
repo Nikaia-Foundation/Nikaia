@@ -8035,9 +8035,30 @@ pub(crate) fn bounding_by_frame(walk: &mut BoundsWalk, facts: &mut BoundsFacts, 
         if frame_writes(frame, &format!("#{}", at)) { bounding_forget_aliases(&walk, facts, arg, words); }
     } } } }
     let changed = frame_at_call(frame, (path_of(on, words)).as_deref(), &frame_handed(args, words));
+    let mut grown: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for name in changed.lengths.iter() {
+        if frame_only_grows(&changed, name) {
+            let old = bounding_rename(walk, facts, &length_of(name));
+            grown.push((nikaia_std::block::Text::from(name.to_string()), old));
+        }
+    }
     bounding_after_change(walk, facts, &changed);
+    for (name, old) in grown.iter() {
+        let old = nikaia_std::num::value(old);
+        let len = walk.arena.var(&length_of(name));
+        let fact = walk.arena.ge(len, old);
+        bounding_push(&walk, facts, fact);
+    }
     for name in changed.lengths.iter() { bounding_forget_room(&walk, facts, name); }
     for name in changed.parts.iter() { bounding_forget_room(&walk, facts, name); }
+}
+
+#[inline(always)]
+pub(crate) fn frame_only_grows(changed: &BoundsChanged, name: &str) -> bool {
+    if changed.falls.contains(nikaia_std::index::as_text(&name)) || name.contains('[') { return false; }
+    for value in changed.values.iter() { if path_within(name, value) { return false; } }
+    for part in changed.parts.iter() { if part != name && path_within(name, part) { return false; } }
+    true
 }
 
 pub(crate) fn changed_by_frame(frame: &BoundsChanged, on: &Expr, args: &[Expr], words: &winnow_grammar::InternerContext, out: &mut BoundsChanged) {

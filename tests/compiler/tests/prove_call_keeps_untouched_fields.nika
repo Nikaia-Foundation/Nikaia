@@ -3,8 +3,8 @@
 // `self.hits` alone, so `self.rows[r]` and `r += 1` are proved; so are
 // `deep`'s, whose callee writes `hits` through a recursion, and `handed`'s,
 // whose free function writes the `hits` of what it is handed `mut`.
-// `grows`' callee pushes to `rows` through another method, so its
-// `self.rows[r]` and `r += 1` stay checked.
+// `grows`' callee pushes to `rows` through another method: it only grows
+// it, so `self.rows[r]` is proved too (D16, #1929).
 struct Book {
 	rows: Vec[i64],
 	hits: i64,
