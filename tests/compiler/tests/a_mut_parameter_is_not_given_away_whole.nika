@@ -1,0 +1,22 @@
+// A `mut` parameter handed whole to what keeps it is `NK1131` (ADR-views-v4
+// D3, D21, #3197): the value is the caller's. The check let it through and
+// Rust refused `leaf(n)` over the `&mut Node`.
+struct Node {
+	raw: String,
+	items: Vec[i64],
+}
+
+fn leaf(keep n: Node, mut out: Vec[Node]) sync {
+	out.push(n)
+}
+
+fn walk(mut n: Node, mut out: Vec[Node]) sync {
+	leaf(n, out)
+}
+
+fn main() throws {
+	let mut n = Node { raw: "r", items: [] }
+	let mut out: Vec[Node] = []
+	walk(n, out)
+	println(out.len())
+}
