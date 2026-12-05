@@ -652,6 +652,21 @@ impl EmitState {
 	}
 
 	/// `a + b`, `a < b`, and the many shapes a comparison or a sum takes below.
+	/// **Whether an operand is written as a `match`**: a `??` whose fallback
+	/// jumps (ADR-276 D20), or a call that leaves to the block a `catch`
+	/// opened with its error (#721, #2978). A `match` at the start of a
+	/// statement is a statement to Rust, so such an operand at the left of an
+	/// operator or a conversion keeps its parentheses.
+	fn emit_flow_leads_with_a_match(
+		ref self,
+		world: ref EmitWorld,
+		node: ref Expr,
+		flow: EmitFlow,
+	) -> bool {
+		return emit_flow_a_jumping_coalesce(world, node)
+			|| self.emit_expr_breaks_out(world, node, flow)
+	}
+
 	fn emit_core_binary[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -886,7 +901,7 @@ impl EmitState {
 			return
 		}
 		if number_right {
-			let jumping = emit_flow_a_jumping_coalesce(world, lhs)
+			let jumping = self.emit_flow_leads_with_a_match(world, lhs, flow)
 			if jumping {
 				out.push("(")
 			}
@@ -929,7 +944,8 @@ impl EmitState {
 		// **A `??` whose fallback jumps is a `match`**, and a `match` at the
 		// start of a statement is a statement to Rust: `match … { … } == "a"`
 		// does not parse, so the left side keeps its parentheses (a `*` in
-		// front already makes it an operand).
+		// front already makes it an operand). So does **a call that leaves to
+		// a `catch` with its error** (#2978), a `match` too.
 		let cast_before_a_shift = (op == BinaryOp::Shl && self.ends_in_a_cast(
 			world,
 			lhs,
@@ -937,7 +953,7 @@ impl EmitState {
 			lhs,
 			here,
 		))
-			|| (!deref_left && emit_flow_a_jumping_coalesce(world, lhs))
+			|| (!deref_left && self.emit_flow_leads_with_a_match(world, lhs, flow))
 		if cast_before_a_shift {
 			out.push("(")
 		}

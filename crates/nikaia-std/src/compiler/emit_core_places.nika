@@ -975,6 +975,13 @@ impl EmitState {
 				if already {
 					return
 				}
+			} else if !lent && self.emit_flow_leads_with_a_match(world, operand, flow) {
+				// **A call that leaves to a `catch` is a `match`** (#2978):
+				// `match … { … } as f64` at the start of a statement does not
+				// parse.
+				out.push("(")
+				self.emit_core_nested(world, walk, out, host, operand, 255, depth, flow, scope)
+				out.push(")")
 			} else {
 				self.emit_core_nested(world, walk, out, host, operand, 255, depth, flow, scope)
 			}

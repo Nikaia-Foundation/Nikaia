@@ -355,6 +355,7 @@ impl EmitState {
         if block { out.push(" }"); }
         Ok(())
     }
+    pub(crate) fn emit_flow_leads_with_a_match(&self, world: &EmitWorld<'_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { emit_flow_a_jumping_coalesce(world, node) || self.emit_expr_breaks_out(world, node, &flow) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -469,7 +470,7 @@ impl EmitState {
             return Ok(());
         }
         if number_right {
-            let jumping = emit_flow_a_jumping_coalesce(world, lhs);
+            let jumping = self.emit_flow_leads_with_a_match(world, lhs, &flow);
             if jumping { out.push("("); }
             self.emit_core_nested(world, walk, out, host, lhs, here, depth, wide, scope)?;
             if jumping { out.push(")"); }
@@ -490,7 +491,7 @@ impl EmitState {
         }
         let deref_left = self.facts.compared_views.contains(&(site, String::from("lhs")));
         if deref_left { out.push("*"); }
-        let cast_before_a_shift = op == BinaryOp::Shl && self.ends_in_a_cast(world, lhs) && !emit_flow_is_binary_below(lhs, here) || !deref_left && emit_flow_a_jumping_coalesce(world, lhs);
+        let cast_before_a_shift = op == BinaryOp::Shl && self.ends_in_a_cast(world, lhs) && !emit_flow_is_binary_below(lhs, here) || !deref_left && self.emit_flow_leads_with_a_match(world, lhs, &flow);
         if cast_before_a_shift { out.push("("); }
         let equality = op == BinaryOp::Eq || op == BinaryOp::Ne;
         let around = walk.compared_receiver;

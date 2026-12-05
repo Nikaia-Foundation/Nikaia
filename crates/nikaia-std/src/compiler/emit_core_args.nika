@@ -2306,7 +2306,13 @@ fn emit_async_joined_waited(
 	if channel == "nikaia_std::task::Crashed" {
 		return f"nikaia_std::task::unfailing({joined})"
 	}
-	let arrived = f"nikaia_std::error::arrived({joined}, {site})"
+	let mut arrived = f"nikaia_std::error::arrived({joined}, {site})"
+	// **A failure leaving the group early waits for its tasks first** (D21,
+	// #2981): under a gate, the group's tasks still running end before it
+	// leaves, so their failures join it instead of being cancelled.
+	if line != "" {
+		arrived = f"{line}.settled({arrived}).await"
+	}
 	if emit_async_or_crash(channel) {
 		return f"nikaia_std::task::uncrashed({arrived})?"
 	}
