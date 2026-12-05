@@ -4577,7 +4577,7 @@ fn hands_back_a_value(function: ref FnDecl, ask: ref TierAsk, walk: ref TierWalk
 
 fn hands_back_text(function: ref FnDecl, ask: ref TierAsk) -> bool {
 	let result = function.result ?? return false
-	return a_text_or_maybe(ask.names, result)
+	return a_text_parameter(ask.names, result)
 }
 
 /// `value` goes where text bound at `depth` and outside lives on - -1 for
