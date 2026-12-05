@@ -1,0 +1,15 @@
+// #3186: `mk` hands its `ref H` to `by_if`, whose mixed result goes into the
+// returned `Ev`; it was NK1343 "explicit lifetime required in the type of `h`"
+// before 5c9cf6d12 (ADR-text-representation-v2 D21).
+struct H { name: String }
+fn own(s: String) -> String { return s + "!" }
+fn by_if(h: ref H, c: bool) -> String { if c { h.name } else { own(h.name) } }
+struct Ev { text: String, n: i64 }
+fn mk(h: ref H, c: bool) -> Ev { return Ev { text: by_if(h, c), n: 1 } }
+fn main() throws {
+	let base = f" a {1} "
+	let line = base.trim()
+	let h = H { name: line }
+	println(by_if(h, true))
+	println(mk(h, true).text)
+}
