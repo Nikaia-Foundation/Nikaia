@@ -58,7 +58,6 @@ impl EmitState {
 		if bits == 0 {
 			return false
 		}
-		let signed = element.starts_with("i")
 		let on: Expr? = receiver?.clone()
 		if on == null {
 			if entry == "of" && args.len() == 1 {
@@ -90,17 +89,66 @@ impl EmitState {
 		out.push(f"{{ let __wide: {wide} = ")
 		self.emit_core_nested(world, walk, out, host, value, 0, depth, flow, scope)
 		out.push("; ")
+		self.emit_wide_operation(world, walk, out, host, entry, element, args, depth, flow, scope)
+		return true
+	}
+
+	/// **A method of `std`'s `Wide[T]` after a `?.`** (#2936): the call
+	/// whose node is `at`, on the value the reach's `match` bound as
+	/// `__nikaia_it`. That binding is the value or a reference to it, as the
+	/// reach lends or not; `Borrow` reads the value out of either. False
+	/// where the checker recorded no such call there.
+	fn emit_wide_reached[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		at: i64,
+		args: ref Vec[Expr],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let recorded: String = self.facts.wide_calls[at]?.clone() ?? return false
+		let (entry, element) = recorded.split_once(" ") ?? return false
+		let (wide, _, bits) = emit_wide_native(element)
+		if bits == 0 {
+			return false
+		}
+		out.push(f"{{ let __wide: {wide} = *::core::borrow::Borrow::<{wide}>::borrow(&__nikaia_it); ")
+		self.emit_wide_operation(world, walk, out, host, entry, element, args, depth, flow, scope)
+		return true
+	}
+
+	/// **The operation of a `Wide[T]` method** on `__wide`, the receiver
+	/// already bound in the native type, and the block's close.
+	fn emit_wide_operation[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		entry: ref String,
+		element: ref String,
+		args: ref Vec[Expr],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let (wide, low, bits) = emit_wide_native(element)
+		let signed = element.starts_with("i")
 		if args.len() == 1 && (entry == "add" || entry == "sub") {
 			out.push(f"__wide.checked_{entry}(")
 			self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
 			out.push(") }")
-			return true
+			return
 		}
 		if args.len() == 1 && entry == "mul" {
 			out.push("__wide.checked_mul((")
 			self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
 			out.push(f") as {wide}) }}")
-			return true
+			return
 		}
 		if args.len() == 1 && (entry == "div_rem" || entry == "rem") {
 			out.push("let __by = (")
@@ -113,11 +161,11 @@ impl EmitState {
 			} else {
 				out.push(f"match (__wide.checked_div(__by), __wide.checked_rem(__by)) {{ (Some(__q), Some(__r)) => Some((__q, __r as {element})), _ => None }} }}")
 			}
-			return true
+			return
 		}
 		if args.len() > 0 {
 			out.push("__wide }")
-			return true
+			return
 		}
 		let done = match entry {
 			"halves" => f"(__wide as {low}, (__wide >> {bits}) as {element}) }}",
@@ -128,6 +176,5 @@ impl EmitState {
 			else => "__wide }",
 		}
 		out.push(done)
-		return true
 	}
 }

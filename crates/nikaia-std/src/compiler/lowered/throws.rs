@@ -527,7 +527,11 @@ pub(crate) fn raw_sink_has_a_part(expr: &Expr, holes_of: &mut dyn FnMut(&Expr) -
 }
 
 pub(crate) fn thrown_in_block(block: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) {
-    for (_, shared) in diamond_waiters(block, names) {
+    let mut waited_for: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for (_, shared) in diamond_waiters(block, names) { waited_for.push(shared); }
+    for received in received_reads(block, names) { waited_for.push(received); }
+    for shared in waited_for.iter() {
+        let shared = nikaia_std::num::value(shared);
         let mut waited = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn: out.raw_sinks_warn, task_caught: false };
         match &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(shared)).node {
             Stmt::Let { value, .. } => { thrown_in(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, false, &mut waited); },
