@@ -6010,6 +6010,14 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 			else => {},
 		}
 	}
+	// A pending value a task mentions first and the main line reads later,
+	// whose read can throw `task::Abandoned` (ADR-async-v7 D43).
+	for received in received_reads(block, world.words) {
+		match block.stmts[received].node {
+			Stmt::Let { value, .. } => state.facts.async_received.insert(id_of(value) as i64),
+			else => {},
+		}
+	}
 	let mut group = -1 - block.stmts[0].span.start as i64
 	let mut ends_group = true
 	if own != null {

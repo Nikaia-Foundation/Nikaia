@@ -1094,27 +1094,43 @@ impl<'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Read<'g, T, E> {
         }
     }
 
+    /// **The binding's own read on the line that started it** (ADR-async-v7
+    /// D43): where an earlier mention, another task's, received the failure,
+    /// it throws [`Abandoned`] instead of being cancelled, since nothing
+    /// around it is a task to end.
+    pub fn here(&self) -> Here<'_, 'g, T, E> {
+        Here(self)
+    }
+
     /// The value of a task that never pauses: it has ended where it started.
     pub fn join_now(&self) -> Result<&T, E> {
+        self.joined_now(false)
+    }
+
+    fn joined_now(&self, here: bool) -> Result<&T, E> {
         if let Some(value) = self.value.get() {
             return Ok(value);
         }
         let handle = self.handle.borrow_mut().take();
         match handle {
             Some(handle) => self.kept(handle.join_now()),
-            None => self.cancelled_waiter(),
+            None => self.received(here),
         }
     }
 
     /// The value of a task that pauses: whoever waits polls it.
     pub async fn join(&self) -> Result<&T, E> {
+        self.joined(false).await
+    }
+
+    async fn joined(&self, here: bool) -> Result<&T, E> {
         let first = FirstWaiter {
             read: self,
             mine: std::cell::Cell::new(false),
         };
         std::future::poll_fn(|cx| {
             if self.value.get().is_some() || self.failed.get() {
-                return std::task::Poll::Ready(self.read());
+                return std::task::Poll::Ready(self.read(here));
             }
             if self.polling.get() && !first.mine.get() {
                 self.waiting.borrow_mut().push(cx.waker().clone());
@@ -1127,7 +1143,7 @@ impl<'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Read<'g, T, E> {
                     handle.claimed.set(true);
                     handle.poll_end(cx)
                 }
-                None => return std::task::Poll::Ready(self.read()),
+                None => return std::task::Poll::Ready(self.read(here)),
             };
             match end {
                 std::task::Poll::Ready(end) => {
@@ -1159,11 +1175,23 @@ impl<'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Read<'g, T, E> {
         }
     }
 
-    fn read(&self) -> Result<&T, E> {
+    fn read(&self, here: bool) -> Result<&T, E> {
         match self.value.get() {
             Some(value) => Ok(value),
-            None => self.cancelled_waiter(),
+            None => self.received(here),
         }
+    }
+
+    /// The failure went to an earlier mention: a waiter in a task is
+    /// cancelled (D8, D41); the binding's own read throws (D43).
+    fn received(&self, here: bool) -> Result<&T, E> {
+        if !here {
+            return self.cancelled_waiter();
+        }
+        let why = self.why.borrow().clone().unwrap_or_else(Abandoned::unknown);
+        Err(E::from(Crashed::abandoned(Box::new(
+            why.received_earlier(),
+        ))))
     }
 
     /// A waiter of a pending value whose failure an earlier mention received:
@@ -1172,6 +1200,22 @@ impl<'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Read<'g, T, E> {
     fn cancelled_waiter<V>(&self) -> V {
         let why = self.why.borrow().clone().unwrap_or_else(Abandoned::unknown);
         std::panic::resume_unwind(Box::new(WaitCancelled(Box::new(why))))
+    }
+}
+
+/// **A [`Read`] as the line that started it reads it** (ADR-async-v7 D43):
+/// `Read::here`.
+pub struct Here<'r, 'g, T, E>(&'r Read<'g, T, E>);
+
+impl<'r, 'g, T: 'g, E: From<Crashed> + std::fmt::Display + 'g> Here<'r, 'g, T, E> {
+    /// The value of a task that never pauses, or [`Abandoned`].
+    pub fn join_now(self) -> Result<&'r T, E> {
+        self.0.joined_now(true)
+    }
+
+    /// The value of a task that pauses, or [`Abandoned`].
+    pub async fn join(self) -> Result<&'r T, E> {
+        self.0.joined(true).await
     }
 }
 

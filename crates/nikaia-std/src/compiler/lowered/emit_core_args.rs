@@ -1907,10 +1907,11 @@ impl EmitState {
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             self.emit_async_task(world, walk, &mut started, host, &each.0, each.1, "handle", depth, &here, scope)?;
             walk.async_fallback = false;
-            let mut joined = emit_async_joined(&handle, &channel, falls_back, &emit_async_site(scope));
-            let mut alone = nikaia_std::block::Text::from(joined.to_string());
+            let line_handle = if shared { format!("{}.here()", handle) } else { nikaia_std::block::Text::from(handle.to_string()) };
+            let mut joined = emit_async_joined(&line_handle, &channel, falls_back, &emit_async_site(scope));
+            let mut alone = emit_async_joined(&handle, &channel, falls_back, &emit_async_site(scope));
             if started.buf.ends_with(".await") {
-                joined = emit_async_joined_paused(&handle, &channel, falls_back, &emit_async_line(&walk.async_gates), &emit_async_site(scope));
+                joined = emit_async_joined_paused(&line_handle, &channel, falls_back, &emit_async_line(&walk.async_gates), &emit_async_site(scope));
                 alone = emit_async_joined_paused(&handle, &channel, falls_back, "", &emit_async_site(scope));
             }
             if shared {
