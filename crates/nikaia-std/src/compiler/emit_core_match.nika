@@ -950,6 +950,77 @@ impl EmitState {
 		return n
 	}
 
+	/// Whether an arm's pattern is an `|` at its top that looks into a boxed
+	/// part, which is written as an arm per alternative (ADR-246 D5 item 4).
+	fn splits_an_alternative(ref self, world: ref EmitWorld, arms: ref Vec[MatchArm]) -> bool {
+		for arm in arms {
+			if emit_match_alternatives(arm.pattern) && self.looks_inside_a_box(world, arm.pattern) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// Whether the boxed part number `wanted` of a pattern (numbered as
+	/// `emit_core_nest_written` numbers them from `before`) is an `|` at its
+	/// top, which a `let … else` writes in parentheses (#3246). What comes back
+	/// first is the number of boxed parts in this pattern, as there.
+	fn nest_alternatives(
+		ref self,
+		world: ref EmitWorld,
+		pattern: ref MatchPattern,
+		wanted: i64,
+		before: i64,
+	) -> (i64, bool) {
+		let mut n = before
+		let mut found = false
+		match pattern {
+			MatchPattern::Tuple { path, parts } => {
+				let mut i = 0
+				for part in parts {
+					let nests = self.boxed_part(world, path, i) && !binds_a_part(part)
+					i += 1
+					if nests {
+						if n == wanted {
+							found = emit_match_alternatives(part)
+						}
+						n += 1
+						continue
+					}
+					let (after, inner) = self.nest_alternatives(world, part, wanted, n)
+					n = after
+					found = found || inner
+				}
+			},
+			MatchPattern::Named { path, fields, .. } => {
+				for field in fields {
+					if emit_match_shorthand(world, field) {
+						continue
+					}
+					if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
+						if n == wanted {
+							found = emit_match_alternatives(field.pat)
+						}
+						n += 1
+						continue
+					}
+					let (after, inner) = self.nest_alternatives(world, field.pat, wanted, n)
+					n = after
+					found = found || inner
+				}
+			},
+			MatchPattern::Or(alternatives) => {
+				for alternative in alternatives {
+					let (after, inner) = self.nest_alternatives(world, alternative, wanted, n)
+					n = after
+					found = found || inner
+				}
+			},
+			else => {},
+		}
+		return (n, found)
+	}
+
 	/// **The arm of a `match` on a kind that this copy's type takes** (ADR-330
 	/// D4), with the names it binds standing for the types its kind carries.
 	fn emit_kind_match[H: EmitHost](
@@ -1080,7 +1151,13 @@ impl EmitState {
 				flow,
 				scope,
 			)
-			taken_apart.push_str(f"let __nikaia_box{at} = nikaia_std::boxed::open(__nikaia_box{at}); let {written.buf} = __nikaia_box{at} else {{ unreachable!(\"the guard matched it\") }}; ")
+			// **An `|` there is written in parentheses** (#3246): a `let` takes one
+			// only so.
+			let mut bound = written.buf.clone()
+			if self.nest_alternatives(world, pattern, at, 0).1 {
+				bound = f"({bound})"
+			}
+			taken_apart.push_str(f"let __nikaia_box{at} = nikaia_std::boxed::open(__nikaia_box{at}); let {bound} = __nikaia_box{at} else {{ unreachable!(\"the guard matched it\") }}; ")
 		}
 		let opened = self.boxed_bindings(world, pattern)
 		// **And a number bound out of a lent value is copied out** (0.0.236,
@@ -1744,6 +1821,37 @@ impl EmitState {
 			self.emit_core_match_over_a_sum(world, walk, out, host, sum, arms, depth, flow, scope)
 			return
 		}
+		// **An arm whose `|` at the top looks into a boxed part is the arms of
+		// its alternatives in order** (ADR-246 D5 item 4, #3247), each with the
+		// arm's guard and body, written once per alternative: each is then an
+		// arm of D5 item 1, or a plain one. A copy keeps the body's node keys, so
+		// every fact the checker filed under the arm reaches each.
+		if self.splits_an_alternative(world, arms) {
+			let mut split: Vec[MatchArm] = []
+			for arm in arms {
+				let mut alone = true
+				match arm.pattern {
+					MatchPattern::Or(alternatives) => {
+						if self.looks_inside_a_box(world, arm.pattern) {
+							alone = false
+							for alternative in alternatives {
+								split.push(MatchArm {
+									pattern: alternative.clone(),
+									guard: arm.guard?.clone(),
+									body: arm.body.clone(),
+								})
+							}
+						}
+					},
+					else => {},
+				}
+				if alone {
+					split.push(arm.clone())
+				}
+			}
+			self.emit_core_match(world, walk, out, host, value, split, depth, flow, scope)
+			return
+		}
 		// **A `match` that only answers `true` or `false` is a `matches!`** (0.0.249):
 		// the arms that say one answer, and `else` the other.
 		let answer = emit_match_yes_or_no(arms)
@@ -1894,7 +2002,12 @@ impl EmitState {
 						flow,
 						scope,
 					)
-					let lead = f"let {bound.buf} = std::mem::replace({place_text}, {stand_in}) else {{ unreachable!(\"the pattern matched it\") }}; "
+					// An `|` in parentheses, as a `let` takes it (#3246).
+					let mut taken = bound.buf.clone()
+					if emit_match_alternatives(arm.pattern) {
+						taken = f"({taken})"
+					}
+					let lead = f"let {taken} = std::mem::replace({place_text}, {stand_in}) else {{ unreachable!(\"the pattern matched it\") }}; "
 					self.emit_core_arm_body_led(
 						world,
 						walk,
@@ -2109,6 +2222,15 @@ fn emit_match_shorthand(world: ref EmitWorld, field: ref PatternField) -> bool {
 	return match field.pat {
 		MatchPattern::Path(one) => one.len() == 1
 			&& emit_text(world, one[0]) == emit_text(world, field.name),
+		else => false,
+	}
+}
+
+/// Whether a pattern is an `|` at its top: Rust takes one in a `let` only in
+/// parentheses (#3246), and warns of them anywhere else.
+fn emit_match_alternatives(pattern: ref MatchPattern) -> bool {
+	return match pattern {
+		MatchPattern::Or(_) => true,
 		else => false,
 	}
 }

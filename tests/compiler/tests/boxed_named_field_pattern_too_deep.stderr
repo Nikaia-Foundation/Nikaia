@@ -4,6 +4,6 @@ error[NK1193]: This pattern looks inside field `left` of `Shape::Pair`, which ho
  11 |     return match s {
     |     ^^^^^^^^^^^^^^^^
     |
-    = note: A part that holds its own type is stored behind a pointer. A pattern can look inside one such part per arm, outside an `|`.
+    = note: A part that holds its own type is stored behind a pointer. A pattern can look one level inside such parts, from the arm's pattern or from an alternative of an `|` at its top.
     = help: Bind the part to a name here, and `match` on that name inside the arm.
 1 type error
