@@ -278,7 +278,8 @@ pub(crate) fn check_function_shrunk_leaves(state: &mut CheckState, words: &winno
     }
 }
 
-pub(crate) fn check_function_kept_names(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeSet<String> {
+pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Block) -> collections::BTreeSet<String> {
+    let words = world.here.words;
     let mut leaving: Vec<&Expr> = vec![];
     check_function_leaving_in(body, &mut leaving);
     for each in visited_in_block(body) {
@@ -294,19 +295,91 @@ pub(crate) fn check_function_kept_names(words: &winnow_grammar::InternerContext,
                 let method = *method;
                 if puts_its_argument(words.resolve(method)) { leaving.reserve(args.iter().size_hint().0); for arg in args.iter() { leaving.push(arg); } }
             },
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                match func {
+                    Expr::Variable(callee, _) => {
+                        let callee = *callee;
+                        let kept = check_function_kept_params(world, words.resolve(callee));
+                        let mut at: i64 = 0;
+                        for arg in args.iter() {
+                            if kept.contains(nikaia_std::index::AsKey::as_key(&at)) { leaving.push(arg); }
+                            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                        }
+                    },
+                    _ => { },
+                }
+            },
             _ => { },
         }
     }
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for value in leaving.iter() {
-        let value = *value;
+    while !leaving.is_empty() {
+        let value = match leaving.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         match value {
             Expr::Variable(name, _) => {
                 let name = *name;
                 out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
             },
+            Expr::StructLit { fields, .. } => {
+                for field in fields.iter() {
+                    match &field.value {
+                        None => { out.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); },
+                        Some(given) => { leaving.push(given); },
+                    }
+                }
+            },
+            Expr::ListLit { items, .. } => { leaving.reserve(items.iter().size_hint().0); for item in items.iter() { leaving.push(item); } },
+            Expr::Tuple(parts, _) => { leaving.reserve(parts.iter().size_hint().0); for part in parts.iter() { leaving.push(part); } },
+            Expr::Coalesce { value, fallback, .. } => {
+                let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+                leaving.push(value);
+                leaving.push(fallback);
+            },
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                match func {
+                    Expr::Variable(callee, _) => {
+                        let callee = *callee;
+                        let from = check_function_from_params(world, words.resolve(callee));
+                        let mut at: i64 = 0;
+                        for arg in args.iter() {
+                            if from.contains(nikaia_std::index::AsKey::as_key(&at)) { leaving.push(arg); }
+                            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                        }
+                    },
+                    _ => { },
+                }
+            },
             _ => { },
         }
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn check_function_kept_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<i64> {
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let mut out: Vec<i64> = vec![];
+    let mut at: i64 = 0;
+    for param in signature.params.iter() {
+        if nikaia_std::list::contains(&contract.keeps, &param.0) { out.push(at); }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn check_function_from_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<i64> {
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let written = written_from_of(world, key);
+    let mut out: Vec<i64> = vec![];
+    let mut at: i64 = 0;
+    for param in signature.params.iter() {
+        if nikaia_std::list::contains(&contract.borrows, &param.0) || nikaia_std::list::contains(&written, &param.0) { out.push(at); }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     out
 }
@@ -954,7 +1027,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let outer_grown = state.flow.grown_text.copy_owned();
     state.flow.grown_text = check_function_grown_text(&world.here, body);
     let outer_kept = state.flow.kept_names.copy_owned();
-    state.flow.kept_names = check_function_kept_names(world.here.words, body);
+    state.flow.kept_names = check_function_kept_names(world, body);
     let outer_mixed = state.flow.mixed_text.copy_owned();
     state.flow.mixed_text = check_function_mixed_text(&world.here, body, &state.flow.grown_text);
     let outer_lone = state.flow.lone_texts.copy_owned();
