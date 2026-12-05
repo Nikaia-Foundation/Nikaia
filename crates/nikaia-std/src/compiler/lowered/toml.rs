@@ -15,7 +15,7 @@ grammar! {
             -> { }
 
         rule COMMENT =
-            "#" (x:any if(x != '\n'))*
+            "#" ((x:any if(x != '\n')) __nikaia_scan_0)*
             -> { }
 
         rule GAP =
@@ -741,7 +741,41 @@ grammar! {
         rule __nikaia_list_more<T>(item: Rule<T>, sep) -> T =
           sep x:item
             -> { x }
+
+        use super::__nikaia_scan_Toml_0 as __nikaia_scan_0;
+        extern rule __nikaia_scan_0 -> ();
     }
+}
+#[allow(non_snake_case, dead_code, unused_variables)]
+#[inline]
+pub(crate) fn __nikaia_scan_Toml_0<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>) -> ::core::result::Result<(), ::winnow_grammar::ParseError>
+where
+    B: ::winnow_grammar::rt::Slice,
+    C: ::winnow_grammar::Ctx,
+{
+    let n = {
+        let hay: &[u8] = ::winnow::stream::AsBStr::as_bstr(&*i);
+        let mut n = 0usize;
+        while n < hay.len() {
+            let lead = hay[n];
+            let width = if lead < 0x80 { 1 } else if lead < 0xE0 { 2 } else if lead < 0xF0 { 3 } else { 4 };
+            let x: char = if width == 1 {
+                lead as char
+            } else {
+                match hay.get(n..n + width).map(::core::str::from_utf8) {
+                    Some(Ok(s)) => match s.chars().next() { Some(c) => c, None => break },
+                    _ => break,
+                }
+            };
+            if !(x != '\n') {
+                break;
+            }
+            n += width;
+        }
+        n
+    };
+    let _ = ::winnow::stream::Stream::next_slice(i, n);
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

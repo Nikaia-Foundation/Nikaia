@@ -112,6 +112,25 @@ of `events.off`, checks off:
   back; `parse_Plain` is 10 % of large. Comments are already one search
   (`until("\n" | eof)`), and an indentation is a run of spaces, which a
   search for bytes cannot end.
+* **A plain scalar's run decoded one character at a time**: built, the
+  target not reached (#3193). A lexical rule's guarded run
+  `(x:any if(c))+` is lowered to its first character as written, then a
+  scan the lowering writes (`__nikaia_scan_*`, an `extern rule`) that
+  tests each byte below 0x80 as the character it is and decodes only the
+  others, then the character that ends the run as written, so a run fails
+  and refuses a byte that is not UTF-8 as before. Checks off, millions,
+  outputs identical: events large 3,648.7 to 3,602.1, scalars 115.7 to
+  114.5, suite 72.0 to 71.9, small 0.80 to 0.79, deep 78.40 to 78.50;
+  load large 4,691.7 to 4,645.1, scalars 118.4 to 117.2, suite 72.98 to
+  72.88, small 0.90 to 0.88, deep 102.26 to 102.36. Deep's keys are one to
+  three characters, where the scan's call costs more than the characters
+  it saves. On large, `Plain` over bytes went from 752.6 to 706.0
+  inclusive (`rt::expected` 186.6 to 126.6, the scan 63.6); without its
+  action's `resolve` (107.2) it is 598.8, against saphyr-parser's
+  `fetch_plain_scalar` at 426. The characters were not most of it: the
+  rest is the steps per scalar, `PlainMore`'s four alternatives tried
+  after each word and the multi-line one reading the next line's
+  indentation before its `if(m > n)` refuses it.
 * **Edge tracking of the `@stream` entry**: fixed (#2281, winnow-grammar
   `0612989`). Large went from 7,874 to 5,887 million, deep from 340 to 186.
 * **A line's spaces scanned three times between nodes**: fixed (#1548).

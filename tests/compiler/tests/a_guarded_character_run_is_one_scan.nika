@@ -1,0 +1,84 @@
+// **A guarded run of characters is read as one scan** (#3193): in a lexical
+// rule, `(x:any if(p(x)))+` and `*` are lowered to the element as written
+// and then a scan that tests a byte below 0x80 as the character it is and
+// decodes only a byte above, so a run is not one engine step per character.
+// What the run matches and how it fails stay the same: ASCII and non-ASCII
+// runs over a `String` and a `Bytes`, an empty run, a byte that is not UTF-8
+// inside a run, a guard that reads a label, and a `@stream` entry.
+use std::env
+use std::fs
+use std::process
+
+struct Item {
+	word: String,
+}
+
+fn word_char(x: scalar, stop: scalar) -> bool sync {
+	return x != stop && x != ' '
+}
+
+grammar Words {
+	entry rule list(stop: scalar) -> String = first:Word(stop) rest:More(stop)* -> {
+		f"{first}{rest.join("")}"
+	}
+	rule More(stop: scalar) -> String = "," w:Word(stop) -> { f"|{w}" }
+	rule Word(stop: scalar) -> String = w:text((x:any if(word_char(x, stop)))+) -> { w.clone() }
+	entry rule maybe -> String = w:Maybe ";" -> { f"[{w}]" }
+	rule Maybe -> String = w:text((x:any if(x != ';'))*) -> { w.clone() }
+	entry rule same -> String = w:Same -> { w }
+	rule Same -> String = a:any w:text((x:any if(x == a))*) -> { f"{a}{w}" }
+}
+
+grammar Items {
+	@stream entry rule items -> Item = Entry*
+	rule Entry -> Item = w:text((x:any if(x != ';'))+) ";" -> { Item { word: w.clone() } }
+}
+
+fn first_line(said: String) -> String {
+	let mut g = String()
+	g.push_str(said.lines().next() ?? "")
+	return g
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	println(Words::list("hä,bčd,x", ','))
+	println(Words::list(Bytes("hä,bčd,x€".bytes().collect()), ','))
+	println(Words::list("a,b", ';'))
+	println(Words::maybe(";"))
+	println(Words::maybe("ž ž;"))
+	println(Words::maybe(Bytes("ab€;".bytes().collect())))
+	println(Words::same("ééé"))
+	let rest = Words::same("aab") catch { first_line(f"{error}") }
+	println(rest)
+	let empty = Words::list(",x", ',') catch { first_line(f"{error}") }
+	println(empty)
+	let broken = Words::list(Bytes([104, 105, 44, 98, 255, 120]), ',') catch {
+		first_line(f"{error}")
+	}
+	println(broken)
+	for it in Items::items("aé;bc;") {
+		println(it.word)
+	}
+	for it in Items::items(Bytes("dé;€f;".bytes().collect())) {
+		println(it.word)
+	}
+	// the lowering writes the scan for the guarded run, once per copy
+	let tmp = fs::scratch()
+	fs::write(
+		"p.nika",
+		tmp,
+		"fn main() throws {\n\tprintln(G::run(\"ab\"))\n}\n\ngrammar G {\n\tentry rule run -> String = w:Run -> { w }\n\trule Run -> String = w:text((x:any if(x != ';'))+) -> { w.clone() }\n}\n",
+	)
+	let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+	if !lowered.stdout.contains("Lowered p.nika") {
+		println(lowered.stderr)
+	}
+	let rust = fs::read_to_string("p.rs", tmp)
+	println(f"scans: {rust.split("extern rule __nikaia_scan").count() - 1}")
+}
