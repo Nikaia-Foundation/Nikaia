@@ -575,7 +575,7 @@ pub(crate) fn emit_choice_leaves<'a>(value: &'a Expr, out: &mut Vec<&'a Expr>) {
     }
 }
 
-pub(crate) fn either_catch_value<'r, 'a>(value: &'r Expr, lets: &mut Vec<&'a Block>) -> &'r Expr {
+pub(crate) fn either_catch_value<'r: 'a, 'a>(value: &'r Expr, lets: &mut Vec<&'a Block>) -> &'r Expr {
     match value {
         Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return either_catch_value(inner, lets) },
         Expr::AsyncGroup(block, _, _, _, _) => {
