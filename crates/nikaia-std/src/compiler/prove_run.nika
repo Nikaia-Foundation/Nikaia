@@ -333,6 +333,7 @@ fn prove_walked(
 		raw_calls: [],
 		raw_relays: [],
 		leaving: ProverLeaving::of(program, own, words),
+		free_functions: prove_free_functions(program, words),
 	}
 	let answers = prover_passes(
 		walk,
@@ -349,6 +350,27 @@ fn prove_walked(
 		condition,
 	)
 	return ProveWalked { walk: walk, answers: answers, summaries: collections::BTreeMap() }
+}
+
+/// **The names of the program's free functions** (#3286): what
+/// `free_function` finds, read once for the walk.
+fn prove_free_functions(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] sync {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, .. } => {
+				if receiver == null {
+					let symbol = name ?? continue
+					names.insert(words.resolve(symbol).clone())
+				}
+			},
+			else => {},
+		}
+	}
+	return names
 }
 
 /// **The result summaries, as a callee's ledger entry is read** (ADR-359
