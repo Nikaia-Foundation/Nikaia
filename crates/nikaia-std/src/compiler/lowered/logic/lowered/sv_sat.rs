@@ -60,6 +60,7 @@ pub struct SvSat {
 
 pub(crate) fn sv_sat_var(l: u32) -> i64 { (l >> 1) as i64 }
 
+#[inline(always)]
 pub(crate) fn sv_luby(i: i64) -> i64 {
     let mut size: i64 = 1;
     let mut seq: i64 = 0;
@@ -138,6 +139,7 @@ impl SvSat {
         out
     }
     pub(crate) fn decision_level(&self) -> i64 { self.limits.len() as i64 }
+    #[inline(always)]
     pub(crate) fn add_input(&mut self, lits: &[u32], id: u32) {
         if self.refuted { return; }
         let mut sorted = lits.copy_owned();
@@ -239,6 +241,7 @@ impl SvSat {
         self.assign(l, -1);
         { let __nikaia_stored = id as i64; nikaia_std::index::set(&mut self.unit, nikaia_std::index::at(v), __nikaia_stored); }
     }
+    #[inline(always)]
     pub(crate) fn propagate(&mut self) -> i64 {
         while self.head < self.trail.len() as i64 {
             let p = *nikaia_std::index::get(&self.trail, nikaia_std::index::at(self.head));
@@ -411,6 +414,7 @@ impl SvSat {
         self.limits.truncate(nikaia_std::count::of(target));
         self.head = start;
     }
+    #[inline(always)]
     pub(crate) fn refute(&mut self, c: i64) {
         let mut hints: Vec<u32> = vec![];
         let size = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(c)) as i64;
@@ -444,6 +448,7 @@ impl SvSat {
             if self.stats.conflicts >= self.next_reduce { self.reduce(); }
         }
     }
+    #[inline(always)]
     pub(crate) fn search(&mut self, limit: i64, budget: i64) -> SvSatAnswer {
         let mut met: i64 = 0;
         loop {
@@ -557,6 +562,7 @@ impl SvSat {
         out
     }
     pub(crate) fn set_phase(&mut self, v: i64, phase: bool) { if v >= 0 && v < self.phase.len() as i64 { { let __nikaia_stored = phase; unsafe { nikaia_std::proven::write(&mut self.phase, (v) as usize, __nikaia_stored) }; } } }
+    #[inline(always)]
     pub(crate) fn pick(&mut self) -> Option<u32> {
         while !self.heap.is_empty() {
             let v = self.heap_pop();
@@ -564,6 +570,7 @@ impl SvSat {
         }
         None
     }
+    #[inline(always)]
     pub(crate) fn reduce(&mut self) {
         self.stats.reductions += 1;
         self.next_reduce = self.stats.conflicts + self.reduce_first + self.stats.reductions * self.reduce_step;
@@ -798,6 +805,7 @@ pub(crate) fn sv_sat_test_satisfied(q: &SvQuery, s: &SvSat) -> i64 {
     n
 }
 
+#[inline(always)]
 pub(crate) fn sv_sat_test_lits_text(lits: &[u32]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     parts.reserve(lits.iter().size_hint().0); for l in lits.iter() {

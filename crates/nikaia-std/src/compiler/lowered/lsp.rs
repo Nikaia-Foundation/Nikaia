@@ -266,6 +266,7 @@ pub(crate) fn lsp_hex(b: u8) -> i64 {
     -1
 }
 
+#[inline(always)]
 pub(crate) fn lsp_position(source: &str, at: i64) -> (i64, i64) {
     let mut line = 0;
     let mut column = 0;
@@ -323,6 +324,7 @@ pub(crate) async fn lsp_text_of(path: &str, open: &collections::BTreeMap<String,
     }
 }
 
+#[inline(always)]
 pub(crate) fn lsp_offset(source: &str, line: i64, character: i64) -> i64 {
     let mut at_line: i64 = 0;
     let mut column: i64 = 0;
@@ -378,6 +380,7 @@ pub(crate) async fn lsp_publish<H: LspHost>(host: &H, path: &str, open: &collect
     Ok(now)
 }
 
+#[inline(always)]
 pub(crate) fn lsp_open_beside(path: &str, open: &collections::BTreeMap<String, String>) -> Option<String> {
     let closed: fs::Path = std::path::PathBuf::from(path);
     let dir = match nikaia_std::fs::path::parent(&(closed)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -417,6 +420,7 @@ pub(crate) fn lsp_path_uri(path: &str) -> String {
     out
 }
 
+#[inline(always)]
 pub(crate) fn lsp_diagnostic(shown: &Shown, source: &str, uri: &str) -> json::Value {
     let mut message = said(&shown.message);
     for note in shown.notes.iter() { message.push_str(&format!("\nnote: {}", said(note))); }

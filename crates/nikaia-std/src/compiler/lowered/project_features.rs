@@ -65,6 +65,7 @@ impl std::error::Error for FeaturesRefusal {}
 
 pub(crate) fn features_plain(c: scalar) -> bool { c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' }
 
+#[inline(always)]
 pub(crate) fn features_name_ok(name: &str) -> bool {
     let mut first = true;
     for c in name.chars() {
@@ -113,6 +114,7 @@ pub(crate) fn features_chosen_checked(features: &[ManifestFeature], chosen: &[St
     None
 }
 
+#[inline(always)]
 pub(crate) fn features_hashes_follow(c: &[scalar], at: i64, hashes: i64) -> bool {
     if hashes <= 0 { return true; }
     for k in 0..hashes { if at + k >= c.len() as i64 || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, k)) as usize) } != '#' { return false; } }
@@ -262,6 +264,7 @@ pub(crate) fn features_items(lines: &[String]) -> Vec<FeatureItem> {
     items
 }
 
+#[inline(always)]
 pub(crate) fn features_item(first: i64, words: &[String], header: &[String]) -> FeatureItem {
     let mut at: i64 = 0;
     while ((at) as usize) < words.len() {
@@ -280,6 +283,7 @@ pub(crate) fn features_item(first: i64, words: &[String], header: &[String]) -> 
     FeatureItem { first, last: first, kind, name, public, words: words.copy_owned(), header: kept, methods, owners: vec![] }
 }
 
+#[inline(always)]
 pub(crate) fn features_closure(items: &[FeatureItem], named: &collections::BTreeMap<String, Vec<i64>>, seeds: &[i64], any: bool) -> Vec<bool> {
     let mut inside: Vec<bool> = vec![];
     for _ in 0..items.len() as i64 { inside.push(false); }
@@ -329,6 +333,7 @@ pub(crate) fn features_condition(names: &[String]) -> String {
     format!("any({})", nikaia_std::block::Text::from(parts.join(", ")))
 }
 
+#[inline(always)]
 pub(crate) fn features_roots(feature: &ManifestFeature, package: &str, items: &[FeatureItem], declared: &[String]) -> Result<FeatureRoots, nikaia_std::error::Thrown<FeaturesRefusal>> {
     let mut roots: Vec<i64> = vec![];
     #[allow(unused_mut)] let mut implied: Vec<String> = vec![];
@@ -527,6 +532,7 @@ pub(crate) fn features_readers_sent(reach: &FeaturesReach, features: &[ManifestF
     Ok(())
 }
 
+#[inline(always)]
 pub(crate) fn features_unsendable(items: &[FeatureItem], lines: &[String], ty: &str) -> Option<(String, String, bool)> {
     let own: Vec<String> = vec![nikaia_std::block::Text::from(ty.to_string())];
     if crosses(&own).may_not() { return Some((nikaia_std::block::Text::from(ty.to_string()), String::from(""), false)); }
@@ -588,6 +594,7 @@ pub(crate) fn features_reader_path(name: &str) -> Option<String> {
     Some(format!("{}::{}", book, rule))
 }
 
+#[inline(always)]
 pub(crate) fn features_reader_blanked(lines: &mut Vec<String>, item: &FeatureItem) {
     for i in item.first..item.last + 1 { { let __nikaia_stored = String::from(""); nikaia_std::index::set(&mut *lines, nikaia_std::index::at(i), __nikaia_stored); } }
     let taken = format!("pub use super::{} as ", item.name);

@@ -115,6 +115,7 @@ pub(crate) fn reaches_a_thread(from: &str, calls: &collections::BTreeMap<String,
     None
 }
 
+#[inline(always)]
 pub(crate) fn the_crates_own(call: &str, calls: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
     if calls.contains_key(nikaia_std::index::as_text(&call)) { return Some(nikaia_std::block::Text::from(call.to_string())); }
     let ending = format!("::{}", call);
@@ -128,6 +129,7 @@ pub(crate) fn the_crates_own(call: &str, calls: &collections::BTreeMap<String, V
     found
 }
 
+#[inline(always)]
 pub(crate) fn is_a_sink(call: &str) -> bool {
     for sink in THREAD_SINKS.iter() {
         let sink = *sink;

@@ -35,6 +35,7 @@ pub struct SvTheory {
 
 pub(crate) fn sv_theory(names: Vec<String>) -> SvTheory { SvTheory { names, trail: vec![], levels: vec![], implied: vec![], implied_by: vec![], values: collections::BTreeMap::new(), facts: vec![], exact: true } }
 
+#[inline(always)]
 pub(crate) fn sv_lin(row: &SvRow, names: &[String]) -> LgLin {
     let mut terms: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut i: i64 = 0;
@@ -57,6 +58,7 @@ pub(crate) struct SvSpelled {
     pub(crate) multipliers: Vec<i64>,
 }
 
+#[inline(always)]
 pub(crate) fn sv_spelled_sum(a: i64, x: &SvSpelled, b: i64, y: &SvSpelled) -> Option<SvSpelled> {
     let mut out = SvSpelled { sources: vec![], multipliers: vec![] };
     for (src, m) in x.sources.iter().zip(x.multipliers.iter().copied()) {

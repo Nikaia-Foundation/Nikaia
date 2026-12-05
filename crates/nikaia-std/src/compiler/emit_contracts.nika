@@ -171,6 +171,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	let package_wide = emit_tables_package_borrowing(units)
 	let unchecked = build.bounds_removed || build.overflow_removed
 	let fold_callees = emit_holes_fold_callees(parsed, words, tables.grammars)
+	let loop_callees = emit_holes_loop_callees(parsed, words, items)
 	let keep_plans: collections::BTreeMap[String, BufferPlan] = (checked_plans ?? host.buffer_plans(own_contracts))
 		.drain()
 		.map(fn(plan) {
@@ -231,6 +232,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		crossing_candidates: emit_tables_crossing_candidates(units),
 		carries_input: host.carries_input(own_contracts),
 		fold_callees: fold_callees,
+		loop_callees: loop_callees,
 		by_name: tables.by_name,
 		grammars: tables.grammars,
 		methods: tables.methods,

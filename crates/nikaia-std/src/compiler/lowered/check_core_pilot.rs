@@ -151,6 +151,7 @@ pub(crate) fn check_holds_a_symbol(state: &CheckState, world: &CheckWorld<'_, '_
     }
 }
 
+#[inline(always)]
 pub(crate) fn check_grammar_entry_interns(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<bool> {
     let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let owner = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
@@ -164,6 +165,7 @@ pub(crate) fn check_grammar_entry_interns(world: &CheckWorld<'_, '_, '_, '_, '_,
     None
 }
 
+#[inline(always)]
 pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
     for item in view.items.iter() {
         match &item.node {
@@ -640,6 +642,7 @@ pub(crate) fn check_reflect_case_parts(case: &str) -> i64 {
     }
 }
 
+#[inline(always)]
 pub(crate) fn check_reflect_arm(words: &winnow_grammar::InternerContext, pattern: &MatchPattern) -> Option<(String, Vec<String>)> {
     match pattern {
         MatchPattern::Otherwise => {

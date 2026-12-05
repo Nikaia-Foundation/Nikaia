@@ -93,6 +93,7 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
     out
 }
 
+#[inline(always)]
 pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     let mut out: String = String::from("");
     if contract.public { out.push_str("pub = true\n"); }
@@ -191,6 +192,7 @@ pub(crate) fn claims_text(key: &str, claims: &[String]) -> String {
     format!("{} = [{}]\n", key, quoted_all(&escaped))
 }
 
+#[inline(always)]
 pub(crate) fn type_text(contract: &TypeContract) -> String {
     let mut out: String = String::from("");
     if contract.public { out.push_str("pub = true\n"); }

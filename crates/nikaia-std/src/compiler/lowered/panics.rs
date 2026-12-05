@@ -112,6 +112,7 @@ pub(crate) fn places_of_graph(graph: &PanicsGraph, own: &Ledger) -> collections:
     placing
 }
 
+#[inline(always)]
 pub(crate) fn panics_of_unit(unit: &[String], graph: &PanicsGraph, stored: &collections::BTreeMap<String, Panics>, own: &Ledger) -> collections::BTreeMap<String, Panics> {
     let mut answers: collections::BTreeMap<String, Panics> = collections::BTreeMap::new();
     for name in unit.iter() {
@@ -151,6 +152,7 @@ pub(crate) fn panics_of_unit(unit: &[String], graph: &PanicsGraph, stored: &coll
     answers
 }
 
+#[inline(always)]
 pub(crate) fn places_of_unit(unit: &[String], graph: &PanicsGraph, stored: &collections::BTreeSet<String>, settled: &collections::BTreeSet<String>, own: &Ledger) -> collections::BTreeSet<String> {
     let mut placing: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut members: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -264,6 +266,7 @@ pub(crate) fn panics_connect(graph: &PanicsGraph, name: &str, walk: &mut PanicsC
     walk.units.push(unit);
 }
 
+#[inline(always)]
 pub(crate) fn panics_worth_proving(graph: &PanicsGraph, answers: &collections::BTreeMap<String, Panics>, walked: &[String]) -> bool {
     for key in walked.iter() {
         let reach = match *nikaia_std::index::get(&graph.reaches, key) { Some(__nikaia_value) => __nikaia_value, None => continue };

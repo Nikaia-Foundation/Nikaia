@@ -181,6 +181,7 @@ pub(crate) fn check_fields_holds_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_fields_holds(frame: &[CheckLocal], name: &str) -> bool {
     for local in frame.iter() { if local.name == name { return true; } }
     false

@@ -21,6 +21,7 @@ pub(crate) fn emit_leaf_has_holes(parts: &[FPart]) -> bool {
     false
 }
 
+#[inline(always)]
 pub(crate) fn emit_leaf_declares_words(world: &EmitWorld<'_, '_, '_, '_>, entered: Option<&GrammarRule>) -> bool {
     match entered {
         None => return false,
@@ -31,6 +32,7 @@ pub(crate) fn emit_leaf_declares_words(world: &EmitWorld<'_, '_, '_, '_>, entere
     }
 }
 
+#[inline(always)]
 pub(crate) fn emit_leaf_par_fold(rule: &GrammarRule) -> bool {
     for alt in rule.alts.iter() {
         match &alt.pattern.node {
@@ -256,6 +258,7 @@ impl EmitState {
         }
         Ok(())
     }
+    #[inline(always)]
     pub(crate) fn emit_leaf_calls_a_changing_method(&self, world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> bool {
         for inner in visited_in_expr(expr) {
             match inner {
@@ -749,6 +752,7 @@ pub(crate) fn emit_bytes_grammar(name: &str) -> String { format!("{}OverBytes", 
 
 pub(crate) fn emit_fold_options(book: &str, rule: &str) -> String { format!("__nk_fold_{}_{}", book, rule) }
 
+#[inline(always)]
 pub(crate) fn emit_leaf_a_changing_method(world: &EmitWorld<'_, '_, '_, '_>, wanted: &str) -> bool {
     for item in world.items.iter() {
         match &item.node {

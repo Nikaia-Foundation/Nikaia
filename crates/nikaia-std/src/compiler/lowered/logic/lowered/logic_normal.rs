@@ -312,6 +312,7 @@ impl LgNormal {
         }
         LgModel { values }
     }
+    #[inline(always)]
     pub(crate) fn original(&self, name: &str) -> String {
         if name.starts_with('v') {
             let digits = nikaia_std::block::Text::from(nikaia_std::index::or(name.strip_prefix('v'), || "").to_string());

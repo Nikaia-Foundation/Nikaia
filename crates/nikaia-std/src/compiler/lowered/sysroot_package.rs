@@ -68,6 +68,7 @@ pub(crate) fn sysroot_package_slice(text: &str, a: i64, b: i64) -> &str {
 
 pub(crate) fn sysroot_package_word_byte(b: i64) -> bool { b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 95 }
 
+#[inline(always)]
 pub(crate) fn sysroot_package_has_for(text: &str, at: i64) -> bool {
     let n = text.as_bytes().len() as i64;
     let mut end = at;
@@ -75,6 +76,7 @@ pub(crate) fn sysroot_package_has_for(text: &str, at: i64) -> bool {
     sysroot_package_slice(text, at, end).contains(" for ")
 }
 
+#[inline(always)]
 pub(crate) fn sysroot_package_shared(text: &str) -> String {
     let keywords: Vec<&'static str> = vec!["fn ", "const ", "static ", "struct ", "enum ", "type ", "trait ", "unsafe fn ", "async fn "];
     let method_keywords: Vec<&'static str> = vec!["fn ", "const ", "unsafe fn ", "async fn "]; #[allow(clippy::redundant_locals)] let keywords = keywords;
@@ -166,6 +168,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
     out
 }
 
+#[inline(always)]
 pub(crate) fn sysroot_package_raw_string(text: &str, at: i64) -> Option<i64> {
     let n = text.as_bytes().len() as i64;
     let mut i = at;
@@ -187,6 +190,7 @@ pub(crate) fn sysroot_package_raw_string(text: &str, at: i64) -> Option<i64> {
     None
 }
 
+#[inline(always)]
 pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> String {
     #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     names.reserve(unit.items.iter().size_hint().0); for item in unit.items.iter() {

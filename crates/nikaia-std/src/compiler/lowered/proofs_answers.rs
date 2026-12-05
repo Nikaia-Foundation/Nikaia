@@ -173,6 +173,7 @@ pub fn proofs_written_with(arena: &logic::TermArena, facts: &[i64], goal: i64, t
     out
 }
 
+#[inline(always)]
 pub(crate) fn proofs_write_held(arena: &logic::TermArena, id: i64, terms: &mut Vec<String>, out: &mut String) {
     if id < 0 || id >= arena.nodes.len() as i64 {
         proofs_write_term(arena, id, out);

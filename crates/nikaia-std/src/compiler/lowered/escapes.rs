@@ -166,6 +166,7 @@ pub(crate) fn hex_digit(c: scalar) -> Option<i64> {
     None
 }
 
+#[inline(always)]
 pub(crate) fn hex_of(n: i64) -> String {
     if n == 0 { return String::from("0"); }
     let digits: Vec<scalar> = nikaia_std::list::scalars(HEX.chars());

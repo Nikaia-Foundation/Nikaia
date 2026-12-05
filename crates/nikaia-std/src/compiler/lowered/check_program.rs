@@ -37,6 +37,7 @@ pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Type, methods: &[Spanned<Item>]) {
     let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for name in host.impl_parameters(target) { outer.insert(name, vec![]); }
@@ -163,6 +164,7 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, span: &Span, name: &str, on: &str, fields: &[FieldContract]) {
     for field in fields.iter() {
         let before = state.findings.len() as i64;
@@ -278,6 +280,7 @@ pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckW
     }
 }
 
+#[inline(always)]
 pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> Vec<String> {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     #[allow(unused_mut)] let mut queue: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(on.to_string())], nikaia_std::block::Place::Block);
@@ -301,6 +304,7 @@ pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> Vec<String>
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for item in world.here.items.iter() {
@@ -340,6 +344,7 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
     out
 }
 
+#[inline(always)]
 pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     for item in world.here.items.iter() {
         match &item.node {

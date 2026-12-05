@@ -133,6 +133,7 @@ impl CheckState {
     }
 }
 
+#[inline(always)]
 pub(crate) fn touches_a_file(contract: &TypeContract) -> bool {
     for touch in contract.touches.iter() { if touch.starts_with("file") { return true; } }
     false

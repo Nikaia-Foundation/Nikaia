@@ -119,6 +119,7 @@ pub(crate) fn project_check_let_raw_sinks_through(findings: &[CheckFinding], raw
     kept
 }
 
+#[inline(always)]
 pub(crate) fn project_check_raw_sink_key(help: &str) -> (String, String) {
     let mut key: String = String::from("");
     for known in raw_sinks_allow_keys() { if ::core::convert::identity(match (AsRef::<str>::as_ref(&(help)), AsRef::<str>::as_ref(&(known)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("`") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "`".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" = ")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { key = nikaia_std::block::Text::from(known.to_string()); } }
@@ -135,6 +136,7 @@ pub(crate) fn project_check_raw_sink_key(help: &str) -> (String, String) {
     (key, source)
 }
 
+#[inline(always)]
 pub(crate) fn project_check_raw_sink_allowed(help: &str, allow: &[String], package: &str) -> bool {
     let (key, source) = project_check_raw_sink_key(help);
     let mut keys: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(key.to_string())], nikaia_std::block::Place::Block);

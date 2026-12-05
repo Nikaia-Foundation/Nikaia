@@ -126,6 +126,7 @@ pub(crate) fn comptime_constants_as_lets(source: &[Spanned<Item>], words: &winno
     out
 }
 
+#[inline(always)]
 pub(crate) fn comptime_constant_as_let(words: &winnow_grammar::InternerContext, bound_here: winnow_grammar::Symbol, ty: Option<&Type>, bound: &str, known: &mut impl FnMut(&str) -> Option<BuildValue>, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Option<Spanned<Stmt>> {
     let named = nikaia_std::block::Text::from(words.resolve(bound_here).to_string());
     if named == bound { return None; }
@@ -205,6 +206,7 @@ pub(crate) fn comptime_note_own(words: &winnow_grammar::InternerContext, item: &
     }
 }
 
+#[inline(always)]
 pub(crate) fn comptime_reads_any(words: &winnow_grammar::InternerContext, item: &Item, gone: &collections::BTreeSet<String>) -> bool {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     match item {

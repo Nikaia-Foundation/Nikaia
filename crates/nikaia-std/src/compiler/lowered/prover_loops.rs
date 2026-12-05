@@ -244,6 +244,7 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
     Some(LoopRecord { start, problem, steps, ranged, grows, counter: nikaia_std::block::Text::from(counter.to_string()), turns: kept_turns, asserts, guard: vec![], past: collections::BTreeMap::new(), tail })
 }
 
+#[inline(always)]
 pub(crate) fn loop_one_way(arena: &mut logic::TermArena, name: &str, turns: &[LoopTurn]) -> Option<bool> {
     let here = arena.var(name);
     let mut up = false;
@@ -290,6 +291,7 @@ pub(crate) fn loop_steps_to_a_made_up(arena: &logic::TermArena, value: i64, cons
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match constraints.iter().copied() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { arena.mentions(c, n) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
+#[inline(always)]
 pub(crate) fn loop_constant_step(arena: &mut logic::TermArena, name: &str, value: i64) -> Option<i64> {
     let here = arena.var(name);
     let difference = arena.sub(value, here);
@@ -316,6 +318,7 @@ pub(crate) fn loop_read(arena: &mut logic::TermArena, expr: &Expr, path: &LoopPa
     Some(arena.substitute(t, &path.values))
 }
 
+#[inline(always)]
 pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut impl FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext) -> Option<i64> {
     match expr {
         Expr::LitBool(b, _) => { let b = *b; Some(arena.int(if b { 1 } else { 0 })) },
@@ -532,6 +535,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: &Expr, body: &Block, path: &LoopPath, next: &mut Vec<LoopPath>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn FnMut(&Expr) -> bool, appended: &mut dyn FnMut(&Expr) -> Option<i64>, typed: &mut dyn FnMut(i64) -> Option<String>) -> bool {
     for name in path.values.keys() { if loop_binds_again(body, name, words) { return false; } }
     for name in state.iter() { if loop_binds_again(body, name, words) { return false; } }
@@ -939,6 +943,7 @@ pub(crate) fn loop_flagged(arena: &mut logic::TermArena, record: &LoopRecord) ->
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn loop_projected(facts: &[Form], state: &[String], directions: &collections::BTreeMap<String, Form>) -> Vec<Form> {
     let mut gone: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut reading = 0;
@@ -1001,6 +1006,7 @@ pub(crate) fn loop_projected(facts: &[Form], state: &[String], directions: &coll
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn loop_form_key(f: &Form) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for (name, cx) in f.vars.iter() {
@@ -1013,6 +1019,7 @@ pub(crate) fn loop_form_key(f: &Form) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn loop_form_term(arena: &mut logic::TermArena, f: &Form) -> Option<i64> {
     let mut left: Option<i64> = None;
     let mut right: Option<i64> = None;
@@ -1277,6 +1284,7 @@ pub(crate) fn loop_bound_of(arena: &logic::TermArena, c: i64, name: &str, state:
     Some(LoopBound { op: nikaia_std::block::Text::from(flipped.to_string()), value: other })
 }
 
+#[inline(always)]
 pub(crate) fn loop_offset_bound(arena: &mut logic::TermArena, c: i64, name: &str, state: &[String]) -> Option<LoopBound> {
     let plain = loop_bound_of(&arena, c, name, state);
     if plain.is_some() { return std::convert::identity(plain); }
@@ -1390,6 +1398,7 @@ pub(crate) fn loop_constant_limit(arena: &logic::TermArena, c: i64, name: &str) 
     Some(LoopBound { op: nikaia_std::block::Text::from(bound.op.to_string()), value })
 }
 
+#[inline(always)]
 pub(crate) fn loop_start_term(arena: &logic::TermArena, facts: &[i64], name: &str) -> Option<i64> {
     for fact in facts.iter() {
         let fact = nikaia_std::num::value(fact);
@@ -1579,6 +1588,7 @@ pub(crate) fn loop_raise(arena: &logic::TermArena, value: i64, flag: &str) -> i6
     if form.k > 0 { 1 } else { 0 }
 }
 
+#[inline(always)]
 pub(crate) fn loop_is_flag(arena: &logic::TermArena, record: &LoopRecord, flag: &str) -> bool {
     let mut rises = false;
     for turn in record.turns.iter() {

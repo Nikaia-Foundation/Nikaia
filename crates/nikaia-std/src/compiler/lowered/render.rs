@@ -143,6 +143,7 @@ pub(crate) fn line_at(lines: &[&str], offset: i64) -> (i64, i64) {
     (line, start)
 }
 
+#[inline(always)]
 pub(crate) fn line_column(lines: &[&str], offset: u32) -> (i64, i64) {
     let wanted = offset as i64;
     let at = line_at(lines, wanted);
@@ -156,6 +157,7 @@ pub(crate) fn line_column(lines: &[&str], offset: u32) -> (i64, i64) {
     (at.0 + 1, column)
 }
 
+#[inline(always)]
 pub(crate) fn spanned_width(lines: &[&str], span: &Span) -> i64 {
     let start = span.start as i64;
     let end = span.end as i64;

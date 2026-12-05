@@ -105,6 +105,7 @@ pub(crate) fn lg_inserted(rest: &[LgPart], at: i64, part: LgPart) -> Vec<LgPart>
     parts
 }
 
+#[inline(always)]
 pub(crate) fn lg_opened(arena: &mut TermArena, proof: &mut LgProof, clause: &LgClause, at: i64) -> Option<Vec<LgClause>> {
     let id = nikaia_std::index::get(&clause.parts, nikaia_std::index::at(at)).id;
     let positive = unsafe { nikaia_std::proven::read(&clause.parts, (at) as usize) }.positive;
@@ -215,6 +216,7 @@ pub(crate) fn lg_unsplit(certificate: &LgCertificate) -> Option<LgRefutation> {
     }
 }
 
+#[inline(always)]
 pub(crate) fn lg_bound_term(arena: &mut TermArena, lin: &LgLin) -> i64 {
     let mut sum: i64 = -1;
     let mut have = false;
@@ -263,6 +265,7 @@ pub(crate) struct LgBelow {
     pub(crate) lits: Vec<String>,
 }
 
+#[inline(always)]
 pub(crate) fn lg_choice(arena: &mut TermArena, proof: &mut LgProof, chosen: &[LgPart]) -> Option<LgBelow> {
     let mut facts: Vec<i64> = vec![];
     let mut seen: Vec<String> = vec![];
@@ -339,6 +342,7 @@ pub(crate) struct LgMade {
     pub(crate) lemma: String,
 }
 
+#[inline(always)]
 pub(crate) fn lg_lemma_of(step: &LgStep, bounds: &[LgLin], source_text: &[String], source_weight: &[i64], made_lin: &[LgLin], made_atom: &[String], used: &mut Vec<String>) -> Option<LgMade> {
     Some(match step.clone() {
         LgStep::Hypothesis(i) => {
@@ -375,6 +379,7 @@ pub(crate) fn lg_lemma_of(step: &LgStep, bounds: &[LgLin], source_text: &[String
     })
 }
 
+#[inline(always)]
 pub(crate) fn lg_hulled(arena: &mut TermArena, proof: &mut LgProof, clause: &LgClause) -> Vec<LgClause> {
     let mut parts: Vec<i64> = vec![];
     for part in clause.parts.iter() {

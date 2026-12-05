@@ -105,6 +105,7 @@ pub fn unit_throws(program: &Program, names: &winnow_grammar::InternerContext, h
     }
 }
 
+#[inline(always)]
 pub(crate) fn with_methods(key: &str, thrown: &Thrown, own: &Ledger, library: &Ledger, graph: &mut ThrowsGraph) {
     let mut named = thrown.direct.copy_owned();
     named.extend(nikaia_std::index::or(match *nikaia_std::index::get(&graph.joined, key) {
@@ -150,6 +151,7 @@ pub(crate) fn methods_into(resolved: Option<&MethodsCalled>, own: &Ledger, libra
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn stored_throws(field: &str, resolved: &collections::BTreeSet<String>, unresolved: bool, free: &collections::BTreeSet<String>, thrown: &collections::BTreeSet<String>, own: &Ledger, library: &Ledger, graph: &mut ThrowsGraph) {
     let mut named: collections::BTreeSet<String> = thrown.copy_owned();
     let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -194,6 +196,7 @@ pub(crate) fn params_as_places(own: &Ledger, stored: &mut collections::BTreeMap<
 
 pub fn throws_given(error: &str) -> bool { error.starts_with("from(") && error.ends_with(')') }
 
+#[inline(always)]
 pub(crate) fn throws_published(name: &str, errors: &[String]) -> Vec<String> {
     let prefix = format!("from({}::", name);
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -239,6 +242,7 @@ pub(crate) fn names_nothing(sets: &collections::BTreeMap<String, collections::BT
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn throws_of_unit(unit: &[String], direct: &collections::BTreeMap<String, collections::BTreeSet<String>>, calls: &collections::BTreeMap<String, collections::BTreeSet<String>>, fatal_calls: &collections::BTreeMap<String, collections::BTreeMap<String, collections::BTreeSet<String>>>, fatal: &collections::BTreeSet<String>, stored: &collections::BTreeMap<String, collections::BTreeSet<String>>, own: &Ledger, places: &collections::BTreeSet<String>) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let mut sets: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for name in unit.iter() {

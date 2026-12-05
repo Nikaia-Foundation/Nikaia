@@ -257,6 +257,7 @@ pub fn buffer_plans(program: &Program, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '
     out
 }
 
+#[inline(always)]
 pub(crate) fn plan_of(item: &Item, target: Option<String>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) -> Option<BufferPlan> {
     let (name, body) = match item {
         Item::Fn { name, body, .. } => { let name = *name; (name, body) },
@@ -377,6 +378,7 @@ pub(crate) fn group_blocks(block: &Block, out: &mut Vec<Block>) {
     }
 }
 
+#[inline(always)]
 pub(crate) fn joined_plan(found: BufferPlan, plan: &mut BufferPlan) {
     plan.local_keeps.extend(found.local_keeps);
     plan.puts.extend(found.puts);
@@ -525,6 +527,7 @@ pub(crate) fn expression_outside_tasks(expr: &Expr, out: &mut collections::BTree
     }
 }
 
+#[inline(always)]
 pub(crate) fn stream_plan(walk: &BufferWalk, plan: &mut BufferPlan, body: &Block, in_main: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) {
     for (at, binding, callee) in walk.stream_loops.iter() {
         let at = nikaia_std::num::value(at);
@@ -585,6 +588,7 @@ pub(crate) fn stream_plan(walk: &BufferWalk, plan: &mut BufferPlan, body: &Block
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn stream_counting(counted: &[String], channels: &[StreamChannel], at: i64, binding: &str, body: &Block, in_main: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> String {
     if counted.is_empty() && channels.is_empty() { return String::from("None"); }
     if channels.is_empty() {
@@ -715,6 +719,7 @@ pub(crate) fn assignments_in(value: &Expr, name: &str, ask: &BufferAsk<'_, '_, '
     }
 }
 
+#[inline(always)]
 pub(crate) fn let_of_literal(block: &Block, name: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     for stmt in block.stmts.iter() {
         match &stmt.node {
@@ -826,6 +831,7 @@ pub(crate) fn exits_in_expression(value: &Expr) -> bool {
     }
 }
 
+#[inline(always)]
 pub(crate) fn stream_channel(sender: &str, body: &Block, callee: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) -> (Option<StreamChannel>, Option<(String, Span)>) {
     let made = channel_made(sender, body, ask, &mut *unaliased);
     if made.is_none() { return (None, Some((format!("`{}` is no channel this function makes with a capacity written as a number, so the compiler cannot count what it holds.", sender), Span { start: 0, end: 0 }))); }
@@ -1010,6 +1016,7 @@ pub(crate) fn received_keeps(block: &Block, items: &mut collections::BTreeSet<St
     None
 }
 
+#[inline(always)]
 pub(crate) fn received_kept_by(value: &Expr, span: &Span, items: &mut collections::BTreeSet<String>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, kept: &mut collections::BTreeSet<String>) -> Option<(String, Span)> {
     match value {
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -1106,6 +1113,7 @@ pub(crate) fn stream_gather_refusal(callee: &str, span: &Span) -> Finding {
     refusal("NK2308", span.clone(), message, vec![String::from("A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a list of all its items would need a new buffer for every one.")], help)
 }
 
+#[inline(always)]
 pub(crate) fn note_stream_keep(origin: &(i64, String), escaping: &Escape, walk: &mut BufferWalk) {
     if !walk.streams || origin.1 != STREAM { return; }
     let mut place: String = String::from("");
@@ -1192,6 +1200,7 @@ pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Bl
     Some(walk)
 }
 
+#[inline(always)]
 pub(crate) fn places(walk: &BufferWalk, plan: &mut BufferPlan) {
     for (key, puts) in walk.puts_into.iter() {
         let held: Option<collections::BTreeMap<i64, collections::BTreeSet<i64>>> = match plan.holds.get(key) {
@@ -1235,6 +1244,7 @@ pub(crate) fn places(walk: &BufferWalk, plan: &mut BufferPlan) {
     }
 }
 
+#[inline(always)]
 pub(crate) fn field_places(node: i64, arg: i64, held: Option<&collections::BTreeMap<i64, collections::BTreeSet<i64>>>, packed: bool, path: &[i64], walk: &BufferWalk, plan: &mut BufferPlan) {
     let parts = match walk.field_puts.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut named: collections::BTreeMap<String, (i64, bool)> = collections::BTreeMap::new();
@@ -1253,6 +1263,7 @@ pub(crate) fn field_places(node: i64, arg: i64, held: Option<&collections::BTree
     if !named.is_empty() { plan.field_places.insert(node, named); }
 }
 
+#[inline(always)]
 pub(crate) fn buffer_of(origins: &collections::BTreeSet<(i64, String)>, walk: &BufferWalk) -> i64 {
     let mut buffer: i64 = -1;
     for id in origins.iter() {
@@ -1316,6 +1327,7 @@ pub(crate) fn held_in(held: Option<&collections::BTreeMap<i64, collections::BTre
     buffers.len() == 1 && buffers.contains(&buffer)
 }
 
+#[inline(always)]
 pub(crate) fn late_puts(walk: &BufferWalk, plan: &mut BufferPlan) {
     let mut found: Vec<(i64, Mutated)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     found.reserve(plan.puts.iter().size_hint().0); for (at, _) in plan.puts.iter() {
@@ -2083,6 +2095,7 @@ pub(crate) fn given_up_inside(bound_at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_,
     escape(id, Escape::Outer(viewer), walk);
 }
 
+#[inline(always)]
 pub(crate) fn a_prefix(short: &[(i64, bool)], long: &[(i64, bool)]) -> bool {
     for k in 0..short.len() as i64 { if unsafe { nikaia_std::proven::read(&short, (k) as usize) }.0 != nikaia_std::index::get(&long, (k) as usize).0 || unsafe { nikaia_std::proven::read(&short, (k) as usize) }.1 != unsafe { nikaia_std::proven::read(&long, (k) as usize) }.1 { return false; } }
     true
@@ -2713,6 +2726,7 @@ pub(crate) fn method_sources(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_,
     Some(out)
 }
 
+#[inline(always)]
 pub(crate) fn sources_of_a_method(contract: &FnContract, into: &mut collections::BTreeSet<i64>) -> bool {
     if contract.borrows.is_empty() { return false; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -3060,6 +3074,7 @@ pub(crate) fn call_source(callee: &str, walk: &mut BufferWalk) -> collections::B
     one
 }
 
+#[inline(always)]
 pub(crate) fn decide(key: String, body: &Block, walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> BufferPlan {
     let mut first: i64 = -1;
     if !body.stmts.is_empty() { first = unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.span.start as i64; }
@@ -3158,6 +3173,7 @@ pub(crate) fn keeper_struct(keeper: &str, written: Option<&Type>, walk: &BufferW
     struct_in(ask.names, ty, &ask.context.borrowing)
 }
 
+#[inline(always)]
 pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, bool)], walk: &BufferWalk, plan: &mut BufferPlan) {
     let mut ways: collections::BTreeMap<String, Escape> = collections::BTreeMap::new();
     for (known, way) in walk.escapes.iter() { if known.0 == id.0 && known.1 == id.1 { ways.insert(escape_word(way), way.clone()); } }
@@ -3230,6 +3246,7 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
     if task { for (name, held) in walk.captured.iter() { if held.1.contains(&id) { plan.tethered.insert(nikaia_std::block::Text::from(name.to_string()), held.0); } } }
 }
 
+#[inline(always)]
 pub(crate) fn sheds_across(keeper: &str, path: &[(i64, bool)], walk: &BufferWalk) -> bool {
     let sheds = match *nikaia_std::index::get(&walk.sheds, keeper) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let declared: Vec<(i64, bool)> = nikaia_std::index::or(match (*nikaia_std::index::get(&walk.last_seen, keeper)).as_ref().map(|__nikaia_it| &__nikaia_it.path) {
@@ -3249,6 +3266,7 @@ pub(crate) fn sheds_across(keeper: &str, path: &[(i64, bool)], walk: &BufferWalk
     false
 }
 
+#[inline(always)]
 pub(crate) fn declared_in(declared: &[(i64, bool)], at: i64) -> bool {
     for step in declared.iter() {
         let step = *step;
@@ -3299,6 +3317,7 @@ pub(crate) fn hold(place: &(i64, String), arg: i64, statement: i64, plan: &mut B
     plan.holds.insert(place.clone(), by_arg);
 }
 
+#[inline(always)]
 pub(crate) fn a_name_among(name: &str, names: &[String]) -> bool {
     for one in names.iter() { if one == name { return true; } }
     false
@@ -3347,6 +3366,7 @@ pub(crate) fn element_refusals(walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_
     for one in found.iter() { plan.refusals.push(one.clone()); }
 }
 
+#[inline(always)]
 pub(crate) fn element_refusal(keeper: &str, why: &str, help: &str, plan: &BufferPlan) -> Finding {
     let mut span = Span::nowhere();
     for (place, _) in plan.holds.iter() {

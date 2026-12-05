@@ -70,6 +70,7 @@ pub fn prover_passes(walk: &mut ProverWalk, program: &Program, words: &winnow_gr
     answers
 }
 
+#[inline(always)]
 pub(crate) fn same_unwritten(now: &collections::BTreeMap<String, Vec<UnwrittenCheck>>, before: &collections::BTreeMap<String, Vec<UnwrittenCheck>>) -> bool {
     if (now.len() as i64) != before.len() as i64 { return false; }
     for (function, checks) in now.iter() {
@@ -80,6 +81,7 @@ pub(crate) fn same_unwritten(now: &collections::BTreeMap<String, Vec<UnwrittenCh
     true
 }
 
+#[inline(always)]
 pub(crate) fn same_sinks(now: &collections::BTreeMap<String, Vec<ParamSink>>, before: &collections::BTreeMap<String, Vec<ParamSink>>) -> bool {
     if (now.len() as i64) != before.len() as i64 { return false; }
     for (function, found) in now.iter() {
@@ -90,6 +92,7 @@ pub(crate) fn same_sinks(now: &collections::BTreeMap<String, Vec<ParamSink>>, be
     true
 }
 
+#[inline(always)]
 pub(crate) fn strike_broken(state: &mut ProverState) {
     let mut broken: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     broken.reserve(state.broken.iter().size_hint().0); for one in state.broken.iter() { broken.push(one.clone()); }
@@ -206,6 +209,7 @@ pub(crate) fn carried_to(state: &ProverState) -> collections::BTreeMap<String, c
     out
 }
 
+#[inline(always)]
 pub(crate) fn checked_through(checked: &collections::BTreeMap<String, i64>, carried: &collections::BTreeMap<String, collections::BTreeSet<String>>, findings: &[Finding], function: &str) -> i64 {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(function.to_string())], nikaia_std::block::Place::Block);

@@ -141,6 +141,7 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i64, method: bool, defined: &collections::BTreeMap<String, i64>, everywhere: &DerivedScan, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) {
     match item {
         Item::Fn { name, args, body, .. } => {
@@ -192,6 +193,7 @@ pub(crate) fn derived_key(args: &[FnArg], body: &Block) -> Option<i64> {
     Some(unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.span.start as i64)
 }
 
+#[inline(always)]
 pub(crate) fn derived_body(args: &[FnArg], config: &[ConfigParam], body: &Block, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) -> collections::BTreeSet<String> {
     let mut defaults = derived_scan();
     for param in config.iter() { derived_expr(&param.default, 0, words, &mut defaults); }
@@ -482,6 +484,7 @@ pub(crate) fn derived_leaves(claims: &[DerivedClaim], counted: &[DerivedCounted]
     out
 }
 
+#[inline(always)]
 pub(crate) fn derived_only_grows(block: &Block, list: &str, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> bool {
     let mut named = 0;
     let mut kept = 0;
@@ -656,6 +659,7 @@ pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<
     counts
 }
 
+#[inline(always)]
 pub(crate) fn derived_counted_of(args: &[FnArg], body: &Block, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> Vec<DerivedCounted> {
     let mut out: Vec<DerivedCounted> = vec![];
     let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -812,6 +816,7 @@ pub(crate) fn derived_tally_expr(expr: &Expr, tally: DerivedTally, list: &str, f
     Some(next)
 }
 
+#[inline(always)]
 pub(crate) fn derived_call_count(func: &Expr, args: &[Expr], list: &str, fixed: &collections::BTreeSet<String>, counts: &collections::BTreeMap<String, Vec<DerivedCounted>>, words: &winnow_grammar::InternerContext) -> Option<DerivedCount> {
     let mut handed = false;
     for a in args.iter() { if derived_appends_in(&visited_in_expr(a), list, words) || derived_mentions(a, list, words) { handed = true; } }
@@ -856,6 +861,7 @@ pub(crate) fn derived_call_count(func: &Expr, args: &[Expr], list: &str, fixed: 
     Some(total)
 }
 
+#[inline(always)]
 pub(crate) fn derived_mentions(expr: &Expr, list: &str, words: &winnow_grammar::InternerContext) -> bool {
     for e in visited_in_expr(expr) { if derived_names(e, list, words) { return true; } }
     false
@@ -1044,6 +1050,7 @@ pub(crate) fn derived_first_or_last(index: &Expr, list: &str, words: &winnow_gra
     false
 }
 
+#[inline(always)]
 pub(crate) fn derived_scaled(scaled: &mut Vec<DerivedClaim>, list: &str, index: &Expr, ints: &[String], lets: &collections::BTreeMap<String, DerivedStep>, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, words: &winnow_grammar::InternerContext) {
     let step = match derived_step(index, ints, lets, steps, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     if step.scale == 1 && step.steps <= 0 { return; }
@@ -1335,6 +1342,7 @@ pub(crate) fn derived_a_local(scan: &DerivedScan, name: &str) -> bool {
     false
 }
 
+#[inline(always)]
 pub(crate) fn derived_statement(stmt: &Stmt, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
     match stmt {
         Stmt::Let { names, value, .. } => {
@@ -1574,6 +1582,7 @@ pub(crate) fn derived_item_names(item: &Item, words: &winnow_grammar::InternerCo
     for name in scan.values.iter() { out.insert(nikaia_std::block::Text::from(name.to_string())); }
 }
 
+#[inline(always)]
 pub(crate) fn derived_alts(alts: &[GrammarAlt], words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
     for alt in alts.iter() {
         derived_pattern(&alt.pattern.node, words, scan);

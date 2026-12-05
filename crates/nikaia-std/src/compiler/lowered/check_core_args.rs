@@ -947,6 +947,7 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
     None
 }
 
+#[inline(always)]
 pub(crate) fn check_core_args_declared_nulls(item: &Expr, found: &Ty, declared: Option<&Ty>) -> Ty {
     let ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return found.clone() };
     let element: Ty = match ty {
@@ -983,6 +984,7 @@ pub(crate) fn check_core_args_declared_nulls(item: &Expr, found: &Ty, declared: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_args_tuple_texts(state: &mut CheckState, parts: &[Expr], found: &Ty, texts_at: &[bool]) -> Ty {
     let each: Vec<Ty> = match found {
         Ty::Tuple(each) => each.copy_owned(),

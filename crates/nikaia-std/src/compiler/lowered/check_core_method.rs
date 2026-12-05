@@ -985,6 +985,7 @@ pub(crate) fn check_core_stream_stores_in_expr(world: &CheckWorld<'_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_stream_reads_a_line(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, lines: &collections::BTreeSet<String>) -> bool {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, world.words, &mut read);

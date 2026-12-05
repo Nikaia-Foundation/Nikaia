@@ -179,6 +179,7 @@ pub(crate) fn foreign_from(contract: &FnContract, shape: ForeignShape, requires:
     foreign
 }
 
+#[inline(always)]
 pub(crate) fn assert_of(contract: &FnContract, at: i64) -> String {
     if at >= contract.from.len() as i64 { return String::from(""); }
     let from = unsafe { nikaia_std::proven::read(&contract.from, (at) as usize) };

@@ -60,6 +60,7 @@ pub fn pause_chain(graph: &collections::BTreeMap<String, SyncReach>, holds: &col
     vec![]
 }
 
+#[inline(always)]
 pub(crate) fn chain_back_to(came_from: &collections::BTreeMap<String, String>, at: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut backwards: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(at.to_string())], nikaia_std::block::Place::Block);
     let mut back = nikaia_std::block::Text::from(at.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut backwards = backwards;
@@ -81,6 +82,7 @@ pub(crate) fn chain_back_to(came_from: &collections::BTreeMap<String, String>, a
 
 pub(crate) fn held(holds: &collections::BTreeMap<String, bool>, name: &str) -> bool { nikaia_std::index::or(*nikaia_std::index::get(&holds, name), || false) }
 
+#[inline(always)]
 pub(crate) fn reaches_one_that_pauses(calls: &collections::BTreeSet<String>, holds: &collections::BTreeMap<String, bool>) -> bool {
     for callee in calls.iter() { if !held(holds, callee) { return true; } }
     false
@@ -289,6 +291,7 @@ pub(crate) fn declared_by(trait_name: Option<&winnow_grammar::Symbol>, method: &
     }
 }
 
+#[inline(always)]
 pub(crate) fn code_of(args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, bool> {
     let mut code: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for arg in args.iter() {
@@ -347,6 +350,7 @@ pub(crate) fn code_source(value: &Expr, names: &winnow_grammar::InternerContext,
     }
 }
 
+#[inline(always)]
 pub(crate) fn sync_node(seen: &[Seen], items: &[Spanned<Item>], code: &collections::BTreeMap<String, bool>, names: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unit: i64) -> SyncNode {
     let mut node = SyncNode { reach: SyncReach { blocked: false, calls: collections::BTreeSet::new(), through_code: collections::BTreeSet::new(), pauses_here: false }, site: None, unit };
     for one in seen.iter() {
@@ -402,6 +406,7 @@ pub(crate) fn opaque_call(name: Option<&str>, span: &Span, code: &collections::B
 
 pub(crate) fn first_site(span: &Span, what: &str, node: &mut SyncNode) { if node.site.is_none() { node.site = Some(Site { span: span.clone(), what: nikaia_std::block::Text::from(what.to_string()) }); } }
 
+#[inline(always)]
 pub(crate) fn sync_methods(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, node: &mut SyncNode) {
     let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
     if known.unseen { node.reach.blocked = true; }

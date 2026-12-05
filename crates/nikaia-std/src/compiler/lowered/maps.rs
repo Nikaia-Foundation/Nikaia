@@ -348,6 +348,7 @@ impl<'a> MpBody<'a> {
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     }
+    #[inline(always)]
     pub(crate) fn stmt(&mut self, stmt: &Stmt, is_the_result: bool) {
         match stmt {
             Stmt::Let { names, value, .. } => {
@@ -437,6 +438,7 @@ impl<'a> MpBody<'a> {
         }
         self.flows(e, "");
     }
+    #[inline(always)]
     pub(crate) fn targets_of(&self, under: &str) -> Vec<i64> {
         let below = format!("{}.", under);
         let mut targets: Vec<i64> = vec![];
@@ -707,6 +709,7 @@ pub(crate) struct MpParam {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<String, MpStruct>, key: &mut impl FnMut(i64, &Type) -> String, arity: &mut impl FnMut(&str) -> i64, unit: i64, fname: String, target: Option<&Type>, params: &[MpParam], ret: Option<&Type>, body: &Block, read_body: bool) -> Option<MpFnMaps> {
     let mut target_name: String = String::from("");
     if target.is_some() {

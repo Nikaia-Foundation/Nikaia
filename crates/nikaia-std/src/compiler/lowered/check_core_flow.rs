@@ -339,6 +339,7 @@ pub(crate) fn check_core_flow_if<H: CheckHost>(state: &mut CheckState, world: &C
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_member(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, members: &[Ty], pattern: &MatchPattern) -> Ty {
     let path: Vec<winnow_grammar::Symbol> = match pattern {
         MatchPattern::Path(p) => p.copy_owned(),
@@ -503,6 +504,7 @@ pub(crate) fn check_core_flow_a_value_part(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_same_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, one: &MatchPattern, other: &MatchPattern) -> bool {
     if shapes_is_null(one) && shapes_is_null(other) { return true; }
     match one {
@@ -564,6 +566,7 @@ pub(crate) fn check_core_flow_path_words(world: &CheckWorld<'_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_covers_null_at(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, earlier: &[MatchPattern], parts: &[MatchPattern], at: i64, types: &[Ty]) -> bool {
     if !shapes_is_null(nikaia_std::index::get(&earlier, nikaia_std::index::at(at))) { return false; }
     let mut j: i64 = 0;
@@ -577,6 +580,7 @@ pub(crate) fn check_core_flow_covers_null_at(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_set_tuple(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], at: i64, typed: &Ty) -> Option<Ty> {
     let types: Vec<Ty> = match typed {
         Ty::Tuple(types) => types.copy_owned(),
@@ -618,6 +622,7 @@ pub(crate) fn check_core_flow_set_fields(state: &mut CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_fields_set(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], at: i64, pattern: &MatchPattern, typed: &Ty) -> Vec<i64> {
     let mut set: Vec<i64> = vec![];
     let fields: Vec<PatternField> = match check_core_flow_named_parts(pattern) { Some(__nikaia_value) => __nikaia_value, None => return set };
@@ -655,6 +660,7 @@ pub(crate) fn check_core_flow_set_variant(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_variant_set(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], at: i64, pattern: &MatchPattern, typed: &Ty) -> Vec<i64> {
     let mut set: Vec<i64> = vec![];
     let parts: Vec<MatchPattern> = match check_core_flow_variant_values(pattern) { Some(__nikaia_value) => __nikaia_value, None => return set };
@@ -684,6 +690,7 @@ pub(crate) fn check_core_flow_variant_set(state: &CheckState, world: &CheckWorld
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_set_alternatives(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], at: i64, typed: &Ty) {
     let alternatives: Vec<MatchPattern> = match &unsafe { nikaia_std::proven::read(&arms, (at) as usize) }.pattern {
         MatchPattern::Or(alternatives) => alternatives.copy_owned(),
@@ -759,6 +766,7 @@ pub(crate) fn check_core_flow_named_key(state: &CheckState, world: &CheckWorld<'
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_field_type(declared: &[FieldContract], name: &str) -> Option<Ty> {
     for field in declared.iter() { if field.name == name { return Some(field.ty.clone()); } }
     None
@@ -766,6 +774,7 @@ pub(crate) fn check_core_flow_field_type(declared: &[FieldContract], name: &str)
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_covers_null_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, earlier: &[PatternField], parts: &[PatternField], at: &str, declared: &[FieldContract]) -> bool {
     let mut null_there = false;
     for each in earlier.iter() {
@@ -1052,6 +1061,7 @@ pub(crate) fn check_core_flow_bound_out_of_a_lent(state: &CheckState, world: &Ch
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, on: &Ty, arm: &MatchArm, typed: &Ty, lendable: bool, through_the_reference: bool, mut_subject: Option<&str>, choice: i64, taken: i64, span: &Span) -> Option<Ty> {
     state.an_or_pattern_that_binds_unevenly(world, &arm.pattern, span);
     state.a_pattern_naming_a_member_a_type_does_not_have(world, &arm.pattern, span);

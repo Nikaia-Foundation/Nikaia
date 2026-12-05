@@ -594,6 +594,7 @@ pub(crate) fn project_members_narrow(items: &[RustItem<'_>], at: &str, narrow: &
     }
 }
 
+#[inline(always)]
 pub(crate) fn project_members_entry_line(text: &str, function: &str) -> i64 {
     let quoted = format!("[fn.\"{}\"]", function);
     let bare = format!("[fn.{}]", function);

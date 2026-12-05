@@ -365,6 +365,7 @@ pub(crate) fn emit_is_a_bytes_call(world: &EmitWorld<'_, '_, '_, '_>, walk: &Emi
     }
 }
 
+#[inline(always)]
 pub(crate) fn emit_texts_a_guard_reads(world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, out: &mut EmitOut, patterns: &[Spanned<Pattern>], at: i64) {
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     #[allow(unused_mut)] let mut ranges: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;

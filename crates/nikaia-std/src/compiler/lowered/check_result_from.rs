@@ -112,6 +112,7 @@ pub(crate) fn result_from_of_code(names: &winnow_grammar::InternerContext, ty: &
     None
 }
 
+#[inline(always)]
 pub(crate) fn result_from_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, owner: Option<&str>, reached: &collections::BTreeMap<String, Vec<String>>, out: &mut Vec<CheckFinding>) {
     match &item.node {
         Item::Fn { name, receiver, args, ret_from, .. } => {

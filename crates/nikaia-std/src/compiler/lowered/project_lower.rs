@@ -212,6 +212,7 @@ pub(crate) fn project_lower_published(ledger: Ledger, published: &collections::B
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn project_lower_pairs(ensures: Vec<String>, from: Vec<String>) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
     for (e, f) in ensures.into_iter().zip(from.into_iter()) { out.push((e, f)); }

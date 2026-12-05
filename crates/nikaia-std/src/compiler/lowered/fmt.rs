@@ -74,6 +74,7 @@ impl FmtLexer {
         if self.at + k < self.c.len() as i64 { return *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at + k)); }
         ' '
     }
+    #[inline(always)]
     pub(crate) fn scan(&mut self) -> Result<FmtKind, nikaia_std::error::Thrown<Refused>> {
         while self.next < self.starts.len() as i64 && *unsafe { nikaia_std::proven::read(&self.starts, (self.next) as usize) } < self.at { self.next = unsafe { nikaia_std::proven::add::<i64>(self.next, 1) }; }
         if self.next < self.starts.len() as i64 && *unsafe { nikaia_std::proven::read(&self.starts, (self.next) as usize) } == self.at {
@@ -117,6 +118,7 @@ impl FmtLexer {
         self.at += fmt_punct_length(c, d, self.ahead(2));
         Ok(FmtKind::Punct)
     }
+    #[inline(always)]
     pub(crate) fn quoted(&mut self) -> Result<(), nikaia_std::error::Thrown<Refused>> {
         while self.at < self.c.len() as i64 {
             let c = *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at));
@@ -127,6 +129,7 @@ impl FmtLexer {
         }
         return Err(nikaia_std::error::throwing(Refused::Because(String::from("a string that is never closed")), &"quoted"));
     }
+    #[inline(always)]
     pub(crate) fn interpolated(&mut self) -> Result<(), nikaia_std::error::Thrown<Refused>> {
         while self.at < self.c.len() as i64 {
             let c = *nikaia_std::index::get(&self.c, nikaia_std::index::at(self.at));
@@ -144,6 +147,7 @@ impl FmtLexer {
         }
         return Err(nikaia_std::error::throwing(Refused::Because(String::from("an `f\"…\"` that is never closed")), &"interpolated"));
     }
+    #[inline(always)]
     pub(crate) fn hole(&mut self) -> Result<(), nikaia_std::error::Thrown<Refused>> {
         let mut depth = 0;
         while self.at < self.c.len() as i64 {
@@ -165,6 +169,7 @@ impl FmtLexer {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn character(&mut self) -> bool {
         let mut k = self.at + 1;
         if k < self.c.len() as i64 && *nikaia_std::index::get(&self.c, nikaia_std::index::at(k)) == '\\' { k = unsafe { nikaia_std::proven::add::<i64>(k, 2) }; } else { k += 1; }
@@ -280,6 +285,7 @@ pub(crate) fn fmt_head(word: &str) -> bool { matches!(word, "fn" | "pub" | "if" 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn fmt_comment_only(line: &FmtLine) -> bool {
     for t in line.toks.iter() { if t.kind != FmtKind::Comment { return false; } }
     true
@@ -540,6 +546,7 @@ impl FmtPrinter {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn flush(&mut self, indent: i64) {
         let held = self.held.copy_owned();
         self.held = vec![];
@@ -547,6 +554,7 @@ impl FmtPrinter {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn write(&mut self, line: &FmtLine, indent: i64) {
         if line.blank && !self.out.is_empty() { self.out.push('\n'); }
         for k in 0..indent { self.out.push('\t'); }
@@ -555,6 +563,7 @@ impl FmtPrinter {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn emit(&mut self, line: &FmtLine, indent: i64) {
         let shape = fmt_shape(&line.toks);
         for k in 0..line.toks.len() as i64 {
@@ -597,6 +606,7 @@ impl FmtPrinter {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn reshape(&self, line: &FmtLine, indent: i64) -> Vec<FmtLine> {
         let toks = line.toks.copy_owned();
         let n = toks.len() as i64;
@@ -735,6 +745,7 @@ pub(crate) fn fmt_in_closure_params(toks: &[FmtToken], open: i64) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn fmt_breakable(toks: &[FmtToken], shape: &FmtShape, open: i64, close: i64) -> bool {
     if fmt_sealed(toks, open, close) { return false; }
     if unsafe { nikaia_std::proven::read(&toks, (open) as usize) }.text == "{" { return true; }
@@ -758,6 +769,7 @@ pub(crate) fn fmt_cut(line: &FmtLine, cuts: &[i64]) -> Vec<FmtLine> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn fmt_broken(line: &FmtLine, open: i64, close: i64) -> Vec<FmtLine> {
     let toks = line.toks.copy_owned();
     let shape = fmt_shape(&toks);

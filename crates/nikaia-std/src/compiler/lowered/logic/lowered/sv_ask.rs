@@ -142,6 +142,7 @@ pub fn sv_log_of(text: &str) -> Option<Vec<SvStep>> {
     Some(steps)
 }
 
+#[inline(always)]
 pub(crate) fn sv_step_of(word: &str) -> Option<SvStep> {
     for letter in ["i", "l", "d", "f", "c", "r", "s", "x"] {
         let rest = match word.strip_prefix(AsRef::<str>::as_ref(letter)) { Some(__nikaia_value) => __nikaia_value, None => continue };

@@ -40,6 +40,7 @@ pub(crate) fn emit_match_else_unreachable(world: &EmitWorld<'_, '_, '_, '_>, arm
     false
 }
 
+#[inline(always)]
 pub(crate) fn emit_match_whole_variant(pattern: &MatchPattern) -> Option<Vec<winnow_grammar::Symbol>> {
     match pattern {
         MatchPattern::Path(path) => Some(path.copy_owned()),
@@ -349,6 +350,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn emit_core_set_pattern_written<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, set: &[i64], wild: bool, lent_key: i64, collect: bool, before: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<Option<i64>, nikaia_std::error::Thrown<EmitRefused>> {
         Ok(match pattern {
             MatchPattern::Tuple { path, parts } => {

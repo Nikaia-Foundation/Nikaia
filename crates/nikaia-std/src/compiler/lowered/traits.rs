@@ -48,6 +48,7 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
     found
 }
 
+#[inline(always)]
 pub(crate) fn language_trait(names: &winnow_grammar::InternerContext, own: &Ledger, trait_name: &str, target: &str, methods: &[Spanned<Item>], span: Span) -> Vec<Finding> {
     let mut found: Vec<Finding> = vec![];
     let mut wanted: &'static str = "eq";
@@ -89,6 +90,7 @@ pub(crate) struct Wanted {
     pub(crate) receiver: Option<Receiver>,
 }
 
+#[inline(always)]
 pub(crate) fn receivers(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], trait_name: &str, methods: &[Spanned<Item>]) -> Vec<Finding> {
     let mut found: Vec<Finding> = vec![];
     for method in methods.iter() {
@@ -122,6 +124,7 @@ pub(crate) fn receivers(names: &winnow_grammar::InternerContext, items: &[Spanne
     found
 }
 
+#[inline(always)]
 pub(crate) fn wanted_receiver(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], trait_name: &str, method: &str) -> Wanted {
     for item in items.iter() {
         match &item.node {
@@ -193,6 +196,7 @@ pub(crate) fn not_in_the_trait(trait_name: &str, target: &str, method: &str, spa
     refusal("NK1130", span, format!("`{}` has no method called `{}`.", trait_name, method), notes, format!("Move it to `impl {}`, or add `{}` to `{}` if every type that implements it should have one.", target, method, trait_name))
 }
 
+#[inline(always)]
 pub(crate) fn incomplete(trait_name: &str, target: &str, missing: &[String], span: Span) -> Finding {
     let mut listed: String = String::from("");
     for at in 0..missing.len() as i64 {

@@ -223,6 +223,7 @@ pub(crate) fn bp_work_log(file: &str, work: &BpWork) { nikaia_std::cleanup::sett
     };
 }) }
 
+#[inline(always)]
 pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> collections::BTreeMap<String, Range> {
     let mut out: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
     for _round in 0..def.rules.len() as i64 {
@@ -265,6 +266,7 @@ pub(crate) fn bp_rule_ranges(def: &GrammarDef, rules: &collections::BTreeSet<Str
     out
 }
 
+#[inline(always)]
 pub(crate) fn bp_given(found: &BmMatched, ranges: &collections::BTreeMap<String, Range>) -> collections::BTreeMap<String, Range> {
     let mut out = found.given.copy_owned();
     for (bound, rule) in found.rule_binds.iter() {
@@ -274,6 +276,7 @@ pub(crate) fn bp_given(found: &BmMatched, ranges: &collections::BTreeMap<String,
     out
 }
 
+#[inline(always)]
 pub(crate) fn bp_add(out: &mut BoundsAllProven, walked: &BoundsProven) {
     for at in walked.indices.iter() {
         let at = nikaia_std::num::value(at);
@@ -303,6 +306,7 @@ pub(crate) fn bp_name(name: Option<winnow_grammar::Symbol>, words: &winnow_gramm
     nikaia_std::block::Text::from(words.resolve(symbol).to_string())
 }
 
+#[inline(always)]
 pub(crate) fn bp_names(symbols: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for symbol in symbols.iter() {

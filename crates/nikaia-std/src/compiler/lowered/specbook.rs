@@ -120,11 +120,13 @@ pub(crate) fn split_at_the_first_statement(code: &str) -> Vec<String> {
     vec![before, after]
 }
 
+#[inline(always)]
 pub(crate) fn an_item(line: &str) -> bool {
     for word in ["use ", "struct ", "enum ", "impl ", "trait ", "fn ", "grammar ", "const ", "comptime ", "pub "] { if line.starts_with(AsRef::<str>::as_ref(word)) { return true; } }
     false
 }
 
+#[inline(always)]
 pub(crate) fn braces(line: &str) -> i64 {
     let mut depth: i64 = 0;
     for c in line.chars() { if c == '{' { depth += 1; } else if c == '}' { depth -= 1; } }
