@@ -1,0 +1,10 @@
+bounds in tests/a_list_a_callee_only_grows_keeps_its_index_across_the_call.nika: 7 indexes, 5 proved; 2 operations, 2 proved
+    14  self.cells[i]  proved
+    17  i += 1         proved
+    45  self.cells[r]  proved
+    54  self.cells[r]  proved
+    63  self.cells[r]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    70  xs[i]          proved
+    73  i += 1         proved
+    95  xs[r]          proved
+   101  ys[s]          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
