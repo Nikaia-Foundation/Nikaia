@@ -2783,7 +2783,6 @@ pub(crate) fn ties_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, w
     out
 }
 
-#[inline(always)]
 pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk, out: &mut Vec<TextTie>) {
     let function = match match *nikaia_std::index::get(&walk.declared.fns, callee) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -5701,7 +5700,6 @@ pub(crate) fn bind_rule_value(name: winnow_grammar::Symbol, ty: &Type, ask: &Tie
     bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), local, walk);
 }
 
-#[inline(always)]
 pub(crate) fn own_stream_items(ret_type: Option<&Type>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return };
     let item = nikaia_std::block::Text::from(ask.names.resolve(ty.name).to_string());
@@ -5880,7 +5878,6 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
     close_tier_scope(walk);
 }
 
-#[inline(always)]
 pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut collections::BTreeSet<String>, unlent: &mut collections::BTreeSet<String>) -> collections::BTreeMap<String, Tier> {
     let mut positions = flows.positions.copy_owned();
     demoted.extend(flows.demoted.iter().cloned());
@@ -6254,7 +6251,6 @@ pub(crate) fn changed_keepers(a: &collections::BTreeSet<(String, i64)>, b: &coll
     out
 }
 
-#[inline(always)]
 pub(crate) fn tier_keeping(flows: &Flows) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (from, to) in flows.param_into.iter() { if !a_parameter_itself(to, flows) { out.insert(nikaia_std::block::Text::from(from.to_string())); } }

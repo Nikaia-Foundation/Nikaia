@@ -112,7 +112,6 @@ pub(crate) fn places_of_graph(graph: &PanicsGraph, own: &Ledger) -> collections:
     placing
 }
 
-#[inline(always)]
 pub(crate) fn panics_of_unit(unit: &[String], graph: &PanicsGraph, stored: &collections::BTreeMap<String, Panics>, own: &Ledger) -> collections::BTreeMap<String, Panics> {
     let mut answers: collections::BTreeMap<String, Panics> = collections::BTreeMap::new();
     for name in unit.iter() {
@@ -152,7 +151,6 @@ pub(crate) fn panics_of_unit(unit: &[String], graph: &PanicsGraph, stored: &coll
     answers
 }
 
-#[inline(always)]
 pub(crate) fn places_of_unit(unit: &[String], graph: &PanicsGraph, stored: &collections::BTreeSet<String>, settled: &collections::BTreeSet<String>, own: &Ledger) -> collections::BTreeSet<String> {
     let mut placing: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut members: collections::BTreeSet<String> = collections::BTreeSet::new();

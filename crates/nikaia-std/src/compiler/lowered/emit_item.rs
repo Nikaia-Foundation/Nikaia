@@ -653,7 +653,6 @@ pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_>, own: &
     names.iter().cloned().collect::<Vec<_>>()
 }
 
-#[inline(always)]
 pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, String)], vis: &str, borrowing: &collections::BTreeSet<String>) -> String {
     let count = if lifetimes > 0 { lifetimes } else { 1 };
     #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);

@@ -757,7 +757,6 @@ pub(crate) fn sorted_once(members: &[String]) -> Vec<String> {
     out
 }
 
-#[inline(always)]
 pub(crate) fn in_class_order(classes: &[Class]) -> Vec<Class> {
     let mut out: Vec<Class> = vec![];
     for class in classes.iter() {

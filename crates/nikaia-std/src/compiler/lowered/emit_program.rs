@@ -67,7 +67,6 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub(crate) fn emit_program_field_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, item: &Spanned<Item>, slot: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let name: String = match &item.node {
             Item::Fn { name, args, .. } => {

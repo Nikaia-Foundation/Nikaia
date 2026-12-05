@@ -810,7 +810,6 @@ pub(crate) fn a_root_segment(path: &str) -> String {
     nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&first, (0) as usize) }).to_string())
 }
 
-#[inline(always)]
 pub(crate) fn by_position(ahead: &[(i64, i64, i64)]) -> Vec<(i64, i64, i64)> {
     let mut out: Vec<(i64, i64, i64)> = vec![];
     for item in ahead.iter() {
@@ -846,7 +845,6 @@ pub(crate) fn gives_cover(gives: &[Vec<(i64, i64)>], base: &[(i64, i64)], arms: 
     false
 }
 
-#[inline(always)]
 pub(crate) fn every_choice_held(given: &[(i64, i64)], taking: &[(i64, i64)], way: &[(i64, i64)]) -> bool {
     for choice in given.iter() {
         let choice = *choice;

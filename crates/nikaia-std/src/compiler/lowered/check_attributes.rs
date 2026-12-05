@@ -113,7 +113,6 @@ pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_attributes_marks_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, marks: &mut collections::BTreeMap<String, CheckAttributesMark>) {
     let mark_name = check_attributes_mark_name();
     for item in unit.items.iter() {
@@ -356,7 +355,6 @@ pub(crate) fn check_attributes_the_mark(state: &mut CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_attributes_arguments<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, fields: &[FieldContract], attribute: &Attribute) {
     let mut required: Vec<FieldContract> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut options: Vec<FieldContract> = nikaia_std::block::list(nikaia_std::block::Place::Block);

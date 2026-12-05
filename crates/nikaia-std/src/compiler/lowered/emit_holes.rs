@@ -168,7 +168,6 @@ pub(crate) fn emit_holes_tables<H: EmitHolesHost>(host: &H, words: &winnow_gramm
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn emit_holes_ask_block<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, body: &Block, errors: &mut collections::BTreeMap<(i64, String), String>) {
     for expr in visited_in_block(body) {
         let site = id_of(expr);
@@ -262,11 +261,11 @@ pub(crate) fn emit_holes_loop_callees<H: EmitHolesHost>(host: &H, words: &winnow
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_holes_loop_fn<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, name: Option<winnow_grammar::Symbol>, body: &Block, all: &mut Vec<String>, looped: &mut Vec<String>, recursive: &mut collections::BTreeSet<String>, looping: &mut collections::BTreeSet<String>) {
     let mut own: Vec<String> = vec![];
-    let loops = emit_holes_loop_block(host, words, body, false, &mut own, looped);
+    let depth = emit_holes_loop_block(host, words, body, false, &mut own, looped);
     match name {
         Some(symbol) => {
             let own_name: String = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
-            if loops { looping.insert(nikaia_std::block::Text::from(own_name.to_string())); }
+            if depth == 1 { looping.insert(nikaia_std::block::Text::from(own_name.to_string())); }
             if nikaia_std::list::contains(&own, &own_name) { recursive.insert(own_name); }
         },
         None => { },
@@ -276,20 +275,21 @@ pub(crate) fn emit_holes_loop_fn<H: EmitHolesHost>(host: &H, words: &winnow_gram
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_holes_loop_block<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, block: &Block, in_loop: bool, all: &mut Vec<String>, looped: &mut Vec<String>) -> bool {
-    let mut loops = false;
+pub(crate) fn emit_holes_loop_block<H: EmitHolesHost>(host: &H, words: &winnow_grammar::InternerContext, block: &Block, in_loop: bool, all: &mut Vec<String>, looped: &mut Vec<String>) -> i64 {
+    let mut depth: i64 = 0;
     for stmt in block.stmts.iter() {
+        let mut own: i64 = 0;
         let mut repeats = false;
         let mut body_repeats = in_loop;
         match &stmt.node {
             Stmt::While { .. } => {
                 repeats = true;
                 body_repeats = true;
-                loops = true;
+                own = 1;
             },
             Stmt::For { .. } => {
                 body_repeats = true;
-                loops = true;
+                own = 1;
             },
             _ => { },
         }
@@ -297,9 +297,14 @@ pub(crate) fn emit_holes_loop_block<H: EmitHolesHost>(host: &H, words: &winnow_g
         for root in emit_holes_stmt_roots(&stmt.node) { emit_holes_names_in(host, words, root, 2, &mut here); }
         if in_loop || repeats { looped.extend(here.iter().cloned()); }
         all.extend(here);
-        for inner in check_visit_stmt_blocks(&stmt.node) { if emit_holes_loop_block(host, words, inner, body_repeats, all, looped) { loops = true; } }
+        let mut deepest: i64 = 0;
+        for inner in check_visit_stmt_blocks(&stmt.node) {
+            let inner_depth = emit_holes_loop_block(host, words, inner, body_repeats, all, looped);
+            if inner_depth > deepest { deepest = inner_depth; }
+        }
+        if own + deepest > depth { depth = own + deepest; }
     }
-    loops
+    depth
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

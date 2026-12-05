@@ -365,7 +365,6 @@ impl CheckState {
         }
         lent
     }
-    #[inline(always)]
     pub(crate) fn gives_back_a_moving_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr, name: &str, ty: &Ty) -> bool {
         for path in check_gives_back_parts(body, name, world.words) {
             let mut at: Ty = ty.clone();

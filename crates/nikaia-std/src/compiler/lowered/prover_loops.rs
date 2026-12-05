@@ -244,7 +244,6 @@ pub(crate) fn loop_record_of(arena: &mut logic::TermArena, start: i64, outer: &[
     Some(LoopRecord { start, problem, steps, ranged, grows, counter: nikaia_std::block::Text::from(counter.to_string()), turns: kept_turns, asserts, guard: vec![], past: collections::BTreeMap::new(), tail })
 }
 
-#[inline(always)]
 pub(crate) fn loop_one_way(arena: &mut logic::TermArena, name: &str, turns: &[LoopTurn]) -> Option<bool> {
     let here = arena.var(name);
     let mut up = false;
@@ -535,7 +534,6 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: &Expr, body: &Block, path: &LoopPath, next: &mut Vec<LoopPath>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn FnMut(&Expr) -> bool, appended: &mut dyn FnMut(&Expr) -> Option<i64>, typed: &mut dyn FnMut(i64) -> Option<String>) -> bool {
     for name in path.values.keys() { if loop_binds_again(body, name, words) { return false; } }
     for name in state.iter() { if loop_binds_again(body, name, words) { return false; } }
@@ -943,7 +941,6 @@ pub(crate) fn loop_flagged(arena: &mut logic::TermArena, record: &LoopRecord) ->
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn loop_projected(facts: &[Form], state: &[String], directions: &collections::BTreeMap<String, Form>) -> Vec<Form> {
     let mut gone: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut reading = 0;

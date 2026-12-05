@@ -360,11 +360,13 @@ fn emit_holes_fold_callees[H: EmitHolesHost](
 }
 
 /// **The names a loop calls where at most two places call them** (#3208,
-/// ADR-370 D2): a function or a method of this file whose body holds a loop,
-/// called by name inside a `while` or a `for` of a function of this file, at
+/// ADR-370 D2): a function or a method of this file whose body holds a loop
+/// but no loop inside a loop, called by name inside a `while` or a `for` of a function of this file, at
 /// no more than two places of the file, and not by itself. Such a body
 /// rustc 1.97 leaves out of line in the hot loop (1BRC's `slot_of`); a body
-/// without a loop it inlines on its own. By name, as
+/// without a loop it inlines on its own. A body with nested loops is left to
+/// rustc: forced into its caller's loop, n-body's `advance` costs 61 % more
+/// instructions on x86 and 30 % more on arm64. By name, as
 /// `emit_holes_fold_callees`: a method of another type with the same name
 /// counts too, so the bound holds for both.
 fn emit_holes_loop_callees[H: EmitHolesHost](
@@ -418,7 +420,7 @@ fn emit_holes_loop_callees[H: EmitHolesHost](
 
 /// The calls of one function's body into `all`, those inside a loop into
 /// `looped` too, and its name into `recursive` where it calls itself and into
-/// `looping` where it holds a loop.
+/// `looping` where it holds a loop but no loop inside a loop.
 fn emit_holes_loop_fn[H: EmitHolesHost](
 	host: ref H,
 	words: ref winnow_grammar::InternerContext,
@@ -430,11 +432,11 @@ fn emit_holes_loop_fn[H: EmitHolesHost](
 	mut looping: collections::BTreeSet[String],
 ) sync {
 	let mut own: Vec[String] = []
-	let loops = emit_holes_loop_block(host, words, body, false, own, looped)
+	let depth = emit_holes_loop_block(host, words, body, false, own, looped)
 	match name {
 		symbol => {
 			let own_name: String = words.resolve(symbol).clone()
-			if loops {
+			if depth == 1 {
 				looping.insert(own_name.clone())
 			}
 			if own.contains(own_name) {
@@ -448,7 +450,8 @@ fn emit_holes_loop_fn[H: EmitHolesHost](
 
 /// The calls of a block's statements and of the blocks inside them, into
 /// `all`, and into `looped` those a loop repeats: a `while`'s condition and
-/// body, a `for`'s body. True where the block holds a loop.
+/// body, a `for`'s body. The depth of its deepest loop: 0 where it holds
+/// none, 2 where a loop holds another.
 fn emit_holes_loop_block[H: EmitHolesHost](
 	host: ref H,
 	words: ref winnow_grammar::InternerContext,
@@ -456,20 +459,21 @@ fn emit_holes_loop_block[H: EmitHolesHost](
 	in_loop: bool,
 	mut all: Vec[String],
 	mut looped: Vec[String],
-) -> bool sync {
-	let mut loops = false
+) -> i64 sync {
+	let mut depth = 0
 	for stmt in block.stmts {
+		let mut own = 0
 		let mut repeats = false
 		let mut body_repeats = in_loop
 		match stmt.node {
 			Stmt::While { .. } => {
 				repeats = true
 				body_repeats = true
-				loops = true
+				own = 1
 			},
 			Stmt::For { .. } => {
 				body_repeats = true
-				loops = true
+				own = 1
 			},
 			else => {},
 		}
@@ -481,13 +485,18 @@ fn emit_holes_loop_block[H: EmitHolesHost](
 			looped.extend(here.clone())
 		}
 		all.extend(here)
+		let mut deepest = 0
 		for inner in check_visit_stmt_blocks(stmt.node) {
-			if emit_holes_loop_block(host, words, inner, body_repeats, all, looped) {
-				loops = true
+			let inner_depth = emit_holes_loop_block(host, words, inner, body_repeats, all, looped)
+			if inner_depth > deepest {
+				deepest = inner_depth
 			}
 		}
+		if own + deepest > depth {
+			depth = own + deepest
+		}
 	}
-	return loops
+	return depth
 }
 
 /// The calls a function's options' defaults and its `comptime` statements make.

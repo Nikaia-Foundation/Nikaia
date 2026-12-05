@@ -378,7 +378,6 @@ pub(crate) fn group_blocks(block: &Block, out: &mut Vec<Block>) {
     }
 }
 
-#[inline(always)]
 pub(crate) fn joined_plan(found: BufferPlan, plan: &mut BufferPlan) {
     plan.local_keeps.extend(found.local_keeps);
     plan.puts.extend(found.puts);
@@ -527,7 +526,6 @@ pub(crate) fn expression_outside_tasks(expr: &Expr, out: &mut collections::BTree
     }
 }
 
-#[inline(always)]
 pub(crate) fn stream_plan(walk: &BufferWalk, plan: &mut BufferPlan, body: &Block, in_main: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) {
     for (at, binding, callee) in walk.stream_loops.iter() {
         let at = nikaia_std::num::value(at);
@@ -588,7 +586,6 @@ pub(crate) fn stream_plan(walk: &BufferWalk, plan: &mut BufferPlan, body: &Block
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn stream_counting(counted: &[String], channels: &[StreamChannel], at: i64, binding: &str, body: &Block, in_main: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> String {
     if counted.is_empty() && channels.is_empty() { return String::from("None"); }
     if channels.is_empty() {
@@ -1016,7 +1013,6 @@ pub(crate) fn received_keeps(block: &Block, items: &mut collections::BTreeSet<St
     None
 }
 
-#[inline(always)]
 pub(crate) fn received_kept_by(value: &Expr, span: &Span, items: &mut collections::BTreeSet<String>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, kept: &mut collections::BTreeSet<String>) -> Option<(String, Span)> {
     match value {
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -1200,7 +1196,6 @@ pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Bl
     Some(walk)
 }
 
-#[inline(always)]
 pub(crate) fn places(walk: &BufferWalk, plan: &mut BufferPlan) {
     for (key, puts) in walk.puts_into.iter() {
         let held: Option<collections::BTreeMap<i64, collections::BTreeSet<i64>>> = match plan.holds.get(key) {
@@ -1327,7 +1322,6 @@ pub(crate) fn held_in(held: Option<&collections::BTreeMap<i64, collections::BTre
     buffers.len() == 1 && buffers.contains(&buffer)
 }
 
-#[inline(always)]
 pub(crate) fn late_puts(walk: &BufferWalk, plan: &mut BufferPlan) {
     let mut found: Vec<(i64, Mutated)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     found.reserve(plan.puts.iter().size_hint().0); for (at, _) in plan.puts.iter() {
@@ -2726,7 +2720,6 @@ pub(crate) fn method_sources(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_,
     Some(out)
 }
 
-#[inline(always)]
 pub(crate) fn sources_of_a_method(contract: &FnContract, into: &mut collections::BTreeSet<i64>) -> bool {
     if contract.borrows.is_empty() { return false; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -3074,7 +3067,6 @@ pub(crate) fn call_source(callee: &str, walk: &mut BufferWalk) -> collections::B
     one
 }
 
-#[inline(always)]
 pub(crate) fn decide(key: String, body: &Block, walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> BufferPlan {
     let mut first: i64 = -1;
     if !body.stmts.is_empty() { first = unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.span.start as i64; }
@@ -3246,7 +3238,6 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
     if task { for (name, held) in walk.captured.iter() { if held.1.contains(&id) { plan.tethered.insert(nikaia_std::block::Text::from(name.to_string()), held.0); } } }
 }
 
-#[inline(always)]
 pub(crate) fn sheds_across(keeper: &str, path: &[(i64, bool)], walk: &BufferWalk) -> bool {
     let sheds = match *nikaia_std::index::get(&walk.sheds, keeper) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let declared: Vec<(i64, bool)> = nikaia_std::index::or(match (*nikaia_std::index::get(&walk.last_seen, keeper)).as_ref().map(|__nikaia_it| &__nikaia_it.path) {

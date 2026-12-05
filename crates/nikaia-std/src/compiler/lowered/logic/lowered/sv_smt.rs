@@ -163,7 +163,6 @@ pub(crate) fn sv_smt_sync<T: SvTh>(s: &mut SvSmt<T>) {
     s.sat.undone = s.sat.trail_len();
 }
 
-#[inline(always)]
 pub(crate) fn sv_smt_assert<T: SvTh>(s: &mut SvSmt<T>) -> SvChecked {
     while s.head < s.sat.trail_len() {
         let l = s.sat.trail_at(s.head);
@@ -331,7 +330,6 @@ pub(crate) fn sv_smt_congruences(cnf: &SvCnf, ids: &[u32], book: &mut SvBook, un
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>], short_id: &[Vec<u32>], book: &mut SvBook, units: &mut Vec<u32>, unit_ids: &mut Vec<u32>, facts: &mut Vec<u32>) -> bool {
     let mut column: i64 = -1;
     let mut values: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);

@@ -639,7 +639,6 @@ impl SvSimplex {
         let inverse = match sv_rat(1, d) { Some(__nikaia_value) => __nikaia_value, None => return None };
         sv_delta_scale(&sum, &inverse)
     }
-    #[inline(always)]
     pub(crate) fn pivot(&mut self, r: i64, j: i64, exact: bool) -> bool {
         let col = match u32::try_from(j).ok() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let turn = sv_row_coef(nikaia_std::index::get(&self.rows, nikaia_std::index::at(r)), col) > 0;
@@ -758,7 +757,6 @@ impl SvSimplex {
         }
         best
     }
-    #[inline(always)]
     pub(crate) fn violated_all(&self) -> Vec<SvViolation> {
         let mut out: Vec<SvViolation> = vec![];
         let mut r: i64 = 0;
@@ -1031,7 +1029,6 @@ impl SvSimplex {
         let v = match self.form_var(&reading.form) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(SvLitView { known: true, usable: true, var: v, upper: reading.upper, value: reading.value })
     }
-    #[inline(always)]
     pub(crate) fn original_row(&self, s: i64) -> SvBigRow {
         let form = nikaia_std::index::get(&self.var_form, nikaia_std::index::at(s));
         let mut cols: Vec<i64> = vec![];
