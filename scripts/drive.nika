@@ -3319,6 +3319,8 @@ fn drive_docs_only(paths: Vec[String]) -> bool {
 // The scripts a workflow runs, as X for each `scripts/X.nika` written on a
 // line of a .github/workflows/*.yml outside a comment (`#` at the line's
 // start or after a blank): read each time, so the list never goes stale.
+// A line that ends its command in `|| true` is left out: a run whose failure
+// the workflow ignores (a cache warmed, #3158) checks nothing.
 // scripts/ci-changes.sh reads the same list.
 fn drive_workflow_scripts() -> Vec[String] throws {
 	let mut out: Vec[String] = []
@@ -3331,6 +3333,7 @@ fn drive_workflow_scripts() -> Vec[String] throws {
 		for raw in fs::read_to_string(file, at).split("\n") {
 			if raw.trim().starts_with("#") { continue }
 			let line = raw.split(" #").collect()[0].clone()
+			if line.contains("|| true") { continue }
 			let parts: Vec[String] = line.split("scripts/").collect()
 			let mut i: i64 = 1
 			while i < parts.len() {

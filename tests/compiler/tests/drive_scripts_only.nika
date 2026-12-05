@@ -1,4 +1,4 @@
-// scripts/release.nika --scripts-only (the paths on standard input, #2577):
+// scripts/drive.nika --scripts-only (the paths on standard input, #2577):
 // the batches of helper scripts (and
 // documentation) the driver pushes after their named tests, without the suite (#2347).
 use std::env
@@ -25,14 +25,14 @@ fn main() throws {
     let tmp = fs::scratch()
     let repo = root()
     let nikaia = toolchain()
-    case(nikaia.clone(), repo.clone(), tmp, "drive", "scripts/release.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "drive-doc", "scripts/release.nika\ndocs/supervisor.md\n")
-    case(nikaia.clone(), repo.clone(), tmp, "workflow-run", "scripts/drive.nika\nscripts/solver.nika\n")
+    case(nikaia.clone(), repo.clone(), tmp, "drive", "scripts/commit.nika\n")
+    case(nikaia.clone(), repo.clone(), tmp, "drive-doc", "scripts/commit.nika\ndocs/supervisor.md\n")
+    case(nikaia.clone(), repo.clone(), tmp, "workflow-run", "scripts/commit.nika\nscripts/solver.nika\n")
     case(nikaia.clone(), repo.clone(), tmp, "workflows", "scripts/check-adr-refs.nika\nscripts/java_binding.nika\nscripts/ledgers.nika\n")
     case(nikaia.clone(), repo.clone(), tmp, "tools", "tools/x.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "untested", "scripts/release.nika\nscripts/zz-nothing.nika\n")
-    case(nikaia.clone(), repo.clone(), tmp, "ci-changes", "scripts/release.nika\nscripts/ci-changes.sh\n")
+    case(nikaia.clone(), repo.clone(), tmp, "untested", "scripts/commit.nika\nscripts/zz-nothing.nika\n")
+    case(nikaia.clone(), repo.clone(), tmp, "ci-changes", "scripts/commit.nika\nscripts/ci-changes.sh\n")
     case(nikaia.clone(), repo.clone(), tmp, "pre-push", "scripts/pre-push.nika\n")
     case(nikaia.clone(), repo.clone(), tmp, "docs", "docs/a.md\n")
-    case(nikaia.clone(), repo.clone(), tmp, "test", "scripts/release.nika\ntests/compiler/tests/drive_docs.nika\n")
+    case(nikaia.clone(), repo.clone(), tmp, "test", "scripts/commit.nika\ntests/compiler/tests/drive_docs.nika\n")
 }

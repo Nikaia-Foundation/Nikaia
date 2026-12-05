@@ -3603,7 +3603,7 @@ fn simple_key(n: ref Node) -> bool sync {
 
 // A tag's length as libyaml counts it: a verbatim `!<t>` without its
 // brackets.
-fn tag_length(tag: ref String?) -> i64 sync {
+fn tag_length(tag: String?) -> i64 sync {
 	if tag == null {
 		return 0
 	}

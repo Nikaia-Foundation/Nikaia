@@ -32,7 +32,7 @@
 # * `docs` too for a change of helper scripts only (owner, 2026-11-19, #2347):
 #   every path is documentation or a `scripts/X.nika` that no workflow runs
 #   (a `scripts/X.nika` on a line of .github/workflows/*.yml outside a
-#   comment), that is not pre-push.nika and that has a test named after it
+#   comment, on a line whose failure `|| true` does not ignore), that is not pre-push.nika and that has a test named after it
 #   (tests/compiler/tests/*.nika holding X, `-` as `_`, or its first `_`
 #   word of five letters or more: drive_named_filters in scripts/drive.nika,
 #   which ran those tests before the push). tools/, tests, this script and
@@ -112,7 +112,7 @@ nondocs=$( { echo "$changed" | grep -v -E '^(guide|website)/' | grep -v -E '\.md
     grep -v '^$' | sort -u || true)
 # The scripts a workflow runs, one name a line.
 run_by_workflow=$(cat .github/workflows/*.yml 2>/dev/null | grep -v '^[[:space:]]*#' |
-    sed 's/ #.*//' | grep -o 'scripts/[A-Za-z0-9_-]*\.nika' | sed 's|^scripts/||; s|\.nika$||' | sort -u || true)
+    sed 's/ #.*//' | grep -v -F '|| true' | grep -o 'scripts/[A-Za-z0-9_-]*\.nika' | sed 's|^scripts/||; s|\.nika$||' | sort -u || true)
 # True when a test in tests/compiler/tests is named after script X.
 named_test() {
     key=$(echo "$1" | tr - _)

@@ -313,7 +313,8 @@ signature = "(ref self) -> String"
 sync = "inferred"
 panics = false
 touches = []
-signature = "(ref self) -> String?"
+views = ["<result>: tethered"]
+signature = "(ref self) -> ref String?"
 
 [fn."NullableTag::shown"]
 sync = "inferred"
@@ -1894,10 +1895,10 @@ signature = "(cs: ref Vec[NullableContract]) -> i64"
 
 [fn."nullable_long_enough"]
 sync = "inferred"
-keeps = ["name"]
 panics = false
 touches = []
-signature = "(keep name: String) -> String?"
+views = ["name: borrowed", "<result>: borrowed"]
+signature = "(name: ref String) -> String? from name"
 
 [fn."nullable_make"]
 sync = "inferred"

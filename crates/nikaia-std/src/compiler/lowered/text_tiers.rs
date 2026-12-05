@@ -2790,7 +2790,7 @@ pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
     let mut at: i64 = 0;
     while at < args.len() as i64 && at < function.params.len() as i64 {
         for tie in ties_of(nikaia_std::index::get(&args, nikaia_std::index::at(at)), ask, walk) { out.push(tie); }
-        if a_text_parameter(ask.names, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }) {
+        if a_text_or_maybe(ask.names, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }) {
             let root = tie_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask);
             if root.is_some() {
                 let name: String = nikaia_std::index::or(root, || "".into());
@@ -2798,7 +2798,8 @@ pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
                 if local.is_some() {
                     let found: TierLocal = nikaia_std::index::or(local, || plain_local(no_kinds()).into());
                     let kinds = found.kinds.clone();
-                    let depth = tie_depth(&name, &walk);
+                    let mut depth = tie_depth(&name, &walk);
+                    if depth == 0 && a_value_parameter(&found, &walk) { depth = 1; }
                     if depth >= 0 && !lasting_tier(&tier_of_kinds(&kinds)) {
                         let word = seen(&TextOwner::Param(nikaia_std::block::Text::from(callee.to_string()), at), &no_path(), walk);
                         out.push(TextTie { word, depth, through_text: hands_back_text(&function, ask), through_value: hands_back_a_value(&function, ask, &walk) });
@@ -2808,6 +2809,12 @@ pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
         }
         at += 1;
     }
+}
+
+pub(crate) fn a_value_parameter(local: &TierLocal, walk: &TierWalk) -> bool {
+    let declared = match local.declared.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let param = matches!(declared.owner, TextOwner::Param(_, _));
+    param && !declared.ty.is_view && !declared.ty.is_nullable && !declared.ty.is_tuple && !declared.ty.is_slice && declared.ty.generics.is_empty() && (*declared.ty.code).is_none() && walk.declared.types.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(local.of.as_deref(), || ""))))
 }
 
 pub(crate) fn field_ties(field: &FieldInit, shorthand: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Vec<TextTie> {
@@ -2826,7 +2833,7 @@ pub(crate) fn hands_back_a_value(function: &FnDecl, ask: &TierAsk<'_, '_, '_, '_
 
 pub(crate) fn hands_back_text(function: &FnDecl, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> bool {
     let result = match function.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    a_text_parameter(ask.names, result)
+    a_text_or_maybe(ask.names, result)
 }
 
 pub(crate) fn tie_leaves(value: &Expr, depth: i64, into: Option<String>, back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
@@ -3392,6 +3399,8 @@ pub(crate) fn struct_of_local(name: &str, walk: &TierWalk) -> Option<String> {
 }
 
 pub(crate) fn a_text_parameter(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { names.resolve(ty.name) == "String" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
+
+pub(crate) fn a_text_or_maybe(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { names.resolve(ty.name) == "String" && ty.generics.is_empty() && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
 
 #[inline(always)]
 pub(crate) fn flow_args(key: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
