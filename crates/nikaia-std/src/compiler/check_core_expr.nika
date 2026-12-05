@@ -1534,7 +1534,9 @@ fn check_core_task_pools(
 	// or owned values it can take at their last use (#3039), and its
 	// value crosses threads as it is. Whether a moved one is used
 	// again is known where the body ends (`pool_moves_decided`).
-	if !check_core_task_small(inner) && check_core_crosses_freely(state, world, value) {
+	// Inlined callees are read four calls deep: a recursive one reaches the
+	// floor and is not small (#3231).
+	if !check_core_task_small(world, inner, 4) && check_core_crosses_freely(state, world, value) {
 		match check_core_task_moves_in(state, world, reads_from, floor) {
 			// **Or borrows them for one stretch** (#3042): where all
 			// it reads from outside is shared freely, the lowering
@@ -1572,16 +1574,66 @@ fn check_core_task_pools(
 }
 
 /// **A small task stays in place** (ADR-async-v7 D20): a value, a name, a
-/// field or an operator on them is cheaper to compute than to hand over.
-fn check_core_task_small(task: ref Expr) -> bool {
+/// field or an operator on them is cheaper to compute than to hand over; so
+/// is a call to a function of this file whose body is one small value
+/// (#3231), read at most `depth` calls deep, which leaves out a loop, a
+/// recursion and a pause; the body of `async(handle) fn { … }` is its block's.
+fn check_core_task_small(world: ref CheckWorld, task: ref Expr, depth: i64) -> bool sync {
 	return match task {
 		Expr::LitInt { .. } | Expr::LitFloat(_, _) | Expr::LitBool(_, _) | Expr::LitChar(_, _) | Expr::LitStr { .. } | Expr::LitNull(_) | Expr::Variable(_, _) | Expr::Path(_, _) | Expr::Field { .. } => true,
-		Expr::Unary { expr: inner, .. } => check_core_task_small(inner),
-		Expr::Cast { expr: inner, .. } => check_core_task_small(inner),
-		Expr::Binary { lhs, rhs, .. } => check_core_task_small(lhs) && check_core_task_small(rhs),
-		Expr::Tuple(parts, _) => parts.iter().all(fn(part) { check_core_task_small(part) }),
+		Expr::Unary { expr: inner, .. } => check_core_task_small(world, inner, depth),
+		Expr::Cast { expr: inner, .. } => check_core_task_small(world, inner, depth),
+		Expr::Binary { lhs, rhs, .. } => check_core_task_small(world, lhs, depth)
+			&& check_core_task_small(world, rhs, depth),
+		Expr::Tuple(parts, _) => parts.iter().all(fn(part) {
+			check_core_task_small(world, part, depth)
+		}),
+		Expr::Closure { params, body, .. } => params.len() == 0
+			&& check_core_task_small_block(world, body, depth),
+		Expr::Call { func, args, config, .. } => depth > 0
+			&& config.len() == 0
+			&& args.iter().all(fn(arg) { check_core_task_small(world, arg, depth) })
+			&& check_core_task_small_callee(world, func, depth - 1),
 		else => false,
 	}
+}
+
+/// Whether a block is one small value: an expression or a `return` of one.
+fn check_core_task_small_block(world: ref CheckWorld, block: ref Block, depth: i64) -> bool sync {
+	if block.stmts.len() != 1 {
+		return false
+	}
+	return match block.stmts[0].node {
+		Stmt::Expr(value) => check_core_task_small(world, value, depth),
+		Stmt::Return(value) => match value {
+			null => true,
+			found => check_core_task_small(world, found, depth),
+		},
+		else => false,
+	}
+}
+
+/// Whether `func` names a function of this file whose body is small, the
+/// call the lowering inlines (#3231); one of another file or of `std` is not.
+fn check_core_task_small_callee(world: ref CheckWorld, func: ref Expr, depth: i64) -> bool sync {
+	let called = match func {
+		Expr::Variable(sym, _) => world.here.text(sym),
+		else => return false,
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name: written, body, config, is_extern, .. } => {
+				let name = written ?? continue
+				if world.here.text(name) == called {
+					return !is_extern
+						&& config.len() == 0
+						&& check_core_task_small_block(world, body, depth)
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 /// **A task's outer names are copied or moved in** (ADR-async-v7 D20,
