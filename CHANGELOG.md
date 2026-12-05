@@ -8,6 +8,22 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1621] — 2026-12-05
+
+**A function with many handle tasks needs stack independent of their number (#3258)**
+- Many handle tasks in one function no longer overflow the stack: the rest of the body after each handle start is a boxed future, so the stack a function needs does not grow with its handles (#3258).
+
+## [0.0.1620] — 2026-12-05
+
+**A `match` arm whose `|` alternatives look into a boxed part is written once (ADR-246 D5) (#3246, #3247)**
+- An arm whose `|` alternatives look into a part that holds its own type is written once: `Expr::Add(Expr::Num(0), x) | Expr::Add(x, Expr::Num(0)) => x` is tried as one arm per alternative, with the arm's guard and body, where it was refused with NK1193 (ADR-246 D5 item 4). A pattern looking deeper, or an `|` further down the pattern that looks into such a part, is still NK1193.
+- An `|` inside such a part, `Expr::Add(Expr::Num(0) | Expr::Num(1), x)`, and an `|` arm that takes its value out of a `mut` parameter now compile; both ended in an internal compiler error (NK1343).
+
+## [0.0.1619] — 2026-12-05
+
+**A task that runs in place is polled only when it is due (ADR-async-v7 D45) (#3251)**
+- A task that runs in place (user-pool = 1, async { } and gated groups) is polled only when its waker rang or its sleep is over, not at every wake of the main line: a group of sleeping tasks costs the same per task at 16 and at 64 tasks.
+
 ## [0.0.1618] — 2026-12-05
 
 **A read-only seed cache: NIKAIA_CACHE_SEED, set by nikaia test, gives a fresh cache std's compiled crate and lowering (#3240)**

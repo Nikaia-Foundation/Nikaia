@@ -665,7 +665,7 @@ signature = "(ref mut self, v: u32)"
 
 [fn."logic::SvSat::heap_pop"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
 signature = "(ref mut self) -> u32"
 

@@ -196,7 +196,9 @@ pub(crate) async fn sleep_until(until: std::time::Instant) {
 /// **It stores no waker**, for the reason `rt::io`'s own futures store none:
 /// the executor is the only thing on this thread that parks, and what wakes
 /// this one is the clock rather than anybody's call. What it does instead is
-/// tell the executor when to look again.
+/// tell the executor when to look again. A task that runs in place reads that
+/// time back after its poll and keeps it as its deadline (#3251), so a wake of
+/// the main line polls it only once the time has come.
 struct Sleeping {
     until: std::time::Instant,
 }
