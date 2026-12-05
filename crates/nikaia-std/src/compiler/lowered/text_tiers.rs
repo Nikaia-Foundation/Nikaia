@@ -3424,7 +3424,11 @@ pub(crate) fn flow_args(key: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk
                 let word = seen(&owner, &no_path(), walk);
                 walk.unlent.insert(word);
             }
-            let mut kinds = (*nikaia_std::index::get(&given, nikaia_std::index::at(at))).clone();
+            if mixed(&tier_of_kinds(nikaia_std::index::get(&given, nikaia_std::index::at(at)))) && plain_string(ask.names, nikaia_std::index::get(&function.params, nikaia_std::index::at(at))) && field_of_an_owned_parameter(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask, walk) {
+                let word = seen(&owner, &no_path(), walk);
+                walk.unlent.insert(word);
+            }
+            let mut kinds = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone();
             if a_keeping_target(&function, at, ask) && tier_keeping_read(position_word(&owner, &no_path()), walk) {
                 let only_owned = kinds.owned && !kinds.view && !kinds.either && !kinds.still;
                 if only_owned && walk.late_args.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (at) as usize) })) && lendable_parameter(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask, walk).is_none() && !outlived_by_a_keeper(key, at, args, ask, &walk) {
@@ -3453,6 +3457,32 @@ pub(crate) fn flow_args(key: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk
             if at < function.changes.len() as i64 && *unsafe { nikaia_std::proven::read(&function.changes, (at) as usize) } { changed_in_place(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, format!("{}({})", key, tier_written(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask)), ask, walk); }
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+}
+
+pub(crate) fn field_of_an_owned_parameter(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    let base = match value {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); base },
+        _ => return false,
+    };
+    match base {
+        Expr::Field { .. } => field_of_an_owned_parameter(base, ask, walk),
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let local = match tier_local(ask.names.resolve(name), &walk) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let declared = match local.declared { Some(__nikaia_value) => __nikaia_value, None => return false };
+            match declared.owner {
+                TextOwner::Param(ref key, at) => {
+                    let function = match match *nikaia_std::index::get(&walk.declared.fns, key) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    at < function.params.len() as i64 && !nikaia_std::index::get(&function.params, nikaia_std::index::at(at)).is_view
+                },
+                _ => false,
+            }
+        },
+        _ => false,
     }
 }
 
