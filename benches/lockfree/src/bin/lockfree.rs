@@ -9,8 +9,8 @@
 //!
 //! **The question is not whether lock-free wins under contention.** It does, and
 //! nobody doubts it. The question is what it costs where nothing contends,
-//! because that is the case a `user_parallelism = no` build is always in and
-//! most values at `yes` are in as well.
+//! because that is the case of every value at `user-pool = 1` and of most
+//! values on several threads as well.
 //!
 //! | row | what it is |
 //! |---|---|

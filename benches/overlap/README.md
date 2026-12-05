@@ -49,15 +49,15 @@ difference is the finding. The numbers, the method and the confound are in
 ## …and what the *lowering* costs, which is not the same question
 
 Everything above measures `nikaia_std` from Rust.
-[ADR-292](../../docs/specification/adr/adr-292.md) D6 is a **lowering**: at
-`user_parallelism = no` the tasks of a tuple `(async a, async b)` (ADR-async-v7
-D6, D9) are emitted onto a `nikaia_std::task::group` (`overlap { … }` was
+[ADR-292](../../docs/specification/adr/adr-292.md) D6 is a **lowering**: the
+tasks of a tuple `(async a, async b)` (ADR-async-v7 D6, D9) are emitted onto a
+`nikaia_std::task::group` (`overlap { … }` was
 emitted onto `nikaia_std::task::overlap2` before #990). `lowered.nika` counts that, through
 the whole pipeline and not a reduction of it:
 
 | what | how |
 |---|---|
-| `pair.nika` | two reads as two tasks of a tuple, in a loop, at `user-parallelism = "no"` |
+| `pair.nika` | two reads as two tasks of a tuple, in a loop |
 | `sequential.nika` | the same two reads one after the other |
 
 ```sh
@@ -65,6 +65,12 @@ nikaia run benches/overlap/lowered.nika                         # both mechanism
 nikaia run benches/overlap/lowered.nika -- 2000 9              # ...quicker, 9 bytes a file
 NIKAIA=target/fast/nikaia nikaia run benches/overlap/lowered.nika  # with a compiler already built
 ```
+
+There is one build of each program; the runtime configuration the script writes
+sets `io-method` and `io-workers = 2` and leaves `user-pool` at its default. The
+figures in `docs/history/runtime-cost.md` were taken under the build switch
+`user-parallelism = "no"`, which ADR-threads-v1 has since removed; they keep their
+numbers.
 
 It builds in `target/overlap-bench`, greps the emitted Rust and stops unless `pair` holds `task::overlap2` and
 `sequential` does not, because two identical binaries would count a very stable
