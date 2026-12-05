@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1623] — 2026-12-05
+
+**A name a guard reads inside a boxed part is not reported unused (ADR-246 D5) (#3253)**
+- A guard that reads a name bound inside a part that holds its own type, `Expr::Add(Expr::Num(a), _) if a == 0 => 1`, no longer gives the warning "Unused variable: `a`" where the arm's body does not read it: the second binding the lowering writes for the body allows the lint for that one `let`, and the name is not opened for the body. A name neither the guard nor the body reads is still reported.
+
 ## [0.0.1622] — 2026-12-05
 
 **Builders' changes (#2823, #2824)**
