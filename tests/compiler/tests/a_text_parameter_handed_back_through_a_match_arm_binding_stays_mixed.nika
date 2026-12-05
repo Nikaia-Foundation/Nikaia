@@ -1,0 +1,40 @@
+// A text parameter handed back through the binding of a `match` arm is lent on,
+// so a borrowed and an owned argument both work (#3217).
+fn let_form(t: String) -> String {
+	let s = match t {
+		"" => return "-"
+		x => x
+	}
+	return s
+}
+
+fn return_form(t: String) -> String {
+	return match t {
+		"" => return "-"
+		x => x
+	}
+}
+
+fn plain_form(t: String) -> String {
+	let s = match t {
+		x => x
+	}
+	return s
+}
+
+fn optional_form(t: String?) -> String? {
+	let s = match t {
+		null => return null
+		x => x
+	}
+	return s
+}
+
+fn main() throws {
+	let o = f"{1}"
+	for w in "a  b".split(" ") {
+		println(f"{let_form(w)} {return_form(w)} {plain_form(w)} {optional_form(w) ?? "?"}")
+	}
+	println(f"{let_form(o)} {return_form(o)} {plain_form(o)} {optional_form(o) ?? "?"}")
+	println(optional_form(null) ?? "?")
+}

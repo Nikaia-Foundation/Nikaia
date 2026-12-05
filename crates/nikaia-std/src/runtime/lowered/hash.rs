@@ -204,13 +204,10 @@ pub fn sha256(data: &[u8]) -> Vec<u8> {
     out
 }
 
-#[allow(non_snake_case)]
-pub(crate) fn sha256_be32__unchecked(data: &[u8], p: i64) -> u32 {
+pub(crate) fn sha256_be32(data: &[u8], p: i64) -> u32 {
     ();
     (*unsafe { nikaia_std::proven::read(&data, (p) as usize) } as u32) << 24 | (*unsafe { nikaia_std::proven::read(&data, (nikaia_std::proven::add::<i64>(p, 1)) as usize) } as u32) << 16 | (*unsafe { nikaia_std::proven::read(&data, (nikaia_std::proven::add::<i64>(p, 2)) as usize) } as u32) << 8 | *unsafe { nikaia_std::proven::read(&data, (nikaia_std::proven::add::<i64>(p, 3)) as usize) } as u32
 }
-#[allow(dead_code)]
-pub(crate) fn sha256_be32(data: &[u8], p: i64) -> u32 { if !(((p.clone() as i128) >= (0i128)) && (((p.clone() as i128) + (4i128)) <= (data.len() as i128))) { nikaia_std::abort::assertion_failed("precondition of `sha256_be32`: `p >= 0 && p + 4 <= data.len()`", None, &[("data.len()", (&&nikaia_std::abort::Operand(&(data.len() as i128))).shown()), ("p", (&&nikaia_std::abort::Operand(&(p.clone() as i128))).shown()), ]) } sha256_be32__unchecked(data, p) }
 
 pub(crate) fn sha256_compress(h: &mut Vec<u32>, data: &[u8], off: i64, hardware: bool) {
     if h.len() != 8 || off < 0 || unsafe { nikaia_std::proven::add::<i64>(off, 64) } > data.len() as i64 { return; }
@@ -218,22 +215,22 @@ pub(crate) fn sha256_compress(h: &mut Vec<u32>, data: &[u8], off: i64, hardware:
         hash::sha256_block_hardware(h, data, off);
         return;
     }
-    let mut m0 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 0) });
-    let mut m1 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 4) });
-    let mut m2 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 8) });
-    let mut m3 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 12) });
-    let mut m4 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 16) });
-    let mut m5 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 20) });
-    let mut m6 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 24) });
-    let mut m7 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 28) });
-    let mut m8 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 32) });
-    let mut m9 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 36) });
-    let mut m10 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 40) });
-    let mut m11 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 44) });
-    let mut m12 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 48) });
-    let mut m13 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 52) });
-    let mut m14 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 56) });
-    let mut m15 = sha256_be32__unchecked(data, unsafe { nikaia_std::proven::add::<i64>(off, 60) });
+    let mut m0 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 0) });
+    let mut m1 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 4) });
+    let mut m2 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 8) });
+    let mut m3 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 12) });
+    let mut m4 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 16) });
+    let mut m5 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 20) });
+    let mut m6 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 24) });
+    let mut m7 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 28) });
+    let mut m8 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 32) });
+    let mut m9 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 36) });
+    let mut m10 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 40) });
+    let mut m11 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 44) });
+    let mut m12 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 48) });
+    let mut m13 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 52) });
+    let mut m14 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 56) });
+    let mut m15 = sha256_be32(data, unsafe { nikaia_std::proven::add::<i64>(off, 60) });
     let mut a = *unsafe { nikaia_std::proven::read(&h, (0) as usize) };
     let mut b = *unsafe { nikaia_std::proven::read(&h, (1) as usize) };
     let mut c = *unsafe { nikaia_std::proven::read(&h, (2) as usize) };

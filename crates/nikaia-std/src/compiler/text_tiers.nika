@@ -1966,7 +1966,111 @@ fn text_source_word(value: ref Expr?, ask: ref TierAsk, mut walk: TierWalk) -> S
 			}
 			text_source_word(first, ask, walk)
 		}
+		// **A `match` that hands its subject on through a bare name** (#3217):
+		// `match t { "" => return "-"  x => x }` is `t`, as `t ?? return null`
+		// is, where every other arm jumps (ADR-text-representation-v2 D13).
+		Expr::Match { value: subject, arms, .. } => {
+			if !hands_subject_on(arms, ask) {
+				return null
+			}
+			text_source_word(subject, ask, walk)
+		}
 		else => null,
+	}
+}
+
+/// A `return` of `value`. **A `match` that hands its subject on is its
+/// subject** (#3217): `return match t { "" => return "-"  x => x }` returns
+/// `t`, so `t` is named and handed back once, as by `return t`; the arms that
+/// jump are walked as they are.
+fn tier_return(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+	match value {
+		Expr::Match { value: subject, arms, .. } => {
+			if hands_subject_on(arms, ask) {
+				for arm in arms {
+					if tier_a_jump(arm.body) {
+						tier_expr(arm.body, ask, walk)
+					}
+				}
+				tier_return(subject, ask, walk)
+				return
+			}
+		},
+		else => {},
+	}
+	let kinds = tier_expr(value, ask, walk)
+	flow_result(value, kinds, ask, walk)
+}
+
+/// Whether a `match` hands its subject on whole: one arm or more binds it to
+/// a bare name and gives that name back, with no guard, and every other arm
+/// jumps.
+fn hands_subject_on(arms: ref Vec[MatchArm], ask: ref TierAsk) -> bool {
+	return subject_handed(arms, false, ask)
+}
+
+/// Whether a `match` hands its subject back to the caller (#3217): one arm or
+/// more binds it to a bare name and returns that name, `x => return x`, and
+/// every other arm jumps or gives the name on.
+fn hands_subject_back(arms: ref Vec[MatchArm], ask: ref TierAsk) -> bool {
+	return subject_handed(arms, true, ask)
+}
+
+fn subject_handed(arms: ref Vec[MatchArm], returned: bool, ask: ref TierAsk) -> bool {
+	let mut handed = false
+	for arm in arms {
+		let back = returned && returns_its_binding(arm, ask)
+		if !back && tier_a_jump(arm.body) {
+			continue
+		}
+		if arm.guard != null {
+			return false
+		}
+		let bound = arm_binding(arm, ask) ?? return false
+		if !back {
+			let given = match arm.body {
+				Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+				else => return false,
+			}
+			if given != bound {
+				return false
+			}
+			if returned {
+				continue
+			}
+		}
+		handed = true
+	}
+	return handed
+}
+
+/// The bare name an arm binds its subject to, `x => ...`; none for a type,
+/// a literal or a shape.
+fn arm_binding(arm: ref MatchArm, ask: ref TierAsk) -> String? {
+	match arm.pattern {
+		MatchPattern::Path(named) => {
+			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
+				return null
+			}
+			return ask.names.resolve(named[0]).clone()
+		},
+		else => return null,
+	}
+}
+
+/// Whether an arm is `x => return x`, with no guard.
+fn returns_its_binding(arm: ref MatchArm, ask: ref TierAsk) -> bool {
+	if arm.guard != null {
+		return false
+	}
+	let bound = arm_binding(arm, ask) ?? return false
+	let given = match arm.body {
+		Expr::Return(value, _) => value ?? return false,
+		else => return false,
+	}
+	match given {
+		Expr::Variable(name, _) => return ask.names.resolve(name) == bound,
+		else => return false,
 	}
 }
 
@@ -4107,7 +4211,7 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 	// #1254): `if c { a } else { own(a) }` lends `a` as `if c { return a }
 	// else { return own(a) }` does. Split only where an arm hands back a
 	// lendable parameter; anything else goes in whole, as before.
-	let arms = tail_arms(value)
+	let arms = result_arms(value, ask)
 	if plain_string(ask.names, result) && !function.of_a_trait && arms.len() > 0 {
 		let mut any = false
 		for arm in arms {
@@ -4176,6 +4280,43 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 		ask,
 		walk,
 	)
+}
+
+/// **The arms of a tail choice, an arm that hands its binding on being the
+/// subject** (#3217): `match t { "" => return "-"  x => x }` hands back `t`
+/// where it does not jump, and the arm's binding is out of scope once the
+/// `match` is walked.
+fn result_arms(value: ref Expr, ask: ref TierAsk) -> Vec[ref Expr] {
+	let (subject, arms) = match value {
+		Expr::Match { value: subject, arms, .. } => (subject, arms),
+		else => return tail_arms(value),
+	}
+	if !hands_subject_on(arms, ask) {
+		return tail_arms(value)
+	}
+	let mut out: Vec[ref Expr] = []
+	for arm in arms {
+		// A jumping arm hands back nothing here: its `return` is walked as one.
+		if tier_a_jump(arm.body) {
+			continue
+		}
+		let bound = arm_binding(arm, ask) ?? ""
+		match arm.body {
+			Expr::Block(block, _) => out.extend(block_tail(block)),
+			body => {
+				let passed = match body {
+					Expr::Variable(name, _) => bound != "" && ask.names.resolve(name) == bound,
+					else => false,
+				}
+				if passed {
+					out.push(subject)
+				} else {
+					out.push(body)
+				}
+			},
+		}
+	}
+	return out
 }
 
 /// The values the arms of a tail `if` with an `else`, a `match` or a block
@@ -7329,6 +7470,15 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			out
 		}
 		Expr::Match { value, arms, .. } => {
+			// **A `match` that hands its subject on is read where what it
+			// binds is** (#3217): `let s = match t { x => x }` names `t` once,
+			// at the uses of `s`, as `let s = t` does, so `t` can be lent.
+			let handing = read && hands_subject_on(arms, ask)
+			// One that hands it back, `x => return x` or as the value the
+			// function ends with, is named where the arm hands it back, as
+			// `return t` would be.
+			let backing = hands_subject_back(arms, ask) || (back && hands_subject_on(arms, ask))
+			walk.read_here = handing || backing
 			let scrutinee = tier_expr(value, ask, walk)
 			// **What a list pattern binds** is not followed: a list of static
 			// text matched on keeps text of its own (ADR-text-representation-v2 D29).
@@ -7378,6 +7528,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 					tier_expr(guard, ask, walk)
 				}
 				walk.tail_back = back
+				walk.read_here = handing && !tier_a_jump(arm.body)
 				let mut arm_kinds = tier_expr(arm.body, ask, walk)
 				// An arm's value the function ends with is handed back as a
 				// `return` is (#708), while the names the arm binds are bound.
@@ -7463,8 +7614,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		}
 		Expr::Return(value, _) => {
 			let given = value ?? return no_kinds()
-			let kinds = tier_expr(given, ask, walk)
-			flow_result(given, kinds, ask, walk)
+			tier_return(given, ask, walk)
 			no_kinds()
 		}
 		Expr::Binary { op, lhs, rhs, .. } => {
