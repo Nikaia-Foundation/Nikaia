@@ -1,0 +1,36 @@
+// A generic struct's field holding a list written in numbers is typed by its
+// uses (ADR-285 D1, #2966), as `let v = [5, 6]; v[1]` is.
+struct W[T] {
+	x: T,
+}
+
+struct Q[T] {
+	a: T,
+	b: T,
+}
+
+struct P[A, B] {
+	a: A,
+	b: B,
+}
+
+fn main() throws {
+	let w = W { x: [5, 6] }
+	println(f"{w.x[1]}")
+	let y = w.x[0]
+	println(f"{y}")
+	let small: u8 = w.x[1]
+	println(f"{small}")
+	for e in w.x {
+		println(f"{e}")
+	}
+	let g = W { x: [[1, 2], [3]] }
+	println(f"{g.x[1][0]}")
+	let p = P { a: [7, 8], b: "b" }
+	let row = p.a
+	println(f"{row[1]} {p.b}")
+	// Fields of one parameter share one number: `b` is `u8` too.
+	let q = Q { a: [1, 2], b: [255] }
+	let s: u8 = q.a[0]
+	println(f"{s} {q.b[0]}")
+}
