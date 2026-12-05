@@ -50,6 +50,15 @@ push(&mut xs, 7);                   // a full block ends the task, here
   polled. The caller is `nikaia-std` (`src/task.rs` puts a task's block in
   place around each poll and around the drop of its body).
 
+* **`Classes` is the program's allocator under `Counting`** (#3298): blocks
+  of up to 1 KiB from size classes (8 to 64 bytes in steps of 8, then four a
+  doubling), each from a page of 64 KiB aligned to its size that holds one
+  class and its own free list; a free from another thread goes onto the
+  page's atomic list, which the owner takes back when its own runs out. An
+  emptied page goes to a pool for any thread and class; pages are mapped
+  4 MiB at a time and kept. A thread's heap is left at its end for the next
+  thread. Larger blocks, and alignments past 64, are `System`'s.
+
 ## Every `unsafe`, and why it is sound
 
 | where | what | why it holds |
@@ -62,7 +71,15 @@ push(&mut xs, 7);                   // a full block ends the task, here
 | `Block::give_chained`, `Drop for Block` | `System.dealloc(start, run_layout(n))` | a run is kept with the count it was allocated with, and is given back once: by its one allocation's free, or with the block |
 | `Block::grow` | `copy_nonoverlapping(ptr, moved, old)` | both are live cuts of at least `old` bytes, and two live cuts never share a byte: a cut's bytes return to a page only when its count frees the page |
 | `hand_back` (from `Drop for Block`, `give_chained`), `Drop for Spares` | `dealloc(memory, MEMORY)` | `memory` came from `alloc(MEMORY)` and nothing points into it any more: the task is over (its `Entered` is gone), its segment holds nothing (every page's count is nothing), or it is a spare |
-| `impl GlobalAlloc for Counting` | the global allocator's contract, every call `System`'s | each call hands the caller's arguments to `System` unchanged and returns its answer; the count touches only the `outside` `Cell` of the block in place (`current`), never memory, and allocates nothing. A block's own segments come from `System`, not through it, so a segment is never counted as held outside |
+| `impl GlobalAlloc for Counting` | the global allocator's contract, every call `Classes`' | each call hands the caller's arguments to `Classes` unchanged and returns its answer; the count touches only the `outside` `Cell` of the block in place (`current`), never memory, and allocates nothing. A block's own segments come from `System`, not through it, so a segment is never counted as held outside |
+| `impl GlobalAlloc for Classes` (`classes.rs`) | the global allocator's contract | a layout of up to 1 KiB and an alignment of at most 64 has a class (`class`), a pure function of the layout, so `dealloc` and `realloc` reach the class `alloc` used: a block of a class goes back to its page, any other layout to `System`, unchanged. A same-class `realloc` keeps the block, which holds the class's size; any other copies `min(old, new)` bytes into a new block and frees the old one |
+| `take`, `from_page`, `refill` | a page's header and free list through raw pointers | a page on a heap's lists is that heap's, and a heap is reached through `HEAP` only by the one thread it is set for (or the late heap under `LATE`); a block on a free list, or carved at `carved`, lies in its page after the header, is no live block's, and holds a `Free` while free |
+| `give` | the page header at `block & !(PAGE - 1)` | pages are aligned to `PAGE` and a block of a class lies inside one past its header; the header was written before the page's first block was handed out, and a page is never given back to the system |
+| `given_by_other` | a push onto the page's `remote`, and the owner's `pending` | only the atomic fields are touched; the owner is read before the push, the block keeps the page's count above nothing until the owner takes the list back, so the page stays its owner's meanwhile, and a heap is never freed |
+| `given_back`, `reopen`, `push`, `second`, `unlink` | a page's links and its place on the lists | the page and both lists are the calling thread's heap's; a page goes to the pool only with no block out, so no free can reach it there |
+| `Locked::with`, `Shared`, `Owner::drop`, `adopt`, `empty_page` | the pool of pages and of left heaps | `busy` admits one thread at a time; a page of the pool and a left heap are no thread's |
+| `new_heap`, `empty_page` | `System.alloc` of a heap, `write` of a heap or a page header | fresh memory of the layout written once before it is read; a chunk's pages lie inside the `CHUNK * PAGE` bytes mapped |
+| `platform::map` | `mmap`/`munmap`, `VirtualAlloc` (ADR-platform-layer-v1) | an anonymous private mapping touches no existing memory; the runs unmapped before and after the aligned run lie in the mapping just made and nothing points into them |
 | `current` | `CURRENT`'s pointer as `&Block` | it is set only by `enter` from a live `&Block` and reset when that `Entered` is dropped, which the block's owner holds for the poll |
 | `Drop for Housed` | `ManuallyDrop::drop(&mut self.value)` | the value is dropped once, in the `Housed`'s own drop, with its block in place, and nothing reads it after; the block is dropped after it, as a field |
 | `answered` | `NonNull::new_unchecked` | a block's cut is `start.add(at)` of a non-null `start` |

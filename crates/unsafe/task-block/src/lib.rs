@@ -866,20 +866,20 @@ pub fn leftover() -> usize {
     }
 }
 
-/// **The program's allocator** (ADR-327 D9, D10): the system's, and every
+/// **The program's allocator** (ADR-327 D9, D10): [`Classes`] (#3298), and every
 /// allocation and free counted against the block in place, so a budget
 /// counts what a task holds outside its block too. A free counts against
 /// whoever runs (D9: frees go to the running account).
 pub struct Counting;
 
-// SAFETY: every call is the system allocator's with the caller's arguments;
+// SAFETY: every call is `Classes`' with the caller's arguments;
 // the counts touch only a `Cell` of the block in place and the thread's
 // tally, never memory.
 unsafe impl GlobalAlloc for Counting {
     #[inline]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: the caller keeps `alloc`'s contract.
-        let ptr = unsafe { System.alloc(layout) };
+        let ptr = unsafe { Classes.alloc(layout) };
         if !ptr.is_null() {
             count(layout.size().cast_signed());
             tally(true, layout.size().cast_signed());
@@ -890,7 +890,7 @@ unsafe impl GlobalAlloc for Counting {
     #[inline]
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         // SAFETY: as in `alloc`.
-        let ptr = unsafe { System.alloc_zeroed(layout) };
+        let ptr = unsafe { Classes.alloc_zeroed(layout) };
         if !ptr.is_null() {
             count(layout.size().cast_signed());
             tally(true, layout.size().cast_signed());
@@ -901,7 +901,7 @@ unsafe impl GlobalAlloc for Counting {
     #[inline]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         // SAFETY: the caller keeps `dealloc`'s contract.
-        unsafe { System.dealloc(ptr, layout) };
+        unsafe { Classes.dealloc(ptr, layout) };
         count(-layout.size().cast_signed());
         tally(false, -layout.size().cast_signed());
     }
@@ -909,7 +909,7 @@ unsafe impl GlobalAlloc for Counting {
     #[inline]
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
         // SAFETY: the caller keeps `realloc`'s contract.
-        let moved = unsafe { System.realloc(ptr, layout, size) };
+        let moved = unsafe { Classes.realloc(ptr, layout, size) };
         if !moved.is_null() {
             let change = size.cast_signed().wrapping_sub(layout.size().cast_signed());
             count(change);
@@ -1166,10 +1166,12 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Housed<T> {
 }
 
 mod boxed;
+mod classes;
 mod list;
 pub mod text;
 
 pub use boxed::Boxed;
+pub use classes::Classes;
 pub use list::List;
 pub use text::Text;
 
