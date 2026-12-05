@@ -1,0 +1,32 @@
+// What an arm binds of a parameter's field is a part of the parameter (#2417):
+// pushed into a list of text of its own, it takes the parameter, which was
+// an internal compiler error (the parameter lent).
+enum V {
+	S(String),
+	L(Vec[N]),
+}
+struct N {
+	v: V,
+	k: i64,
+}
+fn mk(t: String) -> String sync {
+	let mut o = String()
+	o.push_str(t)
+	return o
+}
+fn walk(n: N, mut out: Vec[String]) sync {
+	match n.v {
+		V::S(s) => out.push(s)
+		V::L(items) => {
+			for x in items.drain() {
+				walk(x, out)
+			}
+		}
+	}
+}
+fn main() throws {
+	let n = N { v: V::L([N { v: V::S(mk("a")), k: 1 }, N { v: V::S(mk("b")), k: 2 }]), k: 0 }
+	let mut out: Vec[String] = []
+	walk(n, out)
+	println(out.join(","))
+}

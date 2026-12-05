@@ -25,7 +25,7 @@ fn names(dir: String, root: fs::Root) -> Vec[String] throws {
 fn passes(dir: String, root: fs::Root) -> bool throws {
 	let input = fs::read(f"{dir}/in.yaml", root)
 	let refused = fs::exists(f"{dir}/error", root)
-	let docs = yaml::documents(input) catch {
+	let mut docs = yaml::documents(input) catch {
 		return refused
 	}
 	if refused {

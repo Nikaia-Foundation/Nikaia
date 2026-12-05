@@ -509,6 +509,19 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
             let value = nikaia_std::boxed::open(value);
             if parameter_named(value, interner, context).is_none() {
                 if part_of_a_parameter(value, interner, context).is_some() && an_arm_hands_on_what_it_binds(arms, interner) { keep_part(Some(value), interner, context, own, library, walk); }
+                let part = part_of_a_parameter(value, interner, context);
+                if part.is_some() {
+                    let parameter = nikaia_std::index::or(part, || "".into());
+                    if !context.lent.contains(nikaia_std::index::as_text(&parameter)) {
+                        let mut whole: collections::BTreeSet<String> = collections::BTreeSet::new();
+                        whole.insert(parameter);
+                        for arm in arms.iter() {
+                            let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
+                            names_a_pattern_binds(&arm.pattern, interner, &mut bound);
+                            for one in bound.iter() { alias(nikaia_std::block::Text::from(one.to_string()), &whole, &mut walk.aliases); }
+                        }
+                    }
+                }
                 if an_arm_hands_on_what_it_binds(arms, interner) {
                     let root = nikaia_std::index::or(field_root(value, interner), || "".into());
                     let aliased = nikaia_std::index::or(match *nikaia_std::index::get(&walk.aliases, &root) {
