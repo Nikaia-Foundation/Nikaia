@@ -1723,12 +1723,59 @@ pub(crate) fn bounding_range_of(walk: &mut BoundsWalk, op: &BinaryOp, lhs: &Expr
             if first.is_some() { mask = std::convert::identity(first); }
             let second = bounding_mask(walk, rhs, facts, context, program, words);
             if second.is_some() { mask = std::convert::identity(second); }
-            let most = match mask { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let most = match mask { Some(__nikaia_value) => __nikaia_value, None => return bounding_and_range(walk, lhs, rhs, facts, context, program, words, &mut &mut *ask) };
             return Some(Range { lo: Some(0), hi: Some(most) });
+        },
+        BinaryOp::BitOr => {
+            let a = match bounding_range(walk, lhs, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let b = match bounding_range(walk, rhs, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let m = match bounding_sign_bits(&a) { Some(__nikaia_value) => __nikaia_value, None => return None }.max(match bounding_sign_bits(&b) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            let half = 1 << m;
+            let a_lo = nikaia_std::index::or(a.lo, || -1);
+            let b_lo = nikaia_std::index::or(b.lo, || -1);
+            if a_lo >= 0 && b_lo >= 0 {
+                let sum = nikaia_std::index::or(a.hi, || 0) + nikaia_std::index::or(b.hi, || 0);
+                return Some(Range { lo: Some(a_lo.max(b_lo)), hi: Some(sum.min(half - 1)) });
+            }
+            return Some(Range { lo: Some(-half), hi: Some(half - 1) });
+        },
+        BinaryOp::Shl => {
+            let ty = match *nikaia_std::index::get(&context.shifts, &at) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let inside = match Range::of_type(ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let mut held: Option<Range> = None;
+            if ty != "i64" && ty != "isize" { held = Range::held_by_type(ty); }
+            let by = match bounding_range(walk, rhs, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return held };
+            let k = match by.lo { Some(__nikaia_value) => __nikaia_value, None => return held };
+            let same = match by.hi { Some(__nikaia_value) => __nikaia_value, None => return held };
+            if k != same || k < 0 || k >= 62 { return held; }
+            let x = match bounding_range(walk, lhs, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return held };
+            let lo = match x.lo { Some(__nikaia_value) => __nikaia_value, None => return held };
+            let hi = match x.hi { Some(__nikaia_value) => __nikaia_value, None => return held };
+            if lo < 0 { return held; }
+            let top = match hi.checked_mul(1 << k) { Some(__nikaia_value) => __nikaia_value, None => return held };
+            if top > nikaia_std::index::or(inside.hi, || 0) { return held; }
+            return Some(Range { lo: Some(unsafe { nikaia_std::proven::shl::<i64>(lo, (k) as u32) }), hi: Some(top) });
         },
         _ => { },
     }
     None
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_and_range(walk: &mut BoundsWalk, lhs: &Expr, rhs: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<Range> {
+    let a = bounding_below_mask(walk, lhs, facts, context, program, words, &mut &mut *ask);
+    let b = bounding_below_mask(walk, rhs, facts, context, program, words, &mut &mut *ask);
+    let first = match a { Some(__nikaia_value) => __nikaia_value, None => return b };
+    let second = match b { Some(__nikaia_value) => __nikaia_value, None => return Some(first) };
+    Some(Range { lo: Some(0), hi: Some(nikaia_std::index::or(first.hi, || 0).min(nikaia_std::index::or(second.hi, || 0))) })
+}
+
+pub(crate) fn bounding_below_mask(walk: &mut BoundsWalk, side: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<Range> {
+    let r = match bounding_range(walk, side, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let lo = match r.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let hi = match r.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if lo < 0 { return None; }
+    Some(Range { lo: Some(0), hi: Some(hi) })
 }
 
 pub(crate) fn bounding_sign_bits(range: &Range) -> Option<i64> {
