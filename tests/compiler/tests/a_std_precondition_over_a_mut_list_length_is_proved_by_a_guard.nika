@@ -1,0 +1,38 @@
+/// A `std` function's `requires` over a list argument's length is proved by
+/// a guard before the call, as a user function's precondition is (ADR-269
+/// D5, ADR-platform-layer-v1 D1, #3010): `h` is a `mut` parameter the call
+/// may change, so its length is followed from the entry (ADR-prover-walk-v1
+/// D1), known after the guard and forgotten after the call. A copy made
+/// with `clone` is as long as what it copies. The refused form, without the
+/// guard, is `a_std_precondition_over_a_list_length_needs_a_guard`.
+use std::hash
+use std::target
+
+fn step(mut h: Vec[u32], data: ref Vec[u8], off: i64) {
+	if h.len() != 8 || off < 0 || off + 64 > data.len() {
+		return
+	}
+	if target::has(target::Instruction::Sha256) {
+		hash::sha256_block_hardware(h, data, off)
+	}
+}
+
+fn copied(h: ref Vec[u32], data: ref Vec[u8]) -> i64 {
+	if h.len() != 8 || data.len() < 64 {
+		return 0
+	}
+	let mut s = h.clone()
+	if target::has(target::Instruction::Sha256) {
+		hash::sha256_block_hardware(s, data, 0)
+	}
+	return s.len()
+}
+
+fn main() throws {
+	let mut h: Vec[u32] = [0; 8]
+	let d: Vec[u8] = [0; 64]
+	for _i in 0..<3 {
+		step(h, d, 0)
+	}
+	println(f"{h.len()} {copied(h, d)}")
+}

@@ -302,6 +302,9 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                     let length = length_of(&arg_name);
                     let at_entry = walk.arena.var(&length);
                     scope.entry.insert(length, at_entry);
+                } else if has_a_length(ty) && !rebinds(body, &arg_name, words) {
+                    scope.has_length(&mut walk.arena, &arg_name, None);
+                    scope.mutables.insert(length_of(&arg_name));
                 }
                 if !arg.mutable && arg.ty.generics.is_empty() { prover_parameter_fields(walk, &mut scope, &mut params, &arg_name, ty, true, program, words); }
             }
@@ -4943,12 +4946,13 @@ pub(crate) fn prover_list_length(walk: &mut ProverWalk, n: &str, value: &Expr, s
     match value {
         Expr::ListRepeat { .. } => { },
         Expr::Call { .. } => { },
+        Expr::MethodCall { .. } => { },
         _ => { return false; },
     }
     let term = length_given(&mut walk.arena, words, value, &scope, &walk.state.pinned);
     match value {
-        Expr::Call { .. } => { if term.is_none() { return false; } },
-        _ => { },
+        Expr::ListRepeat { .. } => { },
+        _ => { if term.is_none() { return false; } },
     }
     let length = length_of(n);
     scope.has_length(&mut walk.arena, n, None);

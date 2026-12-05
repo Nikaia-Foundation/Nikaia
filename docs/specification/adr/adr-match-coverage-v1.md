@@ -1,10 +1,10 @@
 # ADR-match-coverage-v1: A `match` Is Complete When Every Value Reaches an Arm, Looked at Through Every Level of Its Patterns
 
-**Status:** Open
+**Status:** Accepted, but for C4 (Open)
 **Date:** December 5, 2026
 **Answers:** whether `NK1151` judges a `match` by the variants its arms name at
 the top, or by the values its nested patterns take, boxed parts included; and,
-if by the values, how far that judgement goes (#3280)
+if by the values, how far that judgement goes (#3280; C4 stays open there)
 **Supersedes / Related:**
 [ADR-291](adr-291.md) D19 (a `match` covers every case, `NK1151`; a guarded arm
 covers nothing): this record restates what "every case" is.
@@ -233,7 +233,7 @@ match s {
 | **C4c** | Every user of every library pays an `else`, and loses the new-variant warning everywhere across packages. | None. | None. | Simple, and gives up what `NK1151` is for at the package boundary. | Silent misses across every package. |
 | **C4d** | Every `else` written for brevity over a small enum pays a warning. | As C4a. | None. | Strong, and contradicts `else` as the plain way to say "the rest" (ADR-291 D16). | Noise in ordinary code. |
 
-**Recommended: C4a now.** Whether the ledger diff already narrates a new
+**Recommended: C4a.** Not decided (section 6). Whether the ledger diff already narrates a new
 variant as a contract change, and whether C4b's word is wanted, are questions
 of the package and ledger records (section 6); C4a is what the language does
 until they are answered, and C4b can be added to it without changing a program
@@ -267,12 +267,13 @@ reasonable time (the algorithm's worst case is exponential in depth):
 | **C5d** | A pathological `match` hangs the build. | | | | |
 | **C5e** | Only the pathological `match` pays an `else`. | | A budget check per step. | | A budget set too low refuses a real program; it is a number, raised by measurement. |
 
-**Recommended: C5b with C5e.**
+**Recommended: C5b with C5e.** Decided: C5b, and C5d for now: no budget
+until a real program needs one, which is then measured and decided.
 
 ## 4. Decision
 
-*Proposed; nothing is decided until the owner accepts it.* Option C, with C1b,
-C2a, C3b, C4a and C5b with C5e.
+Decided by the owner, December 5, 2026: option C, with C1b, C2a, C3b, C5b and,
+for now, C5d. C4 is open.
 
 ### D1 — A `match` is complete when every value of the subject's type reaches an arm without a guard.
 
@@ -308,18 +309,18 @@ pattern covers there, as it would without the box. This replaces ADR-246 D5
 item 1's "Such an arm covers no variant on its own for `NK1151`" and item 4's
 rule for the alternatives of an `|`.
 
-### D5 — An arm no value reaches is a warning. (C3b)
+### D5 — An arm no value reaches is a warning, `NK1387`. (C3b)
 
 The warning names the arm and the arm above it that takes its values. An
 `else` after arms that take every value is accepted and not lowered, as today.
-The warning's code is assigned when it is built, and it is staged: the
-compiler's own sources pass it before it is on for every program.
+It is staged: the compiler's own sources pass it before it is on for every
+program.
 
-### D6 — Every enum is closed. (C4a)
+### D6 — An enum of another package, until C4 is decided.
 
-A `match` over an enum of another package is judged as one over one's own. A
-variant a package adds is a change its users meet as `NK1151`; whether a
-package may declare an enum open is not decided here (section 6).
+C4 is open. Until it is decided, a `match` over an enum of another package is
+judged as one over one's own, which is what `NK1151` does today; this states
+the present behaviour and decides nothing about C4.
 
 ### D7 — `NK1151` names up to three values that reach no arm, written as patterns. (C5b)
 
@@ -327,11 +328,10 @@ package may declare an enum open is not decided here (section 6).
 others". A part any value would do for is written `_`; a struct with the fields
 that matter and `..`. The help stays: an arm for it, or `else`.
 
-### D8 — The check has a budget. (C5e)
+### D8 — The check has no budget. (C5d, for now)
 
-Past a number of steps fixed by measurement on the compiler's own sources and
-the test corpus, `NK1151` says that the `match` is too large to judge and asks
-for an `else`. Nothing is accepted unjudged.
+The check runs to its answer. A budget (C5e) is decided when a real program
+needs one, with the measurement that shows it.
 
 ### D9 — The lowering writes the catch-all `rustc` needs.
 
@@ -352,17 +352,19 @@ written, and `rustc`'s check stays the second line it is today.
 * The checker needs the part types of each variant and the interval of each
   integer type where it walks the patterns; it has both for typing patterns
   already. The algorithm is the one OCaml and Rust use.
-* A package that adds a variant to an exported enum breaks its users' complete
-  `match`es (D6).
+* Until C4 is decided, a package that adds a variant to an exported enum
+  breaks its users' complete `match`es, as it does today.
 * Part I 3.4 and 4.4, ADR-291 D19 and ADR-246 D5 are rewritten to say it; the
-  `NK1151` row in Part III names values instead of variants; a new warning code
-  is added for D5.
+  `NK1151` row in Part III names values instead of variants; `NK1387` is added
+  for D5.
 
 ## 6. What this does not decide
 
-* **Whether a package may declare an exported enum open** (C4b), and whether
-  the ledger diff narrates a new variant as a contract change: the package and
-  ledger records.
+* **C4: an `else` over an enum, and an enum of another package** (C4a-C4d,
+  section 3): open, with the package and ledger records (whether a package may
+  declare an exported enum open, and whether the ledger diff narrates a new
+  variant as a contract change).
+* **A budget for the check** (C5e): decided when a program needs one.
 * **A range the type cannot hold** (C1c): the range rules of ADR-291 D12-D14.
 * **Patterns more than one level into a boxed part** (ADR-246 D4, `NK1193`):
   this record judges what the language accepts; it does not widen what the
