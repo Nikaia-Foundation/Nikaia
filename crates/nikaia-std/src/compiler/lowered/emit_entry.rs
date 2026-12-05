@@ -37,8 +37,7 @@ impl EmitState {
         text = format!("{}    nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);\n", text);
         if !self.environment_untrusted { text = format!("{}    nikaia_std::env::stop_a_privileged_start();\n", text); }
         text = format!("{}{}", text, reads);
-        let mut body: &'static str = "__nikaia_main";
-        if !reads.is_empty() && self.facts.entries.contains_key("main") { body = "__nikaia_main__unchecked"; }
+        let body: &'static str = "__nikaia_main";
         text = format!("{}{}{}", text, self.fatal_registrations(world), self.crossing_registrations(world));
         text = format!("{}    let nikaia_runtime = nikaia_std::rt::{}(nikaia_std::rt::UserCode::{});\n", text, start, user_code);
         let exits = main_exits(&self.own_contracts);
