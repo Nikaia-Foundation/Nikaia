@@ -97,6 +97,8 @@ impl<E> Group<E> {
     /// The task at `at` crashed: the tasks after it are cancelled, and the
     /// first crash is the one that leads (ADR-async-v7 D47).
     pub(super) fn crashed_at(&mut self, at: usize) {
+        // The tasks that run in place are polled again: they stop (#3251).
+        CRASHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.crashed = true;
         self.crash_at = self.crash_at.or(Some(at));
     }
@@ -502,6 +504,12 @@ pub struct Rest<'b> {
 /// **Where the rest of a pausing task lives** after its first pause: shared
 /// with the gates of `limit:` and `admission:` around it (ADR-async-v7 D15,
 /// D18), which poll it while a sibling waits for a place.
+///
+/// **It is polled only when it is due** (#3251): its own waker rang, the
+/// time its last poll asked for came, its last poll waited on I/O (which
+/// stores no waker), or a crash in a group cancels it. So a wake of the
+/// main line runs the tasks it is for, and a sleeping task is polled once
+/// per sleep, not once per wake of any sibling.
 pub(super) struct Rested<'b> {
     task: std::cell::RefCell<Option<Paused<'b>>>,
     /// **It waits for a place** (D37): unstarted, and polled by nobody until
@@ -511,16 +519,109 @@ pub(super) struct Rested<'b> {
     /// queued it ended, so its gate keeps it no longer; one not given its
     /// task yet (a deferred task before `start()`) is still to come.
     began: std::cell::Cell<bool>,
+    /// What its task is polled with: rung, it is due (#3251).
+    wake: std::sync::Arc<Wake>,
+    waker: std::task::Waker,
+    /// The time its last poll asked to be polled again at, if any.
+    until: std::cell::Cell<Option<std::time::Instant>>,
+    /// Whether its last poll waited on I/O, which stores no waker: then it
+    /// is due at every wake, as before #3251.
+    io: std::cell::Cell<bool>,
+    /// The waker it was last polled with, as `wake` holds it for any thread.
+    parent: std::cell::RefCell<Option<std::task::Waker>>,
+    /// The crash count before its last poll.
+    crashes: std::cell::Cell<u64>,
+    /// Its polls, for `NIKAIA_COUNT_TASK_RUNS` (#3251).
+    runs: std::cell::Cell<u64>,
+    /// The gate's list it is in, and its number there, if any (#3251).
+    line: std::cell::RefCell<Option<(std::rc::Rc<Due>, u64)>>,
+}
+
+/// **The crashes of every group** (#3251): one cancels the tasks after it at
+/// their next poll, so a move of this makes every task that runs in place due.
+static CRASHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(super) fn crashes() -> u64 {
+    CRASHES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Whether a task tells, where it ends, how often it was polled (#3251).
+fn counted() -> bool {
+    static COUNTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *COUNTED.get_or_init(|| std::env::var_os("NIKAIA_COUNT_TASK_RUNS").is_some())
+}
+
+/// **The waker of a task that runs in place** (#3251): rung, it marks the
+/// task due, tells the gate's list of woken tasks once, and wakes whoever
+/// polled it last, so the main line runs it.
+pub(super) struct Wake {
+    woken: std::sync::atomic::AtomicBool,
+    parent: std::sync::Mutex<Option<std::task::Waker>>,
+    line: std::sync::Mutex<Option<(std::sync::Arc<Woken>, u64)>>,
+}
+
+/// **The tasks of a gate's list whose waker rang** (#3251), by their number
+/// in the list: a waker may ring on any thread.
+#[derive(Default)]
+pub struct Woken {
+    pub(super) ids: std::sync::Mutex<Vec<u64>>,
+}
+
+/// **The tasks of a gate's list that are due** (#3251), on its main line's
+/// thread: those whose waker rang, those whose time is asked for, and those
+/// that wait on I/O, each by its number in the list.
+#[derive(Default)]
+pub struct Due {
+    pub(super) woken: std::sync::Arc<Woken>,
+    pub(super) times: std::cell::RefCell<
+        std::collections::BinaryHeap<std::cmp::Reverse<(std::time::Instant, u64)>>,
+    >,
+    pub(super) io: std::cell::RefCell<Vec<u64>>,
+}
+
+fn held<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl std::task::Wake for Wake {
+    fn wake(self: std::sync::Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &std::sync::Arc<Self>) {
+        if !self.woken.swap(true, std::sync::atomic::Ordering::AcqRel)
+            && let Some((line, id)) = held(&self.line).as_ref()
+        {
+            held(&line.ids).push(*id);
+        }
+        let parent = held(&self.parent).clone();
+        if let Some(parent) = parent {
+            parent.wake();
+        }
+    }
 }
 
 type Paused<'b> = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'b>>;
 
 impl<'b> Rested<'b> {
     fn empty() -> std::rc::Rc<Self> {
+        let wake = std::sync::Arc::new(Wake {
+            woken: std::sync::atomic::AtomicBool::new(true),
+            parent: std::sync::Mutex::new(None),
+            line: std::sync::Mutex::new(None),
+        });
         std::rc::Rc::new(Rested {
             task: std::cell::RefCell::new(None),
             queued: std::cell::Cell::new(false),
             began: std::cell::Cell::new(false),
+            waker: std::task::Waker::from(wake.clone()),
+            wake,
+            until: std::cell::Cell::new(None),
+            io: std::cell::Cell::new(false),
+            parent: std::cell::RefCell::new(None),
+            crashes: std::cell::Cell::new(crashes()),
+            runs: std::cell::Cell::new(0),
+            line: std::cell::RefCell::new(None),
         })
     }
 
@@ -543,24 +644,114 @@ impl<'b> Rested<'b> {
         self.task.take()
     }
 
+    /// **Whether it is due** (#3251): its waker rang, its time came, it
+    /// waits on I/O, or a group crashed since its last poll.
+    fn is_due(&self) -> bool {
+        self.wake.woken.load(std::sync::atomic::Ordering::Acquire)
+            || self
+                .until
+                .get()
+                .is_some_and(|until| until <= std::time::Instant::now())
+            || self.io.get()
+            || self.crashes.get() != crashes()
+    }
+
     /// **Poll it in place** where it runs; `true` where nothing of it is left
     /// to wait for. One that waits for a place is not polled: its gate starts
     /// it (D37). One polled already, further up the same poll, is skipped.
+    /// One that is not due is not polled (#3251): what it waits for is asked
+    /// again for it, its time and its I/O, so whoever polls this sees them.
     pub(super) fn poll_in_place(&self, cx: &mut std::task::Context<'_>) -> bool {
         if self.queued.get() {
             return false;
         }
-        let Ok(mut held) = self.task.try_borrow_mut() else {
+        let Ok(mut held_task) = self.task.try_borrow_mut() else {
             return false;
         };
-        let Some(task) = held.as_mut() else {
+        let Some(task) = held_task.as_mut() else {
             return true;
         };
-        if task.as_mut().poll(cx).is_ready() {
-            *held = None;
+        {
+            let mut parent = self.parent.borrow_mut();
+            if !parent.as_ref().is_some_and(|w| w.will_wake(cx.waker())) {
+                *parent = Some(cx.waker().clone());
+                *held(&self.wake.parent) = Some(cx.waker().clone());
+            }
+        }
+        if !self.is_due() {
+            if let Some(until) = self.until.get() {
+                crate::rt::timer::wake_at(until);
+            }
+            return false;
+        }
+        self.wake
+            .woken
+            .store(false, std::sync::atomic::Ordering::Release);
+        let earlier = crate::rt::timer::taken();
+        let untold_earlier = crate::rt::timer::took_untold();
+        self.crashes.set(crashes());
+        self.runs.set(self.runs.get() + 1);
+        let ready = task
+            .as_mut()
+            .poll(&mut std::task::Context::from_waker(&self.waker))
+            .is_ready();
+        let until = crate::rt::timer::taken();
+        let untold = crate::rt::timer::took_untold();
+        // Whoever polls this sees what it waits for, as if polled itself.
+        if let Some(earlier) = earlier {
+            crate::rt::timer::wake_at(earlier);
+        }
+        if let Some(until) = until {
+            crate::rt::timer::wake_at(until);
+        }
+        if untold_earlier || untold {
+            crate::rt::timer::untold();
+        }
+        if ready {
+            *held_task = None;
+            self.until.set(None);
+            self.io.set(false);
+            self.tell_runs();
             return true;
         }
+        self.until.set(until);
+        self.io.set(untold);
+        if let Some((line, id)) = self.line.borrow().as_ref() {
+            if let Some(until) = until {
+                line.times
+                    .borrow_mut()
+                    .push(std::cmp::Reverse((until, *id)));
+            }
+            if untold {
+                line.io.borrow_mut().push(*id);
+            }
+        }
         false
+    }
+
+    /// `NIKAIA_COUNT_TASK_RUNS` (#3251): how often its task was polled, told
+    /// where it ends.
+    fn tell_runs(&self) {
+        if counted() && self.runs.get() > 0 {
+            eprintln!("nikaia: a task ran {} times", self.runs.get());
+            self.runs.set(0);
+        }
+    }
+
+    /// **It joins a gate's list** as its `id`-th task (#3251): what it is
+    /// due for from now on is told there too.
+    pub(super) fn register(&self, line: &std::rc::Rc<Due>, id: u64) {
+        *held(&self.wake.line) = Some((line.woken.clone(), id));
+        *self.line.borrow_mut() = Some((line.clone(), id));
+        if self.wake.woken.load(std::sync::atomic::Ordering::Acquire) {
+            held(&line.woken.ids).push(id);
+        }
+        if let Some(until) = self.until.get() {
+            line.times.borrow_mut().push(std::cmp::Reverse((until, id)));
+        }
+        if self.io.get() {
+            line.io.borrow_mut().push(id);
+        }
     }
 
     /// **What is left of a task that ended**, dropped where it is joined
@@ -592,11 +783,27 @@ impl<'b> Rested<'b> {
         !self.queued.get() && self.task.try_borrow().map_or(true, |held| held.is_some())
     }
 
+    /// Whether it was given its task (#3251).
+    pub(super) fn has_begun(&self) -> bool {
+        self.began.get()
+    }
+
     /// **Its gate starts it** (D37): from here it runs as any started task,
     /// to its first pause now.
     pub(super) fn begin(&self, cx: &mut std::task::Context<'_>) -> bool {
         self.queued.set(false);
         self.poll_in_place(cx)
+    }
+}
+
+impl Drop for Rested<'_> {
+    /// A task dropped at a pause (cancelled, or its block left early) tells
+    /// its polls too (#3251).
+    fn drop(&mut self) {
+        if self.task.get_mut().is_some() {
+            self.tell_runs();
+        }
+        *held(&self.wake.line) = None;
     }
 }
 
@@ -723,17 +930,17 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
             return handle;
         };
         handle.at = Some(at);
-        let mut task: std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'g>> =
-            Box::pin(held_task(group, handle.slot.clone(), at, body));
-        let ended =
-            std::future::poll_fn(|cx| std::task::Poll::Ready(task.as_mut().poll(cx).is_ready()))
-                .await;
-        // One that ended at once was given its task all the same: its gate
-        // drops it (#3237).
-        handle.held.began.set(true);
-        if !ended {
-            handle.held.hold(task);
-        }
+        // Its first poll is in its cell too, so it is counted and asks for
+        // its time there (#3251); one that ended at once was given its task
+        // all the same: its gate drops it (#3237).
+        handle
+            .held
+            .hold(Box::pin(held_task(group, handle.slot.clone(), at, body)));
+        std::future::poll_fn(|cx| {
+            handle.held.poll_in_place(cx);
+            std::task::Poll::Ready(())
+        })
+        .await;
         handle
     }
 
