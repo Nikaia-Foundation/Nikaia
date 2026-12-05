@@ -166,6 +166,7 @@ pub(crate) struct BufferWalk {
     pub(crate) handed: collections::BTreeMap<i64, i64>,
     pub(crate) captured: collections::BTreeMap<String, (i64, collections::BTreeSet<(i64, String)>)>,
     pub(crate) statement: i64,
+    pub(crate) held_bases: collections::BTreeSet<i64>,
     pub(crate) result_carries: bool,
     pub(crate) last_seen: collections::BTreeMap<String, Local>,
     pub(crate) holders: collections::BTreeMap<i64, String>,
@@ -1156,7 +1157,7 @@ pub(crate) fn walked(item: &Item, target: Option<String>, carries: bool, streams
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Block, target: Option<String>, carries: bool, streams: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) -> Option<BufferWalk> {
-    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), mutated: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_how: String::from(""), stream_span: Span { start: 0, end: 0 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new() };
+    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, held_bases: collections::BTreeSet::new(), result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), mutated: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_how: String::from(""), stream_span: Span { start: 0, end: 0 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new() };
     open_scope(&mut walk);
     for arg in args.iter() {
         let parameter = Local { at: 0, path: vec![], origins: collections::BTreeSet::new(), ty: Some(arg.ty.clone()), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, &arg.ty), buffer: false, text: false, number: false, parts: vec![] };
@@ -1394,7 +1395,9 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
         Stmt::Assign { target, op, value } => {
             spawns_in(value, ask, &mut &mut *holes_of, walk);
             nested_blocks(value, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            walk.held_bases = held_receivers(value, ask);
             let mut origins = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+            walk.held_bases.clear();
             let root = match root_of(ask.names, target) { Some(__nikaia_value) => __nikaia_value, None => return };
             let whole = op.is_none() && matches!(target, Expr::Variable(_, _));
             if whole && (text_local(&root, ask, &walk) || a_buffer_local(&root, &walk)) {
@@ -1601,7 +1604,9 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
             origins.insert((at, no_callee));
         },
         _ => {
+            walk.held_bases = held_receivers(value, ask);
             origins = origins_of(value, ask, &mut *holes_of, &mut *unaliased, walk);
+            walk.held_bases.clear();
             if names.len() == 1 {
                 let held = nikaia_std::index::or_maybe(struct_made_by(value, ask, &mut *unaliased), || struct_made_here(value, ask));
                 if held.is_some() {
@@ -2546,8 +2551,45 @@ pub(crate) fn held_whole(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_,
     Some((local.at, no_callee))
 }
 
+pub(crate) fn held_receivers(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<i64> {
+    let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let owns = match value {
+        Expr::MethodCall { method, .. } => { let method = *method; owns_its_text(ask.names.resolve(method)) },
+        _ => false,
+    };
+    if !owns { held_receiver(value, node_key(value), false, ask, &mut out); }
+    out
+}
+
+pub(crate) fn held_receiver(at: &Expr, whole: i64, viewed: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<i64>) {
+    match at {
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let name = ask.names.resolve(method);
+            let views = viewed || views_what_it_is_called_on(name) || name == "first" || name == "last" || name == "get";
+            held_receiver(receiver, whole, views, ask, out);
+        },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); held_receiver(base, whole, viewed, ask, out); },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); held_receiver(base, whole, viewed, ask, out); },
+        _ => { if viewed && node_key(at) != whole && emit_read_a_call(at) { out.insert(node_key(at)); } },
+    }
+}
+
 pub(crate) fn origins_of(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, walk: &mut BufferWalk) -> collections::BTreeSet<(i64, String)> {
     let none: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
+    let node = node_key(expr);
+    if walk.held_bases.contains(&node) {
+        walk.held_bases.remove(&node);
+        let mut out = origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+        walk.held_bases.insert(node);
+        let id = (walk.statement, format!("held@{}", node));
+        if !walk.sources.contains_key(&id) {
+            let source = Source::Copy { at: walk.statement, node, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
+            walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
+        }
+        out.insert(id);
+        return out;
+    }
     match expr {
         Expr::Variable(name, _) => { let name = *name; origins_of_local(ask.names.resolve(name), &walk) },
         Expr::MethodCall { .. } => if ask.given.contains(&node_key(expr)) { none } else { method_origins(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) },
@@ -3169,6 +3211,15 @@ pub(crate) fn keeper_struct(keeper: &str, written: Option<&Type>, walk: &BufferW
 pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, bool)], walk: &BufferWalk, plan: &mut BufferPlan) {
     let mut ways: collections::BTreeMap<String, Escape> = collections::BTreeMap::new();
     for (known, way) in walk.escapes.iter() { if known.0 == id.0 && known.1 == id.1 { ways.insert(escape_word(way), way.clone()); } }
+    let bound_first = id.1.starts_with("held@");
+    if bound_first {
+        for (_, way) in ways.iter() {
+            match way {
+                Escape::Outer(_) => { },
+                _ => { return; },
+            }
+        }
+    }
     let mut leaves = false;
     let mut task = false;
     #[allow(unused_mut)] let mut outer: Vec<String> = vec![];
@@ -3183,6 +3234,7 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
     }
     let mut shedding: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut outer = outer;
     for keeper in outer.iter() { if sheds_across(keeper, path, walk) { shedding.push(nikaia_std::block::Text::from(keeper.to_string())); } }
+    if bound_first && !shedding.is_empty() { return; }
     if task && leaves {
         plan.refusals.push(source_refusal(source, "is passed to a task and also returned from this function.", "The task may outlive the caller, or the caller the task, so neither can be the one that keeps the data alive.", "Give the task a copy with `.clone()`, or pass the task only what it needs and return the rest."));
         return;
@@ -3230,9 +3282,9 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
             let at = *at; let index = *index;
             plan.calls.insert((at.clone(), format!("{}#{}", callee, index)), keep.clone());
         },
-        Source::Copy { at, node, .. } => {
-            let at = *at; let node = *node;
-            plan.calls.insert((at.clone(), format!("clone@{}", node)), keep.clone());
+        Source::Copy { at, .. } => {
+            let at = *at;
+            plan.calls.insert((at.clone(), nikaia_std::block::Text::from(id.1.to_string())), keep.clone());
         },
     }
     if task { for (name, held) in walk.captured.iter() { if held.1.contains(&id) { plan.tethered.insert(nikaia_std::block::Text::from(name.to_string()), held.0); } } }

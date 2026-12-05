@@ -14193,7 +14193,23 @@ fn bounding_by_frame(
 		}
 	}
 	let changed = frame_at_call(frame, path_of(on, words), frame_handed(args, words))
+	// **A length the callee only grows is at least what it was**
+	// (ADR-prover-found-facts-v1 D16): what held of it before the call is kept,
+	// read of a fresh name for the old length, and the length after the
+	// call is at least that, so `r < old` gives `r < xs.len()` again.
+	let mut grown: Vec[(String, i64)] = []
+	for name in changed.lengths {
+		if frame_only_grows(changed, name) {
+			let old = bounding_rename(walk, facts, length_of(name))
+			grown.push((name.clone(), old))
+		}
+	}
 	bounding_after_change(walk, facts, changed)
+	for (name, old) in grown {
+		let len = walk.arena.var(length_of(name))
+		let fact = walk.arena.ge(len, old)
+		bounding_push(walk, facts, fact)
+	}
 	// **A list a call changes loses what was known of its room**
 	// (ADR-prover-checks-v1 D13): the call may grow it, or set it anew.
 	for name in changed.lengths {
@@ -14202,6 +14218,28 @@ fn bounding_by_frame(
 	for name in changed.parts {
 		bounding_forget_room(walk, facts, name)
 	}
+}
+
+/// **Whether a call's frame only grows the list `name`** (ADR-prover-found-facts-v1
+/// D16): its length changes, by methods that only add to it on every path of
+/// the callee and of what it calls (`falls` holds every other change), and
+/// neither the list nor a value it is part of is written whole or through
+/// a method that may change its parts.
+fn frame_only_grows(changed: ref BoundsChanged, name: ref String) -> bool {
+	if changed.falls.contains(name) || name.contains("[") {
+		return false
+	}
+	for value in changed.values {
+		if path_within(name, value) {
+			return false
+		}
+	}
+	for part in changed.parts {
+		if part != name && path_within(name, part) {
+			return false
+		}
+	}
+	return true
 }
 
 /// What a call changes by its callee's frame, added to `out`.
