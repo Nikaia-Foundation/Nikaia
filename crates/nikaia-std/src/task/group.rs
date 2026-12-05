@@ -507,6 +507,10 @@ pub(super) struct Rested<'b> {
     /// **It waits for a place** (D37): unstarted, and polled by nobody until
     /// its gate starts it.
     queued: std::cell::Cell<bool>,
+    /// **It was given its task** (#3237): with the cell empty again and not
+    /// queued it ended, so its gate keeps it no longer; one not given its
+    /// task yet (a deferred task before `start()`) is still to come.
+    began: std::cell::Cell<bool>,
 }
 
 type Paused<'b> = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'b>>;
@@ -516,6 +520,7 @@ impl<'b> Rested<'b> {
         std::rc::Rc::new(Rested {
             task: std::cell::RefCell::new(None),
             queued: std::cell::Cell::new(false),
+            began: std::cell::Cell::new(false),
         })
     }
 
@@ -523,6 +528,13 @@ impl<'b> Rested<'b> {
     fn queue(&self, task: Paused<'b>) {
         *self.task.borrow_mut() = Some(task);
         self.queued.set(true);
+        self.began.set(true);
+    }
+
+    /// A task that runs, from its first pause on, in this cell.
+    fn hold(&self, task: Paused<'b>) {
+        *self.task.borrow_mut() = Some(task);
+        self.began.set(true);
     }
 
     /// The task, taken out: it is dropped, at its pause, or never starts.
@@ -564,6 +576,15 @@ impl<'b> Rested<'b> {
     /// Whether it waits for a place.
     pub(super) fn is_queued(&self) -> bool {
         self.queued.get() && self.task.try_borrow().is_ok_and(|held| held.is_some())
+    }
+
+    /// **Whether its task ended** (#3237): it was given one, which is gone,
+    /// and it does not wait for a place. One polled further up the same poll
+    /// has not.
+    pub(super) fn is_ended(&self) -> bool {
+        self.began.get()
+            && !self.queued.get()
+            && self.task.try_borrow().is_ok_and(|held| held.is_none())
     }
 
     /// Whether it started and has not ended yet.
@@ -678,8 +699,8 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
             return handle;
         };
         handle.at = Some(at);
-        *rest.held.task.borrow_mut() =
-            Some(Box::pin(held_task(group, handle.slot.clone(), at, body)));
+        rest.held
+            .hold(Box::pin(held_task(group, handle.slot.clone(), at, body)));
         std::future::poll_fn(|cx| {
             rest.poll_rest(cx);
             std::task::Poll::Ready(())
@@ -707,8 +728,11 @@ impl<'g, T: 'g, E: 'g> ChildHandle<'g, T, E> {
         let ended =
             std::future::poll_fn(|cx| std::task::Poll::Ready(task.as_mut().poll(cx).is_ready()))
                 .await;
+        // One that ended at once was given its task all the same: its gate
+        // drops it (#3237).
+        handle.held.began.set(true);
         if !ended {
-            *handle.held.task.borrow_mut() = Some(task);
+            handle.held.hold(task);
         }
         handle
     }

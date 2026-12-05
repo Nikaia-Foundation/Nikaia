@@ -261,6 +261,26 @@ pub struct EmitWalk {
 	/// where a name it binds stays there: a bound `text(..)` is the
 	/// backend's own (#1013).
 	pub grammar_nested: bool,
+	/// The rule being written is lexical (its name starts upper case): no
+	/// whitespace is skipped between its elements, so a guarded run of
+	/// characters may be one scan (#3193).
+	pub grammar_lexical: bool,
+	/// The pattern being written is the one a label binds: what it yields
+	/// is read, so a run keeps the backend's own form (#3193).
+	pub grammar_labelled: bool,
+	/// The values the rule being written takes, by name, and each as its
+	/// parameter is written (`name: Type`).
+	pub grammar_value_names: Vec[String],
+	pub grammar_value_params: Vec[String],
+	/// Every name a label binds in the rule being written.
+	pub grammar_labels: Vec[String],
+	/// Each guarded run of characters of the grammar being written, in the
+	/// order its scan `__nikaia_scan_N` was written (#3193): the values its
+	/// function takes, the name its character is bound to, and its guard as
+	/// Rust. The functions follow the grammar.
+	pub grammar_scan_params: Vec[String],
+	pub grammar_scan_names: Vec[String],
+	pub grammar_scan_conds: Vec[String],
 	/// The statements whose keeps have been declared.
 	pub preluded: collections::BTreeSet[i64],
 	/// The wrapper functions a tether needs, written after the items.
@@ -537,6 +557,14 @@ impl EmitWalk {
 			grammar_bytes: false,
 			grammar_raw: false,
 			grammar_nested: false,
+			grammar_lexical: false,
+			grammar_labelled: false,
+			grammar_value_names: [],
+			grammar_value_params: [],
+			grammar_labels: [],
+			grammar_scan_params: [],
+			grammar_scan_names: [],
+			grammar_scan_conds: [],
 			preluded: collections::BTreeSet(),
 			wrappers: [],
 			holding: null,

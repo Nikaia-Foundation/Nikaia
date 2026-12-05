@@ -14196,10 +14196,12 @@ fn bounding_by_frame(
 	// **A length the callee only grows is at least what it was**
 	// (ADR-prover-found-facts-v1 D16): what held of it before the call is kept,
 	// read of a fresh name for the old length, and the length after the
-	// call is at least that, so `r < old` gives `r < xs.len()` again.
+	// call is at least that, so `r < old` gives `r < xs.len()` again. Where
+	// no fact reads the length there is nothing to keep, and a fresh name
+	// with `len >= old` would only weigh on every later query.
 	let mut grown: Vec[(String, i64)] = []
 	for name in changed.lengths {
-		if frame_only_grows(changed, name) {
+		if frame_only_grows(changed, name) && bounding_reads_name(walk, facts, length_of(name)) {
 			let old = bounding_rename(walk, facts, length_of(name))
 			grown.push((name.clone(), old))
 		}
