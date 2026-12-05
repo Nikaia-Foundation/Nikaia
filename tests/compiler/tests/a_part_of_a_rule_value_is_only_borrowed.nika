@@ -1,0 +1,23 @@
+// A rule's value is lent as a function's is (ADR-grammar-actions-v1 D7,
+// ADR-views-v4 D2, #3197): the action reads the caller's, so a part of it
+// handed to what keeps it is `NK2106`, as out of a `for` binding. The
+// check let it through, and Rust refused the closure the rule became:
+// only `FnOnce`, as it moved `v.items` out of the reference.
+struct Node {
+	raw: String,
+	items: Vec[i64],
+}
+
+grammar G {
+	rule WS = "" -> { }
+	entry rule top -> i64 = v:Name j:Moved(v) eof -> { j }
+	rule Name -> Node = r:text("a"+) -> { Node { raw: r, items: [1, 2] } }
+	rule Moved(v: Node) -> i64 = "" -> {
+		let n = Node { raw: v.raw, items: v.items }
+		n.items.len() as i64
+	}
+}
+
+fn main() throws {
+	println(G::top("a") catch { -1 })
+}
