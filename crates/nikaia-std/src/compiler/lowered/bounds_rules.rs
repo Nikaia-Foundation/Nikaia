@@ -483,7 +483,6 @@ pub(crate) fn rules_paired_block(block: &Block, words: &winnow_grammar::Interner
     }
 }
 
-#[inline(always)]
 pub(crate) fn rules_ends(program: &Program, owner: &str, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<(i64, i64)>> {
     let mut out: collections::BTreeMap<String, Vec<(i64, i64)>> = collections::BTreeMap::new();
     for item in program.items.iter() {
