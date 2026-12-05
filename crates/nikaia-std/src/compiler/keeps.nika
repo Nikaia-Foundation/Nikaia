@@ -1259,6 +1259,24 @@ fn classify(
 					&& an_arm_hands_on_what_it_binds(arms, interner) {
 						keep_part(value, interner, context, own, library, walk)
 					}
+				// **What an arm binds of a part of a parameter is a part of
+				// the parameter** (#2417), as it is for the whole one below:
+				// `match n.v { V::S(s) => out.push(s) }` keeps `n`.
+				let part = part_of_a_parameter(value, interner, context)
+				if part != null {
+					let parameter = part ?? ""
+					if !context.lent.contains(parameter) {
+						let mut whole: collections::BTreeSet[String] = collections::BTreeSet()
+						whole.insert(parameter)
+						for arm in arms {
+							let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+							names_a_pattern_binds(arm.pattern, interner, bound)
+							for one in bound {
+								alias(one.clone(), whole, walk.aliases)
+							}
+						}
+					}
+				}
 				// **A name an outer arm bound is a part of the parameter that
 				// arm takes apart**: an inner arm that hands on what it binds
 				// takes the parameter (#1158), as `Ran::Hit(wall) => match
