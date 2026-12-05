@@ -1,0 +1,37 @@
+// #3273 (ADR-380 D2, ADR-269 D20): at `unproved-claims = "warn"` a
+// precondition over an argument that is itself a call is checked when the
+// program runs, over the parameter the argument is bound to; the check
+// never names the prover's own `result@N` in the Rust it builds. `abc`
+// runs and prints 3; an empty text stops at the precondition.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	for text in ["abc", ""] {
+		fs::write(
+			"count.nika",
+			tmp,
+			f"fn need(n: i64) -> i64 {{\n\tassert(n >= 1)\n\treturn n\n}}\n\nfn count(s: String) -> i64 {{\n\treturn s.len() as i64\n}}\n\nfn main() throws {{\n\tlet s = \"{text}\"\n\tprintln(need(count(s)))\n}}\n",
+		)
+		let out = process::run(
+			"sh",
+			["-c", "\"$0\" run --unproved-claims=warn count.nika", toolchain()]; dir: tmp.path().to_text(),
+		)
+		print(out.stdout)
+		for line in out.stderr.lines() {
+			let t = line.trim()
+			if t.starts_with("precondition of") || t.starts_with("n is ") || t.contains("NK1343") {
+				println(t)
+			}
+		}
+		println(f"exit {out.code}")
+	}
+}

@@ -1027,7 +1027,18 @@ impl ProverState {
 					message: claim_text_of(pre.message),
 					operands: operands,
 				}
-				this_reach = CallReach::Checked([check])
+				// A goal that reads a value of the prover's own (`result@N`, a
+				// call's result in the argument; `divisor@N`) names nothing
+				// the language below has at the call: the call reaches the
+				// checked entry, which checks it over the parameters the
+				// arguments are bound to (#3273).
+				let mut in_goal: collections::BTreeSet[String] = collections::BTreeSet()
+				arena.variables(goal ?? 0, in_goal)
+				if !in_goal.iter().any(fn(name) {
+					name.starts_with("result@") || name.starts_with("divisor@")
+				}) {
+					this_reach = CallReach::Checked([check])
+				}
 			}
 			outcome.reach = joined_reach(outcome.reach, this_reach)
 		}

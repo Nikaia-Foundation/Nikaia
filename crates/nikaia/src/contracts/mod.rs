@@ -1066,6 +1066,37 @@ impl nikaia_std::compiler::ledger_items::LedgerInferHost for InferHost<'_> {
         });
     }
 
+    fn preconditions(
+        &self,
+        ats: &[i64],
+        ledger: &Ledger,
+    ) -> Vec<nikaia_std::compiler::ledger_items::UnitPreconditions> {
+        self.timed("requires", || {
+            let held = self.checked.borrow();
+            let checked: &[crate::check::Checked] = &held;
+            let (units, library) = (self.units, self.library);
+            let prove = |at: usize| {
+                let proved = crate::proofs::in_unit(at, || {
+                    panics::proved_for_the_ledger(
+                        units[at],
+                        checked.get(at).map(|c| &c.facts),
+                        ledger,
+                        library,
+                    )
+                });
+                nikaia_std::compiler::ledger_items::UnitPreconditions {
+                    published: proved.published,
+                    asked: proved.asked,
+                }
+            };
+            let order: Vec<usize> = ats.iter().map(|at| *at as usize).collect();
+            match self.parallel {
+                true => crate::proofs::in_parallel(&order, None, prove),
+                false => order.into_iter().map(prove).collect(),
+            }
+        })
+    }
+
     fn infer_tether(&self, ledger: &mut Ledger) {
         self.timed("tether", || tether::infer(ledger, self.units, self.library));
     }
