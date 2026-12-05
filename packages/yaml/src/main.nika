@@ -2146,7 +2146,7 @@ impl Loader {
 			start: n.start,
 			end: n.end,
 			anchor: n.anchor,
-			tag: resolved(self.directives, n.tag),
+			tag: resolved(self.directives, n.tag?.clone()),
 			flow: n.flow,
 			raw: n.raw,
 			style: n.style,
