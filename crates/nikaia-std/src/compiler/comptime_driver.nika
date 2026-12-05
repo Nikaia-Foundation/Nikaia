@@ -181,7 +181,7 @@ fn cr_with_driver(
 	// A line below the `main` this replaces moves by what the new one adds.
 	let moved = cr_lines(main) - cr_lines(rust.between(opened.start, close.end).clone())
 	for (generated, at, unit) in rows {
-		if (generated >= start && generated < end) || at == 0 {
+		if (generated >= start && generated < end) || at == 0 || unit < 0 {
 			continue
 		}
 		// The line a byte is on: after the last line start not past it.
@@ -201,11 +201,23 @@ fn cr_with_driver(
 		}
 		placed.entry(line).or_insert(CrRow { line: line, unit: unit, byte: at })
 	}
-	let mut table: String = "const __NIKAIA_SITES: &[nikaia_std::abort::Site] = &[\n"
-	for (line, row) in placed {
-		table.push_str(f"    ({line}, \"{stopped_at}{row.unit}\", {row.byte}),\n")
+	// **A row holds no pointer** (ADR-300 D9): the unit is an index into
+	// `files`, which names `@0`, `@1`, ... once each.
+	let mut units = 0
+	for (_, row) in placed {
+		if row.unit + 1 > units {
+			units = row.unit + 1
+		}
 	}
-	table.push_str("];\n")
+	let mut table: String = "const __NIKAIA_SITES: nikaia_std::abort::Places = nikaia_std::abort::Places {\nfile: \"\",\nfiles: &["
+	for unit in 0..<units {
+		table.push_str(f"\"{stopped_at}{unit}\", ")
+	}
+	table.push_str("],\nsites: &[\n")
+	for (line, row) in placed {
+		table.push_str(f"    ({line}, {row.unit}, {row.byte}),\n")
+	}
+	table.push_str("],\nbeside: &[],\n};\n")
 	let rest = rust.after(close.end).clone()
 	let empty = rest.find("const __NIKAIA_SITES") ?? return null
 	let shut = rest.find("];\n"; from: empty.start) ?? return null
