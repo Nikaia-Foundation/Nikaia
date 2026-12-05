@@ -1,0 +1,10 @@
+error[NK2106]: `v.items` is stored in `Node.items`, but `v` is only borrowed here.
+   --> tests/a_part_of_a_rule_value_is_only_borrowed.nika:16:3
+    |
+ 16 | 		let n = Node { raw: v.raw, items: v.items }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `v` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.
+    = note: Nikaia never makes a copy behind your back.
+    = help: Hand over a copy: `v.items.clone()`.
+

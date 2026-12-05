@@ -399,8 +399,7 @@ impl CheckState {
             let mut ty = host.type_of(&arg.ty);
             if self.a_lent_rule_value(world, host, arg) {
                 self.facts.lent_rule_values.insert(format!("{}::{}", owner, name));
-                let plain_text = world.words.resolve(arg.ty.name) == "String" && arg.ty.generics.is_empty() && !arg.ty.is_nullable && !arg.ty.is_slice;
-                if plain_text && !arg.ty.is_view {
+                if !arg.ty.is_view {
                     let mut viewed = arg.ty.clone();
                     viewed.is_view = true;
                     ty = host.type_of(&viewed);
