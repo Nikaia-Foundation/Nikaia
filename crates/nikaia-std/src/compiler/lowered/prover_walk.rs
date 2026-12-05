@@ -20,6 +20,7 @@ pub struct ProverWalk {
     pub raw_calls: Vec<RawCarriedCall>,
     pub raw_relays: Vec<RawCarriedRelay>,
     pub leaving: ProverLeaving,
+    pub free_functions: collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -3927,7 +3928,7 @@ pub(crate) fn prover_call_precondition(walk: &mut ProverWalk, callee: &str, call
         prover_record_call(walk, callee, &function.params, &found.claims, &all, None, span, scope, at, words, &mut *ask, &mut *model, &mut *escape, &mut *written_of);
         return;
     }
-    if free_function(program, words, callee).is_some() { return; }
+    if walk.free_functions.contains(nikaia_std::index::as_text(&callee)) { return; }
     if !own.functions.contains_key(nikaia_std::index::as_text(&callee)) {
         let std = match prover_std_requires(walk, callee, library, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return };
         prover_record_call(walk, callee, &std.params, &std.requires, args, Some(call), span, scope, at, words, &mut *ask, &mut *model, &mut *escape, &mut *written_of);

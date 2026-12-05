@@ -58,6 +58,10 @@ pub struct ProverWalk {
 	/// D18, #2485), found once before the walk: `ProverLeaving::of` reads
 	/// every function of the program, too much to ask again at each call.
 	pub leaving: ProverLeaving,
+	/// **The names of the program's free functions** (#3286), found once
+	/// before the walk: a call's precondition asks whether its callee is one
+	/// at every call, too often to read every item each time.
+	pub free_functions: collections::BTreeSet[String],
 }
 
 /// **A part of a value sink that reads a parameter** (ADR-raw-sinks-1 D7,
@@ -10532,7 +10536,7 @@ fn prover_call_precondition(
 	}
 	// **A function of this file is read off the walk alone**: its
 	// precondition is the walk's, which the ledger's only repeats.
-	if free_function(program, words, callee) != null {
+	if walk.free_functions.contains(callee) {
 		return
 	}
 	// **`std`'s ledger is read where the program's is silent** (ADR-269
