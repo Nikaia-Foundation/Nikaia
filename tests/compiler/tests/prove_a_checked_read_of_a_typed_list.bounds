@@ -1,5 +1,5 @@
 bounds in tests/prove_a_checked_read_of_a_typed_list.nika: 4 indexes, 2 proved; 4 operations, 2 proved
-     9  k * 2                  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+     9  k * 2                  checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
     16  xs[at]                 checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
     17  first + xs[at]         checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a call's result (ADR-prover-found-facts-v1 D5)
     17  xs[at]                 proved

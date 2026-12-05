@@ -1,0 +1,81 @@
+// #3284 (ADR-361 D7): a site the walk leaves checked names what it lacks
+// where it used to say only "no fact bounds what it reads". One function
+// per reason: a fixed index into a list of no known length, a value a call
+// returns, a value out of `??`, a name a pattern binds, a name a loop sets
+// to a value that is not a step, a `let` followed to the names it reads,
+// an index held in a field, and one counted back from a list's end.
+pub fn fixed(xs: Vec[i64]) -> i64 sync {
+	return xs[2]
+}
+
+fn pick(n: i64) -> i64 sync {
+	return n * 3
+}
+
+pub fn called(xs: Vec[i64], n: i64) -> i64 sync {
+	let at = pick(n)
+	if at < 0 {
+		return 0
+	}
+	return xs[at]
+}
+
+pub fn taken(xs: Vec[i64], given: i64?) -> i64 sync {
+	let at = given ?? return 0
+	return xs[at]
+}
+
+pub enum Place {
+	At(i64),
+	Nowhere,
+}
+
+pub fn matched(xs: Vec[i64], place: Place) -> i64 sync {
+	return match place {
+		Place::At(at) => xs[at],
+		Place::Nowhere => 0,
+	}
+}
+
+pub fn set(xs: Vec[i64], next: Vec[i64]) -> i64 sync {
+	let mut at = 0
+	let mut sum = 0
+	while at >= 0 && sum < 2 {
+		sum = sum + 1
+		at = next[at]
+	}
+	return xs[at]
+}
+
+pub fn followed(xs: Vec[i64], given: i64?) -> i64 sync {
+	let base = given ?? return 0
+	let at = base as i64 + 1
+	return xs[at]
+}
+
+pub struct Cursor {
+	pub at: i64,
+	pub items: Vec[i64],
+}
+
+impl Cursor {
+	pub fn held(self) -> i64 sync {
+		return self.items[self.at]
+	}
+}
+
+pub fn last(xs: Vec[i64]) -> i64 sync {
+	let mut ys: Vec[i64] = []
+	for x in xs {
+		if x > 2 {
+			ys.push(x)
+		}
+	}
+	return ys[ys.len() - 1]
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+	let next: Vec[i64] = [1, 2, -1]
+	println(f"{fixed(xs)} {called(xs, 1)} {taken(xs, 4)} {matched(xs, Place::At(5))} {set(xs, next)} {followed(xs, 3)} {Cursor { at: 1, items: xs.clone() }.held()} {last(xs)}")
+}

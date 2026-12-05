@@ -23,4 +23,4 @@ bounds in tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth
     34  out.reserve(2)                  proved
     35  out.push(k)                     proved
     36  out.push(k)                     proved
-    45  t[2]                            checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    45  t[2]                            checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

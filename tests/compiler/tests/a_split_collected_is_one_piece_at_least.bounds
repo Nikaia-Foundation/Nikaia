@@ -4,4 +4,4 @@ bounds in tests/a_split_collected_is_one_piece_at_least.nika: 6 indexes, 5 prove
     30  rows[1]   proved
     31  place[0]  proved
     37  parts[0]  proved
-    46  again[0]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    46  again[0]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

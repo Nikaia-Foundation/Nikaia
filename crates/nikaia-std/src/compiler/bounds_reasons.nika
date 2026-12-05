@@ -51,7 +51,56 @@ fn blocked_index(
 	if is_element(index, words) {
 		return reason_element_from(index, body, words)
 	}
-	return from_binding(names_read(index, words), args, body, words, source, gate)
+	if is_int_literal(index) {
+		return reason_fixed()
+	}
+	let found = from_binding(names_read(index, words), args, body, words, source, gate)
+	if found == unbounded() && from_the_end(index, words) {
+		return reason_from_the_end()
+	}
+	if found == unbounded() && reads_a_field(index, words) {
+		return reason_field_index()
+	}
+	return found
+}
+
+/// Whether `index` reads a field of a name or of a path of fields from one,
+/// other than the list whose `.len()` it asks.
+fn reads_a_field(index: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match index {
+		Expr::MethodCall { method, args, .. } => {
+			if args.is_empty() && words.resolve(method) == "len" {
+				return false
+			}
+			let mut found = false
+			for child in check_visit_children(index) {
+				found = found || reads_a_field(child, words)
+			}
+			found
+		},
+		Expr::Field { .. } => a_field_path(index),
+		else => {
+			let mut found = false
+			for child in check_visit_children(index) {
+				found = found || reads_a_field(child, words)
+			}
+			found
+		},
+	}
+}
+
+/// `xs.len() - k`: an index counted back from a list's end.
+fn from_the_end(index: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match index {
+		Expr::Binary { op, lhs, rhs, .. } => op == BinaryOp::Sub
+			&& is_int_literal(rhs)
+			&& match lhs {
+				Expr::MethodCall { method, args, .. } => args.is_empty()
+					&& words.resolve(method) == "len",
+				else => false,
+			},
+		else => false,
+	}
 }
 
 /// **The shape that kept an operation's check**, read off the site. A side
@@ -80,13 +129,20 @@ fn blocked_operation(
 			names.push(name)
 		}
 	}
-	let found = from_binding(names, args, body, words, source, gate)
+	let named = binding_named(names, args, body, words, source, gate)
+	if named != "" {
+		return named
+	}
 	// **A field raised by a number or by another field** (#1681): what
 	// bounds it would be a rule of its type, and none was found.
-	if found == unbounded() && a_field_path(lhs) && (is_int_literal(rhs) || a_field_path(rhs)) {
+	if a_field_path(lhs) && (is_int_literal(rhs) || a_field_path(rhs)) {
 		return counter_field()
 	}
-	return found
+	let lacks = binding_lacks(names, args, body, words, source, gate, 0)
+	if lacks != "" {
+		return lacks
+	}
+	return unbounded()
 }
 
 /// Whether `expr` is a field of a name or of a path of fields from one.
@@ -119,11 +175,45 @@ fn names_read(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> Vec
 }
 
 /// **The reason from how a name was bound**: the first of `names` whose
-/// binding in the function names one, else the old catch-all.
+/// binding in the function names one, else, for the first whose binding
+/// says what it lacks (#3284), that; else the old catch-all.
+fn from_binding(
+	names: ref Vec[String],
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	source: ref String,
+	gate: ref String,
+) -> String {
+	let found = reason_of(names, args, body, words, source, gate, 0)
+	if found == "" {
+		return unbounded()
+	}
+	return found
+}
+
+/// The reason of [`binding_named`], else of [`binding_lacks`]; empty where
+/// neither names one. `depth` counts the `let`s followed to get here.
+fn reason_of(
+	names: ref Vec[String],
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	source: ref String,
+	gate: ref String,
+	depth: i64,
+) -> String {
+	let named = binding_named(names, args, body, words, source, gate)
+	if named != "" {
+		return named
+	}
+	return binding_lacks(names, args, body, words, source, gate, depth)
+}
+
 /// Of a function its callers bound (`gate` is `""`), a parameter, or a
 /// counter a loop runs up to one, is bounded by what the callers hand it;
 /// of another, the reason names the gate that kept it from them.
-fn from_binding(
+fn binding_named(
 	names: ref Vec[String],
 	args: ref Vec[FnArg],
 	body: ref Block,
@@ -153,7 +243,228 @@ fn from_binding(
 			}
 		}
 	}
-	return unbounded()
+	return ""
+}
+
+/// **What the binding lacks** (#3284), asked only where no name's binding
+/// gave one of the reasons above: a call's result, a value out of `??`, a
+/// name a pattern binds, a name a loop sets to other than a step, or the
+/// names a `let`'s arithmetic or conversion reads, followed at most three
+/// `let`s deep.
+fn binding_lacks(
+	names: ref Vec[String],
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	source: ref String,
+	gate: ref String,
+	depth: i64,
+) -> String {
+	if depth > 2 {
+		return ""
+	}
+	let deeper = depth + 1
+	for name in names {
+		let found = lacks_in(body, body, name, -1, args, words, source, gate, deeper)
+		if found != "" {
+			return found
+		}
+		if pattern_binds(body, name, words) {
+			return reason_pattern()
+		}
+	}
+	return ""
+}
+
+/// What the binding of `name` in `block`, or a change to it, lacks; empty
+/// where none says. `loop_at` as in [`binding_reason`]; `deeper` is the
+/// depth of the names a `let` is followed to.
+fn lacks_in(
+	top: ref Block,
+	block: ref Block,
+	name: ref String,
+	loop_at: i64,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	source: ref String,
+	gate: ref String,
+	deeper: i64,
+) -> String {
+	for stmt in block.stmts {
+		let here = match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 && words.resolve(names[0]) == name {
+					value_lacks(value, top, args, words, source, gate, deeper)
+				} else {
+					""
+				}
+			},
+			Stmt::For { bindings, iter, .. } => {
+				if any_named(bindings, name, words) && is_range(iter) {
+					reason_of(names_read(iter, words), args, top, words, source, gate, deeper)
+				} else {
+					""
+				}
+			},
+			Stmt::Assign { target, op, value } => {
+				if loop_at >= 0 && is_name(target, name, words) && !steps(op, value, name, words) {
+					reason_set(source, loop_at)
+				} else {
+					""
+				}
+			},
+			else => "",
+		}
+		if here != "" {
+			return here
+		}
+		let looped = match stmt.node {
+			Stmt::For { .. } => stmt.span.start as i64,
+			Stmt::While { .. } => stmt.span.start as i64,
+			else => loop_at,
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			let found = lacks_in(top, inner, name, looped, args, words, source, gate, deeper)
+			if found != "" {
+				return found
+			}
+		}
+	}
+	return ""
+}
+
+/// What the value a `let` binds lacks: a call's result, a value out of
+/// `??`, or, of arithmetic or a conversion, what the names it reads lack.
+fn value_lacks(
+	value: ref Expr,
+	top: ref Block,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	source: ref String,
+	gate: ref String,
+	deeper: i64,
+) -> String {
+	if is_choice(value) {
+		return choice()
+	}
+	if is_element(value, words) {
+		return reason_element_from(value, top, words)
+	}
+	return match value {
+		Expr::Call { .. } => reason_call(),
+		Expr::SafeMethod { .. } => reason_call(),
+		Expr::MethodCall { receiver, method, .. } => {
+			let called = words.resolve(method)
+			if called == "clone" {
+				reason_of(names_read(receiver, words), args, top, words, source, gate, deeper)
+			} else if called == "len" {
+				""
+			} else {
+				reason_call()
+			}
+		},
+		Expr::Coalesce { value: inner, .. } => match inner {
+			Expr::Call { .. } => reason_call(),
+			Expr::MethodCall { .. } => reason_call(),
+			Expr::SafeMethod { .. } => reason_call(),
+			else => reason_optional(),
+		},
+		Expr::Binary { .. } => reason_of(
+			names_read(value, words),
+			args,
+			top,
+			words,
+			source,
+			gate,
+			deeper,
+		),
+		Expr::Unary { .. } => reason_of(
+			names_read(value, words),
+			args,
+			top,
+			words,
+			source,
+			gate,
+			deeper,
+		),
+		Expr::Cast { .. } => reason_of(
+			names_read(value, words),
+			args,
+			top,
+			words,
+			source,
+			gate,
+			deeper,
+		),
+		else => "",
+	}
+}
+
+/// Whether a `match` arm's pattern in `block`, or a `let` taking a tuple
+/// apart, binds `name`.
+fn pattern_binds(
+	block: ref Block,
+	name: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		let taken_apart = match stmt.node {
+			Stmt::Let { names, .. } => names.len() > 1 && any_named(names, name, words),
+			else => false,
+		}
+		if taken_apart {
+			return true
+		}
+		for e in check_visit_stmt(stmt.node) {
+			match e {
+				Expr::Match { arms, .. } => {
+					for arm in arms {
+						let mut named: Vec[String] = []
+						frame_pattern_names(arm.pattern, words, named)
+						if named.contains(name) {
+							return true
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if pattern_binds(inner, name, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+fn reason_fixed() -> String {
+	return "a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would"
+}
+
+fn reason_from_the_end() -> String {
+	return "an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would"
+}
+
+fn reason_field_index() -> String {
+	return "an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would"
+}
+
+fn reason_call() -> String {
+	return "a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)"
+}
+
+fn reason_optional() -> String {
+	return "a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)"
+}
+
+fn reason_pattern() -> String {
+	return "a name a pattern binds - a `match` arm's or a tuple's part - of which the walk keeps no fact: no decision yet (#3284)"
+}
+
+/// A name the loop at byte `at` sets to a value that is not a step of it.
+fn reason_set(source: ref String, at: i64) -> String {
+	return f"a name the loop on line {bounds_report_line(source, at)} sets to a value that is not a step, for which no invariant was found (ADR-361 D5)"
 }
 
 /// **A counter left open names its loop** (ADR-361 D7, #1634): the loop

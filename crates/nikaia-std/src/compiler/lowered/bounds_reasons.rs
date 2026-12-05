@@ -15,7 +15,39 @@ pub(crate) fn blocked_index(base: &Expr, index: &Expr, args: &[FnArg], body: &Bl
         _ => { },
     }
     if is_element(index, words) { return reason_element_from(index, body, words); }
-    from_binding(&names_read(index, words), args, body, words, source, gate)
+    if is_int_literal(index) { return reason_fixed(); }
+    let found = from_binding(&names_read(index, words), args, body, words, source, gate);
+    if found == unbounded() && from_the_end(index, words) { return reason_from_the_end(); }
+    if found == unbounded() && reads_a_field(index, words) { return reason_field_index(); }
+    found
+}
+
+pub(crate) fn reads_a_field(index: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    match index {
+        Expr::MethodCall { method, args, .. } => {
+            let method = *method;
+            if args.is_empty() && words.resolve(method) == "len" { return false; }
+            let mut found = false;
+            for child in check_visit_children(index) { found = found || reads_a_field(child, words); }
+            found
+        },
+        Expr::Field { .. } => a_field_path(index),
+        _ => {
+            let mut found = false;
+            for child in check_visit_children(index) { found = found || reads_a_field(child, words); }
+            found
+        },
+    }
+}
+
+pub(crate) fn from_the_end(index: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    match index {
+        Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); *op == BinaryOp::Sub && is_int_literal(rhs) && match lhs {
+            Expr::MethodCall { method, args, .. } => { let method = *method; args.is_empty() && words.resolve(method) == "len" },
+            _ => false,
+        } },
+        _ => false,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -25,9 +57,12 @@ pub(crate) fn blocked_operation(op: &BinaryOp, lhs: &Expr, rhs: &Expr, args: &[F
     if *op == BinaryOp::Mul && !is_int_literal(lhs) && !is_int_literal(rhs) { return String::from("a product of two unknowns (#386)"); }
     let mut names = names_read(lhs, words);
     for name in names_read(rhs, words) { if !nikaia_std::list::contains(&names, &name) { names.push(name); } }
-    let found = from_binding(&names, args, body, words, source, gate);
-    if found == unbounded() && a_field_path(lhs) && (is_int_literal(rhs) || a_field_path(rhs)) { return counter_field(); }
-    found
+    let named = binding_named(&names, args, body, words, source, gate);
+    if named != "" { return named; }
+    if a_field_path(lhs) && (is_int_literal(rhs) || a_field_path(rhs)) { return counter_field(); }
+    let lacks = binding_lacks(&names, args, body, words, source, gate, 0);
+    if lacks != "" { return lacks; }
+    unbounded()
 }
 
 pub(crate) fn a_field_path(expr: &Expr) -> bool {
@@ -55,6 +90,18 @@ pub(crate) fn names_read(expr: &Expr, words: &winnow_grammar::InternerContext) -
 }
 
 pub(crate) fn from_binding(names: &[String], args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
+    let found = reason_of(names, args, body, words, source, gate, 0);
+    if found == "" { return unbounded(); }
+    found
+}
+
+pub(crate) fn reason_of(names: &[String], args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, gate: &str, depth: i64) -> String {
+    let named = binding_named(names, args, body, words, source, gate);
+    if named != "" { return named; }
+    binding_lacks(names, args, body, words, source, gate, depth)
+}
+
+pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
     let callers = gate == "";
     for name in names.iter() {
         let found = binding_reason(body, body, name, -1, words, source);
@@ -71,8 +118,104 @@ pub(crate) fn from_binding(names: &[String], args: &[FnArg], body: &Block, words
             }
         }
     }
-    unbounded()
+    String::from("")
 }
+
+pub(crate) fn binding_lacks(names: &[String], args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, gate: &str, depth: i64) -> String {
+    if depth > 2 { return String::from(""); }
+    let deeper = unsafe { nikaia_std::proven::add::<i64>(depth, 1) };
+    for name in names.iter() {
+        let found = lacks_in(body, body, name, -1, args, words, source, gate, deeper);
+        if found != "" { return found; }
+        if pattern_binds(body, name, words) { return reason_pattern(); }
+    }
+    String::from("")
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn lacks_in(top: &Block, block: &Block, name: &str, loop_at: i64, args: &[FnArg], words: &winnow_grammar::InternerContext, source: &str, gate: &str, deeper: i64) -> String {
+    for stmt in block.stmts.iter() {
+        let here = match &stmt.node {
+            Stmt::Let { names, value, .. } => { if names.len() == 1 && words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }) == name { value_lacks(value, top, args, words, source, gate, deeper) } else { String::from("") } },
+            Stmt::For { bindings, iter, .. } => { if any_named(bindings, name, words) && is_range(iter) { reason_of(&names_read(iter, words), args, top, words, source, gate, deeper) } else { String::from("") } },
+            Stmt::Assign { target, op, value } => { if loop_at >= 0 && is_name(target, name, words) && !steps((op).as_ref(), value, name, words) { reason_set(source, loop_at) } else { String::from("") } },
+            _ => String::from(""),
+        };
+        if here != "" { return here; }
+        let looped = match &stmt.node {
+            Stmt::For { .. } => stmt.span.start as i64,
+            Stmt::While { .. } => stmt.span.start as i64,
+            _ => loop_at,
+        };
+        for inner in check_visit_stmt_blocks(&stmt.node) {
+            let found = lacks_in(top, inner, name, looped, args, words, source, gate, deeper);
+            if found != "" { return found; }
+        }
+    }
+    String::from("")
+}
+
+pub(crate) fn value_lacks(value: &Expr, top: &Block, args: &[FnArg], words: &winnow_grammar::InternerContext, source: &str, gate: &str, deeper: i64) -> String {
+    if is_choice(value) { return choice(); }
+    if is_element(value, words) { return reason_element_from(value, top, words); }
+    match value {
+        Expr::Call { .. } => reason_call(),
+        Expr::SafeMethod { .. } => reason_call(),
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let called = words.resolve(method);
+            if called == "clone" { reason_of(&names_read(receiver, words), args, top, words, source, gate, deeper) } else if called == "len" { String::from("") } else { reason_call() }
+        },
+        Expr::Coalesce { value: inner, .. } => { let inner = nikaia_std::boxed::open(inner); match inner {
+            Expr::Call { .. } => reason_call(),
+            Expr::MethodCall { .. } => reason_call(),
+            Expr::SafeMethod { .. } => reason_call(),
+            _ => reason_optional(),
+        } },
+        Expr::Binary { .. } => reason_of(&names_read(value, words), args, top, words, source, gate, deeper),
+        Expr::Unary { .. } => reason_of(&names_read(value, words), args, top, words, source, gate, deeper),
+        Expr::Cast { .. } => reason_of(&names_read(value, words), args, top, words, source, gate, deeper),
+        _ => String::from(""),
+    }
+}
+
+pub(crate) fn pattern_binds(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
+    for stmt in block.stmts.iter() {
+        let taken_apart = match &stmt.node {
+            Stmt::Let { names, .. } => names.len() > 1 && any_named(names, name, words),
+            _ => false,
+        };
+        if taken_apart { return true; }
+        for e in check_visit_stmt(&stmt.node) {
+            match e {
+                Expr::Match { arms, .. } => {
+                    for arm in arms.iter() {
+                        let mut named: Vec<String> = vec![];
+                        frame_pattern_names(&arm.pattern, words, &mut named);
+                        if nikaia_std::list::contains(&named, &name) { return true; }
+                    }
+                },
+                _ => { },
+            }
+        }
+        for inner in check_visit_stmt_blocks(&stmt.node) { if pattern_binds(inner, name, words) { return true; } }
+    }
+    false
+}
+
+pub(crate) fn reason_fixed() -> String { String::from("a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would") }
+
+pub(crate) fn reason_from_the_end() -> String { String::from("an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would") }
+
+pub(crate) fn reason_field_index() -> String { String::from("an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would") }
+
+pub(crate) fn reason_call() -> String { String::from("a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)") }
+
+pub(crate) fn reason_optional() -> String { String::from("a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)") }
+
+pub(crate) fn reason_pattern() -> String { String::from("a name a pattern binds - a `match` arm's or a tuple's part - of which the walk keeps no fact: no decision yet (#3284)") }
+
+pub(crate) fn reason_set(source: &str, at: i64) -> String { format!("a name the loop on line {} sets to a value that is not a step, for which no invariant was found (ADR-361 D5)", bounds_report_line(source, at)) }
 
 pub(crate) fn counter(source: &str, at: i64) -> String { format!("{} on line {} changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)", counter_words(), bounds_report_line(source, at)) }
 

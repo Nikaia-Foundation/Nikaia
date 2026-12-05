@@ -1,7 +1,7 @@
 bounds in tests/outside_data_reaching_a_divisor_or_an_operation_is_marked.nika: 0 indexes, 0 proved; 5 operations, 2 proved
      8  total / parts  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
-    13  100 / n        checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    14  n * 1000       checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    13  100 / n        checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    14  n * 1000       checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
     19  100 / d        proved
     21  small + 1      proved
   outside  13  `100 / n`, `n` from `io::read_to_string`: checked: not proved, an NK1303 site (ADR-prover-refusals-v1 D13)

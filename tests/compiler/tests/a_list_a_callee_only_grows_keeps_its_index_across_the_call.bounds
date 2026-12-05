@@ -3,8 +3,8 @@ bounds in tests/a_list_a_callee_only_grows_keeps_its_index_across_the_call.nika:
     17  i += 1         proved
     45  self.cells[r]  proved
     54  self.cells[r]  proved
-    63  self.cells[r]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    63  self.cells[r]  checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
     70  xs[i]          proved
     73  i += 1         proved
     95  xs[r]          proved
-   101  ys[s]          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+   101  ys[s]          checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
