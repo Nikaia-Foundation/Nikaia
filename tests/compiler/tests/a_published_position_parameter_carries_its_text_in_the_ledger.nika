@@ -1,5 +1,5 @@
 // A published function's position parameters carry their text parameter in
-// its ledger (ADR-text-positions-v2 D10, ADR-037 D8, #3165): the one `from`
+// its ledger (ADR-text-positions-v3 D10, ADR-037 D8, #3165): the one `from`
 // names and the one the body cuts at it, each written `from`; a caller in
 // another package handing a position of another text is `NK1214`.
 use std::env

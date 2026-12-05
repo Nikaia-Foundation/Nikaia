@@ -873,7 +873,7 @@ pub(crate) fn check_core_places_text_cut(state: &mut CheckState, world: &CheckWo
         },
         _ => { },
     }
-    let message = format!("`{}` is cut with brackets, `{}[{}]`, and a text takes no `[…]`: it is cut by name, at its own positions (ADR-text-positions-v2 D3).", shown, shown, cut);
+    let message = format!("`{}` is cut with brackets, `{}[{}]`, and a text takes no `[…]`: it is cut by name, at its own positions (ADR-text-positions-v3 D3).", shown, shown, cut);
     let mut readers = format!("`{}.graphemes` for what a reader sees", shown);
     match index {
         Expr::Range { start, end, inclusive, .. } => {
@@ -1302,7 +1302,7 @@ pub(crate) fn check_pos_undecided(state: &mut CheckState, world: &CheckWorld<'_,
     let typed = local.ty.shown();
     let written: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}: {} from {}`", local.name, typed, text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let lines = nikaia_std::block::Text::from(written.join(", or "));
-    state.findings.push(check_refusal("NK1214", span, format!("`{}` is a position, but which of the texts {} it belongs to is not known here: the body cuts, searches or compares it with none of them.", local.name, shown_texts), vec![String::from("A position parameter belongs to the text parameter the body uses it with; where it uses it with none of several, the signature says which (ADR-text-positions-v2 D10).")], Some(format!("Say which text it belongs to after its type: {}", lines))));
+    state.findings.push(check_refusal("NK1214", span, format!("`{}` is a position, but which of the texts {} it belongs to is not known here: the body cuts, searches or compares it with none of them.", local.name, shown_texts), vec![String::from("A position parameter belongs to the text parameter the body uses it with; where it uses it with none of several, the signature says which (ADR-text-positions-v3 D10).")], Some(format!("Say which text it belongs to after its type: {}", lines))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1319,7 +1319,7 @@ pub(crate) fn check_pos_written_from(state: &mut CheckState, world: &CheckWorld<
         let own = world.words.resolve(arg.name);
         let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match texts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |text| { format!("`{}`", text) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         let shown_texts = if texts.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(quoted.join(", ")) };
-        let notes: Vec<String> = vec![String::from("`from` after a parameter's type names the text parameter a position parameter belongs to (ADR-text-positions-v2 D10).")];
+        let notes: Vec<String> = vec![String::from("`from` after a parameter's type names the text parameter a position parameter belongs to (ADR-text-positions-v3 D10).")];
         if i < params.len() as i64 && !check_pos_carrying(&unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1) { state.findings.push(check_refusal("NK1214", &arg.span, format!("`{}` writes `from {}`, but `{}` is no position: `from` after a parameter says which text a `text::Pos` or `text::Match` belongs to.", own, named, own), notes, Some(format!("Remove `from {}`.", named)))); } else if !nikaia_std::list::contains(&texts, &named) { state.findings.push(check_refusal("NK1214", &arg.span, format!("`{}` writes `from {}`, but `{}` is no text parameter of this function; its text parameters: {}.", own, named, named, shown_texts), notes, Some(String::from("Name one of its text parameters after `from`.")))); }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -1331,7 +1331,7 @@ pub(crate) fn check_pos_handed(state: &mut CheckState, world: &CheckWorld<'_, '_
     let signature: Signature = match check_pos_signature(world, func) { Some(__nikaia_value) => __nikaia_value, None => return };
     if (signature.params.len() as i64) != args.len() as i64 { return; }
     let callee = written_expression(world.words, func);
-    let notes: Vec<String> = if check_pos_text_param(&signature.params) >= 0 { vec![String::from("A position handed to a function belongs to the one text handed beside it, which the function moves and cuts it in (ADR-text-positions-v2 D5).")] } else { vec![String::from("A position handed to a function belongs to the text handed for the text parameter its body uses it with, or its `from` names (ADR-text-positions-v2 D10).")] };
+    let notes: Vec<String> = if check_pos_text_param(&signature.params) >= 0 { vec![String::from("A position handed to a function belongs to the one text handed beside it, which the function moves and cuts it in (ADR-text-positions-v3 D5).")] } else { vec![String::from("A position handed to a function belongs to the text handed for the text parameter its body uses it with, or its `from` names (ADR-text-positions-v3 D10).")] };
     let mut i: i64 = 0;
     for param in signature.params.iter() {
         let at = if check_pos_carrying(&param.1) { check_pos_source_param(&signature, i) } else { -1 };
@@ -1382,7 +1382,7 @@ pub(crate) fn check_pos_returned(state: &mut CheckState, world: &CheckWorld<'_, 
     if held.is_some() && !chosen && !cursor && held_key == text.key { return; }
     let of = written_expression(world.words, &text.text);
     let which = if held.is_none() { String::from("whose text is not known here") } else if chosen { String::from("of a text chosen at run time") } else { format!("of `{}`", written_expression(world.words, &match held { Some(__nikaia_value) => __nikaia_value, None => return }.text)) };
-    state.findings.push(check_refusal("NK1214", span, format!("`{}` is handed back, a position {}, but this function's positions belong to `{}`, its text parameter.", written_expression(world.words, given), which, of), vec![String::from("A caller follows a position handed back to the text it handed for the function's one text parameter (ADR-text-positions-v2 D5).")], Some(format!("Hand back a position of `{}`: its `start()`, `end()`, a match of `{}.find(…)` or a move of one.", of, of))));
+    state.findings.push(check_refusal("NK1214", span, format!("`{}` is handed back, a position {}, but this function's positions belong to `{}`, its text parameter.", written_expression(world.words, given), which, of), vec![String::from("A caller follows a position handed back to the text it handed for the function's one text parameter (ADR-text-positions-v3 D5).")], Some(format!("Hand back a position of `{}`: its `start()`, `end()`, a match of `{}.find(…)` or a move of one.", of, of))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1434,11 +1434,11 @@ pub(crate) fn check_pos_move(state: &mut CheckState, world: &CheckWorld<'_, '_, 
     }
     if units != 1 {
         let said = if units == 0 { "names no unit" } else { "names more than one unit" };
-        state.findings.push(check_refusal("NK1285", span, format!("`{}.{}(…)` {}: a position moves in scalars, in graphemes or in bytes, exactly one of them.", shown, way, said), vec![String::from("A scalar, a grapheme and a byte are steps of different lengths, so a move says which it takes (ADR-text-positions-v2 D4).")], Some(format!("Write one of `{}.{}(scalars: n)`, `{}.{}(graphemes: n)` or `{}.{}(bytes: n)`.", shown, way, shown, way, shown, way))));
+        state.findings.push(check_refusal("NK1285", span, format!("`{}.{}(…)` {}: a position moves in scalars, in graphemes or in bytes, exactly one of them.", shown, way, said), vec![String::from("A scalar, a grapheme and a byte are steps of different lengths, so a move says which it takes (ADR-text-positions-v3 D4).")], Some(format!("Write one of `{}.{}(scalars: n)`, `{}.{}(graphemes: n)` or `{}.{}(bytes: n)`.", shown, way, shown, way, shown, way))));
         return;
     }
     let help: String = String::from("Take the position from the text the move walks: `t.start()`, `t.end()` or a match of `t.find(…)`, bound by a `let` in this function; a scanner that keeps its place holds a `text::Cursor`.");
-    let notes: Vec<String> = vec![String::from("A position is a byte offset below the language: a move is handed the text the position came from, which the compiler follows through names and branches (ADR-text-positions-v2 D4, D5).")];
+    let notes: Vec<String> = vec![String::from("A position is a byte offset below the language: a move is handed the text the position came from, which the compiler follows through names and branches (ADR-text-positions-v3 D4, D5).")];
     let held: Option<CheckPosText> = check_pos_text_of(&state, world, receiver);
     if held.is_none() {
         state.findings.push(check_refusal("NK1214", span, format!("`{}` moves {}, but which text it belongs to is not known here: a position moves only in the text it was taken from.", shown, way), notes, Some(help)));
@@ -1469,7 +1469,7 @@ pub(crate) fn check_pos_in_text(state: &mut CheckState, world: &CheckWorld<'_, '
     if held.cursor { return false; }
     let shown = written_expression(world.words, text);
     let at = written_expression(world.words, position);
-    let notes: Vec<String> = vec![String::from("A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v2 D5).")];
+    let notes: Vec<String> = vec![String::from("A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v3 D5).")];
     let help: String = format!("Take the position from `{}` itself: `{}.start()`, `{}.end()`, or a match of `{}.find(…)`.", shown, shown, shown, shown); #[allow(clippy::redundant_locals)] let notes = notes;
     if held.chosen {
         state.findings.push(check_refusal("NK1214", span, format!("`{}` is {} at `{}`, a position of a text chosen at run time.", shown, doing, at), notes, Some(help)));
@@ -1479,7 +1479,7 @@ pub(crate) fn check_pos_in_text(state: &mut CheckState, world: &CheckWorld<'_, '
     if own.key == held.key { return true; }
     let of = written_expression(world.words, &held.text); #[allow(clippy::redundant_locals)] let notes = notes;
     if of == shown {
-        let renewed: Vec<String> = vec![String::from("A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v2 D5, D9).")];
+        let renewed: Vec<String> = vec![String::from("A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v3 D5, D9).")];
         state.findings.push(check_refusal("NK1214", span, format!("`{}` is {} at `{}`, a position of the text `{}` held before it was given a new value.", shown, doing, at, shown), renewed, Some(format!("Take the position again from the new `{}`: `{}.start()`, `{}.end()`, or a match of `{}.find(…)`.", shown, shown, shown, shown))));
         return false;
     }
@@ -1496,7 +1496,7 @@ pub(crate) fn check_pos_gone(state: &mut CheckState, world: &CheckWorld<'_, '_, 
     let shown = written_expression(world.words, cursor);
     let of = written_expression(world.words, &own.text);
     let which = if held.chosen { String::from("of a text chosen at run time") } else { format!("of `{}`", written_expression(world.words, &held.text)) };
-    state.findings.push(check_refusal("NK1214", span, format!("`{}` goes to `{}`, a position {}, but `{}` holds `{}`.", shown, written_expression(world.words, position), which, shown, of), vec![String::from("A cursor holds one text, and its position is a boundary in it (ADR-text-positions-v2 D6).")], Some(format!("Hand `{}.go` a position of `{}`: one `{}.at()` moved, or a match of `{}.find(…)`.", shown, of, shown, of))));
+    state.findings.push(check_refusal("NK1214", span, format!("`{}` goes to `{}`, a position {}, but `{}` holds `{}`.", shown, written_expression(world.words, position), which, shown, of), vec![String::from("A cursor holds one text, and its position is a boundary in it (ADR-text-positions-v3 D6).")], Some(format!("Hand `{}.go` a position of `{}`: one `{}.at()` moved, or a match of `{}.find(…)`.", shown, of, shown, of))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1519,7 +1519,7 @@ pub(crate) fn check_pos_assigned(state: &mut CheckState, world: &CheckWorld<'_, 
     if given.is_some() && !chosen && given_key == held.key { return; }
     let of = written_expression(world.words, &held.text);
     let which = if given.is_none() { String::from("whose text is not known here") } else if chosen { String::from("of a text chosen at run time") } else { format!("of `{}`", written_expression(world.words, &match given { Some(__nikaia_value) => __nikaia_value, None => return }.text)) };
-    state.findings.push(check_refusal("NK1214", span, format!("`{}` holds positions of `{}`, and is given `{}`, a position {}.", local.name, of, written_expression(world.words, value), which), vec![String::from("A name keeps the text its positions belong to, which every move and cut of it is handed (ADR-text-positions-v2 D5).")], Some(format!("Give `{}` positions of `{}` only: its `start()`, `end()`, a match of `{}.find(…)` or a move of one.", local.name, of, of))));
+    state.findings.push(check_refusal("NK1214", span, format!("`{}` holds positions of `{}`, and is given `{}`, a position {}.", local.name, of, written_expression(world.words, value), which), vec![String::from("A name keeps the text its positions belong to, which every move and cut of it is handed (ADR-text-positions-v3 D5).")], Some(format!("Give `{}` positions of `{}` only: its `start()`, `end()`, a match of `{}.find(…)` or a move of one.", local.name, of, of))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

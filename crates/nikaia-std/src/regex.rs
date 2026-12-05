@@ -12,7 +12,7 @@
 //! floor and today the only one.
 //!
 //! **A match is a view of the searched text** with its `start` and `end`,
-//! `text::Pos`es of that text (ADR-text-positions-v2 D2).
+//! `text::Pos`es of that text (ADR-text-positions-v3 D2).
 
 use std::marker::PhantomData;
 
@@ -51,7 +51,7 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// **One match, a view of the searched text** (ADR-text-positions-v2 D2): where it starts
+/// **One match, a view of the searched text** (ADR-text-positions-v3 D2): where it starts
 /// and ends, both positions of that text, and the matched text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Match<'s> {

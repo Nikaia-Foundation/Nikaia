@@ -1,6 +1,6 @@
 // A position parameter the body uses with none of several text parameters,
 // and no `from`, is `NK1214`, whose help writes the line for each text
-// parameter (ADR-text-positions-v2 D10, #3165).
+// parameter (ADR-text-positions-v3 D10, #3165).
 use std::text
 
 fn two(a: String, b: String, p: text::Pos) -> text::Pos? {

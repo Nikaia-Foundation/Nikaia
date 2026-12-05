@@ -1771,7 +1771,7 @@ pub struct Signature {
 	pub config: Vec[ConfigContract],
 	pub result: Ty?,
 	/// **The text parameter each position parameter belongs to**, where the
-	/// function takes several texts (ADR-text-positions-v2 D10): the one its
+	/// function takes several texts (ADR-text-positions-v3 D10): the one its
 	/// `from` names or the one its body uses it with, by name. A caller hands
 	/// it a position of the text it hands for that one, and the ledger
 	/// writes it `p: text::Pos from a` (ADR-037 D8).

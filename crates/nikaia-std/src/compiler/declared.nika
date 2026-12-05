@@ -430,7 +430,7 @@ fn declared_function(
 		fails_with.push("?")
 	}
 	// **Which text parameter each position parameter belongs to**
-	// (ADR-text-positions-v2 D10), read off the declaration and its body
+	// (ADR-text-positions-v3 D10), read off the declaration and its body
 	// alone, before any caller is checked.
 	let pos_from: Vec[(String, String)] = match item {
 		Item::Fn { body, .. } => check_pos_sources(names, params, args, body),
@@ -553,7 +553,7 @@ fn declared_trait_method(
 		contract.fails_with = ["?"]
 	}
 	// A trait's method has no body: only a written `from` says its
-	// positions' text (ADR-text-positions-v2 D10).
+	// positions' text (ADR-text-positions-v3 D10).
 	let pos_from: Vec[(String, String)] = check_pos_sources(
 		names,
 		params,

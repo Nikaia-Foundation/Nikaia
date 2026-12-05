@@ -1,5 +1,5 @@
 // A cursor's position is one of the text it holds, so it moves there and the
-// cursor goes to it (ADR-text-positions-v2 D5, D6, #743): a scanner steps
+// cursor goes to it (ADR-text-positions-v3 D5, D6, #743): a scanner steps
 // over blanks with `c.rest()` as its peek and a move of `c.at()` as its step.
 use std::text
 
