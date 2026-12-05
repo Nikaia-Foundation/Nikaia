@@ -344,6 +344,19 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                             let name = *name;
                             compared.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
                         },
+                        Expr::MethodCall { receiver, method, args, .. } => {
+                            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                            let m = words.resolve(method);
+                            if args.len() == 1 && (m == "max" || m == "min") {
+                                match receiver {
+                                    Expr::Variable(name, _) => {
+                                        let name = *name;
+                                        compared.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                                    },
+                                    _ => { },
+                                }
+                            }
+                        },
                         Expr::Binary { op, lhs, rhs, .. } => {
                             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                             if *op == BinaryOp::Add || *op == BinaryOp::Sub {
