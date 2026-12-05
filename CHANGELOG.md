@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1616] — 2026-12-05
+
+**Builders' changes (#3234, #3236)**
+- A crash leads its group even when it ran on the pool: the crash's own message now leads at every user-pool setting, ahead of the cancellation it caused in a sibling, and a cancelled sibling's cleanup runs before the group ends (ADR-async-v7 D47).
+- A moved task that sleeps no longer spins: a pausing task moved to the pool (ADR-async-v7 D45) is run once per wake, at its own deadline or after a completion, not over and over until its time comes.
+
 ## [0.0.1615] — 2026-12-05
 
 **A task that calls a small function stays in place (ADR-async-v7 D20) (#3231)**
