@@ -1,10 +1,15 @@
 # What an atomic reference count costs
 
-[ADR-037](../../docs/specification/adr/adr-037.md) D3 expands `Shared` from
-`user_parallelism` — `no` gives `Rc`, `yes` gives `Arc` — **per build**, and says
-of itself that whether the choice could be made *per value* "is a real question
-and is not answered here". This measures what that question is worth, and it is
-the evidence [`docs/history/rc-or-arc.md`](../../docs/history/rc-or-arc.md) rests on.
+When this bench was written, [ADR-037](../../docs/specification/adr/adr-037.md) D3
+expanded `Shared` from the build switch `user_parallelism` (`no` gave `Rc`, `yes`
+gave `Arc`) **per build**, and said of itself that whether the choice could be made
+*per value* "is a real question and is not answered here". This measures what that
+question is worth, and it is the evidence
+[`docs/history/rc-or-arc.md`](../../docs/history/rc-or-arc.md) rests on.
+[ADR-threads-v1](../../docs/specification/adr/adr-threads-v1.md) has since removed
+the switch: there is one build, and a count is plain (`Rc`) where the crossing
+analysis proves the value stays on one thread and atomic (`Arc`) elsewhere (D3).
+The bench is plain Rust and reads no Nikaia setting.
 
 One binary, six shapes, each run as a **pair** whose two halves differ in one
 thing — the reference count — so the difference is the count and nothing else:

@@ -51,9 +51,6 @@ hello/
 [package]
 name = "hello"
 version = "0.1.0"
-
-[build]
-user-parallelism = "no"    # the default; "yes" for the multi-threaded runtime
 ```
 
 ```nika
@@ -106,10 +103,11 @@ useful: it is a message Nikaia should have written itself.
 
 ---
 
-## The two build settings
+## Machine and threads
 
-Two lines in `nikaia.toml` decide how a program is built. They do not change what it
-means, and you do not rewrite code to move between them.
+One line in `nikaia.toml` decides which machine a program is built for, and one line in
+the runtime configuration decides how many threads run it. Neither changes what the
+program means, and you do not rewrite code to move between them.
 
 ### `target`: which machine
 
@@ -118,28 +116,34 @@ library can offer and what a crash does: an unwind where the machine unwinds, a 
 where it traps. `wasm32-unknown` is accepted as a name, but a program for it is refused
 for now, and the compiler says what is missing.
 
-### `user_parallelism`: how much of *your* code runs at once
+### `user-pool`: how much of *your* code runs at once
 
-* **`no`** (the default): your code runs on one thread, over an event loop. Two pieces
-  of your code are never running at the same moment, so there are no data races. This is
-  the setting for web services, CLI tools and edge workers, where you might otherwise use
-  Node.js or Go.
-* **`yes`**: a multi-threaded work-stealing runtime spreads the work over the cores, and
-  thread safety is checked at compile time. This is the setting for heavy computation,
-  where you might otherwise use Rust or C++.
+There is one build. How many threads run your code is set when the program starts, by
+`user-pool` in `nikaia-runtime.toml`, a file read from the working directory (or the one
+`NIKAIA_RUNTIME_CONFIG` names):
 
-At `no`, only your own code is limited to one thread. Waiting for I/O happens on the
+```toml
+# nikaia-runtime.toml
+user-pool = 1
+```
+
+* **`1`**: every task runs on the program's own thread, in one deterministic order, and
+  no worker thread starts. Two pieces of your code are never running at the same moment.
+* **`0`** (the default): a pool of as many threads as the process may run on, its
+  affinity and quota counted, spreads the tasks over the cores. Any other number sets the
+  pool's size. The pool starts at the first task that needs it, so a program that never
+  starts one runs no worker.
+
+At `1`, only your own code is limited to one thread. Waiting for I/O happens on the
 runtime's own threads, and the standard library may still use every core: a file's text,
 for example, is checked in chunks across all of them
 ([ADR-016](../docs/specification/adr/adr-016.md)).
 
-The setting allows parallelism; it does not set a thread count. How many threads serve
-`yes` is the runtime's choice, because it depends on the machine.
+The compiler's thread-safety checks do not read the number, so a program they accept at
+`1` is checked for more threads too, and raising `user-pool` changes no byte it prints. `task::cores()` tells
+the program how large its pool is.
 
-A library built at `no` is still checked against the rules parallel code needs, so it
-also works when a program built at `yes` uses it.
-
-**Design decision:** [ADR-037, the build switches](../docs/specification/adr/adr-037.md)
+**Design decision:** [ADR-threads-v1, one build and `user-pool`](../docs/specification/adr/adr-threads-v1.md)
 
 ---
 
@@ -160,7 +164,7 @@ Real programs live in [`examples/`](../examples/). Copy one into `src/main.nika`
 There are also two Computer Language Benchmarks Game programs, an HTML table that cannot
 be made to leak markup, a program split across three files, and a C library called
 through `extern "C"`. All of them except `fortunes` compile, run, and are checked by
-`cargo test`. The single-file ones are run at both `user_parallelism` settings and must
+`cargo test`. The single-file ones are run at `user-pool = 1` and at the default and must
 print the same output. `fortunes` (the TechEmpower benchmark) is still written ahead of
 the compiler, because it needs a database.
 
