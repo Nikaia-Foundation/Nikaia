@@ -1,0 +1,32 @@
+// A write one past the term (ADR-prover-found-facts-v1 D15, #1790): `add` pushes
+// under `l <= 2 * value.len()`, so no rule `lits < 2 * value.len()` is found and
+// the read `self.value[l / 2]` in `assign` stays checked.
+struct Sat {
+	value: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Sat {
+	fn add(mut self, l: i64) {
+		if l >= 0 && l < 2 * self.value.len() + 1 {
+			self.lits.push(l)
+		}
+	}
+
+	fn assign(mut self, l: i64) {
+		self.value[l / 2] = 1
+	}
+
+	fn first(mut self) {
+		if self.lits.len() > 0 {
+			self.assign(self.lits[0])
+		}
+	}
+}
+
+fn main() throws {
+	let mut s = Sat { value: [0, 0], lits: [] }
+	s.add(3)
+	s.first()
+	println(s.value[1])
+}
