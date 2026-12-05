@@ -1079,7 +1079,75 @@ pub(crate) fn text_source_word(value: Option<&Expr>, ask: &TierAsk<'_, '_, '_, '
             if !tier_a_jump(fallback) { return None; }
             text_source_word(Some(first), ask, walk)
         },
+        Expr::Match { value: subject, arms, .. } => {
+            let subject = nikaia_std::boxed::open(subject);
+            if !hands_subject_on(arms, ask) { return None; }
+            text_source_word(Some(subject), ask, walk)
+        },
         _ => None,
+    }
+}
+
+pub(crate) fn tier_return(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    match value {
+        Expr::Match { value: subject, arms, .. } => {
+            let subject = nikaia_std::boxed::open(subject);
+            if hands_subject_on(arms, ask) {
+                for arm in arms.iter() { if tier_a_jump(&arm.body) { tier_expr(&arm.body, ask, walk); } }
+                tier_return(subject, ask, walk);
+                return;
+            }
+        },
+        _ => { },
+    }
+    let kinds = tier_expr(value, ask, walk);
+    flow_result(value, &kinds, ask, walk);
+}
+
+pub(crate) fn hands_subject_on(arms: &[MatchArm], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> bool { subject_handed(arms, false, ask) }
+
+pub(crate) fn hands_subject_back(arms: &[MatchArm], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> bool { subject_handed(arms, true, ask) }
+
+pub(crate) fn subject_handed(arms: &[MatchArm], returned: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let mut handed = false;
+    for arm in arms.iter() {
+        let back = returned && returns_its_binding(arm, ask);
+        if !back && tier_a_jump(&arm.body) { continue; }
+        if arm.guard.is_some() { return false; }
+        let bound = match arm_binding(arm, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !back {
+            let given = match &arm.body {
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) },
+                _ => return false,
+            };
+            if given != bound { return false; }
+            if returned { continue; }
+        }
+        handed = true;
+    }
+    handed
+}
+
+pub(crate) fn arm_binding(arm: &MatchArm, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    match &arm.pattern {
+        MatchPattern::Path(named) => {
+            if named.len() != 1 || names_a_type(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) })) { return None; }
+            return Some(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()));
+        },
+        _ => return None,
+    }
+}
+
+pub(crate) fn returns_its_binding(arm: &MatchArm, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> bool {
+    if arm.guard.is_some() { return false; }
+    let bound = match arm_binding(arm, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let given = match &arm.body {
+        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); match value { Some(__nikaia_value) => __nikaia_value, None => return false } },
+        _ => return false,
+    };
+    match given {
+        Expr::Variable(name, _) => { let name = *name; return ask.names.resolve(name) == bound },
+        _ => return false,
     }
 }
 
@@ -2494,7 +2562,7 @@ pub(crate) fn flow_result(value: &Expr, kinds: &Kinds, ask: &TierAsk<'_, '_, '_,
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let result = match function.result { Some(__nikaia_value) => __nikaia_value, None => return };
-    let arms = tail_arms(value);
+    let arms = result_arms(value, ask);
     if plain_string(ask.names, &result) && !function.of_a_trait && !arms.is_empty() {
         let mut any = false;
         for arm in arms.iter() {
@@ -2543,6 +2611,30 @@ pub(crate) fn flow_result(value: &Expr, kinds: &Kinds, ask: &TierAsk<'_, '_, '_,
         }
     }
     flow_value(&going_into(&TextOwner::Returned(nikaia_std::block::Text::from(key.to_string())), &result, vec![], false), Some(value), &handed, ask, walk);
+}
+
+pub(crate) fn result_arms<'r>(value: &'r Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> Vec<&'r Expr> {
+    let (subject, arms) = match value {
+        Expr::Match { value: subject, arms, .. } => { let subject = nikaia_std::boxed::open(subject); (subject, arms) },
+        _ => return tail_arms(value),
+    };
+    if !hands_subject_on(arms, ask) { return tail_arms(value); }
+    let mut out: Vec<&Expr> = vec![];
+    for arm in arms.iter() {
+        if tier_a_jump(&arm.body) { continue; }
+        let bound = nikaia_std::index::or(arm_binding(arm, ask), || "".into());
+        match &arm.body {
+            Expr::Block(block, _) => { out.extend(block_tail(block)); },
+            body => {
+                let passed = match body {
+                    Expr::Variable(name, _) => { let name = *name; bound != "" && ask.names.resolve(name) == bound },
+                    _ => false,
+                };
+                if passed { out.push(subject); } else { out.push(body); }
+            },
+        }
+    }
+    out
 }
 
 pub(crate) fn tail_arms(value: &Expr) -> Vec<&Expr> {
@@ -4577,6 +4669,9 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, 
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
+            let handing = read && hands_subject_on(arms, ask);
+            let backing = hands_subject_back(arms, ask) || back && hands_subject_on(arms, ask);
+            walk.read_here = handing || backing;
             let scrutinee = tier_expr(value, ask, walk);
             if scrutinee.still {
                 let whole = source_of(value, ask, walk);
@@ -4597,6 +4692,7 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, 
                     tier_expr(guard, ask, walk);
                 }
                 walk.tail_back = back;
+                walk.read_here = handing && !tier_a_jump(&arm.body);
                 let mut arm_kinds = tier_expr(&arm.body, ask, walk);
                 if back {
                     tie_leaves(&arm.body, -1, None, true, ask, walk);
@@ -4680,8 +4776,7 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, 
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
             let given = match value { Some(__nikaia_value) => __nikaia_value, None => return no_kinds() };
-            let kinds = tier_expr(given, ask, walk);
-            flow_result(given, &kinds, ask, walk);
+            tier_return(given, ask, walk);
             no_kinds()
         },
         Expr::Binary { op, lhs, rhs, .. } => {
