@@ -1139,7 +1139,8 @@ pub(crate) fn emit_async_joined_waited(join: &str, channel: &str, fallback: bool
     let joined = emit_async_during(line, join);
     if fallback { return format!("nikaia_std::task::fallen({})", joined); }
     if channel == "nikaia_std::task::Crashed" { return format!("nikaia_std::task::unfailing({})", joined); }
-    let arrived = format!("nikaia_std::error::arrived({}, {})", joined, site);
+    let mut arrived = format!("nikaia_std::error::arrived({}, {})", joined, site);
+    if line != "" { arrived = format!("{}.settled({}).await", line, arrived); }
     if emit_async_or_crash(channel) { return format!("nikaia_std::task::uncrashed({})?", arrived); }
     format!("{}?", arrived)
 }

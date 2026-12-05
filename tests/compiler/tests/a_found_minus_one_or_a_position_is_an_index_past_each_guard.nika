@@ -1,0 +1,82 @@
+// #2783: a function that hands back `-1` or a position in a list is found
+// `result < xs.len()` (ADR-prover-found-facts-v1 D4, D8) with its floor
+// `-1` (ADR-prover-walk-v1 D8), so a caller's `r >= 0`, `r != -1` or
+// `r > -1` makes `r` an index of `xs`. The issue's own shape takes the list
+// by value; `find_for` returns a `for` binding; `Grid::pick` chooses between two such searches, as sv_simplex's
+// branch-and-bound picks `big_fractional` or `fractional`.
+fn find(xs: Vec[i64], v: i64) -> i64 {
+	let mut i = 0
+	while i < xs.len() {
+		if xs[i] == v {
+			return i
+		}
+		i += 1
+	}
+	return -1
+}
+
+fn find_for(xs: ref Vec[i64], v: i64) -> i64 {
+	for i in 0..<xs.len() {
+		if xs[i] == v {
+			return i
+		}
+	}
+	return -1
+}
+
+struct Grid {
+	cells: Vec[i64],
+	wide: bool,
+}
+
+impl Grid {
+	fn first_odd(ref self) -> i64 {
+		let mut i = 0
+		while i < self.cells.len() {
+			if self.cells[i] % 2 != 0 {
+				return i
+			}
+			i += 1
+		}
+		return -1
+	}
+
+	fn first_big(ref self) -> i64 {
+		let mut i = 0
+		while i < self.cells.len() {
+			if self.cells[i] > 10 {
+				return i
+			}
+			i += 1
+		}
+		return -1
+	}
+
+	fn pick(ref self) -> i64 {
+		let v = if self.wide { self.first_big() } else { self.first_odd() }
+		if v < 0 {
+			return 0
+		}
+		return self.cells[v]
+	}
+}
+
+fn main() throws {
+	let xs = [4, 5, 6]
+	let r = find(xs, 6)
+	if r >= 0 {
+		println(xs[r])
+	}
+	let a = find_for(xs, 5)
+	if a != -1 {
+		println(xs[a])
+	}
+	let b = find_for(xs, 4)
+	if b > -1 {
+		println(xs[b])
+	}
+	let g = Grid { cells: [2, 7, 12], wide: true }
+	println(g.pick())
+	let h = Grid { cells: [2, 7, 12], wide: false }
+	println(h.pick())
+}
