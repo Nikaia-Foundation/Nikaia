@@ -1,0 +1,8 @@
+bounds in tests/a_write_above_twice_a_length_keeps_the_read_checked.nika: 3 indexes, 2 proved; 2 operations, 2 proved
+    11  2 * self.value.len() + 1  proved
+    11  2 * self.value.len()      proved
+    17  self.value[l / 2]         checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    22  self.lits[0]              proved
+    31  s.value[1]                proved
+  derived  add: 0 <= l, proved at the calls on lines 29
+  derived  assign: 0 <= l, proved at the calls on lines 22

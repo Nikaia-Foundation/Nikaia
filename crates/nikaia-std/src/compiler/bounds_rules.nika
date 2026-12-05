@@ -45,8 +45,11 @@ pub struct BoundsRule {
 	pub kind: String,
 	pub a: String,
 	pub b: String,
-	/// Of a `length` rule, `len(a) == times * len(b)` (ADR-prover-found-facts-v1 D6); 1 else.
+	/// Of a `length` rule, `len(a) == times * len(b)` (ADR-prover-found-facts-v1 D6); of an
+	/// `index` rule, every element of `a` lies below `times * len(b) + plus` (D15); 1 else.
 	pub times: i64,
+	/// Of an `index` rule, the constant of its end (D15); 0 else.
+	pub plus: i64,
 }
 
 /// The last segment of a type's name: `BTreeMap` of `collections::BTreeMap`.
@@ -433,6 +436,7 @@ fn rules_candidates(
 		// type's methods names beside it; every literal builds them so,
 		// and every method that writes the fields keeps them at its exits.
 		let paired = rules_paired(program, owner, words)
+		let ends = rules_ends(program, owner, words)
 		let literals = built.get(f"{owner}#lit")?.clone() ?? []
 		for a in scalars.get(owner)?.clone() ?? [] {
 			if dropped.contains(f"{owner}.{a}") {
@@ -463,6 +467,7 @@ fn rules_candidates(
 						a: a.clone(),
 						b: b.clone(),
 						times: 1,
+						plus: 0,
 					})
 				}
 			}
@@ -478,6 +483,7 @@ fn rules_candidates(
 					a: a.clone(),
 					b: "",
 					times: 1,
+					plus: 0,
 				})
 			}
 			for b in fields {
@@ -492,6 +498,7 @@ fn rules_candidates(
 						a: a.clone(),
 						b: b.clone(),
 						times: 1,
+						plus: 0,
 					})
 				}
 			}
@@ -512,6 +519,7 @@ fn rules_candidates(
 						a: a.clone(),
 						b: "",
 						times: 1,
+						plus: 0,
 					})
 				}
 			for b in fields {
@@ -533,6 +541,7 @@ fn rules_candidates(
 							a: a.clone(),
 							b: b.clone(),
 							times: 1,
+							plus: 0,
 						})
 					}
 				// `len(a) == 2 * len(b)`: a fixed multiple, where every
@@ -549,6 +558,7 @@ fn rules_candidates(
 							a: a.clone(),
 							b: b.clone(),
 							times: 2,
+							plus: 0,
 						})
 					}
 				let elements_a = built.get(f"{owner}.{a}")?.clone() ?? []
@@ -561,7 +571,22 @@ fn rules_candidates(
 							a: a.clone(),
 							b: b.clone(),
 							times: 1,
+							plus: 0,
 						})
+						// Below `c * len(b) + d`, a term one method of the
+						// type writes beside `a` (ADR-prover-found-facts-v1 D15).
+						if a != b {
+							for (c, d) in ends.get(f"{a}|{b}")?.clone() ?? [] {
+								out.push(BoundsRule {
+									owner: owner.clone(),
+									kind: "index",
+									a: a.clone(),
+									b: b.clone(),
+									times: c,
+									plus: d,
+								})
+							}
+						}
 						for (of, m) in results {
 							if of == owner && !rules_has(out, owner, "result", m, b) {
 								out.push(BoundsRule {
@@ -570,6 +595,7 @@ fn rules_candidates(
 									a: m.clone(),
 									b: b.clone(),
 									times: 1,
+									plus: 0,
 								})
 							}
 						}
@@ -584,6 +610,7 @@ fn rules_candidates(
 								a: a.clone(),
 								b: b.clone(),
 								times: 1,
+								plus: 0,
 							})
 						}
 					}
@@ -601,6 +628,7 @@ fn rules_candidates(
 							a: a.clone(),
 							b: b.clone(),
 							times: 1,
+							plus: 0,
 						})
 					}
 			}
@@ -880,6 +908,144 @@ fn rules_paired_block(
 				}
 			}
 		}
+	}
+}
+
+/// **The ends `c * self.b.len() + d` one method of `owner` writes beside a
+/// field `a`**, by `a|b` (ADR-prover-found-facts-v1 D15): the terms an
+/// `index` rule of `a` below `b` is proposed with besides `len(b)` itself;
+/// `c >= 1`, and `c = 1, d = 0` left out.
+fn rules_ends(
+	program: ref Program,
+	owner: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Vec[(i64, i64)]] {
+	let mut out: collections::BTreeMap[String, Vec[(i64, i64)]] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				if words.resolve(target.name) != owner {
+					continue
+				}
+				for method in methods {
+					match method.node {
+						Item::Fn { body, .. } => {
+							let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+							let mut terms: Vec[(String, i64, i64)] = []
+							rules_ends_block(body, words, named, terms)
+							for (b, c, d) in terms {
+								for a in named {
+									if a == b {
+										continue
+									}
+									let key = f"{a}|{b}"
+									let mut held = out.get(key)?.clone() ?? []
+									if !held.iter().any(fn(p) { p.0 == c && p.1 == d }) {
+										held.push((c, d))
+										out.insert(key, held)
+									}
+								}
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The fields of `self` a block names, and the terms `c * self.b.len() +
+/// d` it writes (`rules_ends`).
+fn rules_ends_block(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut named: collections::BTreeSet[String],
+	mut terms: Vec[(String, i64, i64)],
+) {
+	for stmt in block.stmts {
+		for e in check_visit_stmt(stmt.node) {
+			match e {
+				Expr::Field { base, name, .. } => {
+					if rules_is_self(base, words) {
+						named.insert(words.resolve(name).clone())
+					}
+				},
+				else => {},
+			}
+			let term = rules_end_term(e, words)
+			if term != null {
+				let (b, c, d) = term ?? continue
+				if c >= 1 && (c != 1 || d != 0) {
+					terms.push((b, c, d))
+				}
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			rules_ends_block(inner, words, named, terms)
+		}
+	}
+}
+
+/// `(b, c, d)` of `c * self.b.len() + d` (`- d`, `self.b.len() * c`, `c`
+/// or `d` left out), the constants whole-number literals.
+fn rules_end_term(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> (String, i64, i64)? {
+	match expr {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op == BinaryOp::Add || op == BinaryOp::Sub {
+				let d = rules_literal_int(rhs) ?? return null
+				let (b, c, _) = rules_end_term(lhs, words) ?? return null
+				return (b, c, if op == BinaryOp::Add { d } else { 0 - d })
+			}
+			if op == BinaryOp::Mul {
+				let left = rules_literal_int(lhs)
+				if left != null {
+					let b = rules_self_length(rhs, words) ?? return null
+					return (b, left ?? 1, 0)
+				}
+				let c = rules_literal_int(rhs) ?? return null
+				let b = rules_self_length(lhs, words) ?? return null
+				return (b, c, 0)
+			}
+			return null
+		},
+		else => {
+			let b = rules_self_length(expr, words) ?? return null
+			return (b, 1, 0)
+		},
+	}
+}
+
+/// `n` of a whole-number literal `n`.
+fn rules_literal_int(expr: ref Expr) -> i64? {
+	return match expr {
+		Expr::LitInt { value, negative, .. } => integer_as_count(integer(value, negative)),
+		else => null,
+	}
+}
+
+/// `b` of `self.b.len()`.
+fn rules_self_length(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+	match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if !args.is_empty() || words.resolve(method) != "len" {
+				return null
+			}
+			return match receiver {
+				Expr::Field { base, name, .. } => if rules_is_self(base, words) {
+					words.resolve(name).clone()
+				} else {
+					null
+				},
+				else => null,
+			}
+		},
+		else => return null,
 	}
 }
 
@@ -2102,7 +2268,7 @@ fn rules_why_none() -> RulesWhy {
 
 /// A candidate by its kind and fields, its owner aside.
 fn rules_key(rule: ref BoundsRule) -> String {
-	return f"{rule.kind}|{rule.a}|{rule.b}|{rule.times}"
+	return f"{rule.kind}|{rule.a}|{rule.b}|{rule.times}|{rule.plus}"
 }
 
 /// **What `rules_check_once` just failed, said of whom** (ADR-369 D5): each
@@ -2387,7 +2553,7 @@ fn rules_claim(rule: ref BoundsRule) -> String {
 		"length" => if rule.times == 1 { f"{rule.a}.len() == {rule.b}.len()" } else {
 			f"{rule.a}.len() == {rule.times} * {rule.b}.len()"
 		},
-		"index" => f"every element of {rule.a} is in 0..<{rule.b}.len()",
+		"index" => f"every element of {rule.a} is in 0..<{rules_end_text(rule)}",
 		"result" => f"{rule.a}() hands back a position of {rule.b}",
 		"ascending" => f"{rule.a} ascends: {rule.a}[i] <= {rule.a}[i + 1]",
 		"capped" => f"every element of {rule.a} is in 0..{rule.b}.len()",
@@ -2881,7 +3047,8 @@ fn rules_give(
 			if elements && !walk.pinned.contains(root) {
 				let each = walk.arena.var(name)
 				let low_each = walk.arena.ge(each, zero)
-				let high_each = walk.arena.lt(each, b)
+				let end = rules_end(walk, rule, b)
+				let high_each = walk.arena.lt(each, end)
 				let low = bounding_each_guarded(walk, low_each)
 				let high = bounding_each_guarded(walk, high_each)
 				walk.rule_facts.push((name.clone(), low))
@@ -3160,6 +3327,36 @@ fn rules_times(mut walk: BoundsWalk, times: i64, b: i64) -> i64 {
 	return walk.arena.mul(k, b)
 }
 
+/// **The end of an `index` rule**, `times * b + plus` of its length term `b`
+/// (ADR-prover-found-facts-v1 D15): `b` itself where `times` is 1 and `plus` 0.
+fn rules_end(mut walk: BoundsWalk, rule: ref BoundsRule, b: i64) -> i64 {
+	return rules_end_of(walk, rule.times, rule.plus, b)
+}
+
+fn rules_end_of(mut walk: BoundsWalk, times: i64, plus: i64, b: i64) -> i64 {
+	let multiple = rules_times(walk, times, b)
+	if plus == 0 {
+		return multiple
+	}
+	let d = walk.arena.int(plus)
+	return walk.arena.add(multiple, d)
+}
+
+/// The end of an `index` rule as a program writes it: `b.len()`,
+/// `2 * b.len() + 1`.
+fn rules_end_text(rule: ref BoundsRule) -> String {
+	let multiple = if rule.times == 1 { f"{rule.b}.len()" } else {
+		f"{rule.times} * {rule.b}.len()"
+	}
+	if rule.plus > 0 {
+		return f"{multiple} + {rule.plus}"
+	}
+	if rule.plus < 0 {
+		return f"{multiple} - {0 - rule.plus}"
+	}
+	return multiple
+}
+
 /// The list whose element names every value a rule of `kind` bounds:
 /// `list` itself, or `list[]` for the values of its inner lists.
 fn rules_values_of(list: ref String, kind: ref String) -> String {
@@ -3380,6 +3577,8 @@ fn rules_exit(
 				returned ?? continue,
 				"self",
 				rule.b,
+				1,
+				0,
 				context,
 				program,
 				words,
@@ -3484,13 +3683,16 @@ fn rules_term_is(walk: ref BoundsWalk, term: i64, times: i64, name: ref String) 
 }
 
 /// Whether `value` is a position of `self.b`: `0 <= value < len(self.b)`,
-/// or the result of a method a `result` rule of `b` holds of.
+/// or the result of a method a `result` rule of `b` holds of; with `times`
+/// and `plus`, `0 <= value < times * len(self.b) + plus` (ADR-prover-found-facts-v1 D15).
 fn rules_position(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
 	value: ref Expr,
 	of: ref String,
 	b: ref String,
+	times: i64,
+	plus: i64,
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -3499,16 +3701,20 @@ fn rules_position(
 	let called = rules_called(walk, value, context, words)
 	if called != null {
 		let (root, owner, method) = called ?? return false
-		if root == of && rules_has(walk.rules, owner, "result", method, b) {
-			return true
-		}
+		if root == of
+			&& times == 1
+			&& plus == 0
+			&& rules_has(walk.rules, owner, "result", method, b) {
+				return true
+			}
 	}
 	// An element read out of a list whose every element facts bound: what
 	// holds of each element holds of it (ADR-prover-found-facts-v1 D3).
 	let read = rules_element_read(walk, value, facts, words)
 	let v = read ?? bounding_lin(walk, value, facts, context, program, words) ?? return false
 	let zero = walk.arena.int(0)
-	let len = walk.arena.var(length_of(f"{of}.{b}"))
+	let length = walk.arena.var(length_of(f"{of}.{b}"))
+	let len = rules_end_of(walk, times, plus, length)
 	let low = walk.arena.ge(v, zero)
 	let high = walk.arena.lt(v, len)
 	let inside = walk.arena.and([low, high])
@@ -3794,6 +4000,8 @@ fn rules_element_write(
 							value,
 							root,
 							rule.b,
+							rule.times,
+							rule.plus,
 							context,
 							program,
 							words,
@@ -3840,7 +4048,7 @@ fn rules_positions(
 		else => return false,
 	}
 	for item in items {
-		if !rules_position(walk, facts, item, of, b, context, program, words, ask) {
+		if !rules_position(walk, facts, item, of, b, 1, 0, context, program, words, ask) {
 			return false
 		}
 	}
@@ -4125,7 +4333,19 @@ fn rules_at_call(
 			}
 			if rule.kind == "index" && on == a {
 				let kept = if method == "push" && args.len() == 1 {
-					rules_position(walk, facts, args[0], root, rule.b, context, program, words, ask)
+					rules_position(
+						walk,
+						facts,
+						args[0],
+						root,
+						rule.b,
+						rule.times,
+						rule.plus,
+						context,
+						program,
+						words,
+						ask,
+					)
 				} else {
 					rules_takes_away(method) || (keeps_length(method) && method != "fill")
 				}
@@ -4136,7 +4356,19 @@ fn rules_at_call(
 			}
 			if rule.kind == "inner" && (inner ?? "") == a {
 				let kept = if method == "push" && args.len() == 1 {
-					rules_position(walk, facts, args[0], root, rule.b, context, program, words, ask)
+					rules_position(
+						walk,
+						facts,
+						args[0],
+						root,
+						rule.b,
+						rule.times,
+						rule.plus,
+						context,
+						program,
+						words,
+						ask,
+					)
 				} else {
 					rules_takes_away(method) || (keeps_length(method) && method != "fill")
 				}

@@ -1,0 +1,46 @@
+// ADR-async-v7 D47, #3234: after a crash nobody took, the group ends with
+// the crash, which leads, at every setting and placement. `p` pauses and
+// shares nothing, so at `user-pool = 2` it moves to the pool (D45) and races
+// `a`; at `user-pool = 1` it is polled in place and its crash cancels `a`
+// first. Either way the read of `a` is a sibling's end, which the threads
+// decide, and travels after the crash, so only `boom` leads. Each setting
+// runs the child ten times; every run prints the same line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+	fs::write("pool-2.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		f"use std::task\nuse std::thread\nuse std::time\n\nfn elsewhere(s: String, main: thread::Id) -> bool {{\n\treturn s.len() > 0 && thread::id() != main\n}}\n\nfn side(n: i64) -> i64 {{\n\tlet mut t = 0\n\tlet mut i = 0\n\twhile i < n {{\n\t\tt += i\n\t\ti += 1\n\t}}\n\treturn t + 1\n}}\n\nfn boom(n: i64) -> i64 {{\n\tif n > 0 {{\n\t\tpanic(\"boom\")\n\t}}\n\treturn n\n}}\n\nfn boom_later(n: i64) -> i64 {{\n\ttime::sleep(0.millis())\n\treturn boom(n)\n}}\n\nfn pausing_crash(n: i64) -> String throws {{\n\tlet main = thread::id()\n\tlet s = f\"row {{n}}\"\n\tlet p = async boom_later(n)\n\tlet a = async elsewhere(s, main)\n\tlet b = side(n)\n\tlet x = a\n\treturn f\"{{p}} {{x}} {{b}}\"\n}}\n\nfn main() throws {{\n\tlet c = pausing_crash(1) catch {{\n\t\tmatch error {{\n\t\t\ttask::Crashed {{ message, .. }} => f\"crashed: {{message}}\",\n\t\t\telse => \"failed\",\n\t\t}}\n\t}}\n\tprintln(f\"leads: {{c}}\")\n}}\n",
+	)
+	for setting in ["1", "2"] {
+		let mut seen: Vec[String] = []
+		let mut runs = 0
+		while runs < 10 {
+			let out = process::run(
+				toolchain(),
+				["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
+			)
+			let line = f"exit {out.code}, {out.stdout.trim()}"
+			if !seen.contains(line) {
+				seen.push(line)
+			}
+			runs += 1
+		}
+		println(f"user-pool {setting}:")
+		for line in seen {
+			println(line)
+		}
+	}
+}
