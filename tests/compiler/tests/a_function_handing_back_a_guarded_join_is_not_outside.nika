@@ -32,8 +32,8 @@ fn chosen(store: String, key: String) -> String {
 fn main() throws {
     let store = env::current_main()?.display() ?? "."
     let asked = cli::args().nth(1) ?? "abc"
-    let bin = built(store.clone(), asked.clone())
-    let other = kept(store.clone(), asked.clone())
+    let bin = built(store, asked)
+    let other = kept(store, asked)
     let third = chosen(store, asked)
     if cli::args().nth(5) != null {
         process::run(bin, [])
