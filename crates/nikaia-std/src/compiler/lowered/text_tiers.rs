@@ -6066,10 +6066,11 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
         }
     }
     for (from, to) in flows.lent_back.iter() {
-        if lent.contains(nikaia_std::index::as_text(&from)) && !lent.contains(nikaia_std::index::as_text(&to)) && !same_tier(&nikaia_std::index::or(match *nikaia_std::index::get(&out, to) {
+        let tier = match match *nikaia_std::index::get(&out, to) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || Tier::Owned), &Tier::View) {
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if lent.contains(nikaia_std::index::as_text(&from)) && !lent.contains(nikaia_std::index::as_text(&to)) && !same_tier(&tier, &Tier::View) {
             unlent.insert(nikaia_std::block::Text::from(from.to_string()));
             lent.remove(nikaia_std::index::as_text(&from));
         }

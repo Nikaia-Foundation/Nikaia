@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
 
 [dependencies]
-ahash = ["0.8.15"]
+ahash = ["0.8.16"]
 aho-corasick = ["1.1.5"]
 allocator-api2 = ["0.2.22"]
 bitflags = ["2.13.2"]
