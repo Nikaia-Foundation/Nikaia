@@ -48,6 +48,8 @@ pub(crate) fn project_batch_crate(names: &[String], ks: &[i64], modules: &[Strin
     nikaia_std::block::Text::from(parts.join(""))
 }
 
+pub fn project_batch_warned(entry: &std::path::Path) -> fs::Path { nikaia_std::fs::path::with_extension(&(entry), std::path::Path::new(&("warned"))) }
+
 pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, list: &std::path::Path, no_cache: bool) -> Result<(String, Vec<fs::Path>), nikaia_std::error::Thrown<ProjectDriveRefusal>> {
     let text = match fs::read_to_string(list, &fs::Root::Anywhere).await {
         Ok(value) => value,
@@ -70,10 +72,15 @@ pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, 
     let mut sources: Vec<fs::Path> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lowered.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, made) = __nikaia_item; 
-        if k >= listed.len() as i64 { continue; }
-        let (rust, read) = match made { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if k >= listed.len() as i64 || k >= entries.len() as i64 { continue; }
+        let (rust, read, warnings) = match made { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let entry = nikaia_std::fs::path::clone(&(*nikaia_std::index::get(&entries, nikaia_std::index::at(k))));
+        match fs::write(&project_batch_warned(&entry), &fs::Root::Anywhere, warnings, false, true).await {
+            Ok(_) => {},
+            Err(error) => { return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("writing the warnings of {}: {}", nikaia_std::fs::path::display(&(entry)), error)), &"project_batch_lowered")); },
+        };
         let module = match project_batch_module(k, &rust) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        names.push(nikaia_std::block::Text::from((*nikaia_std::index::get(&listed, nikaia_std::index::at(k))).to_string()));
+        names.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&listed, (k) as usize) }).to_string()));
         ks.push(k);
         modules.push(module);
         sources.reserve(read.iter().size_hint().0); for source in read.iter() { sources.push(nikaia_std::fs::path::clone(&(source))); }
