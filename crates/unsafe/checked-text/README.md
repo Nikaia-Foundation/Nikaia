@@ -32,6 +32,7 @@ assert_eq!(CheckedText::check(b"ok\xFFno".to_vec()).err(), Some(2));
 | :--- | :--- | :--- |
 | `as_str` (so `Deref`) | `str::from_utf8_unchecked` | `check` validated the bytes before the value existed, and they are reached only through `&self`: nothing hands out a way to change them |
 | `into_string` | `String::from_utf8_unchecked` | validated in `check`, owned here since |
+| `into_str` | `str::from_utf8_unchecked` | validated in `check`, borrowed shared for `'a` since |
 | `CheckedRun::text` | `str::from_utf8_unchecked` | `check` validated `bytes[from..to]` and recorded the bytes' address and length; `text` hands out only a range inside that stretch, only while `as_ref` still gives that address and length, and only where both its ends begin a character (inside text, every byte that does not continue a character begins one). The bytes are reached mutably only through `get_mut`, which forgets the stretch first, and a `&[u8]` rules out interior mutability, so unchanged address and length mean unchanged bytes |
 | `OnDemand::text` | `str::from_utf8_unchecked` | the `OnceLock` holds `Ok` only after the whole of the bytes was validated, and they are reached only through `&self` |
 | `map` (feature `map`) | `memmap2::Mmap::map` | a private, read-only mapping. **One caveat is accepted, not ruled out**: another process that truncates or rewrites the file while it is mapped changes what this value reads. That is true of every memory map, and it is why a program that maps a file must own it for the duration. |

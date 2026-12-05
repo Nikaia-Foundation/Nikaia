@@ -6361,6 +6361,32 @@ impl EmitState {
 				)
 				return
 			}
+		// **A position's scalars are counted in its text** (ADR-text-positions-v3
+		// D11): the one the checker followed it to (D5), or in a grammar's
+		// action the input (D7).
+		if name == "scalars" && args.len() == 0 {
+			if self.facts.pos_input_scalars.contains(node_key(node)) {
+				out.push("nikaia_std::grammar::position_scalars(input, ")
+				self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)
+				out.push(")")
+				return
+			}
+			let counted: Expr? = self.facts.pos_moves.get(node_key(node))?.clone()
+			match counted {
+				null => {},
+				text => {
+					out.push("nikaia_std::text::scalars_before(&")
+					self.emit_core_nested(world, walk, out, host, text, 255, depth, flow, scope)
+					if self.facts.pos_cursor_moves.contains(node_key(node)) {
+						out.push(".text()")
+					}
+					out.push(", ")
+					self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)
+					out.push(")")
+					return
+				},
+			}
+		}
 		// **A `Bytes` cut by a set** (ADR-375 D3): `std`'s `split`, which
 		// takes a `Bytes`, a cut and a text's own bytes alike.
 		if name == "split"

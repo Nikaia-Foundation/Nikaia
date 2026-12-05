@@ -1019,7 +1019,14 @@ for c in name.scalars { if c == 'ä' { … } }
 comes from the text: `s.start()`, `s.end()`, a match, a move, a grammar run
 over the text. No number becomes one, and it takes no arithmetic; two
 positions of one text compare with `<` and `==`. Below the language it is a
-byte offset.
+byte offset. **A position reads as a number in a unit it names**
+([ADR-text-positions-v3](adr/adr-text-positions-v3.md) D11): `p.bytes()` is the
+number of bytes from the start of its text up to it, `p.scalars()` the number of
+scalars, both `i64`; they are `t.before(p).bytes.len()` and
+`t.before(p).scalars.count()` for the text `t` it belongs to, written where that
+text has no name, as in a grammar's action. `bytes()` costs nothing;
+`scalars()` counts, one pass over the scalars before `p`. No number becomes a
+position again.
 
 **A search gives a match.** `s.find(needle; from: text::Pos) -> text::Match?`
 finds the first match at or after `from` (default `s.start()`), `s.rfind(needle)
