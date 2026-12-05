@@ -178,7 +178,8 @@ fn an_arm_that_looks_inside_a_box_does_not_cover_its_variant() {
 
 /// **What the lowering does not reach is refused by name** (D4, D5): a
 /// pattern that looks inside a box inside a boxed part, and one that looks
-/// inside a box in one alternative of an `|`. (A guard that reads a name bound
+/// inside a box in one alternative of an `|` below the top of the pattern (an
+/// `|` at the top is split into arms, D5 item 4, #3247). (A guard that reads a name bound
 /// in there is no longer one of them: D5 item 2, below.)
 #[test]
 fn a_pattern_too_deep_inside_a_box_is_refused_with_the_way_that_works() {
@@ -188,8 +189,8 @@ fn a_pattern_too_deep_inside_a_box_is_refused_with_the_way_that_works() {
             "inside a part that is itself behind a pointer",
         ),
         (
-            "Expr::Add(Expr::Num(a), b) | Expr::Add(b, Expr::Num(a)) => a,",
-            "in one alternative of an `|` pattern",
+            "Expr::Add(Expr::Add(Expr::Num(a), c) | Expr::Add(c, Expr::Num(a)), b) => a,",
+            "in one alternative of an `|` below the top",
         ),
     ] {
         let source = format!(
