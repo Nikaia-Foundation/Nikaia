@@ -2148,10 +2148,7 @@ impl Loader {
 			else => n.value
 		}
 		self.made += 1
-		let full = match resolved(self.directives, n.tag) {
-			null => null
-			t => t.clone()
-		}
+		let full = resolved(self.directives, n.tag)
 		let out = Node {
 			start: n.start,
 			end: n.end,
