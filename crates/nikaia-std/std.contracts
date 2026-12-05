@@ -6881,9 +6881,14 @@ signature = "() -> i64"
 # Give the thread up once (Part II 11.1): a suspension point with no I/O and
 # no time behind it. The task goes behind the ready ones and returns when it
 # is polled again; no `sync` line, like `time::sleep`.
+#
+# `touches = []`, as `time::sleep`'s and for its reason
+# ([ADR-async-v7](../../docs/specification/adr/adr-async-v7.md) D7, #3146): a
+# pause touches no data; that it pauses is the missing `sync` line.
 [fn."task::yield"]
 pub = true
 panics = false
+touches = []
 signature = "()"
 
 # **One mechanism, said three ways rather than three things**
@@ -7306,15 +7311,19 @@ signature = "(self, earlier: time::Instant) -> time::Duration"
 # while it does. That is the whole difference between this and the language
 # below's `thread::sleep`, and it is why the entry is here rather than nowhere.
 #
-# No `touches`, and its absence is the fail-closed answer rather than an
-# omission: what a wait orders against is everything, because the point of it is
-# that time passes in between.
+# **`touches = []`: a pause touches no data**
+# ([ADR-async-v7](../../docs/specification/adr/adr-async-v7.md) D7, #3146).
+# That it pauses is a fact of its own, the missing `sync` line, and every rule
+# that orders by pausing reads that line, never `touches`; so a task that
+# sleeps is still checked against what runs beside it (`NK2104`), as a wait is
+# a scheduling point and not an access.
 # Wait out a span of time.
 #
 # The thread is given up rather than held, so other tasks run while this waits.
 [fn."time::sleep"]
 pub = true
 panics = false
+touches = []
 signature = "(span: time::Duration)"
 
 # --- Message passing (ADR-149) -----------------------------------------------

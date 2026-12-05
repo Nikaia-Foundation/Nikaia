@@ -1,0 +1,15 @@
+// A task that sleeps is still checked against its window (ADR-async-v7 D46,
+// #3146): `time::sleep` touches nothing, so the task's `println` and the
+// main line's meet on stdout, NK2104.
+use std::time
+
+fn slow(n: i64) -> i64 throws {
+	time::sleep(1.millis())
+	println(f"slow {n}")
+	return n
+}
+
+fn main() throws {
+	async(handle) fn { slow(2) }
+	println("main")
+}
