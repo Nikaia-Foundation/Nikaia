@@ -59,5 +59,6 @@ fn main() throws {
 			cache,
 		]; stdout: process::Stream::Inherited,
 		stderr: process::Stream::Inherited,
+		dir: repo,
 	)
 }
