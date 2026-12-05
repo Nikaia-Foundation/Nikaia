@@ -1,0 +1,16 @@
+// #1922: a view of a call's result kept past the block of its `let`
+// puts the result into the frame's keep (ADR-tether-v1 D24).
+fn make() -> String {
+	let mut g = String()
+	g.push_str("a b")
+	g
+}
+
+fn main() throws {
+	let mut c: Vec[ref String] = []
+	if true {
+		let v: Vec[ref String] = make().split(" ").collect()
+		c = v
+	}
+	println(c.len())
+}

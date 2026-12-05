@@ -44,7 +44,9 @@ pub enum Source {
 	/// the receiver's node. The copy is a buffer of its own, as a copy of
 	/// text is (ADR-text-representation-v2 D9): it views nothing the receiver does, and where it
 	/// is kept past its scope its text is copied into the keep of whatever
-	/// keeps it (D9-D11, D24), found as a call's by `clone@<node>`.
+	/// keeps it (D9-D11, D24), found as a call's by `clone@<node>`. **A
+	/// call bound first** for the views cut from it (ADR-278 D21, #1922) is
+	/// one too, filed under `held@<node>`.
 	Copy { at: i64, node: i64, span: Span },
 }
 
@@ -299,6 +301,11 @@ struct BufferWalk {
 	handed: collections::BTreeMap[i64, i64],
 	captured: collections::BTreeMap[String, (i64, collections::BTreeSet[(i64, String)])],
 	statement: i64,
+	/// **The calls a `let` or an assignment binds first for the views cut
+	/// from them** (ADR-278 D21, ADR-tether-v1 D24, #1922), by node: what the
+	/// emitter's `emit_core_hold_chain_base` holds. Each is a buffer of its
+	/// own, a `Source::Copy` filed under `held@<node>`.
+	held_bases: collections::BTreeSet[i64],
 	result_carries: bool,
 	last_seen: collections::BTreeMap[String, Local],
 	/// A `let` of a struct of its own a call handed back, and its type.
@@ -1999,6 +2006,7 @@ fn walked_body(
 		handed: collections::BTreeMap(),
 		captured: collections::BTreeMap(),
 		statement: 0,
+		held_bases: collections::BTreeSet(),
 		result_carries: carries,
 		last_seen: collections::BTreeMap(),
 		holders: collections::BTreeMap(),
@@ -2409,7 +2417,9 @@ fn walked_statement(
 		Stmt::Assign { target, op, value } => {
 			spawns_in(value, ask, holes_of, walk)
 			nested_blocks(value, at, ask, holes_of, unaliased, walk)
+			walk.held_bases = held_receivers(value, ask)
 			let mut origins = origins_of(value, ask, holes_of, unaliased, walk)
+			walk.held_bases.clear()
 			let root = root_of(ask.names, target) ?? return
 			let whole = op == null && match target {
 				Expr::Variable(_, _) => true,
@@ -2762,7 +2772,9 @@ fn let_statement(
 			origins.insert((at, no_callee))
 		}
 		else => {
+			walk.held_bases = held_receivers(value, ask)
 			origins = origins_of(value, ask, holes_of, unaliased, walk)
+			walk.held_bases.clear()
 			// **A struct of its own a call hands back holds text a view can
 			// point into**: `from_dump(res.out)` returned points into this
 			// frame's `res`, which then lives in the keep that view needs. Only
@@ -4257,6 +4269,49 @@ fn held_whole(arg: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> (i64, 
 }
 
 // **The origins of an expression's value**: where its views may point.
+/// The calls the emitter binds first in the value of a `let` or an
+/// assignment, by node (`emit_core_hold_chain_base`, #559, #1894): the base
+/// of a chain a method on the way views, read through fields and elements.
+/// A chain that ends in text of its own holds nothing.
+fn held_receivers(value: ref Expr, ask: ref BufferAsk) -> collections::BTreeSet[i64] {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	let owns = match value {
+		Expr::MethodCall { method, .. } => owns_its_text(ask.names.resolve(method)),
+		else => false,
+	}
+	if !owns {
+		held_receiver(value, node_key(value), false, ask, out)
+	}
+	return out
+}
+
+fn held_receiver(
+	at: ref Expr,
+	whole: i64,
+	viewed: bool,
+	ask: ref BufferAsk,
+	mut out: collections::BTreeSet[i64],
+) {
+	match at {
+		Expr::MethodCall { receiver, method, .. } => {
+			let name = ask.names.resolve(method)
+			let views = viewed
+				|| views_what_it_is_called_on(name)
+				|| name == "first"
+				|| name == "last"
+				|| name == "get"
+			held_receiver(receiver, whole, views, ask, out)
+		}
+		Expr::Field { base, .. } => held_receiver(base, whole, viewed, ask, out),
+		Expr::Index { base, .. } => held_receiver(base, whole, viewed, ask, out),
+		else => {
+			if viewed && node_key(at) != whole && emit_read_a_call(at) {
+				out.insert(node_key(at))
+			}
+		},
+	}
+}
+
 fn origins_of(
 	expr: ref Expr,
 	ask: ref BufferAsk,
@@ -4265,6 +4320,25 @@ fn origins_of(
 	mut walk: BufferWalk,
 ) -> collections::BTreeSet[(i64, String)] {
 	let none: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+	// **A call bound first for the views cut from it is a buffer of its
+	// own** (#1922): a view of it kept past its block keeps it.
+	let node = node_key(expr)
+	if walk.held_bases.contains(node) {
+		walk.held_bases.remove(node)
+		let mut out = origins_of(expr, ask, holes_of, unaliased, walk)
+		walk.held_bases.insert(node)
+		let id = (walk.statement, f"held@{node}")
+		if !walk.sources.contains_key(id) {
+			let source = Source::Copy {
+				at: walk.statement,
+				node: node,
+				span: Span { start: walk.statement as u32, end: walk.statement as u32 },
+			}
+			walk.sources.insert(id.clone(), Sourced { source: source, path: walk.path.clone() })
+		}
+		out.insert(id)
+		return out
+	}
 	return match expr {
 		Expr::Variable(name, _) => origins_of_local(ask.names.resolve(name), walk),
 		// A cut given its local's buffer (`given`) views nothing (#1589).
@@ -5278,6 +5352,18 @@ fn decide_source(
 			ways.insert(escape_word(way), way.clone())
 		}
 	}
+	// **A call bound first for its views goes into the frame's keep, or
+	// nowhere** (#1922): kept only by locals of this body, the binding
+	// outlives the block it is made in; any other way stays the hold it was.
+	let bound_first = id.1.starts_with("held@")
+	if bound_first {
+		for (_, way) in ways {
+			match way {
+				Escape::Outer(_) => {},
+				else => return,
+			}
+		}
+	}
 	let mut leaves = false
 	let mut task = false
 	let mut outer: Vec[String] = []
@@ -5307,6 +5393,9 @@ fn decide_source(
 		if sheds_across(keeper, path, walk) {
 			shedding.push(keeper.clone())
 		}
+	}
+	if bound_first && shedding.len() > 0 {
+		return
 	}
 	if task && leaves {
 		plan.refusals.push(source_refusal(
@@ -5370,8 +5459,10 @@ fn decide_source(
 		Source::Argument { at, callee, index, .. } => {
 			plan.calls.insert((at.clone(), f"{callee}#{index}"), keep.clone())
 		}
-		Source::Copy { at, node, .. } => {
-			plan.calls.insert((at.clone(), f"clone@{node}"), keep.clone())
+		// Filed as it was found: `clone@<node>` for a copy, `held@<node>`
+		// for a call bound first (#1922).
+		Source::Copy { at, .. } => {
+			plan.calls.insert((at.clone(), id.1.clone()), keep.clone())
 		}
 	}
 	if task {
