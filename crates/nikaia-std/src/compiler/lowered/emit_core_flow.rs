@@ -895,7 +895,23 @@ impl EmitState {
         } else if dropped { out.push(&format!(" {{\n{}Ok(_) => {{}},\n", pad)); } else if self.facts.nullable_catches.contains(&node_key(guarded_expr)) { out.push(&format!(" {{\n{}Ok(value) => Some(value),\n", pad)); } else if self.facts.owned_catches.contains(&node_key(guarded_expr)) {
             let copy = if self.on_block_types() { "copy_owned" } else { "to_owned" };
             out.push(&format!(" {{\n{}Ok(value) => value.{}(),\n", pad, copy));
-        } else { out.push(&format!(" {{\n{}Ok(value) => value,\n", pad)); }
+        } else {
+            let parts = self.either_catch_parts(world, guarded_expr);
+            if parts.len() == 1 { out.push(&format!(" {{\n{}Ok(value) => value.into(),\n", pad)); } else if parts.len() > 1 {
+                #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+                let mut i = 0;
+                names.reserve(parts.iter().size_hint().0); for either in parts.iter() {
+                    let either = nikaia_std::num::value(either);
+                    names.push(format!("__nikaia_part_{}", i));
+                    if either { made.push(format!("__nikaia_part_{}.into()", i)); } else { made.push(format!("__nikaia_part_{}", i)); }
+                    i += 1;
+                }
+                let bound = nikaia_std::block::Text::from(names.join(", "));
+                let back = nikaia_std::block::Text::from(made.join(", "));
+                out.push(&format!(" {{\n{}Ok(({})) => ({}),\n", pad, bound, back));
+            } else { out.push(&format!(" {{\n{}Ok(value) => value,\n", pad)); }
+        }
         let mut boxed: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let passing = passing;
         if nested && !passing.is_empty() { boxed = passing.copy_owned(); } else if passing.is_empty() && (nested || fallback) && !gated {
             let known = self.facts.fatal_passing.get(&at);

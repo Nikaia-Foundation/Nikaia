@@ -153,6 +153,47 @@ impl EmitState {
         }
         false
     }
+    pub(crate) fn either_catch_parts(&self, world: &EmitWorld<'_, '_, '_, '_>, guarded: &Expr) -> Vec<bool> {
+        let mut lets: Vec<&Block> = vec![];
+        let value = either_catch_value(guarded, &mut lets);
+        let mut parts: Vec<bool> = vec![];
+        let mut any = false;
+        match value {
+            Expr::Tuple(items, _) => {
+                parts.reserve(items.iter().size_hint().0); for item in items.iter() {
+                    let either = self.either_catch_whole(world, item, &lets);
+                    any = any || either;
+                    parts.push(either);
+                }
+            },
+            _ => {
+                any = self.either_catch_whole(world, value, &lets);
+                parts.push(any);
+            },
+        }
+        if !any { return vec![]; }
+        parts
+    }
+    pub(crate) fn either_catch_whole(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr, lets: &[&Block]) -> bool {
+        let inner = either_catch_value(value, &mut vec![]);
+        match inner {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let mut either = false;
+                for block in lets.iter() {
+                    let block = *block;
+                    for stmt in block.stmts.iter() {
+                        match &stmt.node {
+                            Stmt::Let { names, value: bound, .. } => { if names.len() == 1 && *unsafe { nikaia_std::proven::read(&names, (0) as usize) } == name { either = self.either_catch_whole(world, bound, &vec![]); } },
+                            _ => { },
+                        }
+                    }
+                }
+                return either;
+            },
+            _ => return self.either_result(world, inner),
+        }
+    }
     pub(crate) fn note_either_arms(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, value: &Expr, function: &str) -> bool {
         let kind = call_either_kind(world.words, world.items, function);
         if kind == 0 { return false; }
@@ -531,6 +572,23 @@ pub(crate) fn emit_choice_leaves<'a>(value: &'a Expr, out: &mut Vec<&'a Expr>) {
         },
         Expr::Block(block, _) => { emit_choice_block_leaves(block, out); },
         _ => { out.push(value); },
+    }
+}
+
+pub(crate) fn either_catch_value<'r, 'a>(value: &'r Expr, lets: &mut Vec<&'a Block>) -> &'r Expr {
+    match value {
+        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return either_catch_value(inner, lets) },
+        Expr::AsyncGroup(block, _, _, _, _) => {
+            let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return value };
+            lets.push(block);
+            return either_catch_value(tail, lets);
+        },
+        Expr::Block(block, _) => {
+            let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return value };
+            lets.push(block);
+            return either_catch_value(tail, lets);
+        },
+        _ => return value,
     }
 }
 

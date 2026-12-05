@@ -1120,6 +1120,8 @@ impl EmitState {
 				let mut lengths: Vec[String] = []
 				let mut runs: Vec[bool] = []
 				let mut open: Vec[String] = []
+				// Whether the parameter handed back is also stored into another.
+				let mut source_stored = false
 				let mut at = 0
 				for each in args {
 					let any = !each.ty.is_view
@@ -1206,6 +1208,9 @@ impl EmitState {
 						} else {
 							reference = "&"
 						}
+					}
+					if lifted && emit_store_source(stores, pname) {
+						source_stored = true
 					}
 					let read_only = changes || self.emit_fn_lends(world, key, at)
 					// **A list of views handed over into a `mut` place**
@@ -1467,7 +1472,12 @@ impl EmitState {
 				if lifted_whole && !declared.contains("'a") {
 					declared.insert(0, "'a")
 				}
-				if shared {
+				// **A parameter handed back and stored into another outlives
+				// the place it is stored into** (#2989): `fn walk<'r: 'a,
+				// 'a>(v: &'r S, seen: &mut Vec<&'a I>) -> &'r S`.
+				if shared && source_stored && declared.contains("'a") {
+					declared.insert(0, "'r: 'a")
+				} else if shared {
 					declared.insert(0, "'r")
 				}
 				// The lifetime a published parameter's `EitherText` is of.
@@ -1644,7 +1654,7 @@ impl EmitState {
 							let mut at = 0
 							let mut q = 0
 							for each in declared {
-								if each == "'r" && at == 0 {
+								if (each == "'r" || each.starts_with("'r:")) && at == 0 {
 									at = q + 1
 								}
 								q += 1
