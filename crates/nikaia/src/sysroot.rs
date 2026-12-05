@@ -1093,7 +1093,8 @@ fn lower_package_in_book(
     let files =
         nikaia_std::compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
     let files =
-        nikaia_std::compiler::sysroot_package::sysroot_package_with_dependencies(&files, &theirs);
+        nikaia_std::compiler::sysroot_package::sysroot_package_with_dependencies(&files, &theirs)
+            .ok_or_else(|| anyhow::anyhow!("the package has no lowered files, so no index"))?;
     timer.lap("assemble");
     timer.report();
     let proofs = None;

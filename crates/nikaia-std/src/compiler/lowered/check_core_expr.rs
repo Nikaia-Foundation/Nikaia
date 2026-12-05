@@ -690,6 +690,7 @@ pub(crate) fn check_core_expr_variable<H: CheckHost>(state: &mut CheckState, wor
         let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
         entry.free.insert(nikaia_std::block::Text::from(name.to_string()));
         state.stored_code.insert(nikaia_std::block::Text::from(AS_VALUE.to_string()), entry);
+        if !state.facts.functions_as_values.contains_key(nikaia_std::index::as_text(&name)) { state.facts.functions_as_values.insert(nikaia_std::block::Text::from(name.to_string()), span.clone()); }
         return nikaia_std::index::or(as_value, || Ty::Unknown);
     }
     if state.structs.contains_key(nikaia_std::index::as_text(&name)) || state.enums.contains_key(nikaia_std::index::as_text(&name)) {
@@ -731,7 +732,11 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
         let member = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (1) as usize) }).to_string());
         if state.is_variant(&ty, &member) { return check_core_expr_named(&ty); }
         let as_value: Option<Ty> = state.function_as_a_value(world, &format!("{}::{}", ty, member));
-        if as_value.is_some() { return nikaia_std::index::or(as_value, || Ty::Unknown); }
+        if as_value.is_some() {
+            let key = format!("{}::{}", ty, member);
+            if !state.facts.functions_as_values.contains_key(nikaia_std::index::as_text(&key)) { state.facts.functions_as_values.insert(key, span.clone()); }
+            return nikaia_std::index::or(as_value, || Ty::Unknown);
+        }
         let mut walks = false;
         for (_, walked) in state.walks_fields.iter() { if *walked == ty { walks = true; } }
         if walks {

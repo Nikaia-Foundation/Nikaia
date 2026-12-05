@@ -1,0 +1,26 @@
+/// A function the Rust host calls states its failing case in its result
+/// (#3254, ADR-269 D20): `sysroot_package_with_dependencies` handed an empty
+/// package answers `null`, which `sysroot.rs` maps to an error, where it
+/// stopped on a precondition its checked entry checked. Its `test` block in
+/// `sysroot_package.nika` asks it, run here through `nikaia test --std`.
+use std::env
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let ran = process::run(
+		toolchain(),
+		["test", "--std", "--filter", "an_empty_package_is_a_failure_in_the_result"],
+	)
+	println(f"exit {ran.code}")
+	for line in ran.stdout.lines() {
+		if line.contains("an_empty_package") {
+			println(line.trim())
+		}
+	}
+}
