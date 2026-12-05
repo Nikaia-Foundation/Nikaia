@@ -13,9 +13,12 @@
 // static text, `&'static str` below (D29); views (and literals), and it becomes
 // `ref String`; both, and it becomes `ref String` that is either, per value.
 //
-// **What is published may become a view but never both kinds** (D25), and a
-// position a value reaches from inside an `f"…"` hole this pass cannot hand a
-// value over in is never mixed.
+// **A published field or result is decided like any other position**, by
+// what its own package puts there (D22, D24): both kinds make it mixed, and
+// the ledger lists it in `mixed` for the packages that use it (Part III
+// 13.5). One only literals reach keeps text of its own (D29), and a position
+// a value reaches from inside an `f"…"` hole this pass cannot hand a value
+// over in is never mixed.
 //
 // A fixpoint: a read or a call hands on the tier found for its position, and
 // tiers only ever move up, so it ends. The last walk is against the final
@@ -342,8 +345,30 @@ fn bc_item(
 					Expr::MethodCall { method, .. } => {
 						names.insert(words.resolve(method).clone())
 					},
+					// **A field another file reads or fills** (ADR-text-representation-v2
+					// D22, #3162), as `.name`, apart from the functions: a
+					// published field is decided by what its file puts there
+					// only where no other file of the package sees it.
+					Expr::Field { name: field, .. } => {
+						names.insert(f".{words.resolve(field)}")
+					},
+					Expr::StructLit { fields, .. } => {
+						for field in fields {
+							names.insert(f".{words.resolve(field.name)}")
+						}
+					},
+					Expr::With { fields, .. } => {
+						for field in fields {
+							names.insert(f".{words.resolve(field.name)}")
+						}
+					},
 					else => {},
 				}
+			}
+		},
+		Item::Struct { fields, .. } => {
+			for field in fields {
+				own.insert(f".{words.resolve(field.name)}")
 			}
 		},
 		Item::Impl { methods, .. } => {
@@ -480,6 +505,10 @@ pub fn unaliased_in(
 struct FieldDecl {
 	ty: Type,
 	published: bool,
+	/// Another file of the package names the field (`tier_beside_calls`):
+	/// this walk cannot see what that file puts there, so a published one
+	/// keeps the kind it is written with.
+	beside: bool,
 }
 
 struct FnDecl {
@@ -497,6 +526,11 @@ struct FnDecl {
 	text_options: collections::BTreeSet[String],
 	result: Type?,
 	published: bool,
+	/// Its signature is held by something this walk cannot see: a trait's,
+	/// a grammar rule's, or a function another file of the package calls
+	/// (`tier_beside_calls`). A published result of one keeps the kind it
+	/// is written with.
+	beside: bool,
 	/// A method of a trait's: its signature is the trait's.
 	of_a_trait: bool,
 	/// A method that takes `ref mut self` or `mut self`: it may change its
@@ -567,7 +601,11 @@ fn declared_of(
 					let key = (owner.clone(), names.resolve(field.name).clone())
 					declared.fields.insert(
 						key,
-						FieldDecl { ty: field.ty.clone(), published: is_public && field.is_public },
+						FieldDecl {
+							ty: field.ty.clone(),
+							published: is_public && field.is_public,
+							beside: beside_calls.contains(f".{names.resolve(field.name)}"),
+						},
 					)
 				}
 			}
@@ -670,6 +708,7 @@ fn declare_rules(
 				text_options: collections::BTreeSet(),
 				result: rule.ret_type?.clone(),
 				published: def.public && rule.is_entry,
+				beside: true,
 				of_a_trait: false,
 				changes_self: false,
 				makes_its_text: false,
@@ -731,6 +770,7 @@ fn declare_function(
 			text_options: text_options,
 			result: ret_type?.clone(),
 			published: is_public || of_a_trait || beside_calls.contains(own),
+			beside: of_a_trait || beside_calls.contains(own),
 			of_a_trait: of_a_trait,
 			changes_self: changes_self,
 			makes_its_text: late_makes_its_text(item, names),
@@ -6378,7 +6418,7 @@ fn late_pushed_cut(
 		return
 	}
 	// An index cut (`line[a..]`), a cut at a `text::Pos` (`line.after(m.end)`,
-	// ADR-text-positions-v2 D3) or a trim of a name (`given_cut_source`, #1589).
+	// ADR-text-positions-v3 D3) or a trim of a name (`given_cut_source`, #1589).
 	let word = given_cut_source(args[0], ask.names) ?? return
 	let serial = late_serial(word, late)
 	if serial <= late.params_upto {
@@ -9542,7 +9582,7 @@ fn decide_tiers(
 			let kept = into.owned
 				|| fixed.contains(to)
 				|| never.contains(to)
-				|| a_published_parameter(to, flows, declared)
+				|| a_published_position(to, flows, declared)
 			if kept
 				&& !into.view
 				&& !into.either
@@ -9564,7 +9604,7 @@ fn decide_tiers(
 				let tier = tier_of_kinds(positions[word]?.clone() ?? no_kinds())
 				let published = fixed.contains(word)
 					|| never.contains(word)
-					|| a_published_parameter(word, flows, declared)
+					|| a_published_position(word, flows, declared)
 				if owned_tier(tier) || (lasting_tier(tier) && published) {
 					owned = true
 				}
@@ -9616,6 +9656,18 @@ fn decide_tiers(
 					changed = true
 				}
 		}
+		// **A published position only literals reach keeps text of its own**
+		// (ADR-text-representation-v2 D22, D29): another package may put
+		// text of its own there, so it is fixed, and what leaves through it
+		// with it.
+		for (word, _) in flows.known {
+			if !fixed.contains(word)
+				&& a_published_position(word, flows, declared)
+				&& lasting_tier(tier_of_kinds(positions[word]?.clone() ?? no_kinds())) {
+					fixed.insert(word.clone())
+					changed = true
+				}
+		}
 		// **A parameter whose value leaves through something fixed is fixed**
 		// (ADR-text-representation-v2 D24).
 		for (from, to) in flows.param_into {
@@ -9635,7 +9687,7 @@ fn decide_tiers(
 		// flow in: this walk reads one file, and another file of the package
 		// may put text of its own there (ADR-text-representation-v2 D22, D29).
 		if lasting_tier(tier)
-			&& (fixed.contains(word) || never.contains(word) || a_published_parameter(
+			&& (fixed.contains(word) || never.contains(word) || a_published_position(
 				word,
 				flows,
 				declared,
@@ -9822,8 +9874,12 @@ fn lent_parameters(
 				continue
 			}
 			let into = positions[to]?.clone() ?? no_kinds()
-			let mut kept = into.owned
-				|| into.either
+			// **A parameter handed back through a published result is
+			// decided with it** (ADR-text-representation-v2 D24, #3162):
+			// beside text of its own it stays lent, and the result is mixed.
+			let beside_own = (into.owned || into.either)
+				&& !a_free_published_result(to, flows, declared)
+			let mut kept = beside_own
 				|| into.still
 				|| flows.in_maps.contains(to)
 				|| flows.unwrappable.contains(to)
@@ -10154,16 +10210,53 @@ fn joins_kinds(
 	return true
 }
 
+/// **A published position that keeps the kind it is written with**
+/// (ADR-text-representation-v2 D22, D23, #3162): a published field, result or
+/// parameter itself is decided by what the package puts there, as any other
+/// position, so both kinds make it mixed. What stays fixed: the text inside
+/// one (an element of a published list), a published variant's payload, and
+/// a field or result something this walk cannot see holds - a trait's
+/// signature, a grammar rule's, a field or function another file of the
+/// package names (`tier_beside_calls`).
 fn fixed_by_publishing(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
 	let position = flows.known[word] ?? return false
 	if !position_published(position.owner, declared) {
 		return false
 	}
-	let a_parameter = match position.owner {
-		TextOwner::Param(_, _) => true,
+	if position.path.len() > 0 {
+		return true
+	}
+	return match position.owner {
+		TextOwner::Param(_, _) => false,
+		TextOwner::Field(of, field) => {
+			let key = (of.clone(), field.clone())
+			let found = declared.fields[key] ?? return true
+			found.beside
+		},
+		TextOwner::Returned(key) => {
+			let found = declared.fns[key] ?? return true
+			found.beside
+		},
+		else => true,
+	}
+}
+
+/// **A published result its own package decides** (ADR-text-representation-v2
+/// D22, D24, #3162): one `fixed_by_publishing` leaves free, which a
+/// parameter handed back through it is decided with.
+fn a_free_published_result(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
+	let position = flows.known[word] ?? return false
+	let published = match position.owner {
+		TextOwner::Returned(_) => position_published(position.owner, declared),
 		else => false,
 	}
-	return !(a_parameter && position.path.len() == 0)
+	return published && !fixed_by_publishing(word, flows, declared)
+}
+
+/// Whether a position is published, whatever it is.
+fn a_published_position(word: ref String, flows: ref Flows, declared: ref TextDeclared) -> bool {
+	let position = flows.known[word] ?? return false
+	return position_published(position.owner, declared)
 }
 
 fn same_tiers(
@@ -11785,7 +11878,8 @@ fn hb_text_field_roots(
 	// one** (ADR-views-v4 D2, D7; ADR-text-representation-v2 D22, #1254): `pub fn first(v:
 	// Vec[String]) -> String { return v[0] }` lends `v` and hands back the
 	// element, as `pub fn same(s: String) -> String { return s }` does; beside
-	// text of its own it keeps its text, one kind at the published position.
+	// text of its own, text is the tier pass's to decide (D22, D24: both kinds
+	// make the result mixed), and any other value keeps what it holds.
 	if is_public && !handed.iter().all(fn(value) { hb_field_chain_root(value, words) != null }) {
 		return out
 	}

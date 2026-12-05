@@ -3638,6 +3638,7 @@ signature = "(mut held: Vec[logic::SvHeld], mut solved: Vec[logic::SvSolved], mu
 [fn."logic::sv_engine_name"]
 sync = "inferred"
 returns = "ref(engine)"
+mixed = ["<result>"]
 panics = true
 touches = []
 views = ["engine: borrowed", "<result>: borrowed"]
@@ -3834,6 +3835,7 @@ signature = "(r: ref logic::SvRow) -> bool"
 
 [fn."logic::sv_is_numeral"]
 sync = "inferred"
+mixed = ["a"]
 panics = false
 touches = []
 views = ["a: borrowed"]
@@ -3841,6 +3843,7 @@ signature = "(a: String) -> bool"
 
 [fn."logic::sv_la"]
 sync = "inferred"
+mixed = ["rel"]
 panics = true
 touches = []
 views = ["rel: borrowed", "d: borrowed"]
@@ -3991,6 +3994,7 @@ signature = "(a: ref Vec[u32], b: ref Vec[u32]) -> Vec[u32]"
 
 [fn."logic::sv_lm"]
 sync = "inferred"
+mixed = ["name"]
 panics = true
 touches = []
 views = ["k: borrowed", "name: borrowed"]
@@ -3998,6 +4002,7 @@ signature = "(k: ref logic::SvRat, name: String) -> logic::SvLin?"
 
 [fn."logic::sv_lm_c"]
 sync = "inferred"
+mixed = ["name"]
 panics = true
 touches = []
 views = ["k: borrowed", "name: borrowed", "c: borrowed"]
@@ -4067,6 +4072,7 @@ signature = "(i: i64) -> i64"
 
 [fn."logic::sv_lv"]
 sync = "inferred"
+mixed = ["name"]
 panics = true
 touches = []
 views = ["name: borrowed", "a: borrowed"]
@@ -4118,6 +4124,7 @@ signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budge
 
 [fn."logic::sv_new_theory"]
 sync = "inferred"
+mixed = ["engine"]
 panics = false
 touches = []
 views = ["engine: borrowed"]
@@ -5211,6 +5218,7 @@ signature = "(source: String) -> logic::LgRead"
 
 [fn."logic::sv_smtlib_script"]
 sync = "inferred"
+mixed = ["source"]
 panics = true
 places = true
 touches = []

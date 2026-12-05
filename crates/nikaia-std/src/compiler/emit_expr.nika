@@ -842,7 +842,7 @@ impl EmitState {
 			// otherwise (ADR-278).
 			Expr::SafeMethod { receiver, method, args, config, .. } => {
 				if self.facts.pos_moves.contains_key(at) {
-					// **A move behind a `?.`** (ADR-text-positions-v2 D4, #743):
+					// **A move behind a `?.`** (ADR-text-positions-v3 D4, #743):
 					// the plain move of what is there, `None` where nothing is.
 					out.push("match ")
 					self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)

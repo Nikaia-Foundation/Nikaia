@@ -1829,7 +1829,7 @@ pub(crate) fn rsrc_index(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rsrc_struct_fields(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, owner: &str, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
-    let declared = match *nikaia_std::index::get(&unit.fields, owner) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_fields(unit, asked, here, known, &mut &mut *own_buffer, fields, flow) };
+    let declared = match *nikaia_std::index::get(&unit.fields, owner) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_ledger_fields(unit, asked, here, known, &mut &mut *own_buffer, owner, fields, flow) };
     let mut out = rsrc_none(); #[allow(clippy::redundant_locals)] let declared = declared;
     for field in fields.iter() {
         let named = asked.names.resolve(field.name);
@@ -1865,6 +1865,24 @@ pub(crate) fn rsrc_fields(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, k
         let mut more = rsrc_none();
         if field.value.is_none() { more = rsrc_of_name(&flow, asked.names.resolve(field.name)); } else { more = rsrc_maybe(unit, asked, here, known, &mut &mut *own_buffer, Option::as_ref(&field.value), flow); }
         rsrc_join(&mut out, &rsrc_under(asked.names.resolve(field.name), &more));
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rsrc_ledger_fields(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, owner: &str, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+    let entry = match asked.own.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_fields(unit, asked, here, known, &mut &mut *own_buffer, fields, flow) };
+    let mut out = rsrc_none();
+    for field in fields.iter() {
+        let named = asked.names.resolve(field.name);
+        let mut more = rsrc_none();
+        if field.value.is_none() { more = rsrc_of_name(&flow, named); } else { more = rsrc_maybe(unit, asked, here, known, &mut &mut *own_buffer, Option::as_ref(&field.value), flow); }
+        if nikaia_std::list::contains(&entry.mixed, &named) && (field.value.is_none() || rsrc_bare_variable(Option::as_ref(&field.value))) {
+            let mut kept = rsrc_none();
+            for source in more.iter() { if !source.starts_with('!') && !source.starts_with('=') { kept.insert(nikaia_std::block::Text::from(source.to_string())); } }
+            more = kept;
+        }
+        rsrc_join(&mut out, &rsrc_under(named, &more));
     }
     out
 }

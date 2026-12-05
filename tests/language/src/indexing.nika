@@ -75,7 +75,7 @@ test "a field of an indexed element compiles and runs" {
     assert(cell == 3)
 }
 
-// …and **a text is cut at the positions a search hands out** (ADR-text-positions-v2 D2,
+// …and **a text is cut at the positions a search hands out** (ADR-text-positions-v3 D2,
 // D3): a match's `start` and `end` and the cuts by name, where a range of
 // numbers no longer reaches a text.
 test "a text is cut at the positions a search hands out" {

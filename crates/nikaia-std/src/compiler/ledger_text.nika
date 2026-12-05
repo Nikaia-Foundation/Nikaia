@@ -225,6 +225,12 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	if contract.os_text.len() > 0 {
 		out.push_str(f"os_text = [{quoted_all(contract.os_text)}]\n")
 	}
+	// **The text positions both kinds flow into** (Part III 13.5 `mixed`,
+	// ADR-text-representation-v2 D22-D24): a user in another package reads
+	// each as lent text and hands either kind into it.
+	if contract.mixed.len() > 0 {
+		out.push_str(f"mixed = [{quoted_all(contract.mixed)}]\n")
+	}
 	// Beside `keeps`: the two together are what a caller has to know before
 	// it may hand a name over rather than lend it (ADR-094 D3).
 	if contract.mutates && !mutates_said {
@@ -418,6 +424,11 @@ fn type_text(contract: ref TypeContract) -> String {
 	}
 	if contract.tethered.len() > 0 {
 		out.push_str(f"tethered = [{quoted_all(contract.tethered)}]\n")
+	}
+	// **The fields both kinds of text flow into** (Part III 13.5 `mixed`,
+	// ADR-text-representation-v2 D22).
+	if contract.mixed.len() > 0 {
+		out.push_str(f"mixed = [{quoted_all(contract.mixed)}]\n")
 	}
 	if contract.attributes.len() > 0 {
 		let mut escaped: Vec[String] = []

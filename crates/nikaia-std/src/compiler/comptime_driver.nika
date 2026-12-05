@@ -155,7 +155,7 @@ fn cr_with_driver(
 	let opened = rust.find("\nfn main() {\n") ?? return null
 	// `"\n}\n"` cannot match where `"\nfn"` starts, so its search starts there.
 	let close = rust.find("\n}\n"; from: opened.start) ?? return null
-	// The rows count bytes: `main`'s ends as byte offsets (ADR-text-positions-v2 D1).
+	// The rows count bytes: `main`'s ends as byte offsets (ADR-text-positions-v3 D1).
 	let start = rust.before(opened.start).bytes.len()
 	let end = rust.before(close.end).bytes.len()
 	let main = cr_main(value_fn, dump, budget, memory)

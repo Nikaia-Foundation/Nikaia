@@ -4,6 +4,6 @@ error[NK1214]: `two` is handed `u.start()` for `p`, a position of `u`, but its p
  13 |     let q = two(t, u, u.start()) ?? return
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: A position handed to a function belongs to the text handed for the text parameter its body uses it with, or its `from` names (ADR-text-positions-v2 D10).
+    = note: A position handed to a function belongs to the text handed for the text parameter its body uses it with, or its `from` names (ADR-text-positions-v3 D10).
     = help: Hand `two` a position of `t`: its `start()`, `end()`, a match of `t.find(…)` or a move of one.
 1 type error

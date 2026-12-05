@@ -1820,7 +1820,7 @@ grammar! {
                 FnArg { name: _state.intern(""), ty, mutable: false, keep: false, from_param: None, span: Span::from(_span), attributes }
             }
 
-        // **`p: text::Pos from a`** (ADR-text-positions-v2 D10): the text
+        // **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the text
         // parameter a position parameter belongs to, where the body leaves it
         // open among several; the spelling of ADR-views-v4 D32. `from` is no
         // reserved word (D13): it means the source only here, after a

@@ -1,9 +1,10 @@
-// #1425, ADR-text-representation-v2 D22, D29, ADR-083: a published function keeps one kind of
-// text at its result, text of its own beside text it made, so an arm of a
-// tail `if` or `match`, or of a `return`ed one, that reads a field of a
-// borrowed parameter or of `self` gives it away: NK1131, as `return h.name`
-// is (was an internal compiler error, rustc "cannot move out").
-struct H { name: String }
+// #1425, #3162, ADR-text-representation-v2 D22, D25: a published function's
+// result both kinds of text flow into is mixed, as any other position, so an
+// arm of a tail `if` or `match`, or of a `return`ed one, that reads a field
+// of a borrowed parameter or of `self` is handed back as the view it is,
+// beside text of its own (it was NK1131 while a published result was one
+// kind).
+pub struct H { pub name: String }
 
 fn own(s: String) -> String { return s + "!" }
 

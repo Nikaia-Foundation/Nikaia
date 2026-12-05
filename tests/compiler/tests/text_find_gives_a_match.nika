@@ -1,4 +1,4 @@
-// A search in a text gives a `text::Match` (ADR-text-positions-v2 D2): `find(needle; from:
+// A search in a text gives a `text::Match` (ADR-text-positions-v3 D2): `find(needle; from:
 // Pos)` and `rfind(needle)`, a match's `start` and `end` positions of the text
 // and `m.text()` the matched text; `split_at(p)` cuts at a position (D3). A
 // scanner's position is a `mut` local carried through its loop, moved to a

@@ -1,0 +1,16 @@
+// #738, #3162, ADR-text-representation-v2 D22, D25 (moved from the `it` test
+// `text_tiers::an_element_of_a_lent_list_into_a_mixed_published_result_is_refused`):
+// an element of a lent list handed back through a published result beside
+// text of its own makes the result mixed; nothing is refused.
+pub fn pick(v: ref Vec[String], c: bool) -> String {
+    if c {
+        return v[0]
+    }
+    return f"x{1}"
+}
+
+fn main() throws {
+    let v = [f"a{1}"]
+    println(pick(v, true))
+    println(pick(v, false))
+}

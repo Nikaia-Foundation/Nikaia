@@ -4,6 +4,6 @@ error[NK1214]: `b` is cut at `p`, a position of `a`, another text.
  6 |     return b.after(p)
    |     ^^^^^^^^^^^^^^^^^
    |
-   = note: A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v2 D5).
+   = note: A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v3 D5).
    = help: Take the position from `b` itself: `b.start()`, `b.end()`, or a match of `b.find(…)`.
 1 type error

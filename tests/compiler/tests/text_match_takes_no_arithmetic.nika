@@ -1,4 +1,4 @@
-// A `text::Match` is no number either (ADR-text-positions-v2 D2): `+` on one is `NK1191`,
+// A `text::Match` is no number either (ADR-text-positions-v3 D2): `+` on one is `NK1191`,
 // not Rust's refusal of the code it became; its ends cut the text by name.
 fn main() throws {
     let s = "ab::cd"

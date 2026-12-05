@@ -1,4 +1,4 @@
-// A position in a text is no number and takes no arithmetic (ADR-text-positions-v2 D1):
+// A position in a text is no number and takes no arithmetic (ADR-text-positions-v3 D1):
 // `+` on a `text::Pos` is NK1191, and the help names the cuts.
 fn main() throws {
     let t = "abc"
