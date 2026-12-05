@@ -1,0 +1,2 @@
+exit 0
+test sysroot_package::an_empty_package_is_a_failure_in_the_result_not_a_stop ... ok

@@ -431,9 +431,14 @@ pub(crate) fn check_core_method_text_receiver(on: &Ty) -> bool {
     }
 }
 
-pub fn check_core_method_consumes(on: &Ty, name: &str) -> bool {
+pub fn check_core_method_consumes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, name: &str) -> bool {
     match on {
-        Ty::Named { name: type_name, args, view } => { let view = *view; !view && args.is_empty() && type_name == "bigint::BigInt" && (name == "add" || name == "sub" || name == "neg" || name == "abs") },
+        Ty::Named { name: type_name, args, view } => {
+            let view = *view;
+            if view || !args.is_empty() { return false; }
+            let contract = match world.library.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", type_name, name)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            contract.twin != ""
+        },
         _ => false,
     }
 }
@@ -532,7 +537,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         }
         state.a_replace_seen(world, receiver, args, span, "replace", true);
     }
-    if check_core_method_consumes(&on, &name) && !state.reading_only {
+    if check_core_method_consumes(world, &on, &name) && !state.reading_only {
         if check_core_method_made_here(receiver) {
             state.facts.consumed_last_uses.insert(id_of(receiver) as i64);
             let made: String = check_core_method_maker(world, receiver);

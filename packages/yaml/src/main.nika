@@ -2478,6 +2478,23 @@ fn value_text(s: ref Scalar) -> String sync {
 	}
 }
 
+// `text()` of a scalar of a tree the walk takes over: a decoded value is
+// taken out of the scalar, which keeps an empty one, not copied (#2417,
+// ADR-views-v4 D23).
+fn taken_text(mut s: Scalar) -> String sync {
+	if s.style == Style::Double {
+		let value = s.value
+		s.value = ""
+		return value
+	}
+	return match s.style {
+		Style::Plain => fold(s.raw, false)
+		Style::Literal => block(s.raw, s.indent, s.chomp, false)
+		Style::Folded => block(s.raw, s.indent, s.chomp, true)
+		else => fold(s.raw, true)
+	}
+}
+
 // What an event says (D7), in the yaml-test-suite's vocabulary.
 pub enum EventKind {
 	StreamStart,
@@ -2603,15 +2620,23 @@ fn uri_decoded(s: String) -> String sync {
 }
 
 // A node's start event: its span, anchor and tag (resolved, by `resolved`).
-fn opening(kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event sync {
+fn opening(
+	kind: EventKind,
+	start: u32,
+	end: u32,
+	flow: bool,
+	anchor: String?,
+	tag: String?,
+	ds: ref Vec[Dir],
+) -> Event sync {
 	return Event {
 		kind: kind,
-		start: n.start,
-		end: n.end,
+		start: start,
+		end: end,
 		explicit: false,
-		flow: n.flow,
-		anchor: n.anchor,
-		tag: resolved(ds, n.tag),
+		flow: flow,
+		anchor: anchor,
+		tag: resolved(ds, tag),
 		style: Style::Plain,
 		value: "",
 		text: null,
@@ -2621,18 +2646,18 @@ fn opening(kind: EventKind, n: ref Node, ds: ref Vec[Dir]) -> Event sync {
 // A node's events, pushed onto `out`: a collection's start, its children's
 // events and its end; a scalar's or an alias's one event. One list for the
 // whole walk, so no event is copied once per level around it.
-fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
+fn walk(mut n: Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 	match n.value {
 		Value::Seq(items) => {
-			out.push(opening(EventKind::SequenceStart, n, ds))
-			for x in items {
+			out.push(opening(EventKind::SequenceStart, n.start, n.end, n.flow, n.anchor, n.tag, ds))
+			for mut x in items {
 				walk(x, ds, out)
 			}
 			out.push(bare(EventKind::SequenceEnd, n.end, n.end))
 		}
 		Value::Map(entries) => {
-			out.push(opening(EventKind::MappingStart, n, ds))
-			for e in entries {
+			out.push(opening(EventKind::MappingStart, n.start, n.end, n.flow, n.anchor, n.tag, ds))
+			for mut e in entries {
 				walk(e.key, ds, out)
 				walk(e.value, ds, out)
 			}
@@ -2660,7 +2685,7 @@ fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 			tag: resolved(ds, n.tag),
 			style: s.style,
 			value: n.raw,
-			text: text(s),
+			text: taken_text(s),
 		})
 		else => out.push(Event {
 			kind: EventKind::Scalar,
@@ -2679,11 +2704,14 @@ fn walk(n: ref Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 
 // The stream's events, a walk of `documents`' tree (D7): the stream's start,
 // each document's start, its root's events and its end, the stream's end.
-pub fn events(docs: ref Vec[Document]) -> Vec[Event] sync {
+// A decoded value moves from its scalar into its event, never a copy: the
+// documents' double-quoted scalars are left with an empty `value` (#2417).
+pub fn events(mut docs: Vec[Document]) -> Vec[Event] sync {
 	let mut out: Vec[Event] = [bare(EventKind::StreamStart, 0, 0)]
 	let mut last: u32 = 0
-	for d in docs {
-		document_events(d, d.end, out)
+	for mut d in docs {
+		let ended = d.end
+		document_events(d, ended, out)
 		last = d.root.end
 	}
 	out.push(bare(EventKind::StreamEnd, last, last))
@@ -2692,7 +2720,7 @@ pub fn events(docs: ref Vec[Document]) -> Vec[Event] sync {
 
 // A document's events, pushed onto `out`: its start, its root's events and
 // its end, `ended` by a `...`.
-fn document_events(d: ref Document, ended: bool, mut out: Vec[Event]) sync {
+fn document_events(mut d: Document, ended: bool, mut out: Vec[Event]) sync {
 	out.push(marker(EventKind::DocumentStart, d.root.start, d.root.end, d.start))
 	walk(d.root, d.directives, out)
 	out.push(marker(EventKind::DocumentEnd, d.root.end, d.root.end, ended))
@@ -2700,11 +2728,12 @@ fn document_events(d: ref Document, ended: bool, mut out: Vec[Event]) sync {
 
 // What `Yaml::events` hands over for a document it has read: the document's
 // events and, after the `last` one, the stream's end.
-fn handed_over(d: ref Document, ended: bool, last: bool) -> Vec[Event] sync {
+fn handed_over(d: Document, ended: bool, last: bool) -> Vec[Event] sync {
 	let mut out: Vec[Event] = []
-	document_events(d, ended, out)
+	let mut doc = d
+	document_events(doc, ended, out)
 	if last {
-		out.push(bare(EventKind::StreamEnd, d.root.end, d.root.end))
+		out.push(bare(EventKind::StreamEnd, doc.root.end, doc.root.end))
 	}
 	return out
 }

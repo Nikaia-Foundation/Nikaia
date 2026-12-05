@@ -3156,7 +3156,7 @@ fn check_core_stmt_assign[H: CheckHost](
 		let by: String = check_core_stmt_consumes_itself(world, target, value) ?? ""
 		let named: String = check_core_stmt_plain_target(world, target)
 		if by != ""
-			&& check_core_method_consumes(into.unseen(), by)
+			&& check_core_method_consumes(world, into.unseen(), by)
 			&& state.a_let_handed_to_itself(named) {
 				match value {
 					Expr::MethodCall { receiver, .. } => {

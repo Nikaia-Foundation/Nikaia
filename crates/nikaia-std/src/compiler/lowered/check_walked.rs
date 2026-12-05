@@ -295,6 +295,35 @@ pub(crate) fn check_walked_prove<P: CheckWalkedPasses>(state: &mut CheckState, p
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    for (key, span) in state.facts.functions_as_values.iter() {
+        let span = *span;
+        let mut has = state.facts.entries.contains_key(nikaia_std::index::as_text(&key));
+        if !has {
+            match world.own.functions.get(nikaia_std::index::as_text(&key)) {
+                Some(contract) => { has = !contract.requires.is_empty(); },
+                None => { },
+            }
+        }
+        if !has { continue; }
+        state.findings.push(check_refusal("NK2711", &span, format!("`{}` has a precondition, and is taken here as a value.", key), vec![String::from("A call through the value is not one the compiler sees, so nothing proves the precondition there, and nothing checks it where the call stands.")], Some(format!("Call `{}` where it is seen, in a lambda: `fn(x) {{ {}(x) }}`; or check the condition in `{}` and hand the failure back in its result.", key, key, key))));
+    }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Fn { name, receiver, is_public, is_extern, .. } => {
+                let is_extern = *is_extern; let is_public = *is_public; let name = *name;
+                if !is_extern || !is_public || receiver.is_some() { continue; }
+                let called = nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                if !state.facts.entries.contains_key(nikaia_std::index::as_text(&called)) { continue; }
+                state.findings.push(check_refusal("NK2710", &item.span, format!("`{}` has a precondition, and a caller outside Nikaia reaches it.", called), vec![String::from("A caller outside Nikaia cannot be shown the precondition, so nothing proves it where that call stands.")], Some(format!("Check the condition in `{}` with a guard and hand the failure back in its result: `if !(…) {{ throw … }}` in place of the `assert`.", called))));
+            },
+            _ => { },
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[inline(never)]
 pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P) {
     state.findings.extend(passes.view_findings());
@@ -327,6 +356,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     check_walked_outside(state, passes);
     if computes {
         check_walked_prove(state, passes);
+        check_walked_entries_kept(state, world);
         check_walked_views(state, passes);
     }
     state.findings.extend(passes.trait_findings());

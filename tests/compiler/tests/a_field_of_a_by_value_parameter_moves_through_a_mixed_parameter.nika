@@ -1,0 +1,7 @@
+struct Node { tag: String, n: i64 }
+fn same(t: String) -> String { return t }
+fn moved(m: Node) -> Node { return Node { tag: same(m.tag), n: m.n } }
+fn main() throws {
+	for w in "a b".split(" ") { println(moved(Node { tag: w, n: 0 }).tag) }
+	println(moved(Node { tag: f"{1}", n: 1 }).tag)
+}

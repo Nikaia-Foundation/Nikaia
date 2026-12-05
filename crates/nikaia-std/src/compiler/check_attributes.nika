@@ -37,6 +37,18 @@ fn check_attributes_text_name() -> String {
 	return "text"
 }
 
+/// **`@twin_of("m")`, the language's own** (ADR-text-representation-v2
+/// D43): before a method of a `std` type, the consuming twin of its `m`.
+pub fn check_attributes_twin_name() -> String {
+	return "twin_of"
+}
+
+/// What `@twin_of` outside `std` is refused with; `check_access_inside_std`
+/// drops the refusal that starts so from a check of `std`'s own source.
+pub fn check_attributes_twin_outside_std() -> String {
+	return "`@twin_of` is `std`'s own"
+}
+
 /// A trait's method, which `@inline` may not stand before: it has no body.
 fn check_attributes_trait_fn() -> String {
 	return "trait fn"
@@ -281,10 +293,15 @@ fn check_attributes_all[H: CheckHost](
 					}
 				}
 			},
-			Item::Fn { args, .. } => check_attributes_parameters(state, world, host, args, marks),
-			Item::Impl { methods, .. } => {
+			Item::Fn { args, .. } => {
+				check_attributes_twins_out_of_place(state, world, item.attributes, "a function")
+				check_attributes_parameters(state, world, host, args, marks)
+			},
+			Item::Impl { methods, target, .. } => {
+				let type_name = world.here.text(target.name)
 				for method in methods {
 					check_attributes_at(state, world, host, method.attributes, "fn", marks)
+					check_attributes_twins(state, world, method, type_name)
 					match method.node {
 						Item::Fn { args, .. } => check_attributes_parameters(
 							state,
@@ -356,6 +373,19 @@ fn check_attributes_at[H: CheckHost](
 			check_attributes_the_text(state, attribute, place, texts)
 			continue
 		}
+		// **`@twin_of` before a method is the `impl`'s to check**
+		// (`check_attributes_twins`), before a function `check_attributes_all`'s.
+		if written == check_attributes_twin_name() {
+			if place != "fn" {
+				let here = if place == "" { "this declaration" } else { f"a `{place}`" }
+				check_attributes_twin_refused(
+					state,
+					attribute,
+					f"`@twin_of` stands before a method of a `std` type, and this is {here}.",
+				)
+			}
+			continue
+		}
 		// A trait's method is a `fn` to every attribute but `@inline`.
 		let mut here: String = place.clone()
 		if place == trait_fn {
@@ -382,6 +412,147 @@ fn check_attributes_at[H: CheckHost](
 			check_attributes_written_twice(state, name, attribute.span)
 		}
 		check_attributes_arguments(state, world, host, name, fields, attribute)
+	}
+}
+
+/// `NK1235` for a `@twin_of` (ADR-text-representation-v2 D43).
+fn check_attributes_twin_refused(
+	mut state: CheckState,
+	attribute: ref Attribute,
+	message: String,
+) sync {
+	state.findings.push(check_refusal(
+		"NK1235",
+		attribute.span,
+		message,
+		["It marks a method of a `std` type as the consuming twin of another, which the emitter writes where the receiver is not read again (ADR-text-representation-v2 D43)."],
+		"Remove it.",
+	))
+}
+
+/// `@twin_of` before a declaration that is not a method: `NK1235`.
+fn check_attributes_twins_out_of_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	attributes: ref Vec[Attribute],
+	here: ref String,
+) sync {
+	for attribute in attributes {
+		if world.here.text(attribute.name) == check_attributes_twin_name() {
+			check_attributes_twin_refused(
+				state,
+				attribute,
+				f"`@twin_of` stands before a method of a `std` type, and this is {here}.",
+			)
+		}
+	}
+}
+
+/// The methods `type_name`'s `impl`s in this file declare, each with whether
+/// it has a receiver and its number of parameters.
+fn check_attributes_methods_of(
+	world: ref CheckWorld,
+	type_name: ref String,
+) -> Vec[(String, bool, i64)] {
+	let mut found: Vec[(String, bool, i64)] = []
+	for item in world.here.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				if world.here.text(target.name) == type_name {
+					for method in methods {
+						match method.node {
+							Item::Fn { name, receiver, args, .. } => {
+								if name != null {
+									let symbol = name ?? continue
+									found.push((
+										world.here.text(symbol),
+										receiver != null,
+										args.len() as i64,
+									))
+								}
+							},
+							else => {},
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
+/// **`@twin_of("add")` before a method** (ADR-text-representation-v2 D43):
+/// only `std`'s source writes it, once, naming one method of the same type
+/// that the twin takes as it is, the receiver kept.
+fn check_attributes_twins(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	method: ref Spanned[Item],
+	type_name: ref String,
+) sync {
+	let mut count = 0
+	for attribute in method.attributes {
+		if world.here.text(attribute.name) != check_attributes_twin_name() {
+			continue
+		}
+		count += 1
+		// Dropped again where the file is `std`'s (`check_access_inside_std`).
+		state.findings.push(check_refusal(
+			"NK1235",
+			attribute.span,
+			f"{check_attributes_twin_outside_std()}: only `std`'s source may write it.",
+			["It marks a method of a `std` type as the consuming twin of another, which the emitter writes where the receiver is not read again (ADR-text-representation-v2 D43)."],
+			"Remove it.",
+		))
+		if count == 2 {
+			check_attributes_twin_refused(
+				state,
+				attribute,
+				"`@twin_of` stands twice before one method, which is the twin of one method at most.",
+			)
+			continue
+		}
+		let mut named: String = ""
+		if attribute.args.len() == 1 && attribute.config.len() == 0 {
+			match attribute.args[0] {
+				Expr::LitStr { text, .. } => { named = text.clone() },
+				else => {},
+			}
+		}
+		if named == "" {
+			check_attributes_twin_refused(
+				state,
+				attribute,
+				"`@twin_of` takes one text: the name of the method it is the twin of.",
+			)
+			continue
+		}
+		let (keeps, params) = match method.node {
+			Item::Fn { receiver, args, .. } => ((receiver?.is_keep) ?? false, args.len() as i64),
+			else => (false, -1),
+		}
+		let mut twinned = false
+		let mut fits = false
+		for (other, receiver, count_of) in check_attributes_methods_of(world, type_name) {
+			if other == named {
+				twinned = receiver
+				fits = count_of == params
+			}
+		}
+		if !twinned {
+			check_attributes_twin_refused(
+				state,
+				attribute,
+				f"`{type_name}` has no method `{named}` for this to be the twin of.",
+			)
+		} else if !keeps || !fits {
+			check_attributes_twin_refused(
+				state,
+				attribute,
+				f"A twin of `{named}` takes `keep self` and otherwise `{named}`'s parameters.",
+			)
+		}
 	}
 }
 

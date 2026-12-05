@@ -237,11 +237,14 @@ buffers, held as ADR-stream-buffers-v1 says.
   input for that turn, with no count (ADR-stream-buffers-v1 D2, D5), and only
   on a walk whose parse runs in a thread of its own does the step's buffer go
   with a counted handle. So an emitted item views its input on every path.
-  Text the action makes and an emitted item views is a buffer of the step,
-  held as the input's is (owner, December 5, 2026): on the parser's `each`
-  for the turn, with no count; on a walk whose parse runs in a thread of its
-  own beside the step's buffer, under its counted handle (ADR-tether-v1
-  D9-D11). Nothing is copied for it.
+  Text the action makes is never copied for an emitted item (owner,
+  December 5, 2026). Handed over whole, it is moved into the item's mixed
+  field (D14). Viewed in part, it is shelved beside the step's input
+  (winnow-grammar ADR 30, `shelve`) and lives as that input does: for the
+  turn on the parser's `each`, under the buffer's counted handle on a walk
+  whose parse runs in a thread of its own, for the pass on a parse of text
+  in memory. A plain `parse_<rule>` in memory gives the text back to the
+  action, and the caller's keep holds it (ADR-tether-v1 D10).
 
 Why the item views the input: a Nikaia entry reads a `String` or `Bytes`
 held in memory, so a view of it is as good as the in-memory walk's. One item

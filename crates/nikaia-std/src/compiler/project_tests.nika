@@ -1504,7 +1504,27 @@ pub fn project_tests_reports[H: ProjectTestsProgramHost](
 /// process replaced by the program, #281). What the run wrote before the
 /// program started, the build's warnings, is the build's standard error with
 /// Cargo kept quiet as `run` keeps it (`CARGO_TERM_QUIET`).
+///
+/// **What the run left in `own` goes when it ends** (ADR-247 D5): the
+/// directories `fs::scratch` made there, each a package with its own cache
+/// a seeded build filled (#3238), are removed; only `project/`, the build's
+/// record a place is kept for (#1750), stays.
 pub fn project_tests_program_test[H: ProjectTestsProgramHost](
+	host: ref H,
+	program: ref ProgramTest,
+	root: ref fs::Path,
+	setting: String,
+	own: ref fs::Path,
+	batched: ProjectTestsBatched?,
+	reports: ref ProjectTestsReports,
+) -> ProjectTestsOutcome throws {
+	let outcome = project_tests_program_tested(host, program, root, setting, own, batched, reports)
+	project_tests_empty_but(own, "project")
+	return outcome
+}
+
+/// One test program built and run in `own` (`project_tests_program_test`).
+fn project_tests_program_tested[H: ProjectTestsProgramHost](
 	host: ref H,
 	program: ref ProgramTest,
 	root: ref fs::Path,

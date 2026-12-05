@@ -1,0 +1,74 @@
+// scripts/drive.nika --merge-fetched LOWER BUILD BADGES when one side of the
+// merge changed no generator input since the merge base: the merged inputs
+// are the other side's, so the merge takes that side's generated files and
+// runs neither BUILD nor LOWER (both stubs here fail, so a run of either
+// would escalate); only BADGES runs, on the merged tree. In a temp repository
+// with a bare remote.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// `MERGE timing` with its seconds as `Ns`: the seconds vary.
+fn untimed(said: String) -> String throws {
+    let mut lines: Vec[String] = []
+    for line in said.split("\n") {
+        if line.starts_with("MERGE timing ") { lines.push("MERGE timing ...") } else { lines.push(line.clone()) }
+    }
+    return lines.join("\n")
+}
+
+fn sh(dir: String, script: String) -> String throws {
+    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+    return out.stdout.trim().clone()
+}
+
+// A repository `work` and a clone `other`, both from the bare `origin`;
+// `other` runs THEIRS and pushes, `work` runs OURS, commits and fetches.
+fn setup(tmp: ref fs::Root, name: String, theirs: String, ours: String) -> String throws {
+    let base = f"{tmp.path().to_text()}/{name}"
+    let low = "crates/nikaia-std/src/compiler/lowered"
+    let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+    sh(tmp.path().to_text(), f"mkdir -p {name}; cd {name}; git init -q --bare origin.git; git init -q -b develop work")
+    let work = f"{base}/work"
+    sh(work.clone(), f"{id}; mkdir -p {low} crates/src packages/p; echo base > {low}/a.rs; echo index > {low}.rs; echo base > crates/src/a.nika; echo base > packages/p/nikaia.lock; mkdir -p assets/badges; echo old > assets/badges/self-hosted.svg; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; echo target/ >> .git/info/exclude")
+    sh(base.clone(), "git clone -q -b develop origin.git other")
+    sh(f"{base}/other", f"{id}; {theirs}; git add -A; git commit -q -m theirs; git push -q origin develop")
+    sh(work.clone(), f"{ours}; git add -A; git commit -q -m ours; git fetch -q origin develop")
+    return work
+}
+
+fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, theirs: String, ours: String) throws {
+    let work = setup(tmp, name.replace(" ", "-"), theirs, ours)
+    let low = "crates/nikaia-std/src/compiler/lowered"
+    let badges = "ls crates/src | tr '\\n' ' ' > assets/badges/self-hosted.svg"
+    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--merge-fetched", "false", "false", badges]; dir: work.clone(), env: [("NIKAIA_DRIVE_MERGE_WAIT", "0")])
+    let head = sh(work.clone(), "git rev-parse HEAD").bytes[0..<8].text().clone()
+    println(f"== {name}")
+    println(untimed(out.stdout.trim().replace(head, "SHA")))
+    println(f"exit ok: {out.ok}")
+    println(sh(work, f"git log --format=%s -1; test -f .git/MERGE_HEAD && echo merge open || echo no merge open; git status --porcelain; echo lowered:; git show HEAD:{low}/a.rs; echo ledger:; git show HEAD:packages/p/nikaia.lock; echo badge:; git show HEAD:assets/badges/self-hosted.svg"))
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain()
+    let low = "crates/nikaia-std/src/compiler/lowered"
+    // Their side brings a source with its lowered file; ours changed documentation only.
+    case(nikaia.clone(), repo.clone(), tmp, "ours changed no input", f"echo theirs > crates/src/b.nika; printf 'base\\ntheirs\\n' > {low}/a.rs", "echo ours > ours.md")
+    // Their side rewrote a ledger only; ours brings a source with its lowered file.
+    case(nikaia.clone(), repo.clone(), tmp, "theirs changed no input", "echo stale > packages/p/nikaia.lock", f"echo ours > crates/src/c.nika; printf 'base\\nours\\n' > {low}/a.rs")
+    // Both sides changed the lowered file, ours changed no input: the conflict takes theirs.
+    case(nikaia, repo, tmp, "a lowered conflict", f"echo theirs > crates/src/b.nika; printf 'base\\ntheirs\\n' > {low}/a.rs", f"echo mine > {low}/a.rs")
+}

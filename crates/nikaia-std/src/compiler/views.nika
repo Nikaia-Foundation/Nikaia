@@ -2676,7 +2676,50 @@ fn rsrc_plain(entries: ref collections::BTreeSet[String]) -> collections::BTreeS
 
 fn rsrc_bare(param: ref String) -> String {
 	let unloosed = param.strip_prefix("~") ?? param
-	return rsrc_unheld(unloosed)
+	return rsrc_unheld(rsrc_unwhole(unloosed))
+}
+
+// **A source handed on whole** (`+a`, ADR-views-v4 D14, #3221): the value
+// itself, not yet cut. A callee that hands its parameter back as it is
+// keeps the mark, so the caller's held field (`^a`) stays one it moves in;
+// the first node that reads anything out of it takes the mark off.
+fn rsrc_unwhole(param: ref String) -> String {
+	return (param.strip_prefix("+") ?? param).clone()
+}
+
+fn rsrc_unwhole_entry(entry: ref String) -> String {
+	let path = rsrc_path_of(entry)
+	let param = rsrc_unwhole(rsrc_param_of(entry))
+	if path.len() == 0 {
+		return param
+	}
+	return f"{path}:{param}"
+}
+
+fn rsrc_unwhole_all(entries: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
+	let mut out = rsrc_none()
+	for entry in entries {
+		out.insert(rsrc_unwhole_entry(entry))
+	}
+	return out
+}
+
+// Every entry marked handed on whole, keeping its path; a view of a
+// parameter the body owns (`!a`) and a loose one (`~a`) stay as they are.
+fn rsrc_whole_all(entries: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
+	let mut out = rsrc_none()
+	for entry in entries {
+		let path = rsrc_path_of(entry)
+		let param = rsrc_param_of(entry)
+		if param.starts_with("!") || param.starts_with("~") || param.starts_with("+") {
+			out.insert(entry.clone())
+		} else if path.len() == 0 {
+			out.insert(f"+{param}")
+		} else {
+			out.insert(f"{path}:+{param}")
+		}
+	}
+	return out
 }
 
 // **A field a parameter holds itself** (`^a`, #3178): read whole it is what
@@ -2689,7 +2732,7 @@ fn rsrc_loosened(param: ref String) -> String {
 	if param.starts_with("~") {
 		return param.clone()
 	}
-	return f"~{param}"
+	return f"~{rsrc_unwhole(param)}"
 }
 
 // Every entry made loose, keeping its path.
@@ -3019,9 +3062,14 @@ fn rsrc_derived(
 	a_field: bool,
 ) -> collections::BTreeSet[String] {
 	let mut out = rsrc_none()
-	for entry in reach {
+	for whole in reach {
+		let entry = rsrc_unwhole_entry(whole)
 		let param = rsrc_param_of(entry)
-		if entry.starts_with("=") {
+		// **Handed back whole by the callee** (ADR-views-v4 D14, #3221): what
+		// the argument was, a held field too; nothing is cut from it here.
+		if rsrc_param_of(whole).starts_with("+") {
+			out.insert(entry)
+		} else if entry.starts_with("=") {
 			out.insert(f"!{entry.strip_prefix("=") ?? ""}")
 		} else if !a_field && param.starts_with("^") {
 			let path = rsrc_path_of(entry)
@@ -3414,7 +3462,7 @@ fn rsrc_field(
 			let param = held ?? return rsrc_out_of(name, inner)
 			let mut out = rsrc_none()
 			for entry in rsrc_out_of(name, inner) {
-				if entry == param {
+				if rsrc_unwhole(entry) == param {
 					out.insert(f"^{param}")
 				} else {
 					out.insert(entry.clone())
@@ -4166,16 +4214,23 @@ fn rsrc_call(
 		let contract = described ?? return rsrc_callee(asked, known, key, positional, everything)
 		let signature = contract.signature?.clone()
 			?? return rsrc_callee(asked, known, key, positional, everything)
+		// A function of this unit says what it keeps in which place
+		// (`stores`, below), so only a described one is taken to keep
+		// all of them (#2417): `walk(x, ds, out)` with `mut n` keeps
+		// nothing of `ds` in `x`.
+		let own_stores = asked.own.functions[key] != null
 		for i in 0..<args.len() {
-			if i < signature.params.len() && signature.mutable.contains(signature.params[i].0) {
-				let root = rsrc_root_local(asked, here, flow, args[i])
-				let kept_views = rsrc_ty_holds_view(asked, signature.params[i].1)
-				if root != null
-					&& kept_views
-					&& rsrc_may_hold(unit, asked, flow, (root ?? "").clone()) {
-						rsrc_bind(flow, (root ?? "").clone(), everything)
-					}
-			}
+			if !own_stores
+				&& i < signature.params.len()
+				&& signature.mutable.contains(signature.params[i].0) {
+					let root = rsrc_root_local(asked, here, flow, args[i])
+					let kept_views = rsrc_ty_holds_view(asked, signature.params[i].1)
+					if root != null
+						&& kept_views
+						&& rsrc_may_hold(unit, asked, flow, (root ?? "").clone()) {
+							rsrc_bind(flow, (root ?? "").clone(), everything)
+						}
+				}
 		}
 		// **A callee that keeps an argument in another's place keeps it in
 		// this function's place given there** (ADR-tether-v1 D27, #740):
@@ -4191,6 +4246,12 @@ fn rsrc_call(
 			let source = rsrc_param_index(signature, parts[1])
 			if place >= 0 && source >= 0 && place < args.len() && source < positional.len() {
 				rsrc_store(asked, args[place], positional[source], flow)
+				if own_stores {
+					let root = rsrc_root_local(asked, here, flow, args[place])
+					if root != null && rsrc_may_hold(unit, asked, flow, (root ?? "").clone()) {
+						rsrc_bind(flow, (root ?? "").clone(), positional[source])
+					}
+				}
 			}
 		}
 	}
@@ -4245,8 +4306,13 @@ fn rsrc_callee(
 			let mapped = rsrc_under(rsrc_path_of(entry), positional[at])
 			if written.starts_with("~") {
 				rsrc_join(out, rsrc_all_loose(mapped))
+			} else if written.starts_with("+") {
+				// **Handed back whole** (ADR-views-v4 D14, #3221): the
+				// argument comes back as it was given, so a held field of
+				// the caller's stays one it may move in.
+				rsrc_join(out, rsrc_whole_all(mapped))
 			} else {
-				rsrc_join(out, mapped)
+				rsrc_join(out, rsrc_unwhole_all(mapped))
 			}
 		}
 		return out
@@ -4263,7 +4329,7 @@ fn rsrc_callee(
 	}
 	if contract.borrows.len() == 0 {
 		if positional.len() > 0 && rsrc_result_is_receivers(asked, signature) {
-			return positional[0].clone()
+			return rsrc_unwhole_all(positional[0])
 		}
 		return everything.clone()
 	}
@@ -4278,7 +4344,7 @@ fn rsrc_callee(
 		if at < 0 || at >= positional.len() {
 			return everything.clone()
 		}
-		rsrc_join(out, rsrc_under(path, positional[at]))
+		rsrc_join(out, rsrc_unwhole_all(rsrc_under(path, positional[at])))
 	}
 	return out
 }
@@ -4556,7 +4622,7 @@ fn rsrc_function(
 			flow.held = held
 			for source in sources {
 				let mut own = rsrc_none()
-				own.insert(source.clone())
+				own.insert(f"+{source}")
 				flow.env.insert(source.clone(), own)
 			}
 			// **A parameter the body owns** (taken by value, not lent): a view
@@ -5053,7 +5119,7 @@ pub fn result_sources_inferred_in(
 		out.push(ResultSource {
 			key: key.clone(),
 			borrows: borrows,
-			returns: rsrc_returns_text(found.params, found.reach),
+			returns: rsrc_returns_text(found.params, rsrc_unwhole_all(found.reach)),
 		})
 	}
 	return out
@@ -5169,6 +5235,11 @@ fn places_of(
 					&& !rsrc_scalar(asked, arg.ty)
 					&& rsrc_type_holds_view(asked, arg.ty) {
 						places.insert(named.clone())
+						// **A changed value holding views is a source too**
+						// (#2417): `walk(mut n: Node, mut out: Vec[Event])`
+						// pushing `n.raw` into `out` points into what `n`
+						// views, as a taken one does.
+						sources.push(named.clone())
 					} else if !arg.mutable && arg.ty.code == null && (rsrc_plain_text(asked, arg.ty)
 							|| arg.ty.is_view) && (arg.ty.is_view
 									|| rsrc_lent(asked, own_contract, position)) {
@@ -5188,7 +5259,16 @@ fn places_of(
 												// text, pushed into the place, points into the caller's
 												// text as a lent one does.
 												sources.push(named.clone())
-											}
+											} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && !rsrc_lent(asked,
+												own_contract,
+												position) && rsrc_type_holds_view(asked,
+													arg.ty) {
+														// **A value holding views handed over** (#2417): a
+														// `Node` the function takes, whose parts are pushed
+														// into the place, points into what the caller's
+														// value viewed.
+														sources.push(named.clone())
+													}
 				position += 1
 			}
 			if places.len() == 0 || sources.len() == 0 {
@@ -5217,7 +5297,7 @@ fn places_of(
 			flow.places = places
 			for source in sources {
 				let mut own = rsrc_none()
-				own.insert(source.clone())
+				own.insert(f"+{source}")
 				flow.env.insert(source.clone(), own)
 			}
 			let mut size = -1
@@ -5241,7 +5321,7 @@ fn places_of(
 			for (place, kept) in flow.stores {
 				let reached = rsrc_plain(kept)
 				for source in sources {
-					if reached.contains(source) {
+					if reached.contains(source) && source != place {
 						stores.push(f"{place}:{source}")
 					}
 				}
