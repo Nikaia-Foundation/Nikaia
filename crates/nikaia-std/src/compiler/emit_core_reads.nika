@@ -537,7 +537,16 @@ impl EmitState {
 				Expr::Binary { .. } => self.emit_core_a_concatenation(arg),
 				else => false,
 			}
-			if !made {
+			// **An option made for the call dies at the `;` too** (#3013): a
+			// plain value lent to a `T?` the result views goes in as
+			// `&Some(..)`, so the option, not only the value in it, is bound
+			// first: `let __nikaia_held_0 = Some(made());`.
+			let arg_key = node_key(arg)
+			let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, arg_key)
+			let in_an_option = before == "Some("
+				&& self.facts.lent_args.contains(arg_key)
+				&& self.emit_arg_opening(world, callee, null, i) == ""
+			if !made && !in_an_option {
 				continue
 			}
 			// **An argument that fails stays inside the `catch`** (#2774):
@@ -550,11 +559,24 @@ impl EmitState {
 				) || self.emit_catch_nests_a_failure(world, arg)) {
 					continue
 				}
-			let key = node_key(arg)
+			let key = arg_key
 			walk.held.remove(key)
 			let name = f"__nikaia_held_{walk.held.len()}"
 			out.push(f"let {name} = ")
+			if in_an_option {
+				out.push(before)
+			}
 			self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
+			// A place is copied into the option, as `emit_core_args` does.
+			if in_an_option
+				&& emit_arg_names_a_place(arg)
+				&& !self.facts.kept_functions.contains_key(key) {
+					out.push(".clone()")
+				}
+			if in_an_option {
+				out.push(after)
+				walk.held_options.insert(key)
+			}
 			out.push(f";\n{"    ".repeat(depth)}")
 			walk.held.insert(key, name)
 		}
