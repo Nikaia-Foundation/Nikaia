@@ -6,7 +6,7 @@ pub(crate) enum Ask {
     Leaves,
     Breaks,
     Jumps,
-    Changes(String, collections::BTreeSet<String>),
+    Changes(String),
     Pinned,
     Assigned,
     Untracked(collections::BTreeSet<String>),
@@ -25,43 +25,43 @@ pub(crate) fn tally() -> Tally { Tally { found: false, count: 0, names: collecti
 
 pub fn breaks(body: &Block, words: &winnow_grammar::InternerContext) -> bool {
     let mut found = tally();
-    tally_block(body, &Ask::Breaks, false, words, &mut found);
+    tally_block(body, &Ask::Breaks, &collections::BTreeSet::new(), false, words, &mut found);
     found.found
 }
 
 pub(crate) fn turn_jumps(body: &Block, words: &winnow_grammar::InternerContext) -> i64 {
     let mut found = tally();
-    tally_block(body, &Ask::Jumps, false, words, &mut found);
+    tally_block(body, &Ask::Jumps, &collections::BTreeSet::new(), false, words, &mut found);
     found.count
 }
 
 pub(crate) fn pinned_in(body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
-    tally_block(body, &Ask::Pinned, false, words, &mut found);
+    tally_block(body, &Ask::Pinned, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
 pub(crate) fn assigned_in_statement(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
-    tally_statement(stmt, &Ask::Assigned, false, words, &mut found);
+    tally_statement(stmt, &Ask::Assigned, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
 pub(crate) fn assigned_in(body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
-    tally_block(body, &Ask::Assigned, false, words, &mut found);
+    tally_block(body, &Ask::Assigned, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
 pub(crate) fn assigned_in_expr(expr: &Expr, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
-    tally_expr(expr, &Ask::Assigned, false, words, &mut found);
+    tally_expr(expr, &Ask::Assigned, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
 pub(crate) fn follows_only(body: &Block, name: &str, binding: &str, words: &winnow_grammar::InternerContext) -> bool {
     let mut found = tally();
-    tally_block(body, &Ask::Follows(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(binding.to_string())), false, words, &mut found);
+    tally_block(body, &Ask::Follows(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(binding.to_string())), &collections::BTreeSet::new(), false, words, &mut found);
     !found.found && !rebinds(body, binding, words)
 }
 
@@ -87,12 +87,12 @@ pub(crate) fn set_once(body: &Block, name: &str, binding: &str, words: &winnow_g
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, each) = __nikaia_item; 
         if (k as i64) == found {
             match &each.node {
-                Stmt::Assign { value, .. } => { tally_expr(value, &ask, false, words, &mut others); },
+                Stmt::Assign { value, .. } => { tally_expr(value, &ask, &collections::BTreeSet::new(), false, words, &mut others); },
                 _ => { },
             }
-        } else { tally_statement(&each.node, &ask, false, words, &mut others); }
+        } else { tally_statement(&each.node, &ask, &collections::BTreeSet::new(), false, words, &mut others); }
         if (k as i64) < found {
-            tally_statement(&each.node, &Ask::Continues, false, words, &mut continues);
+            tally_statement(&each.node, &Ask::Continues, &collections::BTreeSet::new(), false, words, &mut continues);
             if rebinds_in_statement(&each.node, name, words) { return None; }
         }
     } } } }
@@ -103,15 +103,15 @@ pub(crate) fn set_once(body: &Block, name: &str, binding: &str, words: &winnow_g
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn untracked_in(body: &Block, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
-    let mut keeping = readers.copy_owned();
+    let mut extra: collections::BTreeSet<String> = collections::BTreeSet::new();
     for k in 0..body.stmts.len() as i64 {
         let list = match std_list_bound(&unsafe { nikaia_std::proven::read(&body.stmts, (k) as usize) }.node, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut again = false;
         for j in 0..body.stmts.len() as i64 { if j != k && rebinds_in_statement(&unsafe { nikaia_std::proven::read(&body.stmts, (j) as usize) }.node, &list, words) { again = true; } }
-        if !again { keeping.insert(format!("{}.push", list)); }
+        if !again { extra.insert(format!("{}.push", list)); }
     }
     let mut found = tally();
-    tally_block(body, &Ask::Untracked(keeping), false, words, &mut found);
+    tally_block(body, &Ask::Untracked(extra), readers, false, words, &mut found);
     found.names
 }
 
@@ -136,7 +136,7 @@ pub(crate) fn std_list_bound(stmt: &Stmt, words: &winnow_grammar::InternerContex
 
 pub(crate) fn filled_once(body: &Block, pinned: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> Vec<String> {
     let mut leaving = tally();
-    tally_block(body, &Ask::Leaves, false, words, &mut leaving);
+    tally_block(body, &Ask::Leaves, &collections::BTreeSet::new(), false, words, &mut leaving);
     if leaving.found { return vec![]; }
     let mut pushed: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for stmt in body.stmts.iter() {
@@ -149,7 +149,7 @@ pub(crate) fn filled_once(body: &Block, pinned: &collections::BTreeSet<String>, 
         let count = nikaia_std::num::value(count);
         if count != 1 || pinned.contains(nikaia_std::index::as_text(&list)) { continue; }
         let mut changes = tally();
-        tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string()), collections::BTreeSet::new()), false, words, &mut changes);
+        tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), &collections::BTreeSet::new(), false, words, &mut changes);
         if changes.count == 1 && !rebinds(body, list, words) { once.push(nikaia_std::block::Text::from(list.to_string())); }
     }
     once
@@ -228,9 +228,9 @@ pub(crate) fn names_the(exprs: &[Expr], list: &str, words: &winnow_grammar::Inte
     false
 }
 
-pub(crate) fn tally_block(block: &Block, ask: &Ask, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for stmt in block.stmts.iter() { tally_statement(&stmt.node, ask, deferred, words, tally); } }
+pub(crate) fn tally_block(block: &Block, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for stmt in block.stmts.iter() { tally_statement(&stmt.node, ask, readers, deferred, words, tally); } }
 
-pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
     match ask {
         Ask::Leaves => { match stmt {
             Stmt::Break => { tally.found = true; },
@@ -268,7 +268,7 @@ pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, deferred: bool, words: &wi
                 }
             }
         },
-        Ask::Changes(_, _) => { },
+        Ask::Changes(_) => { },
         Ask::Assigned => { match stmt {
             Stmt::Assign { target, .. } => {
                 let root = assigned_root(target, words);
@@ -298,36 +298,36 @@ pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, deferred: bool, words: &wi
     }
     match stmt {
         Stmt::For { iter, body, .. } => {
-            tally_expr(iter, ask, deferred, words, tally);
-            tally_block(body, ask, deferred, words, tally);
+            tally_expr(iter, ask, readers, deferred, words, tally);
+            tally_block(body, ask, readers, deferred, words, tally);
         },
         Stmt::While { cond, body } => {
-            tally_expr(cond, ask, deferred, words, tally);
-            tally_block(body, ask, deferred, words, tally);
+            tally_expr(cond, ask, readers, deferred, words, tally);
+            tally_block(body, ask, readers, deferred, words, tally);
         },
-        Stmt::Let { value, .. } => { tally_expr(value, ask, deferred, words, tally); },
-        Stmt::Comptime { value, .. } => { tally_expr(value, ask, deferred, words, tally); },
-        Stmt::Expr(value) => { tally_expr(value, ask, deferred, words, tally); },
+        Stmt::Let { value, .. } => { tally_expr(value, ask, readers, deferred, words, tally); },
+        Stmt::Comptime { value, .. } => { tally_expr(value, ask, readers, deferred, words, tally); },
+        Stmt::Expr(value) => { tally_expr(value, ask, readers, deferred, words, tally); },
         Stmt::Assign { target, value, .. } => {
-            tally_expr(target, ask, deferred, words, tally);
-            tally_expr(value, ask, deferred, words, tally);
+            tally_expr(target, ask, readers, deferred, words, tally);
+            tally_expr(value, ask, readers, deferred, words, tally);
         },
-        Stmt::Return(value) => { tally_maybe((value).as_ref(), ask, deferred, words, tally); },
+        Stmt::Return(value) => { tally_maybe((value).as_ref(), ask, readers, deferred, words, tally); },
         _ => { },
     }
 }
 
-pub(crate) fn tally_maybe(expr: Option<&Expr>, ask: &Ask, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { tally_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, ask, deferred, words, tally); }
+pub(crate) fn tally_maybe(expr: Option<&Expr>, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { tally_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, ask, readers, deferred, words, tally); }
 
-pub(crate) fn tally_maybe_block(block: Option<&Block>, ask: &Ask, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { tally_block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, ask, deferred, words, tally); }
+pub(crate) fn tally_maybe_block(block: Option<&Block>, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { tally_block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, ask, readers, deferred, words, tally); }
 
-pub(crate) fn tally_all(exprs: &[Expr], ask: &Ask, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for e in exprs.iter() { tally_expr(e, ask, deferred, words, tally); } }
+pub(crate) fn tally_all(exprs: &[Expr], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for e in exprs.iter() { tally_expr(e, ask, readers, deferred, words, tally); } }
 
-pub(crate) fn tally_config(config: &[ConfigArg], ask: &Ask, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for c in config.iter() { tally_expr(&c.value, ask, deferred, words, tally); } }
+pub(crate) fn tally_config(config: &[ConfigArg], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for c in config.iter() { tally_expr(&c.value, ask, readers, deferred, words, tally); } }
 
-pub(crate) fn tally_fields(fields: &[FieldInit], ask: &Ask, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for field in fields.iter() { tally_maybe((field.value).as_ref(), ask, deferred, words, tally); } }
+pub(crate) fn tally_fields(fields: &[FieldInit], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for field in fields.iter() { tally_maybe((field.value).as_ref(), ask, readers, deferred, words, tally); } }
 
-pub(crate) fn tally_here(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
     match ask {
         Ask::Leaves => { match expr {
             Expr::Break(_) => { tally.found = true; },
@@ -350,7 +350,7 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
             Expr::Continue(_) => { tally.count += 1; },
             _ => { },
         }; },
-        Ask::Changes(list, readers) => { match expr {
+        Ask::Changes(list) => { match expr {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if nikaia_std::index::or(variable_text(receiver, words), || "".into()) == *list && !keeps_length(words.resolve(method)) { tally.count += 1; } else if names_the(args, list, words) { tally.count += 2; }
@@ -373,22 +373,26 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
             Expr::Match { arms, .. } => { for arm in arms.iter() { if assigned_in_expr(&arm.body, words).contains(nikaia_std::index::as_text(&name)) { tally.found = true; } } },
             _ => { },
         }; },
-        Ask::Untracked(readers) => { match expr {
+        Ask::Untracked(extra) => { match expr {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if deferred { add_variable(receiver, words, &mut tally.names); }
                 let on = nikaia_std::index::or(variable_text(receiver, words), || "".into());
                 let name = words.resolve(method);
-                if deferred || !readers.contains(nikaia_std::index::as_text(&(format!(".{}", name)))) && (on == "" || !readers.contains(nikaia_std::index::as_text(&(format!("{}.{}", on, name))))) { add_variables(args, words, &mut tally.names); }
+                let on_key = format!("{}.{}", on, name);
+                let bare = format!(".{}", name);
+                if deferred || !readers.contains(nikaia_std::index::as_text(&bare)) && !extra.contains(nikaia_std::index::as_text(&bare)) && (on == "" || !readers.contains(nikaia_std::index::as_text(&on_key)) && !extra.contains(nikaia_std::index::as_text(&on_key))) { add_variables(args, words, &mut tally.names); }
             },
             Expr::SafeMethod { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if deferred { add_variable(receiver, words, &mut tally.names); }
-                if deferred || !readers.contains(nikaia_std::index::as_text(&(format!(".{}", words.resolve(method))))) { add_variables(args, words, &mut tally.names); }
+                let bare = format!(".{}", words.resolve(method));
+                if deferred || !readers.contains(nikaia_std::index::as_text(&bare)) && !extra.contains(nikaia_std::index::as_text(&bare)) { add_variables(args, words, &mut tally.names); }
             },
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                if deferred || !readers.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(body_callee_text(func, words), || "".into())))) { add_variables(args, words, &mut tally.names); }
+                let callee = nikaia_std::index::or(body_callee_text(func, words), || "".into());
+                if deferred || !readers.contains(nikaia_std::index::as_text(&callee)) && !extra.contains(nikaia_std::index::as_text(&callee)) { add_variables(args, words, &mut tally.names); }
             },
             _ => { },
         }; },
@@ -413,8 +417,8 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
     }
 }
 
-pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
-    tally_here(expr, ask, deferred, words, tally);
+pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+    tally_here(expr, ask, readers, deferred, words, tally);
     let mut stops = false;
     match ask {
         Ask::Breaks => { match expr {
@@ -438,120 +442,120 @@ pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, deferred: bool, words: &winnow_
     match expr {
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
-            tally_expr(value, ask, deferred, words, tally);
+            tally_expr(value, ask, readers, deferred, words, tally);
             for arm in arms.iter() {
-                tally_maybe((arm.guard).as_ref(), ask, deferred, words, tally);
-                tally_expr(&arm.body, ask, deferred, words, tally);
+                tally_maybe((arm.guard).as_ref(), ask, readers, deferred, words, tally);
+                tally_expr(&arm.body, ask, readers, deferred, words, tally);
             }
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
-            tally_expr(start, ask, deferred, words, tally);
-            tally_expr(end, ask, deferred, words, tally);
+            tally_expr(start, ask, readers, deferred, words, tally);
+            tally_expr(end, ask, readers, deferred, words, tally);
         },
-        Expr::Tuple(items, _) => { tally_all(items, ask, deferred, words, tally); },
+        Expr::Tuple(items, _) => { tally_all(items, ask, readers, deferred, words, tally); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
-            tally_expr(value, ask, deferred, words, tally);
-            tally_expr(count, ask, deferred, words, tally);
+            tally_expr(value, ask, readers, deferred, words, tally);
+            tally_expr(count, ask, readers, deferred, words, tally);
         },
-        Expr::ListLit { items, .. } => { tally_all(items, ask, deferred, words, tally); },
+        Expr::ListLit { items, .. } => { tally_all(items, ask, readers, deferred, words, tally); },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
                 match part {
-                    FPart::Hole { expr, .. } => { tally_expr(expr, ask, deferred, words, tally); },
+                    FPart::Hole { expr, .. } => { tally_expr(expr, ask, readers, deferred, words, tally); },
                     _ => { },
                 }
             }
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
-            tally_expr(cond, ask, deferred, words, tally);
-            tally_block(then_branch, ask, deferred, words, tally);
-            tally_maybe_block((else_branch).as_ref(), ask, deferred, words, tally);
+            tally_expr(cond, ask, readers, deferred, words, tally);
+            tally_block(then_branch, ask, readers, deferred, words, tally);
+            tally_maybe_block((else_branch).as_ref(), ask, readers, deferred, words, tally);
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            tally_expr(func, ask, deferred, words, tally);
-            tally_all(args, ask, deferred, words, tally);
-            tally_config(config, ask, deferred, words, tally);
+            tally_expr(func, ask, readers, deferred, words, tally);
+            tally_all(args, ask, readers, deferred, words, tally);
+            tally_config(config, ask, readers, deferred, words, tally);
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); tally_expr(body, ask, true, words, tally); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); tally_expr(body, ask, readers, true, words, tally); },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            tally_expr(receiver, ask, deferred, words, tally);
-            tally_all(args, ask, deferred, words, tally);
-            tally_config(config, ask, deferred, words, tally);
+            tally_expr(receiver, ask, readers, deferred, words, tally);
+            tally_all(args, ask, readers, deferred, words, tally);
+            tally_config(config, ask, readers, deferred, words, tally);
         },
         Expr::SafeMethod { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            tally_expr(receiver, ask, deferred, words, tally);
-            tally_all(args, ask, deferred, words, tally);
-            tally_config(config, ask, deferred, words, tally);
+            tally_expr(receiver, ask, readers, deferred, words, tally);
+            tally_all(args, ask, readers, deferred, words, tally);
+            tally_config(config, ask, readers, deferred, words, tally);
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tally_expr(base, ask, deferred, words, tally); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); tally_expr(base, ask, deferred, words, tally); },
-        Expr::StructLit { fields, .. } => { tally_fields(fields, ask, deferred, words, tally); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tally_expr(base, ask, readers, deferred, words, tally); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); tally_expr(base, ask, readers, deferred, words, tally); },
+        Expr::StructLit { fields, .. } => { tally_fields(fields, ask, readers, deferred, words, tally); },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
-            tally_expr(base, ask, deferred, words, tally);
-            tally_fields(fields, ask, deferred, words, tally);
+            tally_expr(base, ask, readers, deferred, words, tally);
+            tally_fields(fields, ask, readers, deferred, words, tally);
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tally_expr(expr, ask, deferred, words, tally); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); tally_expr(inner, ask, deferred, words, tally); },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); tally_expr(inner, ask, deferred, words, tally); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); tally_expr(inner, ask, deferred, words, tally); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tally_expr(expr, ask, deferred, words, tally); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tally_expr(expr, ask, readers, deferred, words, tally); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); tally_expr(inner, ask, readers, deferred, words, tally); },
+        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); tally_expr(inner, ask, readers, deferred, words, tally); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); tally_expr(inner, ask, readers, deferred, words, tally); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tally_expr(expr, ask, readers, deferred, words, tally); },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            tally_expr(expr, ask, deferred, words, tally);
-            tally_block(handler, ask, deferred, words, tally);
+            tally_expr(expr, ask, readers, deferred, words, tally);
+            tally_block(handler, ask, readers, deferred, words, tally);
         },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            tally_expr(lhs, ask, deferred, words, tally);
-            tally_expr(rhs, ask, deferred, words, tally);
+            tally_expr(lhs, ask, readers, deferred, words, tally);
+            tally_expr(rhs, ask, readers, deferred, words, tally);
         },
-        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); tally_maybe((value).as_ref(), ask, deferred, words, tally); },
+        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); tally_maybe((value).as_ref(), ask, readers, deferred, words, tally); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-            tally_expr(base, ask, deferred, words, tally);
-            tally_expr(index, ask, deferred, words, tally);
+            tally_expr(base, ask, readers, deferred, words, tally);
+            tally_expr(index, ask, readers, deferred, words, tally);
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            tally_expr(value, ask, deferred, words, tally);
-            tally_expr(fallback, ask, deferred, words, tally);
+            tally_expr(value, ask, readers, deferred, words, tally);
+            tally_expr(fallback, ask, readers, deferred, words, tally);
         },
         Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() {
-                tally_expr(&arm.value, ask, deferred, words, tally);
-                tally_block(&arm.body, ask, true, words, tally);
+                tally_expr(&arm.value, ask, readers, deferred, words, tally);
+                tally_block(&arm.body, ask, readers, true, words, tally);
             }
         },
-        Expr::Block(b, _) => { tally_block(b, ask, deferred, words, tally); },
-        Expr::AsyncGroup(b, _, _, _, _) => { tally_block(b, ask, deferred, words, tally); },
-        Expr::Unsafe(b, _) => { tally_block(b, ask, deferred, words, tally); },
-        Expr::Closure { body, .. } => { tally_block(body, ask, true, words, tally); },
+        Expr::Block(b, _) => { tally_block(b, ask, readers, deferred, words, tally); },
+        Expr::AsyncGroup(b, _, _, _, _) => { tally_block(b, ask, readers, deferred, words, tally); },
+        Expr::Unsafe(b, _) => { tally_block(b, ask, readers, deferred, words, tally); },
+        Expr::Closure { body, .. } => { tally_block(body, ask, readers, true, words, tally); },
         _ => { },
     }
 }
 
 pub(crate) fn changes_length_in_statement(stmt: &Stmt, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
     let mut changes = tally();
-    tally_statement(stmt, &Ask::Changes(nikaia_std::block::Text::from(list.to_string()), readers.copy_owned()), false, words, &mut changes);
+    tally_statement(stmt, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
 pub(crate) fn changes_length_in_expr(expr: &Expr, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
     let mut changes = tally();
-    tally_expr(expr, &Ask::Changes(nikaia_std::block::Text::from(list.to_string()), readers.copy_owned()), false, words, &mut changes);
+    tally_expr(expr, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
 pub(crate) fn changes_length_in(body: &Block, list: &str, readers: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
     let mut changes = tally();
-    tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string()), readers.copy_owned()), false, words, &mut changes);
+    tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
 }
 
