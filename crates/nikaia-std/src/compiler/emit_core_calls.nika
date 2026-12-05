@@ -3329,7 +3329,10 @@ impl EmitState {
 			// (ADR-text-representation-v2 D42, `consumed_last_uses`): the
 			// receiver is handed over and the result made in its buffer.
 			if receiver != null && self.facts.consumed_last_uses.contains(on_node) {
-				let twin = emit_call_consuming_twin(self.facts.method_callees[on_node]?.clone() ?? "")
+				let twin = emit_call_consuming_twin(
+					world,
+					self.facts.method_callees[on_node]?.clone() ?? "",
+				)
 				if twin != "" {
 					written = twin.clone()
 				}

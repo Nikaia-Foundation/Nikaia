@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1625] — 2026-12-05
+
+**BigInt's consuming twins carry @twin_of and no program names them (ADR-text-representation-v2 D6, D43) (#2837)**
+- Consuming twins are std's own: `@twin_of` marks BigInt's add_own/sub_own/neg_own/abs_own, a program naming one gets NK1171 ("`add_own` is the lowering of `add`"), and the emitter picks the twin from the ledger, not from a name list.
+
 ## [0.0.1624] — 2026-12-05
 
 **Bounds walk: bodies walked before a derived precondition their type's rules need are walked again; the field scan types an if and a method's result**

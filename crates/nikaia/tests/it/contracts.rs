@@ -738,8 +738,13 @@ fn the_shipped_std_ledger_agrees_with_its_nikaia_sources() {
             // is named there and nowhere in `std.contracts` (#2706).
             let mut contract = contract.clone();
             contract.by_value.clear();
+            // `twin` is derived when the ledger is read, from the twin's own
+            // `twin_of` (ADR-text-representation-v2 D43), and never written.
+            let mut shipped_contract = shipped_contract.clone();
+            shipped_contract.twin.clear();
+            contract.twin.clear();
             assert_eq!(
-                shipped_contract, &contract,
+                &shipped_contract, &contract,
                 "std.contracts and {module}.nika disagree about `{key}`"
             );
             checked += 1;

@@ -97,6 +97,7 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
 pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     let mut out: String = String::from("");
     if contract.public { out.push_str("pub = true\n"); }
+    if contract.twin_of != "" { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("twin_of = \"{}\"\n", contract.twin_of)); }; }
     match &contract.sync_claim {
         Sync::Asserted => { out.push_str("sync = true\n"); },
         Sync::Inferred => { out.push_str("sync = \"inferred\"\n"); },

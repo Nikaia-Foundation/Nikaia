@@ -282,8 +282,12 @@ pub fn corpus_findings(
     let build_time_dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("corpus-build-time");
     let root = path.parent().unwrap_or(Path::new("."));
     let reads = nikaia::assets::Reads::at(root).building_in(build_time_dir);
+    // **A file of `std`'s own source is checked as `std` is** (`@twin_of` is
+    // its own, ADR-text-representation-v2 D43; its helpers, #1606).
+    let within_std = path.components().any(|c| c.as_os_str() == "nikaia-std")
+        && path.components().any(|c| c.as_os_str() == "src");
     let checked = |own: &nikaia::contracts::Ledger, modules: &BTreeSet<String>| {
-        nikaia::check::check_against(
+        let mut checked = nikaia::check::check_against(
             parsed,
             &[],
             own,
@@ -291,8 +295,11 @@ pub fn corpus_findings(
             modules,
             &nikaia::check::Newly::new(),
             &reads,
-        )
-        .findings
+        );
+        if within_std {
+            nikaia::check::allow_std_helpers_in_std(&mut checked);
+        }
+        checked.findings
     };
     if let Ok((program, packages)) = nikaia::project::read_file(path)
         && !packages.is_empty()
