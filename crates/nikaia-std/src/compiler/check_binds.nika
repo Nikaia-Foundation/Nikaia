@@ -123,6 +123,12 @@ impl CheckState {
 			let mut ty = parts[index].clone()
 			if self.facts.copied_tuple_parts.contains((at, bound.clone())) {
 				ty = ty.owned()
+			} else if lent && bound != "_" && !a_copy_by_value(ty) {
+				// **A part of a lent tuple that does not copy is a view of it**
+				// (ADR-text-representation-v2 D2, #2987), as `let b = pair.1`
+				// is: a keeper that wants it owned is `NK1102`, not a rustc
+				// refusal.
+				ty = ty.as_a_view()
 			}
 			let id = self.a_new_binding()
 			let mut local = CheckLocal::free(bound.clone(), ty, id)
