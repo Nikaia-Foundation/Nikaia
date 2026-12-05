@@ -438,6 +438,14 @@ fn emit_chain_producer(callee: ref String) -> bool {
 	].contains(callee)
 }
 
+/// **The `&str` a text slot's item is, as long as the text lives** (#2983,
+/// ADR-text-representation-v2 D1, D29): `&&'static str`, an item of a list
+/// of static text, gives the `&'static str` itself, so a list collected of
+/// them may be one of static text; `as_ref` gave a view of the list.
+fn emit_slot_text_trait() -> String {
+	return "trait __NikaiaSlotText<'a> { fn __nikaia_text(self) -> &'a str; } impl<'a> __NikaiaSlotText<'a> for &'a str { fn __nikaia_text(self) -> &'a str { self } } impl<'a, 'b> __NikaiaSlotText<'a> for &'b &'a str { fn __nikaia_text(self) -> &'a str { *self } } impl<'a> __NikaiaSlotText<'a> for &'a String { fn __nikaia_text(self) -> &'a str { self.as_str() } } impl<'a, 'b> __NikaiaSlotText<'a> for &'b &'a String { fn __nikaia_text(self) -> &'a str { self.as_str() } } impl<'a, 'c> __NikaiaSlotText<'a> for &'a nikaia_std::either_text::EitherText<'c> { fn __nikaia_text(self) -> &'a str { ::core::convert::AsRef::<str>::as_ref(self) } } "
+}
+
 /// Whether the cursor a chain starts from is a list's or an array's `iter`.
 fn emit_chain_over_a_list(facts: ref CheckFacts, root: ref Expr) -> bool {
 	return match root {
@@ -3343,7 +3351,7 @@ impl EmitState {
 			if name == "collect"
 				&& args.len() == 0
 				&& self.facts.text_slot_collects.contains(on_node) {
-					out.push(".map(|s| ::core::convert::AsRef::<str>::as_ref(s))")
+					out.push(f".map({{ {emit_slot_text_trait()}|s| __NikaiaSlotText::__nikaia_text(s) }})")
 				}
 			out.push(f".{written}")
 			// **An `update` of a value that copies** (ADR-327 D11) works on a
@@ -4063,6 +4071,9 @@ impl EmitState {
 		if name == "fold" {
 			out.push("fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } ")
 		}
+		if name == "collect" && self.facts.text_slot_collects.contains(on_node) {
+			out.push(emit_slot_text_trait())
+		}
 		let mut heads = EmitOut::empty()
 		let mut body = EmitOut::empty()
 		let stride = self.emit_list_loop_open(
@@ -4221,7 +4232,7 @@ impl EmitState {
 		} else if name == "collect" && self.facts.text_slot_collects.contains(on_node) {
 			// **Text views read from `String` slots** are the `&str` the
 			// list holds (#1388, ADR-text-representation-v2 D1).
-			out.push("__nikaia_out.push(::core::convert::AsRef::<str>::as_ref(__nikaia_item)); ")
+			out.push("__nikaia_out.push(__NikaiaSlotText::__nikaia_text(__nikaia_item)); ")
 		} else if name == "collect" {
 			out.push("__nikaia_out.push(__nikaia_item); ")
 		} else if name == "join" {
