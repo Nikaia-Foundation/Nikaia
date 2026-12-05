@@ -61,6 +61,13 @@ pub struct LoopRecord {
 	/// past this loop is said of those values, so a claim past both is asked
 	/// through each. Empty until a later loop changes one of its names.
 	pub past: collections::BTreeMap[String, String],
+	/// **The test a turn ends on** (#3058): a body whose last statement is
+	/// `if c { break }` reaches the next head only where `c` was false, so
+	/// `!c` read over the head (and, for the first turn, `!c` or no state
+	/// name moved yet) is a guess of its own, proved or dropped as any is
+	/// (D4). Empty where the body ends otherwise, or `c` reads a local of
+	/// the body.
+	pub tail: Vec[i64],
 }
 
 /// One path through a turn that reaches the next head: the conditions it
@@ -115,10 +122,8 @@ fn loop_after_name(name: ref String, start: i64) -> String {
 	return f"{name}${start}"
 }
 
-/// **A `while` as the logic layer's loop problem** (ADR-361 D1): `state` the
-/// whole numbers its turn changes, `facts` what holds before it, `ints` the
-/// whole numbers the prover reads there. Nothing where a turn holds what this
-/// does not follow - a way out it does not know, more paths than it counts.
+/// [`loop_record_typed`] where no `let` of the body has a type the checker
+/// inferred for it (the bounds walk's loops).
 fn loop_record(
 	mut arena: logic::TermArena,
 	start: i64,
@@ -134,6 +139,53 @@ fn loop_record(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	gone: fn(ref Expr) -> bool sync,
 	appended: fn(ref Expr) -> i64? sync,
+) -> LoopRecord? {
+	return loop_record_typed(
+		arena,
+		start,
+		state,
+		facts,
+		ints,
+		pinned,
+		cond,
+		body,
+		words,
+		claims,
+		throwing,
+		holes_of,
+		gone,
+		appended,
+		fn(at) { loop_untyped(at) },
+	)
+}
+
+/// No type inferred for the `let` at `at`.
+fn loop_untyped(at: i64) -> String? sync {
+	return null
+}
+
+/// **A `while` as the logic layer's loop problem** (ADR-361 D1): `state` the
+/// whole numbers its turn changes, `facts` what holds before it, `ints` the
+/// whole numbers the prover reads there. Nothing where a turn holds what this
+/// does not follow - a way out it does not know, more paths than it counts.
+/// `typed` gives the type the checker inferred for a `let` without a written
+/// one, by the statement's first byte (`whole_lets`, #3022).
+fn loop_record_typed(
+	mut arena: logic::TermArena,
+	start: i64,
+	state: ref Vec[String],
+	facts: ref Vec[i64],
+	ints: ref collections::BTreeSet[String],
+	pinned: fn(ref String) -> i64? sync,
+	cond: ref Expr,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	claims: ref collections::BTreeSet[(i64, i64)],
+	throwing: fn(ref Expr) -> bool sync,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	gone: fn(ref Expr) -> bool sync,
+	appended: fn(ref Expr) -> i64? sync,
+	typed: fn(i64) -> String? sync,
 ) -> LoopRecord? {
 	let condition = claim_term(cond, words, fn(name) { ints.contains(name) }, pinned, arena.nodes)
 	if condition != null {
@@ -155,6 +207,7 @@ fn loop_record(
 			holes_of,
 			gone,
 			appended,
+			typed,
 		)
 	}
 	// **A condition the prover cannot read whole** still holds through a
@@ -193,6 +246,7 @@ fn loop_record(
 		holes_of,
 		gone,
 		appended,
+		typed,
 	)
 }
 
@@ -219,6 +273,7 @@ fn loop_record_range(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	gone: fn(ref Expr) -> bool sync,
 	appended: fn(ref Expr) -> i64? sync,
+	typed: fn(i64) -> String? sync,
 ) -> LoopRecord? {
 	let here = arena.var(counter)
 	let mut condition = arena.lt(here, high)
@@ -243,6 +298,7 @@ fn loop_record_range(
 		holes_of,
 		gone,
 		appended,
+		typed,
 	)
 }
 
@@ -266,6 +322,7 @@ fn loop_record_of(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	gone: fn(ref Expr) -> bool sync,
 	appended: fn(ref Expr) -> i64? sync,
+	typed: fn(i64) -> String? sync,
 ) -> LoopRecord? {
 	let mut state = outer.clone()
 	if counter != "" {
@@ -294,6 +351,32 @@ fn loop_record_of(
 		let begins = arena.substitute(low, before)
 		fixed.push(arena.equal(ghost, begins))
 	}
+	let mut tail_test: i64? = null
+	let n_stmts = body.stmts.len()
+	if n_stmts >= 1 {
+		match body.stmts[n_stmts - 1].node {
+			Stmt::Expr(expr) => match expr {
+				Expr::If { cond, then_branch, else_branch, .. } => {
+					let only_break = then_branch.stmts.len() == 1
+						&& match then_branch.stmts[0].node {
+							Stmt::Break => true,
+							else => false,
+						}
+					if else_branch == null && only_break {
+						let at_head = LoopPath {
+							constraints: [],
+							values: head.clone(),
+							unread: collections::BTreeSet(),
+							asserted: [],
+						}
+						tail_test = loop_read(arena, cond, at_head, ints, pinned, words, true)
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
 	let first = LoopPath {
 		constraints: [],
 		values: head,
@@ -315,6 +398,7 @@ fn loop_record_of(
 		holes_of,
 		gone,
 		appended,
+		typed,
 	)
 		?? return null
 	for path in live {
@@ -426,6 +510,38 @@ fn loop_record_of(
 			}
 		}
 	}
+	// The tail test holds at a head only where it reads state names and
+	// names the loop never binds: no local of the body.
+	let mut tail: Vec[i64] = []
+	let t = tail_test ?? -1
+	if t >= 0 {
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		arena.variables(t, read)
+		let mut local = false
+		for end in ends {
+			for n in read {
+				if !state.contains(n)
+					&& (end.path.values.contains_key(n) || end.path.unread.contains(n)) {
+						local = true
+					}
+			}
+		}
+		if !local {
+			let goes_on = arena.not(t)
+			tail.push(goes_on)
+			let mut unmoved: Vec[i64] = [goes_on]
+			let mut same: Vec[i64] = []
+			for name in state {
+				let here = arena.var(name)
+				let ghost = arena.var(loop_before_name(name, start))
+				same.push(arena.equal(here, ghost))
+			}
+			if !same.is_empty() {
+				unmoved.push(arena.and(same))
+				tail.push(arena.or(unmoved))
+			}
+		}
+	}
 	let problem = logic::LgLoop {
 		state: state.clone(),
 		fixed: fixed,
@@ -446,6 +562,7 @@ fn loop_record_of(
 		asserts: asserts,
 		guard: [],
 		past: collections::BTreeMap(),
+		tail: tail,
 	}
 }
 
@@ -770,6 +887,7 @@ fn loop_block(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	gone: fn(ref Expr) -> bool sync,
 	appended: fn(ref Expr) -> i64? sync,
+	typed: fn(i64) -> String? sync,
 ) -> Vec[LoopPath]? {
 	let mut live = first.clone()
 	for stmt in block.stmts {
@@ -840,14 +958,23 @@ fn loop_block(
 						p.values.remove(n)
 						p.unread.insert(n.clone())
 					}
-					if term == null && names.len() == 1 && loop_whole_let(ty, value, words) {
-						// A whole number nothing here reads is a name of
-						// its own, fresh on each path, so what tests it
-						// constrains it (`let d: i64 = ds[k]`, then
-						// `return 0 if d > 15`).
-						let n = words.resolve(names[0]).clone()
-						term = arena.var(f"{n}~{arena.nodes.len()}")
-					}
+					let inferred = typed(stmt.span.start as i64)
+					if term == null
+						&& names.len() == 1
+						&& loop_whole_let(ty, value, inferred, words) {
+							// A whole number nothing here reads is a name of
+							// its own, fresh on each path, so what tests it
+							// constrains it (`let d: i64 = ds[k]`, then
+							// `return 0 if d > 15`).
+							let n = words.resolve(names[0]).clone()
+							let fresh = arena.var(f"{n}~{arena.nodes.len()}")
+							// An unsigned one is not negative, by its type.
+							if loop_unsigned_let(ty, value, inferred, words) {
+								let zero = arena.int(0)
+								p.constraints.push(arena.ge(fresh, zero))
+							}
+							term = fresh
+						}
 					if term != null {
 						let n = words.resolve(names[0]).clone()
 						p.unread.remove(n)
@@ -905,6 +1032,7 @@ fn loop_block(
 						holes_of,
 						gone,
 						appended,
+						typed,
 					)
 						?? return null
 					if handled {
@@ -940,6 +1068,7 @@ fn loop_block(
 						holes_of,
 						gone,
 						appended,
+						typed,
 					) {
 						keep = false
 					} else {
@@ -1008,6 +1137,7 @@ fn loop_inner_while(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	gone: fn(ref Expr) -> bool sync,
 	appended: fn(ref Expr) -> i64? sync,
+	typed: fn(i64) -> String? sync,
 ) -> bool {
 	for name in path.values.keys() {
 		if loop_binds_again(body, name, words) {
@@ -1045,6 +1175,7 @@ fn loop_inner_while(
 		holes_of,
 		gone,
 		appended,
+		typed,
 	)
 		?? return false
 	let kept = loop_inner_facts(arena, cond, path, head, live, inner, assigned, ints, pinned, words)
@@ -1292,6 +1423,7 @@ fn loop_expr_stmt(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	gone: fn(ref Expr) -> bool sync,
 	appended: fn(ref Expr) -> i64? sync,
+	typed: fn(i64) -> String? sync,
 ) -> bool? {
 	match expr {
 		Expr::If { cond, then_branch, else_branch, .. } => {
@@ -1337,6 +1469,7 @@ fn loop_expr_stmt(
 				holes_of,
 				gone,
 				appended,
+				typed,
 			)
 				?? return null
 			next.extend(after_yes)
@@ -1358,6 +1491,7 @@ fn loop_expr_stmt(
 				holes_of,
 				gone,
 				appended,
+				typed,
 			)
 				?? return null
 			next.extend(after_no)
@@ -1587,6 +1721,10 @@ fn loop_candidates(
 	// The program's own `assert`s in the body (D5.4).
 	for claim in record.asserts {
 		found.push((claim, "asserts"))
+	}
+	// The test a turn ends on, which every later turn met false (#3058).
+	for guess in record.tail {
+		found.push((guess, "tail test"))
 	}
 	found.extend(loop_octagons(arena, record))
 	found.extend(loop_flagged(arena, record))
@@ -2083,10 +2221,28 @@ fn loop_atoms(mut arena: logic::TermArena, c: i64, negated: bool, mut out: Vec[i
 fn loop_whole_let(
 	ty: ref Type?,
 	value: ref Expr,
+	inferred: ref String?,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool sync {
 	let declared = ty ?? return loop_whole_value(value, words)
+		|| is_whole_number(inferred ?? "")
 	return declared.generics.is_empty() && is_whole_number(words.resolve(declared.name))
+}
+
+/// Whether a `let` that [`loop_whole_let`] takes holds an unsigned number:
+/// its declared type, else a cast to one (`let d: u32 = w.trailing_zeros()`,
+/// `let b = xs[k] as u64`), which is never negative.
+fn loop_unsigned_let(
+	ty: ref Type?,
+	value: ref Expr,
+	inferred: ref String?,
+	words: ref winnow_grammar::InternerContext,
+) -> bool sync {
+	let declared = ty ?? return match value {
+		Expr::Cast { ty, .. } => ty.generics.is_empty() && is_unsigned(words.resolve(ty.name)),
+		else => is_unsigned(inferred ?? ""),
+	}
+	return declared.generics.is_empty() && is_unsigned(words.resolve(declared.name))
 }
 
 /// Whether `value` is a cast to a whole number, or a sum, difference or

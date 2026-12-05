@@ -117,6 +117,14 @@ for u in $units; do
     build_nikaia "$u" fast-parallel yes "$fast"
 done
 
+# Every program runs in `$work` and names its input relatively, as
+# `benches/perf.baseline`'s brc row runs it: `examples/1brc.nika` maps its
+# input under `fs::Root::Dir(".")`, which keeps a name inside the working
+# directory (ADR-raw-sinks-1 D11), so from any other directory it refuses the
+# input.
+cd "$work"
+input="measurements-$rows.txt"
+
 # --- the same answer, first, at each setting ------------------------------
 
 "$(rustbin 16)/naive" "$input" > "$work/out.naive"
