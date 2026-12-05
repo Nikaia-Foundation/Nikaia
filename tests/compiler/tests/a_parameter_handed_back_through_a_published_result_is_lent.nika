@@ -1,0 +1,32 @@
+// ADR-text-representation-v2 D22, D24, #3162: `pick` hands its parameter
+// back through a published result beside text of its own, so the parameter is
+// lent and the result mixed; `ev` puts that result into a published field,
+// which is mixed too. A view goes through both as it is, and asks for no
+// memory.
+use std::mem
+
+pub struct Ev {
+	pub text: String,
+}
+
+pub fn pick(s: String, fold: bool) -> String {
+	if fold {
+		return f"{s} folded"
+	}
+	return s
+}
+
+pub fn ev(line: String, fold: bool) -> Ev {
+	return Ev { text: pick(line, fold) }
+}
+
+fn main() throws {
+	let base = f" a b {1} "
+	let line = base.trim()
+	let start = mem::allocations()
+	let plain = ev(line, false)
+	let asked = mem::allocations() - start
+	let folded = ev(line, true)
+	println(f"[{plain.text}] [{folded.text}]")
+	println(f"memory asked for the view: {asked}")
+}

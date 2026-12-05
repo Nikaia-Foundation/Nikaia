@@ -204,10 +204,17 @@ pub(crate) fn bc_item(item: &Item, words: &winnow_grammar::InternerContext, own:
                         let method = *method;
                         names.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
                     },
+                    Expr::Field { name: field, .. } => {
+                        let field = *field;
+                        names.insert(format!(".{}", words.resolve(field)));
+                    },
+                    Expr::StructLit { fields, .. } => { for field in fields.iter() { names.insert(format!(".{}", words.resolve(field.name))); } },
+                    Expr::With { fields, .. } => { for field in fields.iter() { names.insert(format!(".{}", words.resolve(field.name))); } },
                     _ => { },
                 }
             }
         },
+        Item::Struct { fields, .. } => { for field in fields.iter() { own.insert(format!(".{}", words.resolve(field.name))); } },
         Item::Impl { methods, .. } => { for method in methods.iter() { bc_item(&method.node, words, own, names); } },
         _ => { },
     }
@@ -291,6 +298,7 @@ pub fn unaliased_in(aliases: &collections::BTreeMap<String, String>, name: &str)
 pub(crate) struct FieldDecl {
     pub(crate) ty: Type,
     published: bool,
+    pub(crate) beside: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -302,6 +310,7 @@ pub(crate) struct FnDecl {
     pub(crate) text_options: collections::BTreeSet<String>,
     pub(crate) result: Option<Type>,
     published: bool,
+    pub(crate) beside: bool,
     pub(crate) of_a_trait: bool,
     pub(crate) changes_self: bool,
     pub(crate) makes_its_text: bool,
@@ -333,7 +342,7 @@ pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerCon
                 if !is_public { declared.private_structs.insert(nikaia_std::block::Text::from(owner.to_string())); }
                 for field in fields.iter() {
                     let key = (nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::Text::from(names.resolve(field.name).to_string()));
-                    declared.fields.insert(key, FieldDecl { ty: field.ty.clone(), published: is_public && field.is_public });
+                    declared.fields.insert(key, FieldDecl { ty: field.ty.clone(), published: is_public && field.is_public, beside: beside_calls.contains(nikaia_std::index::as_text(&(format!(".{}", names.resolve(field.name))))) });
                 }
             },
             Item::Enum { name, variants, is_public, is_extern } => {
@@ -386,7 +395,7 @@ pub(crate) fn declare_rules(def: &GrammarDef, names: &winnow_grammar::InternerCo
         declared.fns.insert(key, FnDecl { params: vec![], changes: vec![], keeps: vec![], options: vec![], text_options: collections::BTreeSet::new(), result: match rule.ret_type.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, published: def.public && rule.is_entry, of_a_trait: false, changes_self: false, makes_its_text: false });
+        }, published: def.public && rule.is_entry, beside: true, of_a_trait: false, changes_self: false, makes_its_text: false });
     }
 }
 
@@ -414,7 +423,7 @@ pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow
     declared.fns.insert(key, FnDecl { params, changes, keeps, options, text_options, result: match ret_type {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
-    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, changes_self, makes_its_text: late_makes_its_text(item, names) });
+    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), beside: of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, changes_self, makes_its_text: late_makes_its_text(item, names) });
 }
 
 pub(crate) fn own_name(name: Option<&winnow_grammar::Symbol>, names: &winnow_grammar::InternerContext) -> String {
@@ -5854,7 +5863,7 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || no_kinds());
-            let kept = into.owned || fixed.contains(nikaia_std::index::as_text(&to)) || never.contains(nikaia_std::index::as_text(&to)) || a_published_parameter(to, flows, declared);
+            let kept = into.owned || fixed.contains(nikaia_std::index::as_text(&to)) || never.contains(nikaia_std::index::as_text(&to)) || a_published_position(to, flows, declared);
             if kept && !into.view && !into.either && joins_kinds(from, &kinds_joined(&nikaia_std::index::or(match *nikaia_std::index::get(&positions, from) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -5871,7 +5880,7 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || no_kinds()));
-                let published = fixed.contains(nikaia_std::index::as_text(&word)) || never.contains(nikaia_std::index::as_text(&word)) || a_published_parameter(word, flows, declared);
+                let published = fixed.contains(nikaia_std::index::as_text(&word)) || never.contains(nikaia_std::index::as_text(&word)) || a_published_position(word, flows, declared);
                 if owned_tier(&tier) || lasting_tier(&tier) && published { owned = true; }
             }
             if owned {
@@ -5923,6 +5932,15 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
                 changed = true;
             }
         }
+        for (word, _) in flows.known.iter() {
+            if !fixed.contains(nikaia_std::index::as_text(&word)) && a_published_position(word, flows, declared) && lasting_tier(&tier_of_kinds(&nikaia_std::index::or(match *nikaia_std::index::get(&positions, word) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || no_kinds()))) {
+                fixed.insert(nikaia_std::block::Text::from(word.to_string()));
+                changed = true;
+            }
+        }
         for (from, to) in flows.param_into.iter() {
             if fixed.contains(nikaia_std::index::as_text(&to)) && !fixed.contains(nikaia_std::index::as_text(&from)) {
                 fixed.insert(nikaia_std::block::Text::from(from.to_string()));
@@ -5935,7 +5953,7 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
         let kinds = *kinds;
         let mut tier = tier_of_kinds(&kinds);
         if mixed(&tier) && (fixed.contains(nikaia_std::index::as_text(&word)) || unmixed.contains(nikaia_std::index::as_text(&word))) { tier = Tier::Owned; }
-        if lasting_tier(&tier) && (fixed.contains(nikaia_std::index::as_text(&word)) || never.contains(nikaia_std::index::as_text(&word)) || a_published_parameter(word, flows, declared)) { tier = Tier::Owned; }
+        if lasting_tier(&tier) && (fixed.contains(nikaia_std::index::as_text(&word)) || never.contains(nikaia_std::index::as_text(&word)) || a_published_position(word, flows, declared)) { tier = Tier::Owned; }
         if !owned_tier(&tier) { out.insert(nikaia_std::block::Text::from(word.to_string()), tier); }
     }
     let mut only_read: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -6047,7 +6065,8 @@ pub(crate) fn lent_parameters(flows: &Flows, declared: &TextDeclared, unlent: &c
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || no_kinds());
-            let mut kept = into.owned || into.either || into.still || flows.in_maps.contains(nikaia_std::index::as_text(&to)) || flows.unwrappable.contains(nikaia_std::index::as_text(&to)) || fixed_by_publishing_field(to, flows, declared);
+            let beside_own = (into.owned || into.either) && !a_free_published_result(to, flows, declared);
+            let mut kept = beside_own || into.still || flows.in_maps.contains(nikaia_std::index::as_text(&to)) || flows.unwrappable.contains(nikaia_std::index::as_text(&to)) || fixed_by_publishing_field(to, flows, declared);
             for (other, target) in flows.lent_into.iter() { if target == to && !lent.contains(nikaia_std::index::as_text(&other)) { kept = true; } }
             if kept {
                 lent.remove(nikaia_std::index::as_text(&from));
@@ -6284,8 +6303,34 @@ pub(crate) fn joins_kinds(word: &str, both: &Kinds, positions: &mut collections:
 pub(crate) fn fixed_by_publishing(word: &str, flows: &Flows, declared: &TextDeclared) -> bool {
     let position = match *nikaia_std::index::get(&flows.known, word) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if !position_published(&position.owner, declared) { return false; }
-    let a_parameter = matches!(position.owner, TextOwner::Param(_, _));
-    !(a_parameter && position.path.is_empty())
+    if !position.path.is_empty() { return true; }
+    match &position.owner {
+        TextOwner::Param(_, _) => false,
+        TextOwner::Field(of, field) => {
+            let key = (nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(field.to_string()));
+            let found = match *nikaia_std::index::get(&declared.fields, &key) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            found.beside
+        },
+        TextOwner::Returned(key) => {
+            let found = match *nikaia_std::index::get(&declared.fns, key) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            found.beside
+        },
+        _ => true,
+    }
+}
+
+pub(crate) fn a_free_published_result(word: &str, flows: &Flows, declared: &TextDeclared) -> bool {
+    let position = match *nikaia_std::index::get(&flows.known, word) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let published = match &position.owner {
+        TextOwner::Returned(_) => position_published(&position.owner, declared),
+        _ => false,
+    };
+    published && !fixed_by_publishing(word, flows, declared)
+}
+
+pub(crate) fn a_published_position(word: &str, flows: &Flows, declared: &TextDeclared) -> bool {
+    let position = match *nikaia_std::index::get(&flows.known, word) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    position_published(&position.owner, declared)
 }
 
 pub(crate) fn same_tiers(a: &collections::BTreeMap<String, Tier>, b: &collections::BTreeMap<String, Tier>) -> bool {

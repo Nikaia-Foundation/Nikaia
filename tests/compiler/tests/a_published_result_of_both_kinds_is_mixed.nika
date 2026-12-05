@@ -1,0 +1,21 @@
+// ADR-text-representation-v2 D22, #3162: a `pub` function's result both
+// kinds of text flow into is mixed, as any other position, so a view handed
+// back is neither refused nor copied: the trimmed label asks for no memory.
+use std::mem
+
+pub fn label(raw: String, loud: bool) -> String {
+	if loud {
+		return f"{raw}!"
+	}
+	return raw.trim()
+}
+
+fn main() throws {
+	let base = f" a b {1} "
+	let start = mem::allocations()
+	let quiet = label(base, false)
+	let asked = mem::allocations() - start
+	let loud = label(base, true)
+	println(f"[{quiet}] [{loud}]")
+	println(f"memory asked for the view: {asked}")
+}

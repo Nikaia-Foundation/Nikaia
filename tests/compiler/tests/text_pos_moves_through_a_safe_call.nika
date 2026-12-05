@@ -1,5 +1,5 @@
 // A move behind a `?.` moves what is there, in its text, and is `null` where
-// nothing is (ADR-text-positions-v2 D4, D5, #743).
+// nothing is (ADR-text-positions-v3 D4, D5, #743).
 use std::text
 
 fn main() throws {

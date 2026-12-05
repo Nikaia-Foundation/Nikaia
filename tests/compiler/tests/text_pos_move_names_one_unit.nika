@@ -1,4 +1,4 @@
-// A move names exactly one unit (ADR-text-positions-v2 D4): none, or two, is NK1285 (#743).
+// A move names exactly one unit (ADR-text-positions-v3 D4): none, or two, is NK1285 (#743).
 use std::text
 
 fn main() throws {

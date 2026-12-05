@@ -1,0 +1,11 @@
+-- the program in another package
+[a b 1] [a b 1?]
+a b 1
+a b 1! a b 1? lit [a b 1] [ a b 1 !] 2
+m1! 2
+a b 1! 5
+a b 1!! 6
+a b 1 4  a b 1 !
+-- the library's ledger
+[fn."label"] mixed = ["<result>"]
+[type."Ev"] mixed = ["text"]

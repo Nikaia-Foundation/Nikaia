@@ -30,7 +30,7 @@ call is the proof; this crate holds the one operation the proof licenses.
 | :--- | :--- | :--- |
 | `read` | `get_unchecked` | the caller guarantees `at < items.len()`; a debug build asserts it |
 | `cut` | `get_unchecked(start..end)` | the caller guarantees `start <= end <= items.len()`; a debug build asserts it |
-| `text_cut`, `text_from` | `str::get_unchecked` | the caller guarantees both ends are boundaries of the text, `start <= end` (the compiler followed each position to that text, unchanged since it was taken, ADR-text-positions-v2 D8, D9); a debug build asserts it with `is_char_boundary` |
+| `text_cut`, `text_from` | `str::get_unchecked` | the caller guarantees both ends are boundaries of the text, `start <= end` (the compiler followed each position to that text, unchanged since it was taken, ADR-text-positions-v3 D8, D9); a debug build asserts it with `is_char_boundary` |
 | `array` | a `&[T; N]` cast from the pointer at `at` | the caller guarantees `at + N <= items.len()`, and `[T; N]` is `N` consecutive `T`; a debug build asserts it |
 | `slot` | `get_unchecked_mut` | the same guarantee, through `&mut` |
 | `Whole::unchecked`, through `add`, `sub`, `mul` | `unchecked_add`, `unchecked_sub`, `unchecked_mul` | the caller guarantees the operation does not overflow its type; a debug build asserts it with `checked_*` |

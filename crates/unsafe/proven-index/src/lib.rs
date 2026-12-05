@@ -53,7 +53,7 @@ pub unsafe fn cut<T>(items: &[T], start: usize, end: usize) -> &[T] {
 }
 
 /// The text from byte `start` up to byte `end`, `end` not included: a cut of
-/// a text at two of its own positions (ADR-text-positions-v2 D8).
+/// a text at two of its own positions (ADR-text-positions-v3 D8).
 ///
 /// # Safety
 ///
@@ -72,7 +72,7 @@ pub unsafe fn text_cut(text: &str, start: usize, end: usize) -> &str {
 }
 
 /// The text from byte `start` on: a cut of a text after one of its own
-/// positions (ADR-text-positions-v2 D8).
+/// positions (ADR-text-positions-v3 D8).
 ///
 /// # Safety
 ///

@@ -430,7 +430,7 @@ fn declared_function(
 		fails_with.push("?")
 	}
 	// **Which text parameter each position parameter belongs to**
-	// (ADR-text-positions-v2 D10), read off the declaration and its body
+	// (ADR-text-positions-v3 D10), read off the declaration and its body
 	// alone, before any caller is checked.
 	let pos_from: Vec[(String, String)] = match item {
 		Item::Fn { body, .. } => check_pos_sources(names, params, args, body),
@@ -451,7 +451,37 @@ fn declared_function(
 	contract.signature = signature
 	contract.borrows = borrows
 	contract.mutates = mutates
+	// **The text positions both kinds flow into** (Part III 13.5 `mixed`,
+	// ADR-text-representation-v2 D22-D24), as the tier pass marked them.
+	for arg in args {
+		if arg.ty.either {
+			contract.mixed.push(names.resolve(arg.name).clone())
+		}
+	}
+	match item {
+		Item::Fn { ret_type, .. } => {
+			if ret_type?.either ?? false {
+				contract.mixed.push("<result>")
+			}
+		},
+		else => {},
+	}
 	return DeclaredFn { key: key, contract: contract }
+}
+
+/// **The fields of a `struct` both kinds of text flow into** (Part III 13.5
+/// `mixed`, ADR-text-representation-v2 D22), as the tier pass marked them.
+fn mixed_fields(
+	names: ref winnow_grammar::InternerContext,
+	fields: ref Vec[FieldDef],
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for field in fields {
+		if field.ty.either {
+			out.push(names.resolve(field.name).clone())
+		}
+	}
+	return out
 }
 
 fn returns_a_view(ret_type: ref Type?) -> bool {
@@ -523,7 +553,7 @@ fn declared_trait_method(
 		contract.fails_with = ["?"]
 	}
 	// A trait's method has no body: only a written `from` says its
-	// positions' text (ADR-text-positions-v2 D10).
+	// positions' text (ADR-text-positions-v3 D10).
 	let pos_from: Vec[(String, String)] = check_pos_sources(
 		names,
 		params,

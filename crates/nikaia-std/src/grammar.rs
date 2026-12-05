@@ -319,7 +319,7 @@ pub fn covered<'a, C: winnow_grammar::Ctx>(
     &all[at.start - origin..at.end - origin]
 }
 
-/// **`here` over text, a `text::Pos` of the input** (ADR-text-positions-v2 D7): the
+/// **`here` over text, a `text::Pos` of the input** (ADR-text-positions-v3 D7): the
 /// backend's position, which stands between two tokens and so on a scalar's
 /// start, less the window's `origin`, as in [`covered`].
 #[doc(hidden)]
@@ -331,7 +331,7 @@ pub fn position<C: winnow_grammar::Ctx>(
     crate::text::Pos::at(at - winnow_grammar::Ctx::cx(&input.state).origin)
 }
 
-/// **`span(p)` over text, a `text::Match` of the input** (ADR-text-positions-v2 D7): the
+/// **`span(p)` over text, a `text::Match` of the input** (ADR-text-positions-v3 D7): the
 /// range `p` covered, its ends positions of the input, its `text()` the
 /// covered text.
 #[doc(hidden)]

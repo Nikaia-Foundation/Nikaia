@@ -1,5 +1,5 @@
 // A cut at a `text::Pos` (`line.after(m.end)`, `line.before(m.start)`,
-// ADR-text-positions-v2 D3) or a trim of a local that dies where it is pushed into the
+// ADR-text-positions-v3 D3) or a trim of a local that dies where it is pushed into the
 // caller's list owns its text (ADR-text-representation-v2 D32, #1589), as an index cut
 // does (#2291): it takes the local's buffer (`given_cut`), shrunk as it
 // leaves, so `given` takes no keep tether and its list holds `String`s; a

@@ -1,0 +1,27 @@
+bounds in tests/a_window_loop_from_a_parameter_takes_its_bound_from_the_callers.nika: 4 indexes, 4 proved; 20 operations, 11 proved
+    16  p + 4                          proved
+    17  t += …                         checked: a counter the loop on line 16 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    17  data[p + 3]                    proved
+    17  p + 3                          proved
+    18  p += 4                         proved
+    27  p + 4                          checked: a counter the loop on line 27 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    28  t += …                         checked: a counter the loop on line 27 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    28  data[p + 3]                    proved
+    28  p + 3                          proved
+    29  p += 4                         proved
+    38  p + 4                          checked: a counter the loop on line 38 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    39  t += …                         checked: a counter the loop on line 38 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    39  data[p + 3]                    proved
+    39  p + 3                          proved
+    40  p += 4                         proved
+    49  p + 4                          checked: a counter the loop on line 49 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    50  t += …                         checked: a counter the loop on line 49 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    50  data[p + 3]                    proved
+    50  p + 3                          proved
+    51  p += 4                         proved
+    65  pos + 8                        proved
+    66  t += sum_window(data, pos, q)  checked: a call's result, which the walk knows nothing of (#382)
+    77  pos + 8                        proved
+    78  t += mid(data, pos, q)         checked: a call's result, which the walk knows nothing of (#382)
+  derived  far_window: 0 <= to, to <= data.len(), proved at the calls on lines 85
+  derived  sum_window: from <= data.len(), from < data.len(), from <= to, from < to, to <= data.len(), proved at the calls on lines 66

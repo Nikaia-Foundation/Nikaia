@@ -18,7 +18,7 @@ use crate::parser::Parsed;
 /// lives in the frame's keep (`tools/view_changes.nika`).
 pub type GiveUps = nikaia_std::compiler::view_changes::VcGiveUps;
 
-/// The positions that are views of their text (ADR-text-positions-v2 D9,
+/// The positions that are views of their text (ADR-text-positions-v3 D9,
 /// #2523): by the first byte of a `let` or a function, each name and text.
 pub type Positions = std::collections::BTreeMap<i64, Vec<(String, crate::ast::Expr)>>;
 

@@ -15,12 +15,14 @@ pub fn changed_contracts(now: &Ledger, committed: &Ledger, keepers: &collections
         for param in new.at_once.iter() { if !nikaia_std::list::contains(&old.at_once, &param) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: it runs `{}` from tasks at once now, and ran it one call at a time.\n   = note: a caller that hands it a lambda changing what it captures is refused now (NK2104).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, param)); }; } }
         if !keepers.contains_key(nikaia_std::index::as_text(&key)) { out.push_str(&keeps_moved(key, old, new)); }
         out.push_str(&sources_moved(key, old, new));
+        out.push_str(&mixed_moved(&format!("`{}`", key), &old.mixed, &new.mixed));
         let names = condition_names(new);
         if !implies(&old.requires, &new.requires, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: it required {}, and now requires {}.\n   = note: a caller that showed what it required before may now stop where it is checked.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&old.requires), conditions_said(&new.requires))); }; }
         if !implies(&new.ensures, &old.ensures, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` promises less than the committed ledger says.\n   = note: it ensured {}, and now ensures {}.\n   = note: a caller's proof that relied on what it ensured may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&old.ensures), conditions_said(&new.ensures))); }; }
     }
     for (key, new) in now.types.iter() {
         let old = match committed.types.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if new.public && mine(key) { out.push_str(&mixed_moved(&format!("the type `{}`", key), &old.mixed, &new.mixed)); }
         if !new.public || !mine(key) || old.rules.is_empty() && new.rules.is_empty() { continue; }
         let names = field_names(new);
         let was = rule_claims(&old.rules);
@@ -28,6 +30,13 @@ pub fn changed_contracts(now: &Ledger, committed: &Ledger, keepers: &collections
         if !implies(&was, &is, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: the rule of `{}` asks more of its consumers than the committed ledger says.\n   = note: it was {}, and now is {}.\n   = note: a consumer's value of it that kept the rule before may now stop where it is built or written.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&was), conditions_said(&is))); }; }
         if !implies(&is, &was, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: the rule of `{}` promises less than the committed ledger says.\n   = note: it was {}, and now is {}.\n   = note: a consumer's proof that relied on the rule may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&was), conditions_said(&is))); }; }
     }
+    out
+}
+
+pub(crate) fn mixed_moved(who: &str, old: &[String], new: &[String]) -> String {
+    let mut out: String = String::from("");
+    for position in new.iter() { if !nikaia_std::list::contains(&old, &position) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: {} changed its contract since the committed ledger.\n   = note: both kinds of text flow into `{}` now, and the committed ledger says one does.\n   = note: a user in another package reads it as lent text now, and wraps what it puts there.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", who, position)); }; } }
+    for position in old.iter() { if !nikaia_std::list::contains(&new, &position) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: {} changed its contract since the committed ledger.\n   = note: one kind of text flows into `{}` now, and the committed ledger says both do.\n   = note: a user in another package that put the other kind there is refused now.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", who, position)); }; } }
     out
 }
 
