@@ -104,18 +104,16 @@ benches/brc/brc.sh 200000     # quicker
 ## The table
 
 Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
-1 000 000 rows, per row. The three `examples/1brc.nika` rows are counted again
-at 0.0.1608 (#3200), with `std`'s entry combinators always inlined and the
-safe build's words written `off`:
+1 000 000 rows, per row:
 
 | | instructions, 1 unit | mispredictions, 1 unit | instructions, 16 units | mispredictions, 16 units | tokens |
 | Rust, `naive` | 841.0 | 9.24 | 859.0 | 8.61 | 556 |
 | Nikaia, `naive.nika` | 557.4 | 8.07 | 544.8 | 8.31 | 375 |
 | Rust, AI variant 1 (`ai1`) | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
 | Rust, AI variant 2 (`ai2`) | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
-| **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 216.2 | 1.01 | 212.7 | 1.01 | 642 |
-| **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 222.4 | 1.01 | 209.7 | 1.79 |  |
-| Nikaia optimized, `examples/1brc.nika`, overflow checks off | 223.3 | 1.00 | 209.7 | 1.79 |  |
+| **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 211.2 | 0.95 | 206.0 | 0.95 | 642 |
+| **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 209.2 | 0.92 | 208.8 | 0.95 |  |
+| Nikaia optimized, `examples/1brc.nika`, overflow checks off | 210.2 | 0.92 | 208.8 | 1.04 |  |
 | **Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust | 139.9 | 0.23 | 143.4 | 0.14 | 1593 |
 | **Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust | 94.8 | 0.14 | 95.0 | 0.14 |  |
 | Nikaia optimized, `fast.nika`, overflow checks off | 90.8 | 0.14 | 91.0 | 0.14 |  |
@@ -154,9 +152,8 @@ optimized, 3 % fewer than AI variant 2 (147.4, `unsafe` Rust) and 6 % fewer
 than sheplu's `v12_pairs` (152.2, no `unsafe` on x86-64), 9 % more than
 beowolx (131.3, `unsafe` Rust); at `x86-64-v3` 138.4 against 89.9. The
 mispredictions stay at 0.14 at 16 units: the checks are never taken.
-`1brc.nika` is the same in both modes within 7 instructions (212.7 safe,
-209.7 optimized at 16 units; at 1 unit the safe build is the cheaper,
-216.2 against 222.4, apart by where the code lies): the checks the optimized
+`1brc.nika` is the same in both modes within 3 instructions (206.0 safe,
+208.8 optimized, apart by where the code lies): the checks the optimized
 build drops there are few. Everywhere below, a Nikaia program without a
 mode is the optimized one.
 
