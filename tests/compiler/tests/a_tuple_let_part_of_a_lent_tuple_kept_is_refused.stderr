@@ -1,0 +1,10 @@
+error[NK1102]: `Vec::push` expects `value` to be `(u32, String)` here, but part 1 of the tuple is a view of a `String`.
+  --> tests/a_tuple_let_part_of_a_lent_tuple_kept_is_refused.nika:7:3
+   |
+ 7 | 		into.push((a, b))
+   |   ^^^^^^^^^^^^^^^^^
+   |
+   = note: This is a view: it points into a `String` that something else owns.
+   = note: `Vec::push` keeps its `value` after the call returns, so its tuple needs a `String` of its own.
+   = help: Write `.clone()` to copy it here.
+1 type error

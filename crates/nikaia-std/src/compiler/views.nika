@@ -3554,19 +3554,42 @@ fn rsrc_struct_fields(
 			}
 		}
 		if moves_in {
-			let mut kept = rsrc_none()
-			for entry in more {
-				if !entry.starts_with("!") && !entry.starts_with("=") {
-					kept.insert(entry.clone())
-				}
-			}
-			more = kept
+			more = rsrc_moved_in(more, rsrc_bare_name(asked, field.value, named))
 		}
 		if !owning {
 			rsrc_join(out, rsrc_under(named, more))
 		}
 	}
 	return out
+}
+
+// **What moves in is the parameter itself** (#3227): a field given a
+// parameter taken by value whole owns it, so its own `!`/`=` entry goes; a
+// local that holds a view of another parameter (`let full = cut(n.tag)`)
+// still holds that view, and keeps its entries.
+fn rsrc_moved_in(
+	more: ref collections::BTreeSet[String],
+	name: ref String,
+) -> collections::BTreeSet[String] {
+	let mut kept = rsrc_none()
+	for entry in more {
+		let param = rsrc_param_of(entry)
+		let owned = param.strip_prefix("!") ?? param.strip_prefix("=")
+		if !(entry.starts_with("!") || entry.starts_with("=")) || (owned ?? "") != name {
+			kept.insert(entry.clone())
+		}
+	}
+	return kept
+}
+
+// The name a field is given: the value where it is a bare name, else the
+// field's own (`Node { tag }`).
+fn rsrc_bare_name(asked: ref Asked, value: ref Expr?, named: ref String) -> String {
+	let given = value ?? return named.clone()
+	return match given {
+		Expr::Variable(n, _) => asked.names.resolve(n).clone(),
+		else => named.clone(),
+	}
 }
 
 // Whether `value` is a name and nothing else.
@@ -3626,13 +3649,7 @@ fn rsrc_ledger_fields(
 			more = rsrc_maybe(unit, asked, here, known, own_buffer, field.value, flow)
 		}
 		if entry.mixed.contains(named) && (field.value == null || rsrc_bare_variable(field.value)) {
-			let mut kept = rsrc_none()
-			for source in more {
-				if !source.starts_with("!") && !source.starts_with("=") {
-					kept.insert(source.clone())
-				}
-			}
-			more = kept
+			more = rsrc_moved_in(more, rsrc_bare_name(asked, field.value, named))
 		}
 		rsrc_join(out, rsrc_under(named, more))
 	}

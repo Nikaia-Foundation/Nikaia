@@ -779,8 +779,8 @@ pub(crate) fn loop_candidates(arena: &mut logic::TermArena, record: &LoopRecord,
             let (x, kx) = unsafe { nikaia_std::proven::read(&steady, (i) as usize) }; let kx = nikaia_std::num::value(kx);
             let (y, ky) = unsafe { nikaia_std::proven::read(&steady, (j) as usize) }; let ky = nikaia_std::num::value(ky);
             if kx == 0 || ky == 0 { continue; }
-            let left = loop_scaled_offset(arena, record, &x, ky);
-            let right = loop_scaled_offset(arena, record, &y, kx);
+            let left = loop_scaled_offset(arena, record, x, ky);
+            let right = loop_scaled_offset(arena, record, y, kx);
             found.push((arena.equal(left, right), String::from("closed forms")));
         }
     }

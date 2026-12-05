@@ -13,7 +13,7 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
     let outer_grown = state.flow.grown_text.copy_owned();
     state.flow.grown_text = check_function_grown_text(&world.here, body);
     let outer_kept = state.flow.kept_names.copy_owned();
-    state.flow.kept_names = check_function_kept_names(world.here.words, body);
+    state.flow.kept_names = check_function_kept_names(world, body);
     let outer_mixed = state.flow.mixed_text.copy_owned();
     state.flow.mixed_text = check_function_mixed_text(&world.here, body, &state.flow.grown_text);
     let outer_lone = state.flow.lone_texts.copy_owned();
