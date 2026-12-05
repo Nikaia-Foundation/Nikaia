@@ -1,0 +1,17 @@
+// #1922: a view of a field of a call's result kept by an assignment
+// puts the result into the frame's keep (ADR-tether-v1 D24).
+struct Holder {
+	out: String,
+}
+
+fn mk() -> Holder {
+	let mut g = String()
+	g.push_str("a b")
+	Holder { out: g }
+}
+
+fn main() throws {
+	let mut c: Vec[ref String] = []
+	c = mk().out.split(" ").collect()
+	println(c.len())
+}
