@@ -482,6 +482,7 @@ pub trait LedgerInferHost {
     fn infer_locks(&self, ledger: &mut Ledger);
     fn infer_tether(&self, ledger: &mut Ledger);
     fn infer_panics(&self, ledger: &mut Ledger);
+    fn preconditions(&self, ats: &[i64], ledger: &Ledger) -> Vec<UnitPreconditions>;
     fn known_default(&self, unit: i64, key: &str, at: i64) -> Option<String>;
     fn computed_literal(&self, unit: i64, name: &str, expr: &Expr, ty: &Ty) -> Option<String>;
 }
@@ -495,6 +496,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     ledger_code_at_once(ledger, &derives);
     host.infer_sync(ledger);
     ledger_expression_ensures(ledger, units, host);
+    ledger_requires(ledger, units.len() as i64, host);
     host.infer_panics(ledger);
     host.infer_throws(ledger);
     host.infer_touch(ledger);
@@ -517,6 +519,52 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
 }
 
 pub(crate) fn ledger_result_sources<H: LedgerInferHost>(ledger: &mut Ledger, units: i64, host: &H) { write_result_sources(ledger, units, &mut |own| { host.result_package(own) }, &mut |unit, own, package| { host.result_sources(unit, own, package) }, &mut |unit, own, package| { host.places_stored(unit, own, package) }); }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct UnitPreconditions {
+    pub published: collections::BTreeMap<String, Published>,
+    pub asked: collections::BTreeSet<String>,
+}
+
+pub(crate) fn ledger_requires<H: LedgerInferHost>(ledger: &mut Ledger, count: i64, host: &H) {
+    if count < 2 { return; }
+    let mut mine: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut asked: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for _ in 0..count {
+        mine.push(collections::BTreeSet::new());
+        asked.push(collections::BTreeSet::new());
+    }
+    let mut ats: Vec<i64> = (nikaia_std::range::span(0, count)).collect::<Vec<_>>();
+    let mut rounds: i64 = 0;
+    while !ats.is_empty() && rounds <= count {
+        rounds += 1;
+        let found = host.preconditions(&ats, &ledger);
+        let mut changed: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for (at, unit) in ats.iter().copied().zip(found.iter()) {
+            for key in (*nikaia_std::index::get(&mine, nikaia_std::index::at(at))).iter() { if !unit.published.contains_key(nikaia_std::index::as_text(&key)) && ledger_requires_set(ledger, key, vec![], vec![]) { changed.insert(nikaia_std::block::Text::from(key.to_string())); } }
+            let keys: collections::BTreeSet<String> = unit.published.keys().cloned().collect();
+            { let __nikaia_stored = keys; unsafe { nikaia_std::proven::write(&mut mine, (at) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = unit.asked.copy_owned(); unsafe { nikaia_std::proven::write(&mut asked, (at) as usize, __nikaia_stored) }; }
+            for (key, published) in unit.published.iter() {
+                let count = published.requires.len() as i64;
+                let from: Vec<String> = published.from.iter().take(nikaia_std::count::of(count)).cloned().collect::<Vec<_>>();
+                if ledger_requires_set(ledger, key, published.requires.copy_owned(), from) { changed.insert(nikaia_std::block::Text::from(key.to_string())); }
+            }
+        }
+        ats = vec![];
+        for at in 0..count { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match (*unsafe { nikaia_std::proven::read(&asked, (at) as usize) }).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |key| { changed.contains(nikaia_std::index::as_text(&key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { ats.push(at); } }
+    }
+}
+
+pub(crate) fn ledger_requires_set(ledger: &mut Ledger, key: &str, requires: Vec<String>, from: Vec<String>) -> bool {
+    let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if contract.requires == requires { return false; }
+    let mut kept: Vec<String> = from;
+    kept.extend(contract.from.iter().skip(nikaia_std::count::of(contract.requires.len() as i64)).cloned());
+    contract.requires = requires;
+    contract.from = kept;
+    true
+}
 
 pub(crate) fn ledger_expression_ensures<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], host: &H) {
     for view in units.iter() {

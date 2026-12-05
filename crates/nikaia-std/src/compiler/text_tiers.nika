@@ -927,6 +927,10 @@ struct TierLocal {
 	/// binds is a view into that list, as `ns[0]` is, so a field of it or the
 	/// element itself handed back or stored is a view of the list.
 	lent_walk: Type?,
+	/// The declared list whose elements a `for` binds it to (#3004): an
+	/// element handed to a parameter that holds text inside a tuple makes
+	/// the list's text its own, as `first(t[0])` does (`elements_handed`).
+	walked_list: Declaring?,
 }
 
 /// A list inside a declared position: the declared position's owner with
@@ -1149,6 +1153,10 @@ struct TierWalk {
 	/// type's result owns its text - `-> String` without `from` (ADR-views-v4
 	/// D14, #1263) - so its last value is kept there.
 	closure_owns: bool,
+	/// The parameter of each lambda walked as the code of a method of a
+	/// declared list (`t.sort_by_key(fn(s) { first(s) })`, #3004), with that
+	/// list: the lambda takes its elements, as a `for` binding does.
+	lambda_lists: collections::BTreeMap[String, Declaring],
 	/// **Nothing walked here leaves the body** (ADR-views-v4 D5, #2478): a
 	/// function with no result, no `mut` parameter and no receiver it
 	/// changes or keeps, outside a lambda. Only there does a part of a `for`
@@ -1274,6 +1282,7 @@ fn plain_local(kinds: Kinds) -> TierLocal {
 		called: false,
 		inner: null,
 		lent_walk: null,
+		walked_list: null,
 	}
 }
 
@@ -1957,7 +1966,111 @@ fn text_source_word(value: ref Expr?, ask: ref TierAsk, mut walk: TierWalk) -> S
 			}
 			text_source_word(first, ask, walk)
 		}
+		// **A `match` that hands its subject on through a bare name** (#3217):
+		// `match t { "" => return "-"  x => x }` is `t`, as `t ?? return null`
+		// is, where every other arm jumps (ADR-text-representation-v2 D13).
+		Expr::Match { value: subject, arms, .. } => {
+			if !hands_subject_on(arms, ask) {
+				return null
+			}
+			text_source_word(subject, ask, walk)
+		}
 		else => null,
+	}
+}
+
+/// A `return` of `value`. **A `match` that hands its subject on is its
+/// subject** (#3217): `return match t { "" => return "-"  x => x }` returns
+/// `t`, so `t` is named and handed back once, as by `return t`; the arms that
+/// jump are walked as they are.
+fn tier_return(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+	match value {
+		Expr::Match { value: subject, arms, .. } => {
+			if hands_subject_on(arms, ask) {
+				for arm in arms {
+					if tier_a_jump(arm.body) {
+						tier_expr(arm.body, ask, walk)
+					}
+				}
+				tier_return(subject, ask, walk)
+				return
+			}
+		},
+		else => {},
+	}
+	let kinds = tier_expr(value, ask, walk)
+	flow_result(value, kinds, ask, walk)
+}
+
+/// Whether a `match` hands its subject on whole: one arm or more binds it to
+/// a bare name and gives that name back, with no guard, and every other arm
+/// jumps.
+fn hands_subject_on(arms: ref Vec[MatchArm], ask: ref TierAsk) -> bool {
+	return subject_handed(arms, false, ask)
+}
+
+/// Whether a `match` hands its subject back to the caller (#3217): one arm or
+/// more binds it to a bare name and returns that name, `x => return x`, and
+/// every other arm jumps or gives the name on.
+fn hands_subject_back(arms: ref Vec[MatchArm], ask: ref TierAsk) -> bool {
+	return subject_handed(arms, true, ask)
+}
+
+fn subject_handed(arms: ref Vec[MatchArm], returned: bool, ask: ref TierAsk) -> bool {
+	let mut handed = false
+	for arm in arms {
+		let back = returned && returns_its_binding(arm, ask)
+		if !back && tier_a_jump(arm.body) {
+			continue
+		}
+		if arm.guard != null {
+			return false
+		}
+		let bound = arm_binding(arm, ask) ?? return false
+		if !back {
+			let given = match arm.body {
+				Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+				else => return false,
+			}
+			if given != bound {
+				return false
+			}
+			if returned {
+				continue
+			}
+		}
+		handed = true
+	}
+	return handed
+}
+
+/// The bare name an arm binds its subject to, `x => ...`; none for a type,
+/// a literal or a shape.
+fn arm_binding(arm: ref MatchArm, ask: ref TierAsk) -> String? {
+	match arm.pattern {
+		MatchPattern::Path(named) => {
+			if named.len() != 1 || names_a_type(ask.names.resolve(named[0])) {
+				return null
+			}
+			return ask.names.resolve(named[0]).clone()
+		},
+		else => return null,
+	}
+}
+
+/// Whether an arm is `x => return x`, with no guard.
+fn returns_its_binding(arm: ref MatchArm, ask: ref TierAsk) -> bool {
+	if arm.guard != null {
+		return false
+	}
+	let bound = arm_binding(arm, ask) ?? return false
+	let given = match arm.body {
+		Expr::Return(value, _) => value ?? return false,
+		else => return false,
+	}
+	match given {
+		Expr::Variable(name, _) => return ask.names.resolve(name) == bound,
+		else => return false,
 	}
 }
 
@@ -3688,6 +3801,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					local.walked = a_walked_place(iter)
 						&& (walk.local_walks || rooted_in_a_parameter(iter, ask, walk))
 					local.lent_walk = lent_walked_list(iter, ask, walk)
+					local.walked_list = list_of_elements(iter, ask, walk)
 				}
 				if map != null {
 					let found = map?.clone() ?? continue
@@ -3897,6 +4011,7 @@ fn tier_let(
 			called: !written && a_function_call(value),
 			inner: inner,
 			lent_walk: null,
+			walked_list: null,
 		}
 		bind_tier_local(ask.names.resolve(names[0]).clone(), local, walk)
 		return
@@ -4096,7 +4211,7 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 	// #1254): `if c { a } else { own(a) }` lends `a` as `if c { return a }
 	// else { return own(a) }` does. Split only where an arm hands back a
 	// lendable parameter; anything else goes in whole, as before.
-	let arms = tail_arms(value)
+	let arms = result_arms(value, ask)
 	if plain_string(ask.names, result) && !function.of_a_trait && arms.len() > 0 {
 		let mut any = false
 		for arm in arms {
@@ -4165,6 +4280,43 @@ fn flow_result(value: ref Expr, kinds: ref Kinds, ask: ref TierAsk, mut walk: Ti
 		ask,
 		walk,
 	)
+}
+
+/// **The arms of a tail choice, an arm that hands its binding on being the
+/// subject** (#3217): `match t { "" => return "-"  x => x }` hands back `t`
+/// where it does not jump, and the arm's binding is out of scope once the
+/// `match` is walked.
+fn result_arms(value: ref Expr, ask: ref TierAsk) -> Vec[ref Expr] {
+	let (subject, arms) = match value {
+		Expr::Match { value: subject, arms, .. } => (subject, arms),
+		else => return tail_arms(value),
+	}
+	if !hands_subject_on(arms, ask) {
+		return tail_arms(value)
+	}
+	let mut out: Vec[ref Expr] = []
+	for arm in arms {
+		// A jumping arm hands back nothing here: its `return` is walked as one.
+		if tier_a_jump(arm.body) {
+			continue
+		}
+		let bound = arm_binding(arm, ask) ?? ""
+		match arm.body {
+			Expr::Block(block, _) => out.extend(block_tail(block)),
+			body => {
+				let passed = match body {
+					Expr::Variable(name, _) => bound != "" && ask.names.resolve(name) == bound,
+					else => false,
+				}
+				if passed {
+					out.push(subject)
+				} else {
+					out.push(body)
+				}
+			},
+		}
+	}
+	return out
 }
 
 /// The values the arms of a tail `if` with an `else`, a `match` or a block
@@ -5531,6 +5683,7 @@ fn flow_args(
 	while at < args.len() && at < given.len() {
 		if at < function.params.len() {
 			let owner = TextOwner::Param(key.clone(), at)
+			elements_handed(args[at], function.params[at], ask, walk)
 			kept_through_a_call(key, at, args, ask, walk)
 			// **A choice of a view and text of its own handed to a `String`
 			// parameter** is wrapped arm by arm into a mixed one: such a
@@ -5538,6 +5691,16 @@ fn flow_args(
 			if tier_a_choice(args[at])
 				&& mixed(tier_of_kinds(given[at]))
 				&& plain_string(ask.names, function.params[at]) {
+					let word = seen(owner, no_path(), walk)
+					walk.unlent.insert(word)
+				}
+			// **A field of a parameter taken by value, holding both kinds**
+			// (ADR-text-representation-v2 D14, #3221): the caller owns that
+			// value, so its field is moved through a mixed parameter - lent,
+			// the result would view the caller's own local.
+			if mixed(tier_of_kinds(given[at]))
+				&& plain_string(ask.names, function.params[at])
+				&& field_of_an_owned_parameter(args[at], ask, walk) {
 					let word = seen(owner, no_path(), walk)
 					walk.unlent.insert(word)
 				}
@@ -5587,6 +5750,30 @@ fn flow_args(
 			}
 		}
 		at += 1
+	}
+}
+
+/// Whether a value is a field read out of a parameter the function takes by
+/// value (neither `ref` nor `self`), through fields only.
+fn field_of_an_owned_parameter(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	let base = match value {
+		Expr::Field { base, .. } => base,
+		else => return false,
+	}
+	return match base {
+		Expr::Field { .. } => field_of_an_owned_parameter(base, ask, walk),
+		Expr::Variable(name, _) => {
+			let local = tier_local(ask.names.resolve(name), walk) ?? return false
+			let declared = local.declared ?? return false
+			match declared.owner {
+				TextOwner::Param(key, at) => {
+					let function = walk.declared.fns[key]?.clone() ?? return false
+					at < function.params.len() && !function.params[at].is_view
+				}
+				else => false,
+			}
+		}
+		else => false,
 	}
 }
 
@@ -7283,6 +7470,15 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			out
 		}
 		Expr::Match { value, arms, .. } => {
+			// **A `match` that hands its subject on is read where what it
+			// binds is** (#3217): `let s = match t { x => x }` names `t` once,
+			// at the uses of `s`, as `let s = t` does, so `t` can be lent.
+			let handing = read && hands_subject_on(arms, ask)
+			// One that hands it back, `x => return x` or as the value the
+			// function ends with, is named where the arm hands it back, as
+			// `return t` would be.
+			let backing = hands_subject_back(arms, ask) || (back && hands_subject_on(arms, ask))
+			walk.read_here = handing || backing
 			let scrutinee = tier_expr(value, ask, walk)
 			// **What a list pattern binds** is not followed: a list of static
 			// text matched on keeps text of its own (ADR-text-representation-v2 D29).
@@ -7332,6 +7528,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 					tier_expr(guard, ask, walk)
 				}
 				walk.tail_back = back
+				walk.read_here = handing && !tier_a_jump(arm.body)
 				let mut arm_kinds = tier_expr(arm.body, ask, walk)
 				// An arm's value the function ends with is handed back as a
 				// `return` is (#708), while the names the arm binds are bound.
@@ -7417,8 +7614,7 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		}
 		Expr::Return(value, _) => {
 			let given = value ?? return no_kinds()
-			let kinds = tier_expr(given, ask, walk)
-			flow_result(given, kinds, ask, walk)
+			tier_return(given, ask, walk)
 			no_kinds()
 		}
 		Expr::Binary { op, lhs, rhs, .. } => {
@@ -8194,8 +8390,13 @@ fn method_kinds(
 		changed_in_place(receiver, f"{tier_written(receiver, ask)}.{method}(..)", ask, walk)
 	}
 	let mut given: Vec[Kinds] = []
+	let walked = list_of_elements(receiver, ask, walk)
 	for arg in args {
+		let bound = lambda_list_bound(arg, walked, ask, walk)
 		given.push(tier_expr(arg, ask, walk))
+		if bound != "" {
+			walk.lambda_lists.remove(bound)
+		}
 	}
 	elements_by_name(receiver, args, ask, walk)
 	// **A method this program declares answers for itself**, before any name
@@ -8317,6 +8518,19 @@ fn method_kinds(
 		|| method == "step_by" {
 			return received
 		}
+	// **`cloned()` of a walk of a list is text of its own**
+	// (ADR-collections-v4 D11, #2982), and below it copies each element as
+	// it is: where the list holds static text, the copy would be static text
+	// too, so the list keeps text of its own, as `clone()` of it does.
+	if method == "cloned" && args.len() == 0 && received.still {
+		let walked = list_walked_by(receiver, ask, walk)
+		if walked != null {
+			let found = walked ?? return owned_kinds()
+			if a_container(ask.names, found.ty) {
+				demote_inside(found.owner, found.ty, [], ask, walk)
+			}
+		}
+	}
 	// **`to_string()` of text is the text itself** (ADR-text-representation-v2 D8): a view stays a view.
 	if method == "to_string"
 		&& args.len() == 0
@@ -8402,6 +8616,65 @@ fn elements_by_name(receiver: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, m
 
 /// Whether `value` is a call's result, or a view of one taken by methods
 /// that view what they are called on (`a(n).trim()`).
+
+/// **An element of a declared list handed to a parameter whose text sits
+/// inside a tuple or a list** (#3004): the element a `for` binds, or the
+/// parameter of a lambda a method of the list is given, is the list's
+/// element by reference, and the parameter is lent with `String` there
+/// (`&(i64, String, i64)`), so the list's text is its own, as `first(t[0])`
+/// and `t.sort_by_key(first)` (`elements_by_name`) make it. A plain `String`
+/// parameter is lent as `&str`, which takes either, and is left alone.
+fn elements_handed(arg: ref Expr, param: ref Type, ask: ref TierAsk, mut walk: TierWalk) {
+	if plain_string(ask.names, param) || !holds_text(ask.names, param) {
+		return
+	}
+	let name = match arg {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return,
+	}
+	// A lambda's parameter is the innermost name of its body.
+	let mut found: Declaring? = walk.lambda_lists.get(name)?.clone()
+	if found == null {
+		let local = tier_local(name, walk) ?? return
+		found = local.walked_list?.clone()
+	}
+	let list = found ?? return
+	demote_inside(list.owner, list.ty, [], ask, walk)
+}
+
+/// The declared list, not a map, whose elements a walk hands out one by
+/// one: the place itself or under the steps of `list_walked_by`.
+fn list_of_elements(walked: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring? {
+	let found = list_walked_by(walked, ask, walk) ?? return null
+	if !a_container(ask.names, found.ty)
+		|| a_map(ask.names, found.ty)
+		|| found.ty.generics.len() != 1 {
+			return null
+		}
+	return found
+}
+
+/// Bind the parameter of a lambda of one parameter, given to a method of a
+/// declared list, to that list (#3004); the name bound, or `""`.
+fn lambda_list_bound(
+	arg: ref Expr,
+	walked: ref Declaring?,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> String {
+	let list = walked ?? return ""
+	let name = match arg {
+		Expr::Closure { params, .. } => {
+			if params.len() != 1 {
+				return ""
+			}
+			ask.names.resolve(params[0]).clone()
+		}
+		else => return "",
+	}
+	walk.lambda_lists.insert(name.clone(), list.clone())
+	return name
+}
 
 /// The declared list a method walks: the place itself, or the place under
 /// `iter()` and the steps that hand its elements on as they are.
@@ -9516,6 +9789,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			called: false,
 			inner: null,
 			lent_walk: null,
+			walked_list: null,
 		}
 		bind_tier_local(ask.names.resolve(arg.name).clone(), local, walk)
 		at += 1
@@ -9549,6 +9823,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			called: false,
 			inner: null,
 			lent_walk: null,
+			walked_list: null,
 		}
 		bind_tier_local("self", local, walk)
 	}
@@ -9852,9 +10127,9 @@ fn decide_tiers(
 	for (from, to) in flows.lent_back {
 		let tier = out[to]?.clone() ?? continue
 		if lent.contains(from) && !lent.contains(to) && !same_tier(tier, Tier::View) {
-				unlent.insert(from.clone())
-				lent.remove(from)
-			}
+			unlent.insert(from.clone())
+			lent.remove(from)
+		}
 	}
 	for word in lent {
 		out.insert(word.clone(), Tier::View)
@@ -10375,6 +10650,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		stmt: Span { start: 0, end: 0 },
 		tuple_items: collections::BTreeMap(),
 		closure_owns: false,
+		lambda_lists: collections::BTreeMap(),
 		local_walks: false,
 		grown: collections::BTreeSet(),
 	}

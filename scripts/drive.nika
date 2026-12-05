@@ -1977,7 +1977,10 @@ fn drive_merge_relower(cause: String, unmerged: String, lower: String, build: St
 // prints `MERGE <sha8> re-lowered [from ours |with their emitter ]<paths>` for a conflict, `MERGE <sha8>
 // regenerated <paths>` (or `nothing changed`) for a clean merge; a merge of
 // documentation only is committed as it is. Any failure aborts the merge and
-// escalates.
+// escalates. Before all that, when only one side changed a generator input
+// since the merge base (drive_merge_one_side), its generated files are right
+// for the merged tree: they are taken, BADGES runs, and the merge is
+// committed without a build, a lowering or the ledgers.
 fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build: String, badges: String) throws {
 	if unmerged == "" {
 		let mut brought: Vec[String] = []
@@ -1989,6 +1992,11 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 			return
 		}
 	}
+	// One side changed no generator input since the merge base: the merged
+	// inputs are the other side's, so are its generated files, and nothing is
+	// built or lowered.
+	let fast = drive_merge_one_side(cause, unmerged, badges)
+	if fast { return }
 	// The conflicted lowered paths take their side into the index, so the
 	// merged index is a tree to lower from.
 	if unmerged != "" {
@@ -2163,23 +2171,7 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	let tree = process::run("git", ["write-tree"])
 	if !tree.ok { drive_merge_abort_paths(cause, unmerged, "git write-tree of the merge failed") }
 	at = drive_now()
-	let copy = fs::scratch().path().to_text()
-	let sha = tree.stdout.trim().clone()
-	let made = process::run(
-		"sh",
-		["-c", f"git archive {sha} | tar -x -C '{copy}' && cd '{copy}' && {badges} 2>&1"],
-	)
-	if made.ok {
-		process::run("sh", ["-c", f"cp '{copy}'/assets/badges/*.svg assets/badges/"])
-	}
-	process::run("rm", ["-rf", copy])
-	if !made.ok { drive_merge_abort_paths(cause, unmerged, "the badges failed") }
-	let svgs = process::run("git", ["diff", "--name-only", "--", "assets/badges/"]).stdout
-	for line in svgs.split("\n") {
-		if line.trim() != "" { changed.push(line.trim().clone()) }
-	}
-	let staged = process::run("git", ["add", "--", "assets/badges/"])
-	if !staged.ok { drive_merge_abort_paths(cause, unmerged, "git add of the badges failed") }
+	for svg in drive_merge_badges(cause, unmerged, tree.stdout.trim().clone(), badges) { changed.push(svg) }
 	times.push(f"badges {drive_now() - at}s")
 	// The ledgers of the merged tree, with the compiler built from it (#1591).
 	at = drive_now()
@@ -2212,6 +2204,109 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	}
 	let what = if changed.len() == 0 { "nothing changed" } else { changed.join(" ") }
 	drive_log(f"MERGE {drive_short(merge)} regenerated {what}")
+}
+
+// Runs BADGES on an export of the git tree SHA (as drive_badges does on HEAD,
+// #1348), copies the `assets/badges/*.svg` back, stages them and returns the
+// ones that changed. A failure aborts the merge and escalates.
+fn drive_merge_badges(cause: String, unmerged: String, sha: String, badges: String) -> Vec[String] throws {
+	let copy = fs::scratch().path().to_text()
+	let made = process::run(
+		"sh",
+		["-c", f"git archive {sha} | tar -x -C '{copy}' && cd '{copy}' && {badges} 2>&1"],
+	)
+	if made.ok {
+		process::run("sh", ["-c", f"cp '{copy}'/assets/badges/*.svg assets/badges/"])
+	}
+	process::run("rm", ["-rf", copy])
+	if !made.ok { drive_merge_abort_paths(cause, unmerged, "the badges failed") }
+	let mut changed: Vec[String] = []
+	let svgs = process::run("git", ["diff", "--name-only", "--", "assets/badges/"]).stdout
+	for line in svgs.split("\n") {
+		if line.trim() != "" { changed.push(line.trim().clone()) }
+	}
+	let staged = process::run("git", ["add", "--", "assets/badges/"])
+	if !staged.ok { drive_merge_abort_paths(cause, unmerged, "git add of the badges failed") }
+	return changed
+}
+
+// True when PATH is read by what a merge regenerates: by the build and
+// `lower-std` (the sources under `crates/` and `tools/`, the toolchain and the
+// Cargo files) or by the ledgers (`examples/`, `packages/` and
+// `scripts/ledgers.nika`), and is not itself generated.
+fn drive_generator_input(path: String) -> bool throws {
+	if drive_is_generated(path) { return false }
+	if path == "Cargo.lock" || path == "Cargo.toml" || path == "rust-toolchain.toml" { return true }
+	if path == "scripts/ledgers.nika" { return true }
+	return drive_merge_generates([path.clone()])
+}
+
+// True when SIDE (a commit) changed a generator input since BASE.
+fn drive_side_changed_inputs(base: String, side: String) -> bool throws {
+	let diff = process::run("git", ["diff", "--name-only", base.clone(), side.clone(), "--"])
+	if !diff.ok { return true }
+	for line in diff.stdout.split("\n") {
+		let p = line.trim().clone()
+		if p != "" && drive_generator_input(p) { return true }
+	}
+	return false
+}
+
+// The fast path of drive_merge_regenerate: when one side of the open merge
+// changed no generator input since the merge base, the merged inputs equal
+// the other side's, and so do the generated files that side committed. Each
+// generated path where the index differs from that side (or that is
+// conflicted, UNMERGED) takes that side's copy, or is removed where it has
+// none; then the badges run on the merged tree and the merge is committed,
+// printing `MERGE <sha8> took generated from theirs|ours <paths>`. Returns
+// false, touching nothing, when both sides changed generator inputs (or
+// there is no single merge base): then the merge is regenerated.
+fn drive_merge_one_side(cause: String, unmerged: String, badges: String) -> bool throws {
+	let bases = process::run("git", ["merge-base", "--all", "HEAD", "MERGE_HEAD"])
+	if !bases.ok { return false }
+	let lines = bases.stdout.trim().split("\n").collect()
+	if lines.len() != 1 || lines[0].trim() == "" { return false }
+	let base = drive_operand(lines[0].trim().clone())
+	if base == "" { return false }
+	let ours_changed = drive_side_changed_inputs(base, "HEAD")
+	let theirs_changed = drive_side_changed_inputs(base, "MERGE_HEAD")
+	if ours_changed && theirs_changed { return false }
+	let (from, which) = if ours_changed { ("HEAD", "ours") } else { ("MERGE_HEAD", "theirs") }
+	let began = drive_now()
+	let mut paths: Vec[String] = []
+	let diff = process::run("git", ["diff", "--cached", "--name-only", from.clone(), "--"]).stdout
+	for line in diff.split("\n") {
+		let p = line.trim().clone()
+		if p != "" && drive_is_generated(p) && !paths.contains(p) { paths.push(p) }
+	}
+	if unmerged != "" {
+		for p in unmerged.split(" ") {
+			if !paths.contains(p) { paths.push(p.clone()) }
+		}
+	}
+	let mut changed: Vec[String] = []
+	for p in paths {
+		let has = process::run("git", ["cat-file", "-e", f"{from}:{p}"]).ok
+		let took = if has {
+			process::run("git", ["checkout", from.clone(), "--", "./" + p])
+		} else {
+			process::run("git", ["rm", "-q", "-f", "--ignore-unmatch", "--", "./" + p])
+		}
+		if !took.ok { drive_merge_abort_paths(cause, unmerged, f"taking {which} side of {p} failed") }
+		changed.push(p.clone())
+	}
+	let tree = process::run("git", ["write-tree"])
+	if !tree.ok { drive_merge_abort_paths(cause, unmerged, "git write-tree of the merge failed") }
+	let at = drive_now()
+	for svg in drive_merge_badges(cause, unmerged, tree.stdout.trim().clone(), badges) { changed.push(svg) }
+	let badge_secs = drive_now() - at
+	let done = process::run("git", ["commit", "-q", "--no-edit"])
+	if !done.ok { drive_merge_abort_paths(cause, unmerged, "the merge commit failed") }
+	drive_log(f"MERGE timing generated from {which}, badges {badge_secs}s, total {drive_now() - began}s")
+	let merge = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+	let what = if changed.len() == 0 { "nothing changed" } else { changed.join(" ") }
+	drive_log(f"MERGE {drive_short(merge)} took generated from {which} {what}")
+	return true
 }
 
 // A failed merge must not leave the shared checkout mid-merge: the conflicted

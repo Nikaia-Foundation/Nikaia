@@ -27,6 +27,7 @@ pub struct ProverState {
     pub pinned: collections::BTreeMap<String, i64>,
     pub comptime_at: collections::BTreeMap<i64, i64>,
     pub whole_lets: collections::BTreeMap<i64, String>,
+    pub typed_lambdas: collections::BTreeMap<i64, Vec<String>>,
     pub unsigned_lists: collections::BTreeSet<String>,
     pub zero_divisors: collections::BTreeSet<i64>,
     pub field_owners: collections::BTreeMap<i64, String>,
@@ -70,7 +71,7 @@ pub struct ProverState {
 }
 
 impl ProverState {
-    pub fn fresh() -> ProverState { ProverState { foreign: collections::BTreeMap::new(), preconditions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), unwritten: collections::BTreeMap::new(), known_unwritten: collections::BTreeMap::new(), unstated: collections::BTreeMap::new(), sinks: collections::BTreeMap::new(), known_sinks: collections::BTreeMap::new(), edges: collections::BTreeSet::new(), candidates: collections::BTreeMap::new(), postconditions: collections::BTreeMap::new(), broken: collections::BTreeSet::new(), before_return: collections::BTreeMap::new(), collecting: true, in_test: false, readers: collections::BTreeSet::new(), value_readers: collections::BTreeSet::new(), pinned: collections::BTreeMap::new(), comptime_at: collections::BTreeMap::new(), whole_lets: collections::BTreeMap::new(), unsigned_lists: collections::BTreeSet::new(), zero_divisors: collections::BTreeSet::new(), field_owners: collections::BTreeMap::new(), outside: ProverOutside::nothing(), arithmetic: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), unfit_numbers: collections::BTreeSet::new(), map_indices: collections::BTreeSet::new(), method_callees: collections::BTreeMap::new(), option_lists: collections::BTreeMap::new(), caught: 0, mut_starts: collections::BTreeMap::new(), mut_proved: collections::BTreeSet::new(), mut_plans: vec![], mut_plan_at: 0, mut_judge_at: -1, mut_params: collections::BTreeMap::new(), mut_params_built: false, std_properties: collections::BTreeSet::new(), std_ensured: collections::BTreeMap::new(), call_sites: collections::BTreeMap::new(), call_args: collections::BTreeMap::new(), wanted: collections::BTreeSet::new(), not_run: collections::BTreeMap::new(), stopped: collections::BTreeMap::new(), summaries: collections::BTreeMap::new(), summing: vec![], unsummed: false, second_queries: 0, loops_found: collections::BTreeMap::new(), loops_failed: collections::BTreeSet::new(), loop_claims: 0, loop_queries: 0, loops_recorded: collections::BTreeMap::new(), loops_used: collections::BTreeMap::new(), loops_searched: 0, loops_read: 0, loops_unfound: 0, divisor_queries: 0, divisor_notes: collections::BTreeMap::new() } }
+    pub fn fresh() -> ProverState { ProverState { foreign: collections::BTreeMap::new(), preconditions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), unwritten: collections::BTreeMap::new(), known_unwritten: collections::BTreeMap::new(), unstated: collections::BTreeMap::new(), sinks: collections::BTreeMap::new(), known_sinks: collections::BTreeMap::new(), edges: collections::BTreeSet::new(), candidates: collections::BTreeMap::new(), postconditions: collections::BTreeMap::new(), broken: collections::BTreeSet::new(), before_return: collections::BTreeMap::new(), collecting: true, in_test: false, readers: collections::BTreeSet::new(), value_readers: collections::BTreeSet::new(), pinned: collections::BTreeMap::new(), comptime_at: collections::BTreeMap::new(), whole_lets: collections::BTreeMap::new(), typed_lambdas: collections::BTreeMap::new(), unsigned_lists: collections::BTreeSet::new(), zero_divisors: collections::BTreeSet::new(), field_owners: collections::BTreeMap::new(), outside: ProverOutside::nothing(), arithmetic: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), unfit_numbers: collections::BTreeSet::new(), map_indices: collections::BTreeSet::new(), method_callees: collections::BTreeMap::new(), option_lists: collections::BTreeMap::new(), caught: 0, mut_starts: collections::BTreeMap::new(), mut_proved: collections::BTreeSet::new(), mut_plans: vec![], mut_plan_at: 0, mut_judge_at: -1, mut_params: collections::BTreeMap::new(), mut_params_built: false, std_properties: collections::BTreeSet::new(), std_ensured: collections::BTreeMap::new(), call_sites: collections::BTreeMap::new(), call_args: collections::BTreeMap::new(), wanted: collections::BTreeSet::new(), not_run: collections::BTreeMap::new(), stopped: collections::BTreeMap::new(), summaries: collections::BTreeMap::new(), summing: vec![], unsummed: false, second_queries: 0, loops_found: collections::BTreeMap::new(), loops_failed: collections::BTreeSet::new(), loop_claims: 0, loop_queries: 0, loops_recorded: collections::BTreeMap::new(), loops_used: collections::BTreeMap::new(), loops_searched: 0, loops_read: 0, loops_unfound: 0, divisor_queries: 0, divisor_notes: collections::BTreeMap::new() } }
     pub fn reaches(&self, from: &str, to: &str) -> bool {
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut next: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(from.to_string())], nikaia_std::block::Place::Block);
@@ -460,7 +461,7 @@ impl ProverState {
                 }
             }
             if of_std && !self.in_test { if (outcome.findings.len() as i64) != told { outcome.held.push(ClaimHeld::AtRunTime(String::from("it is false at this call"))); } else if goal.is_none() { outcome.held.push(ClaimHeld::AtRunTime(String::from("an argument is not a whole number the prover reads"))); } else { outcome.held.push(ClaimHeld::AtRunTime(String::from("nothing before the call shows it"))); } }
-            let mut this_reach = CallReach::Through;
+            let mut this_reach = CallReach::Through(names_at_call(params, &mut *escape), checks_over_parameters(&arena, callee, claims, &mut *escape));
             if goal.is_some() {
                 let mut operands: Vec<(String, String)> = vec![];
                 operands.reserve(read.iter().size_hint().0); for name in read.iter() {
@@ -468,7 +469,9 @@ impl ProverState {
                     operands.push((property_shown(name), rust_text(&arena, value, &mut *escape)));
                 }
                 let check = PreconditionCheck { rust: rust_text(&arena, nikaia_std::index::or(goal, || 0), &mut *escape), written: pre.failure(callee), message: claim_text_of((pre.message).as_deref()), operands };
-                this_reach = CallReach::Checked(vec![check]);
+                let mut in_goal: collections::BTreeSet<String> = collections::BTreeSet::new();
+                arena.variables(nikaia_std::index::or(goal, || 0), &mut in_goal);
+                if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match in_goal.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { name.starts_with("result@") || name.starts_with("divisor@") }) { __nikaia_found = true; break; } } __nikaia_found } } }) { this_reach = CallReach::Checked(vec![check]); }
             }
             outcome.reach = joined_reach(outcome.reach, this_reach);
         }
@@ -1041,5 +1044,24 @@ pub struct MutPlan {
     pub scan: MutScan,
     pub params: collections::BTreeSet<String>,
     pub taken: collections::BTreeSet<String>,
+}
+
+#[inline(always)]
+pub(crate) fn names_at_call(params: &[String], escape: &mut impl FnMut(&str) -> String) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    for param in params.iter() { if param == "self" { names.push(String::from("self")); } else { names.push(escape(param)); } }
+    names
+}
+
+pub(crate) fn checks_over_parameters(arena: &logic::TermArena, callee: &str, claims: &[PreClaim], escape: &mut impl FnMut(&str) -> String) -> Vec<PreconditionCheck> {
+    let mut checks: Vec<PreconditionCheck> = vec![];
+    checks.reserve(claims.iter().size_hint().0); for claim in claims.iter() {
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+        arena.variables(claim.term, &mut read);
+        let mut operands: Vec<(String, String)> = vec![];
+        operands.reserve(read.iter().size_hint().0); for name in read.iter() { operands.push((property_shown(name), rust_of_name(name, &mut *escape))); }
+        checks.push(PreconditionCheck { rust: rust_text(arena, claim.term, &mut *escape), written: claim.failure(callee), message: claim_text_of((claim.message).as_deref()), operands });
+    }
+    checks
 }
 

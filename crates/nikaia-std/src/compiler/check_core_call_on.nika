@@ -2524,6 +2524,17 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.option_integers = []
 	state.flow.option_written = []
 	state.flow.call_written = ""
+	check_core_call_on_own_kept_as_a_view(
+		state,
+		world,
+		receiver,
+		written,
+		contract,
+		args,
+		found,
+		expected,
+		span,
+	)
 	// **What an option keeps, it is given** (#1595): the walk that holds
 	// the values hands them over (`check_core_method`).
 	let moving = check_core_call_moving_options(state, contract, written, passed)
@@ -3247,6 +3258,119 @@ fn check_core_call_on_a_viewed_key(
 }
 
 /// Whether a type is a view or a tuple with one among its parts.
+/// **A value of its own kept where the receiver declares views** (#2990):
+/// `v.push(n)` on a `Vec[ref String]`, with `n` text built in the function,
+/// would keep a view of a value the list does not hold. It is refused as a
+/// `let` declared so refuses it (`NK1103` there, `NK1102` at an argument),
+/// never handed to the language below (`NK1343`). A view or a literal fits,
+/// and so does a value of another type, which is not this question.
+fn check_core_call_on_own_kept_as_a_view(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+	written: ref String,
+	contract: ref FnContract,
+	args: ref Vec[Expr],
+	found: ref Vec[Ty],
+	expected: ref Vec[Ty],
+	span: ref Span,
+) sync {
+	// **A list whose items no one declared** (#3294): its text literals are
+	// built where text of its own is put into it (ADR-text-representation-v2
+	// D4, `check_core_call_on_listed_texts`), so its items are no views.
+	if check_core_call_on_undeclared_list(state, world, receiver) {
+		return
+	}
+	let signature = contract.signature ?? return
+	let wanted = call_arguments(signature)
+	let mut i = 0
+	while i < args.len() && i < found.len() && i < expected.len() && i < wanted.len() {
+		let want = expected[i]
+		let have = found[i]
+		let generic = match wanted[i].1 {
+			Ty::Var { .. } => true,
+			else => false,
+		}
+		if generic
+			&& contract.keeps.contains(wanted[i].0)
+			&& !check_core_call_on_a_view_given(state, world, args[i])
+			&& check_core_call_on_holds_a_text_view(want)
+			&& !have.is_unknown()
+			&& !have.fits(want)
+			&& have.fits(check_core_call_on_its_own(want)) {
+				let said = spoken_in(
+					f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
+					have,
+					want,
+				)
+				state.findings.push(check_refusal(
+					"NK1102",
+					check_span_at(world, args[i], span),
+					said,
+					[],
+					"Declare the items without `ref`, so that they are values of their own (ADR-views-v4 D4), or keep a view of a value that outlives them.",
+				))
+			}
+		i += 1
+	}
+}
+
+/// Whether a receiver is a list bound from a literal of text without a
+/// declared type (`check_core_stmt_listed_texts`).
+fn check_core_call_on_undeclared_list(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+) -> bool sync {
+	let name: String = check_core_method_receiver_name(world, receiver) ?? return false
+	let local = state.binding(name) ?? return false
+	return state.flow.listed_texts.contains_key(local.id)
+}
+
+/// Whether what a call is given is a view already, though typed as text of
+/// its own: a lent parameter (ADR-text-representation-v2 D2), a place read
+/// (ADR-views-v4 D5), or a tuple with such a part.
+fn check_core_call_on_a_view_given(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+) -> bool sync {
+	return match check_peeled(given) {
+		Expr::Variable(_, _) => state.a_lent_parameter(world, given)
+			|| state.an_either_parameter(world, given),
+		Expr::Field { .. } => true,
+		Expr::Index { .. } => true,
+		Expr::Tuple(parts, _) => parts.iter().any(fn(part) {
+			check_core_call_on_a_view_given(state, world, part)
+		}),
+		else => false,
+	}
+}
+
+/// Whether a type is a view of text, whole or as a tuple part: both of the
+/// checker's spellings of it, `str` and `String` marked a view.
+fn check_core_call_on_holds_a_text_view(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Tuple(parts) => parts.iter().any(fn(part) {
+			check_core_call_on_holds_a_text_view(part)
+		}),
+		Ty::Named { name, args, view } => view
+			&& args.len() == 0
+			&& (name == TEXT_VIEW || type_last_segment(name) == "String"),
+		else => false,
+	}
+}
+
+/// A type with its views, whole or as tuple parts, made values of their own.
+fn check_core_call_on_its_own(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(fn(part) {
+			check_core_call_on_its_own(part)
+		}).collect()),
+		else => unviewed_type(ty),
+	}
+}
+
 fn check_core_call_on_holds_a_view(ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Tuple(parts) => {

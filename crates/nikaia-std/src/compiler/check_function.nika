@@ -450,9 +450,10 @@ fn check_function_shrunk_leaves(
 /// before the uses have been walked: a `let` over a part of a `mut` place
 /// that binds such a name takes the part, one that binds another views it.
 fn check_function_kept_names(
-	words: ref winnow_grammar::InternerContext,
+	world: ref CheckWorld,
 	body: ref Block,
 ) -> collections::BTreeSet[String] {
+	let words = world.here.words
 	let mut leaving: Vec[ref Expr] = []
 	check_function_leaving_in(body, leaving)
 	for each in visited_in_block(body) {
@@ -470,17 +471,108 @@ fn check_function_kept_names(
 					}
 				}
 			},
+			// Handed to a parameter the callee keeps (D23).
+			Expr::Call { func, args, .. } => {
+				match func {
+					Expr::Variable(callee, _) => {
+						let kept = check_function_kept_params(world, words.resolve(callee))
+						let mut at = 0
+						for arg in args {
+							if kept.contains(at) {
+								leaving.push(arg)
+							}
+							at += 1
+						}
+					},
+					else => {},
+				}
+			},
 			else => {},
 		}
 	}
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	for value in leaving {
+	// A value that leaves keeps every name it is built from or views (D23):
+	// a field of a literal, an item of a list or tuple, either side of `??`,
+	// and an argument whose parameter the callee's result is `from` (D8, D16).
+	while leaving.len() > 0 {
+		let value = leaving.pop() ?? break
 		match value {
 			Expr::Variable(name, _) => {
 				out.insert(words.resolve(name).clone())
 			},
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					match field.value {
+						null => {
+							out.insert(words.resolve(field.name).clone())
+						},
+						given => leaving.push(given),
+					}
+				}
+			},
+			Expr::ListLit { items, .. } => {
+				for item in items {
+					leaving.push(item)
+				}
+			},
+			Expr::Tuple(parts, _) => {
+				for part in parts {
+					leaving.push(part)
+				}
+			},
+			Expr::Coalesce { value, fallback, .. } => {
+				leaving.push(value)
+				leaving.push(fallback)
+			},
+			Expr::Call { func, args, .. } => {
+				match func {
+					Expr::Variable(callee, _) => {
+						let from = check_function_from_params(world, words.resolve(callee))
+						let mut at = 0
+						for arg in args {
+							if from.contains(at) {
+								leaving.push(arg)
+							}
+							at += 1
+						}
+					},
+					else => {},
+				}
+			},
 			else => {},
 		}
+	}
+	return out
+}
+
+/// The positions of the parameters a function keeps (D23).
+fn check_function_kept_params(world: ref CheckWorld, key: ref String) -> Vec[i64] {
+	let contract = world.own.functions.get(key) ?? return []
+	let signature = contract.signature ?? return []
+	let mut out: Vec[i64] = []
+	let mut at = 0
+	for param in signature.params {
+		if contract.keeps.contains(param.0) {
+			out.push(at)
+		}
+		at += 1
+	}
+	return out
+}
+
+/// The positions of the parameters a function's result is `from` (D8, D10,
+/// D16): inferred into the contract's `borrows`, or written.
+fn check_function_from_params(world: ref CheckWorld, key: ref String) -> Vec[i64] {
+	let contract = world.own.functions.get(key) ?? return []
+	let signature = contract.signature ?? return []
+	let written = written_from_of(world, key)
+	let mut out: Vec[i64] = []
+	let mut at = 0
+	for param in signature.params {
+		if contract.borrows.contains(param.0) || written.contains(param.0) {
+			out.push(at)
+		}
+		at += 1
 	}
 	return out
 }
@@ -736,15 +828,18 @@ fn check_function_grammar[H: CheckHost](
 			)
 		}
 		let mut fails: Vec[bool] = []
+		let mut alt_at = 0
 		for alt in rule.alts {
+			alt_at += 1
 			let outer_action: String? = state.inside_an_action?.clone()
 			state.inside_an_action = world.words.resolve(rule.name).clone()
 			// What an argument, a bound or a guard computes may not pause,
 			// as an action may not (ADR-grammar-actions-v1 D1).
 			state.grammar_values(world, host, gram, alt.pattern, rules, values.clone())
 			let mut frame = values.clone()
-			for bound in state.bindings_of(world, alt.pattern.node, rules) {
-				frame.push(bound)
+			let bound_here = state.bindings_of(world, alt.pattern.node, rules)
+			for bound in bound_here {
+				frame.push(bound.clone())
 			}
 			state.scope.push(frame.clone())
 			check_defaults_folds_in(state, world, host, gram, alt.pattern.node, alt.pattern.span)
@@ -756,7 +851,14 @@ fn check_function_grammar[H: CheckHost](
 					// describes, makes it an action that can fail.
 					let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
 					state.flow.guarded = CheckGuarded::nothing()
+					let changed_from = state.changed.len() as i64
 					check_function_action(state, world, host, action, expected, frame)
+					check_function_changed_bindings(
+						state,
+						bound_here,
+						changed_from,
+						f"{named}::{world.words.resolve(rule.name)}#{alt_at - 1}",
+					)
 					let met: CheckGuarded = state.flow.guarded?.clone()
 						?? CheckGuarded {
 							fallible: true,
@@ -780,6 +882,36 @@ fn check_function_grammar[H: CheckHost](
 	}
 	for refused in grammar_never_tried(world, gram, rules, acting) {
 		state.findings.push(refused)
+	}
+}
+
+/// **A name the pattern binds that the action changes is the action's own**
+/// (Part I 3.4, #734, #3197): changed in place or handed to a `mut`
+/// parameter, as a part a `match` arm took is, so the lowering opens it `mut`;
+/// a binding has no place to write `mut`.
+fn check_function_changed_bindings(
+	mut state: CheckState,
+	bound: ref Vec[CheckLocal],
+	changed_from: i64,
+	key: ref String,
+) sync {
+	for local in bound {
+		let mut changed = false
+		let mut seen = changed_from
+		while seen < state.changed.len() as i64 {
+			if state.changed[seen] == local.name && !state.drained.contains(seen) {
+				changed = true
+			}
+			seen += 1
+		}
+		for (_, binding) in state.facts.mut_arg_bindings {
+			if binding == local.id {
+				changed = true
+			}
+		}
+		if changed {
+			state.facts.changed_rule_bindings.insert(f"{key}::{local.name}")
+		}
 	}
 }
 
@@ -1528,7 +1660,7 @@ fn check_function_fn[H: CheckHost](
 	let outer_grown = state.flow.grown_text.clone()
 	state.flow.grown_text = check_function_grown_text(world.here, body)
 	let outer_kept = state.flow.kept_names.clone()
-	state.flow.kept_names = check_function_kept_names(world.here.words, body)
+	state.flow.kept_names = check_function_kept_names(world, body)
 	let outer_mixed = state.flow.mixed_text.clone()
 	state.flow.mixed_text = check_function_mixed_text(world.here, body, state.flow.grown_text)
 	let outer_lone = state.flow.lone_texts.clone()

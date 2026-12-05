@@ -940,6 +940,10 @@ pub trait LedgerInferHost {
 	fn infer_tether(ref self, mut ledger: Ledger) sync
 	/// Whether each function can panic (ADR-async-v7 D35).
 	fn infer_panics(ref self, mut ledger: Ledger) sync
+	/// **The units `ats` proved against `ledger`** (ADR-269 D5, D18, #3272):
+	/// for each, in `ats`' order, what it publishes and which of the other
+	/// units' contracts its calls read.
+	fn preconditions(ref self, ats: ref Vec[i64], ledger: ref Ledger) -> Vec[UnitPreconditions] sync
 	/// A default a run's sub-program already computed (#468).
 	fn known_default(ref self, unit: i64, key: ref String, at: i64) -> String? sync
 	/// `expr` of unit `unit`, computed as a `ty` and written as a literal:
@@ -981,6 +985,10 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// **An expression function's `ensures`** (ADR-314 D3): after `sync`,
 	// which it is only given for.
 	ledger_expression_ensures(ledger, units, host)
+	// **Every function's precondition, before any unit is proved** (ADR-269
+	// D5, D18, #3272): a call into another file is held to it as a call
+	// in the same file is.
+	ledger_requires(ledger, units.len(), host)
 	// **Whether each function can panic** (ADR-async-v7 D35): after the
 	// `ensures` the bounds walk it asks reads, and before `throws`, which
 	// holds `task::Crashed` only where a task can panic.
@@ -1050,6 +1058,84 @@ fn ledger_result_sources[H: LedgerInferHost](mut ledger: Ledger, units: i64, hos
 		fn(unit, own, package) { host.result_sources(unit, own, package) },
 		fn(unit, own, package) { host.places_stored(unit, own, package) },
 	)
+}
+
+/// What proving one unit found for the package's ledger (#3272).
+pub struct UnitPreconditions {
+	/// By the ledger's key: what the unit's functions publish.
+	pub published: collections::BTreeMap[String, Published],
+	/// The ledger's keys whose contract a call of the unit read.
+	pub asked: collections::BTreeSet[String],
+}
+
+/// **Each function's `requires`, the package's whole** (ADR-269 D5, D18,
+/// #3272), written into its entry with the `assert` each came from: every
+/// unit proved against the ledger, then again each unit that read a
+/// contract the last round changed, until none changes. A unit's own
+/// functions are read off its walk; the ledger carries them to the others.
+/// One unit has no other to carry them to.
+fn ledger_requires[H: LedgerInferHost](mut ledger: Ledger, count: i64, host: ref H) {
+	if count < 2 {
+		return
+	}
+	let mut mine: Vec[collections::BTreeSet[String]] = []
+	let mut asked: Vec[collections::BTreeSet[String]] = []
+	for _ in 0..<count {
+		mine.push(collections::BTreeSet())
+		asked.push(collections::BTreeSet())
+	}
+	let mut ats: Vec[i64] = (0..<count).collect()
+	// A precondition carried back across files grows a chain at most as
+	// long as the units are many.
+	let mut rounds = 0
+	while !ats.is_empty() && rounds <= count {
+		rounds += 1
+		let found = host.preconditions(ats, ledger)
+		let mut changed: collections::BTreeSet[String] = collections::BTreeSet()
+		for (at, unit) in ats.iter().zip(found.iter()) {
+			// A function that published nothing this round requires nothing.
+			for key in mine[at] {
+				if !unit.published.contains_key(key) && ledger_requires_set(ledger, key, [], []) {
+					changed.insert(key.clone())
+				}
+			}
+			let keys: collections::BTreeSet[String] = unit.published.keys().cloned().collect()
+			mine[at] = keys
+			asked[at] = unit.asked.clone()
+			for (key, published) in unit.published {
+				let count = published.requires.len()
+				let from: Vec[String] = published.from.iter().take(count).cloned().collect()
+				if ledger_requires_set(ledger, key, published.requires.clone(), from) {
+					changed.insert(key.clone())
+				}
+			}
+		}
+		ats = []
+		for at in 0..<count {
+			if asked[at].iter().any(fn(key) { changed.contains(key) }) {
+				ats.push(at)
+			}
+		}
+	}
+}
+
+/// `key`'s `requires` set to `requires`, each beside its `assert` in
+/// `from` ahead of the `ensures`' own; whether that changed the entry.
+fn ledger_requires_set(
+	mut ledger: Ledger,
+	key: ref String,
+	requires: Vec[String],
+	from: Vec[String],
+) -> bool {
+	let mut contract = ledger.functions.get(key) ?? return false
+	if contract.requires == requires {
+		return false
+	}
+	let mut kept: Vec[String] = from
+	kept.extend(contract.from.iter().skip(contract.requires.len()).cloned())
+	contract.requires = requires
+	contract.from = kept
+	return true
 }
 
 /// Every expression function's published `ensures` (ADR-314 D3), written

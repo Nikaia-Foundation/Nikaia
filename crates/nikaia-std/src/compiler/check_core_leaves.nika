@@ -232,7 +232,14 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			let local = state.binding(written) ?? return
 			// **A `let mut` view given away whole** (ADR-views-v4 D21).
 			let a_let_view = local.view_of == "" && state.a_changing_view(written)
-			if (local.view_of == "" && !a_let_view) || !keeps {
+			// **And a `mut` parameter, as D21 says** (ADR-views-v4 D3, D21,
+			// #3197): the value is the caller's, changed in place.
+			let a_mut_parameter = local.view_of == ""
+				&& !a_let_view
+				&& local.changing
+				&& written != "self"
+				&& !handed_back
+			if (local.view_of == "" && !a_let_view && !a_mut_parameter) || !keeps {
 				return
 			}
 			let ty = check_core_expr(state, world, host, value, span)
@@ -244,6 +251,10 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				&& !(a_read_viewed && state.does_not_copy(world, ty.owned())) {
 					return
 				}
+			if a_mut_parameter {
+				check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed")
+				return
+			}
 			if a_let_view {
 				let place = state.a_view_described(written)
 				let notes: Vec[String] = [f"`{written}` is {place}, and the place belongs to its owner: a change through `{written}` reaches it. Giving it away whole would take it out of something this function doesn't own."]

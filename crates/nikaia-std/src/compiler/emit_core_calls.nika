@@ -28,6 +28,92 @@ fn emit_call_failed_check(check: ref PreconditionCheck) -> String {
 	return f"if !{check.rust} {{ nikaia_std::abort::assertion_failed({rust_string(check.written)}, {shown}, &[{operands}]) }} "
 }
 
+/// `text` with each word `self` in it written `by` (#3254): a check over a
+/// method's parameters reads the receiver of the call where the body read
+/// `self`.
+fn emit_call_self_replaced(text: ref String, by: ref String) -> String {
+	let chars: Vec[scalar] = text.scalars.collect()
+	let word: Vec[scalar] = "self".scalars.collect()
+	let mut out: String = ""
+	let mut i = 0
+	while i < chars.len() {
+		let mut hit = i + 4 <= chars.len()
+		let mut k = 0
+		while hit && k < 4 {
+			if chars[i + k] != word[k] {
+				hit = false
+			}
+			k += 1
+		}
+		if hit && i > 0 && emit_call_word_scalar(chars[i - 1]) {
+			hit = false
+		}
+		if hit && i + 4 < chars.len() && emit_call_word_scalar(chars[i + 4]) {
+			hit = false
+		}
+		if hit {
+			out.push_str(by)
+			i += 4
+		} else {
+			out.push(chars[i])
+			i += 1
+		}
+	}
+	return out
+}
+
+/// Whether `c` can stand in a name of the language below.
+fn emit_call_word_scalar(c: scalar) -> bool {
+	return c == '_' || c.is_alphanumeric()
+}
+
+/// **The checks of a call that binds its arguments first** (ADR-269 D20,
+/// #3254), as a block: each hoisted argument `__nikaia_arg{k}` lent to the
+/// name of its parameter, then every precondition over those names; `self`
+/// read as `receiver` where the call is a method's (the parameters' first
+/// name is then `self`, the receiver's).
+fn emit_call_bound_checks(
+	names: ref Vec[String],
+	hoisted: ref Vec[i64],
+	checks: ref Vec[PreconditionCheck],
+	receiver: ref String?,
+) -> String {
+	let mut first = 0
+	if receiver != null {
+		first = 1
+	}
+	let mut bound: Vec[String] = []
+	let mut values: Vec[String] = []
+	for k in hoisted {
+		let at = k + first
+		if at < names.len() && names[at] != "self" {
+			bound.push(names[at].clone())
+			values.push(f"&__nikaia_arg{k}")
+		}
+	}
+	let mut text: String = "{ "
+	if bound.len() > 0 {
+		text.push_str(f"#[allow(unused_variables)] let ({bound.join(", ")},) = ({values.join(", ")},); ")
+	}
+	for check in checks {
+		let mut one = check.clone()
+		match receiver {
+			on => {
+				one.rust = emit_call_self_replaced(one.rust, f"({on})")
+				let mut operands: Vec[(String, String)] = []
+				for (name, value) in check.operands {
+					operands.push((name.clone(), emit_call_self_replaced(value, f"({on})")))
+				}
+				one.operands = operands
+			},
+			null => {},
+		}
+		text.push_str(emit_call_failed_check(one))
+	}
+	text.push_str("} ")
+	return text
+}
+
 /// Whether a claim is held before the program runs, which costs nothing when it
 /// does (ADR-269 D4, D5).
 fn emit_call_claim_held(claim: ref FactClaim) -> bool {
@@ -436,6 +522,14 @@ fn emit_chain_producer(callee: ref String) -> bool {
 		"String::bytes",
 		"str::bytes",
 	].contains(callee)
+}
+
+/// **The `&str` a text slot's item is, as long as the text lives** (#2983,
+/// ADR-text-representation-v2 D1, D29): `&&'static str`, an item of a list
+/// of static text, gives the `&'static str` itself, so a list collected of
+/// them may be one of static text; `as_ref` gave a view of the list.
+fn emit_slot_text_trait() -> String {
+	return "trait __NikaiaSlotText<'a> { fn __nikaia_text(self) -> &'a str; } impl<'a> __NikaiaSlotText<'a> for &'a str { fn __nikaia_text(self) -> &'a str { self } } impl<'a, 'b> __NikaiaSlotText<'a> for &'b &'a str { fn __nikaia_text(self) -> &'a str { *self } } impl<'a> __NikaiaSlotText<'a> for &'a String { fn __nikaia_text(self) -> &'a str { self.as_str() } } impl<'a, 'b> __NikaiaSlotText<'a> for &'b &'a String { fn __nikaia_text(self) -> &'a str { self.as_str() } } impl<'a, 'c> __NikaiaSlotText<'a> for &'a nikaia_std::either_text::EitherText<'c> { fn __nikaia_text(self) -> &'a str { ::core::convert::AsRef::<str>::as_ref(self) } } "
 }
 
 /// Whether the cursor a chain starts from is a list's or an array's `iter`.
@@ -940,12 +1034,13 @@ impl EmitState {
 			out.push(")")
 			return
 		}
-		// **A call to a function with a precondition** reaches its checked entry
-		// unless the prover saw this call prove it, or check it here with the
-		// call's arguments in place of the parameters, so that a failure names
-		// the caller (ADR-269 D20). A function of this file with a checked entry,
-		// or one of another package whose ledger states a precondition: that
-		// package was lowered with the two entries (ADR-269 D18, D20).
+		// **A call to a function with a precondition** calls its one body
+		// where the prover saw this call prove it; else it checks it here,
+		// with the call's arguments in place of the parameters, or with them
+		// bound to the parameters first, so that a failure names the caller
+		// (ADR-269 D20, D21, #3254). A function of this file, or one of
+		// another file or package whose ledger states a precondition
+		// (ADR-269 D18).
 		let callee = self.emit_call_checked_callee(world, func)
 		if callee != null {
 			let mut written: Vec[String] = []
@@ -965,7 +1060,6 @@ impl EmitState {
 							func,
 							args,
 							config,
-							true,
 							depth,
 							flow,
 							scope,
@@ -997,7 +1091,6 @@ impl EmitState {
 							func,
 							args,
 							config,
-							true,
 							depth,
 							flow,
 							scope,
@@ -1005,7 +1098,23 @@ impl EmitState {
 						out.push(").1")
 						return
 					},
-					CallReach::Through => {},
+					CallReach::Through(names, checks) => {
+						self.emit_call_bound(
+							world,
+							walk,
+							out,
+							host,
+							func,
+							args,
+							config,
+							names,
+							checks,
+							depth,
+							flow,
+							scope,
+						)
+						return
+					},
 				}
 			}
 		}
@@ -1017,65 +1126,115 @@ impl EmitState {
 			func,
 			args,
 			config,
-			false,
 			depth,
 			flow,
 			scope,
 		)
 	}
 
-	/// The callee that has a checked entry, where the call goes to one.
+	/// **A call that binds its arguments to the parameters, then checks the
+	/// precondition over them** (ADR-269 D20, #3254): one an argument of
+	/// which the prover doesn't read, so the check cannot be written with the
+	/// arguments in place. Each is bound once, as a hoisted argument is,
+	/// except one lent to a `mut` parameter and code.
+	fn emit_call_bound[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		func: ref Expr,
+		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
+		names: ref Vec[String],
+		checks: ref Vec[PreconditionCheck],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let callee = self.emit_call_callee(world, func)
+		let mut hoisted: Vec[i64] = []
+		let mut k = 0
+		for arg in args {
+			let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(callee, k)
+			if !lent && !emit_arg_is_closure(arg) {
+				hoisted.push(k)
+			}
+			k += 1
+		}
+		let mut inner = EmitOut::empty()
+		walk.hoisted_args = hoisted.clone()
+		walk.hoisted_lets = null
+		self.emit_core_call_inner(
+			world,
+			walk,
+			inner,
+			host,
+			func,
+			args,
+			config,
+			depth,
+			flow,
+			scope,
+		)
+		walk.hoisted_args = null
+		let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
+		walk.hoisted_lets = null
+		out.push("({ ")
+		out.append(lets)
+		out.push(emit_call_bound_checks(names, hoisted, checks, null))
+		out.append(inner)
+		out.push(" })")
+	}
+
+	/// **How a method call reaches a method with a precondition** (ADR-269
+	/// D20, #3254), as the prover recorded it under the key of the callee
+	/// and the receiver and arguments as written; `null` where the method
+	/// has none, or the bounds walk proved the call.
+	fn emit_method_reach[H: EmitHost](
+		ref self,
+		host: ref H,
+		receiver: ref Expr?,
+		on_node: i64,
+		args: ref Vec[Expr],
+	) -> CallReach? {
+		let callee: String = self.facts.method_callees[on_node]?.clone() ?? return null
+		let mine = self.facts.entries.contains_key(callee)
+		let theirs = self.emit_call_required(callee) != null
+		if !mine && !theirs {
+			return null
+		}
+		let walked = self.proven_calls[on_node]
+		if walked != null {
+			return null
+		}
+		let mut written: Vec[String] = []
+		match receiver {
+			on => written.push(host.written(on)),
+			null => {},
+		}
+		for arg in args {
+			written.push(host.written(arg))
+		}
+		return self.facts.reaches.get((callee, written.join(", ")))?.clone()
+	}
+
+	/// The callee whose precondition a call proves or checks (ADR-269 D20):
+	/// a function of this file, or one of another file or package by the
+	/// ledger's key, a bare name too (#3272, #3254).
 	fn emit_call_checked_callee(ref self, world: ref EmitWorld, func: ref Expr) -> String? {
 		return match func {
 			Expr::Variable(name, _) => if self.facts.entries.contains_key(emit_text(
 				world,
 				name,
 			)) { emit_text(world, name) } else {
-				null
+				self.emit_call_required(emit_text(world, name))
 			},
 			Expr::Path(segments, _) => self.emit_call_required(unaliased_in(
 				world.aliases,
 				emit_arg_joined(world, segments),
 			)),
 			else => null,
-		}
-	}
-
-	/// **A method call whose precondition is proved where it stands** reaches
-	/// the method's second entry, as a call by name does (ADR-269 D20, #776):
-	/// one the bounds walk proved, or a call `self.m(…)` the prover saw prove
-	/// it.
-	fn emit_call_method_proved[H: EmitHost](
-		ref self,
-		world: ref EmitWorld,
-		host: ref H,
-		receiver: ref Expr?,
-		on_node: i64,
-		name: ref String,
-		args: ref Vec[Expr],
-		scope: ref EmitScope,
-	) -> bool {
-		let walked = self.proven_calls[on_node]
-		if walked != null && self.facts.entries.contains_key(walked ?? "") {
-			return true
-		}
-		if !emit_call_on_self(world, receiver) {
-			return false
-		}
-		let owner = emit_call_owner(scope.function) ?? return false
-		let callee = f"{owner}::{name}"
-		if !self.facts.entries.contains_key(callee) {
-			return false
-		}
-		let mut written: Vec[String] = []
-		for arg in args {
-			written.push(host.written(arg))
-		}
-		let key = (callee, written.join(", "))
-		let reach = self.facts.reaches.get(key) ?? return false
-		return match reach.clone() {
-			CallReach::Proved => true,
-			else => false,
 		}
 	}
 
@@ -1192,8 +1351,8 @@ impl EmitState {
 		out.push("))).shown()), ")
 	}
 
-	/// A call, past `call`'s precondition check: to the unchecked entry where
-	/// `unchecked` says so (ADR-269 D20).
+	/// A call, past `call`'s precondition check (ADR-269 D20): to the one
+	/// body the function has (#3254).
 	fn emit_core_call_inner[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -1203,7 +1362,6 @@ impl EmitState {
 		func: ref Expr,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
-		unchecked: bool,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -1226,7 +1384,6 @@ impl EmitState {
 						base,
 						args,
 						config,
-						unchecked,
 						depth,
 						flow,
 						scope,
@@ -1245,7 +1402,6 @@ impl EmitState {
 							base,
 							args,
 							config,
-							unchecked,
 							depth,
 							flow,
 							scope,
@@ -1373,7 +1529,6 @@ impl EmitState {
 			func,
 			args,
 			config,
-			unchecked,
 			depth,
 			flow,
 			scope,
@@ -1897,8 +2052,137 @@ impl EmitState {
 	}
 
 	/// `emit_core_method_call`, its arguments bound first where they lend the
-	/// receiver's local.
+	/// receiver's local. **A call to a method with a precondition** proves
+	/// it, or checks it with its arguments in place, or binds them to the
+	/// parameters and checks it over those (ADR-269 D20, #3254): the method
+	/// has one body, with no entry that checks.
 	fn emit_core_method_call_hoisted[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		receiver: ref Expr?,
+		on_node: i64,
+		method: winnow_grammar::Symbol,
+		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let reach = self.emit_method_reach(host, receiver, on_node, args) ?? CallReach::Proved
+		match reach {
+			CallReach::Proved => {},
+			CallReach::Checked(checks) => {
+				if checks.len() == 1 {
+					out.push("(")
+				} else {
+					out.push("({ ")
+				}
+				for check in checks {
+					out.push(emit_call_failed_check(check))
+				}
+				if checks.len() == 1 {
+					out.push(", ")
+				} else {
+					out.push("}, ")
+				}
+				self.emit_core_method_call_hoisted_plain(
+					world,
+					walk,
+					out,
+					host,
+					receiver,
+					on_node,
+					method,
+					args,
+					config,
+					depth,
+					flow,
+					scope,
+				)
+				out.push(").1")
+				return
+			},
+			CallReach::Through(names, checks) => {
+				let mut hoisted: Vec[i64] = []
+				let mut k = 0
+				for arg in args {
+					if !self.facts.mut_args.contains(node_key(arg)) && !emit_arg_is_closure(arg) {
+						hoisted.push(k)
+					}
+					k += 1
+				}
+				// The receiver, written once more where a check reads
+				// `self`: a place, read again.
+				let mut on_text: String? = null
+				let reads_self = checks.iter().any(fn(check) {
+					emit_call_self_replaced(check.rust, "") != check.rust
+				})
+				match receiver {
+					on => {
+						if reads_self {
+							let mut written = EmitOut::empty()
+							self.emit_expr(world, walk, written, host, on, depth, flow, scope)
+							on_text = written.buf.clone()
+						}
+					},
+					null => {},
+				}
+				if reads_self && on_text == null {
+					on_text = "self"
+				}
+				let mut inner = EmitOut::empty()
+				walk.hoisted_args = hoisted.clone()
+				walk.hoisted_lets = null
+				self.emit_core_method_call_body(
+					world,
+					walk,
+					inner,
+					host,
+					receiver,
+					on_node,
+					method,
+					args,
+					config,
+					depth,
+					flow,
+					scope,
+				)
+				walk.hoisted_args = null
+				let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
+				walk.hoisted_lets = null
+				let mut receiver_named: String? = on_text?.clone()
+				if receiver_named == null && names.len() > 0 && names[0] == "self" {
+					receiver_named = "self"
+				}
+				out.push("({ ")
+				out.append(lets)
+				out.push(emit_call_bound_checks(names, hoisted, checks, receiver_named))
+				out.append(inner)
+				out.push(" })")
+				return
+			},
+		}
+		self.emit_core_method_call_hoisted_plain(
+			world,
+			walk,
+			out,
+			host,
+			receiver,
+			on_node,
+			method,
+			args,
+			config,
+			depth,
+			flow,
+			scope,
+		)
+	}
+
+	/// `emit_core_method_call_hoisted` past its precondition.
+	fn emit_core_method_call_hoisted_plain[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
@@ -3343,7 +3627,7 @@ impl EmitState {
 			if name == "collect"
 				&& args.len() == 0
 				&& self.facts.text_slot_collects.contains(on_node) {
-					out.push(".map(|s| ::core::convert::AsRef::<str>::as_ref(s))")
+					out.push(f".map({{ {emit_slot_text_trait()}|s| __NikaiaSlotText::__nikaia_text(s) }})")
 				}
 			out.push(f".{written}")
 			// **An `update` of a value that copies** (ADR-327 D11) works on a
@@ -3372,9 +3656,6 @@ impl EmitState {
 			// `net::serve` has.
 			if host.overlaps_user_code() && emit_call_on_the_pool(closes) {
 				out.push("_on_pool")
-			}
-			if self.emit_call_method_proved(world, host, receiver, on_node, name, args, scope) {
-				out.push("__unchecked")
 			}
 		}
 		// Nikaia's `collect` builds a List; Rust's needs to be told what to build,
@@ -4063,6 +4344,9 @@ impl EmitState {
 		if name == "fold" {
 			out.push("fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl FnOnce(A, T) -> R) -> R { f(acc, item) } ")
 		}
+		if name == "collect" && self.facts.text_slot_collects.contains(on_node) {
+			out.push(emit_slot_text_trait())
+		}
 		let mut heads = EmitOut::empty()
 		let mut body = EmitOut::empty()
 		let stride = self.emit_list_loop_open(
@@ -4221,7 +4505,7 @@ impl EmitState {
 		} else if name == "collect" && self.facts.text_slot_collects.contains(on_node) {
 			// **Text views read from `String` slots** are the `&str` the
 			// list holds (#1388, ADR-text-representation-v2 D1).
-			out.push("__nikaia_out.push(::core::convert::AsRef::<str>::as_ref(__nikaia_item)); ")
+			out.push("__nikaia_out.push(__NikaiaSlotText::__nikaia_text(__nikaia_item)); ")
 		} else if name == "collect" {
 			out.push("__nikaia_out.push(__nikaia_item); ")
 		} else if name == "join" {

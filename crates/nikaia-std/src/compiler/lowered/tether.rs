@@ -368,7 +368,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         for (id, keep) in plan.calls.iter() {
             let keep = *keep;
             let (_, callee) = id;
-            if (callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@")) && goes_in_the_callers_keep(&keep) { names.push(an_argument(&callee)); }
+            if (callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@")) && goes_in_the_callers_keep(&keep) { names.push(an_argument(callee)); }
         }
         handed.insert(nikaia_std::block::Text::from(plan.key.to_string()), names);
     }
@@ -383,7 +383,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
             let keep = *keep;
             let (_, callee) = id;
             if callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@") {
-                said.push(format!("    {} lives {}\n", an_argument(&callee), keep_words(&keep)));
+                said.push(format!("    {} lives {}\n", an_argument(callee), keep_words(&keep)));
                 continue;
             }
             #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);

@@ -8,6 +8,29 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1629] — 2026-12-05
+
+**Builders' changes (#3274)**
+- A guard on a lambda's parameter now proves a callee's precondition when the lambda's `let` writes its function type (`let f: fn(i64) -> i64 = fn(x) { if x >= 1 { return need(x) } ... }`), as NK2711's help says.
+- A function with a precondition taken as a value is refused (NK2710 for a `pub extern fn` C calls, NK2711 for a value): every way into a precondition proves it or is refused; the Rust host's two such functions return their failure instead (#3254)
+
+## [0.0.1628] — 2026-12-05
+
+**bounds rules: check the found rules in batches under the fact cap and keep their facts past it (ADR-369 D4) (#2786)**
+- bounds: a type's found rules are checked in batches that fit the 256-fact cap, their facts kept past it, so a rule is no longer dropped because its fact was evicted (sv_simplex 150 -> 191 indexes proved).
+
+## [0.0.1627] — 2026-12-05
+
+**Builders' changes (#3272, #3273)**
+- A function with a precondition taken as a value is refused (NK2710 for a `pub extern fn` C calls, NK2711 for a value): every way into a precondition proves it or is refused; the Rust host's two such functions return their failure instead (#3254)
+- A call to a function or method in another file of the same package is now held to the callee's precondition at build time: proved, refused with NK1207 or NK1300, or checked at the call under `unproved-claims = "warn"`. Before, the build accepted it silently and only the checked entry stopped the run.
+- A precondition left to run time (`unproved-claims = "warn"`) over an argument that is itself a call now builds and is checked when the program runs, instead of failing with NK1343.
+
+## [0.0.1626] — 2026-12-05
+
+**nikaia test hands on the seed it was handed, so a nikaia test inside a test reads std from the outer run**
+- nikaia test: a test's scratch directories go when it ends, and a nikaia test inside a test reads std from the outer run's seed
+
 ## [0.0.1625] — 2026-12-05
 
 **BigInt's consuming twins carry @twin_of and no program names them (ADR-text-representation-v2 D6, D43) (#2837)**

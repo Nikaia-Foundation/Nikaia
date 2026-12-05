@@ -229,6 +229,68 @@ impl EmitState {
 		return false
 	}
 
+	/// **Which parts of a guarded value are a call of both kinds of text**
+	/// (#2989): the value the `catch` guards, and in it what a task, a group's
+	/// or a block's last value, a name a group's `let` binds or a tuple's
+	/// parts hand back. Empty where none is; one entry for a value that is
+	/// no tuple, else one per part. The handler's text is owned (Part I 7.1,
+	/// ADR-text-representation-v2 D4), so such a part is made owned too, as
+	/// an `if`'s arm beside owned text is (#1993, #2417).
+	fn either_catch_parts(ref self, world: ref EmitWorld, guarded: ref Expr) -> Vec[bool] {
+		let mut lets: Vec[ref Block] = []
+		let value = either_catch_value(guarded, lets)
+		let mut parts: Vec[bool] = []
+		let mut any = false
+		match value {
+			Expr::Tuple(items, _) => {
+				for item in items {
+					let either = self.either_catch_whole(world, item, lets)
+					any = any || either
+					parts.push(either)
+				}
+			},
+			else => {
+				any = self.either_catch_whole(world, value, lets)
+				parts.push(any)
+			},
+		}
+		if !any {
+			return []
+		}
+		return parts
+	}
+
+	/// Whether `value`, a part of a guarded value, is a call of both kinds
+	/// of text, seen through a task and a name one of `lets` binds (#2989).
+	fn either_catch_whole(
+		ref self,
+		world: ref EmitWorld,
+		value: ref Expr,
+		lets: ref Vec[ref Block],
+	) -> bool {
+		let inner = either_catch_value(value, [])
+		match inner {
+			// The last `let` of the name binds it: a later one shadows.
+			Expr::Variable(name, _) => {
+				let mut either = false
+				for block in lets {
+					for stmt in block.stmts {
+						match stmt.node {
+							Stmt::Let { names, value: bound, .. } => {
+								if names.len() == 1 && names[0] == name {
+									either = self.either_catch_whole(world, bound, [])
+								}
+							},
+							else => {},
+						}
+					}
+				}
+				return either
+			},
+			else => return self.either_result(world, inner),
+		}
+	}
+
 	/// **A choice handed back as both kinds of text, one arm of which is a
 	/// call of both kinds already, is wrapped arm by arm** (#2417): around
 	/// the whole, `either(…)` would meet an `EitherText` arm beside a `Text`
@@ -983,6 +1045,26 @@ fn emit_choice_leaves(value: ref Expr, mut out: Vec[ref Expr]) {
 		},
 		Expr::Block(block, _) => emit_choice_block_leaves(block, out),
 		else => out.push(value),
+	}
+}
+
+/// The value a guarded expression hands back, seen through `async e` and
+/// a group's or a block's last value (#2989); the blocks it passes go into
+/// `lets`, outermost first.
+fn either_catch_value(value: ref Expr, mut lets: Vec[ref Block]) -> ref Expr {
+	match value {
+		Expr::Async(inner, _, _, _) => return either_catch_value(inner, lets),
+		Expr::AsyncGroup(block, _, _, _, _) => {
+			let tail = tail_value_of(block) ?? return value
+			lets.push(block)
+			return either_catch_value(tail, lets)
+		},
+		Expr::Block(block, _) => {
+			let tail = tail_value_of(block) ?? return value
+			lets.push(block)
+			return either_catch_value(tail, lets)
+		},
+		else => return value,
 	}
 }
 

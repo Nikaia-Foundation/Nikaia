@@ -9,6 +9,7 @@ lock free
 committed:
 base
 theirs
+ours
 == the index is locked
 MERGE waiting for .git/index.lock
 MERGE timing build Ns, round 1 build Ns, lower-std Ns, round 2 build Ns, lower-std Ns, badges Ns, ledgers Ns, total Ns
@@ -20,6 +21,7 @@ lock free
 committed:
 base
 theirs
+ours
 == the index stays locked
 MERGE waiting for .git/index.lock
 ESCALATE drive: push rejected: .git/index.lock stayed for 0 s; another merge or commit in this checkout did not finish
@@ -41,3 +43,4 @@ lock free
 committed:
 base
 theirs
+ours

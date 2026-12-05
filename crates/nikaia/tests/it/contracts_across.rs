@@ -134,12 +134,12 @@ fn a_contract_is_published_proved_and_checked_across_packages() {
         String::from_utf8_lossy(&out.stderr)
     );
     let rust = std::fs::read_to_string(&lowered).expect("the lowering");
-    assert!(rust.contains("lib::percent__unchecked(1, total)"), "{rust}");
-    assert!(rust.contains("lib::shifted__unchecked(5, 1)"), "{rust}");
-    // `ratio` relies on its own precondition, so its call is unchecked; the
+    assert!(rust.contains("lib::percent(1, total)"), "{rust}");
+    assert!(rust.contains("lib::shifted(5, 1)"), "{rust}");
+    // `ratio` relies on its own precondition, so its call checks nothing; the
     // call that passes `2` proves it, and the one that passes `0` checks it.
-    assert!(rust.contains("lib::percent__unchecked(a, b)"), "{rust}");
-    assert!(rust.contains("ratio__unchecked(1, 2)"), "{rust}");
+    assert!(rust.contains("lib::percent(a, b)"), "{rust}");
+    assert!(rust.contains("ratio(1, 2)"), "{rust}");
     assert!(rust.contains("(if !((0i128) > (0i128))"), "{rust}");
     // `c >= 0` is proved from what `lib::clamp` ensures: no check is left.
     assert!(!rust.contains("assert(c >= 0)"), "{rust}");

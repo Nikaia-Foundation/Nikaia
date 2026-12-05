@@ -1,0 +1,13 @@
+2
+3
+12
+4
+9
+exit 0
+lower exit 0
+twins: 0
+4
+exit 0
+precondition of `Counter::add`: `n > self.total`
+n is 0
+exit 101
