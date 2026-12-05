@@ -4506,14 +4506,7 @@ fn call_ties(
 				if local != null {
 					let found: TierLocal = local ?? plain_local(no_kinds())
 					let kinds = found.kinds.clone()
-					let mut depth = tie_depth(name, walk)
-					// **A parameter taken by value holds its text as a local
-					// does** (ADR-text-representation-v2 D14, #3162): what
-					// it holds ends with the body, so a result viewing it
-					// cannot be lent on; its text is moved in.
-					if depth == 0 && a_value_parameter(found, walk) {
-						depth = 1
-					}
+					let depth = tie_depth(name, walk)
 					if depth >= 0 && !lasting_tier(tier_of_kinds(kinds)) {
 						let word = seen(TextOwner::Param(callee.clone(), at), no_path(), walk)
 						out.push(TextTie {
@@ -4528,24 +4521,6 @@ fn call_ties(
 		}
 		at += 1
 	}
-}
-
-/// A parameter of the function walked taken by value, neither `ref` nor
-/// text: a struct or an enum of this program, which the body owns.
-fn a_value_parameter(local: ref TierLocal, walk: ref TierWalk) -> bool {
-	let declared = local.declared ?? return false
-	let param = match declared.owner {
-		TextOwner::Param(_, _) => true,
-		else => false,
-	}
-	return param
-		&& !declared.ty.is_view
-		&& !declared.ty.is_nullable
-		&& !declared.ty.is_tuple
-		&& !declared.ty.is_slice
-		&& declared.ty.generics.is_empty()
-		&& declared.ty.code == null
-		&& walk.declared.types.contains(local.of ?? "")
 }
 
 fn field_ties(
@@ -4577,7 +4552,9 @@ fn hands_back_a_value(function: ref FnDecl, ask: ref TierAsk, walk: ref TierWalk
 
 fn hands_back_text(function: ref FnDecl, ask: ref TierAsk) -> bool {
 	let result = function.result ?? return false
-	return a_text_or_maybe(ask.names, result)
+	// Not a `String?` result: a view of the caller's parameter lent on
+	// through one is not followed below (`tests/accepted/696`, #3162).
+	return a_text_parameter(ask.names, result)
 }
 
 /// `value` goes where text bound at `depth` and outside lives on - -1 for
