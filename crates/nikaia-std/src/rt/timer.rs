@@ -52,3 +52,22 @@ pub fn taken() -> Option<Instant> {
 pub fn armed() -> bool {
     EARLIEST.with(|earliest| earliest.get().is_some())
 }
+
+thread_local! {
+    /// Whether a future on this thread pended on I/O, storing no waker, since
+    /// this was last taken.
+    static UNTOLD: Cell<bool> = const { Cell::new(false) };
+}
+
+/// **A future pends on I/O and stores no waker** (`rt::io`'s reads and
+/// replies): the executor polls again once the I/O count moves. A task that
+/// runs in place (#3251) is polled at every wake only where its last poll
+/// left this, so a sleeping one is not polled for another's wake.
+pub fn untold() {
+    UNTOLD.with(|untold| untold.set(true));
+}
+
+/// Whether [`untold`] was called since this was last called, and clear it.
+pub fn took_untold() -> bool {
+    UNTOLD.with(|untold| untold.replace(false))
+}

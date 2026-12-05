@@ -1263,6 +1263,7 @@ pub mod io {
                     // a ready task with an unfinished read, polled round after
                     // round, and never a park to wait in.
                     let _ = context;
+                    crate::rt::timer::untold();
                     std::task::Poll::Pending
                 }
             }
@@ -1587,7 +1588,10 @@ pub mod io {
             };
             match answer.try_recv() {
                 Ok(done) => Poll::Ready(done),
-                Err(std::sync::mpsc::TryRecvError::Empty) => Poll::Pending,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    crate::rt::timer::untold();
+                    Poll::Pending
+                }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => Poll::Ready((
                     Vec::new(),
                     Err(Error::other("the runtime's I/O worker went away")),
@@ -1637,7 +1641,10 @@ pub mod io {
             };
             match answer.try_recv() {
                 Ok(done) => Poll::Ready(done),
-                Err(std::sync::mpsc::TryRecvError::Empty) => Poll::Pending,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    crate::rt::timer::untold();
+                    Poll::Pending
+                }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     Poll::Ready(Err(Error::other("the runtime's I/O worker went away")))
                 }
