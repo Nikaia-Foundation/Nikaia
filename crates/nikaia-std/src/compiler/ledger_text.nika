@@ -164,6 +164,10 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	if contract.public {
 		out.push_str("pub = true\n")
 	}
+	// **A consuming twin names the method it lowers** (ADR-text-representation-v2 D43).
+	if contract.twin_of != "" {
+		out.push_str(f"twin_of = \"{contract.twin_of}\"\n")
+	}
 	// `true` is the promise the source made, `"inferred"` the one the body
 	// implies, and `sync(f)` the source's own word (ADR-288 D4). Absent is
 	// "not `sync`".

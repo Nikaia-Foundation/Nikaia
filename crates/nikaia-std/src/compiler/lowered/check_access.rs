@@ -160,6 +160,7 @@ pub fn check_access_inside_std(findings: &[CheckFinding], reached: &collections:
     let mut kept: Vec<CheckFinding> = vec![];
     kept.reserve(findings.iter().size_hint().0); for f in findings.iter() {
         if (f.code == "NK1110" || f.code == "NK1186") && reached.contains(&(f.span.start as i64)) { continue; }
+        if f.code == "NK1235" && f.message.starts_with(&*check_attributes_twin_outside_std()) { continue; }
         kept.push(f.clone());
     }
     kept

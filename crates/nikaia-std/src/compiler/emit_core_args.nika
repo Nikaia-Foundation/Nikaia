@@ -1953,23 +1953,12 @@ fn emit_arg_passing(names: ref Vec[String], lent: ref Vec[i64]) -> String {
 /// **The consuming twin of a `std` method** (ADR-text-representation-v2
 /// D42), by its ledger key: the form that works in the receiver's buffer,
 /// written where the checker found the receiver at its last use
-/// (`consumed_last_uses`). Empty for a method without one. `replace`'s twin
-/// is written apart (`nikaia_std::search::replaced`, D34). No program names
-/// a twin.
-fn emit_call_consuming_twin(key: ref String) -> String {
-	if key == "bigint::BigInt::add" {
-		return "add_own"
-	}
-	if key == "bigint::BigInt::sub" {
-		return "sub_own"
-	}
-	if key == "bigint::BigInt::neg" {
-		return "neg_own"
-	}
-	if key == "bigint::BigInt::abs" {
-		return "abs_own"
-	}
-	return ""
+/// (`consumed_last_uses`). The ledger names it: the entry `@twin_of` marks
+/// (D43). Empty for a method without one. `replace`'s twin is written apart
+/// (`nikaia_std::search::replaced`, D34). No program names a twin.
+fn emit_call_consuming_twin(world: ref EmitWorld, key: ref String) -> String {
+	let contract = world.library.functions.get(key) ?? return ""
+	return contract.twin.clone()
 }
 
 /// `std`'s entries that run a kept function in a task of their own and have a
