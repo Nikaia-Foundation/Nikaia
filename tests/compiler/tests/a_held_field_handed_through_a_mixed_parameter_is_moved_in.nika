@@ -1,0 +1,44 @@
+// A struct taken by value hands a field both kinds of text flow into through
+// a parameter that takes both kinds, back into the struct it returns: the
+// text is moved in, so the result holds no view of the parameter
+// (ADR-text-representation-v2 D14). It was refused with NK2302 (the fix for
+// #3162).
+pub struct Node {
+	pub n: i64,
+	tag: String?,
+	name: String,
+}
+
+fn parse(input: String) -> Vec[Node] {
+	let mut out: Vec[Node] = []
+	for w in input.split(" ") {
+		out.push(Node { tag: w, name: w, n: 0 })
+		out.push(Node { tag: f"{w}!", name: f"{w}?", n: 1 })
+	}
+	return out
+}
+
+fn resolved(t: String?) -> String? {
+	if t == null {
+		return null
+	}
+	if t == "a" {
+		return f"{t ?? ""}+"
+	}
+	return t
+}
+
+fn named(t: String) -> String {
+	return t
+}
+
+fn moved(n: Node) -> Node {
+	return Node { tag: resolved(n.tag), name: named(n.name), n: n.n + 1 }
+}
+
+fn main() throws {
+	for x in parse("a b") {
+		let m = moved(x)
+		println(f"{m.tag ?? "-"} {m.name} {m.n}")
+	}
+}
