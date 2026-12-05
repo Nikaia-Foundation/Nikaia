@@ -1,0 +1,444 @@
+// The daily history of the benchmark figures against Rust (#3290), kept on
+// the branch `bench-history` by `.github/workflows/bench-history.yml` and
+// shown on the website's page `research/performance/`.
+//
+//     nikaia run tools/bench-history.nika -- append --history H --run R --date D --commit C --version V
+//     nikaia run tools/bench-history.nika -- page --history H --out DIR [--rustc TEXT]
+//
+// A run R holds one row per program counted, `suite case variant
+// instructions mispredicted`, tab-separated (`benches/game/game.nika --
+// --tsv`); `variant` is `first` (Nikaia as first written), `speed` (written
+// for speed) or `rust` (the Rust entry). `append` adds R's rows to the
+// history H, each prefixed with `date commit version`, and drops the rows H
+// held of the same date and suite before: a second run on one day leaves one
+// point. H starts from `tools/bench-history.seed.tsv`, the table of
+// `benches/game/README.md` counted on 2026-11-23 (0.0.1557), each figure per
+// unit there multiplied by the unit count.
+//
+// `page` writes `DIR/chart.svg`, Nikaia's instructions divided by the Rust
+// entry's over the last 30 days of H, one panel per suite, a line per case
+// and variant (`first` dashed, `speed` solid, Rust the line at 1), and
+// `DIR/table.md`, the newest day's ratios. The same H gives the same bytes.
+// Paths are relative to the working directory.
+use std::cli
+use std::fs
+use std::process
+use std::text
+
+// One row of the history.
+struct Row {
+	date: String,
+	commit: String,
+	version: String,
+	suite: String,
+	case: String,
+	variant: String,
+	instructions: i64,
+	mispredicted: i64,
+}
+
+fn here() -> fs::Root {
+	return fs::Root::Dir(".")
+}
+
+fn fail(said: String) throws {
+	eprintln(f"bench-history: {said}")
+	process::exit(2)
+}
+
+// The value of `--name` in `words`, else empty.
+fn flag(words: Vec[String], name: String) -> String {
+	let mut i = 0
+	while i + 1 < words.len() {
+		if words[i] == name { return words[i + 1].clone() }
+		i += 1
+	}
+	return String()
+}
+
+fn needed(words: Vec[String], name: String) -> String throws {
+	let value = flag(words, name)
+	if value.len() == 0 {
+		fail(f"{name} is needed")
+	}
+	return value
+}
+
+// The non-empty lines of `body`, without a trailing `\r`.
+fn lines(body: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in body.split("\n") {
+		let bare = line.trim_end()
+		if bare.len() > 0 {
+			out.push(bare.clone())
+		}
+	}
+	return out
+}
+
+fn fields(line: String) -> Vec[String] {
+	let out: Vec[String] = line.split("\t").collect()
+	return out
+}
+
+// The rows of the history H's text; a line that is not a row stops it.
+fn history_rows(body: String) -> Vec[Row] throws {
+	let mut out: Vec[Row] = []
+	for line in lines(body) {
+		let f = fields(line)
+		if f.len() != 8 {
+			fail(f"not a row of the history: {line}")
+		}
+		out.push(Row {
+			date: f[0].clone(),
+			commit: f[1].clone(),
+			version: f[2].clone(),
+			suite: f[3].clone(),
+			case: f[4].clone(),
+			variant: f[5].clone(),
+			instructions: text::parse_i64(f[6]) ?? -1,
+			mispredicted: text::parse_i64(f[7]) ?? -1,
+		})
+	}
+	return out
+}
+
+fn row_line(r: Row) -> String {
+	return f"{r.date}\t{r.commit}\t{r.version}\t{r.suite}\t{r.case}\t{r.variant}\t{r.instructions}\t{r.mispredicted}\n"
+}
+
+// --- append ----------------------------------------------------------------
+
+fn append(words: Vec[String]) throws {
+	let history = needed(words, "--history")
+	let run = needed(words, "--run")
+	let date = needed(words, "--date")
+	let commit = needed(words, "--commit")
+	let version = needed(words, "--version")
+	if date.len() != 10 || day_number(date) < 0 {
+		fail(f"--date {date} is not a date like 2026-11-23")
+	}
+	let mut added: Vec[Row] = []
+	let mut suites: Vec[String] = []
+	for line in lines(fs::read_to_string(run, here())) {
+		let f = fields(line)
+		if f.len() != 5 || text::parse_i64(f[3]) == null || text::parse_i64(f[4]) == null {
+			fail(f"not a row of a run: {line}")
+		}
+		if !suites.contains(f[0]) {
+			suites.push(f[0].clone())
+		}
+		added.push(Row {
+			date: date.clone(),
+			commit: commit.clone(),
+			version: version.clone(),
+			suite: f[0].clone(),
+			case: f[1].clone(),
+			variant: f[2].clone(),
+			instructions: text::parse_i64(f[3]) ?? 0,
+			mispredicted: text::parse_i64(f[4]) ?? 0,
+		})
+	}
+	if added.len() == 0 {
+		fail(f"{run} holds no row")
+	}
+	let mut out = String()
+	for r in history_rows(fs::read_to_string(history, here())) {
+		if r.date == date && suites.contains(r.suite) { continue }
+		out.push_str(row_line(r))
+	}
+	for r in added {
+		out.push_str(row_line(r))
+	}
+	fs::write(history, here(), out)
+}
+
+// --- dates -----------------------------------------------------------------
+
+// The days since 1970-01-01 of `date` (`YYYY-MM-DD`), else -1.
+fn day_number(date: String) -> i64 {
+	let parts: Vec[String] = date.split("-").collect()
+	if parts.len() != 3 { return -1 }
+	let year = text::parse_i64(parts[0]) ?? -1
+	let month = text::parse_i64(parts[1]) ?? -1
+	let day = text::parse_i64(parts[2]) ?? -1
+	if year < 1970 || month < 1 || month > 12 || day < 1 || day > 31 { return -1 }
+	let y = if month <= 2 { year - 1 } else { year }
+	let era = y / 400
+	let yoe = y - era * 400
+	let m = if month > 2 { month - 3 } else { month + 9 }
+	let doy = (153 * m + 2) / 5 + day - 1
+	let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+	return era * 146097 + doe - 719468
+}
+
+fn two(n: i64) -> String {
+	if n < 10 { return f"0{n}" }
+	return f"{n}"
+}
+
+// The date of day `n` since 1970-01-01, as `MM-DD`.
+fn month_day(n: i64) -> String {
+	let z = n + 719468
+	let era = z / 146097
+	let doe = z - era * 146097
+	let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+	let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+	let mp = (5 * doy + 2) / 153
+	let day = doy - (153 * mp + 2) / 5 + 1
+	let month = if mp < 10 { mp + 3 } else { mp - 9 }
+	return f"{two(month)}-{two(day)}"
+}
+
+// --- the ratios ------------------------------------------------------------
+
+// One point of the chart: a variant's instructions against the entry's on
+// one day.
+struct Point {
+	day: i64,
+	suite: String,
+	case: String,
+	variant: String,
+	nikaia: i64,
+	rust: i64,
+}
+
+fn points(rows: Vec[Row]) -> Vec[Point] {
+	let mut out: Vec[Point] = []
+	for r in rows {
+		if r.variant == "rust" || r.instructions <= 0 { continue }
+		for e in rows {
+			if e.variant == "rust" && e.date == r.date && e.suite == r.suite && e.case == r.case
+				&& e.instructions > 0
+			{
+				out.push(Point {
+					day: day_number(r.date),
+					suite: r.suite.clone(),
+					case: r.case.clone(),
+					variant: r.variant.clone(),
+					nikaia: r.instructions,
+					rust: e.instructions,
+				})
+			}
+		}
+	}
+	return out
+}
+
+// `n / d` to two decimals, rounded.
+fn ratio(n: i64, d: i64) -> String {
+	let scaled = (n * 100 + d / 2) / d
+	return f"{scaled / 100}.{two(scaled % 100)}"
+}
+
+// --- the page --------------------------------------------------------------
+
+fn palette(i: i64) -> String {
+	let colours = [
+		"#1f77b4",
+		"#ff7f0e",
+		"#2ca02c",
+		"#d62728",
+		"#9467bd",
+		"#8c564b",
+		"#e377c2",
+		"#7f7f7f",
+		"#bcbd22",
+		"#17becf",
+	]
+	return colours[i % colours.len()].clone()
+}
+
+// The chart's geometry: the plot area of a panel, the days on x and the
+// ratio on a log scale, 1/2 to 32, on y.
+fn left() -> i64 {
+	return 60
+}
+fn width() -> i64 {
+	return 600
+}
+fn top() -> i64 {
+	return 40
+}
+fn height() -> i64 {
+	return 240
+}
+fn panel() -> i64 {
+	return 320
+}
+fn days() -> i64 {
+	return 30
+}
+
+fn x_of(day: i64, first: i64) -> i64 {
+	return left() + (day - first) * width() / (days() - 1)
+}
+
+fn y_of(top: i64, nikaia: i64, rust: i64) -> i64 {
+	let mut l = (nikaia as f64 / rust as f64).log2()
+	if l < -1.0 {
+		l = -1.0
+	}
+	if l > 5.0 {
+		l = 5.0
+	}
+	return top + height() - ((l + 1.0) * height() as f64 / 6.0).round() as i64
+}
+
+fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
+	let mut suites: Vec[String] = []
+	for p in all {
+		if !suites.contains(p.suite) {
+			suites.push(p.suite.clone())
+		}
+	}
+	let tall = panel() * suites.len() + 20
+	let mut out = f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"{tall}\" viewBox=\"0 0 900 {tall}\" font-family=\"sans-serif\" font-size=\"12\">\n"
+	out.push_str(f"<rect width=\"900\" height=\"{tall}\" fill=\"#ffffff\"/>\n")
+	for s in 0..<suites.len() {
+		let suite = suites[s].clone()
+		let top = top() + s * panel()
+		out.push_str(f"<text x=\"{left()}\" y=\"{top - 16}\" font-size=\"14\" font-weight=\"bold\">{suite}: Nikaia's instructions ÷ the Rust entry's, last {days()} days</text>\n")
+		// The scale: a line at each power of two, the one at 1 for Rust.
+		for k in 0..<7 {
+			let y = top + height() - k * height() / 6
+			let label = ["1/2", "1", "2", "4", "8", "16", "32"][k].clone()
+			let mut stroke = "#dddddd"
+			if k == 1 {
+				stroke = "#000000"
+			}
+			out.push_str(f"<line x1=\"{left()}\" y1=\"{y}\" x2=\"{left() + width()}\" y2=\"{y}\" stroke=\"{stroke}\"/>\n")
+			out.push_str(f"<text x=\"{left() - 8}\" y=\"{y + 4}\" text-anchor=\"end\">{label}</text>\n")
+		}
+		out.push_str(f"<text x=\"{left() + width() + 4}\" y=\"{top + height() - height() / 6 + 4}\">Rust</text>\n")
+		let mut day = first
+		while day <= newest {
+			if (newest - day) % 7 == 0 {
+				let x = x_of(day, first)
+				out.push_str(f"<line x1=\"{x}\" y1=\"{top + height()}\" x2=\"{x}\" y2=\"{top + height() + 4}\" stroke=\"#000000\"/>\n")
+				out.push_str(f"<text x=\"{x}\" y=\"{top + height() + 18}\" text-anchor=\"middle\">{month_day(day)}</text>\n")
+			}
+			day += 1
+		}
+		let mut cases: Vec[String] = []
+		for p in all {
+			if p.suite == suite && !cases.contains(p.case) {
+				cases.push(p.case.clone())
+			}
+		}
+		for c in 0..<cases.len() {
+			let colour = palette(c)
+			for variant in ["first", "speed"] {
+				let mut xy: Vec[String] = []
+				let mut marks = String()
+				for p in all {
+					if p.suite == suite && p.case == cases[c] && p.variant == variant {
+						let x = x_of(p.day, first)
+						let y = y_of(top, p.nikaia, p.rust)
+						xy.push(f"{x},{y}")
+						marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"2.5\" fill=\"{colour}\"/>\n")
+					}
+				}
+				if xy.len() == 0 { continue }
+				let mut dash = ""
+				if variant == "first" {
+					dash = " stroke-dasharray=\"6 4\""
+				}
+				out.push_str(f"<polyline points=\"{xy.join(" ")}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"1.5\"{dash}/>\n")
+				out.push_str(marks)
+			}
+			let y = top + c * 18
+			out.push_str(f"<line x1=\"{left() + width() + 40}\" y1=\"{y}\" x2=\"{left() + width() + 60}\" y2=\"{y}\" stroke=\"{colour}\" stroke-width=\"3\"/>\n")
+			out.push_str(f"<text x=\"{left() + width() + 66}\" y=\"{y + 4}\">{cases[c]}</text>\n")
+		}
+		let y = top + cases.len() * 18 + 10
+		out.push_str(f"<text x=\"{left() + width() + 40}\" y=\"{y}\">dashed: as first written</text>\n")
+		out.push_str(f"<text x=\"{left() + width() + 40}\" y=\"{y + 16}\">solid: written for speed</text>\n")
+	}
+	out.push_str("</svg>\n")
+	return out
+}
+
+fn table(rows: Vec[Row], newest: String, rustc: String) -> String {
+	let mut commit = String()
+	let mut version = String()
+	let mut cases: Vec[String] = []
+	for r in rows {
+		if r.date != newest { continue }
+		commit = r.commit.clone()
+		version = r.version.clone()
+		let key = f"{r.suite}\t{r.case}"
+		if !cases.contains(key) {
+			cases.push(key)
+		}
+	}
+	let mut compiler = ""
+	if rustc.len() > 0 {
+		compiler = f" and {rustc}"
+	}
+	let mut out = f"Counted on {newest} at commit `{commit}` with Nikaia {version}{compiler}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry.\n\n"
+	out.push_str("| problem | Nikaia, as first written | Nikaia, written for speed | Rust entry |\n")
+	out.push_str("|---|---:|---:|---:|\n")
+	for key in cases {
+		let mut rust = 0
+		let mut first = 0
+		let mut speed = 0
+		for r in rows {
+			if r.date != newest || f"{r.suite}\t{r.case}" != key { continue }
+			if r.variant == "rust" {
+				rust = r.instructions
+			} else if r.variant == "first" {
+				first = r.instructions
+			} else if r.variant == "speed" {
+				speed = r.instructions
+			}
+		}
+		let case = key.split("\t").last() ?? key
+		let shown_first = if rust > 0 && first > 0 { ratio(first, rust) } else { "none" }
+		let shown_speed = if rust > 0 && speed > 0 { ratio(speed, rust) } else { "none" }
+		let shown_rust = if rust > 0 { "1.00" } else { "none" }
+		out.push_str(f"| {case} | {shown_first} | {shown_speed} | {shown_rust} |\n")
+	}
+	return out
+}
+
+fn page(words: Vec[String]) throws {
+	let history = needed(words, "--history")
+	let dir = needed(words, "--out")
+	let rustc = flag(words, "--rustc")
+	let rows = history_rows(fs::read_to_string(history, here()))
+	if rows.len() == 0 {
+		fail(f"{history} holds no row")
+	}
+	let mut newest = rows[0].date.clone()
+	for r in rows {
+		if day_number(r.date) > day_number(newest) {
+			newest = r.date.clone()
+		}
+	}
+	let last = day_number(newest)
+	let first = last - (days() - 1)
+	let mut shown: Vec[Point] = []
+	for p in points(rows) {
+		if p.day >= first {
+			shown.push(p)
+		}
+	}
+	fs::write(f"{dir}/chart.svg", here(), chart(shown, first, last))
+	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc))
+}
+
+fn main() throws {
+	let mut words: Vec[String] = []
+	for a in cli::args() {
+		words.push(a)
+	}
+	let command = if words.len() > 1 { words[1].clone() } else { String() }
+	if command == "append" {
+		append(words)
+	} else if command == "page" {
+		page(words)
+	} else {
+		fail("usage: append --history H --run R --date D --commit C --version V | page --history H --out DIR [--rustc TEXT]")
+	}
+}
