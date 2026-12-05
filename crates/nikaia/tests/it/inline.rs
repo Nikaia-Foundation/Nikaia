@@ -137,10 +137,10 @@ fn the_hints_change_nothing_the_program_prints() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "2 6 -4 3 4\n");
 }
 
-/// A function with a precondition has two entries (ADR-269 D20): both carry
-/// what was written, so a caller that reaches either is inlined.
+/// A function with a precondition has one body (ADR-269 D20, #3254), and it
+/// carries what was written.
 #[test]
-fn both_entries_of_a_checked_function_carry_the_hint() {
+fn the_one_body_of_a_checked_function_carries_the_hint() {
     let rust = lowered(
         "@inline(always)\n\
          pub fn half(n: i64) -> i64 {\n\
@@ -153,13 +153,7 @@ fn both_entries_of_a_checked_function_carry_the_hint() {
          }\n",
     );
     let always = hinted(&rust, "#[inline(always)]");
-    assert_eq!(always.len(), 2, "{rust}");
-    assert!(
-        always
-            .iter()
-            .any(|l| l.starts_with("pub fn half__unchecked(")),
-        "{rust}"
-    );
+    assert_eq!(always.len(), 1, "{rust}");
     assert!(
         always.iter().any(|l| l.starts_with("pub fn half(")),
         "{rust}"

@@ -4,7 +4,7 @@
 // the compiler's `prove` (ADR-294, #436 step 4): the walk
 // (`prover_walk.nika`) repeated until the preconditions, then the
 // postconditions, stop changing, and what the answer is made into - the
-// checks of each checked entry, what the ledger publishes, how many calls
+// checks of each precondition, what the ledger publishes, how many calls
 // carry each precondition's check, and how a claim no walk reached is held.
 
 use std::collections
@@ -12,7 +12,9 @@ use logic
 
 /// What the passes make beside the walk's own answers.
 pub struct ProverAnswers {
-	/// By the ledger's key: what the checked entry checks (ADR-269 D20).
+	/// By the ledger's key: what its precondition checks, over its own
+	/// parameters (ADR-269 D20): a copy made per type checks it at the top
+	/// of its body.
 	pub entries: collections::BTreeMap[String, Vec[PreconditionCheck]],
 	/// By the ledger's key: what the ledger publishes (ADR-269 D18).
 	pub published: collections::BTreeMap[String, Published],
@@ -233,9 +235,9 @@ fn precondition_texts(
 	return out
 }
 
-/// **Every function with a precondition has a checked entry** (D20),
-/// whatever its calls do: a caller the compiler doesn't see - a function
-/// value, another package, the language below - reaches it.
+/// **What each function with a precondition checks**, over its own
+/// parameters (D20): what tells the emitter a callee has a precondition, and
+/// what a copy made per type checks at the top of its body (#3254).
 fn checked_entries(
 	walk: ref ProverWalk,
 	escape: fn(ref String) -> String sync,
@@ -314,7 +316,7 @@ fn ledger_term_text(arena: ref logic::TermArena, id: i64) -> String {
 }
 
 /// How many distinct calls carry each precondition's check, into the claims
-/// held as preconditions. A call that reaches the checked entry
+/// held as preconditions. A call that binds its arguments first
 /// (`CallReach::Through`: an argument the prover doesn't read) proves
 /// nothing either; it checks when it runs, as a `Checked` call does
 /// (ADR-269 D20, ADR-380 D1, #1076). A call carried back to its caller's
@@ -325,7 +327,7 @@ fn count_checked_calls(mut walk: ProverWalk) {
 	for (key, reach) in walk.reaches {
 		let unproved = match reach {
 			CallReach::Checked(_) => true,
-			CallReach::Through => true,
+			CallReach::Through(_, _) => true,
 			CallReach::Proved => false,
 		}
 		if unproved {

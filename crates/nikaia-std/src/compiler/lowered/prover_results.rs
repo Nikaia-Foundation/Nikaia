@@ -23,15 +23,15 @@ pub struct PreconditionCheck {
 pub enum CallReach {
     Proved,
     Checked(Vec<PreconditionCheck>),
-    Through,
+    Through(Vec<String>, Vec<PreconditionCheck>),
 }
 
 pub fn joined_reach(a: CallReach, b: CallReach) -> CallReach {
     match a {
-        CallReach::Through => CallReach::Through,
+        CallReach::Through(names, checks) => CallReach::Through(names, checks),
         CallReach::Proved => b,
         CallReach::Checked(first) => match b {
-            CallReach::Through => CallReach::Through,
+            CallReach::Through(names, checks) => CallReach::Through(names, checks),
             CallReach::Proved => CallReach::Checked(first),
             CallReach::Checked(ref second) => CallReach::Checked(both_checks(first, second)),
         },
