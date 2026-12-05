@@ -184,7 +184,6 @@ impl ModulesHost for Parsing {
         unit: i64,
         at: &Path,
         reachable: &BTreeSet<String>,
-        declared: &BTreeSet<String>,
         alone: bool,
     ) -> Option<nikaia_std::compiler::findings::Finding> {
         let parsed = self.kept(unit);
@@ -193,7 +192,6 @@ impl ModulesHost for Parsing {
             &parsed.interner,
             &parsed.program.items,
             reachable,
-            declared,
             alone,
             &mut |package: &str| {
                 at.parent()
@@ -579,7 +577,8 @@ impl Gathered {
     ) -> Result<Gathered> {
         Ok(Gathered {
             units: collect_program_test(entry, dependencies, open)?,
-            foreign: no_foreign(),
+            // The package's Rust crates and their descriptions (ADR-269 D22, #2955).
+            foreign: foreign_beside(entry),
             tests: Vec::new(),
         })
     }

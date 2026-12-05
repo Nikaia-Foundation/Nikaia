@@ -1660,7 +1660,7 @@ pub(crate) fn made_here(names: &[winnow_grammar::Symbol], value: &Expr, ty: Opti
             let called = ask.names.resolve(method);
             if called == "clone" && (copies_text(receiver, ask, walk) || copies_an_element_of_text(receiver, ask, walk)) { return Buffer::Named(String::from("String")); }
             if called == "to_string" && formats(receiver, ask, walk) { return Buffer::Named(String::from("String")); }
-            let owned = text_by_every_method(ask, called);
+            let owned = text_by_every_method(ask, called, (receiver_written_type(receiver, ask, walk)).as_deref());
             if owned.is_some() { return Buffer::Named(nikaia_std::index::or(owned, || "".into())); }
         },
         _ => { },
@@ -1720,11 +1720,20 @@ pub(crate) fn ending_of(block: &Block) -> Option<Expr> {
     }
 }
 
-pub(crate) fn text_by_every_method(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &str) -> Option<String> {
+pub(crate) fn text_by_every_method(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &str, owner: Option<&str>) -> Option<String> {
     let mut found: Option<String> = None;
+    let typed = nikaia_std::index::or(match owner {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }, || "".into());
+    let narrowed = owner.is_some() && (!methods_of(ask.own_methods, method, &typed).is_empty() || !methods_of(ask.library_methods, method, &typed).is_empty());
     for (ledger, index) in [(ask.own, ask.own_methods), (ask.library, ask.library_methods)] {
-        for key in method_keys(index, method) {
-            let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let keys = match narrowed {
+            true => methods_of(index, method, &typed),
+            false => method_keys(index, method),
+        };
+        for key in keys.iter() {
+            let contract = match *nikaia_std::index::get(&ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if takes_a_keep(contract) { return None; }
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
             let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1739,6 +1748,21 @@ pub(crate) fn text_by_every_method(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '
         }
     }
     found
+}
+
+pub(crate) fn methods_of(index: &MethodIndex, method: &str, owner: &str) -> Vec<String> {
+    let own = format!("{}::{}", owner, method);
+    let suffix = format!("::{}", own);
+    let mut out: Vec<String> = vec![];
+    for key in method_keys(index, method) { if key == own || key.ends_with(AsRef::<str>::as_ref(&suffix)) { out.push(key); } }
+    out
+}
+
+pub(crate) fn receiver_written_type(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<String> {
+    match receiver {
+        Expr::Variable(name, _) => { let name = *name; written_type_of(ask.names.resolve(name), ask, walk) },
+        _ => None,
+    }
 }
 
 pub(crate) fn struct_made_by(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String) -> Option<String> {

@@ -687,6 +687,50 @@ fn check_core_stmt_replaced_said(
 	return f"{by} works in the buffer of {named}"
 }
 
+fn check_core_stmt_plain_target(world: ref CheckWorld, target: ref Expr) -> String sync {
+	return match target {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		else => "",
+	}
+}
+
+/// The method of `x = x.m(..)` where no argument reads `x`, else `null`.
+fn check_core_stmt_consumes_itself(
+	world: ref CheckWorld,
+	target: ref Expr,
+	value: ref Expr,
+) -> String? sync {
+	let named: String = check_core_stmt_plain_target(world, target)
+	if named == "" {
+		return null
+	}
+	return match value {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let on_itself = match receiver {
+				Expr::Variable(name, _) => world.words.resolve(name) == named,
+				else => false,
+			}
+			if !on_itself {
+				return null
+			}
+			for arg in args {
+				for each in visited_in_expr(arg) {
+					match each {
+						Expr::Variable(v, _) => {
+							if world.words.resolve(v) == named {
+								return null
+							}
+						},
+						else => {},
+					}
+				}
+			}
+			world.words.resolve(method).clone()
+		},
+		else => null,
+	}
+}
+
 fn check_core_stmt_replaces_itself(
 	world: ref CheckWorld,
 	target: ref Expr,
@@ -820,6 +864,77 @@ fn check_core_stmt_number_lists(
 		return -1
 	}
 	return depth + 1
+}
+
+/// **The fields of a generic struct's literal that hold a list written in
+/// numbers** (ADR-285 D1, #2966): a field declared as a type parameter the
+/// literal left a list of unknown elements gets one open number for its
+/// innermost elements, keyed below every byte by the list's node. No `let`
+/// stands where its type is written, so its literals carry it. Each is the
+/// field's name, the entry and how many lists stand around the number.
+fn check_core_stmt_open_fields(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	binding: ref String,
+	written: winnow_grammar::Symbol,
+	fields: ref Vec[FieldInit],
+	bound: ref Ty,
+	span: ref Span,
+) -> Vec[(String, i64, i64)] sync {
+	let mut opens: Vec[(String, i64, i64)] = []
+	let mut by_parameter: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let args: Vec[Ty] = match bound {
+		Ty::Named { args, .. } => args.clone(),
+		else => return opens,
+	}
+	if args.len() == 0 {
+		return opens
+	}
+	let name: String = world.here.unaliased(f"{world.words.resolve(written)}")
+	let parameters: Vec[String] = state.struct_parameters.get(name)?.clone() ?? return opens
+	let declared: Vec[FieldContract] = state.fields_of(world, name) ?? return opens
+	for init in fields {
+		let item: ref Expr = init.value ?? continue
+		let field: String = f"{world.words.resolve(init.name)}"
+		let mut levels = 0
+		let mut parameter: String = ""
+		for f in declared {
+			if f.name == field {
+				match f.ty {
+					Ty::Var { name: p, .. } => {
+						let mut i = 0
+						for q in parameters {
+							if q == p && i < args.len() as i64 {
+								levels = check_core_stmt_unknown_list_levels(args[i])
+								parameter = q.clone()
+							}
+							i += 1
+						}
+					},
+					else => {},
+				}
+			}
+		}
+		if levels < 1 || check_core_stmt_number_lists(state, world, item) != levels {
+			continue
+		}
+		// Fields of one parameter hold one type, so they share one number.
+		let mut at = -(id_of(item) as i64) - 1
+		let shared: i64? = by_parameter.get(parameter)?.clone()
+		if shared != null {
+			at = shared ?? at
+		} else {
+			let mut entry = check_core_stmt_open_number(f"{binding}.{field}", true, span)
+			entry.levels = levels
+			entry.joined = at
+			state.flow.open_numbers.insert(at, entry)
+			state.flow.open_literal_lists.insert(at)
+			by_parameter.insert(parameter.clone(), at)
+		}
+		check_core_stmt_give_lists(state, world, at, item, span)
+		opens.push((field, at, levels))
+	}
+	return opens
 }
 
 /// Each innermost number of a list of number lists is given to its open
@@ -1816,7 +1931,7 @@ fn check_core_stmt_let[H: CheckHost](
 						element_levels = list_levels
 					}
 			},
-			Expr::Index { .. } => {
+			Expr::Index { .. } | Expr::Field { .. } => {
 				let list = state.open_list_of(world, value)
 				if list != null {
 					let found = list ?? (0, 0)
@@ -1939,6 +2054,26 @@ fn check_core_stmt_let[H: CheckHost](
 				},
 				else => {},
 			}
+		}
+	}
+	// **So has a generic struct's field holding such a list** (ADR-285 D1,
+	// #2966): `W { x: [5, 6] }` of `struct W[T] { x: T }` holds the list's
+	// number in `x`, and `w.x[1]` hands it on, as `v[1]` of `v = [5, 6]` does.
+	let mut field_opens: Vec[(String, i64, i64)] = []
+	if ty == null {
+		match value {
+			Expr::StructLit { name: written, fields, .. } => {
+				field_opens = check_core_stmt_open_fields(
+					state,
+					world,
+					name,
+					written,
+					fields,
+					bound,
+					span,
+				)
+			},
+			else => {},
 		}
 	}
 	// **A tuple written in numbers has one open number for each part**
@@ -2110,6 +2245,9 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	if part_opens.len() > 0 {
 		state.flow.open_parts.insert(id, part_opens)
+	}
+	if field_opens.len() > 0 {
+		state.flow.open_fields.insert(id, field_opens)
 	}
 	// **A hull of an open number, and what it hands out** (#2690).
 	if ty == null && state.an_open_hull_bound(world, bound, value) {
@@ -3011,6 +3149,27 @@ fn check_core_stmt_assign[H: CheckHost](
 				check_core_stmt_replaced_said(world, target, value),
 			))
 		}
+	// **`x = x.add(y)` works in `x`'s buffer** (ADR-text-representation-v2
+	// D42): a method with a consuming twin, on a `let mut` that owns its
+	// value and that no argument reads.
+	if op == null {
+		let by: String = check_core_stmt_consumes_itself(world, target, value) ?? ""
+		let named: String = check_core_stmt_plain_target(world, target)
+		if by != ""
+			&& check_core_method_consumes(into.unseen(), by)
+			&& state.a_let_handed_to_itself(named) {
+				match value {
+					Expr::MethodCall { receiver, .. } => {
+						let handed = state.facts.consumed_last_uses.insert(id_of(receiver) as i64)
+						let said = state.facts.narrated.insert((
+							span.start as i64,
+							f"{by} works in the buffer of {named}",
+						))
+					},
+					else => {},
+				}
+			}
+	}
 	// **`x += a` over two integer types is `x = x + a`** (ADR-285 D32).
 	if op != null && !check_core_stmt_a_shift(op) {
 		let o: ref BinaryOp = op ?? return check_core_stmt_unit()
@@ -3835,6 +3994,7 @@ fn check_core_stmt_for[H: CheckHost](
 	let walked: (i64, i64)? = match iter {
 		Expr::Variable(..) => state.open_list_of(world, iter),
 		Expr::Index { .. } => state.open_list_of(world, iter),
+		Expr::Field { .. } => state.open_list_of(world, iter),
 		else => null,
 	}
 	if bindings.len() == 1 && frame.len() > 0 && walked != null {

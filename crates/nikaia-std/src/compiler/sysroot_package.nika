@@ -449,12 +449,16 @@ comptime SYSROOT_PACKAGE_HANDED: ref Array[ref String] = [
 /// includes that dependency's index, so a file of the package writes
 /// `json::parse` as a program that depends on `json` does. Each dependency
 /// is `(name, its lowered files)`, the files as `sysroot_package_assemble`
-/// gives them.
+/// gives them. `null` for a package with no files, which has no index to
+/// add the modules to: the Rust host calls this, so the failure is in the
+/// result, not a precondition (#3254, ADR-269 D20).
 pub fn sysroot_package_with_dependencies(
 	package: Vec[(String, String)],
 	dependencies: ref Vec[(String, Vec[(String, String)])],
-) -> Vec[(String, String)] {
-	assert(package.len() > 0)
+) -> Vec[(String, String)]? {
+	if package.is_empty() {
+		return null
+	}
 	let mut index = package[0].1.clone()
 	let mut files: Vec[(String, String)] = []
 	for at in 1..<package.len() {
@@ -545,4 +549,12 @@ fn sysroot_package_digest(index: ref String, files: ref Vec[(String, String)]) -
 		all.push_str("\n")
 	}
 	return hash::sha256_hex(all.bytes().collect())
+}
+
+test "an empty package is a failure in the result, not a stop" {
+	let none: Vec[(String, String)] = []
+	let theirs: Vec[(String, Vec[(String, String)])] = []
+	assert(sysroot_package_with_dependencies(none, theirs) == null)
+	let one: Vec[(String, String)] = [("lowered.rs", "")]
+	assert(sysroot_package_with_dependencies(one, theirs) != null)
 }

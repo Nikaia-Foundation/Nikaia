@@ -127,19 +127,24 @@ fn a_continue_in_a_task_cannot_reach_the_loop_outside_it() {
 
 /// **A loop written inside the lambda is the lambda's own**, so this one is a
 /// correct program — the boundary is about which loop is reachable, not about
-/// lambdas being loop-free.
+/// lambdas being loop-free. The lambda is handed to a parameter that types
+/// its argument, since one no use types is refused (NK1245, Part I 5.3).
 #[test]
 fn a_loop_inside_a_lambda_is_a_loop_a_break_may_leave() {
     assert_eq!(
         findings(
-            "fn f(xs: Vec[i64]) -> i64 {\n\
+            "fn apply(g: fn(i64) -> i64) -> i64 {\n\
+             \x20   return g(1)\n\
+             }\n\
+             \n\
+             fn f(xs: Vec[i64]) -> i64 {\n\
              \x20   let each = fn (n) {\n\
              \x20       for i in 0..<n {\n\
              \x20           break\n\
              \x20       }\n\
              \x20       n\n\
              \x20   }\n\
-             \x20   return 0\n\
+             \x20   return apply(each)\n\
              }\n"
         )
         .len(),

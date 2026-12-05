@@ -1099,6 +1099,7 @@ impl CheckState {
 		if read.len() == 0 {
 			return
 		}
+		self.facts.guards_reading_boxes.insert(id_of(body) as i64, read.clone())
 		let mut typed: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 		self.typed_inside_boxes(world, pattern, typed)
 		let mut copied: collections::BTreeSet[String] = collections::BTreeSet()

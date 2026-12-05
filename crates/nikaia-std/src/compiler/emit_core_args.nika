@@ -1950,6 +1950,28 @@ fn emit_arg_passing(names: ref Vec[String], lent: ref Vec[i64]) -> String {
 	return passed.join(", ")
 }
 
+/// **The consuming twin of a `std` method** (ADR-text-representation-v2
+/// D42), by its ledger key: the form that works in the receiver's buffer,
+/// written where the checker found the receiver at its last use
+/// (`consumed_last_uses`). Empty for a method without one. `replace`'s twin
+/// is written apart (`nikaia_std::search::replaced`, D34). No program names
+/// a twin.
+fn emit_call_consuming_twin(key: ref String) -> String {
+	if key == "bigint::BigInt::add" {
+		return "add_own"
+	}
+	if key == "bigint::BigInt::sub" {
+		return "sub_own"
+	}
+	if key == "bigint::BigInt::neg" {
+		return "neg_own"
+	}
+	if key == "bigint::BigInt::abs" {
+		return "abs_own"
+	}
+	return ""
+}
+
 /// `std`'s entries that run a kept function in a task of their own and have a
 /// twin for a target with threads (ADR-threads-v1 D7), named `<name>_on_pool`: a function, or a
 /// method by its ledger key (`net::Listener::serve`, ADR-326 D10).
@@ -2284,7 +2306,13 @@ fn emit_async_joined_waited(
 	if channel == "nikaia_std::task::Crashed" {
 		return f"nikaia_std::task::unfailing({joined})"
 	}
-	let arrived = f"nikaia_std::error::arrived({joined}, {site})"
+	let mut arrived = f"nikaia_std::error::arrived({joined}, {site})"
+	// **A failure leaving the group early waits for its tasks first** (D21,
+	// #2981): under a gate, the group's tasks still running end before it
+	// leaves, so their failures join it instead of being cancelled.
+	if line != "" {
+		arrived = f"{line}.settled({arrived}).await"
+	}
 	if emit_async_or_crash(channel) {
 		return f"nikaia_std::task::uncrashed({arrived})?"
 	}

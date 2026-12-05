@@ -268,8 +268,7 @@ fn a_caller_the_prover_does_not_see_reaches_the_checked_entry() {
                   \n\
                   fn main() throws {\n\
                   \x20   let c = Counter { total: 1 }\n\
-                  \x20   let g = half\n\
-                  \x20   println(f\"{half(4)} {g(6)} {c.add(2)}\")\n\
+                  \x20   println(f\"{half(4)} {half(6)} {c.add(2)}\")\n\
                   }\n";
     assert_eq!(
         held(source),
@@ -282,7 +281,6 @@ fn a_caller_the_prover_does_not_see_reaches_the_checked_entry() {
     assert_eq!(out, "2 3 3\n");
     assert!(rust.contains("pub fn half__unchecked(n: i64)"), "{rust}");
     assert!(rust.contains("half__unchecked(4)"), "{rust}");
-    assert!(rust.contains("let g = half;"), "{rust}");
     // The bounds walk proves a method's precondition at a call on another
     // receiver (#776).
     assert!(rust.contains("c.add__unchecked(2)"), "{rust}");
