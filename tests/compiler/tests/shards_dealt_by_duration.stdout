@@ -11,9 +11,9 @@ exit 0
 record:
 3 tests timed, written to times.tsv
 exit 0
-# The measured time of each test of a CI shard, in milliseconds: the
-# mean over the logs `nikaia run scripts/shards.nika -- record` read.
-# Written by that command; `pick` deals the shards by it (#2477).
+# The measured time of each test of a CI shard of `x64`, in milliseconds:
+# the mean over the logs `nikaia run scripts/shards.nika -- record` read.
+# Written by that command; `pick --arch x64` deals the shards by it (#2477, #3158).
 a	150
 b	300
 c	250
@@ -27,6 +27,26 @@ exit 0
 a
 e
 exit 0
+by architecture, from its own file:
+a
+f
+exit 0
+b
+d
+exit 0
+c
+e
+exit 0
+2 tests timed, written to .github/test-durations-arm64.tsv
+exit 0
+# The measured time of each test of a CI shard of `arm64`, in milliseconds:
+# the mean over the logs `nikaia run scripts/shards.nika -- record` read.
+# Written by that command; `pick --arch arm64` deals the shards by it (#2477, #3158).
+a	100
+b	300
+an architecture CI does not have:
+usage: nikaia run scripts/shards.nika -- pick [--arch x64|arm64] SHARD COUNT NAMES [DURATIONS] | record [--arch x64|arm64] [--to FILE] LOG...
+exit 2
 no time in the logs:
 no log holds a `test-time` line: the durations are left as they were
 exit 1
