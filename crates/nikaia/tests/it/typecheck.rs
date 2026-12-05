@@ -255,15 +255,14 @@ fn an_assignment_of_the_wrong_type_is_reported() {
 /// A struct literal whose field is given the wrong type.
 #[test]
 fn a_struct_field_of_the_wrong_type_is_reported() {
-    // Published, and text of its own flows in too: the field stays text of
-    // its own (ADR-text-representation-v2 D22), so the view is the wrong type for it.
+    // Not a view beside text of its own: a published field both kinds flow
+    // into is mixed, and takes either (ADR-text-representation-v2 D22).
     let (code, message) = one("pub struct Reading { pub name: String, pub temp: i32 }\n\
-         pub fn read(city: ref String) -> Reading { return Reading { name: city, temp: 12 } }\n\
-         pub fn made() -> Reading { return Reading { name: f\"x\", temp: 1 } }");
+         pub fn read(city: String) -> Reading { return Reading { name: city, temp: true } }");
     assert_eq!(code, "NK1106");
     assert_eq!(
         message,
-        "`Reading.name` holds a `String` of its own, but you're giving it a view of a `String`."
+        "`Reading.temp` holds `i32`, but you're giving it `bool`."
     );
 }
 
