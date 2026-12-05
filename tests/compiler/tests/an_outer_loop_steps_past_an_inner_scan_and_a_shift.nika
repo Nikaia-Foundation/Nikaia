@@ -1,0 +1,41 @@
+// The row loop of `benches/brc/fast.nika`'s `Table::run`, cut down (#2889):
+// an inner `while true` moves `sep` from `pos` with a `panic` guard and a
+// `break`, and the outer step reads a shift of an inferred `u32`
+// (`(dot >> 3) as i64`). `pos >= 0` and `pos + len <= buf.len()` hold at the
+// claim: the outer loop's invariant survives the inner loop, and its trailing
+// `if pos >= stop { break }` gives `pos < stop` at every head.
+
+fn walk(buf: ref Bytes, stop: i64) -> i64 {
+    if stop == 0 { return 0 }
+    assert(stop > 0 && stop <= buf.len() - 256)
+    let mut pos = 0
+    let mut sum = 0
+    while true {
+        let mut sep = pos
+        while true {
+            if !(sep >= pos && sep - pos <= 100) { panic("a name has at most 100 bytes") }
+            if buf[sep] == 59 { break }
+            sep += 1
+        }
+        let len = sep - pos
+        if !(len >= 0 && len <= 100) { panic("a name has at most 100 bytes") }
+        assert(pos >= 0 && pos + len <= buf.len())
+        sum += len
+        let w = buf.u64_le(sep + 1)
+        let dot = (!w & 0x10101000).trailing_zeros()
+        if dot > 28 { panic("no dot") }
+        pos = sep + 4 + ((dot >> 3) as i64)
+        if pos >= stop { break }
+    }
+    return sum
+}
+
+fn main() throws {
+    // Rows `ab;1.5` and a newline, seven bytes each.
+    let row: Vec[u8] = [97, 98, 59, 49, 46, 53, 10]
+    let mut bytes: Vec[u8] = []
+    for i in 0..<301 { bytes.push(row[i % 7]) }
+    let buf = Bytes(bytes)
+    if buf.len() < 286 { return }
+    println(walk(buf, 30))
+}
