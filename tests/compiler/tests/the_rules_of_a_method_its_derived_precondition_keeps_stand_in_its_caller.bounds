@@ -1,0 +1,13 @@
+bounds in tests/the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller.nika: 8 indexes, 8 proved; 2 operations, 2 proved
+    22  v += 1               proved
+    31  self.value[…]        proved
+    39  self.place[…]        proved
+    45  self.place[…]        proved
+    50  self.heap[0]         proved
+    51  self.heap.len() - 1  proved
+    52  self.heap[last]      proved
+    53  self.heap[0]         proved
+    54  self.place[…]        proved
+    56  self.place[…]        proved
+  derived  heap_insert: v <= self.place.len(), v < self.place.len(), proved at the calls on lines 40
+  derived  heap_pop: 0 < self.heap.len(), proved at the calls on lines 30

@@ -2175,6 +2175,24 @@ fn rules_settle(
 	return found
 }
 
+/// **The rules `rules` of each type of `roots`, by `rules_key`** (#2777):
+/// a type of a root is named even where none of its rules held.
+fn rules_used(
+	rules: ref Vec[BoundsRule],
+	roots: ref collections::BTreeMap[String, String],
+) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
+	let mut out: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for (_, of) in roots {
+		out.insert(of.clone(), collections::BTreeSet())
+	}
+	for rule in rules {
+		let mut keys = out.get(rule.owner)?.clone() ?? continue
+		keys.insert(rules_key(rule))
+		out.insert(rule.owner.clone(), keys)
+	}
+	return out
+}
+
 /// The type whose method `body` is, where it takes `self`; empty for any
 /// other body.
 fn rules_owner_of(
