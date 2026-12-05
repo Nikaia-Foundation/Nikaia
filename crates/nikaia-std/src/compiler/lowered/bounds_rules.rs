@@ -1231,6 +1231,20 @@ pub(crate) fn rules_settle(walk: &mut BoundsWalk, args: &[FnArg], body: &Block, 
     found
 }
 
+pub(crate) fn rules_used(rules: &[BoundsRule], roots: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+    let mut out: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    for (_, of) in roots.iter() { out.insert(nikaia_std::block::Text::from(of.to_string()), collections::BTreeSet::new()); }
+    for rule in rules.iter() {
+        let mut keys = match match out.get(nikaia_std::index::as_text(&rule.owner)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        keys.insert(rules_key(rule));
+        out.insert(nikaia_std::block::Text::from(rule.owner.to_string()), keys);
+    }
+    out
+}
+
 pub(crate) fn rules_owner_of(program: &Program, body: &Block, words: &winnow_grammar::InternerContext) -> String {
     let first = match body.stmts.first() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     for item in program.items.iter() {
