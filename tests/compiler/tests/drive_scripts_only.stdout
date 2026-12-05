@@ -1,12 +1,12 @@
 == drive
-scripts scripts/release.nika
+scripts scripts/commit.nika
 scripts-only
 == drive-doc
-scripts scripts/release.nika
+scripts scripts/commit.nika
 docs docs/supervisor.md
 scripts-only
 == workflow-run
-scripts scripts/release.nika
+scripts scripts/commit.nika
 code scripts/solver.nika
 suite
 == workflows
@@ -18,11 +18,11 @@ suite
 code tools/x.nika
 suite
 == untested
-scripts scripts/release.nika
+scripts scripts/commit.nika
 code scripts/zz-nothing.nika
 suite
 == ci-changes
-scripts scripts/release.nika
+scripts scripts/commit.nika
 code scripts/ci-changes.sh
 suite
 == pre-push
@@ -32,6 +32,6 @@ suite
 docs docs/a.md
 suite
 == test
-scripts scripts/release.nika
+scripts scripts/commit.nika
 code tests/compiler/tests/drive_docs.nika
 suite

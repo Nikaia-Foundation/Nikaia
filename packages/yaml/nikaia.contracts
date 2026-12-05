@@ -960,10 +960,11 @@ signature = "(ds: ref Vec[Dir], t: String?) -> TagKind"
 
 [fn."tag_length"]
 sync = true
+mixed = ["tag"]
 panics = true
 touches = []
 views = ["tag: borrowed"]
-signature = "(tag: ref String?) -> i64"
+signature = "(tag: String?) -> i64"
 
 [fn."tag_written"]
 sync = true
