@@ -465,6 +465,14 @@ struct BoundsWalk {
 	checking: bool,
 	checked_results: collections::BTreeSet[i64],
 	rule_failed: collections::BTreeSet[i64],
+	/// **The rule facts a checking walk was given** (`rules_hold`, #2786):
+	/// the cap of `most_held()` evicts any other fact first, so a rule is
+	/// not found failing for a fact the walk let go.
+	rule_given: collections::BTreeSet[i64],
+	/// Whether the cap evicted one of `rule_given` anyway: what the walk
+	/// failed may then be the cap's, and `rules_holding` checks it again
+	/// with fewer rules (#2786).
+	rule_evicted: bool,
 	/// **The rules each loop around the walk was given at its head**, as
 	/// the value they hold of (`self` or a value a builder builds) and the
 	/// rule's index, innermost last (`rules_loop_entry`, #1925, #2063):
@@ -1049,6 +1057,8 @@ fn bounding_new(
 		checking: false,
 		checked_results: collections::BTreeSet(),
 		rule_failed: collections::BTreeSet(),
+		rule_given: collections::BTreeSet(),
+		rule_evicted: false,
 		rule_loops: [],
 		rule_built: collections::BTreeSet(),
 		rule_built_literal: -1,
@@ -3706,7 +3716,7 @@ fn bounding_push(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
 		let defined = walk.defining.get(name) ?? continue
 		for part in defined {
 			if part != fact && !facts.facts.contains(part) {
-				bounding_hold(facts, part)
+				bounding_hold(facts, part, walk.rule_given)
 				let mut more: collections::BTreeSet[String] = collections::BTreeSet()
 				walk.arena.variables(part, more)
 				for other in more {
@@ -3715,14 +3725,24 @@ fn bounding_push(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
 			}
 		}
 	}
-	bounding_hold(facts, fact)
+	bounding_hold(facts, fact, walk.rule_given)
 }
 
-/// `fact` held, the oldest fact going past the cap.
-fn bounding_hold(mut facts: BoundsFacts, fact: i64) {
+/// `fact` held, the oldest fact not `kept` going past the cap; where every
+/// fact is kept, the oldest (#2786).
+fn bounding_hold(mut facts: BoundsFacts, fact: i64, kept: ref collections::BTreeSet[i64]) {
 	facts.facts.push(fact)
 	if facts.facts.len() > most_held() {
-		facts.facts.remove(0)
+		let mut at = 0
+		if !kept.is_empty() {
+			while at < facts.facts.len() && kept.contains(facts.facts[at]) {
+				at += 1
+			}
+			if at >= facts.facts.len() {
+				at = 0
+			}
+		}
+		facts.facts.remove(at)
 		facts.evicted += 1
 	}
 }
