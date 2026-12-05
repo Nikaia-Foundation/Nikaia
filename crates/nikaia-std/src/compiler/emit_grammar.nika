@@ -771,6 +771,7 @@ impl EmitState {
 				self.emit_grammar_positions(world, def, bytes),
 				emitting,
 				emitters,
+				grammar_name,
 			)
 			if !bytes {
 				out.record(rule.span, st)
@@ -923,6 +924,7 @@ impl EmitState {
 		positions: bool,
 		emitting: bool,
 		emitters: ref Vec[String],
+		grammar_name: ref String,
 	) sync throws {
 		match rule.frame {
 			frame => out.push(f"        {frame_attribute(frame)}\n"),
@@ -1033,6 +1035,16 @@ impl EmitState {
 					let mut spanned: Vec[String] = []
 					emit_span_bindings(world, walk, alt.pattern.node, as_spans, spanned, false)
 					let mut prelude = ""
+					// **A name the action changes is its own, opened `mut`**
+					// (Part I 3.4, #734, #3197), as a part a `match` arm
+					// took is: a binding has no place to write `mut`.
+					let mut bound_names: Vec[String] = []
+					emit_label_names(world, alt.pattern.node, bound_names)
+					for name in bound_names {
+						if self.facts.changed_rule_bindings.contains(f"{grammar_name}::{own_name}#{i}::{name}") {
+							prelude = f"{prelude}let mut {name} = {name}; "
+						}
+					}
 					let mut as_texts: Vec[String] = []
 					let mut covered: Vec[String] = []
 					emit_text_bindings(world, walk, alt.pattern, as_texts, covered)

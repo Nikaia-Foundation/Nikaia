@@ -115,10 +115,15 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
             let local = match state.binding(&written) { Some(__nikaia_value) => __nikaia_value, None => return };
             let a_let_view = local.view_of == "" && state.a_changing_view(&written);
-            if local.view_of == "" && !a_let_view || !keeps { return; }
+            let a_mut_parameter = local.view_of == "" && !a_let_view && local.changing && written != "self" && !handed_back;
+            if local.view_of == "" && !a_let_view && !a_mut_parameter || !keeps { return; }
             let ty = check_core_expr(state, world, host, value, span);
             let a_read_viewed = ty.is_a_view() && check_core_leaves_list_of_a_read(&local.view_of).is_some();
             if !state.does_not_copy(world, &ty) && !(a_read_viewed && state.does_not_copy(world, &ty.owned())) { return; }
+            if a_mut_parameter {
+                check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed");
+                return;
+            }
             if a_let_view {
                 let place = state.a_view_described(&written);
                 let notes: Vec<String> = vec![format!("`{}` is {}, and the place belongs to its owner: a change through `{}` reaches it. Giving it away whole would take it out of something this function doesn't own.", written, place, written)];
