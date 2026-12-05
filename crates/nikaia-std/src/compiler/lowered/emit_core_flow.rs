@@ -896,7 +896,7 @@ impl EmitState {
             let copy = if self.on_block_types() { "copy_owned" } else { "to_owned" };
             out.push(&format!(" {{\n{}Ok(value) => value.{}(),\n", pad, copy));
         } else {
-            let parts = self.either_catch_parts(world, guarded_expr);
+            let parts: Vec<bool> = if block_never_a_value(handler) { vec![] } else { self.either_catch_parts(world, guarded_expr) };
             if parts.len() == 1 { out.push(&format!(" {{\n{}Ok(value) => value.into(),\n", pad)); } else if parts.len() > 1 {
                 #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
                 let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
