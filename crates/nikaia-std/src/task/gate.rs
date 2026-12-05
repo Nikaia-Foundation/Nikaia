@@ -177,6 +177,11 @@ pub trait Pollable {
     /// Start it, a place being free: it runs to its first pause. `true`
     /// where it ended there.
     fn begin(&self, cx: &mut std::task::Context<'_>) -> bool;
+    /// Whether it was given its task: one not yet (a deferred task before
+    /// `start()`) may be queued without its gate being told (#3251).
+    fn began(&self) -> bool;
+    /// It joins the gate's list of due tasks as its `id`-th task (#3251).
+    fn register(&self, line: &Rc<super::group::Due>, id: u64);
 }
 
 impl Pollable for super::group::Rested<'_> {
@@ -194,6 +199,14 @@ impl Pollable for super::group::Rested<'_> {
 
     fn ended(&self) -> bool {
         self.is_ended()
+    }
+
+    fn began(&self) -> bool {
+        self.has_begun()
+    }
+
+    fn register(&self, line: &Rc<super::group::Due>, id: u64) {
+        Rested::register(self, line, id);
     }
 
     fn begin(&self, cx: &mut std::task::Context<'_>) -> bool {
@@ -472,7 +485,21 @@ pub struct Waiting<'x> {
     outer: Option<&'x (dyn Line + 'x)>,
     /// The task whose body this group is in, if it holds places (D38).
     parent: Option<Rc<Frame>>,
-    members: RefCell<Vec<Member<'x>>>,
+    /// Its tasks in written order, by their number less `first`: one gone
+    /// is `None` (#3251).
+    members: RefCell<std::collections::VecDeque<Option<Member<'x>>>>,
+    /// The number of the first task in `members`.
+    first: std::cell::Cell<u64>,
+    /// **Its tasks that are due** (#3251): told by their wakers, their times
+    /// and their I/O, so a wake of the main line polls these and walks no
+    /// other task.
+    due: Rc<super::group::Due>,
+    /// Whether a task may wait for a place (D37), or may come to without
+    /// its gate being told (a deferred task before `start()`): then each
+    /// pump walks every task, as a start in written order needs.
+    pending: std::cell::Cell<bool>,
+    /// The crash count the last walk of every task saw (#3251).
+    crashes: std::cell::Cell<u64>,
     /// **The strategy of the task started last** (`admission:` on a form
     /// that starts one task, D15, D18), where it did not admit it yet: the
     /// task's [`Waiting::keep`] takes it.
@@ -502,7 +529,11 @@ impl<'x> Waiting<'x> {
             gates,
             outer: None,
             parent,
-            members: RefCell::new(Vec::new()),
+            members: RefCell::new(std::collections::VecDeque::new()),
+            first: std::cell::Cell::new(0),
+            due: Rc::default(),
+            pending: std::cell::Cell::new(false),
+            crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
         }
     }
@@ -518,7 +549,11 @@ impl<'x> Waiting<'x> {
             gates: outer.gates.clone(),
             outer: Some(outer),
             parent: outer.parent.clone(),
-            members: RefCell::new(Vec::new()),
+            members: RefCell::new(std::collections::VecDeque::new()),
+            first: std::cell::Cell::new(0),
+            due: Rc::default(),
+            pending: std::cell::Cell::new(false),
+            crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
         }
     }
@@ -532,7 +567,11 @@ impl<'x> Waiting<'x> {
             gates,
             outer: Some(outer),
             parent: outer.parent.clone(),
-            members: RefCell::new(Vec::new()),
+            members: RefCell::new(std::collections::VecDeque::new()),
+            first: std::cell::Cell::new(0),
+            due: Rc::default(),
+            pending: std::cell::Cell::new(false),
+            crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
         }
     }
@@ -552,16 +591,55 @@ impl<'x> Waiting<'x> {
     /// line walks the tasks that are done, which made a group's cost grow
     /// with the square of its tasks.
     fn prune(&self) {
-        self.members
-            .borrow_mut()
-            .retain(|member| member.cell.upgrade().is_some_and(|cell| !cell.ended()));
+        self.members.borrow_mut().iter_mut().for_each(|kept| {
+            if kept
+                .as_ref()
+                .is_some_and(|member| member.cell.upgrade().is_none_or(|cell| cell.ended()))
+            {
+                *kept = None;
+            }
+        });
+        self.trim();
     }
 
+    /// The tasks gone at the front are let go: the numbers stay.
+    fn trim(&self) {
+        let mut members = self.members.borrow_mut();
+        while members.front().is_some_and(Option::is_none) {
+            members.pop_front();
+            self.first.set(self.first.get() + 1);
+        }
+    }
+
+    /// The task numbered `id`, if it is kept still.
+    fn member(&self, id: u64) -> Option<Rc<dyn Pollable + 'x>> {
+        let at = usize::try_from(id.checked_sub(self.first.get())?).ok()?;
+        self.members.borrow().get(at)?.as_ref()?.cell.upgrade()
+    }
+
+    /// The task numbered `id` is let go.
+    fn forget(&self, id: u64) {
+        if let Some(at) = id
+            .checked_sub(self.first.get())
+            .and_then(|at| usize::try_from(at).ok())
+            && let Some(kept) = self.members.borrow_mut().get_mut(at)
+        {
+            *kept = None;
+        }
+        self.trim();
+    }
+
+    /// Its tasks that wait for a place; none, without a walk, where none
+    /// may (#3251).
     fn queued_members(&self) -> i64 {
+        if !self.pending.get() {
+            return 0;
+        }
         self.prune();
         self.members
             .borrow()
             .iter()
+            .flatten()
             .filter_map(|member| member.cell.upgrade())
             .filter(|member| member.queued())
             .count() as i64
@@ -571,6 +649,7 @@ impl<'x> Waiting<'x> {
         self.members
             .borrow()
             .iter()
+            .flatten()
             .filter_map(|member| member.cell.upgrade())
             .filter(|member| member.running())
             .count() as i64
@@ -696,7 +775,16 @@ impl<'x> Waiting<'x> {
     ) -> super::ChildHandle<'h, T, E> {
         let cell: Weak<dyn Pollable + 'x> = handle.pollable();
         let admission = Rc::new(RefCell::new(self.admitting.borrow_mut().take()));
-        self.members.borrow_mut().push(Member { cell, admission });
+        let id = self.first.get() + self.members.borrow().len() as u64;
+        if let Some(kept) = cell.upgrade() {
+            kept.register(&self.due, id);
+            if kept.queued() || !kept.began() {
+                self.pending.set(true);
+            }
+        }
+        self.members
+            .borrow_mut()
+            .push_back(Some(Member { cell, admission }));
         handle
     }
 }
@@ -715,12 +803,76 @@ impl Waiting<'_> {
         if let Some(outer) = self.outer {
             outer.pump(cx);
         }
+        if !self.pending.get() && self.crashes.get() == super::group::crashes() {
+            self.pump_due(cx);
+            return;
+        }
+        self.crashes.set(super::group::crashes());
+        self.pump_every(cx, waits);
+        // Once no task waits for a place, nor may without its gate being
+        // told, a pump polls the due ones only.
+        let pending = self
+            .members
+            .borrow()
+            .iter()
+            .flatten()
+            .filter_map(|member| member.cell.upgrade())
+            .any(|cell| cell.queued() || !cell.began());
+        self.pending.set(pending);
+    }
+
+    /// **The due tasks are polled, and no other** (#3251): those whose waker
+    /// rang, whose time came, or that wait on I/O, in written order.
+    fn pump_due(&self, cx: &mut std::task::Context<'_>) {
+        let line: &super::group::Due = &self.due;
+        // One pass: a task its poll woke again (a yield) is polled where the
+        // main line is next, its waker having woken it.
+        let mut due = std::mem::take(&mut *held(&line.woken.ids));
+        {
+            let mut times = line.times.borrow_mut();
+            if times.peek().is_some() {
+                let now = std::time::Instant::now();
+                while let Some(std::cmp::Reverse((until, id))) = times.peek().copied()
+                    && until <= now
+                {
+                    times.pop();
+                    due.push(id);
+                }
+            }
+        }
+        due.append(&mut line.io.borrow_mut());
+        due.sort_unstable();
+        due.dedup();
+        for id in due {
+            match self.member(id) {
+                Some(cell) if cell.running() => {
+                    if cell.poll_here(cx) {
+                        self.forget(id);
+                    }
+                }
+                Some(cell) if !cell.ended() => {}
+                _ => self.forget(id),
+            }
+        }
+        // The tasks not polled ask for their time, and their I/O, here.
+        if let Some(std::cmp::Reverse((until, _))) = line.times.borrow().peek() {
+            crate::rt::timer::wake_at(*until);
+        }
+        if !line.io.borrow().is_empty() {
+            crate::rt::timer::untold();
+        }
+    }
+
+    /// **Every task is walked**: the running ones polled where due, the
+    /// waiting ones started as places free, first in first out (D37).
+    fn pump_every(&self, cx: &mut std::task::Context<'_>, waits: bool) {
         loop {
             self.prune();
             let members: Vec<_> = self
                 .members
                 .borrow()
                 .iter()
+                .flatten()
                 .filter_map(|member| {
                     member
                         .cell
@@ -816,4 +968,8 @@ pub(crate) fn memory_reported() -> i64 {
                 .and_then(|kib| kib.parse::<i64>().ok())
         })
         .map_or(0, |kib| kib.saturating_mul(1024))
+}
+
+fn held<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
