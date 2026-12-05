@@ -164,8 +164,15 @@ impl Sysroot {
             features,
             cpu,
         );
-        let root = Layout::user_cache_dir().join("rlib");
-        let tree = root.join(key.as_str());
+        let cache = Layout::user_cache_dir();
+        // A miss here takes the seed's tree where `NIKAIA_CACHE_SEED` names
+        // one (`sysroot_rlib_seeded`, #3240).
+        block_on(sysroot_cache::sysroot_rlib_seeded(
+            &cache,
+            key.as_str(),
+            &Host,
+        ));
+        let tree = cache.join("rlib").join(key.as_str());
         // Marked in use, and held, *before* anything prunes, so this build's
         // own tree can never be the one that goes.
         cache::use_entry(&tree);
@@ -1552,7 +1559,7 @@ impl LoweredBefore {
         block_on(sysroot_cache::sysroot_lowered_get(
             &self.root,
             self.compiler.is_some(),
-            key.map(str::to_text),
+            key,
             &Host,
         ))
     }
@@ -1579,6 +1586,18 @@ impl sysroot_cache::SysrootHost for Host {
 
     fn unique_beside(&self, path: &Path) -> PathBuf {
         crate::comptime_run::unique_beside(path)
+    }
+
+    // ADR-platform-layer-v1 D2 (#3240): one copy and one time set, no choice.
+    fn copy_kept(&self, from: &Path, to: &Path) -> bool {
+        let copied = std::fs::copy(from, to).and_then(|_| {
+            let modified = std::fs::metadata(from)?.modified()?;
+            std::fs::File::options()
+                .write(true)
+                .open(to)?
+                .set_modified(modified)
+        });
+        copied.is_ok()
     }
 
     fn rustc_cpus(

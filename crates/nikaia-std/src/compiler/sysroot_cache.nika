@@ -11,6 +11,7 @@
 // package by name (#1909, `sysroot_named_key`).
 
 use std::collections
+use std::env
 use std::fs
 use std::hash
 
@@ -56,6 +57,11 @@ pub trait SysrootHost {
 	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
 	/// `rustc --print target-cpus` for `triple`, with `more` arguments.
 	fn rustc_cpus(ref self, triple: ref String, more: ref Vec[String]) -> String sync throws
+	/// **A file copied with its modification time kept**, whether it was: a
+	/// platform primitive (ADR-platform-layer-v1 D2, #3240). Cargo judges a
+	/// unit fresh by the times of its outputs, so a copy dated now rebuilds
+	/// whatever a dependency copied after it.
+	fn copy_kept(ref self, from: ref fs::Path, to: ref fs::Path) -> bool sync
 }
 
 /// The `nikaia-std` a generated project depends on by path.
@@ -656,20 +662,22 @@ pub fn sysroot_lowered_key[H: SysrootHost](
 	return hash::sha256_hex(read)
 }
 
-/// What the cache under `root` holds for `key`, marked as used; none where
-/// there is no key, no compiler (`cached` false) or no readable entry.
+/// What the cache under `root` holds for `key`, marked as used, else what the
+/// seed holds (`sysroot_lowered_seeded`); none where there is no key, no
+/// compiler (`cached` false) or no readable entry.
 pub fn sysroot_lowered_get[H: SysrootHost](
 	root: ref fs::Path,
 	cached: bool,
 	key: String?,
 	host: ref H,
 ) -> String? {
-	let entry = root.join(key ?? return null)
+	let at = key ?? return null
+	let entry = root.join(at)
 	if !cached {
 		return null
 	}
 	let rust = fs::read_to_string(entry.join(SYSROOT_LOWERED), fs::Root::Anywhere) catch {
-		return null
+		return sysroot_lowered_seeded(root, at, host)
 	}
 	host.use_entry(entry)
 	return rust
@@ -688,6 +696,17 @@ pub fn sysroot_lowered_put[H: SysrootHost](
 	if !cached {
 		return
 	}
+	sysroot_lowered_write(root, at, rust, host)
+}
+
+/// Writes `rust` as the entry `at` of the cache under `root`, whole or not at
+/// all (`sysroot_lowered_put`).
+fn sysroot_lowered_write[H: SysrootHost](
+	root: ref fs::Path,
+	at: ref String,
+	rust: ref String,
+	host: ref H,
+) {
 	let entry = root.join(at)
 	fs::create_dir(entry, fs::Root::Anywhere; recursive: true) catch { return }
 	let partial = host.unique_beside(entry.join(SYSROOT_LOWERED))
@@ -702,5 +721,117 @@ pub fn sysroot_lowered_put[H: SysrootHost](
 fn sysroot_written(partial: ref fs::Path, whole: ref fs::Path, rust: ref String) -> bool {
 	fs::write(partial, fs::Root::Anywhere, rust) catch { return false }
 	fs::rename(partial, whole, fs::Root::Anywhere) catch { return false }
+	return true
+}
+
+/// **The variable that names a read-only seed cache** (#3240): a directory laid
+/// out as a `NIKAIA_CACHE_DIR` is, which a build reads `std`'s compiled crate
+/// and `std`'s lowering from on a miss in its own cache, and never writes. An
+/// empty value is no seed. `nikaia test` sets it to its own cache for each test
+/// it runs, so a test with a fresh cache of its own does not compile `std`
+/// again; a test whose subject is a cold build sets it empty.
+pub fn sysroot_seed_var() -> String {
+	return "NIKAIA_CACHE_SEED"
+}
+
+/// The directory of a cache that holds `std`'s compiled crates, one tree a key
+/// (`Sysroot::rlib_cache`).
+comptime SYSROOT_RLIB: ref String = "rlib"
+
+/// The directory of a cache that holds `std`'s lowerings (`LoweredBefore`).
+comptime SYSROOT_LOWER_STD: ref String = "lower-std"
+
+/// The seed's directory `part` (`rlib` or `lower-std`); null where no seed is
+/// named, or where it is `own`, the directory the build reads anyway.
+fn sysroot_seed_dir(part: ref String, own: ref fs::Path) -> fs::Path? sync {
+	let named = env::var(sysroot_seed_var()) ?? return null
+	if named.len() == 0 {
+		return null
+	}
+	let seed: fs::Path = named
+	let dir = seed.join(part)
+	if dir.display() == own.display() {
+		return null
+	}
+	return dir
+}
+
+/// **`std`'s lowering for `key`, taken from the seed** (#3240): written into
+/// the cache under `root` as its own entry and handed back; null where there
+/// is no seed or it holds no such entry. The seed is only read.
+fn sysroot_lowered_seeded[H: SysrootHost](
+	root: ref fs::Path,
+	key: ref String,
+	host: ref H,
+) -> String? {
+	let seed = sysroot_seed_dir(SYSROOT_LOWER_STD, root) ?? return null
+	let from = seed.join(key).join(SYSROOT_LOWERED)
+	let rust = fs::read_to_string(from, fs::Root::Anywhere) catch { return null }
+	sysroot_lowered_write(root, key, rust, host)
+	return rust
+}
+
+/// **`std`'s compiled crate for `key`, taken from the seed** (#3240): where the
+/// cache `cache` has no tree for `key` and the seed has one, the seed's tree
+/// is copied in, each file with its time kept so Cargo finds it fresh, and
+/// renamed into place whole. Only `std` and what it depends on are taken: no
+/// program a project built there (the files its tag names,
+/// `project_drive_sweep_programs`), none of the cache's records and no
+/// `incremental` state, which only a program has. The seed is never written. Failure is a
+/// cold build, never a failed one.
+pub fn sysroot_rlib_seeded[H: SysrootHost](cache: ref fs::Path, key: ref String, host: ref H) {
+	let own = cache.join(SYSROOT_RLIB)
+	let tree = own.join(key)
+	if fs::exists(tree, fs::Root::Anywhere) catch { true } {
+		return
+	}
+	let seed = sysroot_seed_dir(SYSROOT_RLIB, own) ?? return
+	let from = seed.join(key)
+	let names = fs::walk(from, fs::Root::Anywhere) catch { return }
+	let tags = sysroot_seed_tags(from)
+	fs::create_dir(own, fs::Root::Anywhere; recursive: true) catch { return }
+	let partial = host.unique_beside(tree)
+	for name in names {
+		if !sysroot_seed_takes(name, tags) {
+			continue
+		}
+		let to = partial.join(name)
+		match to.parent() {
+			null => {},
+			dir => fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch {},
+		}
+		if !host.copy_kept(from.join(name), to) {
+			fs::remove(partial, fs::Root::Anywhere; recursive: true) catch {}
+			return
+		}
+	}
+	fs::rename(partial, tree, fs::Root::Anywhere) catch {
+		fs::remove(partial, fs::Root::Anywhere; recursive: true) catch {}
+	}
+}
+
+/// The tags of the projects that built a program in the tree `from`, as its
+/// records name them (`project_drive_sweep_programs`).
+fn sysroot_seed_tags(from: ref fs::Path) -> Vec[String] sync {
+	let names = fs::read_dir(from.join(PROJECT_DRIVE_PROJECTS), fs::Root::Anywhere) catch {
+		return []
+	}
+	return names.iter().map(fn(name) { name.display() }).collect()
+}
+
+/// Whether the seed's file `name`, relative to its tree, is `std`'s or a
+/// dependency's: none of the cache's own records (`.nikaia-used`,
+/// `.nikaia-lock`, the project records), not under an `incremental`, and no
+/// part of it a program of one of `tags` (`<name>_<tag>`, `<name>-<tag>`).
+fn sysroot_seed_takes(name: ref fs::Path, tags: ref Vec[String]) -> bool sync {
+	for part in name.parts() {
+		let text = part.display()
+		if text.starts_with(".nikaia-") || text == "incremental" {
+			return false
+		}
+		if tags.iter().any(fn(tag) { text.contains(f"_{tag}") || text.contains(f"-{tag}") }) {
+			return false
+		}
+	}
 	return true
 }

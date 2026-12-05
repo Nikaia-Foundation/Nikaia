@@ -1,0 +1,58 @@
+// #3240: a test that gives its child builds a fresh cache of their own
+// (`NIKAIA_CACHE_DIR`) compiled `std` cold every time. `nikaia test` now hands
+// each test its own cache as `NIKAIA_CACHE_SEED`, which a build reads `std`'s
+// compiled crate from on a miss and never writes. A program built in an empty
+// cache with the seed it inherits compiles no `nikaia-std`; with
+// `NIKAIA_CACHE_SEED` empty it compiles it, through a Cargo that counts.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// Builds the program in `p` with a fresh cache `cache` and `seed` added to
+/// its environment; how many times Cargo compiled `nikaia-std`.
+fn compiled(
+	nikaia: ref String,
+	tmp: ref fs::Root,
+	cache: ref String,
+	seed: ref Vec[(String, String)],
+) -> String throws {
+	let real = process::run("sh", ["-c", "echo ${CARGO:-$(command -v cargo)}"]).stdout.trim().clone()
+	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
+	let root = tmp.path().to_text()
+	let log = f"{root}/{cache}.log"
+	let mut env = [("RUST_BACKTRACE", "0"), ("CARGO_TERM_COLOR", "never"), ("NIKAIA_CACHE_DIR", f"{root}/{cache}"), ("CARGO", f"{root}/bin/cargo"), ("REAL_CARGO", real), ("SHIM_LOG", log.clone()), ("PATH", f"{root}/bin:{path}")]
+	for pair in seed {
+		env.push(pair.clone())
+	}
+	let built = process::run(nikaia, ["build"]; dir: f"{root}/p", env: env)
+	if built.code != 0 {
+		eprintln(f"build failed: {built.stderr}")
+	}
+	return process::run("sh", ["-c", f"grep -c 'Compiling nikaia-std' {log}"]).stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src", f"{tmp.path().to_text()}/bin"])
+	fs::write("bin/cargo", tmp, SHIM)
+	process::run("chmod", ["+x", tmp.join("bin/cargo").path().to_text()])
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"seeded\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"hi\")\n}\n")
+	let seeded = compiled(nikaia, tmp, "seeded", [])
+	println(f"with the seed, nikaia-std compiled: {seeded}")
+	let cold = compiled(nikaia, tmp, "cold", [("NIKAIA_CACHE_SEED", "")])
+	println(f"with no seed, nikaia-std compiled: {cold}")
+}
+
+comptime SHIM: ref String = "#!/bin/bash\n# Cargo, with what it compiles counted: `--quiet` dropped, its `Compiling` lines kept.\nargs=()\nfor a in \"$@\"; do [ \"$a\" = --quiet ] || args+=(\"$a\"); done\n{ \"$REAL_CARGO\" \"${args[@]}\" 2>&1 1>&3 | tee -a \"$SHIM_LOG\" >&2; } 3>&1\nexit ${PIPESTATUS[0]}\n"

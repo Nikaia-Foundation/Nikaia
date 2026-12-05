@@ -3952,7 +3952,10 @@ impl Sandbox {
 /// file, or the package's entry point for a `test` block and an output test -
 /// as `env::current_main`.
 fn test_launch_vars(main: &Path, setting: &str) -> Vec<(&'static str, std::ffi::OsString)> {
-    let mut vars = vec![(nikaia_std::env::MAIN_VAR, main.as_os_str().to_os_string())];
+    let mut vars = vec![
+        (nikaia_std::env::MAIN_VAR, main.as_os_str().to_os_string()),
+        seed_var(),
+    ];
     if let Ok(exe) = std::env::current_exe() {
         vars.push((nikaia_std::env::EXE_VAR, exe.into_os_string()));
     }
@@ -3963,6 +3966,14 @@ fn test_launch_vars(main: &Path, setting: &str) -> Vec<(&'static str, std::ffi::
         ));
     }
     vars
+}
+
+/// **The seed a test's own builds read `std` from** (`sysroot_seed_var`,
+/// #3240): this run's own cache, where it compiled `std` for the tests.
+fn seed_var() -> (&'static str, std::ffi::OsString) {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let name = NAME.get_or_init(nikaia_std::compiler::sysroot_cache::sysroot_seed_var);
+    (name.as_str(), Layout::user_cache_dir().into_os_string())
 }
 
 /// **The `user-pool` a test runs at** (ADR-threads-v1 D2): at `1`, a
@@ -4600,6 +4611,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
+        let (seed, cache) = seed_var();
+        command.env(seed, cache);
         if verb == "build" {
             command.env("CARGO_TERM_QUIET", "true");
         } else if let Some(config) = one_thread_config(setting) {
