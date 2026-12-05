@@ -451,6 +451,49 @@ impl EmitState {
         }
         Ok(n)
     }
+    pub(crate) fn nest_alternatives(&self, world: &EmitWorld<'_, '_, '_, '_>, pattern: &MatchPattern, wanted: i64, before: i64) -> (i64, bool) {
+        let mut n = before;
+        let mut found = false;
+        match pattern {
+            MatchPattern::Tuple { path, parts } => {
+                let mut i: i64 = 0;
+                for part in parts.iter() {
+                    let nests = self.boxed_part(world, path, i) && !binds_a_part(part);
+                    i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+                    if nests {
+                        if n == wanted { found = emit_match_alternatives(part); }
+                        n += 1;
+                        continue;
+                    }
+                    let (after, inner) = self.nest_alternatives(world, part, wanted, n);
+                    n = after;
+                    found = found || inner;
+                }
+            },
+            MatchPattern::Named { path, fields, .. } => {
+                for field in fields.iter() {
+                    if emit_match_shorthand(world, field) { continue; }
+                    if self.boxed_field(world, path, field.name) && !binds_a_part(&field.pat) {
+                        if n == wanted { found = emit_match_alternatives(&field.pat); }
+                        n += 1;
+                        continue;
+                    }
+                    let (after, inner) = self.nest_alternatives(world, &field.pat, wanted, n);
+                    n = after;
+                    found = found || inner;
+                }
+            },
+            MatchPattern::Or(alternatives) => {
+                for alternative in alternatives.iter() {
+                    let (after, inner) = self.nest_alternatives(world, alternative, wanted, n);
+                    n = after;
+                    found = found || inner;
+                }
+            },
+            _ => { },
+        }
+        (n, found)
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -520,7 +563,9 @@ impl EmitState {
         for at in 0..nest_count {
             let mut written = EmitOut::empty();
             self.emit_core_nest_written(world, walk, &mut written, host, pattern, at, 0, false, depth, flow, scope)?;
-            { use ::core::fmt::Write as _; let _ = taken_apart.write_fmt(format_args!("let __nikaia_box{} = nikaia_std::boxed::open(__nikaia_box{}); let {} = __nikaia_box{} else {{ unreachable!(\"the guard matched it\") }}; ", at, at, written.buf, at)); };
+            let mut bound = nikaia_std::block::Text::from(written.buf.to_string());
+            if self.nest_alternatives(world, pattern, at, 0).1 { bound = format!("({})", bound); }
+            { use ::core::fmt::Write as _; let _ = taken_apart.write_fmt(format_args!("let __nikaia_box{} = nikaia_std::boxed::open(__nikaia_box{}); let {} = __nikaia_box{} else {{ unreachable!(\"the guard matched it\") }}; ", at, at, bound, at)); };
         }
         let opened = self.boxed_bindings(world, pattern);
         let read = self.emit_holes_names_read(world, host, body);
@@ -854,7 +899,9 @@ impl EmitState {
                 if !emit_match_is_variable(value) { place_text = format!("&mut {}", place.buf); }
                 let mut bound = EmitOut::empty();
                 self.emit_core_arm_pattern_written(world, walk, &mut bound, host, arm, false, -1, false, depth + 1, flow, scope)?;
-                let lead = format!("let {} = std::mem::replace({}, {}) else {{ unreachable!(\"the pattern matched it\") }}; ", bound.buf, place_text, stand_in);
+                let mut taken = nikaia_std::block::Text::from(bound.buf.to_string());
+                if emit_match_alternatives(&arm.pattern) { taken = format!("({})", taken); }
+                let lead = format!("let {} = std::mem::replace({}, {}) else {{ unreachable!(\"the pattern matched it\") }}; ", taken, place_text, stand_in);
                 self.emit_core_arm_body_led(world, walk, out, host, &arm.pattern, 0, &arm.body, depth + 1, flow, scope, &lead)?;
                 out.push(",\n");
                 continue;
@@ -927,4 +974,6 @@ pub(crate) fn emit_match_shorthand(world: &EmitWorld<'_, '_, '_, '_>, field: &Pa
         _ => false,
     }
 }
+
+pub(crate) fn emit_match_alternatives(pattern: &MatchPattern) -> bool { matches!(pattern, MatchPattern::Or(_)) }
 
