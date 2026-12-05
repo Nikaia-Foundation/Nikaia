@@ -1136,6 +1136,25 @@ impl EmitState {
 		lead: ref String,
 	) sync throws {
 		let mut taken_apart = lead.clone()
+		// **A name the guard read inside the box is not unused** (#3253): the
+		// guard binds it through the box, and the `let … else` binds it again
+		// for the body. Where the body does not read one of them, that `let`
+		// alone allows `unused_variables`, so `rustc` does not report the name
+		// the guard used, and the name is not opened for the body either.
+		let read_by_body = self.emit_holes_names_read(world, host, body)
+		let mut allow = ""
+		let mut guard_only: Vec[String] = []
+		match self.facts.guards_reading_boxes.get(node_key(body)) {
+			null => {},
+			names => {
+				for name in names {
+					if !read_by_body.contains(name) {
+						allow = "#[allow(unused_variables)] "
+						guard_only.push(name.clone())
+					}
+				}
+			},
+		}
 		for at in 0..<nest_count {
 			let mut written = EmitOut::empty()
 			self.emit_core_nest_written(
@@ -1157,14 +1176,19 @@ impl EmitState {
 			if self.nest_alternatives(world, pattern, at, 0).1 {
 				bound = f"({bound})"
 			}
-			taken_apart.push_str(f"let __nikaia_box{at} = nikaia_std::boxed::open(__nikaia_box{at}); let {bound} = __nikaia_box{at} else {{ unreachable!(\"the guard matched it\") }}; ")
+			taken_apart.push_str(f"let __nikaia_box{at} = nikaia_std::boxed::open(__nikaia_box{at}); {allow}let {bound} = __nikaia_box{at} else {{ unreachable!(\"the guard matched it\") }}; ")
 		}
-		let opened = self.boxed_bindings(world, pattern)
+		let mut opened: Vec[String] = []
+		for name in self.boxed_bindings(world, pattern) {
+			if !guard_only.contains(name) {
+				opened.push(name.clone())
+			}
+		}
 		// **And a number bound out of a lent value is copied out** (0.0.236,
 		// `check::Checked::copied_bindings`).
 		// One the arm's value does not read is read by the guard alone, and
 		// is not copied (#622).
-		let read = self.emit_holes_names_read(world, host, body)
+		let read = read_by_body
 		let mut copied: Vec[String] = []
 		for name in self.emit_copied_bindings(node_key(body)) {
 			if read.contains(name)
