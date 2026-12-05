@@ -308,6 +308,13 @@ touches = []
 views = ["s: borrowed"]
 signature = "(s: String, from: i64, radix: i64) -> bool"
 
+[fn."doc_start"]
+sync = true
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(s: u32, d: i64) -> Event"
+
 [fn."document_events"]
 sync = true
 panics = true
@@ -414,6 +421,12 @@ touches = []
 views = ["s: borrowed"]
 signature = "(k: TagKind, s: String) -> bool"
 
+[fn."fits_kind"]
+sync = true
+panics = false
+touches = []
+signature = "(k: TagKind, map: bool) -> bool"
+
 [fn."fits_node"]
 sync = true
 panics = false
@@ -431,21 +444,19 @@ touches = []
 views = ["raw: borrowed", "<result>: borrowed"]
 signature = "(keep raw: ref String, single: bool) -> String"
 
-[fn."handed_over"]
-sync = true
-returns = "ref(d)"
-keeps = ["d"]
-panics = true
-touches = []
-views = ["d: borrowed", "<result>: borrowed"]
-signature = "(keep d: Document, ended: bool, last: bool) -> Vec[Event]"
-
 [fn."handles_once"]
 sync = true
 panics = false
 touches = []
 views = ["ds: borrowed"]
 signature = "(ds: ref Vec[Dir]) -> bool"
+
+[fn."has_props"]
+sync = true
+panics = false
+touches = []
+views = ["p: borrowed"]
+signature = "(p: ref Props) -> bool"
 
 [fn."hex"]
 sync = true
@@ -528,6 +539,13 @@ touches = []
 views = ["s: borrowed"]
 signature = "(s: String) -> bool"
 
+[fn."is_leaf"]
+sync = true
+panics = false
+touches = []
+views = ["n: borrowed"]
+signature = "(n: ref Node) -> bool"
+
 [fn."is_marker_at"]
 sync = true
 panics = false
@@ -598,6 +616,13 @@ touches = []
 views = ["ds: borrowed", "t: borrowed"]
 signature = "(ds: ref Vec[Dir], t: ref String?, keep k: TagKind) -> TagKind"
 
+[fn."last_end"]
+sync = true
+panics = false
+touches = []
+views = ["rest: borrowed"]
+signature = "(first: u32, rest: ref Vec[u32]) -> u32"
+
 [fn."leading_number"]
 sync = true
 panics = false
@@ -612,6 +637,15 @@ panics = false
 touches = []
 views = ["t: borrowed"]
 signature = "(t: String) -> bool"
+
+[fn."leaf_event"]
+sync = true
+returns = "anchor: ref(n), style: ref(n), text: ref(n), value: ref(n)"
+keeps = ["n"]
+panics = true
+touches = []
+views = ["n: borrowed", "ds: borrowed", "<result>: borrowed"]
+signature = "(keep n: Node, ds: ref Vec[Dir]) -> Event"
 
 [fn."line_part"]
 sync = true
@@ -727,6 +761,20 @@ panics = true
 touches = []
 views = ["n: borrowed"]
 signature = "(n: ref Node) -> i64"
+
+[fn."none_props"]
+sync = true
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "() -> Props"
+
+[fn."null_event"]
+sync = true
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(a: u32) -> Event"
 
 [fn."offset_of"]
 sync = true

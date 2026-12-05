@@ -392,7 +392,9 @@ pub grammar Yaml {
 		| not(Marker) not(eof) => m:count(" ") b:EBlockAt([], left, m, -1, none_props(), 1) -> { b }
 	// `DocAfter`: a node on the line of `---`, on the lines below, or none.
 	rule EDocAfter(ds: Vec[Dir], left: i64) -> u32 =
-		s:count(" " | "\t") if(s > 0) not(NoNode) => b:ESpaced(ds, left, -1, none_props(), 2) -> { b }
+		s:count(" " | "\t") if(s > 0) not(NoNode) => b:ESpaced(ds, left, -1, none_props(), 2) -> {
+			b
+		}
 		| Eol i:Indentation Unmarked(i) not(NoNode) => b:EBlockAt(ds, left, i, -1, none_props(), 2) -> {
 			b
 		}
@@ -424,31 +426,49 @@ pub grammar Yaml {
 	// first byte.
 	rule ESpaced(ds: Vec[Dir], left: i64, n: i64, p: Props, d: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> u32 =
 		peek("!" | "&") => b:EPropped(ds, left, n, p, d; c: c, k: k) -> { b }
-		| peek("|" | ">") => v:BlockScalar(n; k: k) BlockTail b:ELeaf(v, p, d, ds) -> { b }
+		| peek("|" | ">") => v:BlockScalar(n; k: k) BlockTail -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			if d > 0 {
+				emit doc_start(e.start, d)
+			}
+			emit e
+			b
+		}
 		| b:EInline(ds, left, n, p, d; k: k) -> { b }
 
 	// `Seq`: the start event at the first `- `, the entries, the end event.
 	rule ESeq(ds: Vec[Dir], left: i64, m: i64, p: Props, d: i64; k: TagKind = TagKind::Untagged) -> u32 =
 		SeqLevel(left) => if(fits_kind(k, false), "a node its tag fits") a:here
-		Opening(EventKind::SequenceStart, a, p, d, false, ds) e:ESeqEntry(ds, left - 1, m) r:ESeqMore(ds, left - 1, m)* -> {
+		Opening(EventKind::SequenceStart, a, p, d, false, ds) e:ESeqEntry(ds, left - 1, m) r:ESeqMore(ds, left - 1, m)
+		* -> {
 			let b = last_end(e, r)
 			emit bare(EventKind::SequenceEnd, b, b)
 			b
 		}
 	rule ESeqEntry(ds: Vec[Dir], left: i64, m: i64) -> u32 = "-" b:EAfter(ds, left, m) -> { b }
-	rule ESeqMore(ds: Vec[Dir], left: i64, m: i64) -> u32 = " "{m} "-" peek(Gap) => b:EAfter(ds, left, m) -> { b }
+	rule ESeqMore(ds: Vec[Dir], left: i64, m: i64) -> u32 = " "{
+		m
+	} "-" peek(Gap) => b:EAfter(ds, left, m) -> { b }
 
 	// `Map`: an explicit or empty-key first entry, or an implicit key read
 	// up to its `:` (`MapHead`), which hands over the start event and the key.
 	rule EMap(ds: Vec[Dir], left: i64, m: i64, p: Props, d: i64; k: TagKind = TagKind::Untagged) -> u32 =
 		MapLevel(ds, left) => if(fits_kind(k, true), "a node its tag fits") a:here
-		Opening(EventKind::MappingStart, a, p, d, false, ds) e:EMapEntry(ds, left - 1, m) r:EMapMore(ds, left - 1, m)* -> {
+		Opening(EventKind::MappingStart, a, p, d, false, ds) e:EMapEntry(ds, left - 1, m) r:EMapMore(ds, left - 1, m)
+		* -> {
 			let b = last_end(e, r)
 			emit bare(EventKind::MappingEnd, b, b)
 			b
 		}
 		| if(left > 0) peek(ColonOnLine) if(fits_kind(k, true), "a node its tag fits")
-		MapHead(ds, left - 1, p, d) => v:EAfter(ds, left - 1, m; c: Ctx::BlockOut) r:EMapMore(ds, left - 1, m)* -> {
+		MapHead(ds, left - 1, p, d) => v:EAfter(ds, left - 1, m; c: Ctx::BlockOut) r:EMapMore(ds, left - 1, m)
+		* -> {
 			let b = last_end(v, r)
 			emit bare(EventKind::MappingEnd, b, b)
 			b
@@ -519,32 +539,9 @@ pub grammar Yaml {
 			emit opening(kind, s, s, flow, p.anchor, p.tag, ds)
 		}
 
-	// A scalar's or an alias's event, `v` with the properties `p` of a line
-	// above, after the document's start where it is a root (`d`); its end.
-	rule ELeaf(v: Node, p: Props, d: i64, ds: Vec[Dir]) -> u32 =
-		"" -> {
-			let b = v.end
-			let s = if has_props(p) { p.start } else { v.start }
-			if d > 0 {
-				emit doc_start(s, d)
-			}
-			emit leaf_event(
-				Node {
-					start: s,
-					end: b,
-					anchor: p.anchor ?? v.anchor,
-					tag: p.tag ?? v.tag,
-					flow: v.flow,
-					raw: v.raw,
-					style: v.style,
-					value: v.value,
-				},
-				ds,
-			)
-			b
-		}
 	// The properties of a line above, `p`, and the node's own, `q`, as one:
-	// the node starts at the first.
+	// the node starts at the first. A rule, not a function: a function of
+	// two values that view the input lowers without a lifetime (Found, #3197).
 	rule Joined(p: Props, q: Props) -> Props =
 		"" -> {
 			Props {
@@ -562,7 +559,20 @@ pub grammar Yaml {
 		j:Joined(p, q) b:EPropTail(ds, left, n, j, d; c: c, k: kind_with(ds, q.tag, k)) -> { b }
 	// `PropTail`, `k` the kind the properties give.
 	rule EPropTail(ds: Vec[Dir], left: i64, n: i64, p: Props, d: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> u32 =
-		s:count(" " | "\t") if(s > 0) peek("|" | ">") => v:BlockScalar(n; k: k) BlockTail b:ELeaf(v, p, d, ds) -> { b }
+		s:count(" " | "\t") if(s > 0) peek("|" | ">") => v:BlockScalar(n; k: k) BlockTail -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			if d > 0 {
+				emit doc_start(e.start, d)
+			}
+			emit e
+			b
+		}
 		| s:count(" " | "\t") if(s > 0) not(NoNode) => b:EInline(ds, left, n, p, d; k: k) -> { b }
 		| Eol i:Indentation Unmarked(i) BelowStarts(i, n, c) => b:EBlockAt(ds, left, i, n, p, d; c: c, k: k) -> {
 			b
@@ -581,8 +591,12 @@ pub grammar Yaml {
 		s:count(" ") if(s > 0 && c == Ctx::BlockIn) peek(Dash) => b:ESeq(ds, left, m + 1 + s, none_props(), 0) -> {
 			b
 		}
-		| s:count(" ") if(s > 0 && c == Ctx::BlockIn) b:EMap(ds, left, m + 1 + s, none_props(), 0) -> { b }
-		| s:count(" " | "\t") if(s > 0) not(NoNode) => b:ESpaced(ds, left, m, none_props(), 0; c: c) -> { b }
+		| s:count(" ") if(s > 0 && c == Ctx::BlockIn) b:EMap(ds, left, m + 1 + s, none_props(), 0) -> {
+			b
+		}
+		| s:count(" " | "\t") if(s > 0) not(NoNode) => b:ESpaced(ds, left, m, none_props(), 0; c: c) -> {
+			b
+		}
 		| Eol i:Indentation Unmarked(i) BelowStarts(i, m, c) => b:EBlockAt(ds, left, i, m, none_props(), 0; c: c) -> {
 			b
 		}
@@ -600,10 +614,62 @@ pub grammar Yaml {
 		| peek("{") => if(fits_kind(k, true), "a node its tag fits") b:EFlowMap(ds, left, n, p, d) Eol Blanks -> {
 			b
 		}
-		| v:Double(n, k) Eol Blanks b:ELeaf(v, p, d, ds) -> { b }
-		| v:Single(n, k) Eol Blanks b:ELeaf(v, p, d, ds) -> { b }
-		| v:Alias if(!has_props(p), "a node its tag fits") Eol Blanks b:ELeaf(v, p, d, ds) -> { b }
-		| v:Plain(n, false, true; k: k) Eol Blanks b:ELeaf(v, p, d, ds) -> { b }
+		| v:Double(n, k) Eol Blanks -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			if d > 0 {
+				emit doc_start(e.start, d)
+			}
+			emit e
+			b
+		}
+		| v:Single(n, k) Eol Blanks -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			if d > 0 {
+				emit doc_start(e.start, d)
+			}
+			emit e
+			b
+		}
+		| v:Alias if(!has_props(p), "a node its tag fits") Eol Blanks -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			if d > 0 {
+				emit doc_start(e.start, d)
+			}
+			emit e
+			b
+		}
+		| v:Plain(n, false, true; k: k) Eol Blanks -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			if d > 0 {
+				emit doc_start(e.start, d)
+			}
+			emit e
+			b
+		}
 
 	// `FlowSeq`: the start event at `[`, the entries, the end event at `]`.
 	rule EFlowSeq(ds: Vec[Dir], left: i64, n: i64, p: Props, d: i64) -> u32 =
@@ -628,15 +694,14 @@ pub grammar Yaml {
 		Opening(EventKind::MappingStart, a, none_props(), 0, true, ds) EmptyKey(a) b:EFlowTail(ds, left - 1, n; pair: true) -> {
 			emit bare(EventKind::MappingEnd, b, b)
 		}
-		| kt:bytes(k:FlowAny(ds, left, n)) c:IsPair
-		if(!c || one_line(kt), "an implicit key on one line")
-		if(!c || depth_of(k) < left, "nesting within the depth limit")
-		ItemOrPair(ds, k, c) => EPairValue(ds, left - 1, n, c) -> { }
+		| c:ItemOrPair(ds, left, n) => EPairValue(ds, left - 1, n, c) -> { }
 	rule IsPair -> bool = peek(Sp ":") -> { true } | "" -> { false }
-	// A flow sequence's node `k`, as itself or, where `c`, as a pair's key
-	// after the pair's start event.
-	rule ItemOrPair(ds: Vec[Dir], k: Node, c: bool) =
-		"" -> {
+	// A flow sequence's node `k`, read as a `Node`, handed over as itself or,
+	// where a `:` follows (`c`, the result), as a pair's key after the pair's
+	// start event.
+	rule ItemOrPair(ds: Vec[Dir], left: i64, n: i64) -> bool =
+		kt:bytes(k:FlowAny(ds, left, n)) c:IsPair if(!c || one_line(kt), "an implicit key on one line")
+		if(!c || depth_of(k) < left, "nesting within the depth limit") -> {
 			if c {
 				emit opening(EventKind::MappingStart, k.start, k.start, true, null, null, ds)
 			}
@@ -649,6 +714,7 @@ pub grammar Yaml {
 					emit ev
 				}
 			}
+			c
 		}
 	// The pair's value and end event, where `c`.
 	rule EPairValue(ds: Vec[Dir], left: i64, n: i64, c: bool) =
@@ -671,7 +737,9 @@ pub grammar Yaml {
 		}
 	rule EFlowMapBody(ds: Vec[Dir], left: i64, n: i64) -> u32 =
 		"}" b:here -> { b }
-		| EFlowEntry(ds, left, n) Fs(n) EFlowEntryNext(ds, left, n)* ("," Fs(n))? "}" b:here -> { b }
+		| EFlowEntry(ds, left, n) Fs(n) EFlowEntryNext(ds, left, n)* ("," Fs(n))? "}" b:here -> {
+			b
+		}
 	rule EFlowEntryNext(ds: Vec[Dir], left: i64, n: i64) = "," Fs(n) not("}") => EFlowEntry(ds, left, n) Fs(n) -> { }
 	// `FlowEntry`: `? a : b`, or an implicit entry. Inside a mapping a key
 	// is handed over as it is read.
@@ -706,7 +774,7 @@ pub grammar Yaml {
 		| b:EFlowNode(ds, left, n, none_props(), TagKind::Untagged) -> { b }
 	// `FlowPropTail`: a node after the properties `p`, or none.
 	rule EFlowPropTail(ds: Vec[Dir], left: i64, n: i64, p: Props) -> u32 =
-		Fs(n) not("," | "]" | "}" | ":" not(PlainSafe(true))) => b:EFlowNode(ds, left, n, p, tag_kind(ds, p.tag)) -> {
+		Fs(n) not("," | "]" | "}") not(":" not(PlainSafe(true))) => b:EFlowNode(ds, left, n, p, tag_kind(ds, p.tag)) -> {
 			b
 		}
 		| if(empty_fits(tag_kind(ds, p.tag)), "a node its tag fits") -> {
@@ -716,12 +784,56 @@ pub grammar Yaml {
 		}
 	// `FlowNode`, with the properties `p` and the kind `k` they give.
 	rule EFlowNode(ds: Vec[Dir], left: i64, n: i64, p: Props, k: TagKind) -> u32 =
-		peek("[") => if(fits_kind(k, false), "a node its tag fits") b:EFlowSeq(ds, left, n, p, 0) -> { b }
-		| peek("{") => if(fits_kind(k, true), "a node its tag fits") b:EFlowMap(ds, left, n, p, 0) -> { b }
-		| v:Double(n, k) b:ELeaf(v, p, 0, ds) -> { b }
-		| v:Single(n, k) b:ELeaf(v, p, 0, ds) -> { b }
-		| v:Alias if(!has_props(p), "a node its tag fits") b:ELeaf(v, p, 0, ds) -> { b }
-		| v:Plain(n, true, true; k: k) b:ELeaf(v, p, 0, ds) -> { b }
+		peek("[") => if(fits_kind(k, false), "a node its tag fits") b:EFlowSeq(ds, left, n, p, 0) -> {
+			b
+		}
+		| peek("{") => if(fits_kind(k, true), "a node its tag fits") b:EFlowMap(ds, left, n, p, 0) -> {
+			b
+		}
+		| v:Double(n, k) -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			emit e
+			b
+		}
+		| v:Single(n, k) -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			emit e
+			b
+		}
+		| v:Alias if(!has_props(p), "a node its tag fits") -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			emit e
+			b
+		}
+		| v:Plain(n, true, true; k: k) -> {
+			let b = v.end
+			let mut e = leaf_event(v, ds)
+			if has_props(p) {
+				e.start = p.start
+				e.anchor = p.anchor
+				e.tag = resolved(ds, p.tag)
+			}
+			emit e
+			b
+		}
 	// Whether `...` ends the document just read, and whether it is the last.
 	rule Ended -> bool = peek(DocEnd) -> { true } | "" -> { false }
 	rule AtEnd -> bool = peek(DocEnd* eof) -> { true } | "" -> { false }
@@ -2984,25 +3096,77 @@ fn opening(
 // events and its end; a scalar's or an alias's one event. One list for the
 // whole walk, so no event is copied once per level around it. A start event
 // has the empty span at its node's start (ADR-yaml-1 D7), as `Yaml::events`
-// hands it over before the node is read.
+// hands it over before the node is read. A leaf's event is `leaf_event`'s,
+// written out here: `walk` borrows its node, and `leaf_event` takes its own.
 fn walk(mut n: Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 	match n.value {
 		Value::Seq(items) => {
-			out.push(opening(EventKind::SequenceStart, n.start, n.start, n.flow, n.anchor, n.tag, ds))
+			out.push(opening(
+				EventKind::SequenceStart,
+				n.start,
+				n.start,
+				n.flow,
+				n.anchor,
+				n.tag,
+				ds,
+			))
 			for mut x in items {
 				walk(x, ds, out)
 			}
 			out.push(bare(EventKind::SequenceEnd, n.end, n.end))
 		}
 		Value::Map(entries) => {
-			out.push(opening(EventKind::MappingStart, n.start, n.start, n.flow, n.anchor, n.tag, ds))
+			out.push(opening(
+				EventKind::MappingStart,
+				n.start,
+				n.start,
+				n.flow,
+				n.anchor,
+				n.tag,
+				ds,
+			))
 			for mut e in entries {
 				walk(e.key, ds, out)
 				walk(e.value, ds, out)
 			}
 			out.push(bare(EventKind::MappingEnd, n.end, n.end))
 		}
-		else => out.push(leaf_event(n, ds))
+		Value::Alias(a) => out.push(Event {
+			kind: EventKind::Alias,
+			start: n.start,
+			end: n.end,
+			explicit: false,
+			flow: false,
+			anchor: null,
+			tag: null,
+			style: Style::Plain,
+			value: a,
+			text: null,
+		})
+		Value::Str(s) => out.push(Event {
+			kind: EventKind::Scalar,
+			start: n.start,
+			end: n.end,
+			explicit: false,
+			flow: false,
+			anchor: n.anchor,
+			tag: resolved(ds, n.tag),
+			style: s.style,
+			value: n.raw,
+			text: taken_text(s),
+		})
+		else => out.push(Event {
+			kind: EventKind::Scalar,
+			start: n.start,
+			end: n.end,
+			explicit: false,
+			flow: false,
+			anchor: n.anchor,
+			tag: resolved(ds, n.tag),
+			style: n.style,
+			value: n.raw,
+			text: null,
+		})
 	}
 }
 
