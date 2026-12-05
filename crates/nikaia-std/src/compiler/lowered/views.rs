@@ -1882,14 +1882,29 @@ pub(crate) fn rsrc_struct_fields(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &
             if written == named && ty.either && rsrc_text_or_none(asked, ty) && whole { moves_in = true; }
             if written == named && !ty.either && whole && !rsrc_type_holds_view(asked, ty) { moves_in = true; }
         }
-        if moves_in {
-            let mut kept = rsrc_none();
-            for entry in more.iter() { if !entry.starts_with('!') && !entry.starts_with('=') { kept.insert(nikaia_std::block::Text::from(entry.to_string())); } }
-            more = kept;
-        }
+        if moves_in { more = rsrc_moved_in(&more, &rsrc_bare_name(asked, (field.value).as_ref(), named)); }
         if !owning { rsrc_join(&mut out, &rsrc_under(named, &more)); }
     }
     out
+}
+
+#[inline(always)]
+pub(crate) fn rsrc_moved_in(more: &collections::BTreeSet<String>, name: &str) -> collections::BTreeSet<String> {
+    let mut kept = rsrc_none();
+    for entry in more.iter() {
+        let param = rsrc_param_of(entry);
+        let owned = nikaia_std::index::or_maybe(param.strip_prefix('!'), || param.strip_prefix('='));
+        if !(entry.starts_with('!') || entry.starts_with('=')) || nikaia_std::index::or(owned, || "") != name { kept.insert(nikaia_std::block::Text::from(entry.to_string())); }
+    }
+    kept
+}
+
+pub(crate) fn rsrc_bare_name(asked: &Asked<'_, '_, '_>, value: Option<&Expr>, named: &str) -> String {
+    let given = match value { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(named.to_string()) };
+    match given {
+        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(asked.names.resolve(n).to_string()) },
+        _ => nikaia_std::block::Text::from(named.to_string()),
+    }
 }
 
 pub(crate) fn rsrc_bare_variable(value: Option<&Expr>) -> bool {
@@ -1915,11 +1930,7 @@ pub(crate) fn rsrc_ledger_fields(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &
         let named = asked.names.resolve(field.name);
         let mut more = rsrc_none();
         if field.value.is_none() { more = rsrc_of_name(&flow, named); } else { more = rsrc_maybe(unit, asked, here, known, &mut &mut *own_buffer, Option::as_ref(&field.value), flow); }
-        if nikaia_std::list::contains(&entry.mixed, &named) && (field.value.is_none() || rsrc_bare_variable(Option::as_ref(&field.value))) {
-            let mut kept = rsrc_none();
-            for source in more.iter() { if !source.starts_with('!') && !source.starts_with('=') { kept.insert(nikaia_std::block::Text::from(source.to_string())); } }
-            more = kept;
-        }
+        if nikaia_std::list::contains(&entry.mixed, &named) && (field.value.is_none() || rsrc_bare_variable(Option::as_ref(&field.value))) { more = rsrc_moved_in(&more, &rsrc_bare_name(asked, (field.value).as_ref(), named)); }
         rsrc_join(&mut out, &rsrc_under(named, &more));
     }
     out

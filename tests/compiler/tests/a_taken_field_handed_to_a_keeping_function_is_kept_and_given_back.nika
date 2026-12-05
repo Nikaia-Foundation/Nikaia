@@ -1,0 +1,42 @@
+// A `let` over a field of a `mut` parameter is a taking when its name is
+// handed to a function that keeps that parameter (ADR-views-v4 D23); the
+// field is given back by the assignment after it, so `walk` is accepted.
+
+struct Node {
+	tag: String?,
+}
+
+struct Event {
+	tag: String?,
+}
+
+fn decoded(s: String) -> String {
+	if s.contains("%") {
+		return s.replace("%", "")
+	}
+	return s
+}
+
+fn resolved(t: String?) -> String? {
+	if t == null {
+		return null
+	}
+	return decoded(t ?? "")
+}
+
+fn walk(mut n: Node, mut out: Vec[Event]) {
+	let tag = n.tag
+	n.tag = null
+	out.push(Event { tag: resolved(tag) })
+}
+
+fn main() throws {
+	let mut out: Vec[Event] = []
+	let mut nodes = [Node { tag: "a%b" }, Node { tag: "x" }, Node { tag: null }]
+	for mut n in nodes {
+		walk(n, out)
+	}
+	for e in out {
+		println(e.tag ?? "-")
+	}
+}
