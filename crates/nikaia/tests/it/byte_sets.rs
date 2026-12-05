@@ -325,8 +325,9 @@ fn a_position_find_all_yields_indexes_its_bytes_without_a_check() {
 
 /// #771: a `Bytes` handed to a function or a method as `ref` keeps its
 /// length across the call, so a position `find_all` yields still indexes it
-/// without a check; a `Vec[u8]` handed to a `mut` parameter loses what the
-/// walk knew of its length, and its index keeps the check.
+/// without a check; a `Vec[u8]` handed to a `mut` parameter that may shrink
+/// it loses what the walk knew of its length, and its index keeps the check
+/// (one that only grows it keeps the facts, ADR-prover-found-facts-v1 D16).
 const HANDED_ON: &str = "use std::bytes\n\
 \n\
 struct Holder {\n\
@@ -339,6 +340,9 @@ impl Holder {\n\
     }\n\
 \n\
     fn grow(self, mut v: Vec[u8]) {\n\
+        if v.len() > 5 {\n\
+            v.clear()\n\
+        }\n\
         v.push(self.base as u8)\n\
     }\n\
 }\n\
