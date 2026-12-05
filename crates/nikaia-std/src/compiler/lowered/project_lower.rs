@@ -198,7 +198,10 @@ pub(crate) fn project_lower_published(ledger: Ledger, published: &collections::B
     for (key, found) in published.iter() {
         let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut kept: Vec<(String, String)> = vec![];
-        if found.ensures.is_empty() { kept = project_lower_pairs(std::mem::take(&mut contract.ensures), std::mem::take(&mut contract.from)); }
+        if found.ensures.is_empty() {
+            let before = contract.requires.len() as i64;
+            kept = project_lower_pairs(std::mem::take(&mut contract.ensures), std::mem::take(&mut contract.from), before);
+        }
         contract.requires = found.requires.copy_owned();
         contract.ensures = found.ensures.copy_owned();
         contract.from = found.from.copy_owned();
@@ -214,9 +217,9 @@ pub(crate) fn project_lower_published(ledger: Ledger, published: &collections::B
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn project_lower_pairs(ensures: Vec<String>, from: Vec<String>) -> Vec<(String, String)> {
+pub(crate) fn project_lower_pairs(ensures: Vec<String>, from: Vec<String>, requires: i64) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
-    for (e, f) in ensures.into_iter().zip(from.into_iter()) { out.push((e, f)); }
+    for (e, f) in ensures.into_iter().zip(from.into_iter().skip(nikaia_std::count::of(requires))) { out.push((e, f)); }
     out
 }
 
