@@ -1,0 +1,32 @@
+// A local that keeps a literal's part lent into a text field may be used
+// before its source changes, and a copied part leaves the source free
+// (ADR-views-v4 D9, #3019).
+struct N {
+	raw: String,
+	k: i64,
+}
+
+struct E {
+	v: String,
+}
+
+struct P {
+	k: i64,
+}
+
+fn make() -> String {
+	let mut s = String()
+	s.push_str("abc def")
+	return s
+}
+
+fn main() throws {
+	let mut ns = [N { raw: make(), k: 1 }]
+	let e = E { v: ns[0].raw }
+	println(e.v)
+	ns[0].raw = make()
+	let mut ps: Vec[P] = []
+	ps.push(P { k: ns[0].k })
+	ns[0].k = 2
+	println(f"{ps[0].k} {ns[0].k} {ns[0].raw}")
+}

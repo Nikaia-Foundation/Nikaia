@@ -1,0 +1,35 @@
+error[NK2305]: `ns` is changed here, but `es` may point into its data and is used later.
+   --> tests/a_list_keeping_a_lent_field_views_its_source.nika:26:2
+    |
+ 23 | 	for n in ns {
+    |  - `es` keeps a view into `ns` here
+    ...
+ 26 | 	ns[0].raw = make()
+    |  ^^ `ns` changes here
+ 27 | 	println(es[0].v)
+    |          -- `es` is used here, after the change
+    |
+    = help: Use `es` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `ns` is changed here, but `es` may point into its data and is used later.
+   --> tests/a_list_keeping_a_lent_field_views_its_source.nika:34:2
+    |
+ 33 | 	es.push(E { v: ns[0].raw })
+    |  -- `es` keeps a view into `ns` here
+ 34 | 	ns.push(N { raw: make() })
+    |  ^^ `ns` changes here
+ 35 | 	println(es[0].v)
+    |          -- `es` is used here, after the change
+    |
+    = help: Use `es` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `ns` is changed here, but `e` may point into its data and is used later.
+   --> tests/a_list_keeping_a_lent_field_views_its_source.nika:41:2
+    |
+ 40 | 	let e = E { v: ns[0].raw }
+    |      - `e` keeps a view into `ns` here
+ 41 | 	ns[0].raw = make()
+    |  ^^ `ns` changes here
+ 42 | 	println(e.v)
+    |          - `e` is used here, after the change
+    |
+    = help: Use `e` before this change, or put a copy of the text into it with `.clone()`.
+3 changes to data a view still to be used may point into
