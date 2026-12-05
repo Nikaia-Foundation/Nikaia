@@ -12,16 +12,16 @@ bounds in src/main.nika: 63 indexes, 63 proved; 106 operations, 80 proved
   2205  self.expanded + nodes                 justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
   2214  self.expanded += nodes                justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
   2215  self.made += nodes                    justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
-  2792  n + d                                 justified: a count over the input, which its length bounds: an indentation and an indicator digit
-  2816  from + (…)                            justified: a count over the input, which its length bounds: an offset into the scalar's text
-  2858  row - prev - 1                        justified: a count over the input, which its length bounds: a count of a block scalar's lines
-  2867  row += 1                              justified: a count over the input, which its length bounds: a count of a block scalar's lines
-  2885  rows - prev                           justified: a count over the input, which its length bounds: a count of a block scalar's lines
-  3022  value * radix + hex_value(…)          justified: at most 16 hex digits, the first at most 7, or 21 octal: `radix_value`'s guard keeps it within `i64`
-  3022  value * radix                         justified: at most 16 hex digits, the first at most 7, or 21 octal: `radix_value`'s guard keeps it within `i64`
-  3233  self.column += 1                      justified: a column of the text the library writes, which its length bounds
-  3292  self.indent += 2                      justified: an indentation of the text the library writes, at most twice the depth
-  3579  (…) + tag_length(n.tag)               justified: a count over the input, which its length bounds: a tag's length
-  3599  length += …                           justified: a count over the input, which its length bounds: the length of a node's text
-  3660  (width - 1) * 4                       justified: a width the callers write as a literal, 2 to 8 digits
-  3733  at + utf8_length(c)                   justified: a count over the input, which its length bounds: a byte offset into the scalar's text
+  2821  n + d                                 justified: a count over the input, which its length bounds: an indentation and an indicator digit
+  2845  from + (…)                            justified: a count over the input, which its length bounds: an offset into the scalar's text
+  2887  row - prev - 1                        justified: a count over the input, which its length bounds: a count of a block scalar's lines
+  2896  row += 1                              justified: a count over the input, which its length bounds: a count of a block scalar's lines
+  2914  rows - prev                           justified: a count over the input, which its length bounds: a count of a block scalar's lines
+  3051  value * radix + hex_value(…)          justified: at most 16 hex digits, the first at most 7, or 21 octal: `radix_value`'s guard keeps it within `i64`
+  3051  value * radix                         justified: at most 16 hex digits, the first at most 7, or 21 octal: `radix_value`'s guard keeps it within `i64`
+  3262  self.column += 1                      justified: a column of the text the library writes, which its length bounds
+  3321  self.indent += 2                      justified: an indentation of the text the library writes, at most twice the depth
+  3608  (…) + tag_length(n.tag)               justified: a count over the input, which its length bounds: a tag's length
+  3628  length += …                           justified: a count over the input, which its length bounds: the length of a node's text
+  3689  (width - 1) * 4                       justified: a width the callers write as a literal, 2 to 8 digits
+  3762  at + utf8_length(c)                   justified: a count over the input, which its length bounds: a byte offset into the scalar's text
