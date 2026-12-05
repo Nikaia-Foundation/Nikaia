@@ -451,6 +451,10 @@ impl EmitState {
         }
         Ok(n)
     }
+    pub(crate) fn splits_an_alternative(&self, world: &EmitWorld<'_, '_, '_, '_>, arms: &[MatchArm]) -> bool {
+        for arm in arms.iter() { if emit_match_alternatives(&arm.pattern) && self.looks_inside_a_box(world, &arm.pattern) { return true; } }
+        false
+    }
     pub(crate) fn nest_alternatives(&self, world: &EmitWorld<'_, '_, '_, '_>, pattern: &MatchPattern, wanted: i64, before: i64) -> (i64, bool) {
         let mut n = before;
         let mut found = false;
@@ -849,6 +853,29 @@ impl EmitState {
                 return Ok(());
             }
             self.emit_core_match_over_a_sum(world, walk, out, host, &sum, arms, depth, flow, scope)?;
+            return Ok(());
+        }
+        if self.splits_an_alternative(world, arms) {
+            let mut split: Vec<MatchArm> = vec![];
+            for arm in arms.iter() {
+                let mut alone = true;
+                match &arm.pattern {
+                    MatchPattern::Or(alternatives) => {
+                        if self.looks_inside_a_box(world, &arm.pattern) {
+                            alone = false;
+                            split.reserve(alternatives.iter().size_hint().0); for alternative in alternatives.iter() {
+                                split.push(MatchArm { pattern: alternative.clone(), guard: match arm.guard.as_ref() {
+                                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                    None => None,
+                                }, body: arm.body.clone() });
+                            }
+                        }
+                    },
+                    _ => { },
+                }
+                if alone { split.push(arm.clone()); }
+            }
+            self.emit_core_match(world, walk, out, host, value, &split, depth, flow, scope)?;
             return Ok(());
         }
         let answer = emit_match_yes_or_no(arms);

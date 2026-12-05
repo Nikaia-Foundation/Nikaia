@@ -950,6 +950,17 @@ impl EmitState {
 		return n
 	}
 
+	/// Whether an arm's pattern is an `|` at its top that looks into a boxed
+	/// part, which is written as an arm per alternative (ADR-246 D5 item 4).
+	fn splits_an_alternative(ref self, world: ref EmitWorld, arms: ref Vec[MatchArm]) -> bool {
+		for arm in arms {
+			if emit_match_alternatives(arm.pattern) && self.looks_inside_a_box(world, arm.pattern) {
+				return true
+			}
+		}
+		return false
+	}
+
 	/// Whether the boxed part number `wanted` of a pattern (numbered as
 	/// `emit_core_nest_written` numbers them from `before`) is an `|` at its
 	/// top, which a `let … else` writes in parentheses (#3246). What comes back
@@ -1808,6 +1819,37 @@ impl EmitState {
 				return
 			}
 			self.emit_core_match_over_a_sum(world, walk, out, host, sum, arms, depth, flow, scope)
+			return
+		}
+		// **An arm whose `|` at the top looks into a boxed part is the arms of
+		// its alternatives in order** (ADR-246 D5 item 4, #3247), each with the
+		// arm's guard and body, written once per alternative: each is then an
+		// arm of D5 item 1, or a plain one. A copy keeps the body's node keys, so
+		// every fact the checker filed under the arm reaches each.
+		if self.splits_an_alternative(world, arms) {
+			let mut split: Vec[MatchArm] = []
+			for arm in arms {
+				let mut alone = true
+				match arm.pattern {
+					MatchPattern::Or(alternatives) => {
+						if self.looks_inside_a_box(world, arm.pattern) {
+							alone = false
+							for alternative in alternatives {
+								split.push(MatchArm {
+									pattern: alternative.clone(),
+									guard: arm.guard?.clone(),
+									body: arm.body.clone(),
+								})
+							}
+						}
+					},
+					else => {},
+				}
+				if alone {
+					split.push(arm.clone())
+				}
+			}
+			self.emit_core_match(world, walk, out, host, value, split, depth, flow, scope)
 			return
 		}
 		// **A `match` that only answers `true` or `false` is a `matches!`** (0.0.249):
