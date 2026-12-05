@@ -1,0 +1,11 @@
+5
+7
+2
+(2 + 3)
+guarded: 4
+guarded: 6
+guarded: (1 + 2)
+lent: (2 * 3) 8 kept
+lent again: (0 + (2 * 3))
+first: 3 4
+first: -1 -2

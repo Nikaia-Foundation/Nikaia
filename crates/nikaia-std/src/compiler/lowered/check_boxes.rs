@@ -11,7 +11,12 @@ pub enum CheckDepth {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_pattern_inside_a_box(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span) { self.a_pattern_inside_a_box_at(world, pattern, span, &CheckDepth::Arm); }
+    pub(crate) fn a_pattern_inside_a_box(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span) {
+        match pattern {
+            MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { self.a_pattern_inside_a_box_at(world, alternative, span, &CheckDepth::Arm); } },
+            _ => { self.a_pattern_inside_a_box_at(world, pattern, span, &CheckDepth::Arm); },
+        }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_pattern_inside_a_box_at(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span, at: &CheckDepth) {
@@ -45,7 +50,7 @@ impl CheckState {
                 return;
             },
             CheckDepth::InsideABox => { why = "inside a part that is itself behind a pointer"; },
-            CheckDepth::InAlternative => { why = "in one alternative of an `|` pattern"; },
+            CheckDepth::InAlternative => { why = "in one alternative of an `|` below the top of the arm's pattern"; },
         }
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         written.reserve(path.iter().size_hint().0); for symbol in path.iter() {
@@ -53,7 +58,7 @@ impl CheckState {
             written.push(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
         }
         let owner = nikaia_std::block::Text::from(written.join("::"));
-        self.findings.push(check_refusal("NK1193", span, format!("This pattern looks inside {} of `{}`, which holds its own type, {}, and patterns can't look that far yet.", what, owner, why), vec![String::from("A part that holds its own type is stored behind a pointer. A pattern can look inside one such part per arm, outside an `|`.")], Some(String::from("Bind the part to a name here, and `match` on that name inside the arm."))));
+        self.findings.push(check_refusal("NK1193", span, format!("This pattern looks inside {} of `{}`, which holds its own type, {}, and patterns can't look that far yet.", what, owner, why), vec![String::from("A part that holds its own type is stored behind a pointer. A pattern can look one level inside such parts, from the arm's pattern or from an alternative of an `|` at its top.")], Some(String::from("Bind the part to a name here, and `match` on that name inside the arm."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -245,7 +250,13 @@ impl CheckState {
             None => None,
         }, || collections::BTreeSet::new().into());
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
-        for arm in arms.iter() { if arm.guard.is_none() && !self.looks_inside_a_box(world, &arm.pattern) { variants_named(world, &arm.pattern, &mut named); } }
+        for arm in arms.iter() {
+            if arm.guard.is_some() { continue; }
+            match &arm.pattern {
+                MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { if !self.looks_inside_a_box(world, alternative) { variants_named(world, alternative, &mut named); } } },
+                _ => { if !self.looks_inside_a_box(world, &arm.pattern) { variants_named(world, &arm.pattern, &mut named); } },
+            }
+        }
         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         for variant in variants.iter() { if !named.contains(nikaia_std::index::as_text(&variant)) { missing.push(format!("{}::{}", name, variant)); } }
         if !missing.is_empty() {

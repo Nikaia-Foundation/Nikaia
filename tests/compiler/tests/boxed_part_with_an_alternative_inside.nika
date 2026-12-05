@@ -1,0 +1,55 @@
+// #3246: an `|` inside a boxed part of a pattern (ADR-246 D5) is written in
+// parentheses where the rewrite puts it into a `let … else`, which takes an
+// `|` only so; and so is an `|` arm that takes the parts of a `mut` parameter
+// (ADR-094 D7). Either alternative matches (Part I 3.4), over a value and over
+// a lent one.
+enum Expr {
+	Num(i64),
+	Add(Expr, Expr),
+	Neg(Expr),
+}
+
+fn simplify(e: Expr) -> Expr {
+	return match e {
+		Expr::Add(Expr::Num(0) | Expr::Num(1), x) => x,
+		else => e,
+	}
+}
+
+fn simplified(e: ref Expr) -> i64 {
+	return match e {
+		Expr::Add(Expr::Num(0) | Expr::Num(1), x) => value(x),
+		else => -1,
+	}
+}
+
+fn unwrap(mut e: Expr) {
+	match e {
+		Expr::Num(_) => {}
+		Expr::Neg(x) | Expr::Add(_, x) => { e = x }
+	}
+}
+
+fn value(e: ref Expr) -> i64 {
+	return match e {
+		Expr::Num(n) => n,
+		else => -1,
+	}
+}
+
+fn main() throws {
+	println(f"value Num(0): {value(simplify(Expr::Add(Expr::Num(0), Expr::Num(5))))}")
+	println(f"value Num(1): {value(simplify(Expr::Add(Expr::Num(1), Expr::Num(6))))}")
+	println(f"value Num(2): {value(simplify(Expr::Add(Expr::Num(2), Expr::Num(7))))}")
+	let zero = Expr::Add(Expr::Num(0), Expr::Num(8))
+	let one = Expr::Add(Expr::Num(1), Expr::Num(9))
+	let two = Expr::Add(Expr::Num(2), Expr::Num(10))
+	println(f"lent Num(0): {simplified(zero)}")
+	println(f"lent Num(1): {simplified(one)}")
+	println(f"lent Num(2): {simplified(two)}")
+	let mut negated = Expr::Neg(Expr::Num(11))
+	unwrap(negated)
+	let mut added = Expr::Add(Expr::Num(3), Expr::Num(12))
+	unwrap(added)
+	println(f"taken: {value(negated)} {value(added)}")
+}
