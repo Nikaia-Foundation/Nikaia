@@ -752,6 +752,34 @@ impl<'x> Waiting<'x> {
         .await
     }
 
+    /// **A failure that leaves the group early waits for its tasks first**
+    /// (ADR-async-v7 D21, "Early exit waits; it does not cancel", #2981):
+    /// where `end`, the outcome of a join on the main line, is a failure,
+    /// every task of the group still running or waiting for a place is run
+    /// to its end before the failure leaves. Dropped live at the exit, a task
+    /// was cancelled at its pause and its failure lost; ended, it hands its
+    /// failure to the group as an unread one, joined to this one.
+    pub async fn settled<T, E>(&self, end: Result<T, E>) -> Result<T, E> {
+        if end.is_err() {
+            std::future::poll_fn(|cx| {
+                self.pump_waiting(cx, true);
+                let live = self
+                    .members
+                    .borrow()
+                    .iter()
+                    .flatten()
+                    .filter_map(|member| member.cell.upgrade())
+                    .any(|cell| cell.queued() || cell.running());
+                if live {
+                    return std::task::Poll::Pending;
+                }
+                std::task::Poll::Ready(())
+            })
+            .await;
+        }
+        end
+    }
+
     /// **The main line of the group runs here**: wherever it pauses, the
     /// group's running tasks are polled and the waiting ones start as places
     /// free (D37), as where it waits for one of them.
