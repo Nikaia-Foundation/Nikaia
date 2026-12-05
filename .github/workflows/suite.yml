@@ -55,12 +55,13 @@ jobs:
   # artifact and every test shard runs that exact version (#2116): runners
   # of one run may carry images with different stables.
   #
-  # **The performance gate counts in the ARM build** (owner, 2026-12-02): the
-  # ARM runner (Neoverse-N2) has the hardware counter, the x86 runners do
-  # not; see the steps at the end. The job is then named `build and perf`,
-  # the name `drive_ci_perf` reads the `PERF` lines from.
+  # **The performance gate counts on ARM** (owner, 2026-12-02): the ARM
+  # runner (Neoverse-N2) has the hardware counter, the x86 runners do not.
+  # It is the job `perf` beside the shards (#3158); only with `tests: false`
+  # it stays at the end of this job, then named `build and perf`. Both names
+  # end in `perf`, which `drive_ci_perf` reads the `PERF` lines from.
   build:
-    name: ${{ inputs.arch == 'arm64' && 'build and perf' || 'build' }}
+    name: ${{ inputs.arch == 'arm64' && !inputs.tests && 'build and perf' || 'build' }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     outputs:
@@ -266,8 +267,9 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-      # The shards start on this, not on the job's result: a red performance
-      # gate below fails the job and the suite, the tests still run.
+      # The shards wait for the whole job (`needs` is per job, not per step:
+      # run 47193203994 started them when the last save ended); this output
+      # lets them run when a step after the artifact fails.
       - name: The build is packed
         id: packed
         if: inputs.tests
@@ -288,7 +290,7 @@ jobs:
           old: ${{ steps.solver-store.outputs.cache-matched-key }}
           new: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # After the artifact, so the shards do not wait for it. The solver's
+      # After the artifact; the shards still wait for these steps. The solver's
       # caches and binary are not part of the build (their own keys). Only the newest
       # incremental session of each crate is kept; rustc would otherwise
       # carry every earlier one along.
@@ -357,20 +359,90 @@ jobs:
       # the owner accepts that (2026-12-02) over a second build in one unit.
       # A row over its tolerance, or whose output changed, fails this job and
       # so the suite. The Rust references are counted on `callgrind-x86_64`
-      # only (their x86 SIMD does not build here). On every push but a
-      # docs-only one: `tests: false` skips the tests above, the gate builds
-      # the compiler itself from the restored build.
+      # only (their x86 SIMD does not build here). Here only with
+      # `tests: false` (no shards to hold up): the gate builds the compiler
+      # itself from the restored build. Otherwise in the job `perf` below.
       - name: Install perf
-        if: inputs.arch == 'arm64' && !cancelled()
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled()
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"
           sudo sysctl -w kernel.perf_event_paranoid=1
           perf stat -x, -e instructions:u true
 
       - name: Count the baseline (perfgate)
-        if: inputs.arch == 'arm64' && !cancelled()
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled()
         # Incremental only on the compiler's build, as the suite's: in the
         # step's env it would reach the programs' std builds too.
+        env:
+          PERFGATE_METHOD: perf
+        run: |
+          CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia
+          target/release/nikaia run scripts/perfgate.nika
+
+  # **The performance gate beside the shards** (#3158). At the end of
+  # `build` it held every ARM shard back by its 105 s (perf installed 23 s,
+  # counted 82 s, run 47193203994): `needs` waits for the whole job. Here it
+  # restores the build `build` just saved for this commit (on `develop`; elsewhere
+  # the newest earlier one, as `build` does) and dates the sources back, so the
+  # baseline's `cargo build` lines find the compiler fresh. Not from the
+  # artifact: it leaves out cargo's bookkeeping, and cargo would compile
+  # everything again.
+  perf:
+    needs: build
+    if: inputs.arch == 'arm64' && inputs.tests && !cancelled() && needs.build.result == 'success'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain the repository names
+        run: |
+          rustup update stable --no-self-update
+          rustup show
+
+      - name: Name the rustc of this runner
+        id: rlib-key
+        run: echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
+
+      - name: Restore the build of this commit
+        id: incr
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
+            ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-
+
+      # As in `build` (#2403): unchanged sources older than their outputs.
+      - name: Date the sources the restored build was made from
+        if: steps.incr.outputs.cache-matched-key != ''
+        env:
+          KEY: ${{ steps.incr.outputs.cache-matched-key }}
+        run: |
+          base=${KEY##*-}
+          if ! [[ $base =~ ^[0-9a-f]{40}$ ]]; then
+            echo "no commit in the matched key $KEY: nothing dated"; exit 0
+          fi
+          if [ "$base" != "$GITHUB_SHA" ] && ! git fetch -q --depth=1 origin "$base"; then
+            echo "commit $base of the cache is gone: nothing dated, all rebuilt"; exit 0
+          fi
+          git diff --name-only --no-renames "$base" "$GITHUB_SHA" >"$RUNNER_TEMP/changed"
+          echo "changed since the cached commit $base: $(wc -l <"$RUNNER_TEMP/changed") files"
+          git ls-files -z | grep -zvxFf "$RUNNER_TEMP/changed" |
+            xargs -0 -r touch -d '2000-01-01 00:00:00 UTC'
+
+      - name: Install perf
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"
+          sudo sysctl -w kernel.perf_event_paranoid=1
+          perf stat -x, -e instructions:u true
+
+      - name: Count the baseline (perfgate)
         env:
           PERFGATE_METHOD: perf
         run: |
