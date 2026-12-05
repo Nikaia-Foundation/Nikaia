@@ -1,0 +1,56 @@
+// tools/bench-history.nika append (#3290): the rows of a run, prefixed with
+// the date, commit and version, added to the history, which starts from the
+// seed `tools/bench-history.seed.tsv`. A second run on one date replaces the
+// first's rows of that date and suite; a run on the next date adds its own.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn append(nikaia: String, repo: String, dir: String, date: String, commit: String) throws {
+	let r = process::run(
+		nikaia,
+		[
+			"run",
+			f"{repo}/tools/bench-history.nika",
+			"--",
+			"append",
+			"--history",
+			"history.tsv",
+			"--run",
+			"run.tsv",
+			"--date",
+			date,
+			"--commit",
+			commit,
+			"--version",
+			"0.0.1700",
+		]; dir: dir,
+	)
+	if !r.ok { println(f"append failed: {r.stderr}") }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	let seed = fs::read_to_string(f"{repo}/tools/bench-history.seed.tsv", fs::Root::Anywhere)
+	fs::write("history.tsv", tmp, seed)
+	fs::write("run.tsv", tmp, "game\tn-body\trust\t100\t1\ngame\tn-body\tfirst\t200\t2\n")
+	append(nikaia.clone(), repo.clone(), dir.clone(), "2026-12-04", "aaaaaaaaa")
+	fs::write("run.tsv", tmp, "game\tn-body\trust\t100\t1\ngame\tn-body\tfirst\t150\t2\n")
+	append(nikaia.clone(), repo.clone(), dir.clone(), "2026-12-04", "bbbbbbbbb")
+	fs::write("run.tsv", tmp, "game\tn-body\trust\t100\t1\ngame\tn-body\tfirst\t140\t3\n")
+	append(nikaia, repo, dir, "2026-12-05", "ccccccccc")
+	print(fs::read_to_string("history.tsv", tmp))
+}
