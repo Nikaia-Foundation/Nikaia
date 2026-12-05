@@ -1,0 +1,11 @@
+fn need(n: i64) -> i64 {
+	assert(n >= 1)
+	return n
+}
+fn main() throws {
+	let f: fn(i64) -> i64 = fn(x) {
+		if x >= 1 { return need(x) }
+		return 0
+	}
+	println(f(3))
+}

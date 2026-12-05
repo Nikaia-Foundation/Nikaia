@@ -173,7 +173,7 @@ fn main() throws {
 fn a_methods_precondition_is_proved_at_a_call_on_self() {
     let (rust, _) = lowered("facts-at-calls-self-pre", SELF_CALL);
     let sum = body(&rust, "sum");
-    assert!(sum.contains("self.get__unchecked(xs, i)"), "{sum}");
+    assert!(sum.contains("self.get(xs, i)"), "{sum}");
     let past = body(&rust, "past");
     assert!(
         past.contains("self.get(") && !past.contains("get__unchecked"),
@@ -226,9 +226,9 @@ fn main() throws {
 fn the_bounds_walk_proves_a_methods_precondition_at_its_call() {
     let source = format!("use std::bytes\n{WALKED_CALL}");
     let (rust, _) = lowered("facts-at-calls-walked-pre", &source);
-    let names = body(&rust, "names__unchecked");
-    assert!(names.contains("self.name__unchecked("), "{names}");
-    assert!(rust.contains("t.name__unchecked(&b, 0, 2)"), "{rust}");
+    let names = body(&rust, "names");
+    assert!(names.contains("self.name("), "{names}");
+    assert!(rust.contains("t.name(&b, 0, 2)"), "{rust}");
 }
 
 /// **Bytes equal a cut of bytes with the same content** (#776), either way
