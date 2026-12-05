@@ -26,9 +26,8 @@ NIKAIA=$PWD/target/fast/nikaia nikaia run benches/par-map/par_map.nika
 
 `par_map.nika` builds both sides at opt-level 3, 16 codegen units, **no LTO**,
 no debug info: the Rayon side with the workspace's `release` profile, the
-Nikaia side through its `[build.x86_64-linux]`, at `user-parallelism = "yes"`
-(at `no` the chain is the list's `iter`; the script stops unless the emitted
-Rust walks through `nikaia_std::par::`). The Nikaia package keeps its overflow
+Nikaia side through its `[build.x86_64-linux]`, one build (the script stops
+unless the emitted Rust walks through `nikaia_std::par::`). The Nikaia package keeps its overflow
 checks, as every Nikaia build does. Both run on Rayon's global pool, pinned by
 `RAYON_NUM_THREADS`; the Nikaia side with `io-method = "blocking"`
 (`docs/measuring.md`). It checks that both print the same bytes, then counts
@@ -38,7 +37,8 @@ branches, conditional and indirect.
 ## The table
 
 2026-11-23, commit `6f191420e` with the fix for #2768 (the allocating row
-unchanged by it), valgrind 3.22.0, cargo 1.97.0, 4 threads,
+unchanged by it), valgrind 3.22.0, cargo 1.97.0, 4 threads, built at
+`user-parallelism = "yes"`, the build switch ADR-threads-v1 has since removed,
 10^6 elements, both sides printing the same bytes (`1000000 1499999500000`
 and `1000000 5888890`):
 

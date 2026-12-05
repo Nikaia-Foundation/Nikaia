@@ -2,8 +2,8 @@
 // what the `std` function costs.
 //
 // `runtime.sh` measures `nikaia_std` from Rust. This counts a `.nika` program
-// through the whole pipeline - the checker, the emitter, `cargo`, the runtime -
-// at `user-parallelism = "no"`: `pair.nika`, two reads as two tasks of a tuple,
+// through the whole pipeline - the checker, the emitter, `cargo`, the runtime:
+// `pair.nika`, two reads as two tasks of a tuple,
 // against `sequential.nika`, the same two reads one after the other. Two
 // binaries, and the only difference between them is the pair of tasks.
 //
