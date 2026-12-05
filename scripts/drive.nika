@@ -1503,14 +1503,15 @@ fn drive_proved_report(dir: String) throws {
 // The short checks on a merge of `origin/develop` before it is pushed (owner,
 // 2026-11-08): the compiler built from the merged tree (the lowered `.rs` of
 // both sides meet rustc here), then the tests named after the scripts changed
-// on either side since BASE and the tests changed themselves. Red: the output,
-// else "".
+// on either side since BASE and the tests changed themselves (a deleted file
+// names nothing: `--diff-filter=d`). Red: the output, else "".
 fn drive_merge_check(base: String, merge: String) -> String throws {
 	drive_log(f"MERGE {drive_short(merge.clone())} short checks")
 	let built = process::run("sh", ["-c", "cargo build -q --profile fast -p nikaia 2>&1"])
 	if !built.ok { return "cargo build --profile fast -p nikaia\n" + built.stdout + built.stderr }
 	let mut paths: Vec[String] = []
-	let diff = process::run("git", ["diff", "--name-only", base, merge.clone()]).stdout
+	let args = ["diff", "--name-only", "--diff-filter=d", base, merge.clone()]
+	let diff = process::run("git", args).stdout
 	for line in diff.split("\n") {
 		let p = line.trim().clone()
 		if p != "" { paths.push(p) }
