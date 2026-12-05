@@ -32,8 +32,8 @@ benches/brc/brc.sh 200000     # quicker
   machine the same binaries swap places from one timed round to the next; a
   count does not move.
 * **The same answer first.** Every program's output is compared byte for byte
-  with `naive`'s, at each setting, including Nikaia's at
-  `user-parallelism = "yes"`, before anything is counted.
+  with `naive`'s, at each setting, including Nikaia's on every core,
+  before anything is counted.
 * **Release builds on both sides.** The Rust programs are `cargo build
   --release` (`opt-level = 3`, no overflow checks). Nikaia's is a project built
   with `nikaia build` at `opt-level = 3`, no debug assertions; it keeps the
@@ -73,9 +73,11 @@ benches/brc/brc.sh 200000     # quicker
 * **Nikaia without overflow checks** is the same project built with
   `RUSTFLAGS="-C overflow-checks=off"`, to say what the checks cost.
 * **One core.** AI variant 2 runs on one, so `fast.nika` is counted at
-  `user-parallelism = "no"`, where `task::cores()` is 1 and it scans the file
-  in one loop. Its build at `"yes"`, which folds `par_pieces`, is checked for
-  its output and not counted.
+  `user-pool = 1` in its runtime configuration (ADR-threads-v1 D2), where
+  `task::cores()` is 1 and it scans the file in one loop. Its run at the
+  default pool, which folds `par_pieces`, is checked for its output and not
+  counted: under callgrind the number of pieces, each a table to fill and
+  merge, depends on how the threads were scheduled.
 * **The CPU level** is `x86-64` (SSE2), the default on both sides. The rows
   marked `x86-64-v3` (AVX2, BMI2, SSE 4.2) build AI variant 2 with
   `RUSTFLAGS="-C target-cpu=x86-64-v3"` and `fast.nika` with `nikaia build
