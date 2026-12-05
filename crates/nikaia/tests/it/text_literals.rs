@@ -134,16 +134,17 @@ fn a_literal_nobody_keeps_stays_a_view() {
     assert!(!rust.contains("String::from"), "{rust}");
 }
 
-/// **A view of text the program has is still refused where the field is
-/// published and text of its own flows into it too** (ADR-text-representation-v2 D22), and the
-/// help says how: that is a copy, and a copy is written where it happens
-/// (ADR-text-representation-v2 D7). Anywhere else the field is a view, or both per value.
+/// **A view of text the program has is still refused where a published
+/// variant's payload takes it and text of its own flows in too**: a
+/// published field or result would be mixed (ADR-text-representation-v2 D22),
+/// a payload keeps the kind it is written with. The help says how: that is a
+/// copy, and a copy is written where it happens (ADR-text-representation-v2 D7).
 #[test]
 fn a_view_where_a_string_is_kept_is_refused_with_the_way_out() {
     let found = findings(
-        "pub struct Person { pub name: String }\n\
-         pub fn make(n: ref String) -> Person { return Person { name: n } }\n\
-         pub fn built() -> Person { return Person { name: f\"x\" } }\n",
+        "pub enum Person { Named(String) }\n\
+         pub fn make(n: ref String) -> Person { return Person::Named(n) }\n\
+         pub fn built() -> Person { return Person::Named(f\"x\") }\n",
     );
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].code, "NK1106");
@@ -226,15 +227,16 @@ fn a_kept_view_is_explained_for_the_case_it_is() {
     };
 
     // A parameter: the caller's text, and the answer that copies nothing.
-    // Published, with text of its own flowing in too, so the field stays text
-    // of its own (ADR-text-representation-v2 D22).
+    // A published variant's payload, with text of its own flowing in too, so
+    // it stays text of its own (a published field would be mixed,
+    // ADR-text-representation-v2 D22).
     let (why, help) = notes(
-        "pub struct Person { pub name: String }\n\
-         pub fn make(n: ref String) -> Person { return Person { name: n } }\n\
-         pub fn built() -> Person { return Person { name: f\"x\" } }\n",
+        "pub enum Person { Named(String) }\n\
+         pub fn make(n: ref String) -> Person { return Person::Named(n) }\n\
+         pub fn built() -> Person { return Person::Named(f\"x\") }\n",
     );
     assert!(why.contains("the text belongs to the caller"), "{why}");
-    assert!(why.contains("`Person` keeps its `name`"), "{why}");
+    assert!(why.contains("`Person::Named` keeps its part"), "{why}");
     // And what a copy made on the compiler's own would cost.
     assert!(
         why.contains("a copy costs as much as the text is long"),
@@ -249,9 +251,9 @@ fn a_kept_view_is_explained_for_the_case_it_is() {
 
     // Any other view: it points into something that stays.
     let (why, help) = notes(
-        "pub struct Person { pub name: String }\n\
-         pub fn make(n: ref String) -> Person { return Person { name: n.trim() } }\n\
-         pub fn built() -> Person { return Person { name: f\"x\" } }\n",
+        "pub enum Person { Named(String) }\n\
+         pub fn make(n: ref String) -> Person { return Person::Named(n.trim()) }\n\
+         pub fn built() -> Person { return Person::Named(f\"x\") }\n",
     );
     assert!(
         why.contains("it points into text that something else owns"),

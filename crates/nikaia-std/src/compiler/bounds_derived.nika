@@ -588,8 +588,8 @@ fn derived_claims(
 		}
 	}
 	// **A counter a parameter starts** (`let mut i = from`, `let mut i =
-	// at - 1`, #1516): what bounds the counter at its start is a claim on
-	// the parameter.
+	// at - 1`, #1516, or clamped, `let mut p = from.max(0)`, #3188): what
+	// bounds the counter at its start is a claim on the parameter.
 	for stmt in body.stmts {
 		match stmt.node {
 			Stmt::Let { names, value, .. } => {
@@ -597,6 +597,17 @@ fn derived_claims(
 					match value {
 						Expr::Variable(name, _) => {
 							compared.insert(words.resolve(name).clone())
+						},
+						Expr::MethodCall { receiver, method, args, .. } => {
+							let m = words.resolve(method)
+							if args.len() == 1 && (m == "max" || m == "min") {
+								match receiver {
+									Expr::Variable(name, _) => {
+										compared.insert(words.resolve(name).clone())
+									},
+									else => {},
+								}
+							}
 						},
 						Expr::Binary { op, lhs, rhs, .. } => {
 							if op == BinaryOp::Add || op == BinaryOp::Sub {

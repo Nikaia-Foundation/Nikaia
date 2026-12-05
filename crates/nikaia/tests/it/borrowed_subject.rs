@@ -40,7 +40,15 @@ fn findings(source: &str) -> Vec<check::Finding> {
 }
 
 /// A struct with one field that moves and one that copies, for both directions.
+/// A method handing back `String` is the trait `Shown`'s, whose signature
+/// holds its result to one kind (ADR-text-representation-v2 D22: a method's
+/// own published result would be mixed, and lent the field).
 fn around(body: &str, call: &str) -> String {
+    let header = if body.contains("-> String") {
+        "trait Shown {\n    fn m(ref self, c: bool) -> String\n}\n\nimpl Shown for Row"
+    } else {
+        "impl Row"
+    };
     format!(
         r#"
 fn takes(s: String) -> i64 {{
@@ -54,7 +62,7 @@ struct Row {{
     count: i64,
 }}
 
-impl Row {{
+{header} {{
 {body}
 }}
 
@@ -72,15 +80,15 @@ fn main() throws {{
 /// subject leaks by being handed back, by being bound, and by being passed —
 /// and nowhere else. Handed back as the only text a `String` result gets, it
 /// is a view result now (ADR-text-representation-v2 D2, D12, #663), and beside text of its own
-/// it is lent into the mixed result (D13, D15, #738); so it is handed back
-/// beside text of its own from a published method here, whose result is one
-/// kind (D22).
+/// it is lent into the mixed result (D13, D15, #738), a published one too
+/// (D22, D24); so it is handed back beside text of its own from a trait's
+/// method here, whose result the trait's signature holds to one kind.
 #[test]
 fn every_by_value_position_is_refused() {
     let positions = [
         (
             "handed back",
-            "    pub fn m(ref self, c: bool) -> String {\n        if c { return self.name }\n        return f\"x{1}\"\n    }",
+            "    fn m(ref self, c: bool) -> String {\n        if c { return self.name }\n        return f\"x{1}\"\n    }",
         ),
         (
             "bound",
@@ -296,7 +304,7 @@ fn the_ledger_says_the_result_borrows_the_subject() {
 fn the_third_way_out_is_named_only_where_the_result_is() {
     let positions = [
         (
-            "    pub fn m(ref self, c: bool) -> String {\n        if c { return self.name }\n        return f\"x{1}\"\n    }",
+            "    fn m(ref self, c: bool) -> String {\n        if c { return self.name }\n        return f\"x{1}\"\n    }",
             true,
         ),
         (
