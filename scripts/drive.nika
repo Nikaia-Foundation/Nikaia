@@ -1768,10 +1768,11 @@ fn drive_merge_in_way(said: String) -> Vec[String] {
 }
 
 // True for a file the toolchain writes and the merge's regeneration writes
-// again: the lowered files, the badges, and the ledgers of a package.
+// again: the lowered files, the badges, and the ledgers of a package
+// (the four `scripts/ledgers.nika` refreshes).
 fn drive_is_generated(path: String) -> bool throws {
 	if drive_is_lowered(path) || path.starts_with("assets/badges/") { return true }
-	for ledger in ["nikaia.lock", "nikaia.proofs", "nikaia.contracts"] {
+	for ledger in ["nikaia.lock", "nikaia.proofs", "nikaia.contracts", "nikaia.derived"] {
 		if path == ledger || path.ends_with("/" + ledger) { return true }
 	}
 	return false
