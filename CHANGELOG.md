@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1620] — 2026-12-05
+
+**A `match` arm whose `|` alternatives look into a boxed part is written once (ADR-246 D5) (#3246, #3247)**
+- An arm whose `|` alternatives look into a part that holds its own type is written once: `Expr::Add(Expr::Num(0), x) | Expr::Add(x, Expr::Num(0)) => x` is tried as one arm per alternative, with the arm's guard and body, where it was refused with NK1193 (ADR-246 D5 item 4). A pattern looking deeper, or an `|` further down the pattern that looks into such a part, is still NK1193.
+- An `|` inside such a part, `Expr::Add(Expr::Num(0) | Expr::Num(1), x)`, and an `|` arm that takes its value out of a `mut` parameter now compile; both ended in an internal compiler error (NK1343).
+
 ## [0.0.1619] — 2026-12-05
 
 **A task that runs in place is polled only when it is due (ADR-async-v7 D45) (#3251)**
