@@ -1266,7 +1266,7 @@ impl EmitState {
                 _ => { },
             }
         }
-        if receiver.is_some() && (name == "replace" || name == "replacen") && (self.facts.replaced_in_place.contains(&on_node) || self.facts.replaced_last_uses.contains(&on_node)) {
+        if receiver.is_some() && (name == "replace" || name == "replacen") && (self.facts.replaced_in_place.contains(&on_node) || self.facts.consumed_last_uses.contains(&on_node)) {
             let text = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let call: &'static str = if name == "replacen" { "replacedn" } else { "replaced" };
             out.push(&format!("nikaia_std::search::{}(", call));
@@ -1623,6 +1623,13 @@ impl EmitState {
             }
             if stepping && !on_fused || nikaia_std::index::or(self.facts.failing_through_calls.get(&on_node), || 0) == 4 { out.push(".into_iter()"); }
             if name == "len" && on_fused { written = String::from("count"); }
+            if receiver.is_some() && self.facts.consumed_last_uses.contains(&on_node) {
+                let twin = emit_call_consuming_twin(&nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &on_node) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into()));
+                if twin != "" { written = nikaia_std::block::Text::from(twin.to_string()); }
+            }
             if name == "collect" && args.is_empty() && self.facts.text_slot_collects.contains(&on_node) { out.push(".map(|s| ::core::convert::AsRef::<str>::as_ref(s))"); }
             out.push(&format!(".{}", written));
             if name == "update" && self.facts.copied_doors.contains(&on_node) { out.push("_copied"); }
@@ -2836,7 +2843,7 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
-        let replaced_here = self.facts.replaced_in_place.contains(&node_key(receiver)) || self.facts.replaced_last_uses.contains(&node_key(receiver));
+        let replaced_here = self.facts.replaced_in_place.contains(&node_key(receiver)) || self.facts.consumed_last_uses.contains(&node_key(receiver));
         if (name == "rfind" || name == "replacen" && !replaced_here) && self.facts.text_finds.contains(&node_key(receiver)) {
             let module = if name == "rfind" { "text" } else { "search" };
             out.push(&format!("nikaia_std::{}::{}(&", module, name));
@@ -3056,8 +3063,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple224066| {
-        let (i, word) = __nikaia_tuple224066;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple224489| {
+        let (i, word) = __nikaia_tuple224489;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }
