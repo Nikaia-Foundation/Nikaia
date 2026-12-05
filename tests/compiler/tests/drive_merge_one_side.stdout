@@ -1,0 +1,39 @@
+== ours changed no input
+MERGE timing ...
+MERGE SHA took generated from theirs assets/badges/self-hosted.svg
+exit ok: true
+Merge branch 'develop' of ../origin into develop
+no merge open
+lowered:
+base
+theirs
+ledger:
+base
+badge:
+a.nika b.nika
+== theirs changed no input
+MERGE timing ...
+MERGE SHA took generated from ours packages/p/nikaia.lock assets/badges/self-hosted.svg
+exit ok: true
+Merge branch 'develop' of ../origin into develop
+no merge open
+lowered:
+base
+ours
+ledger:
+base
+badge:
+a.nika c.nika
+== a lowered conflict
+MERGE timing ...
+MERGE SHA took generated from theirs crates/nikaia-std/src/compiler/lowered/a.rs assets/badges/self-hosted.svg
+exit ok: true
+Merge branch 'develop' of ../origin into develop
+no merge open
+lowered:
+base
+theirs
+ledger:
+base
+badge:
+a.nika b.nika

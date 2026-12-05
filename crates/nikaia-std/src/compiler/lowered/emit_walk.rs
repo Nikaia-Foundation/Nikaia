@@ -158,3 +158,40 @@ pub(crate) fn walk_template_holes(segments: &[Segment], bound: &mut Vec<(String,
     }
 }
 
+pub fn loops_in_block(block: &Block) -> Vec<(u32, winnow_grammar::Symbol)> {
+    let mut out: Vec<(u32, winnow_grammar::Symbol)> = loop_heads(block);
+    for each in visited_in_block(block) {
+        match each {
+            Expr::Block(inner, _) => { out.extend(loop_heads(inner)); },
+            Expr::AsyncGroup(inner, _, _, _, _) => { out.extend(loop_heads(inner)); },
+            Expr::Unsafe(inner, _) => { out.extend(loop_heads(inner)); },
+            Expr::If { then_branch, else_branch, .. } => {
+                out.extend(loop_heads(then_branch));
+                match else_branch {
+                    Some(inner) => { out.extend(loop_heads(inner)); },
+                    None => { },
+                }
+            },
+            Expr::Closure { body, .. } => { out.extend(loop_heads(body)); },
+            Expr::TryCatch { handler, .. } => { out.extend(loop_heads(handler)); },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn loop_heads(block: &Block) -> Vec<(u32, winnow_grammar::Symbol)> {
+    let mut out: Vec<(u32, winnow_grammar::Symbol)> = vec![];
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::For { bindings, iter, body, .. } => {
+                if bindings.len() == 1 { out.push((id_of(iter), *unsafe { nikaia_std::proven::read(&bindings, (0) as usize) })); }
+                out.extend(loop_heads(body));
+            },
+            Stmt::While { body, .. } => { out.extend(loop_heads(body)); },
+            _ => { },
+        }
+    }
+    out
+}
+

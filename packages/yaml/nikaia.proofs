@@ -41,7 +41,6 @@ trace (FWx}X]#C!R`Qkrl600N-YPm/R:aNjWyKWhW_6b]
 )kOQx?)vUwfi*n*2!1--JuU!QHdGBOEHVL]BiFmc proved R(h10,h26,c1:1:0:1)
 )qCei3AzwC(bcA~zI^oR+Oxi{S6/?qig{m!XH@LJ proved R(h0,h1,h8,h12,c2:1:1:1,c3:1:4:1,c5:1:0:1)
 )td+Qantc{.uB`phB.rC09lzt?Cp47j:?J(d7{#l proved R(h0,h5,h7,h9,c0:1:1:1,c4:1:2:1,c5:1:3:1)
-trace )teJek=)pq8whNJGnvrpaamIh95RB]J39[k7ZESO
 )uJk^Vs=5i(fQa(SA3Q7K^@V6cR:~Nn(krRk/RQ% proved R(h2,h51,c1:1:0:1)
 )uVd]A=5d`HytV5=Sw5#ONKK7msSkG)`Byr[k?uU proved S0[R(h1,h11,h12,c2:1:0:1,c3:1:1:1)|R(h14,h13,c0:1:1:1)]
 *#UAs^qKF%?2Vsg3o04f_nm-df~V0W7g*UZen!/b refuted d0,-1
@@ -167,6 +166,7 @@ trace .xx%wRNAy.xXmtxr-ZLdrMqh)}#=K!}(Sm!Z:0%P
 3agIYPm]=LCSx@$kPES!1vt[#yXZ_ZAfO].U[aBa proved R(h8,h11,c1:1:0:1)
 3iES{SE`#~3pB%ziH4OALc%hP:?5}q`Lg+PI3EW_ proved R(h1)
 3u(8Z.6Y*7{TFH=P_EF*.($f{3.D9B283##avn@g proved R(h4,h18,h21,c2:1:1:1,c3:1:0:1)
+trace 3vJ(]i3+?a]8{G2`8E=!2pWrSIT}Pu6ZMMIj!Mx8
 4%@q]~0nrw-:D5bhi$}qpG{]:*e(hf8.}FshygtI proved R(h0,h27,c1:1:0:1)
 4%j3xbbJ5u7fS:iAJvkgGnErLq./Husz)#I55eFM proved R(h1,h5,h20,c0:1:2:1,c1:1:3:1)
 4(5!{vyF#m~RLmfch7WEXHx?*^)I]k-L5!LIL]_] refuted b3.5
@@ -351,6 +351,7 @@ CNLTVD#@EFObUjKAd%%by~eZMOS5(uu@S)i}=!hQ proved R(h5,h7,c0:1:1:1)
 CNa^7f:?C_7/~}xb:`D8AI9E!WSRqs0(Sdnd0c_? refuted d-1,2,0,2,0,-1,0
 CO/1{DS}DD/J8/)11ilrAkiI=[7wNnAaCNn3:$t# proved R(h0,h6,h11,h13,c0:1:3:1,c2:1:4:1,c1:1:5:1)
 CP=11S_RvG+Fvyd^yqP*i]u.Ik{*^f_ejpSd`VOo proved R(h2,h5,h8,c2:1:1:1,c3:1:0:1)
+CSb_JP*7:1X]@QW.0sq8HOba8ImRVmCk!b181_%_ proved R(h3)
 CX!vaVmWA%=!.t$XYK[lPTO=ak}KCqu^V4rK)7@: refuted b6.00
 CYOt^S~D/__)i{:^cGhz)jH04CRr@i72o4vMf*U5 proved R(h1,h2,c0:1:1:1)
 Ca59k.L$mK7-`TbM#9Bm9Q-s73S_gSEvP/(*$8i! proved R(h6,h7,c1:1:0:1)
@@ -581,6 +582,7 @@ trace QuW{9D}S6=6nFH]!Js]cjV8E_sRtM@G}W*NTw(wD
 QzXOHxkboAnY=gWNDBKuK#1lz!+7qljBup!U=*RF unknown fourier-motzkin-1+sv-1
 R7_QR9r0}o^)ls@y+?(-e{r+DJ7.DFuV$72S[rcA proved R(h2,h17,h21,c1:1:2:1,c3:1:0:1)
 RG3^DtzV=l?u10^eEXq}5@tva=`iFRzFKyYIB_e: proved R(h17,h27,h31,h46,c1:1:2:1,c3:1:4:1,c5:1:0:1)
+RIX5]D}?e`T/FC5+0t7Cg3zLSJuO2Y(E_SgSdJP2 proved R(h3)
 RJnz+fYf)e~tbN#B8Z?Zz/dh$=cR6?}PKxIkQ2L~ proved R(h17,h28,h37,c0:1:1:1,c2:1:3:1)
 RN=xdhp+eb_UV$NujEr?.Hg%s4Y1NTJbs#m5`f-M proved S0[R(h0,h1,h4,c2:1:0:16,c3:1:1:1)|R(h2,h3,h5,c0:16:2:1,c1:1:3:1)]
 ROV)WqQX5{PcDQlftB(ye![JvyIuR}}5]A(Kgv2B proved R(h0,h14,c1:1:0:1)

@@ -6,7 +6,7 @@ use yaml
 fn show(text: String) throws {
 	println(f"# {text.replace("\n", "\\n")}")
 	let input = Bytes(text.bytes().collect())
-	let docs = yaml::documents(input) catch {
+	let mut docs = yaml::documents(input) catch {
 		println(f"error {error.line}:{error.column}")
 		return
 	}
@@ -18,7 +18,7 @@ fn show(text: String) throws {
 fn spans(text: String) throws {
 	println(f"# spans of {text.replace("\n", "\\n")}")
 	let input = Bytes(text.bytes().collect())
-	let docs = yaml::documents(input) catch {
+	let mut docs = yaml::documents(input) catch {
 		println(f"error {error.line}:{error.column}")
 		return
 	}

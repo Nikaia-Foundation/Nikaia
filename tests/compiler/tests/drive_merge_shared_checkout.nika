@@ -51,7 +51,8 @@ fn sh(dir: String, script: String) -> String throws {
 }
 
 // A repository `work` and a clone `other`, both from the bare `origin`;
-// `other` pushes a new source, `work` commits another file and fetches.
+// `other` pushes a new source, `work` commits another source and fetches:
+// both sides changed a generator input, so the merge regenerates.
 fn setup(tmp: ref fs::Root, name: String) -> String throws {
     let base = f"{tmp.path().to_text()}/{name}"
     let low = "crates/nikaia-std/src/compiler/lowered"
@@ -61,7 +62,7 @@ fn setup(tmp: ref fs::Root, name: String) -> String throws {
     sh(work.clone(), f"{id}; mkdir -p {low} crates/src; echo base > {low}/a.rs; echo index > {low}.rs; echo base > crates/src/a.nika; mkdir -p assets/badges; echo old > assets/badges/self-hosted.svg; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; echo target/ >> .git/info/exclude")
     sh(base.clone(), "git clone -q -b develop origin.git other")
     sh(f"{base}/other", f"{id}; echo theirs > crates/src/b.nika; git add -A; git commit -q -m theirs; git push -q origin develop")
-    sh(work.clone(), "echo ours > ours.txt; git add -A; git commit -q -m ours; git fetch -q origin develop")
+    sh(work.clone(), "echo ours > ours.txt; echo ours > crates/src/c.nika; git add -A; git commit -q -m ours; git fetch -q origin develop")
     return work
 }
 

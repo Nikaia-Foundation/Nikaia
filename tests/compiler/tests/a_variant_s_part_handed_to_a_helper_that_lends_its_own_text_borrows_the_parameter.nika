@@ -1,0 +1,43 @@
+// What an arm binds of a parameter is the parameter's own (#2417): a payload
+// handed to a helper that may hand back text the payload holds itself makes
+// the result a borrow of the parameter, which was an internal compiler error.
+struct Sc {
+	raw: String,
+	value: String,
+	k: i64,
+}
+enum V {
+	S(Sc),
+	Nothing,
+}
+struct N {
+	v: V,
+}
+fn text(s: ref Sc) -> String sync {
+	if s.k == 0 {
+		return s.raw
+	}
+	return s.value
+}
+fn scalar_text(n: ref N) -> String sync {
+	return match n.v {
+		V::S(s) => text(s)
+		else => "null"
+	}
+}
+fn decoded(t: String) -> String sync {
+	let mut o = String()
+	o.push_str(t)
+	o.push_str("!")
+	return o
+}
+fn main() throws {
+	let input = f"abc def"
+	let p = input.start()
+	let q = input.start().forward(bytes: 3) ?? input.start()
+	let a = input.between(p, q)
+	let one = N { v: V::S(Sc { raw: a, value: a, k: 0 }) }
+	let two = N { v: V::S(Sc { raw: a, value: decoded(a), k: 1 }) }
+	let three = N { v: V::Nothing }
+	println(f"{scalar_text(one)} {scalar_text(two)} {scalar_text(three)}")
+}

@@ -544,6 +544,7 @@ impl EmitState {
                     let viewed = ty.is_view || !read_only && emit_store_source(&stores, &pname) && self.carries_a_view(world, &ty);
                     let mut how = self.emit_how(&sig, each.name, &pname, viewed, read_only);
                     if ty.is_view && self.emit_store_nested(world, &args, &stores, each) { how = EmitLifetimes::Inner; }
+                    if changes && !lifted && !(is_source && source_kept) && emit_store_source(&stores, &pname) && !emit_store_place(&stores, &pname) && self.carries_a_view(world, &ty) { how = EmitLifetimes::Inner; }
                     let mut spelled: String = String::from("");
                     if *unsafe { nikaia_std::proven::read(&lengths, (k) as usize) } != "" || *unsafe { nikaia_std::proven::read(&runs, (k) as usize) } {
                         let mut element: String = String::from("u8");
@@ -1091,6 +1092,31 @@ pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Bloc
             _ => { },
         }
     }
+    let heads = loops_in_block(body);
+    for each in all.iter() {
+        let each = *each;
+        let id = id_of(each);
+        if id == 0u32 || !emit_rooted_at(world, each, param) { continue; }
+        for head in heads.iter() {
+            let head = *head;
+            if head.0 == id {
+                match emit_rooted_type(world, each, param_ty) {
+                    Some(ref ty) => {
+                        let bound = nikaia_std::block::Text::from(world.words.resolve(head.1).to_string());
+                        let mark = format!("L|{}", bound);
+                        if world.words.resolve(ty.name) == "Vec" && ty.generics.len() == 1 && !ty.is_nullable && bound != param && !callers.contains(nikaia_std::index::as_text(&mark)) {
+                            callers.insert(nikaia_std::block::Text::from(mark.to_string()));
+                            let lends = emit_lends_own_text(world, body, &bound, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, callers);
+                            callers.remove(nikaia_std::index::as_text(&mark));
+                            if lends { return true; }
+                            fine.insert(id);
+                        }
+                    },
+                    None => { },
+                }
+            }
+        }
+    }
     for each in all.iter() {
         let each = *each;
         let id = id_of(each);
@@ -1104,7 +1130,70 @@ pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Bloc
             }
         }
     }
+    for each in all.iter() {
+        let each = *each;
+        match each {
+            Expr::Match { value, arms, .. } => {
+                let value = nikaia_std::boxed::open(value);
+                if emit_rooted_at(world, value, param) {
+                    let scrutinee = match emit_rooted_type(world, value, param_ty) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    for arm in arms.iter() { if emit_arm_lends_own_text(world, body, &arm.pattern, &scrutinee, callers) { return true; } }
+                }
+            },
+            _ => { },
+        }
+    }
     false
+}
+
+pub(crate) fn emit_arm_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Block, pattern: &MatchPattern, scrutinee: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
+    match pattern {
+        MatchPattern::Tuple { path, parts } => {
+            if path.is_empty() || !scrutinee.generics.is_empty() || scrutinee.is_nullable { return false; }
+            let own = world.words.resolve(scrutinee.name);
+            let variant = world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) });
+            for item in world.items.iter() {
+                match &item.node {
+                    Item::Enum { name, variants, .. } => {
+                        let name = *name;
+                        if world.words.resolve(name) == own {
+                            for v in variants.iter() {
+                                if world.words.resolve(v.name) == variant {
+                                    match &v.fields {
+                                        VariantFields::Tuple(types) => {
+                                            let mut at: i64 = 0;
+                                            while ((at) as usize) < parts.len() && ((at) as usize) < types.len() {
+                                                match unsafe { nikaia_std::proven::read(&parts, (at) as usize) } {
+                                                    MatchPattern::Path(segments) => {
+                                                        if segments.len() == 1 {
+                                                            let bound = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
+                                                            let mark = format!("M|{}", bound);
+                                                            if !names_a_type(&bound) && !callers.contains(nikaia_std::index::as_text(&mark)) {
+                                                                callers.insert(nikaia_std::block::Text::from(mark.to_string()));
+                                                                let lends = emit_lends_own_text(world, body, &bound, unsafe { nikaia_std::proven::read(&types, (at) as usize) }, callers);
+                                                                callers.remove(nikaia_std::index::as_text(&mark));
+                                                                if lends { return true; }
+                                                            }
+                                                        }
+                                                    },
+                                                    _ => { },
+                                                }
+                                                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                                            }
+                                        },
+                                        _ => { },
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    _ => { },
+                }
+            }
+            return false;
+        },
+        _ => { return false; },
+    }
 }
 
 pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, callee: &str, at: i64, callers: &mut collections::BTreeSet<String>) -> bool {
