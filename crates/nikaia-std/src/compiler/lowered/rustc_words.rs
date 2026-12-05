@@ -84,6 +84,7 @@ pub(crate) fn shared_names(message: &str) -> String {
     out
 }
 
+#[inline(always)]
 pub(crate) fn closing_angle(c: &[scalar], from: i64) -> i64 {
     let mut depth = 1;
     for at in from..c.len() as i64 {
@@ -95,6 +96,7 @@ pub(crate) fn closing_angle(c: &[scalar], from: i64) -> i64 {
     -1
 }
 
+#[inline(always)]
 pub(crate) fn begins_at(c: &[scalar], at: i64, word: &str) -> bool {
     let w: Vec<scalar> = nikaia_std::list::scalars(word.chars());
     if (at + w.len() as i64) > c.len() as i64 { return false; }

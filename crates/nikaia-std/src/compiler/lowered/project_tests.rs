@@ -430,6 +430,7 @@ pub(crate) fn project_tests_bounds_outcome(program: &ProgramTest, outcome: &Proj
     ProjectTestsOutcome { ended_well: outcome.ended_well, stopped: outcome.stopped, passed: outcome.passed && right, stdout: outcome.stdout.copy_of(), stderr: nikaia_std::block::Text::from(outcome.stderr.to_string()), files: outcome.files.copy_owned(), bounds }
 }
 
+#[inline(always)]
 pub(crate) fn project_tests_explain_bounds(outcome: &ProjectTestsOutcome) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     for (name, want, got) in outcome.bounds.iter() {
         if want != got {
@@ -994,6 +995,7 @@ pub(crate) fn project_tests_explain_said(want: &[u8], written: &[u8]) -> Result<
     Ok(())
 }
 
+#[inline(always)]
 pub(crate) fn project_tests_explain_output(output: &OutputTest, outcome: &ProjectTestsOutcome) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     match &output.stops {
         None => { if !outcome.ended_well { nikaia_std::io::println(format_args!("the program did not end successfully"))?; } },
@@ -1104,6 +1106,7 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
     Ok(())
 }
 
+#[inline(always)]
 pub(crate) fn project_tests_explain_settings(outcomes: &[(String, ProjectTestsOutcome)]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let base = &nikaia_std::index::get(&outcomes, 0).1;
     let named = &unsafe { nikaia_std::proven::read(&outcomes, (0) as usize) }.0;

@@ -7,6 +7,7 @@ pub(crate) fn check_function_shape_member(bound: &str) -> Option<String> {
     None
 }
 
+#[inline(always)]
 pub(crate) fn check_function_walks_the_fields_of(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str, shape: &str) -> bool {
     for expr in visited_in_block(body) {
         match expr {
@@ -23,6 +24,7 @@ pub(crate) fn check_function_walks_the_fields_of(here: &ParsedView<'_, '_, '_, '
     false
 }
 
+#[inline(always)]
 pub(crate) fn check_function_reflects_on(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool {
     let mut called: collections::BTreeSet<u32> = collections::BTreeSet::new();
     for expr in visited_in_block(body) {
@@ -59,6 +61,7 @@ pub(crate) fn check_function_compared(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_function_field_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>) {
     for item in file.items.iter() {
         match &item.node {
@@ -213,6 +216,7 @@ pub(crate) fn lone_texts_of(words: &winnow_grammar::InternerContext, body: &Bloc
     out
 }
 
+#[inline(always)]
 pub(crate) fn lone_reads_only(method: &str) -> bool {
     for one in LONE_READS.iter() {
         let one = *one;

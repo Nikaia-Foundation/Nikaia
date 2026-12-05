@@ -38,6 +38,7 @@ pub(crate) fn emit_angled(parts: &[String]) -> String {
     format!("<{}>", nikaia_std::block::Text::from(parts.join(", ")))
 }
 
+#[inline(always)]
 pub(crate) fn emit_renamed_lifetime(text: &str, from: &str, to: &str) -> String {
     let parts = text.split(AsRef::<str>::as_ref(from)).collect::<Vec<_>>();
     let mut out: String = String::from(""); #[allow(clippy::redundant_locals)] let parts = parts;
@@ -253,6 +254,7 @@ impl EmitState {
         if nikaia_std::list::contains(&c.borrows, &name) { return true; }
         ::core::convert::identity(match (AsRef::<str>::as_ref(&(c.returns)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("ref(") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "ref(".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(c.returns)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("ref(") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "ref(".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" |")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(c.returns)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("| ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "| ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(")")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(c.returns)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("| ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "| ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" |")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })
     }
+    #[inline(always)]
     pub(crate) fn emit_store_nested(&self, world: &EmitWorld<'_, '_, '_, '_>, args: &[FnArg], stores: &[EmitPair], source: &FnArg) -> bool {
         let name = emit_text(world, source.name);
         if source.mutable || emit_store_place(stores, &name) || !emit_store_source(stores, &name) { return false; }
@@ -788,6 +790,7 @@ impl EmitState {
                     None => None,
                 };
                 if hint.is_none() && self.fold_callees.contains(nikaia_std::index::as_text(&own_name)) { hint = Some(String::from("#[inline(always)]")); }
+                if hint.is_none() && !is_public && pausing == "" && self.loop_callees.contains(nikaia_std::index::as_text(&own_name)) { hint = Some(String::from("#[inline(always)]")); }
                 match hint {
                     Some(ref text) => {
                         out.push(text);
@@ -1039,6 +1042,7 @@ pub(crate) fn emit_rooted_type(world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr, p
     }
 }
 
+#[inline(always)]
 pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Block, param: &str, param_ty: &Type, callers: &mut collections::BTreeSet<String>) -> bool {
     let all = visited_in_block(body);
     let mut fine: collections::BTreeSet<u32> = collections::BTreeSet::new();
@@ -1104,6 +1108,7 @@ pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Bloc
     false
 }
 
+#[inline(always)]
 pub(crate) fn emit_callee_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, callee: &str, at: i64, callers: &mut collections::BTreeSet<String>) -> bool {
     if callers.contains(nikaia_std::index::as_text(&callee)) { return true; }
     for item in world.items.iter() {

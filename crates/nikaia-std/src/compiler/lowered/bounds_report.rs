@@ -240,6 +240,7 @@ pub(crate) fn bounds_report_symbol(op: &BinaryOp) -> &'static str {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn bounds_report_stmt(stmt: &Stmt, span: &Span, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
     let at = span.start as i64;
     let line = bounds_report_line(source, at);

@@ -107,6 +107,7 @@ pub struct TouchGraph {
     pub reaches: collections::BTreeMap<String, Reach>,
 }
 
+#[inline(always)]
 pub(crate) fn unit_touches(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
     for item in items.iter() {
         match &item.node {
@@ -199,6 +200,7 @@ pub(crate) fn in_ledger_order(touches: &[Touch]) -> Vec<Touch> {
     kept
 }
 
+#[inline(always)]
 pub(crate) fn touches_of_unit(unit: &[String], reaches: &collections::BTreeMap<String, Reach>, stored: &collections::BTreeMap<String, Vec<Touch>>) -> collections::BTreeMap<String, Vec<Touch>> {
     let mut members: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut known: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
@@ -265,6 +267,7 @@ pub(crate) fn lock_unnamed(touch: &Touch) -> Touch {
     Touch { kind: nikaia_std::block::Text::from(touch.kind.to_string()), parameter: None, named: None, write: touch.write }
 }
 
+#[inline(always)]
 pub(crate) fn passed_on(touch: &Touch, passes: &[TouchPass], callee: &str) -> Vec<Touch> {
     let mut out: Vec<Touch> = vec![];
     let parameter = nikaia_std::index::or(match touch.parameter.as_ref() {
@@ -343,6 +346,7 @@ pub(crate) fn touch_connect(reaches: &collections::BTreeMap<String, Reach>, name
 
 pub fn touch_kind_is_known(touch: &Touch) -> bool { known_kind(&touch.kind) }
 
+#[inline(always)]
 pub(crate) fn rules_into(def: &GrammarDef, names: &winnow_grammar::InternerContext, whole: &Reach, own: &Ledger, library: &Ledger, graph: &mut TouchGraph) {
     let named = nikaia_std::block::Text::from(names.resolve(def.name).to_string());
     for rule in def.rules.iter() {
@@ -413,6 +417,7 @@ pub(crate) fn methods_reach(resolved: Option<&MethodsCalled>, own: &Ledger, libr
     if named { for touch in doors.named.iter() { if !holds_touch(&reach.outside, touch) { reach.outside.push(touch.clone()); } } }
 }
 
+#[inline(always)]
 pub(crate) fn absorb(contract: Option<&FnContract>, literals: &[Option<String>], handed: &collections::BTreeMap<String, String>, reach: &mut Reach) {
     if !touches_said(contract) {
         reach.unknown = true;
@@ -438,6 +443,7 @@ pub(crate) fn absorb(contract: Option<&FnContract>, literals: &[Option<String>],
     }
 }
 
+#[inline(always)]
 pub(crate) fn lock_doors(args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> LockDoors {
     let mut doors = no_doors();
     for arg in args.iter() {
@@ -492,6 +498,7 @@ pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, hole
     }
 }
 
+#[inline(always)]
 pub(crate) fn literal_for(contract: &FnContract, parameter: &str, literals: &[Option<String>]) -> Option<String> {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut at: i64 = 0;

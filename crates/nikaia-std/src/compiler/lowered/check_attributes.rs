@@ -17,6 +17,7 @@ pub(crate) fn check_attributes_trait_fn() -> String { String::from("trait fn") }
 
 pub(crate) fn check_attributes_places() -> Vec<&'static str> { vec!["field", "struct", "enum", "variant", "fn", "parameter", "trait", "impl"] }
 
+#[inline(always)]
 pub(crate) fn check_attributes_places_text() -> String {
     let mut text: String = String::from("");
     for place in check_attributes_places() {
@@ -31,6 +32,7 @@ pub(crate) fn check_attributes_place_or_field(place: &str) -> String {
     nikaia_std::block::Text::from(place.to_string())
 }
 
+#[inline(always)]
 pub(crate) fn check_attributes_same_word(left: &str, right: &str) -> bool {
     let mut a: String = String::from("");
     for c in left.chars() { a.push(c.to_ascii_lowercase()); }
@@ -62,6 +64,7 @@ pub(crate) fn check_attributes_mark_text(unit: &ParsedView<'_, '_, '_, '_, '_, '
     places
 }
 
+#[inline(always)]
 pub(crate) fn check_attributes_mark_read(text: &str) -> CheckAttributesMark {
     let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut word: String = String::from("");
@@ -88,6 +91,7 @@ pub(crate) fn check_attributes_mark_read(text: &str) -> CheckAttributesMark {
     CheckAttributesMark { places, repeatable: rest.trim() == "repeatable" }
 }
 
+#[inline(always)]
 pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, mark: &Attribute) -> CheckAttributesMark {
     let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
     let known = check_attributes_places();
@@ -109,6 +113,7 @@ pub(crate) fn check_attributes_mark_of(unit: &ParsedView<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_attributes_marks_in(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, marks: &mut collections::BTreeMap<String, CheckAttributesMark>) {
     let mark_name = check_attributes_mark_name();
     for item in unit.items.iter() {
@@ -321,6 +326,7 @@ pub(crate) fn check_attributes_the_inline(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_attributes_the_mark(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, attribute: &Attribute, place: &str) {
     if place != "struct" {
         let mark_name = check_attributes_mark_name();
@@ -350,6 +356,7 @@ pub(crate) fn check_attributes_the_mark(state: &mut CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_attributes_arguments<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, fields: &[FieldContract], attribute: &Attribute) {
     let mut required: Vec<FieldContract> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut options: Vec<FieldContract> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -416,6 +423,7 @@ pub(crate) fn check_attributes_names_string(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_attributes_argument<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, owner: &str, field: &FieldContract, arg: &Expr, span: &Span) {
     match arg {
         Expr::Variable(word, _) => {
@@ -494,6 +502,7 @@ pub(crate) fn check_attributes_an_attribute_read(state: &mut CheckState, world: 
     Some(name)
 }
 
+#[inline(always)]
 pub(crate) fn check_attributes_names_of(contract: &TypeContract) -> Option<Vec<String>> {
     if contract.variants.is_empty() { return None; }
     let mut names: Vec<String> = vec![];

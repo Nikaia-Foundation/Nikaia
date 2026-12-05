@@ -29,6 +29,7 @@ pub(crate) fn mem_also(head: &str) -> Vec<&'static str> {
 
 pub(crate) fn mem_a_said_code(code: &str) -> bool { code == "NK1189" || code == "NK1126" || code == "NK1210" }
 
+#[inline(always)]
 pub(crate) fn mem_unit_has_trait(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     for item in unit.items.iter() {
         let found = match &item.node {
@@ -46,6 +47,7 @@ pub(crate) fn mem_a_trait_is_declared(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
     false
 }
 
+#[inline(always)]
 pub(crate) fn mem_unit_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, head: &str, member: &str) -> bool {
     for item in unit.items.iter() {
         let implemented = match &item.node {

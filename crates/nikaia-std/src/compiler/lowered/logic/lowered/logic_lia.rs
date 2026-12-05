@@ -152,6 +152,7 @@ pub(crate) fn lg_tightened(a: &LgLin) -> LgLin {
     LgLin { terms, constant }
 }
 
+#[inline(always)]
 pub(crate) fn lg_terms_cmp(a: &collections::BTreeMap<String, i64>, b: &collections::BTreeMap<String, i64>) -> i64 {
     #[allow(unused_mut)] let mut left_names: Vec<&str> = vec![];
     let mut left_ks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -322,6 +323,7 @@ impl LgIndexed {
         self.atoms.push(lin);
         vec![LgItem { atom: true, n: unsafe { nikaia_std::proven::sub::<i64>(self.atoms.len() as i64, 1) } }]
     }
+    #[inline(always)]
     pub(crate) fn strongest(&self, alternative: &[LgItem]) -> Vec<LgForm> {
         let mut by_form: Vec<LgForm> = vec![];
         for item in alternative.iter() {
@@ -460,6 +462,7 @@ pub(crate) enum LgClosed {
     Unknown(LgUnknown),
 }
 
+#[inline(always)]
 pub(crate) fn lg_tighten_step(form: Vec<i64>, constant: i64, steps: &mut Vec<LgStep>) -> LgHeld {
     let made = unsafe { nikaia_std::proven::sub::<i64>(steps.len() as i64, 1) };
     let mut g: i64 = 0;
@@ -490,6 +493,7 @@ pub(crate) fn lg_form_coefficient(form: &[i64], rank: i64) -> i64 {
     0
 }
 
+#[inline(always)]
 pub(crate) fn lg_form_combine(a: &[i64], ka: i64, b: &[i64], kb: i64) -> Option<Vec<i64>> {
     let mut out: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, b.len() as i64) }));
     let mut i: i64 = 0;
@@ -518,6 +522,7 @@ pub(crate) fn lg_form_combine(a: &[i64], ka: i64, b: &[i64], kb: i64) -> Option<
     Some(out)
 }
 
+#[inline(always)]
 pub(crate) fn lg_lin_of_form(form: &[i64], constant: i64, rank_names: &[String]) -> LgLin {
     let mut terms: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut at: i64 = 0;
@@ -528,6 +533,7 @@ pub(crate) fn lg_lin_of_form(form: &[i64], constant: i64, rank_names: &[String])
     LgLin { terms, constant }
 }
 
+#[inline(always)]
 pub(crate) fn lg_form_of(terms: &collections::BTreeMap<String, i64>, ranks: &collections::BTreeMap<String, i64>) -> Vec<i64> {
     let mut out: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(2, terms.len() as i64) }));
     for (name, k) in terms.iter() {
@@ -538,6 +544,7 @@ pub(crate) fn lg_form_of(terms: &collections::BTreeMap<String, i64>, ranks: &col
     out
 }
 
+#[inline(always)]
 pub(crate) fn lg_form_cmp(a: &[i64], b: &[i64]) -> i64 {
     let mut at: i64 = 0;
     while ((at) as usize) < a.len() && ((at) as usize) < b.len() {
@@ -556,6 +563,7 @@ pub(crate) fn lg_place_before(held: &[LgHeld], b: i64, a: i64) -> bool {
     unsafe { nikaia_std::proven::read(&held, (a) as usize) }.constant < unsafe { nikaia_std::proven::read(&held, (b) as usize) }.constant
 }
 
+#[inline(always)]
 pub(crate) fn lg_sorted_places(held: &[LgHeld], places: &[i64]) -> Vec<i64> {
     let mut out = places.copy_owned();
     let mut i: i64 = 1;
@@ -654,6 +662,7 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
     }
 }
 
+#[inline(always)]
 pub(crate) fn lg_count_ranks(held: &[LgHeld], now: &[i64], present: &mut Vec<bool>, ups: &mut Vec<i64>, downs: &mut Vec<i64>) {
     let mut cleared: i64 = 0;
     while ((cleared) as usize) < present.len() {
@@ -677,6 +686,7 @@ pub(crate) fn lg_count_ranks(held: &[LgHeld], now: &[i64], present: &mut Vec<boo
     }
 }
 
+#[inline(always)]
 pub(crate) fn lg_fewest_made(present: &[bool], quotients: &[bool], ups: &[i64], downs: &[i64]) -> i64 {
     let mut chosen: i64 = -1;
     let mut have = false;
@@ -702,6 +712,7 @@ pub(crate) fn lg_fewest_made(present: &[bool], quotients: &[bool], ups: &[i64], 
     chosen
 }
 
+#[inline(always)]
 pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budget: &LgBudget, steps: &mut Vec<LgStep>, round_places: &mut Vec<Vec<i64>>, stop: &mut Vec<LgClosed>) -> Vec<i64> {
     let mut without: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(now.len() as i64));
     let mut up: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(now.len() as i64), nikaia_std::block::Place::Block);
@@ -750,6 +761,7 @@ pub(crate) fn lg_stopped(stop: &mut Vec<LgClosed>, why: LgUnknown) -> Vec<i64> {
     vec![]
 }
 
+#[inline(always)]
 pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed {
     let mut values: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut round = names.len() as i64;
@@ -795,6 +807,7 @@ pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed
     LgClosed::Consistent { found: true, values }
 }
 
+#[inline(always)]
 pub(crate) fn lg_traced(steps: &[LgStep], last: i64) -> LgRefutation {
     let mut needed: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     needed.reserve(steps.iter().size_hint().0); for _ in steps.iter() { needed.push(false); }

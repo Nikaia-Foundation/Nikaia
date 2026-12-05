@@ -1503,7 +1503,8 @@ fn drive_proved_report(dir: String) throws {
 // The short checks on a merge of `origin/develop` before it is pushed (owner,
 // 2026-11-08): the compiler built from the merged tree (the lowered `.rs` of
 // both sides meet rustc here), then the tests named after the scripts changed
-// on either side since BASE and the tests changed themselves. Red: the output,
+// on either side since BASE and the tests changed themselves (a deleted file
+// names nothing: `--diff-filter=d`), then drive_watch_tests. Red: the output,
 // else "".
 fn drive_merge_check(base: String, merge: String) -> String throws {
 	drive_log(f"MERGE {drive_short(merge.clone())} short checks")
@@ -1519,7 +1520,9 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 		let p = line.trim().clone()
 		if p != "" { paths.push(p) }
 	}
-	let failed = drive_local_tests(paths)
+	let mut failed = drive_local_tests(paths)
+	if failed != "" { return failed }
+	failed = drive_watch_tests()
 	if failed != "" { return failed }
 	let mut names: Vec[String] = []
 	for p in paths {
@@ -1533,6 +1536,28 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 	for n in names { args = args + f" --filter '{n}'" }
 	drive_log(f"LOCAL tests {names.join(" ")}")
 	return drive_tests_run(args)
+}
+
+// The five tests of `it` that turned develop red most often in the 48 hours
+// to 2026-12-05 (owner, 2026-12-05): a corpus, the specification's
+// EXPECTED.txt, the repository's type errors, its naked views and the 1brc
+// example; together about 20 s after the `it` binary's build. Every short
+// check runs them, whatever the batch changed. Red: the output, else "".
+fn drive_watch_tests() -> String throws {
+	let tests = [
+		"fold_lambdas::nothing_in_the_corpus_is_newly_refused",
+		"specification::the_specifications_programs_are_the_ones_in_expected_txt",
+		"typecheck::no_program_in_the_repository_has_a_type_error",
+		"stored_views::no_program_in_the_repository_keeps_a_naked_view",
+		"one_brc::the_1brc_example_means_the_same_under_every_order_and_setting",
+	]
+	drive_log("LOCAL watched tests " + tests.join(" "))
+	let out = process::run(
+		"sh",
+		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact " + tests.join(" ") + " 2>&1"],
+	)
+	if out.ok { return "" }
+	return "cargo test --test it (the watched tests)\n" + drive_tail(out.stdout + out.stderr, 60)
 }
 
 // Before each issue and each suite (#1717): `origin/develop` fetched and
@@ -1772,10 +1797,11 @@ fn drive_merge_in_way(said: String) -> Vec[String] {
 }
 
 // True for a file the toolchain writes and the merge's regeneration writes
-// again: the lowered files, the badges, and the ledgers of a package.
+// again: the lowered files, the badges, and the ledgers of a package
+// (the four `scripts/ledgers.nika` refreshes).
 fn drive_is_generated(path: String) -> bool throws {
 	if drive_is_lowered(path) || path.starts_with("assets/badges/") { return true }
-	for ledger in ["nikaia.lock", "nikaia.proofs", "nikaia.contracts"] {
+	for ledger in ["nikaia.lock", "nikaia.proofs", "nikaia.contracts", "nikaia.derived"] {
 		if path == ledger || path.ends_with("/" + ledger) { return true }
 	}
 	return false

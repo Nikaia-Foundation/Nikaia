@@ -1,0 +1,32 @@
+// #3208: a method called inside a loop, from no more than two places of its
+// file, is written `#[inline(always)]` (ADR-370 D2): 1BRC's `slot_of`, whose
+// own probe loop made rustc leave it out of line in `fast.nika`'s row loop,
+// about 15 instructions a row. `bump`, called at three places, keeps rustc's
+// own decision. The program prints the same with the hint.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let dir = f"{tmp.path().to_text()}/p"
+    process::run("mkdir", ["-p", f"{dir}/src"])
+    fs::write("p/nikaia.toml", tmp, "[package]\nname = \"brc\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n")
+    fs::write("p/src/main.nika", tmp, "struct Slot {\n\tkey: u64,\n\tcount: i64,\n}\n\nstruct Table {\n\tslots: Vec[Slot],\n}\n\nimpl Table {\n\tfn slot_of(ref mut self, key: u64) -> i64 {\n\t\tlet mut at = ((key * 31) & 63) as i64\n\t\twhile true {\n\t\t\tif self.slots[at].count == 0 || self.slots[at].key == key {\n\t\t\t\tself.slots[at].key = key\n\t\t\t\treturn at\n\t\t\t}\n\t\t\tat = (at + 1) & 63\n\t\t}\n\t\tpanic(\"unreachable\")\n\t}\n\n\tfn bump(ref mut self, at: i64) {\n\t\tself.slots[at & 63].count += 0\n\t}\n\n\tfn run(ref mut self, keys: ref Vec[u64]) {\n\t\tfor k in keys {\n\t\t\tlet at = self.slot_of(k)\n\t\t\tself.slots[at].count += 1\n\t\t\tself.bump(at)\n\t\t}\n\t}\n\n\tfn merge(ref mut self, other: ref Table) {\n\t\tfor s in other.slots {\n\t\t\tif s.count > 0 {\n\t\t\t\tlet at = self.slot_of(s.key)\n\t\t\t\tself.slots[at].count += s.count\n\t\t\t\tself.bump(at)\n\t\t\t\tself.bump(at)\n\t\t\t}\n\t\t}\n\t}\n}\n\nfn main() throws {\n\tlet mut a = Table { slots: [] }\n\tlet mut b = Table { slots: [] }\n\tfor _ in 0..<64 {\n\t\ta.slots.push(Slot { key: 0, count: 0 })\n\t\tb.slots.push(Slot { key: 0, count: 0 })\n\t}\n\tlet mut keys: Vec[u64] = []\n\tfor i in 0..<1000 {\n\t\tkeys.push((i % 7) as u64 + 1)\n\t}\n\ta.run(keys)\n\tb.run(keys)\n\ta.merge(b)\n\tlet mut total = 0\n\tfor s in a.slots {\n\t\ttotal += s.count\n\t}\n\tprintln(total)\n}\n")
+    let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
+    if built.code != 0 {
+        println(built.stdout)
+    }
+    let ran = process::run(f"{dir}/target/nikaia/bin/brc", [])
+    print(ran.stdout)
+    for name in ["slot_of", "bump"] {
+        let line = process::run("sh", ["-c", f"grep -B1 'fn {name}(' {dir}/target/nikaia/gen/brc/brc.rs | grep -c 'inline(always)'"])
+        println(f"{name} written inline(always): {line.stdout.trim()}")
+    }
+}

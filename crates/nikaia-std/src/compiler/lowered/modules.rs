@@ -40,6 +40,7 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
     None
 }
 
+#[inline(always)]
 pub(crate) fn use_segments(names: &winnow_grammar::InternerContext, item: &Item) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match item {
@@ -102,6 +103,7 @@ pub(crate) fn inferred_sync(claim: &Sync) -> bool { matches!(claim, Sync::Inferr
 
 pub(crate) fn no_sync(claim: &Sync) -> bool { matches!(claim, Sync::No) }
 
+#[inline(always)]
 pub(crate) fn pause_path(chain: &[String]) -> String {
     let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut k: i64 = 0;
@@ -489,6 +491,7 @@ pub(crate) fn modules_close_over(names: &mut collections::BTreeSet<String>, cand
     }
 }
 
+#[inline(always)]
 pub(crate) fn modules_line_of(source: &str, at: i64) -> i64 {
     let mut line: i64 = 1;
     let mut seen: i64 = 0;

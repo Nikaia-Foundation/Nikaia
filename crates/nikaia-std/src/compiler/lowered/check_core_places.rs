@@ -538,6 +538,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str, declared: Option<&Vec<FieldContract>>, init: &FieldInit, bound: &mut collections::BTreeMap<String, Ty>, seen: &mut collections::BTreeSet<String>, span: &Span) -> bool {
     let field: String = format!("{}", world.words.resolve(init.name));
     if seen.contains(nikaia_std::index::as_text(&field)) { state.a_field_written_twice(name, &field, span); } else { seen.insert(nikaia_std::block::Text::from(field.to_string())); }
@@ -688,6 +689,7 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, name: &str, declared: &[FieldContract], init: &FieldInit, seen: &mut collections::BTreeSet<String>, span: &Span) {
     let field: String = format!("{}", world.words.resolve(init.name));
     if seen.contains(nikaia_std::index::as_text(&field)) { state.a_field_written_twice(name, &field, span); } else { seen.insert(nikaia_std::block::Text::from(field.to_string())); }
@@ -1091,6 +1093,7 @@ pub fn check_pos_sources(words: &winnow_grammar::InternerContext, params: &[(Str
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_pos_used_with(words: &winnow_grammar::InternerContext, texts: &[String], position: &str, expr: &Expr) -> Option<String> {
     match expr {
         Expr::MethodCall { receiver, method, args, config, .. } => {
@@ -1216,6 +1219,7 @@ pub(crate) fn check_pos_result_param(signature: &Signature) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_pos_param_named(params: &[(String, Ty)], name: &str) -> i64 {
     let mut at: i64 = 0;
     for param in params.iter() {

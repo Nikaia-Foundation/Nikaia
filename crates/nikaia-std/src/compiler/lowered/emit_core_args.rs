@@ -409,6 +409,7 @@ impl EmitState {
         if i >= params.len() as i64 { return false; }
         nikaia_std::list::contains(&contract.os_text, &unsafe { nikaia_std::proven::read(&params, (i) as usize) }.0)
     }
+    #[inline(always)]
     pub(crate) fn emit_arg_library_variant_text(&self, world: &EmitWorld<'_, '_, '_, '_>, callee: &str, i: i64) -> bool {
         if !self.on_block_types() { return false; }
         let mut owner: String = String::from("");
@@ -1225,6 +1226,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn emit_call_option<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, option: &ConfigContract, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         for passed in config.iter() {
             if emit_text(world, passed.name) == option.name {
@@ -1707,6 +1709,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn emit_async_share(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, block: &Block, id: i64, from: i64, to: i64, started: &[(String, i64, i64)]) {
         if self.facts.async_shared.contains(&id) || (nikaia_std::index::get(&block.stmts, nikaia_std::index::at(to)).span.start as i64) != self.emit_async_waits_before(id) { return; }
         #[allow(unused_mut)] let mut owned: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -1784,6 +1787,7 @@ impl EmitState {
         walk.async_share_out.insert(id, release);
         walk.async_lent.insert(id);
     }
+    #[inline(always)]
     pub(crate) fn emit_async_movable_over(&self, world: &EmitWorld<'_, '_, '_, '_>, stmt: &Stmt, start: i64, reads: &collections::BTreeSet<String>) -> bool {
         if exits_in(stmt) { return false; }
         match stmt {

@@ -53,6 +53,7 @@ pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
     true
 }
 
+#[inline(always)]
 pub(crate) fn sv_params_set_all(p: &mut SvParams, settings: &str) -> bool {
     for part in settings.split(',') {
         if part.is_empty() { continue; }

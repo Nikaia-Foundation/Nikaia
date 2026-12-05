@@ -159,6 +159,7 @@ impl Splitter {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn here(&self, word: &str) -> bool {
         let mut k = self.at;
         for w in word.chars() {
@@ -167,6 +168,7 @@ impl Splitter {
         }
         true
     }
+    #[inline(always)]
     pub(crate) fn loop_header(&mut self) -> Result<(String, String), nikaia_std::error::Thrown<Refused>> {
         let mut close = self.at;
         while close < self.c.len() as i64 && *nikaia_std::index::get(&self.c, nikaia_std::index::at(close)) != '>' { close = unsafe { nikaia_std::proven::add::<i64>(close, 1) }; }
@@ -236,6 +238,7 @@ impl Scan {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn feed(&mut self, c: scalar) {
         self.tail.push(c.to_ascii_lowercase());
         if self.tail.len() > 9 {

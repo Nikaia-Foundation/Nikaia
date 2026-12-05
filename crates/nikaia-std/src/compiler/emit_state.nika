@@ -71,6 +71,9 @@ pub struct EmitState {
 	pub carries_input: collections::BTreeMap[i64, collections::BTreeSet[String]],
 	/// The names a `fold`'s or a `par_fold`'s step calls directly (#433).
 	pub fold_callees: collections::BTreeSet[String],
+	/// The names a loop of this file calls where at most two places call
+	/// them (#3208, `emit_holes_loop_callees`).
+	pub loop_callees: collections::BTreeSet[String],
 	/// The structs this file declares.
 	pub structs: collections::BTreeSet[String],
 	/// The structs the files beside it declare, by name.

@@ -100,6 +100,7 @@ pub(crate) fn grammar_types_expand(items: &mut Vec<Spanned<Item>>, calls: &[Gram
     GrammarTypesExpanded { items: out, refused: work.refused, again: work.again }
 }
 
+#[inline(always)]
 pub(crate) fn grammar_types_chooses(alts: &[GrammarAlt]) -> bool {
     for alt in alts.iter() {
         match &alt.pattern.node {
@@ -110,6 +111,7 @@ pub(crate) fn grammar_types_chooses(alts: &[GrammarAlt]) -> bool {
     false
 }
 
+#[inline(always)]
 pub(crate) fn grammar_types_wanted(def: &GrammarDef) -> bool {
     for rule in def.rules.iter() {
         if !rule.generics.is_empty() || grammar_types_chooses(&rule.alts) { return true; }
@@ -150,6 +152,7 @@ pub(crate) fn grammar_types_called(words: &winnow_grammar::InternerContext, rule
     format!("{}[{}]", rule, nikaia_std::block::Text::from(spelled.join(", ")))
 }
 
+#[inline(always)]
 pub(crate) fn grammar_types_def(def: &GrammarDef, calls: &[GrammarTypesCall], words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> GrammarDef {
     let mut generic: collections::BTreeMap<String, GrammarRule> = collections::BTreeMap::new();
     for rule in def.rules.iter() { if !rule.generics.is_empty() { generic.insert(format!("{}", words.resolve(rule.name)), rule.clone()); } }
@@ -205,6 +208,7 @@ pub(crate) fn grammar_types_def(def: &GrammarDef, calls: &[GrammarTypesCall], wo
     expanded
 }
 
+#[inline(always)]
 pub(crate) fn grammar_types_bounds(parameter: &GenericParam, given: &Type, words: &winnow_grammar::InternerContext, work: &mut GrammarTypesWork) {
     let actual = grammar_types_spelled(words, given);
     let kind = grammar_types_kind(given, &work.shapes, words);
@@ -240,6 +244,7 @@ pub(crate) fn grammar_types_kind(ty: &Type, shapes: &collections::BTreeMap<Strin
     check_reflect_builtin_kind(&name)
 }
 
+#[inline(always)]
 pub(crate) fn grammar_types_parts(ty: &Type, kind: &str) -> Vec<Type> {
     let mut parts: Vec<Type> = vec![];
     if kind == "Maybe" {
@@ -251,6 +256,7 @@ pub(crate) fn grammar_types_parts(ty: &Type, kind: &str) -> Vec<Type> {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn grammar_types_rule(rule: &GrammarRule, bound: &collections::BTreeMap<String, Type>, name: winnow_grammar::Symbol, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> GrammarRule {
     let mut copy = rule.clone();
     copy.name = name;
@@ -284,6 +290,7 @@ pub(crate) fn grammar_types_rule(rule: &GrammarRule, bound: &collections::BTreeM
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn grammar_types_alts(alts: &[GrammarAlt], bound: &collections::BTreeMap<String, Type>, rule: &str, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> Vec<GrammarAlt> {
     let mut out: Vec<GrammarAlt> = vec![];
     for alt in alts.iter() {
@@ -307,6 +314,7 @@ pub(crate) fn grammar_types_alts(alts: &[GrammarAlt], bound: &collections::BTree
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn grammar_types_choose(value: &Expr, arms: &[GrammarArm], span: &Span, bound: &collections::BTreeMap<String, Type>, rule: &str, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> Vec<GrammarAlt> {
     let none: Vec<GrammarAlt> = vec![];
     let mut written: String = String::from("this value");

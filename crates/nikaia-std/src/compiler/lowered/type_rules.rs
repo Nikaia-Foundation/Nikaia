@@ -446,6 +446,7 @@ pub(crate) fn tr_mark(words: &winnow_grammar::InternerContext, ruled: &collectio
     for (name, fields) in ruled.iter() { if fields.contains(nikaia_std::index::as_text(&text)) { changed.insert(nikaia_std::block::Text::from(name.to_string())); } }
 }
 
+#[inline(always)]
 pub(crate) fn tr_readers_of(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], func: &Expr) -> Vec<bool> {
     let called = match func {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
@@ -726,6 +727,7 @@ pub fn tr_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMu
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn tr_rewrite_item(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, renew: &mut impl FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, own: &collections::BTreeMap<String, TrMethods>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, spans: &collections::BTreeMap<u32, Span>, item: &mut Spanned<Item>) {
     let span = tr_span(&item.span);
     match item.node {
@@ -930,6 +932,7 @@ pub(crate) fn tr_given_elements(words: &winnow_grammar::InternerContext, intern:
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn tr_given_in_stmt(words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol, renew: &mut dyn FnMut(&Expr) -> Expr, ruled: &collections::BTreeMap<String, TrRuled>, changed: &collections::BTreeSet<String>, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, seen: &TrElements, at: &Span, stmt: &mut Stmt) {
     match stmt {
         Stmt::For { bindings, mutable, mut_names, iter, body, .. } => {

@@ -61,6 +61,7 @@ pub(crate) fn keep_marks_of_traits(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>
     marks
 }
 
+#[inline(always)]
 pub(crate) fn keep_marks_traits_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, marks: &mut collections::BTreeMap<String, Vec<bool>>) {
     for item in view.items.iter() {
         match &item.node {
@@ -87,6 +88,7 @@ pub(crate) fn keep_marks_row(receiver: Option<&Receiver>, args: &[FnArg]) -> Vec
     row
 }
 
+#[inline(always)]
 pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, method: &Spanned<Item>, owner: &str, traits: &collections::BTreeMap<String, Vec<bool>>, out: &mut Vec<CheckFinding>) {
     match &method.node {
         Item::Fn { name, receiver, args, .. } => {
@@ -121,6 +123,7 @@ pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_,
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn keep_marks_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, opted: bool, out: &mut Vec<CheckFinding>) {
     match &item.node {
         Item::Fn { args, is_extern, .. } => {
@@ -185,6 +188,7 @@ pub(crate) fn keep_marks_changed_cut(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn keep_marks_keeping_statement(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
     let settling: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     match &item.node {

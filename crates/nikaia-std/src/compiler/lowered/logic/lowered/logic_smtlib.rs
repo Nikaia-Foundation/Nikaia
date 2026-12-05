@@ -21,6 +21,7 @@ pub fn lg_smtlib_write(arena: &TermArena, facts: &[i64], goal: i64) -> String {
     out
 }
 
+#[inline(always)]
 pub(crate) fn lg_symbol(name: &str) -> String {
     let mut simple = !name.is_empty();
     let mut first = true;

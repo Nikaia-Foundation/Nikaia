@@ -98,6 +98,7 @@ pub(crate) fn set_default(ledger: &mut Ledger, key: &str, at: i64, field: bool, 
     }
 }
 
+#[inline(always)]
 pub(crate) fn ld_columns(ledger: &Ledger) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     out.reserve(ledger.functions.iter().size_hint().0); for (_, contract) in ledger.functions.iter() {

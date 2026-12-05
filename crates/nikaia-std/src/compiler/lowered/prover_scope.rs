@@ -347,6 +347,7 @@ impl ProverScope {
     }
 }
 
+#[inline(always)]
 pub(crate) fn mentions_any(arena: &logic::TermArena, facts: &[i64], name: &str, length: &str) -> bool {
     for fact in facts.iter() {
         let fact = nikaia_std::num::value(fact);

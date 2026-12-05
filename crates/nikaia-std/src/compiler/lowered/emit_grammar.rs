@@ -174,6 +174,7 @@ pub(crate) fn emit_bytes_bindings(world: &EmitWorld<'_, '_, '_, '_>, pattern: &P
     }
 }
 
+#[inline(always)]
 pub(crate) fn emit_a_par_fold(rule: &GrammarRule) -> Option<FoldSpec> {
     for alt in rule.alts.iter() {
         let found: Option<FoldSpec> = match &alt.pattern.node {
@@ -242,6 +243,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn emit_stream_walk<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: &str, rule: &GrammarRule) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let rule_name = emit_text(world, rule.name);
         let ty = match rule.ret_type.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
@@ -451,6 +453,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn emit_grammar_rule<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, rule: &GrammarRule, renamed: &str, bytes: bool, positions: bool, emitting: bool, emitters: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         match &rule.frame {
             Some(frame) => { out.push(&format!("        {}\n", frame_attribute(frame))); },
@@ -835,6 +838,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn emit_members_rules<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: i64, pattern: &Spanned<Pattern>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         match &pattern.node {
             Pattern::Members { ty, key, value, sep, on_null, on_unknown, fields } => {
@@ -1042,6 +1046,7 @@ impl EmitState {
     }
 }
 
+#[inline(always)]
 pub(crate) fn emit_named_option(world: &EmitWorld<'_, '_, '_, '_>, spec: &FoldSpec, wanted: &str) -> i64 {
     for i in 0..spec.config.len() as i64 { if emit_text(world, unsafe { nikaia_std::proven::read(&spec.config, (i) as usize) }.name) == wanted { return i; } }
     -1

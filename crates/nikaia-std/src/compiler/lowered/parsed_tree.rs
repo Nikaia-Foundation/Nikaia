@@ -32,6 +32,7 @@ pub(crate) fn grown(ty: &Type, vec: winnow_grammar::Symbol) -> Type {
     Type { generics: generics, ..copy }
 }
 
+#[inline(always)]
 pub(crate) fn grown_fields(fields: &[FieldDef], vec: winnow_grammar::Symbol) -> Vec<FieldDef> {
     let mut out: Vec<FieldDef> = vec![];
     out.reserve(fields.iter().size_hint().0); for field in fields.iter() {
@@ -66,6 +67,7 @@ pub fn grown_items(items: &[Spanned<Item>], vec: winnow_grammar::Symbol) -> Vec<
     out
 }
 
+#[inline(always)]
 pub(crate) fn grown_variant(fields: &VariantFields, vec: winnow_grammar::Symbol) -> VariantFields {
     match fields {
         VariantFields::Unit => return VariantFields::Unit,

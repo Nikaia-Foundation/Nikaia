@@ -49,6 +49,7 @@ pub(crate) fn emit_keeps_code(contract: &FnContract, i: i64) -> bool {
     is_code && !emit_runs(contract, i)
 }
 
+#[inline(always)]
 pub(crate) fn emit_changes(contract: &FnContract, i: i64) -> bool {
     let argument = match emit_argument(contract, i) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match match contract.signature.as_ref() {

@@ -362,6 +362,7 @@ impl Slots {
         self.id(to);
         self.edges.push(HandedOn { from: nikaia_std::block::Text::from(from.to_string()), to: nikaia_std::block::Text::from(to.to_string()), callee: nikaia_std::block::Text::from(callee.to_string()), node });
     }
+    #[inline(always)]
     pub(crate) fn forced_kinds(&mut self) -> collections::BTreeMap<i64, Count> {
         let mut floor: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let mut forced_roots: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -380,12 +381,14 @@ impl Slots {
         }
         kinds
     }
+    #[inline(always)]
     pub(crate) fn held_roots(&mut self) -> collections::BTreeSet<i64> {
         let mut held: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let together = self.held_together.copy_owned();
         for key in together.iter() { held.insert(self.class_of(key)); }
         held
     }
+    #[inline(always)]
     pub(crate) fn roots_not_a_word(&mut self) -> collections::BTreeSet<i64> {
         let mut not_a_word: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let keys: Vec<String> = handle_keys(self);
@@ -395,6 +398,7 @@ impl Slots {
         }
         not_a_word
     }
+    #[inline(always)]
     pub(crate) fn members_by_root(&mut self) -> collections::BTreeMap<i64, Vec<String>> {
         let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         for key in self.index.keys() { keys.push(nikaia_std::block::Text::from(key.to_string())); }
@@ -585,6 +589,7 @@ impl Slots {
     }
 }
 
+#[inline(always)]
 pub(crate) fn before_last(text: &str, separator: &str) -> String {
     let parts: Vec<&str> = text.split(AsRef::<str>::as_ref(separator)).collect::<Vec<_>>();
     if parts.len() < 2 { return nikaia_std::block::Text::from(text.to_string()); }
@@ -743,6 +748,7 @@ pub(crate) fn lock_kept(count: &Count, a_word: bool, held_together: bool) -> Opt
     Some(String::from("a word, but the floor answered for it rather than a crossing, so it keeps its lock"))
 }
 
+#[inline(always)]
 pub(crate) fn sorted_once(members: &[String]) -> Vec<String> {
     let mut sorted = members.copy_owned();
     sorted.sort();
@@ -751,6 +757,7 @@ pub(crate) fn sorted_once(members: &[String]) -> Vec<String> {
     out
 }
 
+#[inline(always)]
 pub(crate) fn in_class_order(classes: &[Class]) -> Vec<Class> {
     let mut out: Vec<Class> = vec![];
     for class in classes.iter() {
@@ -761,6 +768,7 @@ pub(crate) fn in_class_order(classes: &[Class]) -> Vec<Class> {
     out
 }
 
+#[inline(always)]
 pub(crate) fn class_before(a: &Class, b: &Class) -> bool {
     for (x, y) in a.members.iter().zip(b.members.iter()) { if AsRef::<str>::as_ref(&(x)) != AsRef::<str>::as_ref(&(y)) { return AsRef::<str>::as_ref(&(x)) < AsRef::<str>::as_ref(&(y)); } }
     if (a.members.len() as i64) != b.members.len() as i64 { return (a.members.len() as i64) < b.members.len() as i64; }
@@ -1060,6 +1068,7 @@ pub fn keeps_count_of(item: &Item, owner: &str, holders: collections::BTreeSet<S
     (Count::Atomic, None)
 }
 
+#[inline(always)]
 pub(crate) fn public_fields(owner: &str, fields: &[FieldDef], asked: &Asked<'_, '_, '_>, ty_of: &mut impl FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     for field in fields.iter() {
         if !field.is_public { continue; }
@@ -1093,6 +1102,7 @@ pub(crate) fn sharing_function(item: &Item, owner: &str, asked: &Asked<'_, '_, '
     }
 }
 
+#[inline(always)]
 pub(crate) fn position(named: &str, ty: &Ty, is_public: bool, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) {
     let function = nikaia_std::block::Text::from(walk.function.to_string());
     if holds_shared(ty) {
@@ -1535,6 +1545,7 @@ pub(crate) fn a_lambda_handed_on(described: Option<&Described>, at: i64, arg: &E
 
 pub(crate) fn a_kept_position(known: &Described, at: i64) -> bool { at < known.params.len() as i64 && known.keeps.contains(&nikaia_std::index::get(&known.params, nikaia_std::index::at(at)).0) }
 
+#[inline(always)]
 pub(crate) fn an_argument_that_is_not_a_handle(called: &SharingCall, described: Option<&Described>, at: i64, arg: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) {
     if described.is_none() {
         let why = unseen((called.callee).as_deref());

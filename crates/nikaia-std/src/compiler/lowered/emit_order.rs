@@ -47,12 +47,14 @@ pub fn emit_order(block: &Block, proofs: &EmitOrderProofs, words: &winnow_gramma
     order
 }
 
+#[inline(always)]
 pub(crate) fn emit_order_written(count: i64) -> Vec<i64> {
     let mut order: Vec<i64> = vec![];
     for i in 0..count { order.push(i); }
     order
 }
 
+#[inline(always)]
 pub(crate) fn emit_order_independent(moved: &EmitOrderTouch, passed: &EmitOrderTouch) -> bool {
     for w in moved.writes.iter() {
         for r in passed.reads.iter() { if emit_order_overlap(w, r) { return false; } }

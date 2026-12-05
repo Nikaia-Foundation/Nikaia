@@ -30,6 +30,7 @@ pub(crate) fn check_handed_follow(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_closed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, closed: &mut collections::BTreeSet<String>) {
     for item in view.items.iter() {
         match &item.node {
@@ -56,10 +57,12 @@ pub(crate) fn check_handed_closed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_valued_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, valued: &mut collections::BTreeSet<String>) { for item in view.items.iter() { check_handed_valued(view, &item.node, closed, valued); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_seed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) {
     for item in view.items.iter() {
         match &item.node {
@@ -72,6 +75,7 @@ pub(crate) fn check_handed_seed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_round_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
     let mut changed = false;
     for item in view.items.iter() {
@@ -157,6 +161,7 @@ pub(crate) fn check_handed_valued_block(view: &ParsedView<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_seed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) {
     match item {
         Item::Fn { name, is_public, .. } => {
@@ -172,6 +177,7 @@ pub(crate) fn check_handed_seed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, i
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_round(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
     match item {
         Item::Fn { name, body, .. } => {
@@ -396,6 +402,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, key: &str, expr: &Expr, closed: &collections::BTreeSet<String>, held: &mut collections::BTreeMap<String, String>) -> bool {
     let mut changed = false;
     match expr {
@@ -497,6 +504,7 @@ pub(crate) fn check_handed_typed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_typed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, name: &str) -> Option<String> {
     let mut found: Vec<String> = vec![];
     match item {
@@ -587,6 +595,7 @@ pub(crate) fn check_handed_callee(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_handed_params_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, callee: &str) -> Vec<String> {
     let mine = check_handed_params_in(view, callee);
     if mine.is_some() { return nikaia_std::index::or(mine, || vec![].into()); }

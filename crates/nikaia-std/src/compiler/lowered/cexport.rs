@@ -229,6 +229,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     Ok(Some(CxExported { rust: build.rust, header, python, node, java }))
 }
 
+#[inline(always)]
 pub(crate) fn cx_handle_named(handles: &[CxHandled], name: &str) -> Option<i64> {
     let mut at: i64 = 0;
     while ((at) as usize) < handles.len() {
@@ -238,6 +239,7 @@ pub(crate) fn cx_handle_named(handles: &[CxHandled], name: &str) -> Option<i64> 
     None
 }
 
+#[inline(always)]
 pub(crate) fn cx_record_named(records: &[CxRecord], name: &str) -> bool {
     for record in records.iter() { if record.name == name { return true; } }
     false
@@ -249,6 +251,7 @@ pub(crate) fn cx_claim(symbols: &mut collections::BTreeSet<String>, symbol: &str
     Ok(())
 }
 
+#[inline(always)]
 pub(crate) fn cx_record_type(record: &CxRecord, ctx: &CxCtx) -> String {
     let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
     let upper = nikaia_std::block::Text::from(ctx.upper.to_string());
@@ -348,6 +351,7 @@ pub(crate) fn cx_library_functions(prefix: &str, user_code: &str) -> String { fo
 
 pub(crate) fn cx_ticket(prefix: &str) -> String { format!("\n/// An `_async` call's ticket (ADR-284 D19).\n#[derive(Default)]\npub struct __NikaiaTicket {{\n    cancelled: std::sync::atomic::AtomicBool,\n    done: std::sync::atomic::AtomicBool,\n    waker: std::sync::Mutex<Option<std::task::Waker>>,\n}}\n\nimpl __NikaiaTicket {{\n    fn cancel(&self) {{\n        self.cancelled.store(true, std::sync::atomic::Ordering::SeqCst);\n        let waker = self.waker.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();\n        if let Some(waker) = waker {{\n            waker.wake();\n        }}\n    }}\n}}\n\nstd::thread_local! {{\n    /// The ticket of the `_async` call this library thread runs.\n    static __NIKAIA_TICKET: std::cell::RefCell<Option<std::sync::Arc<__NikaiaTicket>>> = const {{ std::cell::RefCell::new(None) }};\n}}\n\n/// `work`, or `None` once its ticket is cancelled: at the next pause point (ADR-284 D19).\nasync fn __nikaia_cancellable<T>(work: impl std::future::Future<Output = T>) -> Option<T> {{\n    let ticket = __NIKAIA_TICKET.with(|current| current.borrow().clone());\n    let mut work = std::pin::pin!(work);\n    std::future::poll_fn(|context| {{\n        if let Some(ticket) = &ticket {{\n            *ticket.waker.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(context.waker().clone());\n            if ticket.cancelled.load(std::sync::atomic::Ordering::SeqCst) {{\n                return std::task::Poll::Ready(None);\n            }}\n        }}\n        work.as_mut().poll(context).map(Some)\n    }})\n    .await\n}}\n\n/// Cancels an `_async` call at its next pause point; after `done`, or twice, it is `OK` (ADR-284 D19).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_cancel(op: *const nikaia_std::c_boundary::Handle<std::sync::Arc<__NikaiaTicket>>) -> std::ffi::c_int {{\n    // SAFETY: the C caller hands a ticket this library made and has not freed, or NULL (ADR-284 D19).\n    match unsafe {{ nikaia_std::c_boundary::shared(op) }} {{\n        Ok(ticket) => {{\n            ticket.cancel();\n            0\n        }}\n        Err(status) => status,\n    }}\n}}\n\n/// Frees a ticket after `done`; before it, `E_ARGUMENT`, and the ticket is kept (ADR-284 D19).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_op_free(op: *mut nikaia_std::c_boundary::Handle<std::sync::Arc<__NikaiaTicket>>) -> std::ffi::c_int {{\n    if op.is_null() {{\n        return 0;\n    }}\n    // SAFETY: as `cancel`'s.\n    let finished = match unsafe {{ nikaia_std::c_boundary::shared(op) }} {{\n        Ok(ticket) => ticket.done.load(std::sync::atomic::Ordering::SeqCst),\n        Err(status) => return status,\n    }};\n    if !finished {{\n        return -1;\n    }}\n    // SAFETY: the C caller uses the ticket no more (ADR-284 D19).\n    unsafe {{ nikaia_std::c_boundary::free(op) }}\n}}\n", prefix, prefix) }
 
+#[inline(always)]
 pub(crate) fn cx_arms(raising: &CxRaising) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     parts.reserve(raising.codes.iter().size_hint().0); for code in raising.codes.iter() { parts.push(format!("{} => {},", code.pattern(&raising.error), code.number)); }
@@ -364,6 +368,7 @@ pub(crate) fn cx_choice_arms_in(plain: &CxPlain) -> String {
     nikaia_std::block::Text::from(arms.join(" "))
 }
 
+#[inline(always)]
 pub(crate) fn cx_choice_arms_out(plain: &CxPlain) -> String {
     let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut number = 0;
@@ -430,6 +435,7 @@ pub(crate) struct CxParams {
     pub(crate) call_args: Vec<String>,
 }
 
+#[inline(always)]
 pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, contracts: &Ledger, entry: &CxEntry, build: &mut CxBuild) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
     let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
     let written = entry.written();
@@ -641,6 +647,7 @@ pub(crate) fn cx_out_params(out: &CxOut, ctx: &CxCtx, rust_params: &mut Vec<Stri
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position: i64, param: &str, local: &str, taken: &CxIn, params: &mut CxParams, crossing: &mut Vec<bool>) {
     let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
     match taken {

@@ -255,6 +255,7 @@ pub(crate) fn binds_hands_a_view(method: &str) -> bool { method == "filter" || m
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn binds_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, ty: &Ty, held: &str) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = vec![];
     let types: Vec<Ty> = match ty {

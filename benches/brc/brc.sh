@@ -93,7 +93,10 @@ build_nikaia() {
     cp "$proj/target/nikaia/bin/brc" "$work/nikaia.$name.cu$u"
 }
 
-SAFE=""
+# Each word written `off`: a name the words leave out is `on`
+# (ADR-prover-checks-v1 D11), so an empty `optimization` is the optimized
+# build, not the safe one (#3200).
+SAFE="remove-bounds-checks:off,remove-overflow-checks:off,skip-free-at-exit:off"
 for u in $units; do
     build_nikaia "$u" parallel yes
     build_nikaia "$u" checked no

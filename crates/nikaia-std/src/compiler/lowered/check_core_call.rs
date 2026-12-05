@@ -1139,6 +1139,7 @@ pub(crate) fn check_core_call_variables_in(ty: &Ty, found: &mut Vec<String>) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_call_param_names(signature: &Signature, parameter: &str) -> bool {
     for param in signature.params.iter() { if param.0 != "" && check_core_call_ty_names(&param.1, parameter) { return true; } }
     false

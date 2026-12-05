@@ -11,6 +11,7 @@ pub fn check_parts_beside(beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], her
     parts
 }
 
+#[inline(always)]
 pub(crate) fn copies_parts_of(other: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Item, parts: &mut collections::BTreeMap<String, Vec<Ty>>) {
     match item {
         Item::Struct { name, generics, fields, .. } => {
@@ -40,6 +41,7 @@ pub(crate) fn copies_parts_of(other: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, it
     }
 }
 
+#[inline(always)]
 pub(crate) fn copies_declared_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> Vec<String> {
     let mut names: Vec<String> = vec![];
     for item in view.items.iter() {
@@ -52,6 +54,7 @@ pub(crate) fn copies_declared_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) 
     names
 }
 
+#[inline(always)]
 pub(crate) fn copies_dropped_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, dropped: &mut collections::BTreeSet<String>) {
     for item in view.items.iter() {
         match &item.node {

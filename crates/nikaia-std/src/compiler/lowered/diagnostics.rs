@@ -98,6 +98,7 @@ pub fn diagnostics_placed(read: &[DiagnosticsRead], sources: &[&str]) -> Vec<Dia
     out
 }
 
+#[inline(always)]
 pub(crate) fn diagnostics_in_a_grammar(starts: &[i64], source: &str, at: i64) -> bool {
     let lines: Vec<&str> = source.split("\n").collect::<Vec<_>>();
     let mut line = diagnostics_line_of(starts, at);

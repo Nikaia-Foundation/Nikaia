@@ -27,6 +27,7 @@ pub(crate) fn copied(over: &[CountedLoop]) -> Vec<CountedLoop> {
     kept
 }
 
+#[inline(always)]
 pub(crate) fn counted_statement(stmt: &Stmt, over: &mut Vec<CountedLoop>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<i64>) {
     match stmt {
         Stmt::For { bindings, iter, body, .. } => {

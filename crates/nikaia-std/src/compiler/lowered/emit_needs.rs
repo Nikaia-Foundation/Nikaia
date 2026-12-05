@@ -125,6 +125,7 @@ pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths:
     out
 }
 
+#[inline(always)]
 pub(crate) fn emit_needs_line_starts(text: &str) -> Vec<i64> {
     let mut starts: Vec<i64> = vec![0];
     let mut at: i64 = 0;
@@ -135,6 +136,7 @@ pub(crate) fn emit_needs_line_starts(text: &str) -> Vec<i64> {
     starts
 }
 
+#[inline(always)]
 pub(crate) fn emit_needs_line_at(starts: &[i64], offset: i64) -> i64 {
     let mut low: i64 = 0;
     let mut high = starts.len() as i64;

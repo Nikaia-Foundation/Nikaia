@@ -205,6 +205,7 @@ impl CxCode {
     }
 }
 
+#[inline(always)]
 pub(crate) fn cx_escaped(name: &str) -> String {
     let reserved: [&str; 28] = ["abstract", "async", "await", "become", "box", "const", "do", "dyn", "extern", "final", "gen", "loop", "macro", "mod", "move", "override", "priv", "ref", "static", "trait", "try", "type", "typeof", "unsafe", "unsized", "virtual", "where", "yield"];
     for word in reserved.iter() {
@@ -648,6 +649,7 @@ pub fn cx_entries_bound(found: &[CxEntry], kept: &[String]) -> Vec<CxEntry> {
     }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { entry.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
+#[inline(always)]
 pub(crate) fn cx_take(words: &winnow_grammar::InternerContext, owner: Option<String>, item: &Item, first: bool, out: &mut Vec<CxEntry>) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
     match item {
         Item::Fn { name, receiver, args, ret_type, is_extern, .. } => {

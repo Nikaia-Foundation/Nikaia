@@ -59,6 +59,7 @@ pub(crate) fn grammar_a_stream_entry(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn grammar_a_stream_entry_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, book: &str, rule: &str) -> bool {
     for item in view.items.iter() {
         match &item.node {
@@ -345,6 +346,7 @@ pub(crate) fn grammar_position_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn grammar_position_in_view(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, named: &str) -> String {
     for item in view.items.iter() {
         match &item.node {
@@ -627,6 +629,7 @@ pub(crate) fn grammar_streamed_rules(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn grammar_reached_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef, start: &str, rules: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(start.to_string())], nikaia_std::block::Place::Block);
@@ -659,6 +662,7 @@ pub(crate) fn grammar_emits_in(block: &Block, out: &mut Vec<Span>) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn grammar_rule_emits(rule: &GrammarRule) -> bool {
     for alt in rule.alts.iter() {
         let action = match match alt.action.as_ref() {
@@ -1027,6 +1031,7 @@ pub(crate) fn grammar_all_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn grammar_hides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, a: &Pattern, b: &Pattern, rules: &collections::BTreeSet<String>) -> &'static str {
     if grammar_always_matches(world, a, rules) { return "always"; }
     let first = grammar_elements(a);
@@ -1133,6 +1138,7 @@ pub(crate) fn grammar_quoted(text: &str) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn grammar_never_tried_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, rules: &collections::BTreeSet<String>, place: &str, alts: &[Spanned<Pattern>], fails: &[bool], out: &mut Vec<CheckFinding>) {
     for j in 1..alts.len() as i64 {
         for i in 0..j {

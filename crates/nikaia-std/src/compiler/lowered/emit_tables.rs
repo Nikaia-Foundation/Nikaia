@@ -29,6 +29,7 @@ pub(crate) fn emit_tables_borrowing_plain(ty: &Type, borrowing: &[winnow_grammar
     false
 }
 
+#[inline(always)]
 pub(crate) fn emit_tables_any_holds(words: &winnow_grammar::InternerContext, types: &[Type], outside: &collections::BTreeSet<String>) -> bool {
     for ty in types.iter() { if holds_view(ty) || emit_tables_names_outside(words, ty, outside) { return true; } }
     false

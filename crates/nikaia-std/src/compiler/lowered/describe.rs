@@ -53,6 +53,7 @@ pub(crate) fn answered(surface: &Surface, name: &str) -> bool {
     surface.functions.contains_key(nikaia_std::index::as_text(&at))
 }
 
+#[inline(always)]
 pub(crate) fn bound_parameters(function: &Function) -> Vec<String> {
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     let mut types: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
@@ -63,6 +64,7 @@ pub(crate) fn bound_parameters(function: &Function) -> Vec<String> {
     sent_across(&names, &types, &function.bounds)
 }
 
+#[inline(always)]
 pub(crate) fn contract_of(function: &Function, crate_word: &str, types: &collections::BTreeSet<String>, mentioned: &mut collections::BTreeSet<String>) -> FnContract {
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     let mut written_types: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;

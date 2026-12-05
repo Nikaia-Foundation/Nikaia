@@ -199,6 +199,7 @@ pub(crate) fn within_other_length(block: &Block, site: u32, index: &str, list: &
     false
 }
 
+#[inline(always)]
 pub(crate) fn bounded_by_other(cond: &Expr, index: &str, list: &str, words: &winnow_grammar::InternerContext) -> bool {
     for e in check_visit_preorder(cond) {
         let found = match e {

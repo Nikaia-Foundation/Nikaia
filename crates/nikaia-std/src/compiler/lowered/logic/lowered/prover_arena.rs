@@ -553,6 +553,7 @@ pub(crate) fn merged_ids(a: &[i64], b: &[i64]) -> Vec<i64> {
     out
 }
 
+#[inline(always)]
 pub(crate) fn moved_by(parts: &[i64], base: i64) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
     out.reserve(parts.iter().size_hint().0); for p in parts.iter() {

@@ -98,6 +98,7 @@ pub(crate) fn expect_word(r: &mut Reader<'_>, word: &str) -> Result<(), nikaia_s
     Ok(())
 }
 
+#[inline(always)]
 pub(crate) fn hex4(r: &mut Reader<'_>) -> Result<i64, nikaia_std::error::Thrown<Error>> {
     let mut n: i64 = 0;
     let mut k = 0;
@@ -118,6 +119,7 @@ pub(crate) fn hex4(r: &mut Reader<'_>) -> Result<i64, nikaia_std::error::Thrown<
 
 pub(crate) fn cut(r: &Reader<'_>, from: i64, to: i64) -> String { nikaia_std::index::get(&r.bs, nikaia_std::index::at(from..to)).text_lossy() }
 
+#[inline(always)]
 pub(crate) fn string(r: &mut Reader<'_>) -> Result<String, nikaia_std::error::Thrown<Error>> {
     let mut out = String::new();
     let mut run = r.pos;
@@ -418,6 +420,7 @@ pub(crate) fn write_value(v: &Value, out: &mut String) {
     }
 }
 
+#[inline(always)]
 pub(crate) fn write_string(s: &str, out: &mut String) {
     let digits: Vec<scalar> = nikaia_std::block::List::from_array_in(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'], nikaia_std::block::Place::Block);
     out.push('"');

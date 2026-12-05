@@ -24,6 +24,7 @@ pub fn run(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext, deb
 
 pub(crate) fn block(b: &Block, words: &winnow_grammar::InternerContext, debug: &mut dyn FnMut(&Expr) -> String, format_of: &mut dyn FnMut(&[FPart]) -> String, out: &mut Vec<String>) { for stmt in b.stmts.iter() { statement(&stmt.node, words, &mut &mut *debug, &mut &mut *format_of, out); } }
 
+#[inline(always)]
 pub(crate) fn statement(stmt: &Stmt, words: &winnow_grammar::InternerContext, debug: &mut dyn FnMut(&Expr) -> String, format_of: &mut dyn FnMut(&[FPart]) -> String, out: &mut Vec<String>) {
     match stmt {
         Stmt::Let { names, value, .. } => {

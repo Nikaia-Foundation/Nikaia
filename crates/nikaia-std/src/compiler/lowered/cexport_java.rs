@@ -18,6 +18,7 @@ pub(crate) fn cx_java_name(name: &str) -> String {
     nikaia_std::block::Text::from(name.to_string())
 }
 
+#[inline(always)]
 pub(crate) fn cx_java_camel(name: &str) -> String {
     let mut out: String = String::from("");
     let mut up = false;
@@ -599,6 +600,7 @@ impl CxJava {
         out.push_str("}\n");
         out
     }
+    #[inline(always)]
     pub(crate) fn record(&self, record: &CxRecord, ctx: &CxCtx) -> String {
         let name = nikaia_std::block::Text::from(record.name.to_string());
         let (layout, _, _) = cx_java_record_laid(record, ctx);
@@ -658,6 +660,7 @@ pub(crate) fn cx_java_after_comma(items: &[String]) -> String {
     format!(", {}", nikaia_std::block::Text::from(items.join(", ")))
 }
 
+#[inline(always)]
 pub(crate) fn cx_java_reindent(member: &str) -> String {
     let mut out: String = String::from("");
     for line in member.lines() { if line.is_empty() { out.push_str("\n"); } else { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    {}\n", line)); }; } }

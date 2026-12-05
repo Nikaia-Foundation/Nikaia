@@ -240,6 +240,7 @@ pub(crate) fn a_str_view_key(ty: &Ty) -> bool {
     }
 }
 
+#[inline(always)]
 pub(crate) fn const_field_type(declared: Option<&Vec<FieldContract>>, field: &str) -> Option<Ty> {
     let list = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
     for each in list.iter() { if each.name == field { return Some(each.ty.clone()); } }

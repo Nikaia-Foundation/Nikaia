@@ -51,6 +51,7 @@ pub(crate) fn check_crossings_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     CheckCrossingsPath::Falls
 }
 
+#[inline(always)]
 pub(crate) fn check_crossings_leaves_after(stmts: &[Spanned<Stmt>], from: i64, in_loop: bool) -> bool {
     let mut at = from;
     while at < stmts.len() as i64 {
@@ -151,6 +152,7 @@ pub(crate) fn check_crossings_handler_path(world: &CheckWorld<'_, '_, '_, '_, '_
     CheckCrossingsPath::Falls
 }
 
+#[inline(always)]
 pub(crate) fn check_crossings_error_arms(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, expr: &Expr, in_loop: bool) -> Option<CheckCrossingsPath> {
     match expr {
         Expr::Match { value, arms, .. } => {
@@ -652,6 +654,7 @@ pub(crate) fn check_deferred_arm(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     check_deferred_expr(world, name, &arm.body, tested, found, jumps, at)
 }
 
+#[inline(always)]
 pub(crate) fn check_crossings_named_in_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, block: &Block) -> bool {
     for stmt in block.stmts.iter() { if check_crossings_named(world, name, &stmt.node) { return true; } }
     false
