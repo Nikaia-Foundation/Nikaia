@@ -317,6 +317,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                     contract.public = is_public;
                     if is_public { contract.rules = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { written_expression(view.words, &r.node) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
                     contract.tethered = tethered_fields(view.words, fields, &borrowing_names);
+                    contract.mixed = mixed_fields(view.words, fields);
                     contract.fields = declared_fields(view.words, view.aliases, generics, fields, is_extern);
                     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, f) = __nikaia_item; 

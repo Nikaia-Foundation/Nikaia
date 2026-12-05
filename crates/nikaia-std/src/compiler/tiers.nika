@@ -22,7 +22,7 @@ comptime OWNS: Array[ref String, 10] = [
 ]
 
 // Methods of text whose result is a view of the text they are called on; the
-// cuts at a `text::Pos` are (ADR-text-positions-v2 D3).
+// cuts at a `text::Pos` are (ADR-text-positions-v3 D3).
 comptime VIEWS: Array[ref String, 20] = [
 	"trim",
 	"trim_start",

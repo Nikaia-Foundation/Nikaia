@@ -1,5 +1,5 @@
 // A position of a text chosen at run time, `ref(a | b)`, neither cuts nor
-// moves (ADR-text-positions-v2 D5): the compiler cannot say which text it belongs to (#743).
+// moves (ADR-text-positions-v3 D5): the compiler cannot say which text it belongs to (#743).
 use std::text
 
 fn pick(a: String, b: String, first: bool) -> String {

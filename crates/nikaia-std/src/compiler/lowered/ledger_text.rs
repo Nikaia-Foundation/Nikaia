@@ -122,6 +122,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
     if !contract.at_once.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("at_once = [{}]\n", quoted_all(&contract.at_once))); }; }
     if !contract.par_iter.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("par_iter = [{}]\n", quoted_all(&contract.par_iter))); }; }
     if !contract.os_text.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("os_text = [{}]\n", quoted_all(&contract.os_text))); }; }
+    if !contract.mixed.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("mixed = [{}]\n", quoted_all(&contract.mixed))); }; }
     if contract.mutates && !mutates_said { out.push_str("mutates = true\n"); }
     match contract.touches_a_lock {
         Lock::No => { },
@@ -231,6 +232,7 @@ pub(crate) fn type_text(contract: &TypeContract) -> String {
     if contract.iterates_fallibly { out.push_str("iterates = \"throws\"\n"); }
     if !contract.touches.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("touches = [{}]\n", quoted_all(&contract.touches))); }; }
     if !contract.tethered.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("tethered = [{}]\n", quoted_all(&contract.tethered))); }; }
+    if !contract.mixed.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("mixed = [{}]\n", quoted_all(&contract.mixed))); }; }
     if !contract.attributes.is_empty() {
         let mut escaped: Vec<String> = vec![];
         escaped.reserve(contract.attributes.iter().size_hint().0); for attribute in contract.attributes.iter() { escaped.push(ledger_escaped(attribute)); }

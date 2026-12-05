@@ -70,7 +70,7 @@ pub struct VcAsk {
 	/// the node of the cut (`cut_gives`, ADR-text-representation-v2 D32, #2243).
 	pub cut_gives: ref collections::BTreeSet[i64],
 	/// The positions that are views of their text (`pos_views`,
-	/// ADR-text-positions-v2 D9, #2523): by the first byte of the `let` that
+	/// ADR-text-positions-v3 D9, #2523): by the first byte of the `let` that
 	/// binds one, or of the function that takes them, each name and its text.
 	pub positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]],
 }
@@ -1406,7 +1406,7 @@ fn vc_block(
 	vc_block_from(block, outer, none, ask, holes_of, walk)
 }
 
-/// **A position parameter is a view of its text** (ADR-text-positions-v2 D9,
+/// **A position parameter is a view of its text** (ADR-text-positions-v3 D9,
 /// #2523): one for each the function at `at` takes.
 fn vc_position_parameters(at: ref Span, ask: ref VcAsk) -> Vec[VcView] {
 	let mut views: Vec[VcView] = []
@@ -1728,7 +1728,7 @@ fn vc_let(
 		vc_refuse_given_cut(source, name, at, views, walk)
 	}
 	// **A position is a view of its text while it is used**
-	// (ADR-text-positions-v2 D9, #2523): `let m = t.find(";") ?? return`.
+	// (ADR-text-positions-v3 D9, #2523): `let m = t.find(";") ?? return`.
 	match ask.positions[at.start as i64] {
 		null => {}
 		taken => {

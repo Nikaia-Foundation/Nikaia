@@ -1,4 +1,4 @@
-// A grammar over text hands out positions of its input (ADR-text-positions-v2 D7, #743):
+// A grammar over text hands out positions of its input (ADR-text-positions-v3 D7, #743):
 // `here` is a `text::Pos` and `span(p)` a `text::Match`, so the caller cuts
 // the text it handed over by name, and an action reads the match's text.
 grammar G {

@@ -143,6 +143,12 @@ impl EmitState {
 					return
 				}
 			},
+			// **A literal goes in as the static view it is**
+			// (ADR-text-representation-v2 D29), never copied first.
+			Expr::LitStr { text, .. } => {
+				out.push(f"nikaia_std::either_text::either(\"{text}\")")
+				return
+			},
 			else => {},
 		}
 		out.push("nikaia_std::either_text::either(")
@@ -1065,6 +1071,14 @@ impl EmitState {
 					out.push("&")
 				}
 				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				// **A call another package's ledger lists with a `mixed`
+				// result, into text of the file's own** (ADR-text-representation-v2
+				// D15, D22): made the field's, as a call of both kinds handed
+				// back as owned text is (#1993).
+				if self.ledger_either_result(world, value)
+					&& self.owned_text_field(world, owner, plain) {
+						out.push(".into()")
+					}
 				// **A handle stored by value is duplicated** (ADR-312 D1,
 				// #1411), so the name can be read again.
 				if self.facts.stored_handles.contains(node_key(value)) {

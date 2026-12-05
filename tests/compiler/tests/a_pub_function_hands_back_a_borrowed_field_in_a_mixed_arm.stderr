@@ -1,0 +1,2 @@
+note: 5 pub functions never pause and do not promise it: `H::by_self`, `by_element`, `by_if`, `by_match`, `by_return`
+  help: write `sync` after the result, and callers in other packages can rely on it

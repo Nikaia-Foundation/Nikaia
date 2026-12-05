@@ -1,0 +1,97 @@
+// ADR-text-representation-v2 D15, D22, Part III 13.5 `mixed`, #3162: a
+// library puts both kinds of text into a published field and a published
+// result, so its ledger lists them in `mixed`. A program in another package
+// reads that column: it puts a view, text of its own and a literal into the
+// field, assigns to it, keeps the struct in a list and a function of its own,
+// and keeps the result in text of its own.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shown(text: String, root: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in text.lines() {
+		if line.starts_with("warning[NK1208]")
+			|| line.starts_with("error")
+			|| line.starts_with("   = note") {
+				out.push(line.replace(root, "TMP"))
+			}
+	}
+	return out
+}
+
+fn mixed_lines(ledger: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut entry: String = ""
+	for line in ledger.lines() {
+		if line.starts_with("[") {
+			entry = line.clone()
+		}
+		if line.starts_with("mixed") {
+			out.push(f"{entry} {line}")
+		}
+	}
+	return out
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{root}/xlib/src", f"{root}/xuse/src"])
+	fs::write("xlib/nikaia.toml", tmp, "[package]\nname = \"xlib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"xuse/nikaia.toml",
+		tmp,
+		"[package]\nname = \"xuse\"\nversion = \"0.1.0\"\n\n[dependencies]\nxlib = { path = \"../xlib\" }\n",
+	)
+	let ev = "pub struct Ev { pub text: String, pub n: i64 }\n\npub fn trimmed(raw: String) -> Ev { return Ev { text: raw.trim(), n: 0 } }\n\npub fn shout(s: String) -> String { return f\"{s}!\" }\n\npub fn label(raw: String, loud: bool) -> String {\n    if loud { return f\"{raw}!\" }\n    return raw.trim()\n}\n"
+	let owned = "\npub fn owned(raw: String) -> Ev { return Ev { text: f\"{raw}?\", n: 0 } }\n"
+	fs::write("xlib/src/lib.nika", tmp, f"{ev}{owned}")
+	fs::write("xuse/src/main.nika", tmp, "use xlib
+
+struct Mine { name: String, n: i64 }
+
+fn make(line: String) -> xlib::Ev { return xlib::Ev { text: line, n: 1 } }
+
+fn loud(e: ref xlib::Ev) -> String { return f\"{e.text}!\" }
+
+fn count(t: String) -> i64 { return t.len() }
+
+fn main() throws {
+    let base = f\" a b {1} \"
+    let line = base.trim()
+    let a = xlib::trimmed(base)
+    let b = xlib::owned(line)
+    println(f\"[{a.text}] [{b.text}]\")
+    let mut mine = xlib::Ev { text: line, n: 2 }
+    println(mine.text)
+    mine.text = xlib::shout(line)
+    let kept: String = b.text.clone()
+    let c = xlib::Ev { text: \"lit\", n: 3 }
+    let p = xlib::label(base, false)
+    let q = xlib::label(base, true)
+    println(f\"{mine.text} {kept} {c.text} [{p}] [{q}] {mine.n}\")
+    let mut all: Vec[xlib::Ev] = []
+    all.push(make(f\"m{1}\"))
+    all.push(a)
+    all.push(mine)
+    for e in all { println(f\"{loud(e)} {count(e.text)}\") }
+    let m = Mine { name: xlib::label(base, false), n: 4 }
+    let k: String = xlib::label(base, true)
+    println(f\"{m.name} {m.n} {k}\")
+}
+")
+	let run = process::run(nikaia, ["run"]; dir: f"{root}/xuse")
+	println("-- the program in another package")
+	print(run.stdout)
+	for line in shown(run.stderr, root) { println(line) }
+	println("-- the library's ledger")
+	for line in mixed_lines(fs::read_to_string("xlib/nikaia.contracts", tmp)) { println(line) }
+}

@@ -1,5 +1,5 @@
 // A position parameter belongs to the text parameter its body cuts at it
-// (ADR-text-positions-v2 D10, #3165): `p` is `b`'s, with no `from`, and a
+// (ADR-text-positions-v3 D10, #3165): `p` is `b`'s, with no `from`, and a
 // position moved from it and handed back is `b`'s too.
 use std::text
 

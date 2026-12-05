@@ -1,4 +1,4 @@
-// **While a position is used, its text stays as it was** (ADR-text-positions-v2
+// **While a position is used, its text stays as it was** (ADR-text-positions-v3
 // D9, #2523): changing the text in place, a `let`'s or a parameter's, is
 // `NK2305` at the change, as for a view.
 fn tail(mut t: String, p: text::Pos) throws {

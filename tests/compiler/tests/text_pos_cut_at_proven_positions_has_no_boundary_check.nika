@@ -1,5 +1,5 @@
 // **A cut at positions followed to its own text is the slice alone**
-// (ADR-text-positions-v2 D8, D9, #2523): the text cannot change while a
+// (ADR-text-positions-v3 D8, D9, #2523): the text cannot change while a
 // position of it is used, so `before`, `after`, `between` and `split_at`
 // lower to `proven::text_cut` and `text_from`, without Rust's boundary check.
 use std::env
