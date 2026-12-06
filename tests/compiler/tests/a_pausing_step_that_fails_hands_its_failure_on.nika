@@ -1,5 +1,5 @@
 // **A step whose lambda pauses and fails hands its failure on**
-// (ADR-loop-failure-v1 D1, ADR-233 D1, #3047): a pausing chain over a list
+// (ADR-loop-failure-v2 D1, ADR-233 D1, #3047): a pausing chain over a list
 // fails where the lambda fails, and the walk stops at the first failure,
 // as it does where the lambda does not pause. Rust refused the state, its
 // `collect` handing back a list of results to a `?`.

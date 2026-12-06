@@ -1,4 +1,4 @@
-// ADR-iterator-v1 D3: without `replays` a walk uses the value up, and a
+// ADR-iterator-v2 D3: without `replays` a walk uses the value up, and a
 // second walk is refused (#3387).
 struct Once {
 	left: i64,

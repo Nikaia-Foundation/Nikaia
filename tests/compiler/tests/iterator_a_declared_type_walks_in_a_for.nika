@@ -1,4 +1,4 @@
-// ADR-iterator-v1 D1, D3: a type with `impl Iterator` walks in a `for` as a
+// ADR-iterator-v2 D1, D3: a type with `impl Iterator` walks in a `for` as a
 // `Seq` of what `next` hands, and `sized` adds its `len` (#3387).
 struct Countdown {
 	left: i64,

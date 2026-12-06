@@ -38,7 +38,7 @@
 10-nikaia-light.md #38 refused (a body) [about-a-refusal NK1117,NK1132]  for x in xs {
 10-nikaia-light.md #39 refused (a body) [NK1117]  for p in paths {
 10-nikaia-light.md #40 lowered (as written) [about-a-refusal]  use std::io
-10-nikaia-light.md #41 lowered (as written)  use std::io
+10-nikaia-light.md #41 fragment (as written)  use std::io
 10-nikaia-light.md #42 lowered (a body)  let mut n = 0
 10-nikaia-light.md #43 lowered (a body)  let value = 2
 10-nikaia-light.md #44 refused (a body) [NK1117,NK1181]  match step {

@@ -3,7 +3,7 @@
 //!
 //! The question `docs/open-decisions.md` carried, answered A: the claim is a
 //! word on the **type** in the ledger — exactly as
-//! [ADR-loop-failure-v1](../../../docs/specification/adr/adr-loop-failure-v1.md) D6's `throws` on a
+//! [ADR-loop-failure-v2](../../../docs/specification/adr/adr-loop-failure-v2.md) D6's `throws` on a
 //! `Seq` already says a step can fail — and the emitter writes the awaiting
 //! form for it.
 //!
@@ -113,7 +113,7 @@ fn a_for_over_a_pausing_sequence_awaits_each_step() {
          }",
     );
     assert!(
-        rust.contains("let mut __nikaia_sequence = io::lines().await.in_pool(2);"),
+        rust.contains("let mut __nikaia_sequence = io::lines(true).await.in_pool(2);"),
         "{rust}"
     );
     assert!(
@@ -199,7 +199,7 @@ fn an_eager_walk_of_a_pausing_sequence_awaits_and_propagates() {
 
 /// **And a function that walks one says `throws`** — `NK2701`, the same code
 /// and the same rule a `for` over the same sequence gets
-/// ([ADR-loop-failure-v1](../../../docs/specification/adr/adr-loop-failure-v1.md) D1): a step that can
+/// ([ADR-loop-failure-v2](../../../docs/specification/adr/adr-loop-failure-v2.md) D1): a step that can
 /// fail fails the function around it, and nothing marks the call.
 #[test]
 fn a_walk_of_a_failing_sequence_makes_the_function_say_so() {

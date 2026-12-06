@@ -750,7 +750,7 @@ own driver run:
 * **Priority lane, `docs/briefs/priority/`** (owner, 2026-12-06): the issues
   labelled `priority`: what the owner wants fixed first, because a user's
   criticism showed it. It starts with reading input that is not UTF-8
-  (`io::lines()`, ADR-loop-failure-v1 D8).
+  (`io::lines()`, ADR-loop-failure-v2 D8).
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.

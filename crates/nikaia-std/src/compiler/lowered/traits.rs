@@ -103,7 +103,7 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     said.reserve(words.iter().size_hint().0); for word in words.iter() {
         if nikaia_std::list::contains(&said, &nikaia_std::block::Text::from(word.to_string())) {
-            let notes: Vec<String> = vec![String::from("Each of `replays`, `ends` and `sized` is one claim about the whole sequence, said once (ADR-iterator-v1 D3).")];
+            let notes: Vec<String> = vec![String::from("Each of `replays`, `ends` and `sized` is one claim about the whole sequence, said once (ADR-iterator-v2 D3).")];
             found.push(refusal("NK1130", span.clone(), format!("`{}` stands twice after `impl Iterator for {}`.", word, target), notes, format!("Write `{}` once.", word)));
         }
         said.push(nikaia_std::block::Text::from(word.to_string()));
@@ -120,7 +120,7 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                 given.push(nikaia_std::block::Text::from(written.to_string()));
                 if written == "next" || written == "next_back" {
                     if written == "next_back" && !ends {
-                        let notes: Vec<String> = vec![String::from("`next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v1 D5).")];
+                        let notes: Vec<String> = vec![String::from("`next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v2 D5).")];
                         found.push(refusal("NK1130", method.span.clone(), format!("`impl Iterator for {}` writes `next_back` without `ends`.", target), notes, format!("Write `impl Iterator for {} ends`, or leave `next_back` out.", target)));
                         continue;
                     }
@@ -129,12 +129,12 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                         Some(t) => t.is_nullable,
                     };
                     if !args.is_empty() || !optional {
-                        let notes: Vec<String> = vec![format!("`{}` hands back the next element, or `null` once there is none: `fn {}(mut self) -> T?`, and `T` is what a `for` binds (ADR-iterator-v1 D1).", written, written)];
+                        let notes: Vec<String> = vec![format!("`{}` hands back the next element, or `null` once there is none: `fn {}(mut self) -> T?`, and `T` is what a `for` binds (ADR-iterator-v2 D1).", written, written)];
                         found.push(refusal("NK1130", method.span.clone(), format!("`{}::{}` is not `Iterator`'s `{}(mut self) -> T?`.", target, written, written), notes, format!("Write it as `fn {}(mut self) -> T?`, with the element type for `T`.", written)));
                     }
                 } else if written == "len" {
                     if !sized {
-                        let notes: Vec<String> = vec![String::from("`len` says how many elements are still to come, and `sized` after the type is the claim it answers (ADR-iterator-v1 D6).")];
+                        let notes: Vec<String> = vec![String::from("`len` says how many elements are still to come, and `sized` after the type is the claim it answers (ADR-iterator-v2 D6).")];
                         found.push(refusal("NK1130", method.span.clone(), format!("`impl Iterator for {}` writes `len` without `sized`.", target), notes, format!("Write `impl Iterator for {} sized`, or move `len` to `impl {}`.", target, target)));
                         continue;
                     }
@@ -143,7 +143,7 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                         Some(t) => !t.is_nullable && t.generics.is_empty() && names.resolve(t.name) == "i64",
                     };
                     if !args.is_empty() || !counted {
-                        let notes: Vec<String> = vec![String::from("`len` is the number of elements still to come: `fn len(self) -> i64` (ADR-iterator-v1 D6).")];
+                        let notes: Vec<String> = vec![String::from("`len` is the number of elements still to come: `fn len(self) -> i64` (ADR-iterator-v2 D6).")];
                         found.push(refusal("NK1130", method.span.clone(), format!("`{}::len` is not `Iterator`'s `len(self) -> i64`.", target), notes, String::from("Write it as `fn len(self) -> i64`.")));
                     }
                     let key = format!("{}::len", target);
@@ -153,7 +153,7 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                             None => None,
                         }, || FnContract::empty());
                         if !contract.sync_claim.is_sync() || !contract.fails_with.is_empty() {
-                            let notes: Vec<String> = vec![String::from("With `sized` the length is known before the walk, and a length that has to wait for something or can fail is not known (ADR-iterator-v1 D6).")];
+                            let notes: Vec<String> = vec![String::from("With `sized` the length is known before the walk, and a length that has to wait for something or can fail is not known (ADR-iterator-v2 D6).")];
                             found.push(refusal("NK1130", method.span.clone(), format!("`{}` can pause or fail, but a `sized` sequence's `len` may do neither.", key), notes, String::from("Count from what the value already holds.")));
                         }
                     }
@@ -173,7 +173,7 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
 pub(crate) fn words_outside_iterator(trait_name: &str, target: &str, words: &[String], span: Span) -> Finding {
     let first = unsafe { nikaia_std::proven::read(&words, (0) as usize) };
     let head = if trait_name == "" { format!("impl {}", target) } else { format!("impl {} for {}", trait_name, target) };
-    let notes: Vec<String> = vec![String::from("`replays`, `ends` and `sized` say what a sequence is as a whole, and only an `impl Iterator` makes a type one (ADR-iterator-v1 D3).")];
+    let notes: Vec<String> = vec![String::from("`replays`, `ends` and `sized` say what a sequence is as a whole, and only an `impl Iterator` makes a type one (ADR-iterator-v2 D3).")];
     refusal("NK1130", span, format!("`{}` after `{}` says nothing: it is not an `impl Iterator`.", first, head), notes, format!("Leave `{}` out, or write it after `impl Iterator for {}`.", first, target))
 }
 

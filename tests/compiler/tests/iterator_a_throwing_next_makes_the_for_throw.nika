@@ -1,4 +1,4 @@
-// ADR-iterator-v1 D2: a `next` that throws makes the `for` a place that
+// ADR-iterator-v2 D2: a `next` that throws makes the `for` a place that
 // throws; the failure leaves the function as any other does (#3387).
 struct Bad {
 	why: String,

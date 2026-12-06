@@ -2639,7 +2639,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		// **A loop with a `catch` handles its step in place** (ADR-loop-failure-v1
+		// **A loop with a `catch` handles its step in place** (ADR-loop-failure-v2
 		// D8): the parser's `each` would hand the failure out of the walk.
 		let each = handler == null && self.emit_stmt_each_walk(world, iter, at, flow)
 		if each
@@ -2675,10 +2675,10 @@ impl EmitState {
 		} else {
 			"is walked by a `for` that can't run inside the parser's walk"
 		}
-		// **A step that can fail is bound before it is unwrapped** (ADR-loop-failure-v1
+		// **A step that can fail is bound before it is unwrapped** (ADR-loop-failure-v2
 		// D1): a `_` there takes a hidden name, which `let _ = _?` cannot read.
 		let fallible = self.facts.fallible_loops.contains(at)
-		// **A `catch` at the loop's end is the step's `?`** (ADR-loop-failure-v1
+		// **A `catch` at the loop's end is the step's `?`** (ADR-loop-failure-v2
 		// D8): its `continue` and `break` are this loop's, and a handler that
 		// ends without one leaves the loop.
 		let mut handled = ""
@@ -2761,7 +2761,7 @@ impl EmitState {
 		// D1): the sequence is bound once and stepped with a `.next().await`.
 		// Off the checker's set and not off the shape, as the `?` below is.
 		if self.facts.pausing_loops.contains(at) {
-			// ADR-loop-failure-v1 D1's `?`: a step that can fail fails the enclosing
+			// ADR-loop-failure-v2 D1's `?`: a step that can fail fails the enclosing
 			// function.
 			let mut unwrap: String? = null
 			let lent_item = if self.facts.lent_stream_loops.contains(at) { "&" } else { "" }
@@ -3085,7 +3085,7 @@ impl EmitState {
 		if timed {
 			out.push(")?")
 		}
-		// **A walk over a sequence that replays walks a clone** (ADR-iterator-v1 D3).
+		// **A walk over a sequence that replays walks a clone** (ADR-iterator-v2 D3).
 		if self.facts.replayed_loops.contains(at) {
 			out.push(".clone()")
 		}
@@ -3100,7 +3100,7 @@ impl EmitState {
 			}
 		}
 		out.push(" ")
-		// ADR-loop-failure-v1 D1: a step that can fail fails the enclosing function.
+		// ADR-loop-failure-v2 D1: a step that can fail fails the enclosing function.
 		let mut unwrap: String? = null
 		// A `@stream` call's item is lent from the input (#2708): the step
 		// is held for the turn, and the name is a reference to it.
@@ -3729,7 +3729,7 @@ fn emit_stmt_same_place(world: ref EmitWorld, a: ref Expr, b: ref Expr) -> bool 
 	}
 }
 
-/// **A failed step's `?`, or the loop's `catch`** (ADR-loop-failure-v1 D1,
+/// **A failed step's `?`, or the loop's `catch`** (ADR-loop-failure-v2 D1,
 /// D8): `stepped_by` is the `match` arms the handler is written into.
 fn emit_stmt_stepped(value: ref String, stepped_by: ref String?) -> String {
 	return match stepped_by {

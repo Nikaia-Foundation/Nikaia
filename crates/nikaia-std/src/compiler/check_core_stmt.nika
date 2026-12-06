@@ -3726,7 +3726,7 @@ fn check_core_stmt_a_list_type(ty: ref Ty) -> bool sync {
 }
 
 /// **A value whose type has an `impl Iterator` is a `Seq[T]`**
-/// (ADR-iterator-v1 D2): `T` is what its `next` hands back without the
+/// (ADR-iterator-v2 D2): `T` is what its `next` hands back without the
 /// `null`, a step fails as `next` does, and the words after the `impl`'s type
 /// are the sequence's shape (D3). `null` for every other type, and for a
 /// program that declares a trait named `Iterator` of its own (D1).
@@ -3770,7 +3770,7 @@ fn check_core_stmt_declared_walk(world: ref CheckWorld, over: ref Ty) -> Ty? syn
 	}
 }
 
-/// **A walk of a declared sequence calls its `next`** (ADR-iterator-v1 D2):
+/// **A walk of a declared sequence calls its `next`** (ADR-iterator-v2 D2):
 /// filed for the function around it, so what `next` throws or whether it
 /// pauses is the function's too; `next_back` with it where the type `ends`.
 fn check_core_stmt_declared_reached(mut state: CheckState, written: ref Ty, walked: ref Ty) sync {
@@ -3788,7 +3788,7 @@ fn check_core_stmt_declared_reached(mut state: CheckState, written: ref Ty, walk
 }
 
 /// The words after the type of `impl Iterator for name` in this package
-/// (ADR-iterator-v1 D3).
+/// (ADR-iterator-v2 D3).
 fn check_core_stmt_walk_words(world: ref CheckWorld, name: ref String) -> Vec[String] sync {
 	let mut said: Vec[String] = check_core_stmt_walk_words_in(world.here, name)
 	for other in world.beside {
@@ -3865,7 +3865,7 @@ fn check_core_stmt_for[H: CheckHost](
 	state.fallible_step(world, over, width, handler != null, span)
 	// A fallible walk bound to several names is `NK2701` already.
 	let stepped_fallibly = state.findings.len() > before
-	// **A `catch` on a loop whose step cannot fail** (ADR-loop-failure-v1
+	// **A `catch` on a loop whose step cannot fail** (ADR-loop-failure-v2
 	// D8): `NK1134`, as over an expression that cannot fail.
 	if handler != null
 		&& !stepped_fallibly
@@ -3987,7 +3987,7 @@ fn check_core_stmt_for[H: CheckHost](
 		state.facts.owned_loops.insert(span.start as i64)
 	}
 	// **A walk over a declared sequence that replays walks a clone**
-	// (ADR-iterator-v1 D3): the value stays for the next walk.
+	// (ADR-iterator-v2 D3): the value stays for the next walk.
 	match over {
 		Ty::Seq { shape, .. } => if shape.replays && a_declared_walk {
 			state.facts.replayed_loops.insert(span.start as i64)
@@ -4378,7 +4378,7 @@ fn check_core_stmt_for[H: CheckHost](
 		}
 	}
 	state.scope.pop()
-	// **The handler runs in place of a turn** (ADR-loop-failure-v1 D8):
+	// **The handler runs in place of a turn** (ADR-loop-failure-v2 D8):
 	// the loop's names are not bound in it, its error is, and `continue`
 	// and `break` there are this loop's.
 	if handler != null {
@@ -4402,7 +4402,7 @@ fn check_core_stmt_for[H: CheckHost](
 }
 
 /// **The error a failed step of `over` hands a loop's `catch`**
-/// (ADR-loop-failure-v1 D8): the one type a `Seq` names, else unknown, as a
+/// (ADR-loop-failure-v2 D8): the one type a `Seq` names, else unknown, as a
 /// call's `catch` types its `error` (Part I 7.1).
 fn check_core_stmt_step_error(over: ref Ty) -> Ty sync {
 	let mut guarded = CheckGuarded::nothing()

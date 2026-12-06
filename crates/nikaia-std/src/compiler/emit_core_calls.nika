@@ -5531,7 +5531,7 @@ impl EmitState {
 		if !allowed.contains(name) {
 			return null
 		}
-		// **The first pausing step alone may fail** (ADR-loop-failure-v1
+		// **The first pausing step alone may fail** (ADR-loop-failure-v2
 		// D1): its items are the lambda's results, a sequence that fails,
 		// whose further steps are a state over this one (`kept_stream_steps`).
 		let (kind, entry) = emit_call_pausing_entry(self.facts, args)
@@ -5812,7 +5812,7 @@ impl EmitState {
 			error = "::core::convert::Infallible"
 		}
 		// **A step whose lambda pauses and fails hands its failure on**
-		// (ADR-loop-failure-v1 D1, ADR-233 D1, #3047): from the first such
+		// (ADR-loop-failure-v2 D1, ADR-233 D1, #3047): from the first such
 		// step, the state's items are results in that lambda's channel, and
 		// its consumers end the walk at the first failure, as a stream's do.
 		let mut failing = false
@@ -6262,7 +6262,7 @@ impl EmitState {
 	}
 
 	/// **A method a failing lambda passes through, or one on a walk of
-	/// failing elements** (#2736, ADR-loop-failure-v1 D1): the name written in its place,
+	/// failing elements** (#2736, ADR-loop-failure-v2 D1): the name written in its place,
 	/// or `""` for its own, and what goes before and after its arguments.
 	///
 	/// A step whose lambda fails makes a walk of the language below's
@@ -6285,7 +6285,7 @@ impl EmitState {
 	) -> (String, String, String) sync throws {
 		let through = self.facts.failing_through_calls.get(on_node) ?? 0
 		if self.facts.failing_item_receivers.contains_key(on_node) {
-			// **A step that fails over it** (#2743, ADR-loop-failure-v1 D1): the
+			// **A step that fails over it** (#2743, ADR-loop-failure-v2 D1): the
 			// lambda's `Result` names both sets (the checker joined them),
 			// and a failure from below is handed on into it.
 			let over = !self.facts.kept_failure_ends.contains(on_node)
@@ -6378,7 +6378,7 @@ impl EmitState {
 	}
 
 	/// **A walk that ends a walk of failing elements ends at the first
-	/// failure** (ADR-loop-failure-v1 D1, #2743): `count`, `sum`, `fold`, `any` and the
+	/// failure** (ADR-loop-failure-v2 D1, #2743): `count`, `sum`, `fold`, `any` and the
 	/// other ends that hand back one value walk the elements up to the first
 	/// failure (`map_while`, which keeps it aside) and hand back the value or
 	/// that failure. Not a walk whose failures are kept (a `par_iter` one) nor
