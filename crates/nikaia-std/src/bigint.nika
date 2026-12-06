@@ -519,6 +519,52 @@ impl BigInt {
         return BigInt { sign: w.sign(), low: 0, digits: [low, high] }
     }
 
+    /// The integer this decimal text writes, or `null` where it writes none
+    /// (Part I 2.2): read as `text::parse_i64` reads, an optional `-` or `+`
+    /// and then at least one ASCII digit and nothing else, with no limit on
+    /// the number of digits. The inverse of `to_text`.
+    ///
+    /// The digits are taken nineteen at a time, the most a `u64` chunk holds
+    /// in decimal: each full chunk multiplies the magnitude by 10^19 and adds
+    /// itself, the last one by 10 to the power of its length.
+    pub fn parse(text: ref String) -> BigInt? sync {
+        let mut negative = false
+        let mut first = true
+        let mut digits = 0
+        let mut magnitude: Vec[u64] = []
+        let mut chunk: u64 = 0
+        let mut scale: u64 = 1
+        for c in text.scalars {
+            let signed = first && (c == '-' || c == '+')
+            first = false
+            if signed {
+                negative = c == '-'
+                continue
+            }
+            let d: u64 = match c {
+                '0'..'9' => c as u64 - 48,
+                else => return null,
+            }
+            chunk = chunk * 10 + d
+            scale = scale * 10
+            digits += 1
+            if scale == 10000000000000000000 {
+                magnitude = magnitude_mul_digit(magnitude, scale)
+                magnitude_add_digit_in(magnitude, chunk)
+                chunk = 0
+                scale = 1
+            }
+        }
+        if digits == 0 {
+            return null
+        }
+        if scale > 1 {
+            magnitude = magnitude_mul_digit(magnitude, scale)
+            magnitude_add_digit_in(magnitude, chunk)
+        }
+        return made(if negative { -1 } else { 1 }, magnitude)
+    }
+
     /// The value as an `i64`, or `null` where it does not fit one.
     pub fn narrow(self) -> i64? sync {
         if self.sign == 0 {
