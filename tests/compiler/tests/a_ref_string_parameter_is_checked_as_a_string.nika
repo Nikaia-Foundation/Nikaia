@@ -1,0 +1,14 @@
+// **A `ref String` of our own is a `String`** (ADR-text-representation-v2 D2,
+// #3230): NK1261 calls the word redundant, so it changes nothing the checker
+// decides. `first` hands its text to `named`, which keeps it, in both forms.
+struct Doc { name: String, }
+fn named(w: String) -> Doc { return Doc { name: w } }
+fn first(t: ref String) -> String {
+	let d = named(t)
+	return d.name
+}
+fn main() throws {
+	let mut tx = String()
+	tx.push_str("de")
+	println(first(tx))
+}

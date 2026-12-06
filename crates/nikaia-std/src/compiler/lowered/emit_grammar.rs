@@ -29,16 +29,16 @@ pub(crate) fn emit_span_rule() -> String { String::from("__nikaia_span") }
 
 pub(crate) fn emit_grammar_plain_bytes(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool { emit_text(world, ty.name) == "Bytes" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_slice }
 
-pub(crate) fn emit_grammar_input_lifetime(written: &str) -> String {
+pub(crate) fn emit_grammar_input_lifetime(written: String) -> String {
     let mut out = String::new();
-    let mut rest: &str = written;
+    let mut rest: nikaia_std::either_text::EitherText<'_> = written.into_either();
     loop {
         let found = match nikaia_std::text::find_first(&rest, &"text::Match") { Some(__nikaia_value) => __nikaia_value, None => break };
         out.push_str({ let __nikaia_at = (found.end).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } });
-        rest = { let __nikaia_at = (found.end).byte(); unsafe { nikaia_std::proven::text_from(&rest, __nikaia_at) } };
+        rest = { let __nikaia_at = (found.end).byte(); unsafe { nikaia_std::proven::text_from(&rest, __nikaia_at) } }.to_owned().into_either();
         if !rest.starts_with('<') { out.push_str("<'a>"); }
     }
-    out.push_str(rest);
+    out.push_str(&rest);
     out
 }
 
@@ -475,7 +475,7 @@ impl EmitState {
         let vis = if rule.is_entry { "pub " } else { "" };
         let mut ret = String::from("");
         match &rule.ret_type {
-            Some(ty) => { ret = format!(" -> {}", emit_grammar_input_lifetime(&host.ty_named(walk, ty)?)); },
+            Some(ty) => { ret = format!(" -> {}", emit_grammar_input_lifetime(host.ty_named(walk, ty)?)); },
             None => { },
         }
         let mut label = String::from("");
@@ -550,7 +550,7 @@ impl EmitState {
                     } else {
                         let either = nikaia_std::index::or(rule.ret_type.as_ref().map(|__nikaia_it| __nikaia_it.either), || false);
                         if either { out.push("{ let __wg_either = "); }
-                        if prelude != "" { self.emit_stmt_block_opening_with(world, walk, out, host, action, 3, EmitFlow::plain(), &EmitScope::plain(), &EmitTail::Return, Some(prelude))?; } else { self.emit_core_block(world, walk, out, host, action, 3, EmitFlow::plain(), &EmitScope::plain(), &EmitTail::Return)?; }
+                        if prelude != "" { self.emit_stmt_block_opening_with(world, walk, out, host, action, 3, EmitFlow::plain(), &EmitScope::plain(), &EmitTail::Return, Some(&prelude))?; } else { self.emit_core_block(world, walk, out, host, action, 3, EmitFlow::plain(), &EmitScope::plain(), &EmitTail::Return)?; }
                         if either { out.push("; ::nikaia_std::either_text::either(__wg_either) }"); }
                     }
                     out.push("\n");

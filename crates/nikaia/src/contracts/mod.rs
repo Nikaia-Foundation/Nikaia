@@ -420,10 +420,7 @@ impl LedgerOps for Ledger {
         // The files are read here; what they say is `tools/contracts_core.nika`'s.
         let written = std::fs::read_to_string(path).ok()?;
         let derived = std::fs::read_to_string(derived_path(path)).ok();
-        nikaia_std::compiler::contracts_core::contracts_read_beside(
-            &written,
-            derived.map(String::from),
-        )
+        nikaia_std::compiler::contracts_core::contracts_read_beside(&written, derived.as_deref())
     }
 
     /// The same file under a **description's** header

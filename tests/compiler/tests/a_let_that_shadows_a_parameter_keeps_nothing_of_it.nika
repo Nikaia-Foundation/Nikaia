@@ -1,0 +1,21 @@
+// A `let` that binds a parameter's name anew ends the parameter for the rest
+// of its block: what the new binding is pushed into does not keep the
+// parameter, so the caller may use its value again.
+fn body(name: String, rules: ref Vec[String]) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	println(name.len())
+	for rule in rules {
+		let name = rule.clone()
+		out.push(name)
+	}
+	return out
+}
+
+fn main() throws {
+	let mut s = String()
+	s.push_str("ab")
+	let rules = ["x", "y"]
+	let a = body(s, rules)
+	println(s)
+	println(a.len())
+}

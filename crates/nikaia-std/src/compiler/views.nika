@@ -4048,25 +4048,22 @@ fn rsrc_method(
 	// **A method that changes its receiver may store its arguments in it**
 	// (`v.push(b)`): the local the receiver is rooted in then carries them. A
 	// method nobody describes may.
-	let mut stored = rsrc_none()
-	for i in 1..<positional.len() {
-		rsrc_join(stored, positional[i])
-	}
 	let root = rsrc_root_local(asked, here, flow, receiver)
-	let ty = rsrc_type(unit, asked, here, flow, receiver) ?? rsrc_local_type(asked, flow, receiver)
-	if stored.len() > 0 && flow.places.len() > 0 && rsrc_changes_described(asked, ty, name) {
-		// **Only what the method keeps is stored** (#1344): `v.push(b)` keeps
-		// `b`, `seen.remove(name)` only looks `name` up (the `keeps` column).
-		let mut kept = rsrc_none()
-		let params = rsrc_described_params(asked, ty, name)
-		for i in 1..<positional.len() {
-			if i >= params.len() || params[i].1 {
-				rsrc_join(kept, positional[i])
-			}
+	let ty = rsrc_type(unit, asked, here, flow, receiver) ?? rsrc_local_type(unit, asked, flow, receiver)
+	// **Only what the method keeps is stored** (#1344): `v.push(b)` keeps
+	// `b`, `seen.remove(name)` only looks `name` up (the `keeps` column), in a
+	// parameter's place and in a local's alike.
+	let mut kept = rsrc_none()
+	let params = rsrc_described_params(asked, ty, name)
+	for i in 1..<positional.len() {
+		if i >= params.len() || params[i].1 {
+			rsrc_join(kept, positional[i])
 		}
+	}
+	if kept.len() > 0 && flow.places.len() > 0 && rsrc_changes_described(asked, ty, name) {
 		rsrc_store(asked, receiver, kept, flow)
 	}
-	if stored.len() > 0 && root != null {
+	if kept.len() > 0 && root != null {
 		let mut changes = true
 		if ty != null {
 			let kind = ty?.clone() ?? return everything
@@ -4079,7 +4076,7 @@ fn rsrc_method(
 		}
 		let local = (root ?? "").clone()
 		if changes && rsrc_may_hold(unit, asked, flow, local) {
-			rsrc_bind(flow, local, stored)
+			rsrc_bind(flow, local, kept)
 		}
 	}
 	// **An owned result reaches nothing** (#933): `host.hex(seed)` on a type
@@ -4101,12 +4098,32 @@ fn rsrc_method(
 // **What a local is, from its `let`** (#1094): the type it wrote, or the
 // struct literal it was bound to, so `h.walk(n)` on `let h = H { .. }` maps
 // through `H::walk`'s sources rather than reaching every argument.
-fn rsrc_local_type(asked: ref Asked, flow: ref ResultSrcFlow, receiver: ref Expr) -> Type? {
+// The type of a local, or of a field of one (`inner.parameters`), as the
+// function wrote it or built it.
+fn rsrc_local_type(unit: ref Unit, asked: ref Asked, flow: ref ResultSrcFlow, receiver: ref Expr) -> Type? {
 	return match receiver {
 		Expr::Variable(name, _) => flow.annotated[asked.names.resolve(name)]?.clone()
 			?? flow.built[asked.names.resolve(name)]?.clone(),
+		Expr::Field { base, name, .. } => rsrc_local_field_type(unit, asked, flow, base, asked.names.resolve(name)),
 		else => null,
 	}
+}
+
+fn rsrc_local_field_type(
+	unit: ref Unit,
+	asked: ref Asked,
+	flow: ref ResultSrcFlow,
+	base: ref Expr,
+	name: ref String,
+) -> Type? {
+	let ty = rsrc_local_type(unit, asked, flow, base) ?? return null
+	let fields = unit.fields[asked.names.resolve(ty.name)] ?? return null
+	for (field, kind) in fields {
+		if field == name {
+			return kind.clone()
+		}
+	}
+	return null
 }
 
 // Nothing where the result is owned, else what the call reaches.

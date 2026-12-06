@@ -25,11 +25,12 @@ pub(crate) struct KeepsWalk {
     pub(crate) views: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub(crate) grown: collections::BTreeSet<String>,
     pub(crate) declared_views: collections::BTreeSet<i64>,
+    pub(crate) bound_structs: collections::BTreeSet<i64>,
 }
 
 pub fn uses_in(body: &Block, interner: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger) -> Uses {
     let grown = grown_text_of(interner, body);
-    let mut walk = KeepsWalk { uses: Uses { kept: collections::BTreeSet::new(), passed: vec![] }, aliases: collections::BTreeMap::new(), views: collections::BTreeMap::new(), grown, declared_views: collections::BTreeSet::new() };
+    let mut walk = KeepsWalk { uses: Uses { kept: collections::BTreeSet::new(), passed: vec![] }, aliases: collections::BTreeMap::new(), views: collections::BTreeMap::new(), grown, declared_views: collections::BTreeSet::new(), bound_structs: collections::BTreeSet::new() };
     keeps_block(body, interner, &mut *holes_of, context, own, library, &mut walk);
     if context.hands_back_its_last && !body.stmts.is_empty() {
         match &unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node {
@@ -40,7 +41,63 @@ pub fn uses_in(body: &Block, interner: &winnow_grammar::InternerContext, holes_o
     walk.uses
 }
 
-pub(crate) fn keeps_block(block: &Block, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) { for stmt in block.stmts.iter() { keeps_statement(&stmt.node, interner, &mut &mut *holes_of, context, own, library, walk); } }
+pub(crate) fn keeps_block(block: &Block, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) { keeps_block_from(block, 0, interner, &mut &mut *holes_of, context, own, library, walk); }
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn keeps_block_from(block: &Block, from: i64, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
+    let mut at = from;
+    while at < block.stmts.len() as i64 {
+        let stmt = &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(at)).node;
+        match stmt {
+            Stmt::Let { names, value, mutable, .. } => {
+                let mutable = *mutable;
+                let literal = matches!(value, Expr::StructLit { .. });
+                if literal && !mutable && names.len() == 1 && local_struct_handed_back(interner, block, at, interner.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })) == 0 { walk.bound_structs.insert(id_of(value) as i64); }
+            },
+            _ => { },
+        }
+        keeps_statement(stmt, interner, &mut &mut *holes_of, context, own, library, walk);
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        let shadowed = keeps_shadowed_parameters(stmt, interner, context);
+        if !shadowed.is_empty() {
+            let inner = keeps_without(context, &shadowed);
+            keeps_block_from(block, at, interner, &mut &mut *holes_of, &inner, own, library, walk);
+            return;
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn keeps_shadowed_parameters(stmt: &Stmt, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_>) -> collections::BTreeSet<String> {
+    let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
+    match stmt {
+        Stmt::Let { names, .. } => {
+            for bound in names.iter() {
+                let bound = *bound;
+                let name = interner.resolve(bound);
+                if context.parameters.contains(nikaia_std::index::as_text(&name)) { found.insert(nikaia_std::block::Text::from(name.to_string())); }
+            }
+        },
+        _ => { },
+    }
+    found
+}
+
+#[inline(always)]
+pub(crate) fn keeps_without<'r>(context: &KeepsBody<'r, 'r>, shadowed: &collections::BTreeSet<String>) -> KeepsBody<'r, 'r> {
+    let mut inner = KeepsBody { parameters: context.parameters.copy_owned(), lent: context.lent.copy_owned(), fields: context.fields.copy_owned(), returns_a_view: context.returns_a_view, hands_back_its_last: context.hands_back_its_last, unresolved: context.unresolved, types: context.types.copy_owned(), own_methods: context.own_methods, library_methods: context.library_methods, cloned_keeps: context.cloned_keeps.copy_owned(), options: context.options.copy_owned(), code_lends: context.code_lends.copy_owned(), bounds: context.bounds.copy_owned() };
+    for name in shadowed.iter() {
+        inner.parameters.remove(nikaia_std::index::as_text(&name));
+        inner.lent.remove(nikaia_std::index::as_text(&name));
+        inner.fields.remove(nikaia_std::index::as_text(&name));
+        inner.types.remove(nikaia_std::index::as_text(&name));
+        inner.cloned_keeps.remove(nikaia_std::index::as_text(&name));
+        inner.options.remove(nikaia_std::index::as_text(&name));
+        inner.code_lends.remove(nikaia_std::index::as_text(&name));
+        inner.bounds.remove(nikaia_std::index::as_text(&name));
+    }
+    inner
+}
 
 #[inline(always)]
 pub(crate) fn keeps_statement(stmt: &Stmt, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
@@ -339,7 +396,7 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if a_read_option(receiver, interner, context) && a_method_that_lends(interner.resolve(method), context, own, library) { keeps_read_option(receiver, interner, &mut &mut *holes_of, context, own, library, walk); } else { keeps_expression(receiver, interner, &mut &mut *holes_of, context, own, library, walk); }
-            keeps_expressions(args, interner, &mut &mut *holes_of, context, own, library, walk);
+            for arg in args.iter() { if a_read_option(arg, interner, context) { keeps_read_option(arg, interner, &mut &mut *holes_of, context, own, library, walk); } else { keeps_expression(arg, interner, &mut &mut *holes_of, context, own, library, walk); } }
             for setting in config.iter() { keeps_expression(&setting.value, interner, &mut &mut *holes_of, context, own, library, walk); }
         },
         Expr::SafeMethod { receiver, args, config, .. } => {
@@ -459,17 +516,18 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
             let of = interner.resolve(name);
+            let bound = walk.bound_structs.contains(&(id_of(expr) as i64));
             for field in fields.iter() {
                 let viewing = keeps_a_view_field(of, interner.resolve(field.name), own);
                 if field.value.is_none() {
                     let named = nikaia_std::block::Text::from(interner.resolve(field.name).to_string());
                     keep_viewed_name(&named, walk);
-                    let lent_here = viewing && keeps_lendable(&named, context);
+                    let lent_here = viewing && keeps_lendable(&named, context) || bound && keeps_a_text_parameter_named(&named, context);
                     if context.parameters.contains(nikaia_std::index::as_text(&named)) && !keeps_a_lent_text(&named, context) && !lent_here { walk.uses.kept.insert(named); }
                 } else {
                     let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let lent = parameter_named(value, interner, context);
-                    let lent_here = viewing && keeps_lendable(&nikaia_std::index::or(keeps_place_root(value, interner), || "".into()), context);
+                    let lent_here = viewing && keeps_lendable(&nikaia_std::index::or(keeps_place_root(value, interner), || "".into()), context) || bound && keeps_a_text_parameter_named(nikaia_std::index::or(lent.as_deref(), || ""), context);
                     if !lent_here && (lent.is_none() || !keeps_a_lent_text(nikaia_std::index::or(lent.as_deref(), || ""), context)) { keep_part(Option::as_ref(&field.value), interner, context, own, library, walk); }
                     keep_lambda(Option::as_ref(&field.value), interner, &mut *holes_of, context, walk);
                 }
@@ -785,9 +843,9 @@ pub(crate) fn takes_self(contract: &FnContract) -> bool {
 
 pub(crate) fn keep_what_a_task_names(body: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, walk: &mut KeepsWalk) {
     let seen = match body {
-        Expr::Closure { body, .. } => seen_in(body, interner, &mut name_as_it_is, &mut *holes_of, &mut no_root, true),
-        Expr::Block(block, _) => seen_in(block, interner, &mut name_as_it_is, &mut *holes_of, &mut no_root, true),
-        Expr::AsyncGroup(block, _, _, _, _) => seen_in(block, interner, &mut name_as_it_is, &mut *holes_of, &mut no_root, true),
+        Expr::Closure { body, .. } => seen_in(body, interner, &mut |__nikaia_a0| name_as_it_is(__nikaia_a0), &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), true),
+        Expr::Block(block, _) => seen_in(block, interner, &mut |__nikaia_a0| name_as_it_is(__nikaia_a0), &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), true),
+        Expr::AsyncGroup(block, _, _, _, _) => seen_in(block, interner, &mut |__nikaia_a0| name_as_it_is(__nikaia_a0), &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), true),
         _ => {
             walk.uses.kept.extend(context.parameters.iter().cloned());
             return;
@@ -815,7 +873,7 @@ pub(crate) fn keep_what_a_task_names(body: &Expr, interner: &winnow_grammar::Int
 
 pub(crate) fn keeps_named_by_a_lambda(arg: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_>, walk: &KeepsWalk) -> Vec<String> {
     let seen = match arg {
-        Expr::Closure { body, .. } => seen_in(body, interner, &mut name_as_it_is, &mut *holes_of, &mut no_root, true),
+        Expr::Closure { body, .. } => seen_in(body, interner, &mut |__nikaia_a0| name_as_it_is(__nikaia_a0), &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), true),
         _ => return vec![],
     };
     let mut names: Vec<String> = vec![];
@@ -904,7 +962,14 @@ pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::Inte
             let name = *name;
             let of = interner.resolve(name);
             for field in fields.iter() {
-                if !keeps_a_view_field(of, interner.resolve(field.name), own) { continue; }
+                if !keeps_a_view_field(of, interner.resolve(field.name), own) {
+                    let whole = match &field.value {
+                        None => nikaia_std::block::Text::from(interner.resolve(field.name).to_string()),
+                        Some(value) => match parameter_named(value, interner, context) { Some(__nikaia_value) => __nikaia_value, None => continue },
+                    };
+                    if keeps_a_text_parameter_named(&whole, context) { found.insert(whole); }
+                    continue;
+                }
                 let mut root = nikaia_std::block::Text::from(interner.resolve(field.name).to_string());
                 if field.value.is_some() { root = match keeps_place_root(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, interner) { Some(__nikaia_value) => __nikaia_value, None => continue }; }
                 if keeps_lendable(&root, context) && !context.lent.contains(nikaia_std::index::as_text(&root)) { found.insert(root); }
@@ -926,6 +991,12 @@ pub(crate) fn keeps_place_root(expr: &Expr, interner: &winnow_grammar::InternerC
 
 pub(crate) fn keeps_a_lent_text(name: &str, context: &KeepsBody<'_, '_>) -> bool {
     if name == "self" || !context.lent.contains(nikaia_std::index::as_text(&name)) { return false; }
+    let ty = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ty == "String"
+}
+
+pub(crate) fn keeps_a_text_parameter_named(name: &str, context: &KeepsBody<'_, '_>) -> bool {
+    if name == "self" || !context.parameters.contains(nikaia_std::index::as_text(&name)) || context.lent.contains(nikaia_std::index::as_text(&name)) { return false; }
     let ty = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     ty == "String"
 }
@@ -1360,11 +1431,15 @@ pub fn keeps_infer<H: KeepsHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_
                     for rule in def.rules.iter() {
                         if !rule.is_entry { continue; }
                         let mut uses = no_uses();
-                        if a_parse_that_views(view.words, (rule.ret_type).as_ref(), &package) { uses.kept.insert(nikaia_std::block::Text::from(INPUT_POSITION.to_string())); }
+                        let called = view.text(rule.name);
+                        let entry = format!("{}::{}", named, called);
+                        if a_parse_that_views(view.words, (rule.ret_type).as_ref(), &package) && ledger.functions.contains_key(nikaia_std::index::as_text(&entry)) {
+                            let contract = match nikaia_std::index::get_mut(&mut ledger.functions, &entry) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            if !nikaia_std::list::contains(&contract.borrows, &INPUT_POSITION) { contract.borrows.push(nikaia_std::block::Text::from(INPUT_POSITION.to_string())); }
+                        }
                         for arg in rule.args.iter() { if by_value(arg) { uses.kept.insert(view.text(arg.name)); } }
                         if rule.stream && rule.ret_type.is_some() { for option in rule.config.iter() { if !option.ty.is_view { uses.kept.insert(view.text(option.name)); } } }
-                        let called = view.text(rule.name);
-                        graph.insert(format!("{}::{}", named, called), uses);
+                        graph.insert(entry, uses);
                     }
                 },
                 _ => { },

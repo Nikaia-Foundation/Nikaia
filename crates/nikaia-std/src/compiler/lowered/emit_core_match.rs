@@ -641,7 +641,7 @@ impl EmitState {
                 for name in cloned.iter() { { use ::core::fmt::Write as _; let _ = opening.write_fmt(format_args!("let {} = {}.clone(); ", name, name)); }; }
                 let tail = if statements { EmitTail::Statement } else { EmitTail::Value };
                 let trimmed: Option<String> = Some(nikaia_std::block::Text::from(opening.trim_end().to_string()));
-                self.emit_stmt_block_opening_with(world, walk, out, host, block, depth, inside, scope, &tail, trimmed)?;
+                self.emit_stmt_block_opening_with(world, walk, out, host, block, depth, inside, scope, &tail, (trimmed).as_deref())?;
                 return Ok(());
             },
             Expr::AsyncGroup(block, _, _, _, _) => {
@@ -651,7 +651,7 @@ impl EmitState {
                 for name in cloned.iter() { { use ::core::fmt::Write as _; let _ = opening.write_fmt(format_args!("let {} = {}.clone(); ", name, name)); }; }
                 let tail = if statements { EmitTail::Statement } else { EmitTail::Value };
                 let trimmed: Option<String> = Some(nikaia_std::block::Text::from(opening.trim_end().to_string()));
-                self.emit_stmt_block_opening_with(world, walk, out, host, block, depth, inside, scope, &tail, trimmed)?;
+                self.emit_stmt_block_opening_with(world, walk, out, host, block, depth, inside, scope, &tail, (trimmed).as_deref())?;
                 return Ok(());
             },
             _ => { },
@@ -917,7 +917,7 @@ impl EmitState {
         }
         out.push("match ");
         let text = self.facts.text_scrutinees.contains(&node_key(value));
-        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(if self.facts.changed_scrutinees.contains(&node_key(value)) { "&mut " } else { "&" }); }
+        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(&if self.facts.changed_scrutinees.contains(&node_key(value)) { String::from("&mut ") } else { String::from("&") }); }
         let subject_flow = EmitFlow { subject_copies: emit_match_is_match(value), ..flow };
         emit_match_subject(self, world, walk, out, host, value, arms, depth, subject_flow, scope, &self.emit_match_lent_subject(world, value), text, self.facts.copied_walks.contains(&node_key(value)))?;
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
