@@ -107,6 +107,17 @@ mod error_lowered {
 pub use error_lowered::*;
 
 #[allow(unsafe_code)]
+mod file_lines_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/file_lines.rs");
+}
+#[allow(unused_imports)]
+pub use file_lines_lowered::*;
+
+#[allow(unsafe_code)]
 mod fixed_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -276,6 +287,10 @@ pub mod error {
     #[allow(unused_imports)]
     pub use super::{indented, long_head, trace_note};
 }
+pub mod file_lines {
+    #[allow(unused_imports)]
+    pub use super::{file_line_text, file_line_refusal};
+}
 pub mod fixed {
     #[allow(unused_imports)]
     pub use super::{fnv, displace};
@@ -328,6 +343,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(abort_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(env_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(file_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(hash_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(raw_sinks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(restart_policy_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -373,4 +389,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3aca5f1a869eebc7953d67db6c041e5ef0ced610e95d68587d5291d54bbcb324";
+pub const LOWERED_DIGEST: &str = "aa9ecd1fcc0a293870b412164c302fe0df295b96b73e2d96d1cd2c797bceafcd";
