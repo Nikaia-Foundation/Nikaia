@@ -1,0 +1,16 @@
+use std::collections
+struct W { codes: i64, map: collections::BTreeMap[String, i64] }
+fn bump(mut n: i64) { n += 1 }
+fn walk(mut w: W) -> i64 {
+    let mut total = 0
+    for (_key, value) in w.map {
+        bump(w.codes)
+        total += value
+    }
+    return total + w.codes
+}
+fn main() throws {
+    let mut w = W { codes: 0, map: collections::BTreeMap() }
+    w.map.insert("a", 1)
+    println(f"{walk(w)}")
+}
