@@ -696,7 +696,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
         };
         if !(touch_kind_is_known(&touch)) { nikaia_std::abort::assertion_failed("assert(touch_kind_is_known(touch))", None, &[]) };
     }
-    for written in ["stdoutt write", "stdin write", "endpoint(url) write"] {
+    for written in ["stdoutt write", "memory write", "endpoint(url) write"] {
         let touch = match touch_of(written) {
             Ok(value) => value,
             Err(_error) => {

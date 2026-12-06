@@ -1271,7 +1271,7 @@ test "a kind outside the vocabulary is not known" {
 		}
 		assert(touch_kind_is_known(touch))
 	}
-	for written in ["stdoutt write", "stdin write", "endpoint(url) write"] {
+	for written in ["stdoutt write", "memory write", "endpoint(url) write"] {
 		let touch = touch_of(written) catch {
 			assert(false)
 			return
