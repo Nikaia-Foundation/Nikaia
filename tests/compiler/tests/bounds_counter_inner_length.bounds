@@ -1,0 +1,5 @@
+bounds in tests/bounds_counter_inner_length.nika: 2 indexes, 2 proved; 2 operations, 2 proved
+    13  xs[f]       proved
+    18  i += 1      proved
+    27  w.lists[f]  proved
+    30  i += 1      proved

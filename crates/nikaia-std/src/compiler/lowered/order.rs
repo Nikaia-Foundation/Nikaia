@@ -593,7 +593,7 @@ pub(crate) fn task_last_line(lines: &[&str], end: i64) -> i64 {
     let mut line = at.0;
     if line < 0 || line >= lines.len() as i64 { return 0; }
     let text = *unsafe { nikaia_std::proven::read(&lines, (line) as usize) };
-    if line > 0 && (text.len() as i64 - text.trim_start().len() as i64) >= end - at.1 {
+    if line > 0 && (unsafe { nikaia_std::proven::sub::<i64>(text.len() as i64, text.trim_start().len() as i64) }) >= end - at.1 {
         line = unsafe { nikaia_std::proven::sub::<i64>(line, 1) };
         while line > 0 && (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).trim().is_empty() { line = unsafe { nikaia_std::proven::sub::<i64>(line, 1) }; }
     }

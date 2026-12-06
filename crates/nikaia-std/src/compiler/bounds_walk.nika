@@ -4549,7 +4549,11 @@ fn bounding_lin(
 			// #1811) is no length of the walk: it falls through to what the
 			// ledger ensures of it below, as a `let` of it already did.
 			if args.is_empty() && words.resolve(method) == "len" {
-				let path = path_of(receiver, words) ?? return null
+				let named = path_of(receiver, words)
+				if named == null {
+					return bounding_length_unnamed(walk, receiver, context)
+				}
+				let path = named ?? return null
 				let counted = bounding_length(walk, receiver, path, context)
 				if counted != null {
 					return counted
@@ -5811,6 +5815,27 @@ fn bounding_length(
 	}
 	let counted = bounding_counted_list(name, node_key(receiver), context)
 	return bounding_length_named(walk, counted, context.sized.contains(node_key(receiver)))
+}
+
+/// **The length of a `std` container with no path** (`xs[k].len()`,
+/// `self.watch[f].len()`, ADR-prover-walk-v1 D11, D13, #3285): a name of
+/// its own for each reading, with the bounds every length has, so `i < n`
+/// from `let n = xs[k].len()` proves `i + 1`. Nothing ties two readings.
+fn bounding_length_unnamed(
+	mut walk: BoundsWalk,
+	receiver: ref Expr,
+	context: ref BoundsContext,
+) -> i64? {
+	let fixed = context.array_lengths.get(node_key(receiver))
+	if fixed != null {
+		return walk.arena.int(fixed ?? 0)
+	}
+	if !context.lengths.contains(node_key(receiver)) {
+		return null
+	}
+	let name = f"unnamed#{walk.codes}"
+	walk.codes += 1
+	return bounding_length_named(walk, name, context.sized.contains(node_key(receiver)))
 }
 
 /// **The list whose length `list.len()` is, read at `node`**: the text `s`

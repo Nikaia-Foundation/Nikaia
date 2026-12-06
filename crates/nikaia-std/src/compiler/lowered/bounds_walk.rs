@@ -2588,7 +2588,9 @@ pub(crate) fn bounding_lin(walk: &mut BoundsWalk, expr: &Expr, facts: &BoundsFac
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if args.is_empty() && words.resolve(method) == "len" {
-                let path = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let named = path_of(receiver, words);
+                if named.is_none() { return bounding_length_unnamed(walk, receiver, context); }
+                let path = match named { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let counted = bounding_length(walk, receiver, &path, context);
                 if counted.is_some() { return std::convert::identity(counted); }
             }
@@ -3304,6 +3306,15 @@ pub(crate) fn bounding_length(walk: &mut BoundsWalk, receiver: &Expr, name: &str
     if !context.lengths.contains(&node_key(receiver)) { return None; }
     let counted = bounding_counted_list(name, node_key(receiver), context);
     Some(bounding_length_named(walk, &counted, context.sized.contains(&node_key(receiver))))
+}
+
+pub(crate) fn bounding_length_unnamed(walk: &mut BoundsWalk, receiver: &Expr, context: &BoundsContext) -> Option<i64> {
+    let fixed = context.array_lengths.get(&node_key(receiver));
+    if fixed.is_some() { return Some(walk.arena.int(nikaia_std::index::or(fixed, || 0))); }
+    if !context.lengths.contains(&node_key(receiver)) { return None; }
+    let name = format!("unnamed#{}", walk.codes);
+    walk.codes += 1;
+    Some(bounding_length_named(walk, &name, context.sized.contains(&node_key(receiver))))
 }
 
 pub(crate) fn bounding_counted_list(list: &str, node: i64, context: &BoundsContext) -> String {
