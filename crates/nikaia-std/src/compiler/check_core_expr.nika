@@ -695,9 +695,16 @@ fn check_core_value_of[H: CheckHost](
 			let floor = state.next_binding
 			let mut run = false
 			match inner {
-				Expr::Closure { params, .. } => {
+				Expr::Closure { params, body, .. } => {
 					state.a_task_takes_no_arguments(world, params, span)
 					run = true
+					// **A task used as a statement drops its value** at the
+					// group's end, as a statement does (#3130, #885): a
+					// `catch` at its body's tail is not asked for the
+					// guarded type.
+					if state.discarded.contains(id_of(expr) as i64) {
+						check_core_stmt_tail_catches_unused(state, body)
+					}
 				},
 				else => {},
 			}
@@ -912,6 +919,18 @@ fn check_core_value_of[H: CheckHost](
 			// under a guard of their own, held as a task's handle holds its
 			// failure, and what they throw goes into the handle's type.
 			let held = check_core_expr_hold_a_task(state)
+			// **A task started as a statement drops its value**, as
+			// `async e` there does (#3130, #885): a `catch` at its body's
+			// tail is not asked for the guarded type.
+			if state.discarded.contains(id_of(expr) as i64) {
+				match body {
+					Expr::Closure { body: block, .. } => check_core_stmt_tail_catches_unused(
+						state,
+						block,
+					),
+					else => {},
+				}
+			}
 			check_core_async_within(state, world, host, within, span)
 			let reads_from = state.reads_on_paths.len() as i64
 			let floor = state.next_binding
