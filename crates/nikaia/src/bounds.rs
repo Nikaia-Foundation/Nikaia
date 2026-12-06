@@ -56,6 +56,10 @@ pub struct Proven {
     /// Of the negations asked, those proved to stay inside their type
     /// (ADR-314 D5), by node.
     pub negations: HashSet<i64>,
+    /// **The appends the walk left checked where the list had room it
+    /// knew** (ADR-prover-checks-v1 D13, #3177), by the receiver's node: the
+    /// report lists them.
+    pub appends_open: HashSet<i64>,
     /// **Each walked body's counters that are never negative**
     /// (`tools/emit_locals.nika`), by the body's address in the `Parsed`
     /// both walks borrow: the emitter reads them back rather than walking the
@@ -406,6 +410,7 @@ pub fn proven_asked(
         arithmetic: all.arithmetic.into_iter().collect(),
         nonnegative: all.nonnegative.into_iter().collect(),
         negations: all.negations.into_iter().collect(),
+        appends_open: all.appends_open.into_iter().collect(),
         nonnegative_locals: counters.into_inner(),
         calls: all.calls,
         derived: all.derived,

@@ -186,7 +186,9 @@ impl CheckState {
 	/// `Vec[P]` keeps a `P` of its own. The signature says `$T`, which a view
 	/// fits, and the call reached `rustc` as *expected `P`, found `&P`* about
 	/// a file nobody wrote (Part III C.1). Text has its own sentence above; a
-	/// view of what copies is copied out at the call (ADR-233 D4).
+	/// view of what copies is copied out at the call (ADR-233 D4). An option
+	/// of such a view, kept as an option of its own, is the same view (Part I
+	/// 6.5, #3070): `for b in v { all.push(b) }` over a `ref Vec[Bytes?]`.
 	fn a_view_of_what_does_not_copy(
 		ref self,
 		world: ref CheckWorld,
@@ -195,6 +197,10 @@ impl CheckState {
 	) -> bool sync {
 		return match found {
 			Ty::Named { name, args, view } => view && self.is_a_view_of(world, name, args, want),
+			Ty::Nullable(inner) => match want {
+				Ty::Nullable(wanted) => self.a_view_of_what_does_not_copy(world, inner, wanted),
+				else => false,
+			},
 			else => false,
 		}
 	}
@@ -236,10 +242,10 @@ impl CheckState {
 				found,
 			),
 			[
-				f"This is a view: it points into a `{want.shown()}` that something else owns.",
+				f"This is a view: it points into a `{a_view_kept_owner(want).shown()}` that something else owns.",
 				f"`{key}` keeps its `{name}` after the call returns, so it needs a `{want.shown()}` of its own.",
 			],
-			"Write `.clone()` to copy it here.",
+			a_view_kept_help(want),
 		))
 	}
 
@@ -584,4 +590,23 @@ fn chars_renamed(world: ref CheckWorld, call: ref Expr, receiver: ref Expr) -> C
 		}
 	}
 	return null
+}
+
+/// The value a kept view points into: an option's content, any other type
+/// as it is (#3070).
+pub fn a_view_kept_owner(want: ref Ty) -> Ty sync {
+	return match want {
+		Ty::Nullable(inner) => a_view_kept_owner(inner),
+		else => want.clone(),
+	}
+}
+
+/// The help of a view kept whole: `?.clone()` copies an option's content
+/// and keeps its `null` (Part I 6.5, #3070), since `.clone()` on a `T?` is
+/// `NK1125`.
+pub fn a_view_kept_help(want: ref Ty) -> String sync {
+	return match want {
+		Ty::Nullable(_) => "Write `?.clone()` to copy it here: an empty option stays `null`.",
+		else => "Write `.clone()` to copy it here.",
+	}
 }

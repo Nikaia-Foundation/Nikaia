@@ -3059,7 +3059,13 @@ fn check_core_a_safe_call[H: CheckHost](
 		Expr::Index { .. } => true,
 		else => false,
 	}
-	let lent = candidates > 0 && all_read && !is_index && !inner.is_a_view()
+	// **A sequence is walked by value** (#3074): `s?.scalars?.count()`
+	// takes the walk, and a lent one cannot be walked.
+	let is_seq = match inner {
+		Ty::Seq { .. } => true,
+		else => false,
+	}
+	let lent = candidates > 0 && all_read && !is_index && !is_seq && !inner.is_a_view()
 	if lent {
 		state.facts.lent_reaches.insert(id_of(receiver) as i64)
 	}
@@ -3105,6 +3111,11 @@ fn check_core_a_safe_call[H: CheckHost](
 		if widened != null {
 			reached = widened ?? Ty::Unknown
 		}
+	}
+	// **A sequence's count is an `i64`** (Part I 2.2), reached through `?.`
+	// as well (#3074): `s?.scalars?.count()`.
+	if is_seq && name == "count" && given.len() == 0 {
+		state.facts.counted.insert(id_of(receiver) as i64)
 	}
 	// **A view out of a temporary needs something to point into** (ADR-278
 	// D21).

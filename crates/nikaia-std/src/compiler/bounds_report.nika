@@ -24,6 +24,9 @@ pub struct BoundsReportFacts {
 	pub proven_indices: collections::BTreeSet[i64],
 	pub proven_arithmetic: collections::BTreeSet[i64],
 	pub proven_negations: collections::BTreeSet[i64],
+	/// **The appends whose known room did not suffice** (#3177): listed
+	/// checked where not proved; every other unproved append is no check.
+	pub open_appends: collections::BTreeSet[i64],
 	/// The derived preconditions, each with the call sites that prove it
 	/// (ADR-prover-found-facts-v1 D14, `derived_rows`).
 	pub derived: Vec[String],
@@ -626,13 +629,16 @@ fn bounds_report_site(
 				let proved = facts.proven_indices.contains(key)
 				// **An append proved within the list's room** (ADR-prover-checks-v1
 				// D13) is listed; one not proved keeps its growth path, as every
-				// append does, and is no check the walk left.
+				// append does, and is no check the walk left, except where the
+				// list had room the walk knew and it did not suffice (#3177).
 				let appends = words.resolve(method) == "push" || words.resolve(method) == "extend"
-				if appends && !proved {
+				if appends && !proved && !facts.open_appends.contains(key) {
 					return
 				}
 				let mut blocked: String? = null
-				if !proved {
+				if appends && !proved {
+					blocked = "the room the list had does not hold here"
+				} else if !proved {
 					blocked = blocked_index(
 						receiver,
 						given[0],

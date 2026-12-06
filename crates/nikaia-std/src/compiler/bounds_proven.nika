@@ -51,6 +51,8 @@ pub struct BoundsAllProven {
 	pub arithmetic: collections::BTreeSet[i64],
 	pub nonnegative: collections::BTreeSet[i64],
 	pub negations: collections::BTreeSet[i64],
+	/// Each append whose known room did not suffice (#3177), by receiver.
+	pub appends_open: collections::BTreeSet[i64],
 	pub calls: collections::BTreeMap[i64, String],
 	pub derived: Vec[String],
 	/// **What keeps each function from its callers' bounds** (#1863), for
@@ -91,6 +93,7 @@ pub fn bounds_proven(
 		arithmetic: collections::BTreeSet(),
 		nonnegative: collections::BTreeSet(),
 		negations: collections::BTreeSet(),
+		appends_open: collections::BTreeSet(),
 		calls: collections::BTreeMap(),
 		derived: [],
 		gates: collections::BTreeMap(),
@@ -630,6 +633,9 @@ fn bp_add(mut out: BoundsAllProven, walked: ref BoundsProven) {
 	}
 	for at in walked.negations {
 		out.negations.insert(at)
+	}
+	for at in walked.appends_open {
+		out.appends_open.insert(at)
 	}
 	for (at, key) in walked.calls {
 		out.calls.insert(at, key.clone())

@@ -1692,7 +1692,8 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
         if contract.mutates { all_read = false; }
     }
     let is_index = matches!(receiver, Expr::Index { .. });
-    let lent = candidates > 0 && all_read && !is_index && !inner.is_a_view();
+    let is_seq = matches!(inner, Ty::Seq { .. });
+    let lent = candidates > 0 && all_read && !is_index && !is_seq && !inner.is_a_view();
     if lent { state.facts.lent_reaches.insert(id_of(receiver) as i64); }
     if inner.is_a_view() && name == "clone" && given.is_empty() {
         state.facts.owned_copies.insert(id_of(receiver) as i64);
@@ -1706,6 +1707,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
         let widened: Option<Ty> = state.wide_method(world, expr, &inner, &name, span);
         if widened.is_some() { reached = nikaia_std::index::or(widened, || Ty::Unknown); }
     }
+    if is_seq && name == "count" && given.is_empty() { state.facts.counted.insert(id_of(receiver) as i64); }
     let mut a_view = reached.is_a_view();
     let mut flattened = false;
     let mut unknown = false;
