@@ -436,6 +436,13 @@ strategy. What no strategy can change, the runtime enforces (ADR-326 D3): never
 more descriptors than the system allows, and at the ceiling a task waits; it
 never fails for it.
 
+A strategy is asked on whichever thread polls the task that waits for it: a
+task that moves to the pool (D45) carries the gates around it (D15), so the
+value given to `admission:` crosses a thread and must be sendable; its
+`Shared` fields keep the atomic count ([ADR-037](adr-037.md) D7). A strategy
+that is not sendable is refused where it is given, as any value that crosses
+(supervisor, 2026-12-06, #3397: it follows from D15, D45 and ADR-037 D7).
+
 **What this guarantees:** no crash from fan-out, and none from memory a task
 allocates through Nikaia. **What it does not cover:** memory a Rust crate or a
 C library keeps (ADR-327 D8), other processes, the kernel's buffers.
