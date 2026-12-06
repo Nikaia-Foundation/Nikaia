@@ -166,24 +166,27 @@ pub fn bound_owner(ty: &str) -> Option<String> {
     }
 }
 
-pub fn accounted(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Accounted { accounted_as(stmt, words, walking, false) }
+pub fn accounted(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Accounted {
+    let typed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    accounted_as(stmt, words, walking, false, &typed)
+}
 
-pub(crate) fn accounted_beside(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Accounted { accounted_as(stmt, words, walking, true) }
+pub(crate) fn accounted_beside(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, typed: &collections::BTreeMap<String, String>) -> Accounted { accounted_as(stmt, words, walking, true, typed) }
 
-pub(crate) fn accounted_as(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, beside: bool) -> Accounted {
+pub(crate) fn accounted_as(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, beside: bool, typed: &collections::BTreeMap<String, String>) -> Accounted {
     match stmt {
         Stmt::Let { names, value, ty, .. } => {
             if ty.is_some() { return Accounted::Opaque(String::from("a written type, which would have to be carried onto one half of a pattern")); }
             if names.len() != 1 { return Accounted::Opaque(String::from("several names bound at once")); }
             let binds: Option<String> = Some(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()));
-            accounted_value(binds, value, words, walking, beside)
+            accounted_value(binds, value, words, walking, beside, typed)
         },
-        Stmt::Expr(value) => accounted_value(None, value, words, walking, beside),
+        Stmt::Expr(value) => accounted_value(None, value, words, walking, beside, typed),
         _ => Accounted::NotAnOperation,
     }
 }
 
-pub(crate) fn accounted_value(binds: Option<String>, value: &Expr, names: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, beside: bool) -> Accounted {
+pub(crate) fn accounted_value(binds: Option<String>, value: &Expr, names: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>, beside: bool, typed: &collections::BTreeMap<String, String>) -> Accounted {
     match value {
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
@@ -195,19 +198,19 @@ pub(crate) fn accounted_value(binds: Option<String>, value: &Expr, names: &winno
             let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut reduced = reduced;
             names_in(expr, names, &mut mentions);
             names_in_block(handler, names, &mut mentions);
-            accounted_reduced(binds, mentions, &reduced, guarded, beside, walking)
+            accounted_reduced(binds, mentions, &reduced, guarded, beside, walking, typed)
         },
         _ => {
             #[allow(unused_mut)] let mut reduced = Reduced { calls: vec![], performs: false, methods: vec![], refused: None };
             reduce(value, names, &mut reduced);
             let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut reduced = reduced;
             names_in(value, names, &mut mentions);
-            accounted_reduced(binds, mentions, &reduced, 0, beside, walking)
+            accounted_reduced(binds, mentions, &reduced, 0, beside, walking, typed)
         },
     }
 }
 
-pub(crate) fn accounted_reduced(binds: Option<String>, mentions: collections::BTreeSet<String>, reduced: &Reduced, guarded: i64, beside: bool, walking: &Walking<'_, '_>) -> Accounted {
+pub(crate) fn accounted_reduced(binds: Option<String>, mentions: collections::BTreeSet<String>, reduced: &Reduced, guarded: i64, beside: bool, walking: &Walking<'_, '_>, typed: &collections::BTreeMap<String, String>) -> Accounted {
     if reduced.calls.is_empty() && !reduced.performs { return Accounted::NotAnOperation; }
     let mut reaches: Vec<Reached> = vec![];
     let mut named_by: Vec<String> = vec![];
@@ -216,7 +219,13 @@ pub(crate) fn accounted_reduced(binds: Option<String>, mentions: collections::BT
         let refused = a_call_reaches(call, beside || at < guarded, walking, &mut reaches, &mut named_by);
         if refused.is_some() { return nikaia_std::index::or(refused, || Accounted::NotAnOperation); }
     } } } }
-    for method in reduced.methods.iter() { if !reaches_nothing(method, walking) { return Accounted::NoTouches(nikaia_std::block::Text::from(method.to_string())); } }
+    for (method, receiver) in reduced.methods.iter() {
+        let owner: Option<String> = match *nikaia_std::index::get(&typed, nikaia_std::index::or(receiver, || "")) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if !reaches_nothing(method, (owner).as_deref(), walking) { return Accounted::NoTouches(nikaia_std::block::Text::from(method.to_string())); }
+    }
     if reduced.refused.is_some() && (!beside || reduced.performs) {
         return nikaia_std::index::or(match reduced.refused.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -302,7 +311,18 @@ pub(crate) fn literal_text(expr: &Expr) -> Option<String> {
 }
 
 #[inline(always)]
-pub(crate) fn reaches_nothing(method: &str, walking: &Walking<'_, '_>) -> bool {
+pub(crate) fn reaches_nothing(method: &str, owner: Option<&str>, walking: &Walking<'_, '_>) -> bool {
+    if owner.is_some() {
+        let key = format!("{}::{}", nikaia_std::index::or(owner, || ""), method);
+        let entry: Option<FnContract> = match *nikaia_std::index::get(&walking.library.functions, &key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if entry.is_some() {
+            let found = match entry { Some(__nikaia_value) => __nikaia_value, None => return false };
+            return found.touches_known && found.touches.is_empty();
+        }
+    }
     let mut candidates = method_entries(method, walking.own);
     if candidates.is_empty() { candidates = method_entries(method, walking.library); }
     if candidates.is_empty() { return false; }
@@ -334,7 +354,7 @@ pub struct OneCall {
 pub(crate) struct Reduced {
     pub(crate) calls: Vec<OneCall>,
     pub(crate) performs: bool,
-    pub(crate) methods: Vec<String>,
+    pub(crate) methods: Vec<(String, Option<String>)>,
     pub(crate) refused: Option<Accounted>,
 }
 
@@ -451,7 +471,11 @@ pub(crate) fn reduce_method(receiver: &Expr, method: winnow_grammar::Symbol, arg
     reduce(receiver, names, reduced);
     for arg in args.iter() { reduce(arg, names, reduced); }
     for option in config.iter() { reduce(&option.value, names, reduced); }
-    reduced.methods.push(nikaia_std::block::Text::from(names.resolve(method).to_string()));
+    let on: Option<String> = match receiver {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+        _ => None,
+    };
+    reduced.methods.push((nikaia_std::block::Text::from(names.resolve(method).to_string()), on));
 }
 
 pub(crate) fn reduce_maybe(expr: Option<&Expr>, names: &winnow_grammar::InternerContext, reduced: &mut Reduced) { reduce(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, reduced); }

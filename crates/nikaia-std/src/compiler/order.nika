@@ -346,19 +346,24 @@ pub fn accounted(
 	words: ref winnow_grammar::InternerContext,
 	walking: ref Walking,
 ) -> Accounted {
-	return accounted_as(stmt, words, walking, false)
+	let typed: collections::BTreeMap[String, String] = collections::BTreeMap()
+	return accounted_as(stmt, words, walking, false, typed)
 }
 
 /// [`accounted`] for a statement that **runs beside** another, a task or a
 /// statement in a task's window (ADR-async-v7 D7, #1354): a failure nobody
 /// catches leaves the function, but what runs beside it has run by then
 /// already, so it is no reason to leave the statement unaccounted for.
+/// `typed` holds the `std` type each binding the statement may call a method
+/// on holds, by the binding's name (`names` → `Vec`): a method called on one
+/// is that type's entry, not every entry of its name (#3219).
 fn accounted_beside(
 	stmt: ref Stmt,
 	words: ref winnow_grammar::InternerContext,
 	walking: ref Walking,
+	typed: ref collections::BTreeMap[String, String],
 ) -> Accounted {
-	return accounted_as(stmt, words, walking, true)
+	return accounted_as(stmt, words, walking, true, typed)
 }
 
 fn accounted_as(
@@ -366,6 +371,7 @@ fn accounted_as(
 	words: ref winnow_grammar::InternerContext,
 	walking: ref Walking,
 	beside: bool,
+	typed: ref collections::BTreeMap[String, String],
 ) -> Accounted {
 	return match stmt {
 		Stmt::Let { names, value, ty, .. } => {
@@ -378,9 +384,9 @@ fn accounted_as(
 				return Accounted::Opaque("several names bound at once")
 			}
 			let binds: String? = words.resolve(names[0]).clone()
-			accounted_value(binds, value, words, walking, beside)
+			accounted_value(binds, value, words, walking, beside, typed)
 		}
-		Stmt::Expr(value) => accounted_value(null, value, words, walking, beside),
+		Stmt::Expr(value) => accounted_value(null, value, words, walking, beside, typed),
 		else => Accounted::NotAnOperation,
 	}
 }
@@ -397,6 +403,7 @@ fn accounted_value(
 	names: ref winnow_grammar::InternerContext,
 	walking: ref Walking,
 	beside: bool,
+	typed: ref collections::BTreeMap[String, String],
 ) -> Accounted {
 	return match value {
 		Expr::TryCatch { expr, handler, .. } => {
@@ -413,14 +420,14 @@ fn accounted_value(
 			names_in(expr, names, mentions)
 			// **The handler counts too** for a data dependency.
 			names_in_block(handler, names, mentions)
-			accounted_reduced(binds, mentions, reduced, guarded, beside, walking)
+			accounted_reduced(binds, mentions, reduced, guarded, beside, walking, typed)
 		}
 		else => {
 			let mut reduced = Reduced { calls: [], performs: false, methods: [], refused: null }
 			reduce(value, names, reduced)
 			let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
 			names_in(value, names, mentions)
-			accounted_reduced(binds, mentions, reduced, 0, beside, walking)
+			accounted_reduced(binds, mentions, reduced, 0, beside, walking, typed)
 		}
 	}
 }
@@ -442,6 +449,7 @@ fn accounted_reduced(
 	guarded: i64,
 	beside: bool,
 	walking: ref Walking,
+	typed: ref collections::BTreeMap[String, String],
 ) -> Accounted {
 	if reduced.calls.len() == 0 && !reduced.performs {
 		// Nothing here reaches the world at all.
@@ -456,9 +464,11 @@ fn accounted_reduced(
 		}
 	}
 	// A method call is accounted for only where **every** entry of that name
-	// reaches nothing (D4).
-	for method in reduced.methods {
-		if !reaches_nothing(method, walking) {
+	// reaches nothing (D4), or, called on a binding whose `std` type is
+	// known, where that type's entry does (#3219).
+	for (method, receiver) in reduced.methods {
+		let owner: String? = typed[receiver ?? ""]?.clone()
+		if !reaches_nothing(method, owner, walking) {
 			return Accounted::NoTouches(method.clone())
 		}
 	}
@@ -596,8 +606,17 @@ fn literal_text(expr: ref Expr) -> String? {
 // Whether every entry a bare method name could resolve to reaches nothing,
 // in the program's ledger if it has any, else in `std`'s. Only a method is a
 // candidate: an entry whose signature takes no `self` is a function a call
-// names by its path.
-fn reaches_nothing(method: ref String, walking: ref Walking) -> bool {
+// names by its path. Called on a `std` type (`owner`), the method is that
+// type's entry in `std`'s ledger alone, where it has one (#3219).
+fn reaches_nothing(method: ref String, owner: ref String?, walking: ref Walking) -> bool {
+	if owner != null {
+		let key = f"{owner ?? ""}::{method}"
+		let entry: FnContract? = walking.library.functions[key]?.clone()
+		if entry != null {
+			let found = entry ?? return false
+			return found.touches_known && found.touches.len() == 0
+		}
+	}
 	let mut candidates = method_entries(method, walking.own)
 	if candidates.len() == 0 {
 		candidates = method_entries(method, walking.library)
@@ -641,11 +660,12 @@ pub struct OneCall {
 // What walking a statement's value found (ADR-292): the calls it
 // performs at any depth; whether it performs *something* even where this
 // could not say what; every method called, by name; and the first reason it
-// could not be taken apart.
+// could not be taken apart. Each method is held with the binding it is
+// called on, where the receiver is a bare name.
 struct Reduced {
 	calls: Vec[OneCall],
 	performs: bool,
-	methods: Vec[String],
+	methods: Vec[(String, String?)],
 	refused: Accounted?,
 }
 
@@ -859,7 +879,11 @@ fn reduce_method(
 	for option in config {
 		reduce(option.value, names, reduced)
 	}
-	reduced.methods.push(names.resolve(method).clone())
+	let on: String? = match receiver {
+		Expr::Variable(name, _) => names.resolve(name).clone(),
+		else => null,
+	}
+	reduced.methods.push((names.resolve(method).clone(), on))
 }
 
 fn reduce_maybe(expr: ref Expr?, names: ref winnow_grammar::InternerContext, mut reduced: Reduced) {
