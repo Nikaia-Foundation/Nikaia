@@ -8538,6 +8538,24 @@ sync = true
 touches = []
 signature = "(bytes: ref Bytes, at: i64) -> ?"
 
+# `v`'s lanes written into `bytes[at..<at + n]`, `n` the bytes of `v`'s type,
+# least significant byte first (D14): checked as that cut is, and proved as
+# it is.
+[fn."simd::store"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(mut bytes: Vec[u8], at: i64, v: ?)"
+
+# As `simd::store`, each lane most significant byte first (D14).
+[fn."simd::store_be"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(mut bytes: Vec[u8], at: i64, v: ?)"
+
 # Every lane `x`, in the type the result is written as.
 [fn."simd::splat"]
 pub = true

@@ -1,0 +1,27 @@
+bounds in tests/simd_store.nika: 24 indexes, 24 proved; 2 operations, 2 proved
+    10  i + 16   proved
+    12  i += 16  proved
+    20  b[7]     proved
+    20  b[8]     proved
+    20  b[23]    proved
+    20  b[24]    proved
+    23  b[0]     proved
+    23  b[1]     proved
+    23  b[2]     proved
+    23  b[3]     proved
+    23  b[4]     proved
+    23  b[12]    proved
+    23  b[15]    proved
+    27  b[0]     proved
+    27  b[1]     proved
+    27  b[2]     proved
+    27  b[3]     proved
+    27  b[7]     proved
+    27  b[12]    proved
+    27  b[15]    proved
+    34  a[3]     proved
+    34  a[4]     proved
+    34  a[19]    proved
+    37  c[0]     proved
+    37  c[31]    proved
+    37  c[32]    proved

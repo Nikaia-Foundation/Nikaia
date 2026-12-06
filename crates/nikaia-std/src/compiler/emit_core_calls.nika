@@ -1034,6 +1034,41 @@ impl EmitState {
 			out.push(")")
 			return
 		}
+		// **So is a store** (ADR-377 D14): `proven::array_mut` hands over the
+		// bytes it writes.
+		if loaded != 0 && args.len() == 3 && self.proven_indices.contains(node_key(func)) {
+			let width: String = if loaded < 0 { "{ simd::WIDTH }" } else { f"{loaded}" }
+			let big = match func {
+				Expr::Path(segments, _) => segments.len() == 2
+					&& emit_text(world, segments[1]) == "store_be",
+				else => false,
+			}
+			// A `mut` parameter is already a `&mut`, lent on (ADR-094 D3).
+			let lent_on = match args[0] {
+				Expr::Variable(name, _) => self.changes_in_place(
+					scope.function,
+					emit_text(world, name),
+				),
+				else => false,
+			}
+			out.push(if big { "simd::store_be_proven(" } else { "simd::store_proven(" })
+			out.open_unsafe()
+			let lent = if lent_on { "&mut *" } else { "&mut " }
+			out.push(f"nikaia_std::proven::array_mut::<u8, {width}>({lent}")
+			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
+			out.push(", (")
+			if only_literals(args[1]) {
+				self.emit_expr(world, walk, out, host, args[1], depth, flow.inferred(), scope)
+			} else {
+				self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
+			}
+			out.push(") as usize)")
+			out.close_unsafe()
+			out.push(", ")
+			self.emit_expr(world, walk, out, host, args[2], depth, flow, scope)
+			out.push(")")
+			return
+		}
 		// **A call to a function with a precondition** calls its one body
 		// where the prover saw this call prove it; else it checks it here,
 		// with the call's arguments in place of the parameters, or with them
