@@ -1102,13 +1102,15 @@ input owns the buffer first.
 ```nika
 pub fn read_to_string() -> String throws   // all of it, UTF-8 validated
 pub fn read() -> Bytes throws              // all of it, as bytes
-pub fn lines() -> Lines throws             // one line at a time
+pub fn lines(; numbered: bool = true) -> Lines throws  // one line at a time
 pub fn read_line() -> String? throws       // the next line; null at the end
 pub fn read_exact(n: i64) -> Bytes throws  // exactly n bytes
 pub fn bytes() -> ByteStream throws        // chunks as they arrive
 ```
 
 `read_line` and `read_exact` read a framed message, a header line and then exactly the body's length of bytes, as LSP's `Content-Length` framing needs: both pause, and both take from the one buffer `lines()` takes from, so the three can be mixed; `null` from `read_line` is the end of the input, and an input that ends before `read_exact` has its `n` bytes is an error, not a shorter result (Part I 6.4). What they read is from outside the program unless the manifest's `[trust]` says `stdin = true` ([ADR-trust-v1](adr/adr-trust-v1.md)), and neither takes a `trusted:` option: a line is proved by a guard ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D16.1).
+
+**A line that is not UTF-8 fails with `io::IoError::NotText(io::BadText)`, which says where it was.** `what` is where the bytes came from (`standard input`), `bytes` the bad line without its `\n`, a view of the reader's buffer, `offset` its first bad byte's position from the start of the input, counted from 0, and `line` its line, counted from 1. The reader counts the lines it hands out, so `line` is set; `io::lines(numbered: false)` counts nothing per line, and `line` is `null` ([ADR-not-text-v1](adr/adr-not-text-v1.md) D3, D4). `read_line` and `read_exact` share that reader's count.
 
 **A step of `lines` can fail, and the failure leaves the function.** Nothing marks the loop. The compiler requires the enclosing function to declare `throws`:
 
@@ -1482,7 +1484,7 @@ in a `<script>` is refused inside a loop too.
 **`std::fs` (Compiler Magic)**
 File system access looks **blocking**. The compiler transforms each call into a **non-blocking** state machine backed by the runtime's reactor. User code never blocks the thread and never writes a callback.
 
-Every function below may fail for environmental reasons, so every one of them `throws` (Appendix A.1). **What they throw is `io::IoError`**, with `NotFound`, `PermissionDenied`, `NotText`, `Outside` — where a name would leave the `fs::Root` it was given — and `Other`. A handler that only passes the failure on names nothing; one that takes it apart writes `use std::io` and `io::IoError::NotFound(p)`. None of them takes an `async` marker, and none is awaited.
+Every function below may fail for environmental reasons, so every one of them `throws` (Appendix A.1). **What they throw is `io::IoError`**, with `NotFound`, `PermissionDenied`, `NotText` — which carries an `io::BadText`: where the bytes came from, the bad line as a view, the first bad byte's offset and its line, counted on the failure path where the whole input is in hand ([ADR-not-text-v1](adr/adr-not-text-v1.md) D1, D2) — `Outside` — where a name would leave the `fs::Root` it was given — and `Other`. A handler that only passes the failure on names nothing; one that takes it apart writes `use std::io` and `io::IoError::NotFound(p)`. None of them takes an `async` marker, and none is awaited.
 
 **Whole-file access**
 
