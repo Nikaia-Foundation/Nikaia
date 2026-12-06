@@ -143,6 +143,10 @@ struct VcCall {
 	/// it names one (#1300).
 	receiver_read: Vec[i64],
 	paths: Vec[String],
+	/// At a function call, each root handed to a `mut` parameter with the
+	/// place it is handed (#3181): the call changes that place, so no loop
+	/// around it lends it.
+	lent_mut: Vec[(String, String)],
 }
 
 /// The refusals (`NK2305`) and the give-ups of one unit.
@@ -478,6 +482,7 @@ fn vc_call_at(
 				lent_and_read: [],
 				receiver_read: receiver_read,
 				paths: paths,
+				lent_mut: [],
 			})
 		}
 		Expr::Call { func, args, .. } => {
@@ -489,12 +494,14 @@ fn vc_call_at(
 			}
 			let callee = vc_variable(func, ask)
 			let mut lent_and_read: Vec[String] = []
+			let mut lent_mut: Vec[(String, String)] = []
 			for i in 0..<args.len() {
 				let root = roots[i] ?? continue
 				if !vc_lent_mut(callee, i, ask) {
 					continue
 				}
 				let path = vc_path_of(args[i], ask)
+				lent_mut.push((root.clone(), path.clone()))
 				// An argument before it is read before the `&mut` is made,
 				// and so is a later one made in the call (`f(w, g(w))`): the
 				// lowering binds it ahead (`emit_call_hoisted`). A place
@@ -517,6 +524,7 @@ fn vc_call_at(
 				lent_and_read: lent_and_read,
 				receiver_read: [],
 				paths: [],
+				lent_mut: lent_mut,
 			})
 		}
 		else => {}
@@ -951,6 +959,20 @@ fn vc_changes_in(
 	for (root, path) in changed {
 		if vc_any_watches(views, root, path) {
 			vc_refuse(root, at, views, walk)
+		}
+	}
+	// **A loop's place is not handed to a `mut` parameter in its body
+	// either** (#3181): `bump(w)` inside `for (k, v) in w.map` changes the
+	// place the loop walks, as `w.map.insert` would.
+	for call in calls {
+		if call.method {
+			continue
+		}
+		for (root, path) in call.lent_mut {
+			let held = vc_looped_watching(views, root, path)
+			if held >= 0 && vc_first_viewing(views, root) < 0 {
+				vc_refuse_by(root, at, views, held, walk)
+			}
 		}
 	}
 	// D6: a whole variable handed to a parameter the callee keeps or
@@ -2337,6 +2359,30 @@ fn vc_refuse(root: ref String, at: ref Span, views: ref Vec[VcView], mut walk: V
 	if held < 0 {
 		return
 	}
+	vc_refuse_by(root, at, views, held, walk)
+}
+
+/// The last loop around the statement that lends the place `path` under
+/// `root`, or `-1`.
+fn vc_looped_watching(views: ref Vec[VcView], root: ref String, path: ref String) -> i64 {
+	let mut i = views.len() - 1
+	while i >= 0 {
+		if views[i].looped && vc_watches(views[i], root, path) {
+			return i
+		}
+		i -= 1
+	}
+	return -1
+}
+
+/// The refusal of a change to `root` while the view `held` reads it.
+fn vc_refuse_by(
+	root: ref String,
+	at: ref Span,
+	views: ref Vec[VcView],
+	held: i64,
+	mut walk: VcWalk,
+) {
 	let view = views[held]
 	let name = view.name.clone()
 	let mut labels: Vec[CheckLabel] = [
