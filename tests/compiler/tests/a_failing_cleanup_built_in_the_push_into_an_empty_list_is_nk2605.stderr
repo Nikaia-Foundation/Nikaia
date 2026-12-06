@@ -1,0 +1,17 @@
+error[NK2605]: This function can fail, because cleaning up `all` can fail.
+   --> tests/a_failing_cleanup_built_in_the_push_into_an_empty_list_is_nk2605.nika:28:2
+    |
+ 28 | 	let mut all: Vec[Res] = []
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all` holds a `Res`. Its cleanup runs at the end of this block and can fail, so the function can fail with it.
+    = help: Declare the function with `throws`, or close the `Res` it holds yourself, with `close() catch { … }`.
+error[NK2605]: This function can fail, because cleaning up `all` can fail.
+   --> tests/a_failing_cleanup_built_in_the_push_into_an_empty_list_is_nk2605.nika:33:2
+    |
+ 33 | 	let mut all = Vec()
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all` holds a `Res`. Its cleanup runs at the end of this block and can fail, so the function can fail with it.
+    = help: Declare the function with `throws`, or close the `Res` it holds yourself, with `close() catch { … }`.
+2 places that can fail without saying so
