@@ -9,8 +9,7 @@
 // reads one after the other. The difference between the two binaries is the
 // whole of what the pair of tasks costs or saves.
 //
-// `user_parallelism = no` in both, which is the point: the waiting overlaps
-// there too, because it is not user code.
+// The waiting overlaps at `user-pool = 1` too, because it is not user code.
 use std::cli
 use std::text
 use std::fs

@@ -498,6 +498,7 @@ pub trait CheckWalkedPasses {
 		receiver_views: ref collections::BTreeSet[i64],
 		cut_gives: ref collections::BTreeSet[i64],
 		positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]],
+		lent_fields: ref collections::BTreeSet[i64],
 	) -> Vec[CheckFinding] sync
 	/// The buffer plans, kept for the emitter where they are made against
 	/// `std` alone, as it makes them (#727), and the tether's refusals
@@ -538,10 +539,10 @@ fn check_walked_prove[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 }
 
 /// **Every way into a function with a precondition proves it or is
-/// refused** (#3205, #3254, ADR-269 D20), the step before its checked entry
-/// goes: a function named as a value is called where nobody sees the call
-/// (`NK2711`); one a caller outside Nikaia reaches, an `extern` entry point C
-/// calls, cannot be shown the precondition (`NK2710`).
+/// refused** (#3205, #3254, ADR-269 D20): the function has one body, with no
+/// entry that checks; a function named as a value is called where nobody
+/// sees the call (`NK2711`); one a caller outside Nikaia reaches, an `extern`
+/// entry point C calls, cannot be shown the precondition (`NK2710`).
 fn check_walked_entries_kept(mut state: CheckState, world: ref CheckWorld) sync {
 	for (key, span) in state.facts.functions_as_values {
 		let mut has = state.facts.entries.contains_key(key)
@@ -606,6 +607,7 @@ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 		state.facts.receiver_views,
 		state.facts.cut_gives,
 		state.facts.pos_views,
+		state.facts.lent_fields,
 	))
 	// A view handed back that points into a buffer the body owns (`NK2303`).
 	let (plans, refused) = passes.tethered()

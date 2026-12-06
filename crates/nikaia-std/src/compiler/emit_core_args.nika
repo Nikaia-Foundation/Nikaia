@@ -1071,6 +1071,13 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **An option made for the call and bound before it** (#3013) is lent
+		// as its binding, already wrapped.
+		if walk.held_options.contains(node_key(arg)) && walk.held.contains_key(node_key(arg)) {
+			out.push("&")
+			out.push((walk.held.get(node_key(arg)) ?? "").clone())
+			return
+		}
 		// **A part of a variant that is boxed is built in its box** (ADR-246 D3),
 		// around everything else this argument is written with.
 		let boxed_here = i < boxed_mask.len() && boxed_mask[i]
@@ -2346,7 +2353,6 @@ impl EmitState {
 		func: ref Expr,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
-		unchecked: bool,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -2395,9 +2401,6 @@ impl EmitState {
 			if !(routed ?? false) || walk.instance {
 				out.push("__atomic")
 			}
-		}
-		if unchecked {
-			out.push("__unchecked")
 		}
 		out.push(path_types)
 		// **A hidden map parameter no argument fixes is filled here** (ADR-010

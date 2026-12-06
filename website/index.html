@@ -137,9 +137,9 @@ assert(n == 41)</code></pre></div><div class="home-code markdown-body"><pre clas
       <div class="safe-tile safe-tile-b">
         <span class="safe-chip safe-chip-build">Parallelism by configuration</span>
         <h3><a href="{{ "/fast/#cores" | relative_url }}">One core or all of them</a></h3>
-        <p>Whether your code may run on several cores is one line. The code does not change.</p>
-<div class="home-code markdown-body"><pre><code class="language-toml">[build]
-user-parallelism = "no"    # or "yes"</code></pre></div>
+        <p>How many threads run your code is one line, read when the program starts. One build serves every number, and the code does not change.</p>
+<div class="home-code markdown-body"><pre><code class="language-toml"># nikaia-runtime.toml
+user-pool = 1    # 0, the default: every core</code></pre></div>
         <a class="safe-more" href="{{ "/fast/#cores" | relative_url }}">Read more →</a>
       </div>
       <div class="safe-tile safe-tile-b">

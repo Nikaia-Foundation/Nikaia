@@ -76,7 +76,7 @@ fn lowered(purpose: &str, words: &str) -> String {
 /// The body of the lowered function `name`.
 fn body<'a>(rust: &'a str, name: &str) -> &'a str {
     let at = rust
-        .find(&*format!("fn {name}__unchecked("))
+        .find(&*format!("fn {name}("))
         .unwrap_or_else(|| panic!("{name}: {rust}"));
     let rest = &rust[at..];
     &rest[..rest.find("\n}").expect("its end")]

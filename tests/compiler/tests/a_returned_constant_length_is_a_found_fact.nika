@@ -1,0 +1,59 @@
+/// A list a function returns with a constant length is known to have it at
+/// the call (ADR-prover-found-facts-v1 D4, #3008): `four()` returns a list
+/// literal of 4, `zeros64()` `[0; 64]`, `pick(n)` one of 3 on both of its
+/// returns, so `k[3]`, `z[63]` and `p[2]` are proved, as `o[n - 1]` against
+/// a parameter is (#1756). `two_ways(n)` returns 2 or 3 elements, so no
+/// length is found for it and `t[2]` is proved by its guard alone. A local
+/// `[0; 8]` is 8 long.
+pub fn four() -> Vec[u32] {
+	return [1, 2, 3, 4]
+}
+
+pub fn zeros64() -> Vec[u32] {
+	return [0; 64]
+}
+
+pub fn ones(n: i64) -> Vec[i64] {
+	let mut v: Vec[i64] = []
+	for _i in 0..<n {
+		v.push(1)
+	}
+	return v
+}
+
+pub fn pick(n: i64) -> Vec[i64] {
+	if n > 0 {
+		return [n, n, n]
+	}
+	return [0; 3]
+}
+
+pub fn two_ways(n: i64) -> Vec[i64] {
+	if n > 0 {
+		return [1, 2]
+	}
+	return [1, 2, 3]
+}
+
+pub fn read(n: i64) -> i64 {
+	let k = four()
+	let z = zeros64()
+	let o = ones(n)
+	let mut s = (k[3] as i64) + (z[63] as i64)
+	if n > 0 {
+		s = s + o[n - 1]
+	}
+	let p = pick(n)
+	s = s + p[2]
+	let w: Vec[i64] = [0; 8]
+	s = s + w[7]
+	let t = two_ways(n)
+	if t.len() > 2 {
+		s = s + t[2]
+	}
+	return s
+}
+
+fn main() throws {
+	println(f"{read(3)}")
+}

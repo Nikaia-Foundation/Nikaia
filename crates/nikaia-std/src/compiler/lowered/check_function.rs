@@ -558,7 +558,9 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
             state.expect_type(world, &given, &host.type_of(&option.ty), &option.default_span, "argument", &mut |was, wanted| { format!("This default is `{}`, but the option is `{}`.", was, wanted) });
         }
         let mut fails: Vec<bool> = vec![];
+        let mut alt_at = 0;
         for alt in rule.alts.iter() {
+            alt_at += 1;
             let outer_action: Option<String> = match state.inside_an_action.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -566,7 +568,8 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
             state.inside_an_action = Some(nikaia_std::block::Text::from(world.words.resolve(rule.name).to_string()));
             state.grammar_values(world, host, gram, &alt.pattern, &rules, values.copy_owned());
             let mut frame = values.copy_owned();
-            for bound in state.bindings_of(world, &alt.pattern.node, &rules) { frame.push(bound); }
+            let bound_here = state.bindings_of(world, &alt.pattern.node, &rules);
+            frame.reserve(bound_here.iter().size_hint().0); for bound in bound_here.iter() { frame.push(bound.clone()); }
             state.scope.push(frame.copy_owned());
             check_defaults_folds_in(state, world, host, gram, &alt.pattern.node, &alt.pattern.span);
             state.scope.pop();
@@ -577,7 +580,9 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
                         None => None,
                     };
                     state.flow.guarded = Some(CheckGuarded::nothing());
+                    let changed_from = state.changed.len() as i64;
                     check_function_action(state, world, host, action, (expected).as_ref(), frame);
+                    check_function_changed_bindings(state, &bound_here, changed_from, &format!("{}::{}#{}", named, world.words.resolve(rule.name), alt_at - 1));
                     let met: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
@@ -598,6 +603,24 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         state.flow.expected_either = outer_either;
     }
     for refused in grammar_never_tried(world, gram, &rules, &acting) { state.findings.push(refused); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_function_changed_bindings(state: &mut CheckState, bound: &[CheckLocal], changed_from: i64, key: &str) {
+    for local in bound.iter() {
+        let mut changed = false;
+        let mut seen = changed_from;
+        while seen < state.changed.len() as i64 {
+            if *nikaia_std::index::get(&state.changed, nikaia_std::index::at(seen)) == local.name && !state.drained.contains(&seen) { changed = true; }
+            seen = unsafe { nikaia_std::proven::add::<i64>(seen, 1) };
+        }
+        for (_, binding) in state.facts.mut_arg_bindings.iter() {
+            let binding = nikaia_std::num::value(binding);
+            if binding == local.id { changed = true; }
+        }
+        if changed { state.facts.changed_rule_bindings.insert(format!("{}::{}", key, local.name)); }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -725,16 +748,10 @@ pub(crate) fn check_function_options_lowered(world: &CheckWorld<'_, '_, '_, '_, 
     lowered_options(contract)
 }
 
-pub(crate) fn check_function_written_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, is_extern: bool) -> Type {
-    let mut plain = ty.clone();
-    if !is_extern && ty.is_view && !ty.is_mut && !ty.is_slice && !ty.is_tuple && ty.generics.is_empty() && world.words.resolve(ty.name) == "String" { plain.is_view = false; }
-    plain
-}
-
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, target: Option<&str>, key: &str, parameters: &collections::BTreeSet<String>, is_extern: bool) -> Vec<CheckLocal> {
+pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], spread: Option<winnow_grammar::Symbol>, target: Option<&str>, key: &str, parameters: &collections::BTreeSet<String>) -> Vec<CheckLocal> {
     let mut frame: Vec<CheckLocal> = vec![];
     let mut offset: i64 = 0;
     if receiver.is_some() {
@@ -753,18 +770,17 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
     frame.reserve(args.iter().size_hint().0); for arg in args.iter() {
         let name = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
         state.nameable(&name, &arg.span, "a parameter");
-        let written = check_function_written_text(world, &arg.ty, is_extern);
-        let plain_text = world.words.resolve(written.name) == "String" && written.generics.is_empty() && (!written.is_view || written.either) && !written.is_nullable && !written.is_slice && !arg.mutable;
-        let plain_option = written.is_nullable && !written.is_view && !written.is_slice && (*written.code).is_none() && !arg.mutable;
-        let type_parameter = written.generics.is_empty() && !written.is_view && !written.is_nullable && !written.is_slice && (*written.code).is_none() && !arg.mutable && state.type_parameters.contains_key(nikaia_std::index::as_text(&(world.words.resolve(written.name))));
+        let plain_text = world.words.resolve(arg.ty.name) == "String" && arg.ty.generics.is_empty() && (!arg.ty.is_view || arg.ty.either) && !arg.ty.is_nullable && !arg.ty.is_slice && !arg.mutable;
+        let plain_option = arg.ty.is_nullable && !arg.ty.is_view && !arg.ty.is_slice && (*arg.ty.code).is_none() && !arg.mutable;
+        let type_parameter = arg.ty.generics.is_empty() && !arg.ty.is_view && !arg.ty.is_nullable && !arg.ty.is_slice && (*arg.ty.code).is_none() && !arg.mutable && state.type_parameters.contains_key(nikaia_std::index::as_text(&(world.words.resolve(arg.ty.name))));
         let mut ty = Ty::Unknown;
         if (plain_text || plain_option || type_parameter) && check_function_lends(world, key, unsafe { nikaia_std::proven::add::<i64>(at, offset) }) {
-            let mut viewed = written.clone();
+            let mut viewed = arg.ty.clone();
             viewed.is_view = true;
             viewed.either = false;
             ty = check_walked_declared(state, world, &viewed, &arg.span);
-        } else { ty = check_walked_declared(state, world, &written, &arg.span); }
-        check_reflected_field_kept(state, world, &written, &arg.span, true);
+        } else { ty = check_walked_declared(state, world, &arg.ty, &arg.span); }
+        check_reflected_field_kept(state, world, &arg.ty, &arg.span, true);
         let id = state.a_new_binding();
         state.declared_binding(id, &arg.span, &name);
         let mut local = CheckLocal::free(name, ty.erase(parameters), id);
@@ -954,7 +970,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.borrowing_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false);
     let outer_changing = state.changing_self;
     state.changing_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_keep), || false);
-    let frame = check_function_frame(state, world, host, receiver, args, config, spread, target, &key, &parameters, is_extern);
+    let frame = check_function_frame(state, world, host, receiver, args, config, spread, target, &key, &parameters);
     let mut expected: Option<Ty> = None;
     match ret_type {
         Some(written) => {

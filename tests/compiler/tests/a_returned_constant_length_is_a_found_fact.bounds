@@ -1,0 +1,13 @@
+bounds in tests/a_returned_constant_length_is_a_found_fact.nika: 6 indexes, 6 proved; 6 operations, 3 proved
+    42  (…) + (…)      proved
+    42  k[3]           proved
+    42  z[63]          proved
+    44  s + o[n - 1]   proved
+    44  o[n - 1]       proved
+    44  n - 1          proved
+    47  s + p[2]       checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    47  p[2]           proved
+    49  s + w[7]       checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    49  w[7]           proved
+    52  s + t[2]       checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    52  t[2]           proved

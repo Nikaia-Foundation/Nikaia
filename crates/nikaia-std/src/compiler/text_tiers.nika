@@ -1010,6 +1010,10 @@ struct TierLocal {
 	/// binds is a view into that list, as `ns[0]` is, so a field of it or the
 	/// element itself handed back or stored is a view of the list.
 	lent_walk: Type?,
+	/// The declared list whose elements a `for` binds it to (#3004): an
+	/// element handed to a parameter that holds text inside a tuple makes
+	/// the list's text its own, as `first(t[0])` does (`elements_handed`).
+	walked_list: Declaring?,
 }
 
 /// A list inside a declared position: the declared position's owner with
@@ -1185,6 +1189,10 @@ struct TierWalk {
 	demoted: collections::BTreeSet[String],
 	/// The struct literal being handed back, by its id, and -1 for none.
 	handed_back: i64,
+	/// The struct literal a `let` binds to a name that never leaves the
+	/// function, by its id, and -1 for none: a parameter put into its fields
+	/// is lent there, as the checker reads it (`keeps.nika`, `bound_structs`).
+	bound_local: i64,
 	/// Parameters a walk lent where what they went into did not end a view:
 	/// never lent again, so the fixpoint does not swing.
 	unlent: collections::BTreeSet[String],
@@ -1232,6 +1240,10 @@ struct TierWalk {
 	/// type's result owns its text - `-> String` without `from` (ADR-views-v4
 	/// D14, #1263) - so its last value is kept there.
 	closure_owns: bool,
+	/// The parameter of each lambda walked as the code of a method of a
+	/// declared list (`t.sort_by_key(fn(s) { first(s) })`, #3004), with that
+	/// list: the lambda takes its elements, as a `for` binding does.
+	lambda_lists: collections::BTreeMap[String, Declaring],
 	/// **Nothing walked here leaves the body** (ADR-views-v4 D5, #2478): a
 	/// function with no result, no `mut` parameter and no receiver it
 	/// changes or keeps, outside a lambda. Only there does a part of a `for`
@@ -1357,6 +1369,7 @@ fn plain_local(kinds: Kinds) -> TierLocal {
 		called: false,
 		inner: null,
 		lent_walk: null,
+		walked_list: null,
 	}
 }
 
@@ -3712,6 +3725,11 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		if bound >= 0 {
 			walk.handed_back = bound
 		}
+		let local_before = walk.bound_local
+		let local = kept_by_name(stmt.node, block, k, ask)
+		if local >= 0 {
+			walk.bound_local = local
+		}
 		if k + 1 == block.stmts.len() && (walk.frames.len() == 2 || back) && walk.result != null {
 			walk.tail_back = a_value_statement(stmt.node)
 		}
@@ -3720,6 +3738,9 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		walk.tail_back = false
 		if bound >= 0 {
 			walk.handed_back = before
+		}
+		if local >= 0 {
+			walk.bound_local = local_before
 		}
 		if k + 1 == block.stmts.len() {
 			tail = kinds
@@ -3784,6 +3805,24 @@ fn handed_by_name(stmt: ref Stmt, block: ref Block, at: i64, ask: ref TierAsk) -
 			if names.len() == 1
 				&& handed_struct(value) >= 0
 				&& local_struct_handed_back(ask.names, block, at, ask.names.resolve(names[0])) > 0 {
+					handed_struct(value)
+				} else {
+					-1
+				}
+		},
+		else => -1,
+	}
+}
+
+/// The id of a struct literal an immutable `let` binds to a name that never
+/// leaves the block, and -1 for anything else.
+fn kept_by_name(stmt: ref Stmt, block: ref Block, at: i64, ask: ref TierAsk) -> i64 {
+	return match stmt {
+		Stmt::Let { names, value, mutable, .. } => {
+			if names.len() == 1
+				&& !mutable
+				&& handed_struct(value) >= 0
+				&& local_struct_handed_back(ask.names, block, at, ask.names.resolve(names[0])) == 0 {
 					handed_struct(value)
 				} else {
 					-1
@@ -3875,6 +3914,7 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					local.walked = a_walked_place(iter)
 						&& (walk.local_walks || rooted_in_a_parameter(iter, ask, walk))
 					local.lent_walk = lent_walked_list(iter, ask, walk)
+					local.walked_list = list_of_elements(iter, ask, walk)
 				}
 				if map != null {
 					let found = map?.clone() ?? continue
@@ -4084,6 +4124,7 @@ fn tier_let(
 			called: !written && a_function_call(value),
 			inner: inner,
 			lent_walk: null,
+			walked_list: null,
 		}
 		bind_tier_local(ask.names.resolve(names[0]).clone(), local, walk)
 		return
@@ -5755,6 +5796,7 @@ fn flow_args(
 	while at < args.len() && at < given.len() {
 		if at < function.params.len() {
 			let owner = TextOwner::Param(key.clone(), at)
+			elements_handed(args[at], function.params[at], ask, walk)
 			kept_through_a_call(key, at, args, ask, walk)
 			// **A choice of a view and text of its own handed to a `String`
 			// parameter** is wrapped arm by arm into a mixed one: such a
@@ -7496,8 +7538,10 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			let owner = ask.names.resolve(name).clone()
 			let back = walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64
 			walk.handed_back = -1
+			let local = walk.bound_local >= 0 && walk.bound_local == id_of(expr) as i64
+			walk.bound_local = -1
 			for field in fields {
-				tier_struct_field(owner, field, back, ask, walk)
+				tier_struct_field(owner, field, back, back || local, ask, walk)
 			}
 			owned_kinds()
 		}
@@ -7857,6 +7901,7 @@ fn tier_struct_field(
 	owner: ref String,
 	field: ref FieldInit,
 	back: bool,
+	lend: bool,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
@@ -7878,7 +7923,9 @@ fn tier_struct_field(
 	// **A parameter handed back in a field of a struct handed back** goes in
 	// as nothing yet: the decision lends it, and makes the field a view of
 	// it, where nothing else fills the field with text of its own (#678).
-	if back && plain_string(ask.names, found.ty) && !found.ty.is_nullable {
+	// So does one put into a field of a struct bound to a name that never
+	// leaves the function: the struct is read where it stands.
+	if lend && plain_string(ask.names, found.ty) && !found.ty.is_nullable {
 		let mut lent: String? = null
 		if field.value != null {
 			let value = field.value ?? return
@@ -8461,8 +8508,13 @@ fn method_kinds(
 		changed_in_place(receiver, f"{tier_written(receiver, ask)}.{method}(..)", ask, walk)
 	}
 	let mut given: Vec[Kinds] = []
+	let walked = list_of_elements(receiver, ask, walk)
 	for arg in args {
+		let bound = lambda_list_bound(arg, walked, ask, walk)
 		given.push(tier_expr(arg, ask, walk))
+		if bound != "" {
+			walk.lambda_lists.remove(bound)
+		}
 	}
 	elements_by_name(receiver, args, ask, walk)
 	// **A method this program declares answers for itself**, before any name
@@ -8682,6 +8734,65 @@ fn elements_by_name(receiver: ref Expr, args: ref Vec[Expr], ask: ref TierAsk, m
 
 /// Whether `value` is a call's result, or a view of one taken by methods
 /// that view what they are called on (`a(n).trim()`).
+
+/// **An element of a declared list handed to a parameter whose text sits
+/// inside a tuple or a list** (#3004): the element a `for` binds, or the
+/// parameter of a lambda a method of the list is given, is the list's
+/// element by reference, and the parameter is lent with `String` there
+/// (`&(i64, String, i64)`), so the list's text is its own, as `first(t[0])`
+/// and `t.sort_by_key(first)` (`elements_by_name`) make it. A plain `String`
+/// parameter is lent as `&str`, which takes either, and is left alone.
+fn elements_handed(arg: ref Expr, param: ref Type, ask: ref TierAsk, mut walk: TierWalk) {
+	if plain_string(ask.names, param) || !holds_text(ask.names, param) {
+		return
+	}
+	let name = match arg {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return,
+	}
+	// A lambda's parameter is the innermost name of its body.
+	let mut found: Declaring? = walk.lambda_lists.get(name)?.clone()
+	if found == null {
+		let local = tier_local(name, walk) ?? return
+		found = local.walked_list?.clone()
+	}
+	let list = found ?? return
+	demote_inside(list.owner, list.ty, [], ask, walk)
+}
+
+/// The declared list, not a map, whose elements a walk hands out one by
+/// one: the place itself or under the steps of `list_walked_by`.
+fn list_of_elements(walked: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring? {
+	let found = list_walked_by(walked, ask, walk) ?? return null
+	if !a_container(ask.names, found.ty)
+		|| a_map(ask.names, found.ty)
+		|| found.ty.generics.len() != 1 {
+			return null
+		}
+	return found
+}
+
+/// Bind the parameter of a lambda of one parameter, given to a method of a
+/// declared list, to that list (#3004); the name bound, or `""`.
+fn lambda_list_bound(
+	arg: ref Expr,
+	walked: ref Declaring?,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> String {
+	let list = walked ?? return ""
+	let name = match arg {
+		Expr::Closure { params, .. } => {
+			if params.len() != 1 {
+				return ""
+			}
+			ask.names.resolve(params[0]).clone()
+		}
+		else => return "",
+	}
+	walk.lambda_lists.insert(name.clone(), list.clone())
+	return name
+}
 
 /// The declared list a method walks: the place itself, or the place under
 /// `iter()` and the steps that hand its elements on as they are.
@@ -9797,6 +9908,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			called: false,
 			inner: null,
 			lent_walk: null,
+			walked_list: null,
 		}
 		bind_tier_local(ask.names.resolve(arg.name).clone(), local, walk)
 		at += 1
@@ -9830,6 +9942,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 			called: false,
 			inner: null,
 			lent_walk: null,
+			walked_list: null,
 		}
 		bind_tier_local("self", local, walk)
 	}
@@ -10161,6 +10274,10 @@ fn lent_parameters(
 	mut positions: collections::BTreeMap[String, Kinds],
 ) -> collections::BTreeSet[String] {
 	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	// **One lent but for its callers' literals** (D29) is still a view in its
+	// body: beside text of its own the place it lands is mixed, as for any
+	// lent parameter, not owned.
+	let mut lasting_lent: collections::BTreeSet[String] = collections::BTreeSet()
 	for (from, _) in flows.lent_into {
 		// One its callers hand only literals is the program's own static
 		// text already, which needs no lifetime (ADR-text-representation-v2 D29).
@@ -10170,9 +10287,12 @@ fn lent_parameters(
 		let argued = flows.arg_uses[from] ?? 0
 		if named == handed + argued
 			&& !flows.changed.contains(from)
-			&& !unlent.contains(from)
-			&& !lasting_tier(tier_of_kinds(given)) {
-				lent.insert(from.clone())
+			&& !unlent.contains(from) {
+				if lasting_tier(tier_of_kinds(given)) {
+					lasting_lent.insert(from.clone())
+				} else {
+					lent.insert(from.clone())
+				}
 			}
 	}
 	for (from, to) in flows.param_into {
@@ -10234,10 +10354,10 @@ fn lent_parameters(
 	}
 	for (from, to) in flows.lent_into {
 		let mut kinds = flows.lent_kinds[from]?.clone() ?? owned_kinds()
+		let before = positions[to]?.clone() ?? no_kinds()
 		if lent.contains(from) {
 			kinds = view_kinds()
 		}
-		let before = positions[to]?.clone() ?? no_kinds()
 		positions.insert(to.clone(), kinds_joined(before, kinds))
 	}
 	for (from, to) in flows.arg_into {
@@ -10247,6 +10367,17 @@ fn lent_parameters(
 		}
 		let before = positions[to]?.clone() ?? no_kinds()
 		positions.insert(to.clone(), kinds_joined(before, kinds))
+	}
+	// Once every flow is joined: where one lent but for literals lands
+	// beside text of its own, the place is mixed (D29).
+	for (from, to) in flows.lent_into {
+		if !lasting_lent.contains(from) {
+			continue
+		}
+		let after = positions[to]?.clone() ?? no_kinds()
+		if after.owned || after.either {
+			positions.insert(to.clone(), kinds_joined(after, view_kinds()))
+		}
 	}
 	return lent
 }
@@ -10639,6 +10770,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		adopted: collections::BTreeMap(),
 		demoted: collections::BTreeSet(),
 		handed_back: -1,
+		bound_local: -1,
 		unlent: collections::BTreeSet(),
 		read_here: false,
 		tail_back: false,
@@ -10656,6 +10788,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		stmt: Span { start: 0, end: 0 },
 		tuple_items: collections::BTreeMap(),
 		closure_owns: false,
+		lambda_lists: collections::BTreeMap(),
 		local_walks: false,
 		grown: collections::BTreeSet(),
 	}

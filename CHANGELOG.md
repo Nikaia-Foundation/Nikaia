@@ -8,6 +8,33 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1633] — 2026-12-05
+
+**build: the compiler identity names only what the binary holds, not the compiler's .nika (#3288)**
+- Lowering cache: an edit to a compiler .nika no longer gives the compiler a new identity, so the next lower-std re-lowers only that module instead of all 295 (#3288).
+
+## [0.0.1632] — 2026-12-05
+
+**Builders' changes (#3290)**
+- Compiler: the checker's expression and block walks reuse one scratch list instead of allocating two lists per node (about 2 % fewer instructions on a gate check, #2382)
+- Benchmark history | The website's performance page shows each Benchmarks Game program's instructions against its Rust entry, counted daily by the workflow bench-history, as a 30-day chart and the newest table.
+
+## [0.0.1631] — 2026-12-05
+
+**docs: README, guide, website and benches say what holds after the switch user-parallelism went (one build, user-pool) (#3308)**
+- docs: the README, guide and website show user-pool in the runtime configuration instead of the removed manifest key user-parallelism, and state async(deferred) and a panic ending only its task as built
+
+## [0.0.1630] — 2026-12-05
+
+**task-block: the program's allocator takes blocks up to 1 KiB from size classes of its own (#3298)**
+- Programs allocate small blocks from size classes of their own: the program's allocator (`Counting`) now takes blocks of up to 1 KiB from 64 KiB pages per size class and thread instead of glibc's malloc, so `check --bounds` of gate.nika runs 22 % fewer instructions, drive.nika 24 % fewer, at the same peak memory (#3298)
+
+## [0.0.1629] — 2026-12-05
+
+**Builders' changes (#3274)**
+- A guard on a lambda's parameter now proves a callee's precondition when the lambda's `let` writes its function type (`let f: fn(i64) -> i64 = fn(x) { if x >= 1 { return need(x) } ... }`), as NK2711's help says.
+- A function with a precondition taken as a value is refused (NK2710 for a `pub extern fn` C calls, NK2711 for a value): every way into a precondition proves it or is refused; the Rust host's two such functions return their failure instead (#3254)
+
 ## [0.0.1628] — 2026-12-05
 
 **bounds rules: check the found rules in batches under the fact cap and keep their facts past it (ADR-369 D4) (#2786)**

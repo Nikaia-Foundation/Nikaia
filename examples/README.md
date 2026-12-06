@@ -127,7 +127,7 @@ What the bootstrap compiler handles: functions and methods, `impl` blocks, `stru
 items, `let`, assignment, `for`, `if`, `return`, calls, field access, indexing, casts, struct
 literals and constructors, lambdas, operators, `throws`/`catch`/`??`, string interpolation — and,
 since [ADR-grammar-syntax-v1](../docs/specification/adr/adr-grammar-syntax-v1.md), the whole `grammar` construct: rules,
-patterns, `@frame`, `fold`/`par_fold`, and `dsl … from …` with the driver `user_parallelism` asks for.
+patterns, `@frame`, `fold`/`par_fold`, and `dsl … from …`, whose `par_fold` runs as a sequential fold at `user-pool = 1`.
 Errors are reported on the `.nika` line that caused them
 ([ADR-300](../docs/specification/adr/adr-300.md)), and since
 [ADR-024](../docs/specification/adr/adr-024.md) types are checked before any Rust is emitted -
@@ -162,7 +162,7 @@ It is the best fit because it stresses exactly the three things 0.0.7 asserts:
 * **Zero-copy / tethered slices** (Part II, 10.6) — station names must point into the input
   buffer; allocating a billion strings loses by an order of magnitude.
 * **`par_iter` and the `sync` rule** (12.1, 12.6) — the aggregation is pure computation, so
-  `user_parallelism = yes` can use every core, and the compiler can prove no task pauses.
+  it uses every core the runtime's `user-pool` allows, and the compiler can prove no task pauses.
 
 If Nikaia is slow here, the grammar protocol's performance argument is wrong. That makes it a
 useful benchmark rather than a demo. See `1brc.nika`.
@@ -184,7 +184,7 @@ so results are directly comparable against Rust, C and Go.
 Small, self-contained, no external services. `n-body` is the usual first one because it is
 ~100 lines and purely numeric.
 
-### 3. TechEmpower Web Framework Benchmarks — **what `user_parallelism = no` is actually for**
+### 3. TechEmpower Web Framework Benchmarks — **what a run at `user-pool = 1` is actually for**
 
 `plaintext`, `json`, `db`, `queries`, `fortunes`, `updates`, `cached-queries`.
 

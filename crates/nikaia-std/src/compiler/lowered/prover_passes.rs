@@ -172,7 +172,7 @@ pub(crate) fn count_checked_calls(walk: &mut ProverWalk) {
     for (key, reach) in walk.reaches.iter() {
         let unproved = match reach {
             CallReach::Checked(_) => true,
-            CallReach::Through => true,
+            CallReach::Through(_, _) => true,
             CallReach::Proved => false,
         };
         if unproved {

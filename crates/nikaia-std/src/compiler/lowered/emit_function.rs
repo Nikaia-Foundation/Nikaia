@@ -800,7 +800,7 @@ impl EmitState {
                     out.push("#[allow(clippy::too_many_arguments)]\n");
                     out.push(&pad);
                 }
-                let written_hint: Option<String> = check_attributes_inline_written(world.words, &written.attributes); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                let written_hint: Option<String> = check_attributes_inline_written(world.words, &written.attributes);
                 let mut hint: Option<String> = match written_hint.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -819,45 +819,15 @@ impl EmitState {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || vec![].into());
-                let mut check_lines: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                let mut check_lines: String = String::from("");
                 for each in checks.iter() { check_lines.push_str(&emit_call_failed_check(each)); }
-                let mut pending: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
-                if !checks.is_empty() && !copy {
-                    out.push("#[allow(non_snake_case)]\n");
-                    out.push(&pad);
-                    out.push(&emit_fn_signature(vis, pausing, &format!("{}__unchecked", emitted), &declared, &params, &ret));
-                    let mut hint_line: String = String::from("");
-                    match written_hint {
-                        Some(ref text) => { hint_line = format!("{}{}\n", pad, text); },
-                        None => { },
-                    }
-                    let mut call: String = nikaia_std::block::Text::from(emitted.to_string());
-                    if receiver.is_some() { call = format!("self.{}", emitted); } else if has_owner { call = format!("Self::{}", emitted); }
-                    #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                    for each in params.iter() {
-                        if !each.ends_with("self") {
-                            let head = nikaia_std::index::or(each.split(':').next(), || "").trim();
-                            names.push(nikaia_std::block::Text::from(nikaia_std::index::or(head.strip_prefix("mut "), || std::convert::AsRef::<str>::as_ref(head)).to_string()));
-                        }
-                    }
-                    let mut entry: String = format!("{}#[allow(dead_code)]\n{}{}", pad, hint_line, pad); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-                    if only_in_tests { entry = format!("{}#[cfg(test)]\n{}", pad, entry); }
-                    entry.push_str(&emit_fn_signature(vis, pausing, &emitted, &declared, &params, &ret));
-                    entry.push_str("{ ");
-                    entry.push_str(&check_lines);
-                    entry.push_str(&call);
-                    entry.push_str("__unchecked(");
-                    entry.push_str(&nikaia_std::block::Text::from(names.join(", ")));
-                    entry.push_str(")");
-                    if pausing != "" { entry.push_str(".await"); }
-                    entry.push_str(" }\n");
-                    pending = Some(entry);
-                } else if !checks.is_empty() {
-                    out.push(&emit_fn_signature(vis, pausing, &emitted, &declared, &params, &ret));
+                let mut pending: Option<&'static str> = None;
+                out.push(&emit_fn_signature(vis, pausing, &emitted, &declared, &params, &ret));
+                if !checks.is_empty() && copy {
                     out.push("{ ");
                     out.push(&check_lines);
-                    pending = Some(String::from("}"));
-                } else { out.push(&emit_fn_signature(vis, pausing, &emitted, &declared, &params, &ret)); }
+                    pending = Some("}");
+                }
                 let mut awaited: Vec<winnow_grammar::Symbol> = vec![];
                 for each in args.iter() {
                     match &(*each.ty.code) {
@@ -894,11 +864,10 @@ impl EmitState {
                 }
                 walk.unpinned = outer_unpinned;
                 match pending {
-                    Some(ref closing) => {
-                        if closing == "}" { out.push(" }\n"); } else {
-                            out.push("\n");
-                            out.push(closing);
-                        }
+                    Some(closing) => {
+                        out.push(" ");
+                        out.push(closing);
+                        out.push("\n");
                     },
                     None => { out.push("\n"); },
                 }

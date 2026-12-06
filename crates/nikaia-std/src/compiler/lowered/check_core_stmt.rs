@@ -99,6 +99,7 @@ pub(crate) fn check_core_stmt_arms_all_reads(state: &CheckState, value: &Expr) -
 pub(crate) fn check_core_stmt_a_get(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, read: &Expr) -> bool {
     match read {
         Expr::MethodCall { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
+        Expr::SafeMethod { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
         _ => false,
     }
 }
@@ -1328,6 +1329,15 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                     pending = Some(span.start as i64);
                 }
             },
+            Expr::Tuple(parts, _) => {
+                if names.len() == 1 && shape.is_empty() {
+                    let at: i64 = check_core_stmt_an_empty_part(parts);
+                    if at >= 0 {
+                        state.flow.empty_lists.insert(span.start as i64, (format!("{}.{}", name, at), Span { start: span.start, end: span.end }));
+                        pending = Some(span.start as i64);
+                    }
+                }
+            },
             Expr::Call { args, .. } => {
                 if args.is_empty() && names.len() == 1 && shape.is_empty() && check_core_stmt_an_untyped_map(&bound) {
                     state.flow.empty_lists.insert(span.start as i64, (nikaia_std::block::Text::from(name.to_string()), Span { start: span.start, end: span.end }));
@@ -1682,6 +1692,20 @@ pub(crate) fn check_core_stmt_an_untyped_map(ty: &Ty) -> bool {
         Ty::Named { name, args, .. } => a_map_type(name) && (args.is_empty() || args.len() == 2 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() && (*unsafe { nikaia_std::proven::read(&args, (1) as usize) }).is_unknown()),
         _ => false,
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_empty_part(parts: &[Expr]) -> i64 {
+    let mut i: i64 = 0;
+    for part in parts.iter() {
+        match part {
+            Expr::ListLit { items, .. } => { if items.is_empty() { return i; } },
+            _ => { },
+        }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    -1
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
