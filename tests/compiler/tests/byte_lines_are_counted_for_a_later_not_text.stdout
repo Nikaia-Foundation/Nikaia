@@ -1,0 +1,4 @@
+bytes: one
+bytes: two
+skipped: not valid UTF-8: standard input:3 (byte 12)
+text: four

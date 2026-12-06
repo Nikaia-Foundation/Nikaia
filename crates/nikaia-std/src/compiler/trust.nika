@@ -188,7 +188,8 @@ pub fn covered_call(
 /// **The sources each `[trust]` key names** (ADR-trust-v1 D1, D2).
 pub fn trust_key_of(source: ref String) -> String {
 	return match source {
-		"io::read" | "io::read_to_string" | "io::lines" | "io::read_line" | "io::read_exact" => "stdin",
+		"io::read" | "io::read_to_string" | "io::lines" | "io::byte_lines" | "io::read_line"
+			| "io::read_exact" => "stdin",
 		"cli::args" => "args",
 		"fs::map" | "fs::read" | "fs::read_to_string" | "fs::read_to_string_into" | "fs::walk" | "fs::read_dir" => "files",
 		else => "",

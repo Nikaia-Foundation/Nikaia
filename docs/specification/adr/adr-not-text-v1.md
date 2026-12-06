@@ -57,7 +57,7 @@ for line in io::lines() { n += 1; … }          // n is the line when a step fa
 
 ### Option D — Leave the error as it is
 
-The bytes are reached through `io::byte_lines()` or a grammar over a stream.
+The bytes are reached through `io::byte_lines()` or a grammar over a stream. `io::byte_lines()` is now specified (Part III 17.1, #3426): standard input one line at a time as `Bytes`, from the buffer `io::lines()` reads from, counted in the same count, and failing only where the input cannot be read.
 
 ### Weighed
 
