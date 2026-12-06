@@ -751,6 +751,11 @@ own driver run:
   labelled `priority`: what the owner wants fixed first, because a user's
   criticism showed it. It starts with reading input that is not UTF-8
   (`io::lines()`, ADR-loop-failure-v2 D8).
+* **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
+  label of its own and runs no driver of its own: it sets a `blocked` issue
+  whose blockers are closed to `ready`, closes duplicates and issues whose
+  work is done, prepares or takes the decisions that hold issues back
+  (*Language decisions*), and does small items that are done quickly.
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.
