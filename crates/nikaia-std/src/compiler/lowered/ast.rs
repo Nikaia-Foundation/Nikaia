@@ -437,7 +437,7 @@ pub enum Pattern {
     Counted { pat: nikaia_std::block::Boxed<Spanned<Pattern>>, low: Expr, high: Option<Expr>, comma: bool },
     Guard { cond: Expr, expected: Option<String> },
     Choose { value: Expr, arms: Vec<GrammarArm> },
-    Members { ty: Type, key: nikaia_std::block::Boxed<Spanned<Pattern>>, value: winnow_grammar::Symbol, sep: nikaia_std::block::Boxed<Spanned<Pattern>>, on_null: Option<winnow_grammar::Symbol>, on_unknown: Option<winnow_grammar::Symbol>, fields: Vec<GrammarMember> },
+    Members { ty: Type, key: nikaia_std::block::Boxed<Spanned<Pattern>>, value: winnow_grammar::Symbol, sep: nikaia_std::block::Boxed<Spanned<Pattern>>, on_null: Option<winnow_grammar::Symbol>, on_unknown: Option<winnow_grammar::Symbol>, on_name: Option<winnow_grammar::Symbol>, fields: Vec<GrammarMember> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -1541,7 +1541,8 @@ pub enum Pattern {
 	/// ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md) D3,
 	/// D5, Part II 10.8). `value` is the rule written with `_` for its type;
 	/// `on_null` and `on_unknown` the rules the options `null:` and
-	/// `unknown:` name. `fields` is empty
+	/// `unknown:` name, `on_name` the build-time function over a
+	/// `meta::Field` the option `name:` names (D4). `fields` is empty
 	/// after parsing: the copy for a known `S` fills it, one per field with
 	/// the copy of `value` for its type (`grammar_types.nika`).
 	Members {
@@ -1551,6 +1552,7 @@ pub enum Pattern {
 		sep: Spanned[Pattern],
 		on_null: winnow_grammar::Symbol?,
 		on_unknown: winnow_grammar::Symbol?,
+		on_name: winnow_grammar::Symbol?,
 		fields: Vec[GrammarMember],
 	},
 }

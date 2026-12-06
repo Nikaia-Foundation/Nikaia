@@ -1,0 +1,15 @@
+// A view of text the `let` only borrows cannot be given to a `let mut` that
+// grows it (ADR-text-representation-v2 D33, #3135): the help names `.clone()`
+// and `keep`, as for a grown cut.
+fn grown(words: Vec[String]) throws {
+	for w in words {
+		let mut s = w
+		s += "+"
+		println(s)
+	}
+	println(words[0])
+}
+
+fn main() throws {
+	grown(["c", "d"])
+}

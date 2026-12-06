@@ -1,0 +1,23 @@
+// A field that `name:` leaves unread, with no default and not a `T?`, is
+// refused at the call (ADR-grammar-typed-read-v2 D3, NK1312).
+@meta::Attribute(field)
+pub struct Skip {}
+struct Point { x: i64, @Skip y: i64, }
+fn wire_name(f: meta::Field) -> String? {
+	if f.attribute(Skip) != null {
+		return null
+	}
+	return f.name.clone()
+}
+grammar J {
+	entry rule read -> Point = "{" => m:members[Point](Key, Value[_], ","; name: wire_name) "}" eof -> { m }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+	}
+}
+fn main() throws {
+	let p = J::read("{\"x\":1}") catch { return }
+	println(f"{p.x}")
+}

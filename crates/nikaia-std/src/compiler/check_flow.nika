@@ -540,6 +540,8 @@ pub struct CheckFlow {
 	pub reached: String?,
 	/// The names this function's body gives text of its own later on.
 	pub grown_text: collections::BTreeSet[String],
+	/// The names it grows as text only (`grown_only_text_of`, #3135).
+	pub grown_only_text: collections::BTreeSet[String],
 	/// **The names this body keeps** (ADR-views-v4 D23, #1994): returned,
 	/// stored into a place that is not a local, or put into a container. A
 	/// `let` over a part of a `mut` place that binds one takes the part.
@@ -796,6 +798,7 @@ impl CheckFlow {
 			reaching: null,
 			reached: null,
 			grown_text: collections::BTreeSet(),
+			grown_only_text: collections::BTreeSet(),
 			kept_names: collections::BTreeSet(),
 			mixed_text: collections::BTreeSet(),
 			widening_casts: collections::BTreeSet(),
