@@ -1,0 +1,21 @@
+/// A counter stepped by 4 over a list of 30 (#3009): the turns bound `t`
+/// to at most 28 in the body, so `k[t]` is proved, while `k[t + 3]` would
+/// read index 31 at the last turn and keeps its check (30 is no multiple
+/// of 4). `main` hands a list of 29, which the guard turns back.
+fn sum(k: ref Vec[u32]) -> u32 {
+	if k.len() != 30 {
+		return 0
+	}
+	let mut s: u32 = 0
+	let mut t = 0
+	while t < 30 {
+		s = s.wrapping_add(k[t]).wrapping_add(k[t + 3])
+		t += 4
+	}
+	return s
+}
+
+fn main() throws {
+	let k: Vec[u32] = [1; 29]
+	println(f"{sum(k)}")
+}
