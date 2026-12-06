@@ -93,6 +93,10 @@ pub struct Around {
 	/// context (#1581): a round of `bounds_fields` or `bounds_returns`, the
 	/// bodies of `bounds_proven` until a derived precondition is added.
 	pub held: collections::BTreeMap[String, Vec[BoundsRule]],
+	/// **The derived preconditions each `held` set's settle read**, by the
+	/// `derived_key` of each body it walked (#3326): `bounds_proven` drops
+	/// a set only where one of them changes.
+	pub held_reads: collections::BTreeMap[String, collections::BTreeSet[i64]],
 	/// **What each method walked to check rules failed** (`rules_check`,
 	/// #2396), by everything that walk reads: the type, the method, the
 	/// body, the walking body's type, the body's derived precondition and

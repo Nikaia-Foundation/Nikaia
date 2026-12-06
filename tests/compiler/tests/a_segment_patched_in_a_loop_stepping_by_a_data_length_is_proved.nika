@@ -2,7 +2,9 @@
 // counter steps by a length read from the data (#3156): the counter keeps its
 // start (ADR-361 D13), `from` and `to` are clamped into the list, and past
 // `out.extend(chars[from..<to])` the patch `out[at + g]` lies inside, so
-// every row is proved, as the same lines outside a loop are.
+// every index is proved, as the same lines outside a loop are. The `extend`
+// itself outgrows the room `Vec(capacity: n)` made as far as the walk knows,
+// so it keeps its growth path and is listed checked (ADR-prover-checks-v1 D13).
 
 pub fn seg(chars: Vec[u8]) -> Vec[u8] {
     let n = chars.len()

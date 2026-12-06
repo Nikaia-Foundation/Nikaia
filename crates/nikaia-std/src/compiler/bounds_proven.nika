@@ -216,17 +216,14 @@ pub fn bounds_proven(
 				}
 				// **The rules that hold, found once** (#1581): what a body
 				// found serves the bodies after it, until a derived
-				// precondition the walks start from is added; what each method
-				// walked to check them failed, by all that walk read (#2396),
-				// serves them for good.
-				for (of, holding) in walked.held {
-					context.around.held.insert(of.clone(), holding.clone())
-				}
+				// precondition its settle's walks read is added (#3326);
+				// what each method walked to check them failed, by all that
+				// walk read (#2396), serves them for good.
+				rules_held_keep(context, walked.held, walked.held_reads)
 				rules_checked_keep(context, walked.checked)
-				let entries = context.around.derived.entry.len()
-				derived_note(context.around, walked)
-				if context.around.derived.entry.len() != entries {
-					context.around.held.clear()
+				let changed = derived_note(context.around, walked)
+				if changed != null {
+					rules_held_drop(context, changed ?? 0)
 				}
 				bp_add(out, walked)
 			},
@@ -247,7 +244,7 @@ pub fn bounds_proven(
 	let none: Vec[FnArg] = []
 	// What a grammar binding matched changes every walk: each finds the
 	// rules that hold itself.
-	context.around.held.clear()
+	rules_held_clear(context)
 	context.around.checked.clear()
 	for item in program.items {
 		match item.node {
@@ -303,10 +300,11 @@ pub fn bounds_proven(
 /// the rules that held without it, fewer where that precondition is what
 /// a method needs to keep one (`heap_insert`'s `v < place.len()` keeps
 /// every element of `heap` a position of `place`). Each derived
-/// precondition added clears `context.around.held`, so what it holds now
-/// was found with all of them: a body that used fewer rules of a type is
-/// walked again, as is one whose type's rules it does not hold (that walk
-/// finds them, for the bodies after). What either walk proves is proved:
+/// precondition added drops the held sets whose settle read it (#3326),
+/// so what `context.around.held` holds now was found as with all of them:
+/// a body that used fewer rules of a type is walked again, as is one whose
+/// type's rules it does not hold (that walk finds them, for the bodies
+/// after). What either walk proves is proved:
 /// each starts from rules that hold.
 fn bp_rules_again(
 	mut context: BoundsContext,
@@ -361,9 +359,7 @@ fn bp_rules_again(
 					f"{owners[k]}.{function}"
 				}
 				bp_work_add(work, owned, walked)
-				for (of, holding) in walked.held {
-					context.around.held.insert(of.clone(), holding.clone())
-				}
+				rules_held_keep(context, walked.held, walked.held_reads)
 				rules_checked_keep(context, walked.checked)
 				bp_add(out, walked)
 			},
