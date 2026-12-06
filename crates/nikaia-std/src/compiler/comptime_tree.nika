@@ -222,6 +222,7 @@ fn comptime_turn_function(
 		body: Block { stmts: [nowhere(Stmt::Expr(pick))] },
 		handler: null,
 		caught: null,
+		armed: false,
 	}
 	let start = Stmt::Let {
 		names: [kept],

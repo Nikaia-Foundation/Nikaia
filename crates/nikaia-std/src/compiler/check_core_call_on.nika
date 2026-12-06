@@ -2653,11 +2653,12 @@ fn check_core_call_on_described[H: CheckHost](
 			thrown = failures_joined(thrown, set ?? [])
 		}
 		shaped = match shaped {
-			Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+			Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 				item: item.clone(),
 				is_sync: is_sync,
 				pauses: pauses,
 				fails: failures_joined(fails, thrown),
+				resumes: resumes.clone(),
 				parallel: parallel,
 				shape: shape with { failing_items: true },
 			},
@@ -2676,11 +2677,12 @@ fn check_core_call_on_described[H: CheckHost](
 		}
 		if from_stream {
 			shaped = match shaped {
-				Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+				Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 					item: item.clone(),
 					is_sync: is_sync,
 					pauses: pauses,
 					fails: fails.clone(),
+					resumes: resumes.clone(),
 					parallel: parallel,
 					shape: shape with { lends: true },
 				},

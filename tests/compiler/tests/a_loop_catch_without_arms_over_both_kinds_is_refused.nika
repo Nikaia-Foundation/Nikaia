@@ -1,0 +1,13 @@
+// A loop's `catch` without arms over a step that can throw an error the
+// sequence resumes after and one that ends it is `NK2707`
+// (ADR-loop-failure-v2 D8): the same block would mean two things, so each
+// kind gets an arm (#3422).
+use std::io
+
+fn main() throws {
+    for line in io::lines() {
+        println(line)
+    } catch e {
+        println(f"bad: {e}")
+    }
+}

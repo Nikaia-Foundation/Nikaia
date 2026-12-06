@@ -6,8 +6,8 @@
 // compiler proves keeps it costs nothing, one it shows false is `NK1207`, and
 // one it cannot prove is checked when the program runs, failing with the
 // rule's message, where the build goes on (`unproved-claims = "warn"`). A
-// rule over a `pub` list's length is checked so in the consumer but is no
-// fact in the library yet: the list could be handed to a `mut` parameter.
+// rule over a `pub` list's length is a fact in the library too (#2816): the
+// consumer checks the list handed to a `mut` parameter as well.
 use std::env
 use std::fs
 use std::process
@@ -51,8 +51,8 @@ fn main() throws {
 	fs::write("lib/nikaia.toml", scratch, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
 	fs::write("lib/src/lib.nika", scratch, library())
 	let manifest = f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {{ path = \"{tmp}/lib\" }}\n"
-	// The library reads `table[self.at]` by `Slot`'s rule; `self.slots[3]`
-	// keeps its check.
+	// The library reads `table[self.at]` by `Slot`'s rule and `self.slots[3]`
+	// by `Ring`'s.
 	let lowered = process::run(
 		nikaia,
 		["lower", "--optimization", "remove-bounds-checks:on", "src/lib.nika"]; dir: f"{tmp}/lib",

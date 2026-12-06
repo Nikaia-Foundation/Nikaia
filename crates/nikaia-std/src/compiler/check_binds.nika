@@ -11,6 +11,7 @@ use std::collections
 /// What a walk past a boundary puts aside, and gives back on the way out.
 pub struct CheckBoundary {
 	pub loops: i64,
+	pub ended_at: i64,
 	pub barrier: String?,
 	pub handed: CheckHanded?,
 	pub promised: String?,
@@ -374,6 +375,7 @@ impl CheckState {
 	fn enter_boundary(ref mut self, what: ref String) -> CheckBoundary sync {
 		let saved = CheckBoundary {
 			loops: self.flow.loops,
+			ended_at: self.flow.ended_at,
 			barrier: self.flow.barrier?.clone(),
 			handed: self.handed_over?.clone(),
 			promised: self.inside_a_sync_function?.clone(),
@@ -382,6 +384,7 @@ impl CheckState {
 			async_depth: self.flow.async_depth,
 		}
 		self.flow.loops = 0
+		self.flow.ended_at = 0
 		self.flow.async_group = null
 		self.flow.async_started = 0
 		self.flow.async_depth = 0
@@ -397,6 +400,7 @@ impl CheckState {
 		self.inside_a_sync_function = saved.promised?.clone()
 		self.handed_over = saved.handed?.clone()
 		self.flow.loops = saved.loops
+		self.flow.ended_at = saved.ended_at
 		self.flow.barrier = saved.barrier?.clone()
 		self.flow.async_group = saved.async_group
 		self.flow.async_started = saved.async_started

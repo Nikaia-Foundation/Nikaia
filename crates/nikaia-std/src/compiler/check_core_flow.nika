@@ -1801,7 +1801,14 @@ fn check_core_flow_arm[H: CheckHost](
 	let changed_from = state.changed.len() as i64
 	let pending_before = state.pending_coalesce_keys()
 	check_core_flow_a_guard(state, world, host, arm.pattern, arm.guard, span)
+	// **An arm of a loop's `catch` that ends the loop takes no `continue`**
+	// (ADR-loop-failure-v2 D8, `NK2706`).
+	let ended_before = state.flow.ended_at
+	if state.flow.ending_arms.contains(id_of(arm.body) as i64) {
+		state.flow.ended_at = state.flow.loops
+	}
 	let ty = check_core_flow_guarded_body(state, world, host, arm.guard, arm.body, span)
+	state.flow.ended_at = ended_before
 	state.pending_coalesces_of_an_arm_are_taken(world, pending_before)
 	// **A name that is a view binds by reference by itself** (D30), and so
 	// does a map's read, a view of what the map keeps (ADR-collections-v4 D26), and a

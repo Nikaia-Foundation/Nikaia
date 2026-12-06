@@ -233,6 +233,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                 let kind = *kind; let name = *name;
                 if section == Section::Function {
                     ledger_borrows_in_order(&mut function);
+                    ledger_step_errors(&mut function);
                     ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
                     function = FnContract::empty();
                 }
@@ -270,6 +271,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             LedgerLine::Sources => {
                 if section == Section::Function {
                     ledger_borrows_in_order(&mut function);
+                    ledger_step_errors(&mut function);
                     ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
                     function = FnContract::empty();
                 }
@@ -293,6 +295,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
     }
     if section == Section::Function {
         ledger_borrows_in_order(&mut function);
+        ledger_step_errors(&mut function);
         ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
     }
     if section == Section::Kind { ledger.types.insert(nikaia_std::block::Text::from(current.to_string()), a_type); }
@@ -410,7 +413,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         let said = unquoted(value, n)?;
         if said != "stream" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `iterates` on a fn is `stream` and nothing else, not `{}` - a sequence that reads no stream says nothing", n, said)), &"function_key")); }
         entry.streams = true;
-    } else if key == "consumers" { entry.consumers = entries(value, n)?; } else if key == "requires" { entry.requires = entries(value, n)?; } else if key == "ensures" { entry.ensures = entries(value, n)?; } else if key == "ensures_each" { entry.ensures_each = entries(value, n)?; } else if key == "inferred" { entry.inferred = entries(value, n)?; } else if key == "from" { entry.from = entries(value, n)?; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unknown key `{}` on a fn", n, key)), &"function_key")); }
+    } else if key == "step_throws" { entry.step_throws = entries(value, n)?; } else if key == "resumes" { entry.resumes = entries(value, n)?; } else if key == "consumers" { entry.consumers = entries(value, n)?; } else if key == "requires" { entry.requires = entries(value, n)?; } else if key == "ensures" { entry.ensures = entries(value, n)?; } else if key == "ensures_each" { entry.ensures_each = entries(value, n)?; } else if key == "inferred" { entry.inferred = entries(value, n)?; } else if key == "from" { entry.from = entries(value, n)?; } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unknown key `{}` on a fn", n, key)), &"function_key")); }
     Ok(())
 }
 
@@ -490,6 +493,23 @@ pub(crate) fn throws_through(value: &str) -> Vec<String> {
         if !name.is_empty() { names.push(nikaia_std::block::Text::from(name.to_string())); }
     }
     names
+}
+
+pub(crate) fn ledger_step_errors(entry: &mut FnContract) {
+    if entry.step_throws.is_empty() && entry.resumes.is_empty() { return; }
+    let mut signature = match match entry.signature.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    let result = match match signature.result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    signature.result = Some(match result {
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, .. } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: if !entry.step_throws.is_empty() { entry.step_throws.copy_owned() } else { fails.copy_owned() }, resumes: entry.resumes.copy_owned(), parallel, shape: shape.clone() } },
+        _ => return,
+    });
+    entry.signature = Some(signature);
 }
 
 pub(crate) fn ledger_borrows_in_order(entry: &mut FnContract) {

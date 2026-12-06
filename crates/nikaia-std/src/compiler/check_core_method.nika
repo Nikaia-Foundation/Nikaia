@@ -393,12 +393,13 @@ fn check_core_method_own_item(which: ref String, item: Ty) -> Ty {
 /// own.
 fn check_core_method_either_items(which: ref String, on: Ty) -> Ty {
 	match on {
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => {
 			return Ty::Seq {
 				item: check_core_method_own_item(which, item.clone()),
 				is_sync: is_sync,
 				pauses: pauses,
 				fails: fails.clone(),
+				resumes: resumes.clone(),
 				parallel: parallel,
 				shape: shape.clone(),
 			}
@@ -1170,7 +1171,7 @@ fn check_core_method_called[H: CheckHost](
 	// D1).
 	let mut walked: Ty = value.clone()
 	match value {
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => {
 			// **Of an open number too** (#594): every number type copies.
 			if item.is_unknown() && walk_open != null {
 				state.flow.open_walks.insert(id_of(expr) as i64, walk_open ?? 0)
@@ -1185,6 +1186,7 @@ fn check_core_method_called[H: CheckHost](
 					is_sync: is_sync,
 					pauses: pauses,
 					fails: fails.clone(),
+					resumes: resumes.clone(),
 					parallel: parallel,
 					shape: shape.clone(),
 				}
@@ -1485,11 +1487,12 @@ fn check_core_method_cloned(
 		state.facts.owned_clones.insert(id_of(expr) as i64)
 	}
 	return match walked {
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 			item: check_core_method_cloned_item(item),
 			is_sync: is_sync,
 			pauses: pauses,
 			fails: fails.clone(),
+			resumes: resumes.clone(),
 			parallel: parallel,
 			shape: shape.clone(),
 		},
@@ -1839,11 +1842,12 @@ fn check_core_method_stream_walked(
 		return on
 	}
 	return match on {
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 			item: unviewed_type(item),
 			is_sync: is_sync,
 			pauses: pauses,
 			fails: fails.clone(),
+			resumes: resumes.clone(),
 			parallel: parallel,
 			shape: shape.clone(),
 		},
@@ -1930,11 +1934,12 @@ fn check_core_method_deadline(
 		return found
 	}
 	return match found {
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 			item: item.clone(),
 			is_sync: is_sync,
 			pauses: pauses,
 			fails: fails.clone(),
+			resumes: resumes.clone(),
 			parallel: parallel,
 			shape: Shape {
 				ends: shape.ends,
@@ -2358,6 +2363,7 @@ fn check_core_method_walked[H: CheckHost](
 				is_sync: true,
 				pauses: false,
 				fails: [],
+				resumes: [],
 				parallel: false,
 				shape: Shape {
 					ends: true,

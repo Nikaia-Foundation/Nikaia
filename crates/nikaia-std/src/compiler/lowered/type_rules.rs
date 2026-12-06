@@ -650,9 +650,12 @@ pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spann
                 if rules.is_empty() { continue; }
                 let mut all: collections::BTreeSet<String> = collections::BTreeSet::new();
                 let mut handed: collections::BTreeSet<String> = collections::BTreeSet::new();
+                let mut measured: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for f in fields.iter() {
                     all.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string()));
-                    if f.is_public && !(f.ty.generics.is_empty() && is_whole_number(words.resolve(f.ty.name))) { handed.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string())); }
+                    let ty = words.resolve(f.ty.name);
+                    if !f.is_public || f.ty.generics.is_empty() && is_whole_number(ty) { continue; }
+                    if has_a_length(ty) { measured.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string())); } else { handed.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string())); }
                 }
                 #[allow(unused_mut)] let mut written: Vec<String> = vec![];
                 let mut read: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
@@ -661,7 +664,7 @@ pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spann
                     written.push(written_at(&rule.span));
                     tr_rule_reads(words, &rule.node, &all, &mut read, &mut full);
                 }
-                let open = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { handed.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                let open = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { handed.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match full.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { measured.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                 out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), TrDeclared { fields: all, rules: written, open });
             },
             _ => { },

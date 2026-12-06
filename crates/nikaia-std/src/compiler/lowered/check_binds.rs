@@ -4,6 +4,7 @@
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckBoundary {
     pub loops: i64,
+    pub ended_at: i64,
     pub barrier: Option<String>,
     pub handed: Option<CheckHanded>,
     pub promised: Option<String>,
@@ -196,7 +197,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn enter_boundary(&mut self, what: &str) -> CheckBoundary {
-        let saved = CheckBoundary { loops: self.flow.loops, barrier: match self.flow.barrier.as_ref() {
+        let saved = CheckBoundary { loops: self.flow.loops, ended_at: self.flow.ended_at, barrier: match self.flow.barrier.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, handed: match self.handed_over.as_ref() {
@@ -207,6 +208,7 @@ impl CheckState {
             None => None,
         }, async_group: self.flow.async_group, async_started: self.flow.async_started, async_depth: self.flow.async_depth };
         self.flow.loops = 0;
+        self.flow.ended_at = 0;
         self.flow.async_group = None;
         self.flow.async_started = 0;
         self.flow.async_depth = 0;
@@ -228,6 +230,7 @@ impl CheckState {
             None => None,
         };
         self.flow.loops = saved.loops;
+        self.flow.ended_at = saved.ended_at;
         self.flow.barrier = match saved.barrier.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

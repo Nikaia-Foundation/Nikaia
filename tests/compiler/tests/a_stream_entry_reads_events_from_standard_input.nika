@@ -1,0 +1,37 @@
+// **A `@stream` entry reads an `io::Stream`** (#2853, ADR-stream-buffers-v1
+// D1, D7, ADR-grammar-typed-read-v2 D7): `Events::events(io::Stream::stdin())`
+// reads standard input into the pool's buffers, a block at a time, and each
+// event's word is a view of the buffer it was read into, no copy. The item
+// type is the one the walk over a `String` hands out. A stream named by a
+// `let` is read the same way, and a failure is the entry's `ParseError`,
+// rendered with the lines around it.
+
+use std::io
+
+struct Event {
+	word: String,
+}
+
+grammar Events {
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" w:until("]") "]" ";" -> { Event { word: w } }
+}
+
+fn main() throws {
+	let mut count = 0
+	let mut longest = 0
+	for ev in Events::events(io::Stream::stdin()) {
+		println(ev.word)
+		count += 1
+		if ev.word.len() > longest {
+			longest = ev.word.len()
+		}
+	}
+	println(f"events: {count}, longest: {longest}")
+	let mut empty = io::Stream::stdin()
+	let mut more = 0
+	for ev in Events::events(empty) {
+		more += ev.word.len()
+	}
+	println(f"after the end: {more}")
+}

@@ -134,8 +134,13 @@ fn main() throws {
             continue
         }
         let (_, how) = line.split_once("  checked") ?? continue
+        // A claim's line (`checked when the test runs`, `checked at run
+        // time: ...`) is counted on the claims line, not as a site (#2776).
         let reason = match how.strip_prefix(": ") {
-            null => "(no reason)",
+            null => {
+                if how.trim().len() > 0 { continue }
+                "(no reason)"
+            }
             why => why.trim(),
         }
         reasons.insert(reason, (reasons[reason] ?? 0) + 1)
