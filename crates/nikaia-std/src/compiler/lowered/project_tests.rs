@@ -111,6 +111,7 @@ pub struct ProjectTestsOutcome {
     pub stderr: String,
     pub files: Vec<(String, Option<Bytes>)>,
     pub bounds: Vec<(String, Bytes, Bytes)>,
+    pub unordered: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -434,7 +435,7 @@ pub(crate) fn project_tests_bounds_outcome(program: &ProgramTest, outcome: &Proj
         Some(want) => { bounds.push((format!("{}.sharing", program.name), want.copy_of(), project_tests_sharing_report(sharing, &written))); },
     }
     let right = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |entry| { entry.1 == entry.2 }) { __nikaia_found = false; break; } } __nikaia_found } } });
-    ProjectTestsOutcome { ended_well: outcome.ended_well, stopped: outcome.stopped, passed: outcome.passed && right, stdout: outcome.stdout.copy_of(), stderr: nikaia_std::block::Text::from(outcome.stderr.to_string()), files: outcome.files.copy_owned(), bounds }
+    ProjectTestsOutcome { ended_well: outcome.ended_well, stopped: outcome.stopped, passed: outcome.passed && right, stdout: outcome.stdout.copy_of(), stderr: nikaia_std::block::Text::from(outcome.stderr.to_string()), files: outcome.files.copy_owned(), bounds, unordered: nikaia_std::block::Text::from(outcome.unordered.to_string()) }
 }
 
 #[inline(always)]
@@ -541,14 +542,14 @@ pub async fn project_tests_output_outcome(output: &OutputTest, own: &std::path::
         Some(want) => stopped && *want == stderr.as_bytes(),
     };
     let wrote_right = (nikaia_std::range::span(0, output.files.len() as i64)).all(|at| { project_tests_wrote(&files, &output.files, at) });
-    ProjectTestsOutcome { ended_well, stopped, passed: ended_right && printed_right && wrote_right, stdout, stderr, files, bounds: vec![] }
+    ProjectTestsOutcome { ended_well, stopped, passed: ended_right && printed_right && wrote_right, stdout, stderr, files, bounds: vec![], unordered: String::from("") }
 }
 
 pub(crate) fn project_tests_stopped(code: i64) -> bool { code == 101 }
 
 pub fn project_tests_block_outcome(code: i64, stdout: Bytes, stderr: String) -> ProjectTestsOutcome {
     let ended_well = code == 0;
-    ProjectTestsOutcome { ended_well, stopped: project_tests_stopped(code), passed: ended_well, stdout, stderr, files: vec![], bounds: vec![] }
+    ProjectTestsOutcome { ended_well, stopped: project_tests_stopped(code), passed: ended_well, stdout, stderr, files: vec![], bounds: vec![], unordered: String::from("") }
 }
 
 pub(crate) fn project_tests_refused_outcome(program: &ProgramTest, stderr: &str) -> ProjectTestsOutcome {
@@ -561,7 +562,7 @@ pub(crate) fn project_tests_refused_outcome(program: &ProgramTest, stderr: &str)
         None => false,
         Some(want) => *want == shown.as_bytes(),
     };
-    ProjectTestsOutcome { ended_well: false, stopped: false, passed, stdout: Bytes(vec![]), stderr: shown, files: vec![], bounds: vec![] }
+    ProjectTestsOutcome { ended_well: false, stopped: false, passed, stdout: Bytes(vec![]), stderr: shown, files: vec![], bounds: vec![], unordered: String::from("") }
 }
 
 pub(crate) fn project_tests_ran_outcome(program: &ProgramTest, code: i64, stdout: Bytes, said: String) -> ProjectTestsOutcome {
@@ -581,7 +582,111 @@ pub(crate) fn project_tests_ran_outcome(program: &ProgramTest, code: i64, stdout
         },
         Some(want) => stopped && *want == said.as_bytes(),
     };
-    ProjectTestsOutcome { ended_well, stopped, passed: ended_right && printed_right, stdout, stderr: said, files: vec![], bounds: vec![] }
+    ProjectTestsOutcome { ended_well, stopped, passed: ended_right && printed_right, stdout, stderr: said, files: vec![], bounds: vec![], unordered: String::from("") }
+}
+
+pub(crate) fn project_tests_line_difference(expected: &[u8], produced: &[u8]) -> Option<(Vec<String>, Vec<String>)> {
+    let want = match expected.text() {
+        Ok(value) => value,
+        Err(_error) => { return None; },
+    };
+    let got = match produced.text() {
+        Ok(value) => value,
+        Err(_error) => { return None; },
+    };
+    #[allow(unused_mut)] let mut wanted: Vec<String> = want.split("\n").map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+    #[allow(unused_mut)] let mut printed: Vec<String> = got.split("\n").map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut wanted = wanted;
+    wanted.sort();
+    printed.sort();
+    #[allow(unused_mut)] let mut missing: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut wanted = wanted; #[allow(unused_mut, clippy::redundant_locals)] let mut printed = printed;
+    let mut extra: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut wanted = wanted; #[allow(unused_mut, clippy::redundant_locals)] let mut printed = printed; #[allow(unused_mut, clippy::redundant_locals)] let mut missing = missing;
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while ((i) as usize) < wanted.len() || ((j) as usize) < printed.len() {
+        if ((j) as usize) == printed.len() || ((i) as usize) < wanted.len() && AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&wanted, (i) as usize) })) < AsRef::<str>::as_ref(&(*nikaia_std::index::get(&printed, (j) as usize))) {
+            missing.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }).to_string()));
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        } else if ((i) as usize) == wanted.len() || AsRef::<str>::as_ref(&(*nikaia_std::index::get(&printed, (j) as usize))) < AsRef::<str>::as_ref(&(*nikaia_std::index::get(&wanted, (i) as usize))) {
+            extra.push(nikaia_std::block::Text::from((*nikaia_std::index::get(&printed, (j) as usize)).to_string()));
+            j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+        } else {
+            i += 1;
+            j += 1;
+        }
+    }
+    Some((missing, extra))
+}
+
+pub(crate) fn project_tests_unordered_said(stream: &str, missing: &[String], extra: &[String]) -> String {
+    let mut said = format!("{}: its lines may come in any order (ADR-races-v1 D8), and they differ\n", stream);
+    for line in missing.iter() { { use ::core::fmt::Write as _; let _ = said.write_fmt(format_args!("  missing: {}\n", line)); }; }
+    for line in extra.iter() { { use ::core::fmt::Write as _; let _ = said.write_fmt(format_args!("  extra:   {}\n", line)); }; }
+    said
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn project_tests_lines_outcome<H: ProjectTestsProgramHost>(host: &H, program: &ProgramTest, entry: &std::path::Path, own: &std::path::Path, main: &std::path::Path, code: i64, stdout: Bytes, said: String) -> Result<ProjectTestsOutcome, std::boxed::Box<dyn std::error::Error>> {
+    let outcome = project_tests_ran_outcome(program, code, stdout.copy_of(), nikaia_std::block::Text::from(said.to_string()));
+    if outcome.passed { return Ok(outcome); }
+    let want_out = match program.stdout.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    let want_err = match &program.stops {
+        None => match program.stderr.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        },
+        Some(stops) => Some(stops.copy_of()),
+    };
+    let out_differs = match want_out {
+        None => false,
+        Some(ref want) => *want != stdout,
+    };
+    let err_differs = match want_err {
+        None => false,
+        Some(ref want) => *want != said.as_bytes(),
+    };
+    if !out_differs && !err_differs { return Ok(outcome); }
+    let listed = host.explained(&vec![String::from("--order-free")], entry, own, main)?.text_lossy();
+    #[allow(unused_mut)] let mut streams: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut headers = 0;
+    for line in listed.lines() {
+        if line.starts_with("--- ") {
+            headers += 1;
+            if headers == 2 { break; }
+        } else { streams.push(nikaia_std::block::Text::from(line.to_string())); }
+    }
+    let mut printed = stdout;
+    let mut wrote = said; #[allow(unused_mut, clippy::redundant_locals)] let mut streams = streams;
+    let mut unordered: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut streams = streams;
+    match want_out {
+        None => { },
+        Some(ref want) => { if out_differs && nikaia_std::list::contains(&streams, &"stdout") {
+            match project_tests_line_difference(want, &printed) {
+                None => { },
+                Some(differ) => {
+                    let (missing, extra) = differ;
+                    if missing.is_empty() && extra.is_empty() { printed = want.copy_of(); } else { unordered.push_str(&project_tests_unordered_said("stdout", &missing, &extra)); }
+                },
+            }
+        } },
+    }
+    match want_err {
+        None => { },
+        Some(ref want) => { if err_differs && nikaia_std::list::contains(&streams, &"stderr") {
+            match project_tests_line_difference(want, &wrote.as_bytes()) {
+                None => { },
+                Some(differ) => {
+                    let (missing, extra) = differ;
+                    if missing.is_empty() && extra.is_empty() { wrote = want.text_lossy(); } else { unordered.push_str(&project_tests_unordered_said("stderr", &missing, &extra)); }
+                },
+            }
+        } },
+    }
+    let mut ran = project_tests_ran_outcome(program, code, printed, wrote);
+    ran.unordered = unordered;
+    Ok(ran)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -630,7 +735,7 @@ pub(crate) fn project_tests_process_limit() -> i64 {
 
 pub(crate) fn project_tests_capped_outcome(cap: i64, stdout: Bytes, said: &str) -> ProjectTestsOutcome {
     let shown = format!("ran into its cap of {} processes and threads (NIKAIA_TEST_PROCESS_LIMIT): a fork or a thread past it was refused, and every process it started was ended\n{}", cap, said);
-    ProjectTestsOutcome { ended_well: false, stopped: false, passed: false, stdout, stderr: shown, files: vec![], bounds: vec![] }
+    ProjectTestsOutcome { ended_well: false, stopped: false, passed: false, stdout, stderr: shown, files: vec![], bounds: vec![], unordered: String::from("") }
 }
 
 pub(crate) fn project_tests_build_time_limit() -> i64 {
@@ -646,13 +751,13 @@ pub(crate) fn project_tests_build_time_limit() -> i64 {
 
 pub(crate) fn project_tests_timed_out_outcome(limit: i64, stdout: Bytes, said: &str) -> ProjectTestsOutcome {
     let shown = format!("timed out after {} s\n{}", limit, said);
-    ProjectTestsOutcome { ended_well: false, stopped: false, passed: false, stdout, stderr: shown, files: vec![], bounds: vec![] }
+    ProjectTestsOutcome { ended_well: false, stopped: false, passed: false, stdout, stderr: shown, files: vec![], bounds: vec![], unordered: String::from("") }
 }
 
 pub(crate) fn project_tests_build_timed_out_outcome(limit: i64, said: &str) -> ProjectTestsOutcome {
     let hint = "hint: a build that hangs often waits on a Cargo lock another cargo holds; check once with `ps -ef --forest | grep -B2 -E 'cargo (rustc|build) .*--target-dir'`, or raise NIKAIA_TEST_BUILD_TIME_LIMIT (0: no limit)";
     let shown = format!("build timed out after {} s\n{}\n{}", limit, hint, said);
-    ProjectTestsOutcome { ended_well: false, stopped: false, passed: false, stdout: Bytes(vec![]), stderr: shown, files: vec![], bounds: vec![] }
+    ProjectTestsOutcome { ended_well: false, stopped: false, passed: false, stdout: Bytes(vec![]), stderr: shown, files: vec![], bounds: vec![], unordered: String::from("") }
 }
 
 pub trait ProjectTestsProgramHost {
@@ -960,7 +1065,7 @@ pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(hos
             let out = host.ran_batched(setting, &batch.binary, &program.name, root, own, &program.stdin, limit, processes, &main)?;
             if out.capped > 0 { return Ok(project_tests_capped_outcome(out.capped, out.stdout, &project_tests_relocated(&out.stderr, &batch.entry, &written, root))); }
             if out.timed_out { return Ok(project_tests_timed_out_outcome(limit, out.stdout, &project_tests_relocated(&out.stderr, &batch.entry, &written, root))); }
-            let ran = project_tests_ran_outcome(program, out.code, out.stdout, project_tests_relocated(&project_tests_joined(&warned, &out.stderr), &batch.entry, &written, root));
+            let ran = project_tests_lines_outcome(host, program, &entry, own, &main, out.code, out.stdout, project_tests_relocated(&project_tests_joined(&warned, &out.stderr), &batch.entry, &written, root))?;
             let outcome = project_tests_bounds_outcome(program, &ran, &nikaia_std::block::Text::from(reports.bounds.to_string()), &nikaia_std::block::Text::from(reports.asserts.to_string()), &nikaia_std::block::Text::from(reports.sharing.to_string()));
             if outcome.passed && out.stderr.is_empty() { return Ok(outcome); }
             project_tests_empty_but(own, "project")?;
@@ -990,7 +1095,7 @@ pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(hos
     let (out, said) = ran;
     if out.capped > 0 { return Ok(project_tests_capped_outcome(out.capped, out.stdout, &project_tests_relocated(&said, &entry, &written, root))); }
     if out.timed_out { return Ok(project_tests_timed_out_outcome(limit, out.stdout, &project_tests_relocated(&said, &entry, &written, root))); }
-    let outcome = project_tests_ran_outcome(program, out.code, out.stdout, project_tests_relocated(&said, &entry, &written, root));
+    let outcome = project_tests_lines_outcome(host, program, &entry, own, &main, out.code, out.stdout, project_tests_relocated(&said, &entry, &written, root))?;
     Ok(project_tests_bounds_outcome(program, &outcome, &report, &asserts, &sharing))
 }
 
@@ -1141,6 +1246,7 @@ pub fn project_tests_report_failures(failed: &[ProjectTestsFailed]) -> Result<()
                 None => {
                     nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(outcome.stdout.text_lossy()))), false, false)?;
                     project_tests_explain_bounds(outcome)?;
+                    nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(outcome.unordered))), false, false)?;
                 },
                 Some(output) => { project_tests_explain_output(output, outcome)?; },
             }

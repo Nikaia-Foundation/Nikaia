@@ -101,6 +101,8 @@ pub fn verdict_beside(earlier: &Operation, later: &Operation) -> Verdict {
     Verdict::Overlap
 }
 
+pub fn streams_in_any_order(earlier: &Operation, later: &Operation, into: &mut collections::BTreeSet<String>) { for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && a.in_any_order(b) && a.how == "line" { into.insert(nikaia_std::block::Text::from(a.kind.to_string())); } } } }
+
 pub(crate) fn conflict(a: &Reached, b: &Reached) -> Verdict {
     if a.kind != b.kind { return Verdict::SameDestination { one: nikaia_std::block::Text::from(a.kind.to_string()), other: nikaia_std::block::Text::from(b.kind.to_string()) }; }
     let named = match readable_name(a) { Some(__nikaia_value) => __nikaia_value, None => match readable_name(b) { Some(__nikaia_value) => __nikaia_value, None => return Verdict::SameResource { kind: nikaia_std::block::Text::from(a.kind.to_string()), named: None, unnameable: a.unknown || b.unknown } } };
