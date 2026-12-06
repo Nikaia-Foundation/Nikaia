@@ -1,0 +1,8 @@
+// ADR-iterator-v1 D2: `impl Iterator` needs `next(mut self) -> T?` (#3387).
+struct Empty {
+	at: i64,
+}
+
+impl Iterator for Empty {}
+
+fn main() {}

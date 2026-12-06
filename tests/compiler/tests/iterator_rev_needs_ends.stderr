@@ -1,0 +1,9 @@
+error[NK2703]: `rev` walks a sequence from the back, but this one can only be walked from the front.
+   --> tests/iterator_rev_needs_ends.nika:14:2
+    |
+ 14 | 	let back: Vec[i64] = Up { at: 0 }.rev().collect()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: This is a sequence of `i64`. Ranges, a list's `iter()`, `chars()` and `drain()` can be walked from either end; a map's `keys()` and `io::lines()` only from the front, and a `filter` doesn't know its length.
+    = help: Collect it into a list first, and walk the list from the back: `….collect()` and then `list.iter().rev()`.
+1 other error

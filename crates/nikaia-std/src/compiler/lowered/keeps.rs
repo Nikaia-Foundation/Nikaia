@@ -1314,7 +1314,7 @@ pub fn keeps_infer<H: KeepsHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_
                     if !found.counted.is_empty() { counted.insert(nikaia_std::block::Text::from(found.key.to_string()), found.counted.copy_owned()); }
                     graph.insert(nikaia_std::block::Text::from(found.key.to_string()), found.uses);
                 },
-                Item::Impl { trait_name, target, methods } => {
+                Item::Impl { trait_name, target, methods, .. } => {
                     let trait_name = *trait_name;
                     let target_name = view.text(target.name);
                     let owner = match trait_name {

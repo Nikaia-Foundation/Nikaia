@@ -48,7 +48,7 @@ pub fn keep_marks_check(
 					out,
 				)
 			},
-			Item::Impl { trait_name, target, methods } => {
+			Item::Impl { trait_name, target, methods, .. } => {
 				let target_name = view.text(target.name)
 				match trait_name {
 					null => {

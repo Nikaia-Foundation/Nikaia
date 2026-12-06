@@ -21,11 +21,38 @@ pub fn check_impls(
 	let mut found: Vec[Finding] = []
 	for item in items {
 		match item.node {
-			Item::Impl { trait_name, target, methods } => {
-				let written_trait = trait_name ?? continue
-				let named = names.resolve(written_trait).clone()
+			Item::Impl { trait_name, target, methods, words } => {
+				let named: String = match trait_name {
+					null => "",
+					t => names.resolve(t).clone(),
+				}
+				// **The words after the type are `Iterator`'s** (ADR-iterator-v1
+				// D3): they say what a sequence is as a whole, and nothing else
+				// is one.
+				let language_iterator = named == "Iterator" && !own.traits.contains_key(ref named)
+				if !language_iterator && !words.is_empty() {
+					let target_text = names.resolve(target.name).clone()
+					found.push(words_outside_iterator(named, target_text, words, item.span.clone()))
+				}
+				if trait_name == null {
+					continue
+				}
 				for one in receivers(names, items, named, methods) {
 					found.push(one)
+				}
+				if language_iterator {
+					let target_text = names.resolve(target.name).clone()
+					for one in iterator_trait(
+						names,
+						own,
+						target_text,
+						methods,
+						words,
+						item.span.clone(),
+					) {
+						found.push(one)
+					}
+					continue
 				}
 				// **`Eq`, `Ord` and `Hash` are the language's** (ADR-traits-order-v1 D1,
 				// ADR-010 D12): a program that declares a trait of the name has
@@ -160,6 +187,155 @@ fn language_trait(
 	return found
 }
 
+/// **What an `impl Iterator` owes the language** (ADR-iterator-v1 D1, D3,
+/// D5, D6): `next(mut self) -> T?`; `next_back` beside it exactly where the
+/// head says `ends`, `len(self) -> i64` exactly where it says `sized`, a
+/// `len` that neither pauses nor fails, and no other method.
+fn iterator_trait(
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	target: ref String,
+	methods: ref Vec[Spanned[Item]],
+	words: ref Vec[String],
+	span: Span,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	let mut said: Vec[String] = []
+	for word in words {
+		if said.contains(word.clone()) {
+			let notes: Vec[String] = ["Each of `replays`, `ends` and `sized` is one claim about the whole sequence, said once (ADR-iterator-v1 D3)."]
+			found.push(refusal(
+				"NK1130",
+				span.clone(),
+				f"`{word}` stands twice after `impl Iterator for {target}`.",
+				notes,
+				f"Write `{word}` once.",
+			))
+		}
+		said.push(word.clone())
+	}
+	let ends = said.contains("ends")
+	let sized = said.contains("sized")
+	let mut given: Vec[String] = []
+	for method in methods {
+		match method.node {
+			Item::Fn { name, args, ret_type, .. } => {
+				let symbol = name ?? continue
+				let written = names.resolve(symbol).clone()
+				given.push(written.clone())
+				if written == "next" || written == "next_back" {
+					if written == "next_back" && !ends {
+						let notes: Vec[String] = ["`next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v1 D5)."]
+						found.push(refusal(
+							"NK1130",
+							method.span.clone(),
+							f"`impl Iterator for {target}` writes `next_back` without `ends`.",
+							notes,
+							f"Write `impl Iterator for {target} ends`, or leave `next_back` out.",
+						))
+						continue
+					}
+					let optional = match ret_type {
+						null => false,
+						t => t.is_nullable,
+					}
+					if args.len() > 0 || !optional {
+						let notes: Vec[String] = [f"`{written}` hands back the next element, or `null` once there is none: `fn {written}(mut self) -> T?`, and `T` is what a `for` binds (ADR-iterator-v1 D1)."]
+						found.push(refusal(
+							"NK1130",
+							method.span.clone(),
+							f"`{target}::{written}` is not `Iterator`'s `{written}(mut self) -> T?`.",
+							notes,
+							f"Write it as `fn {written}(mut self) -> T?`, with the element type for `T`.",
+						))
+					}
+				} else if written == "len" {
+					if !sized {
+						let notes: Vec[String] = ["`len` says how many elements are still to come, and `sized` after the type is the claim it answers (ADR-iterator-v1 D6)."]
+						found.push(refusal(
+							"NK1130",
+							method.span.clone(),
+							f"`impl Iterator for {target}` writes `len` without `sized`.",
+							notes,
+							f"Write `impl Iterator for {target} sized`, or move `len` to `impl {target}`.",
+						))
+						continue
+					}
+					let counted = match ret_type {
+						null => false,
+						t => !t.is_nullable
+							&& t.generics.is_empty()
+							&& names.resolve(t.name) == "i64",
+					}
+					if args.len() > 0 || !counted {
+						let notes: Vec[String] = ["`len` is the number of elements still to come: `fn len(self) -> i64` (ADR-iterator-v1 D6)."]
+						found.push(refusal(
+							"NK1130",
+							method.span.clone(),
+							f"`{target}::len` is not `Iterator`'s `len(self) -> i64`.",
+							notes,
+							"Write it as `fn len(self) -> i64`.",
+						))
+					}
+					// **`len` is a fact, so it neither pauses nor fails** (D6).
+					let key = f"{target}::len"
+					if own.functions.contains_key(ref key) {
+						let contract = own.functions[key]?.clone() ?? FnContract::empty()
+						if !contract.sync_claim.is_sync() || !contract.fails_with.is_empty() {
+							let notes: Vec[String] = ["With `sized` the length is known before the walk, and a length that has to wait for something or can fail is not known (ADR-iterator-v1 D6)."]
+							found.push(refusal(
+								"NK1130",
+								method.span.clone(),
+								f"`{key}` can pause or fail, but a `sized` sequence's `len` may do neither.",
+								notes,
+								"Count from what the value already holds.",
+							))
+						}
+					}
+				} else {
+					found.push(not_in_the_trait("Iterator", target, written, method.span.clone()))
+				}
+			}
+			else => {}
+		}
+	}
+	let mut missing: Vec[String] = []
+	if !given.contains("next") {
+		missing.push("next")
+	}
+	if ends && !given.contains("next_back") {
+		missing.push("next_back")
+	}
+	if sized && !given.contains("len") {
+		missing.push("len")
+	}
+	if !missing.is_empty() {
+		found.push(incomplete("Iterator", target, missing, span.clone()))
+	}
+	return found
+}
+
+/// **`NK1130` too: `replays`, `ends` or `sized` after an `impl` that is not
+/// the language's `Iterator`** (ADR-iterator-v1 D3): the words say what a
+/// sequence is as a whole, and only an `impl Iterator` makes one.
+fn words_outside_iterator(
+	trait_name: ref String,
+	target: ref String,
+	words: ref Vec[String],
+	span: Span,
+) -> Finding {
+	let first = words[0]
+	let head = if trait_name == "" { f"impl {target}" } else { f"impl {trait_name} for {target}" }
+	let notes: Vec[String] = ["`replays`, `ends` and `sized` say what a sequence is as a whole, and only an `impl Iterator` makes a type one (ADR-iterator-v1 D3)."]
+	return refusal(
+		"NK1130",
+		span,
+		f"`{first}` after `{head}` says nothing: it is not an `impl Iterator`.",
+		notes,
+		f"Leave `{first}` out, or write it after `impl Iterator for {target}`.",
+	)
+}
+
 /// What a trait says one of its methods takes as `self`, where this can know:
 /// `known` is false for a method of a trait declared elsewhere.
 struct Wanted {
@@ -237,8 +413,12 @@ fn wanted_receiver(
 		|| (trait_name == "Hash" && method == "hash") {
 			return Wanted { known: true, receiver: shared }
 		}
+	if trait_name == "Iterator" && method == "len" {
+		return Wanted { known: true, receiver: shared }
+	}
 	if (trait_name == "Drop" && method == "drop")
-		|| (trait_name == "Cleanup" && method == "cleanup") {
+		|| (trait_name == "Cleanup" && method == "cleanup")
+		|| (trait_name == "Iterator" && (method == "next" || method == "next_back")) {
 			return Wanted { known: true, receiver: changed }
 		}
 	return Wanted { known: false, receiver: null }

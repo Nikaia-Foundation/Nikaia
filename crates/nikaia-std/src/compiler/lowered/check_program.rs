@@ -81,7 +81,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
                 state.an_extern_struct(world, &item.node, &item.span);
             },
             Item::Enum { .. } => { state.an_extern_enum(world, &item.node, &item.span); },
-            Item::Impl { target, methods, trait_name } => {
+            Item::Impl { target, methods, trait_name, .. } => {
                 let trait_name = *trait_name;
                 for method in methods.iter() { state.an_entry_point(world, &method.node, &method.span, trait_name.is_some()); }
                 if trait_name.is_some() {
@@ -121,7 +121,7 @@ pub(crate) fn check_program_trait_methods(world: &CheckWorld<'_, '_, '_, '_, '_,
     let mut groups: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for item in world.here.items.iter() {
         match &item.node {
-            Item::Impl { target, methods, trait_name } => {
+            Item::Impl { target, methods, trait_name, .. } => {
                 let trait_name = *trait_name;
                 let named = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let written = world.here.text(named);

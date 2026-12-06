@@ -140,7 +140,7 @@ fn own_impl_function(
 ) -> FreeFunction? {
 	for item in program.items {
 		match item.node {
-			Item::Impl { methods, target, trait_name } => {
+			Item::Impl { methods, target, trait_name, .. } => {
 				if trait_name == null && words.resolve(target.name) == owner {
 					for method in methods {
 						match method.node {

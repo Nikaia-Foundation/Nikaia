@@ -5,11 +5,24 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
     let mut found: Vec<Finding> = vec![];
     for item in items.iter() {
         match &item.node {
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, words } => {
                 let trait_name = *trait_name;
-                let written_trait = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let named = nikaia_std::block::Text::from(names.resolve(written_trait).to_string());
+                let named: String = match trait_name {
+                    None => String::from(""),
+                    Some(t) => nikaia_std::block::Text::from(names.resolve(t).to_string()),
+                };
+                let language_iterator = named == "Iterator" && !own.traits.contains_key(nikaia_std::index::as_text(&(&named)));
+                if !language_iterator && !words.is_empty() {
+                    let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                    found.push(words_outside_iterator(&named, &target_text, words, item.span.clone()));
+                }
+                if trait_name.is_none() { continue; }
                 for one in receivers(names, items, &named, methods) { found.push(one); }
+                if language_iterator {
+                    let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
+                    for one in iterator_trait(names, own, &target_text, methods, words, &item.span.clone()) { found.push(one); }
+                    continue;
+                }
                 if (named == "Eq" || named == "Ord" || named == "Hash") && !own.traits.contains_key(nikaia_std::index::as_text(&(&named))) {
                     let target_text = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
                     for one in language_trait(names, own, &named, &target_text, methods, item.span.clone()) { found.push(one); }
@@ -84,6 +97,86 @@ pub(crate) fn language_trait(names: &winnow_grammar::InternerContext, own: &Ledg
     found
 }
 
+#[inline(always)]
+pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledger, target: &str, methods: &[Spanned<Item>], words: &[String], span: &Span) -> Vec<Finding> {
+    let mut found: Vec<Finding> = vec![];
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    said.reserve(words.iter().size_hint().0); for word in words.iter() {
+        if nikaia_std::list::contains(&said, &nikaia_std::block::Text::from(word.to_string())) {
+            let notes: Vec<String> = vec![String::from("Each of `replays`, `ends` and `sized` is one claim about the whole sequence, said once (ADR-iterator-v1 D3).")];
+            found.push(refusal("NK1130", span.clone(), format!("`{}` stands twice after `impl Iterator for {}`.", word, target), notes, format!("Write `{}` once.", word)));
+        }
+        said.push(nikaia_std::block::Text::from(word.to_string()));
+    }
+    let ends = nikaia_std::list::contains(&said, &"ends");
+    let sized = nikaia_std::list::contains(&said, &"sized");
+    #[allow(unused_mut)] let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for method in methods.iter() {
+        match &method.node {
+            Item::Fn { name, args, ret_type, .. } => {
+                let name = *name;
+                let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
+                given.push(nikaia_std::block::Text::from(written.to_string()));
+                if written == "next" || written == "next_back" {
+                    if written == "next_back" && !ends {
+                        let notes: Vec<String> = vec![String::from("`next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v1 D5).")];
+                        found.push(refusal("NK1130", method.span.clone(), format!("`impl Iterator for {}` writes `next_back` without `ends`.", target), notes, format!("Write `impl Iterator for {} ends`, or leave `next_back` out.", target)));
+                        continue;
+                    }
+                    let optional = match ret_type {
+                        None => false,
+                        Some(t) => t.is_nullable,
+                    };
+                    if !args.is_empty() || !optional {
+                        let notes: Vec<String> = vec![format!("`{}` hands back the next element, or `null` once there is none: `fn {}(mut self) -> T?`, and `T` is what a `for` binds (ADR-iterator-v1 D1).", written, written)];
+                        found.push(refusal("NK1130", method.span.clone(), format!("`{}::{}` is not `Iterator`'s `{}(mut self) -> T?`.", target, written, written), notes, format!("Write it as `fn {}(mut self) -> T?`, with the element type for `T`.", written)));
+                    }
+                } else if written == "len" {
+                    if !sized {
+                        let notes: Vec<String> = vec![String::from("`len` says how many elements are still to come, and `sized` after the type is the claim it answers (ADR-iterator-v1 D6).")];
+                        found.push(refusal("NK1130", method.span.clone(), format!("`impl Iterator for {}` writes `len` without `sized`.", target), notes, format!("Write `impl Iterator for {} sized`, or move `len` to `impl {}`.", target, target)));
+                        continue;
+                    }
+                    let counted = match ret_type {
+                        None => false,
+                        Some(t) => !t.is_nullable && t.generics.is_empty() && names.resolve(t.name) == "i64",
+                    };
+                    if !args.is_empty() || !counted {
+                        let notes: Vec<String> = vec![String::from("`len` is the number of elements still to come: `fn len(self) -> i64` (ADR-iterator-v1 D6).")];
+                        found.push(refusal("NK1130", method.span.clone(), format!("`{}::len` is not `Iterator`'s `len(self) -> i64`.", target), notes, String::from("Write it as `fn len(self) -> i64`.")));
+                    }
+                    let key = format!("{}::len", target);
+                    if own.functions.contains_key(nikaia_std::index::as_text(&(&key))) {
+                        let contract = nikaia_std::index::or(match *nikaia_std::index::get(&own.functions, &key) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || FnContract::empty());
+                        if !contract.sync_claim.is_sync() || !contract.fails_with.is_empty() {
+                            let notes: Vec<String> = vec![String::from("With `sized` the length is known before the walk, and a length that has to wait for something or can fail is not known (ADR-iterator-v1 D6).")];
+                            found.push(refusal("NK1130", method.span.clone(), format!("`{}` can pause or fail, but a `sized` sequence's `len` may do neither.", key), notes, String::from("Count from what the value already holds.")));
+                        }
+                    }
+                } else { found.push(not_in_the_trait("Iterator", target, &written, method.span.clone())); }
+            },
+            _ => { },
+        }
+    }
+    let mut missing: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+    if !nikaia_std::list::contains(&given, &"next") { missing.push(String::from("next")); }
+    if ends && !nikaia_std::list::contains(&given, &"next_back") { missing.push(String::from("next_back")); }
+    if sized && !nikaia_std::list::contains(&given, &"len") { missing.push(String::from("len")); }
+    if !missing.is_empty() { found.push(incomplete("Iterator", target, &missing, span.clone())); }
+    found
+}
+
+pub(crate) fn words_outside_iterator(trait_name: &str, target: &str, words: &[String], span: Span) -> Finding {
+    let first = unsafe { nikaia_std::proven::read(&words, (0) as usize) };
+    let head = if trait_name == "" { format!("impl {}", target) } else { format!("impl {} for {}", trait_name, target) };
+    let notes: Vec<String> = vec![String::from("`replays`, `ends` and `sized` say what a sequence is as a whole, and only an `impl Iterator` makes a type one (ADR-iterator-v1 D3).")];
+    refusal("NK1130", span, format!("`{}` after `{}` says nothing: it is not an `impl Iterator`.", first, head), notes, format!("Leave `{}` out, or write it after `impl Iterator for {}`.", first, target))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Wanted {
     pub(crate) known: bool,
@@ -147,7 +240,8 @@ pub(crate) fn wanted_receiver(names: &winnow_grammar::InternerContext, items: &[
     let shared = Receiver { is_ref: true, is_mut: false, is_keep: false };
     let changed = Receiver { is_ref: true, is_mut: true, is_keep: false };
     if trait_name == "Error" && method == "message" || trait_name == "Eq" && method == "eq" || trait_name == "Ord" && method == "compare" || trait_name == "Hash" && method == "hash" { return Wanted { known: true, receiver: Some(shared) }; }
-    if trait_name == "Drop" && method == "drop" || trait_name == "Cleanup" && method == "cleanup" { return Wanted { known: true, receiver: Some(changed) }; }
+    if trait_name == "Iterator" && method == "len" { return Wanted { known: true, receiver: Some(shared) }; }
+    if trait_name == "Drop" && method == "drop" || trait_name == "Cleanup" && method == "cleanup" || trait_name == "Iterator" && (method == "next" || method == "next_back") { return Wanted { known: true, receiver: Some(changed) }; }
     Wanted { known: false, receiver: None }
 }
 
@@ -195,7 +289,6 @@ pub(crate) fn not_in_the_trait(trait_name: &str, target: &str, method: &str, spa
     refusal("NK1130", span, format!("`{}` has no method called `{}`.", trait_name, method), notes, format!("Move it to `impl {}`, or add `{}` to `{}` if every type that implements it should have one.", target, method, trait_name))
 }
 
-#[inline(always)]
 pub(crate) fn incomplete(trait_name: &str, target: &str, missing: &[String], span: Span) -> Finding {
     let mut listed: String = String::from("");
     for at in 0..missing.len() as i64 {

@@ -14666,7 +14666,7 @@ fn bounds_returns(
 			// **A method, read as a free function with `self` as one more
 			// argument** (ADR-prover-found-facts-v1 D9): of an inherent `impl` of a type
 			// declared here, keyed `Type.method` (`bounding_found_key`).
-			Item::Impl { trait_name, target, methods } => {
+			Item::Impl { trait_name, target, methods, .. } => {
 				if trait_name != null || !target.generics.is_empty() {
 					continue
 				}

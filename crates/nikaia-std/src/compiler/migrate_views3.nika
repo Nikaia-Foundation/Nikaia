@@ -1078,7 +1078,7 @@ pub fn migrate_views3_keeps(
 					out,
 				)
 			},
-			Item::Impl { trait_name, target, methods } => {
+			Item::Impl { trait_name, target, methods, .. } => {
 				if trait_name == null {
 					let target_name = view.text(target.name)
 					for method in methods {

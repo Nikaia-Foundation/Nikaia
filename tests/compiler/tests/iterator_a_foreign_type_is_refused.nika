@@ -1,0 +1,8 @@
+// ADR-iterator-v1 D1: `impl Iterator` is for a type the program declares (#3387).
+impl Iterator for i64 {
+	fn next(mut self) -> i64? {
+		null
+	}
+}
+
+fn main() {}

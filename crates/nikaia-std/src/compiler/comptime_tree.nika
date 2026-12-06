@@ -449,7 +449,7 @@ pub fn comptime_drop_readers(
 	let mut kept: Vec[Spanned[Item]] = []
 	for item in items.drain() {
 		match item.node {
-			Item::Impl { trait_name, target, methods } => {
+			Item::Impl { trait_name, target, methods, words: said } => {
 				let mut left: Vec[Spanned[Item]] = []
 				for method in methods {
 					if comptime_reads_any(words, method.node, gone) {
@@ -458,7 +458,12 @@ pub fn comptime_drop_readers(
 						left.push(method.clone())
 					}
 				}
-				let node = Item::Impl { trait_name: trait_name, target: target, methods: left }
+				let node = Item::Impl {
+					trait_name: trait_name,
+					target: target,
+					methods: left,
+					words: said,
+				}
 				kept.push(Spanned {
 					node: node,
 					span: item.span,
@@ -1012,7 +1017,7 @@ pub fn comptime_without_foreign(
 	for item in items.drain() {
 		match item.node {
 			Item::Extern { .. } => {},
-			Item::Impl { trait_name, target, methods } => {
+			Item::Impl { trait_name, target, methods, words: said } => {
 				let owner = f"{a_symbols_text(words, target.name)}::"
 				let whole = methods.len()
 				let mut left = methods
@@ -1023,7 +1028,12 @@ pub fn comptime_without_foreign(
 				if trait_name != null && left.len() != whole {
 					continue
 				}
-				let node = Item::Impl { trait_name: trait_name, target: target, methods: left }
+				let node = Item::Impl {
+					trait_name: trait_name,
+					target: target,
+					methods: left,
+					words: said,
+				}
 				kept.push(Spanned {
 					node: node,
 					span: item.span,

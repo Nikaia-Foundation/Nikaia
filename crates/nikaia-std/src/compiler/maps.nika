@@ -1264,7 +1264,7 @@ pub fn mp_analyse(
 						out.push(found ?? continue)
 					}
 				},
-				Item::Impl { target, methods, trait_name } => {
+				Item::Impl { target, methods, trait_name, .. } => {
 					let target_name = held.words[u].resolve(target.name).clone()
 					for method in methods {
 						match method.node {

@@ -3725,6 +3725,93 @@ fn check_core_stmt_a_list_type(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// **A value whose type has an `impl Iterator` is a `Seq[T]`**
+/// (ADR-iterator-v1 D2): `T` is what its `next` hands back without the
+/// `null`, a step fails as `next` does, and the words after the `impl`'s type
+/// are the sequence's shape (D3). `null` for every other type, and for a
+/// program that declares a trait named `Iterator` of its own (D1).
+fn check_core_stmt_declared_walk(world: ref CheckWorld, over: ref Ty) -> Ty? sync {
+	let name: String = match over {
+		Ty::Named { name, args, view } => if args.len() == 0 && !view { name.clone() } else {
+			return null
+		},
+		else => return null,
+	}
+	if world.own.traits.contains_key("Iterator") {
+		return null
+	}
+	let types = world.own.implementations["Iterator"] ?? return null
+	if !types.contains(name) {
+		return null
+	}
+	let contract = world.own.functions[f"{name}::next"] ?? return null
+	let result = contract.signature?.result ?? return null
+	let item = match result {
+		Ty::Nullable(inner) => inner.clone(),
+		else => return null,
+	}
+	let mut shape = Shape::none()
+	for word in check_core_stmt_walk_words(world, name) {
+		if word == "ends" {
+			shape.ends = true
+		} else if word == "sized" {
+			shape.sized = true
+		} else if word == "replays" {
+			shape.replays = true
+		}
+	}
+	return Ty::Seq {
+		item: item,
+		is_sync: contract.sync_claim.is_sync(),
+		pauses: false,
+		fails: contract.fails_with.clone(),
+		parallel: false,
+		shape: shape,
+	}
+}
+
+/// **A walk of a declared sequence calls its `next`** (ADR-iterator-v1 D2):
+/// filed for the function around it, so what `next` throws or whether it
+/// pauses is the function's too; `next_back` with it where the type `ends`.
+fn check_core_stmt_declared_reached(mut state: CheckState, written: ref Ty, walked: ref Ty) sync {
+	let name: String = match written {
+		Ty::Named { name, .. } => name.clone(),
+		else => return,
+	}
+	check_core_call_on_reached(state, f"{name}::next")
+	match walked {
+		Ty::Seq { shape, .. } => if shape.ends {
+			check_core_call_on_reached(state, f"{name}::next_back")
+		},
+		else => {},
+	}
+}
+
+/// The words after the type of `impl Iterator for name` in this package
+/// (ADR-iterator-v1 D3).
+fn check_core_stmt_walk_words(world: ref CheckWorld, name: ref String) -> Vec[String] sync {
+	let mut said: Vec[String] = check_core_stmt_walk_words_in(world.here, name)
+	for other in world.beside {
+		said.extend(check_core_stmt_walk_words_in(other, name))
+	}
+	return said
+}
+
+fn check_core_stmt_walk_words_in(view: ref ParsedView, name: ref String) -> Vec[String] sync {
+	for item in view.items {
+		match item.node {
+			Item::Impl { trait_name, target, words, .. } => {
+				let symbol = trait_name ?? continue
+				if view.text(symbol) == "Iterator" && view.text(target.name) == name {
+					return words.clone()
+				}
+			},
+			else => {},
+		}
+	}
+	return []
+}
+
 /// **`for`** (Part I 3.3).
 fn check_core_stmt_for[H: CheckHost](
 	mut state: CheckState,
@@ -3745,7 +3832,13 @@ fn check_core_stmt_for[H: CheckHost](
 	if collected {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
-	let over = check_core_expr(state, world, host, iter, span)
+	let written = check_core_expr(state, world, host, iter, span)
+	let declared = check_core_stmt_declared_walk(world, written)
+	let a_declared_walk = declared != null
+	let over = declared ?? written.clone()
+	if a_declared_walk {
+		check_core_stmt_declared_reached(state, written, over)
+	}
 	let mut steps: Vec[String] = []
 	if collected {
 		let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
@@ -3874,6 +3967,14 @@ fn check_core_stmt_for[H: CheckHost](
 	let owned = is_a_place(iter) && a_seq
 	if owned {
 		state.facts.owned_loops.insert(span.start as i64)
+	}
+	// **A walk over a declared sequence that replays walks a clone**
+	// (ADR-iterator-v1 D3): the value stays for the next walk.
+	match over {
+		Ty::Seq { shape, .. } => if shape.replays && a_declared_walk {
+			state.facts.replayed_loops.insert(span.start as i64)
+		},
+		else => {},
 	}
 	// **A `for` over a `@stream` call lends each item from the input**
 	// (ADR-grammar-typed-read-v2 D7, ADR-views-v4 D5, #2708): the item is a
