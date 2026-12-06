@@ -491,6 +491,8 @@ impl EmitState {
             None => None,
         };
         walk.method_callee = None;
+        let kept_fold = walk.kept_fold;
+        walk.kept_fold = false;
         let part_counts: Vec<Count> = nikaia_std::index::or(match walk.variant_counts.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -509,6 +511,7 @@ impl EmitState {
             if os_text { out.push("std::ffi::OsStr::new("); }
             let rust_text = method_callee.is_none() && self.emit_arg_library_variant_text(world, callee, i);
             if rust_text { out.push("::core::convert::Into::into("); }
+            if kept_fold { out.push(emit_kept_fold_open(i)); }
             if hoisted.contains(nikaia_std::index::AsKey::as_key(&i)) {
                 let mut one = EmitOut::empty();
                 self.emit_core_argument(world, walk, &mut one, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?;
@@ -519,6 +522,7 @@ impl EmitState {
             } else { self.emit_core_argument(world, walk, out, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?; }
             if rust_text { out.push(")"); }
             if os_text { out.push(")"); }
+            if kept_fold { out.push(&emit_kept_fold_close(i)); }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         if !hoisted.is_empty() { walk.hoisted_lets = Some(lets); }
@@ -2507,5 +2511,17 @@ pub(crate) fn emit_call_read_into(world: &EmitWorld<'_, '_, '_, '_>, func: &Expr
         },
         _ => None,
     }
+}
+
+pub(crate) fn emit_kept_fold_open(at: i64) -> &'static str {
+    if at == 0 { return "|| ::core::result::Result::Ok(("; }
+    if at == 1 { return "|__nikaia_acc, __nikaia_item| match (__nikaia_acc, __nikaia_item) { (::core::result::Result::Ok(__nikaia_acc), ::core::result::Result::Ok(__nikaia_item)) => ::core::result::Result::Ok(("; }
+    "|__nikaia_acc, __nikaia_more| match (__nikaia_acc, __nikaia_more) { (::core::result::Result::Ok(__nikaia_acc), ::core::result::Result::Ok(__nikaia_item)) => ::core::result::Result::Ok(("
+}
+
+pub(crate) fn emit_kept_fold_close(at: i64) -> String {
+    if at == 0 { return String::from(")())"); }
+    let joined = ", (::core::result::Result::Err(__nikaia_error), ::core::result::Result::Ok(_)) | (::core::result::Result::Ok(_), ::core::result::Result::Err(__nikaia_error)) => ::core::result::Result::Err(__nikaia_error), (::core::result::Result::Err(mut __nikaia_error), ::core::result::Result::Err(__nikaia_later)) => { nikaia_std::error::Joined::joined_by(&mut __nikaia_error, __nikaia_later); ::core::result::Result::Err(__nikaia_error) } }";
+    format!(")(__nikaia_acc, __nikaia_item)){}", joined)
 }
 
