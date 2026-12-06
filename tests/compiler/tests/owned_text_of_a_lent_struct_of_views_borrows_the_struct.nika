@@ -1,0 +1,38 @@
+// A text result read out of an owned field of a lent struct that also
+// holds views borrows the struct itself, not what it views
+// (ADR-text-representation-v2 D5, #3183): `fn tag_of<'r>(n: &'r Node<'_>)
+// -> &'r str`, never `-> &'a str` tied to the struct's own view lifetime,
+// which rustc refused (NK1343). A view field read the same way still views
+// only what the struct views.
+struct Node { tag: String, key: String }
+
+fn make(w: String) -> String {
+	let mut g = String()
+	g.push_str(w)
+	return g
+}
+
+fn tag_of(n: Node) -> String {
+	return n.tag
+}
+
+fn trimmed_tag(n: Node) -> String {
+	return n.tag.trim()
+}
+
+fn key_of(n: Node) -> String {
+	return n.key.trim()
+}
+
+fn main() throws {
+	let line = make("a <b")
+	let mut keys: Vec[String] = []
+	for w in line.split(" ") {
+		let n = Node { tag: make(f" {w}"), key: w }
+		let a = tag_of(n)
+		let t = trimmed_tag(n)
+		keys.push(key_of(n))
+		println(f"[{a}] [{t}]")
+	}
+	println(f"{keys.len()} {keys[0]} {keys[1]}")
+}
