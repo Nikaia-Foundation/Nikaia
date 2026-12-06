@@ -555,8 +555,8 @@ impl EmitState {
 					null,
 				)
 			},
-			Item::Impl { trait_name, target, methods } => {
-				self.emit_item_impl(world, walk, out, host, trait_name, target, methods)
+			Item::Impl { trait_name, target, methods, words, .. } => {
+				self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words)
 			},
 			// Kap 4.7: `trait Summarize { … }` becomes the same trait below, and
 			// the method is a signature with a `;` where an `impl`'s has a body
@@ -674,6 +674,7 @@ impl EmitState {
 		trait_name: winnow_grammar::Symbol?,
 		target: ref Type,
 		methods: ref Vec[Spanned[Item]],
+		words: ref Vec[String],
 	) sync throws {
 		// A type that holds a view carries the input lifetime, and the impl
 		// has to declare the lifetime its methods are written with.
@@ -806,6 +807,77 @@ impl EmitState {
 				}
 				return
 			}
+		// **`impl Iterator` is the language's** (ADR-iterator-v1 D1, D6): the
+		// methods are the type's own, and std's traits reach them through a
+		// bridge, `DoubleEndedIterator` where the head says `ends` and
+		// `ExactSizeIterator` where it says `sized`.
+		if has_trait && trait_text == "Iterator" && !emit_item_declares_trait(world, trait_text) {
+			let public = emit_item_public_type(world, target_name)
+			out.push(f"impl{declares} {target_name}{applied} {{\n")
+			let mut item: String = "()"
+			let mut throws_ = false
+			for method in methods {
+				match method.node {
+					Item::Fn { name, ret_type, can_throw, .. } => {
+						let named: String = match name {
+							null => "",
+							n => emit_text(world, n).clone(),
+						}
+						if can_throw && named == "next" {
+							throws_ = true
+						}
+						match ret_type {
+							null => {},
+							written => if named == "next" {
+								item = self.emit_item_ty(
+									world,
+									walk,
+									host,
+									written.clone() with { is_nullable: false },
+									EmitLifetimes::Elided,
+								)
+							},
+						}
+					},
+					else => {},
+				}
+				self.emit_item_method(
+					world,
+					walk,
+					out,
+					host,
+					method,
+					lifetimes.clone(),
+					target_name,
+					null,
+					public,
+				)
+			}
+			out.push("}\n")
+			let me = f"{target_name}{applied}"
+			let sized = words.contains("sized")
+			let hint = if sized {
+				f"\n    fn size_hint(&self) -> (usize, {self.rust_option()}<usize>) {{ let n = {target_name}::len(self) as usize; (n, Some(n)) }}"
+			} else {
+				""
+			}
+			// **A `next` that throws hands each failure as an item** (D2):
+			// the item is a `Result`, as a step of a sequence that throws is.
+			let mut stepped = ""
+			if throws_ {
+				let channel = self.error_channel(world, f"{target_name}::next", true, "", "", true)
+				item = f"{self.rust_result()}<{item}, {channel}>"
+				stepped = ".transpose()"
+			}
+			out.push(f"impl{declares} Iterator for {me} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
+			if words.contains("ends") {
+				out.push(f"impl{declares} DoubleEndedIterator for {me} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
+			}
+			if sized {
+				out.push(f"impl{declares} ExactSizeIterator for {me} {{}}\n")
+			}
+			return
+		}
 		// **The methods of a type that declares map parameters take them**
 		// (ADR-010 D9): the `impl` is generic over them.
 		let hidden = self.seeds.arity(target_name)

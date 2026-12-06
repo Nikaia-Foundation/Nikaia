@@ -538,7 +538,7 @@ fn declare_items(
 					computed_defaults(defaults, entry.key, u, i, null, view, item.node)
 					ledger.functions.insert(entry.key, entry.contract)
 				},
-				Item::Impl { trait_name, target, methods } => {
+				Item::Impl { trait_name, target, methods, .. } => {
 					// `impl Stack[T]` puts `T` in scope for every method in it,
 					// so it is a name that stands for a type there too.
 					let outer: collections::BTreeSet[String] = impl_parameters(

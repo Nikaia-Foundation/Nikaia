@@ -1,0 +1,10 @@
+error[NK2702]: `o` is a sequence, and it was already used up.
+   --> tests/iterator_a_walk_uses_up_what_does_not_replay.nika:20:2
+    |
+ 20 | 	for n in o {
+    |  ^
+    |
+    = note: A sequence of `i64` makes its elements as they're asked for, so walking it uses it up: a `for`, a `collect()`, a `count()` or any other walk.
+    = note: A `Vec` is different: it already holds its elements and can be walked as often as you like.
+    = help: Collect it first and walk the collection: `let o = o.collect()`.
+1 sequence walked a second time

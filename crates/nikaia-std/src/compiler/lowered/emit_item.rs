@@ -310,9 +310,9 @@ impl EmitState {
                 let carries = self.emit_item_carries(i64::from(at));
                 self.emit_function(world, walk, out, host, written, 0, EmitLifetimes::Elided, &carries, None, None, None)?;
             },
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, words, .. } => {
                 let trait_name = *trait_name;
-                self.emit_item_impl(world, walk, out, host, trait_name, target, methods)?;
+                self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words)?;
             },
             Item::Trait { name, methods, is_public } => {
                 let is_public = *is_public; let name = *name;
@@ -377,7 +377,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let borrows = self.borrows(world, target.name);
         let mut params = "";
         let mut lifetimes = EmitLifetimes::Elided;
@@ -432,6 +432,44 @@ impl EmitState {
             out.push("}\n");
             let me = format!("{}{}", target_name, applied);
             if trait_text == "Eq" { out.push(&format!("impl{} PartialEq for {} {{\n    fn eq(&self, other: &Self) -> bool {{ {}::eq(self, other) }}\n}}\nimpl{} Eq for {} {{}}\n", declares, me, target_name, declares, me)); } else if trait_text == "Hash" { out.push(&format!("impl{} std::hash::Hash for {} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {}::hash(self, state) }}\n}}\n", declares, me, target_name)); } else { out.push(&format!("impl{} PartialOrd for {} {{\n    fn partial_cmp(&self, other: &Self) -> {}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{} Ord for {} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {}::compare(self, other) }}\n}}\n", declares, me, self.rust_option(), declares, me, target_name)); }
+            return Ok(());
+        }
+        if has_trait && trait_text == "Iterator" && !emit_item_declares_trait(world, &trait_text) {
+            let public = emit_item_public_type(world, &target_name);
+            out.push(&format!("impl{} {}{} {{\n", declares, target_name, applied));
+            let mut item: String = String::from("()");
+            let mut throws_ = false;
+            for method in methods.iter() {
+                match &method.node {
+                    Item::Fn { name, ret_type, can_throw, .. } => {
+                        let can_throw = *can_throw; let name = *name;
+                        let named: String = match name {
+                            None => String::from(""),
+                            Some(n) => nikaia_std::block::Text::from(emit_text(world, n).to_string()),
+                        };
+                        if can_throw && named == "next" { throws_ = true; }
+                        match ret_type {
+                            None => { },
+                            Some(written) => { if named == "next" { item = self.emit_item_ty(world, walk, host, &Type { is_nullable: false, ..written.clone() }, &EmitLifetimes::Elided); } },
+                        }
+                    },
+                    _ => { },
+                }
+                self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, Some(public))?;
+            }
+            out.push("}\n");
+            let me = format!("{}{}", target_name, applied);
+            let sized = nikaia_std::list::contains(&words, &"sized");
+            let hint = if sized { format!("\n    fn size_hint(&self) -> (usize, {}<usize>) {{ let n = {}::len(self) as usize; (n, Some(n)) }}", self.rust_option(), target_name) } else { String::from("") };
+            let mut stepped = "";
+            if throws_ {
+                let channel = self.error_channel(world, &format!("{}::next", target_name), true, "", "", true);
+                item = format!("{}<{}, {}>", self.rust_result(), item, channel);
+                stepped = ".transpose()";
+            }
+            out.push(&format!("impl{} Iterator for {} {{\n    type Item = {};\n    fn next(&mut self) -> {}<{}> {{ {}::next(self){} }}{}\n}}\n", declares, me, item, self.rust_option(), item, target_name, stepped, hint));
+            if nikaia_std::list::contains(&words, &"ends") { out.push(&format!("impl{} DoubleEndedIterator for {} {{\n    fn next_back(&mut self) -> {}<{}> {{ {}::next_back(self){} }}\n}}\n", declares, me, self.rust_option(), item, target_name, stepped)); }
+            if sized { out.push(&format!("impl{} ExactSizeIterator for {} {{}}\n", declares, me)); }
             return Ok(());
         }
         let hidden = self.seeds.arity(&target_name);

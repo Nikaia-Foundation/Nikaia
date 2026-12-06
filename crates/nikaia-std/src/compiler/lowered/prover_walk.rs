@@ -61,7 +61,7 @@ pub(crate) fn prover_bodies(walk: &mut ProverWalk, program: &Program, words: &wi
     for item in program.items.iter() {
         match &item.node {
             Item::Fn { .. } => { prover_function(walk, item, None, false, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition); },
-            Item::Impl { methods, target, trait_name } => {
+            Item::Impl { methods, target, trait_name, .. } => {
                 let trait_name = *trait_name;
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
                 for method in methods.iter() { prover_function(walk, method, Some(&nikaia_std::block::Text::from(owner.to_string())), trait_name.is_some(), program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition); }

@@ -834,7 +834,7 @@ pub fn mp_analyse(held: &MpHeld<'_, '_>, key: &mut impl FnMut(i64, &Type) -> Str
                     let found = mp_lines(held, &structs, &mut *key, &mut *arity, u, fname, None, &params, (ret_type).as_ref(), body, true);
                     if found.is_some() { out.push(match found { Some(__nikaia_value) => __nikaia_value, None => continue }); }
                 },
-                Item::Impl { target, methods, trait_name } => {
+                Item::Impl { target, methods, trait_name, .. } => {
                     let trait_name = *trait_name;
                     let target_name = nikaia_std::block::Text::from((*nikaia_std::index::get(&held.words, nikaia_std::index::at(u))).resolve(target.name).to_string());
                     for method in methods.iter() {

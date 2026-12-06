@@ -363,7 +363,7 @@ pub(crate) fn emit_seeds_impls_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_
     for unit in units.iter() {
         for item in unit.items.iter() {
             match &item.node {
-                Item::Impl { trait_name, target, methods } => {
+                Item::Impl { trait_name, target, methods, .. } => {
                     let trait_name = *trait_name;
                     if trait_name.is_some() { continue; }
                     let mut calls: Vec<EmitSeedsCall> = vec![];

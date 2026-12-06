@@ -1220,17 +1220,28 @@ grammar! {
         // first and the `for` is what tells the two apart, so the grammar reads
         // a name and only then finds out which form it was in.
         rule impl_item -> Item =
-            KW_IMPL first:type_ref rest:impl_for_target?
+            KW_IMPL first:type_ref rest:impl_for_target? words:impl_word*
             "{" methods:impl_method* "}"
             -> {
                 let (trait_name, target) = match rest {
                     Some(t) => (Some(first.name), t),
                     None => (None, first),
                 };
-                Item::Impl { trait_name, target, methods }
+                Item::Impl { trait_name, target, methods, words }
             }
 
         rule impl_for_target -> Type = KW_FOR t:type_ref -> { t }
+
+        // **What a sequence is as a whole**, after the type of an `impl`
+        // ([ADR-iterator-v1](../../../../docs/specification/adr/adr-iterator-v1.md)
+        // D3): `impl Iterator for Lines replays ends sized { … }`. None of
+        // the three is reserved: a word means something only where a rule
+        // asks for it, as `opaque`'s words do. Which `impl` may write them,
+        // and each at most once, is the checker's (`NK1130`).
+        rule impl_word -> String =
+            "replays" not(ident) -> { "replays".to_text() }
+          | "ends" not(ident) -> { "ends".to_text() }
+          | "sized" not(ident) -> { "sized".to_text() }
 
         // Kap 4.7: `trait Summarize { fn summary(&self) -> String }`.
         //

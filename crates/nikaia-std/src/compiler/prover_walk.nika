@@ -137,7 +137,7 @@ fn prover_bodies(
 				written_of,
 				condition,
 			),
-			Item::Impl { methods, target, trait_name } => {
+			Item::Impl { methods, target, trait_name, .. } => {
 				let owner = words.resolve(target.name).clone()
 				for method in methods {
 					prover_function(
