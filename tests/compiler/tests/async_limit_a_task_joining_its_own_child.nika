@@ -1,0 +1,33 @@
+// ADR-async-v7 D38, #3396: an `async(limit: 1)` task that starts its own
+// group and joins a child gives its place back while `x.join()` waits, so
+// the child starts and the group ends; before, the child queued behind its
+// parent's place and the program hung. Both shapes, the inner group in the
+// task's body and in a called function, at `user-pool = 1` and `2`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+	fs::write("pool-2.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::time\n\nfn nap() -> i64 {\n\ttime::sleep(30.millis())\n\treturn 1\n}\n\nfn inner() -> i64 {\n\tlet x = async(handle) fn { nap() }\n\treturn x.join()\n}\n\nfn main() throws {\n\tlet total = async(limit: 1) {\n\t\tlet a = async(handle) fn {\n\t\t\tlet x = async(handle) fn { nap() }\n\t\t\tx.join()\n\t\t}\n\t\ta.join()\n\t}\n\tprintln(f\"in the body {total}\")\n\tlet called = async(limit: 1) {\n\t\tlet a = async(handle) fn { inner() }\n\t\ta.join()\n\t}\n\tprintln(f\"in a function {called}\")\n}\n",
+	)
+	for setting in ["1", "2"] {
+		let out = process::run(
+			toolchain(),
+			["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
+		)
+		println(f"user-pool {setting}: exit {out.code}")
+		print(out.stdout)
+	}
+}
