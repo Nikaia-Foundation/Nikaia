@@ -137,6 +137,8 @@ pub struct CheckPendingCoalesce {
     pub ty: Ty,
     pub span: Span,
     pub opened: String,
+    pub fallback: i64,
+    pub fallback_ty: Ty,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

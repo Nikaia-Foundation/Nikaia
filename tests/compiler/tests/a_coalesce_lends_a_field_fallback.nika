@@ -1,0 +1,41 @@
+// A `??` whose answer is only read lends a field it falls back to, as it
+// lends its left side (ADR-279 D5, #3197): `e.text ?? e.value` over a lent
+// `e`, handed to a parameter that only reads it, takes neither field, as the
+// `match` over `e.text` that spells it out takes neither, and `e.value` is
+// read again after it.
+
+struct Item {
+	text: String?,
+	value: String,
+}
+
+grammar Words {
+	@stream entry rule items -> Item = item*
+	rule item -> Item = "[" w:until("]") "]" ";" -> {
+		Item { text: if w.len() > 1 { w.clone() } else { null }, value: f"<{w}>" }
+	}
+}
+
+fn escaped(mut out: String, t: String) {
+	out.push_str(t)
+	out.push_str(" ")
+}
+
+fn listed(v: Vec[Item]) throws {
+	let mut out = String()
+	for e in v {
+		escaped(out, e.text ?? e.value)
+		escaped(out, e.value)
+	}
+	println(out)
+}
+
+fn main() throws {
+	let mut out = String()
+	for e in Words::items("[a];[bb];") {
+		escaped(out, e.text ?? e.value)
+	}
+	println(out)
+	let n = 2
+	listed([Item { text: f"x{n}", value: f"y{n}" }, Item { text: null, value: f"z{n}" }])
+}

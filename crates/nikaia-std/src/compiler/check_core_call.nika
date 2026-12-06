@@ -264,10 +264,10 @@ fn check_core_call_kept_by_code(
 	if refusal == null && state.a_view_of_what_does_not_copy(world, handed, want) {
 		refusal = CheckKept {
 			notes: [
-				f"This is a view: it points into a `{want.shown()}` that something else owns.",
+				f"This is a view: it points into a `{a_view_kept_owner(want).shown()}` that something else owns.",
 				f"{capitalised(keeper)}, so it needs a `{want.shown()}` of its own.",
 			],
-			help: "Write `.clone()` to copy it here.",
+			help: a_view_kept_help(want),
 		}
 	}
 	if refusal != null {

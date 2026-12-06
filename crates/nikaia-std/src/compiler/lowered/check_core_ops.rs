@@ -90,6 +90,10 @@ pub(crate) fn check_core_ops_place(value: &Expr) -> bool { matches!(value, Expr:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_field(value: &Expr) -> bool { matches!(value, Expr::Field { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_index(value: &Expr) -> bool { matches!(value, Expr::Index { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -731,7 +735,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     }
     if place {
         let opened: Option<String> = state.a_coalesce_that_may_lend(world, value, &left, fallback, &other);
-        if opened.is_some() { state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()) }); } else { state.hands_over(world, value, &left, "given to `??`", span); }
+        if opened.is_some() { state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone() }); } else { state.hands_over(world, value, &left, "given to `??`", span); }
     }
     if nullable && check_core_ops_lit_str(fallback) {
         if inner == check_core_ops_view("str") { state.facts.view_fallbacks.insert(id_of(fallback) as i64); }

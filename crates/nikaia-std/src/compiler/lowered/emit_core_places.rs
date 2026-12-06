@@ -356,6 +356,15 @@ impl EmitState {
             out.push(&format!("{}.map(|__nikaia_it| __nikaia_it.as_bytes())", lent_text));
             return Ok(());
         }
+        let mut text_walk = "";
+        if self.facts.text_scalars.contains(&node_key(node)) { text_walk = "chars"; } else if self.facts.text_graphemes.contains(&node_key(node)) { text_walk = "graphemes"; }
+        if text_walk != "" {
+            let mut lent_text = ".as_ref()";
+            if emit_place_already_lent(world, base) { lent_text = ""; }
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
+            out.push(&format!("{}.map(|__nikaia_it| __nikaia_it.{}())", lent_text, text_walk));
+            return Ok(());
+        }
         let flattens = self.facts.flattened_reaches.contains(&node_key(base));
         let mut how: &'static str = "map";
         if flattens { how = "and_then"; }
