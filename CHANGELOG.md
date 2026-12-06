@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1666] — 2026-12-06
+
+**Builders' changes (#2853, #3422)**
+- A @stream entry reads an io::Stream: `for ev in G::r(io::Stream::stdin())` parses standard input or a file as it arrives. The items view the stream's buffers, a list that keeps them is refused with NK2308, and a body that pauses runs the parse on its own thread.
+- io::Stream, a byte stream over standard input or a file, read a buffer at a time
+- Loop catch with arms: `for line in io::lines() { … } catch { io::IoError::NotText(_) => bad += 1  else => throw error }` reads on after a resumable error and leaves the loop after any other; `continue` after an ending error is NK2706, an arm-less catch over both kinds is NK2707; match arms take an assignment as their body.
+
 ## [0.0.1665] — 2026-12-06
 
 **A pub field of a dependency's type handed to a mut parameter keeps the type's rule, and a mut parameter's unchanged field paths are prover names (ADR-369 D2, ADR-prover-walk-v1 D3) (#714, #714), #2816)**
