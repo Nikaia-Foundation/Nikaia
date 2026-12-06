@@ -15,7 +15,7 @@ pub const PROOFS_ANSWERED: i64 = 65536;
 
 pub const PROOFS_NORMALS: i64 = 4096;
 
-pub const PROOFS_SOLVER: &str = "fourier-motzkin-1+sv-1";
+pub const PROOFS_SOLVER: &str = "fourier-motzkin-2+sv-1";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ProofsAsked {
@@ -438,6 +438,12 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
             proofs_dump(normal, asked.as_ref().unwrap());
             proofs_remember(t, key, asked.as_ref().unwrap(), Option::as_ref(&recorded));
             return asked.unwrap();
+        }
+        if locked {
+            match held {
+                ProofsEntry::Unknown(_) => { return ProofsAsked::Unknown; },
+                _ => { },
+            }
         }
     }
     if walk { t.missing += 1; }
