@@ -371,7 +371,7 @@ impl LedgerOps for Ledger {
         units: &[&Parsed],
         library: &Ledger,
     ) -> (Self, Vec<crate::check::Checked>, sync::Noted) {
-        infer_package_with(units, &[], library, false, false)
+        infer_package_with(units, &[], &[], library, false, false)
     }
 
     /// A function by the name a caller wrote.
@@ -726,11 +726,16 @@ fn computed_literal(
 /// thread-local state the build sets around it (the proofs' file, a
 /// default's build-time directory) carried to the workers by
 /// [`crate::proofs::in_parallel`].
-pub fn infer_package_parallel(
-    units: &[&Parsed],
-    library: &Ledger,
+///
+/// **`proved_as` the parse each unit is proved as** where its lowering
+/// lowers another (ADR-361 D17): a file with `test` blocks is proved with them
+/// as functions, and its proof kept for that parse's lowering.
+pub fn infer_package_parallel<'a>(
+    units: &'a [&'a Parsed],
+    proved_as: &'a [Option<&'a Parsed>],
+    library: &'a Ledger,
 ) -> (Ledger, Vec<crate::check::Checked>) {
-    let (ledger, checked, _) = infer_package_with(units, &[], library, true, true);
+    let (ledger, checked, _) = infer_package_with(units, &[], proved_as, library, true, true);
     (ledger, checked)
 }
 
@@ -742,15 +747,16 @@ pub(crate) fn infer_package_beside(
     beside: &[&Parsed],
     library: &Ledger,
 ) -> (Ledger, Vec<crate::check::Checked>, sync::Noted) {
-    infer_package_with(units, beside, library, true, false)
+    infer_package_with(units, beside, &[], library, true, false)
 }
 
 /// [`LedgerOps::infer_package_noted`], with the units checked in parallel
 /// where `parallel`, and each pass's time told where `told` (`lower-std`).
-fn infer_package_with(
-    units: &[&Parsed],
-    beside: &[&Parsed],
-    library: &Ledger,
+fn infer_package_with<'a>(
+    units: &'a [&'a Parsed],
+    beside: &'a [&'a Parsed],
+    proved_as: &'a [Option<&'a Parsed>],
+    library: &'a Ledger,
     parallel: bool,
     told: bool,
 ) -> (Ledger, Vec<crate::check::Checked>, sync::Noted) {
@@ -779,6 +785,7 @@ fn infer_package_with(
     let host = InferHost {
         units,
         beside,
+        proved_as,
         library,
         checked: RefCell::new(Vec::new()),
         resolved: RefCell::new(BTreeMap::new()),
@@ -822,6 +829,9 @@ struct InferHost<'a> {
     /// The dependencies' units, which a computed default may call into
     /// (#2255); the package's ledger is not inferred from them.
     beside: &'a [&'a Parsed],
+    /// The parse a unit is proved as, where its lowering lowers another
+    /// (ADR-361 D17); none for a unit not named.
+    proved_as: &'a [Option<&'a Parsed>],
     library: &'a Ledger,
     checked: RefCell<Vec<crate::check::Checked>>,
     resolved: RefCell<BTreeMap<String, crate::check::MethodCalls>>,
@@ -1059,6 +1069,7 @@ impl nikaia_std::compiler::ledger_items::LedgerInferHost for InferHost<'_> {
             panics::infer(
                 ledger,
                 self.units,
+                self.proved_as,
                 self.library,
                 &self.resolved.borrow(),
                 &self.checked.borrow(),

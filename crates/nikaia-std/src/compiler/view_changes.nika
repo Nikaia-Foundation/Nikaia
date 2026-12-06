@@ -74,7 +74,7 @@ pub struct VcAsk {
 	/// binds one, or of the function that takes them, each name and its text.
 	pub positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]],
 	/// The values lent into a `ref` field of a struct literal, by their
-	/// nodes (`lent_fields`, ADR-views-v4 D37, #3019).
+	/// nodes (`lent_fields`, ADR-views-v4 D5, #3019).
 	pub lent_fields: ref collections::BTreeSet[i64],
 }
 
@@ -1427,7 +1427,7 @@ fn vc_position_parameters(at: ref Span, ask: ref VcAsk) -> Vec[VcView] {
 
 /// A block, with `seeds` views of its own from its first statement on.
 /// **A literal's part lent into a `ref` field, kept by a local**
-/// (ADR-views-v4 D9, D37, #3019): `let e = E { v: ns[0].raw }`, or
+/// (ADR-views-v4 D5, D9, #3019): `let e = E { v: ns[0].raw }`, or
 /// `es.push(E { v: n.raw })` in a loop over `ns`. The local views what the
 /// part was read from while it is used, as a `let` view of the place does,
 /// so a change of `ns` then is refused (`NK2305`); a loop's binding is an
