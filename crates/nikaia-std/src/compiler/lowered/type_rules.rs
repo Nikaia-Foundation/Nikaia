@@ -558,30 +558,6 @@ pub fn tr_built_elsewhere(words: &winnow_grammar::InternerContext, ruled: &colle
     found
 }
 
-pub(crate) fn tr_reads(words: &winnow_grammar::InternerContext, claim: &Expr, names: &collections::BTreeSet<String>) -> bool {
-    match claim {
-        Expr::Variable(name, _) => { let name = *name; names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
-        Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); tr_reads(words, lhs, names) || tr_reads(words, rhs, names) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tr_reads(words, expr, names) },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); tr_reads(words, expr, names) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tr_reads(words, base, names) },
-        Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tr_reads(words, arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Expr::MethodCall { receiver, args, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver);
-            if tr_reads(words, receiver, names) { return true; }
-            for arg in args.iter() { if tr_reads(words, arg, names) { return true; } }
-            return false;
-        },
-        Expr::Path(..) => false,
-        Expr::LitInt { .. } => false,
-        Expr::LitBool(..) => false,
-        Expr::LitChar(..) => false,
-        Expr::LitFloat(..) => false,
-        Expr::LitNull(_) => false,
-        _ => true,
-    }
-}
-
 pub(crate) fn tr_rule_reads(words: &winnow_grammar::InternerContext, claim: &Expr, fields: &collections::BTreeSet<String>, names: &mut collections::BTreeSet<String>, full: &mut collections::BTreeSet<String>) {
     match claim {
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -669,27 +645,24 @@ pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spann
     let mut out: collections::BTreeMap<String, TrDeclared> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
-            Item::Struct { name, fields, rules, is_public, .. } => {
-                let is_public = *is_public; let name = *name;
+            Item::Struct { name, fields, rules, .. } => {
+                let name = *name;
                 if rules.is_empty() { continue; }
-                let mut public: collections::BTreeSet<String> = collections::BTreeSet::new();
                 let mut all: collections::BTreeSet<String> = collections::BTreeSet::new();
-                let mut buildable = is_public;
+                let mut handed: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for f in fields.iter() {
                     all.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string()));
-                    if f.is_public { public.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string())); } else if f.default.is_none() { buildable = false; }
+                    if f.is_public && !(f.ty.generics.is_empty() && is_whole_number(words.resolve(f.ty.name))) { handed.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string())); }
                 }
-                let mut reads_public = false;
-                let mut written: Vec<String> = vec![];
+                #[allow(unused_mut)] let mut written: Vec<String> = vec![];
+                let mut read: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+                let mut full: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
                 written.reserve(rules.iter().size_hint().0); for rule in rules.iter() {
-                    let found = tr_a_rule(words, &rule.node, tr_span(&rule.span));
-                    if found.is_none() { reads_public = true; } else {
-                        let one = match found { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if tr_reads(words, &one.claim, &public) { reads_public = true; }
-                    }
                     written.push(written_at(&rule.span));
+                    tr_rule_reads(words, &rule.node, &all, &mut read, &mut full);
                 }
-                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), TrDeclared { fields: all, rules: written, open: buildable || reads_public });
+                let open = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { handed.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), TrDeclared { fields: all, rules: written, open });
             },
             _ => { },
         }

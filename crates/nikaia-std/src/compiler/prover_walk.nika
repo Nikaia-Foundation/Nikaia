@@ -936,6 +936,17 @@ fn prover_stmt(
 ) -> bool {
 	let span = stmt.span
 	let nested = at.inside(false)
+	prover_rule_changed_lists(
+		walk,
+		stmt.node,
+		span,
+		program,
+		words,
+		own,
+		library,
+		escape,
+		condition,
+	)
 	return match stmt.node {
 		Stmt::Let { names, mutable, ty, value, .. } => {
 			prover_let(
@@ -6095,6 +6106,23 @@ fn prover_calls_in(
 					condition,
 				)
 			}
+			prover_rule_with(
+				walk,
+				expr,
+				base,
+				fields,
+				span,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				ask,
+				model,
+				escape,
+				condition,
+			)
 		},
 		Expr::Return(value, _) => prover_calls_in_maybe(
 			walk,
@@ -11267,6 +11295,8 @@ fn prover_field_write(
 			renamed.insert(one.name.clone(), f"self.{one.name}")
 		}
 	}
+	let mut written_fields: collections::BTreeSet[String] = collections::BTreeSet()
+	written_fields.insert(field.clone())
 	let params: Vec[String] = ["self", field]
 	let args: Vec[Expr] = [base.clone(), written]
 	prover_rule_kept(
@@ -11277,7 +11307,66 @@ fn prover_field_write(
 		params,
 		args,
 		renamed,
+		written_fields,
 		id_of(target) as i64,
+		span,
+		scope,
+		at,
+		words,
+		ask,
+		model,
+		escape,
+		condition,
+	)
+}
+
+/// **A `with` copy of another package's type keeps the type's rule**
+/// (ADR-369 D2, #714): each rule with the fields the copy gives as given and
+/// every other field as the base's own.
+fn prover_rule_with(
+	mut walk: ProverWalk,
+	copy: ref Expr,
+	base: ref Expr,
+	fields: ref Vec[FieldInit],
+	span: Span,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
+	escape: fn(ref String) -> String sync,
+	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+) {
+	let owner: String = walk.state.field_owners.get(id_of(base) as i64)?.clone() ?? return
+	let contract = prover_ruled_type(owner, program, words, own, library) ?? return
+	let mut params: Vec[String] = ["self"]
+	let mut args: Vec[Expr] = [base.clone()]
+	let mut given: collections::BTreeSet[String] = collections::BTreeSet()
+	for field in fields {
+		let value = field.value?.clone() ?? Expr::Variable(field.name, fresh_id())
+		params.push(words.resolve(field.name).clone())
+		given.insert(words.resolve(field.name).clone())
+		args.push(value)
+	}
+	let mut renamed: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for one in contract.fields {
+		if !given.contains(one.name) {
+			renamed.insert(one.name.clone(), f"self.{one.name}")
+		}
+	}
+	prover_rule_kept(
+		walk,
+		owner,
+		contract,
+		"copy",
+		params,
+		args,
+		renamed,
+		given,
+		id_of(copy) as i64,
 		span,
 		scope,
 		at,
@@ -11327,6 +11416,7 @@ fn prover_rule_literal(
 		params,
 		args,
 		collections::BTreeMap(),
+		null,
 		id_of(literal) as i64,
 		span,
 		scope,
@@ -11354,6 +11444,7 @@ fn prover_rule_kept(
 	params: ref Vec[String],
 	args: ref Vec[Expr],
 	renamed: ref collections::BTreeMap[String, String],
+	changed: ref collections::BTreeSet[String]?,
 	key: i64,
 	span: Span,
 	scope: ref ProverScope,
@@ -11366,11 +11457,25 @@ fn prover_rule_kept(
 ) {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut renames: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	// The fields as the value's own, checked when the program runs.
+	let mut on_value: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for field in contract.fields {
 		match field.ty {
 			Ty::Named { name, args: held, view } => {
 				if held.is_empty() && !view && is_whole_number(name) {
 					names.insert(field.name.clone())
+					on_value.insert(
+						field.name.clone(),
+						walk.arena.var(f"{prover_rule_value()}.{field.name}"),
+					)
+				}
+				if has_a_length(name) {
+					on_value.insert(
+						length_of(field.name),
+						walk.arena.var(length_of(f"{prover_rule_value()}.{field.name}")),
+					)
+				}
+				if held.is_empty() && !view && is_whole_number(name) {
 					let as_read = renamed[field.name] ?? continue
 					let read = walk.arena.var(as_read)
 					renames.insert(field.name.clone(), read)
@@ -11388,15 +11493,24 @@ fn prover_rule_kept(
 	let callee = f"the rule of `{owner}`"
 	let mut claims: Vec[PreClaim] = []
 	let mut conditions: Vec[String] = []
+	let mut checks: Vec[PreconditionCheck] = []
 	let mut unread = false
 	for rule in contract.rules {
 		let (claim, message) = prover_rule_parts(rule)
-		conditions.push(claim.clone())
 		let term = prover_condition_term(walk.arena, claim, names, condition)
+		// **A rule that reads none of the fields changed holds still**
+		// (ADR-369 D3): the value held it before the write or the copy.
+		if term >= 0
+			&& changed != null
+			&& !prover_rule_reads_any(walk.arena, term, changed ?? continue) {
+				continue
+			}
+		conditions.push(claim.clone())
 		if term < 0 {
 			unread = true
 			continue
 		}
+		checks.push(prover_rule_check(walk, owner, claim, message, term, on_value, escape))
 		let read = walk.arena.substitute(term, renames)
 		claims.push(PreClaim {
 			term: read,
@@ -11406,6 +11520,9 @@ fn prover_rule_kept(
 			origin: null,
 			site: null,
 		})
+	}
+	if conditions.is_empty() {
+		return
 	}
 	let outcome = walk.state.precondition_call(
 		walk.arena,
@@ -11441,6 +11558,202 @@ fn prover_rule_kept(
 	let at_key = (span.start as i64, key)
 	walk.std_claims.insert(at_key, f"{owner}'s rule {conditions.join(" && ")}")
 	walk.held.insert(at_key, prover_std_held(held))
+	// **Not proved: the value is checked where it is made** (ADR-369 D2,
+	// ADR-269 D4, #714): the rule over the value's own fields, which the
+	// lowering writes after the write or around the literal - the type's
+	// package relies on it, so a build that keeps going (`unproved-claims =
+	// "warn"`) has it checked when the program runs.
+	let at_run_time = held.iter().any(fn(h) {
+		match h {
+			ClaimHeld::AtRunTime(_) => true,
+			else => false,
+		}
+	})
+	if at_run_time && !unread {
+		walk.reaches.insert(prover_rule_reach_key(key), CallReach::Checked(checks))
+	}
+}
+
+/// **A `pub` list of another package's type a method may grow or shrink is
+/// checked after the statement** (ADR-369 D2, #714): `r.slots.pop()` writes
+/// the field as `r.slots = …` does, but with a length the prover does not
+/// follow, so each rule that reads the length is a claim held when the
+/// program runs - refused (`NK1300`) unless the build checks it, and then
+/// checked over the value's path after the statement.
+fn prover_rule_changed_lists(
+	mut walk: ProverWalk,
+	stmt: ref Stmt,
+	span: Span,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	escape: fn(ref String) -> String sync,
+	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+) {
+	let simple = match stmt {
+		Stmt::Let { .. } => true,
+		Stmt::Expr(_) => true,
+		Stmt::Assign { .. } => true,
+		else => false,
+	}
+	if !simple || walk.state.in_test {
+		return
+	}
+	let mut checks: Vec[PreconditionCheck] = []
+	for expr in tr_in_stmt(stmt, false) {
+		let (receiver, method) = match expr {
+			Expr::MethodCall { receiver, method, .. } => (receiver, method),
+			Expr::SafeMethod { receiver, method, .. } => (receiver, method),
+			else => continue,
+		}
+		if keeps_length(words.resolve(method)) {
+			continue
+		}
+		let (base, name) = match receiver {
+			Expr::Field { base, name, .. } => (base, name),
+			else => continue,
+		}
+		let owner: String = walk.state.field_owners.get(id_of(base) as i64)?.clone() ?? continue
+		let contract = prover_ruled_type(owner, program, words, own, library) ?? continue
+		let field = words.resolve(name).clone()
+		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut on_path: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		let path: String? = path_of(base, words)
+		for one in contract.fields {
+			match one.ty {
+				Ty::Named { name: ty, args: held, view } => {
+					if held.is_empty() && !view && is_whole_number(ty) {
+						names.insert(one.name.clone())
+						on_path.insert(one.name.clone(), walk.arena.var(f"{path ?? ""}.{one.name}"))
+					}
+					if has_a_length(ty) {
+						names.insert(length_of(one.name))
+						on_path.insert(
+							length_of(one.name),
+							walk.arena.var(length_of(f"{path ?? ""}.{one.name}")),
+						)
+					}
+				},
+				else => {},
+			}
+		}
+		let mut conditions: Vec[String] = []
+		let mut unread = false
+		for rule in contract.rules {
+			let (claim, message) = prover_rule_parts(rule)
+			let term = prover_condition_term(walk.arena, claim, names, condition)
+			if term < 0 {
+				unread = true
+				conditions.push(claim.clone())
+				continue
+			}
+			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+			walk.arena.variables(term, read)
+			if !read.contains(length_of(field)) {
+				continue
+			}
+			conditions.push(claim.clone())
+			if path != null {
+				let mut check = prover_rule_check(
+					walk,
+					owner,
+					claim,
+					message,
+					term,
+					on_path,
+					escape,
+				)
+				let mut operands: Vec[(String, String)] = []
+				for (shown, value) in check.operands {
+					operands.push((
+						(shown.strip_prefix(f"{path ?? ""}.") ?? shown).clone(),
+						value.clone(),
+					))
+				}
+				check.operands = operands
+				checks.push(check)
+			}
+		}
+		if conditions.is_empty() {
+			continue
+		}
+		let key = (span.start as i64, id_of(expr) as i64)
+		walk.std_claims.insert(key, f"{owner}'s rule {conditions.join(" && ")}")
+		let mut why = f"`{words.resolve(method)}` may change the length of `{field}`"
+		if path == null || unread {
+			why = f"{why}, and the value cannot be read again to check it"
+		}
+		walk.held.insert(key, ClaimHeld::AtRunTime(why))
+	}
+	if !checks.is_empty() {
+		walk.reaches.insert(prover_rule_after_key(span.start as i64), CallReach::Checked(checks))
+	}
+}
+
+/// Where the lowering finds the checks of the types' rules after the
+/// statement at `start` (#714).
+pub fn prover_rule_after_key(start: i64) -> (String, String) {
+	return ("the rule after", f"{start}")
+}
+
+/// Whether the rule `term` reads one of the fields `changed`, or the
+/// length of one.
+fn prover_rule_reads_any(
+	arena: ref logic::TermArena,
+	term: i64,
+	changed: ref collections::BTreeSet[String],
+) -> bool {
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	arena.variables(term, read)
+	for name in read {
+		let field = name.strip_suffix(".len()") ?? name
+		if changed.contains(name) || changed.contains(field) {
+			return true
+		}
+	}
+	return false
+}
+
+/// The name the lowering binds a value of another package's type to, to
+/// check its rule (#714).
+fn prover_rule_value() -> String {
+	return "__nikaia_rule"
+}
+
+/// Where the lowering finds the check of a type's rule at the write, the
+/// literal or the `with` of node `key` (#714): in the reaches, under a
+/// callee no function can be named.
+pub fn prover_rule_reach_key(key: i64) -> (String, String) {
+	return ("the rule of", f"{key}")
+}
+
+/// **One rule as the lowering checks it** (ADR-369 D2, #714): over the
+/// fields of the value bound as `prover_rule_value()`, failing with the
+/// rule's message and the type's name.
+fn prover_rule_check(
+	mut walk: ProverWalk,
+	owner: ref String,
+	claim: ref String,
+	message: ref String?,
+	term: i64,
+	on_value: ref collections::BTreeMap[String, i64],
+	escape: fn(ref String) -> String sync,
+) -> PreconditionCheck {
+	let read = walk.arena.substitute(term, on_value)
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	walk.arena.variables(read, names)
+	let mut operands: Vec[(String, String)] = []
+	for name in names {
+		let shown = (name.strip_prefix(f"{prover_rule_value()}.") ?? name).clone()
+		operands.push((shown, rust_of_name(name, escape)))
+	}
+	return PreconditionCheck {
+		rust: rust_text(walk.arena, read, escape),
+		written: f"the rule of `{owner}`: {claim}",
+		message: message?.clone(),
+		operands: operands,
+	}
 }
 
 /// **Another package's contract, read back into terms** (ADR-269 D18), once

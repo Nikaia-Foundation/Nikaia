@@ -416,8 +416,20 @@ impl EmitState {
                 } else { self.emit_core_index(world, walk, out, host, node, base, index, depth, flow, scope)?; }
             },
             Expr::Cast { expr, ty, .. } => { let expr = nikaia_std::boxed::open(expr); self.emit_core_cast(world, walk, out, host, expr, ty, depth, flow, scope)?; },
-            Expr::StructLit { name, fields, .. } => { let name = *name; self.emit_core_struct_lit(world, walk, out, host, node, name, fields, depth, flow, scope)?; },
-            Expr::With { base, fields, at: written_at, .. } => { let base = nikaia_std::boxed::open(base); let written_at = *written_at; self.emit_core_with(world, walk, out, host, node, base, fields, written_at, depth, flow, scope)?; },
+            Expr::StructLit { name, fields, .. } => {
+                let name = *name;
+                let checks = emit_rule_checks_of(&self.facts, at);
+                if checks.is_some() { out.push("{ let __nikaia_rule = "); }
+                self.emit_core_struct_lit(world, walk, out, host, node, name, fields, depth, flow, scope)?;
+                if checks.is_some() { out.push(&format!("; {}__nikaia_rule }}", nikaia_std::index::or(checks.as_deref(), || ""))); }
+            },
+            Expr::With { base, fields, at: written_at, .. } => {
+                let base = nikaia_std::boxed::open(base); let written_at = *written_at;
+                let checks = emit_rule_checks_of(&self.facts, at);
+                if checks.is_some() { out.push("{ let __nikaia_rule = "); }
+                self.emit_core_with(world, walk, out, host, node, base, fields, written_at, depth, flow, scope)?;
+                if checks.is_some() { out.push(&format!("; {}__nikaia_rule }}", nikaia_std::index::or(checks.as_deref(), || ""))); }
+            },
             Expr::Closure { params, mutable, body, .. } => { self.emit_core_closure(world, walk, out, host, node, params, mutable, body, depth, &flow, scope)?; },
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.emit_expr_unary(world, walk, out, host, node, op, expr, depth, flow, scope)?; },
             Expr::Binary { op, lhs, rhs, span, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); self.emit_core_binary(world, walk, out, host, node, *op, lhs, rhs, span, depth, flow, scope)?; },

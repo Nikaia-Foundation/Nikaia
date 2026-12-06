@@ -1175,6 +1175,9 @@ fn check_core_with[H: CheckHost](
 	}
 	// **The type, for the emitter** (ADR-grammar-lowering-v1 D2).
 	state.facts.with_types.insert(id_of(expr) as i64, name.clone())
+	// **And for the prover, by the base's node** as a field read gives it: a
+	// copy of another package's type keeps its rule (ADR-369 D2, #714).
+	state.facts.field_owners.insert(id_of(base) as i64, written.clone())
 	return found
 }
 

@@ -683,6 +683,7 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     for init in fields.iter() { check_core_places_a_with_field(state, world, host, expr, &name, &declared, init, &mut seen, span); }
     state.facts.with_types.insert(id_of(expr) as i64, nikaia_std::block::Text::from(name.to_string()));
+    state.facts.field_owners.insert(id_of(base) as i64, nikaia_std::block::Text::from(written.to_string()));
     found
 }
 
