@@ -4959,6 +4959,12 @@ pub(crate) fn bounding_while(walk: &mut BoundsWalk, cond: &Expr, body: &Block, c
             if low == high && low > 1 && floor.is_none() && (counter.is_empty() || *name == compared) { counter = nikaia_std::block::Text::from(name.to_string()); }
         }
     }
+    if counter.is_empty() && !compared.is_empty() {
+        for (name, low, high, floor) in steps.iter() {
+            let low = nikaia_std::num::value(low);let high = nikaia_std::num::value(high);let floor = *floor;
+            if *name == compared && low == high && low > 1 && floor.is_none() { counter = nikaia_std::block::Text::from(name.to_string()); }
+        }
+    }
     for (name, low, high, floor) in steps.iter() {
         let low = nikaia_std::num::value(low);let high = nikaia_std::num::value(high);let floor = *floor;
         if step.is_empty() && *name == counter { step.push((nikaia_std::block::Text::from(name.to_string()), low, high, floor)); } else { others.push((nikaia_std::block::Text::from(name.to_string()), low, high, floor)); }
@@ -4974,7 +4980,7 @@ pub(crate) fn bounding_while(walk: &mut BoundsWalk, cond: &Expr, body: &Block, c
         let most = bounding_turns_most(walk, cond, &steps, changed, &facts, !multiplies, context, program, words, &mut &mut *ask);
         for fact in bounding_scaled_bounds(walk, &facts, &scales, most, &mut &mut *ask) { head_facts.push(fact); }
     }
-    if !step.is_empty() && !others.is_empty() {
+    if !step.is_empty() && (!others.is_empty() || unsafe { nikaia_std::proven::read(&step, (0) as usize) }.1 > 1) {
         let t = walk.arena.var(&format!("#turn{}", walk.entries));
         walk.entries += 1;
         let zero = walk.arena.int(0);

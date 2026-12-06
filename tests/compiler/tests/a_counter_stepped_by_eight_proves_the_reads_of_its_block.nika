@@ -1,0 +1,22 @@
+/// A counter grown by the same constant on every path of a turn is its
+/// start plus that constant times the turns (ADR-361 D5 item 1, D13, #3009):
+/// `t` moves by 8 from 0 while below 64, so it is at most 56 in the body and
+/// every `k[t + r]` with `r < 8` is in, the whole turns rounding `8 * turns
+/// < 64` down.
+fn sum(k: ref Vec[u32]) -> u32 {
+	if k.len() != 64 {
+		return 0
+	}
+	let mut s: u32 = 0
+	let mut t = 0
+	while t < 64 {
+		s = s.wrapping_add(k[t]).wrapping_add(k[t + 7])
+		t += 8
+	}
+	return s
+}
+
+fn main() throws {
+	let k: Vec[u32] = [1; 64]
+	println(f"{sum(k)}")
+}

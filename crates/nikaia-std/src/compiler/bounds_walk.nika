@@ -8730,6 +8730,18 @@ fn bounding_while(
 					}
 			}
 		}
+	// **A counter the condition compares, each turn grown by the same
+	// constant `k > 1`, counts the turns too** (ADR-361 D5 item 1, D13,
+	// #3009): `t - t@ == k * turns`, so `while t < 64 { ... t += 8 }` from
+	// `t = 0` keeps `t <= 56` and proves `k[t + 7]`, the whole turns
+	// rounding `8 * turns < 64` down.
+	if counter.is_empty() && !compared.is_empty() {
+		for (name, low, high, floor) in steps {
+			if name == compared && low == high && low > 1 && floor == null {
+				counter = name.clone()
+			}
+		}
+	}
 	for (name, low, high, floor) in steps {
 		if step.is_empty() && name == counter {
 			step.push((name.clone(), low, high, floor))
@@ -8777,7 +8789,7 @@ fn bounding_while(
 			head_facts.push(fact)
 		}
 	}
-	if !step.is_empty() && !others.is_empty() {
+	if !step.is_empty() && (!others.is_empty() || step[0].1 > 1) {
 		let t = walk.arena.var(f"#turn{walk.entries}")
 		walk.entries += 1
 		let zero = walk.arena.int(0)
