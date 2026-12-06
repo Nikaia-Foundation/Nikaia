@@ -2738,7 +2738,7 @@ pub(crate) fn check_core_stmt_value_unused(state: &mut CheckState, value: &Expr)
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_core_stmt_lambda_by_use<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, stmt: &Stmt, block: &Block, at: i64) -> Option<Ty> {
+pub(crate) fn check_core_stmt_lambda_by_use<H: CheckHost>(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, stmt: &Stmt, block: &Block, at: i64) -> Option<Ty> {
     let name: String = match stmt {
         Stmt::Let { names, ty, value, .. } => {
             if ty.is_some() || names.len() != 1 || !check_core_stmt_an_untyped_lambda(value) { return None; }
@@ -2748,7 +2748,7 @@ pub(crate) fn check_core_stmt_lambda_by_use<H: CheckHost>(world: &CheckWorld<'_,
     };
     let mut i = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     while i < block.stmts.len() as i64 {
-        let found: Option<Ty> = check_core_stmt_handed_to(world, host, &name, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node);
+        let found: Option<Ty> = check_core_stmt_handed_to(state, world, host, &name, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node);
         if found.is_some() { return std::convert::identity(found); }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
@@ -2846,14 +2846,14 @@ pub(crate) fn check_core_stmt_an_untyped_lambda(value: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_handed_to<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, stmt: &Stmt) -> Option<Ty> {
+pub(crate) fn check_core_stmt_handed_to<H: CheckHost>(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, stmt: &Stmt) -> Option<Ty> {
     for expr in check_visit_stmt(stmt) {
-        let found: Option<Ty> = check_core_stmt_handed_in(world, host, name, expr);
+        let found: Option<Ty> = check_core_stmt_handed_in(state, world, host, name, expr);
         if found.is_some() { return std::convert::identity(found); }
     }
     for inner in check_visit_stmt_blocks(stmt) {
         for each in inner.stmts.iter() {
-            let found: Option<Ty> = check_core_stmt_handed_to(world, host, name, &each.node);
+            let found: Option<Ty> = check_core_stmt_handed_to(state, world, host, name, &each.node);
             if found.is_some() { return std::convert::identity(found); }
         }
     }
@@ -2862,11 +2862,11 @@ pub(crate) fn check_core_stmt_handed_to<H: CheckHost>(world: &CheckWorld<'_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_handed_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, expr: &Expr) -> Option<Ty> {
+pub(crate) fn check_core_stmt_handed_in<H: CheckHost>(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, expr: &Expr) -> Option<Ty> {
     if check_visit_has_holes(expr) {
         for hole in host.literal_holes(expr) {
             for inner in check_visit_preorder(&hole) {
-                let found: Option<Ty> = check_core_stmt_handed_in(world, host, name, inner);
+                let found: Option<Ty> = check_core_stmt_handed_in(state, world, host, name, inner);
                 if found.is_some() { return std::convert::identity(found); }
             }
         }
@@ -2887,7 +2887,39 @@ pub(crate) fn check_core_stmt_handed_in<H: CheckHost>(world: &CheckWorld<'_, '_,
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         },
+        Expr::StructLit { name: written, fields, .. } => {
+            let written = *written;
+            for init in fields.iter() {
+                let field: String = format!("{}", world.words.resolve(init.name));
+                let named = match &init.value {
+                    Some(Expr::Variable(n, _)) => { let n = *n; world.words.resolve(n) == name },
+                    None => field == name,
+                    _ => false,
+                };
+                if named {
+                    let want: Option<Ty> = check_core_stmt_code_field(state, world, written, &field);
+                    if want.is_some() { return std::convert::identity(want); }
+                }
+            }
+        },
         _ => { },
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_stmt_code_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, written: winnow_grammar::Symbol, field: &str) -> Option<Ty> {
+    let owner: String = world.here.unaliased(&format!("{}", world.words.resolve(written)));
+    let declared: Vec<FieldContract> = match state.fields_of(world, &owner) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for f in declared.iter() {
+        if f.name == field {
+            return match &f.ty {
+                Ty::Fn { .. } => Some(f.ty.clone()),
+                _ => None,
+            };
+        }
     }
     None
 }
@@ -2926,7 +2958,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
                 _ => { },
             }
         }
-        let by_use: Option<Ty> = check_core_stmt_lambda_by_use(world, host, &stmt.node, block, at);
+        let by_use: Option<Ty> = check_core_stmt_lambda_by_use(&state, world, host, &stmt.node, block, at);
         let typed_by_use = by_use.is_some();
         state.flow.let_lambda_use = by_use;
         let changes_from = state.flow.changes_bound.len() as i64;
