@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1656] — 2026-12-06
+
+**Builders' changes (#3343, #3344)**
+- 1brc.nika runs 6.9 to 9.3 instructions a row fewer: winnow-grammar reads a fixed-width run of grammar elements (the temperature after the `;`) as an array where enough bytes are left, one length test instead of seven (#3343)
+- 1brc.nika runs 4 to 8 instructions a row fewer: winnow-grammar's end of a cut scope tests the set-aside stash's length inline and moves the pop loop to a cold function (optimized 179.5/185.6, safe 185.4/189.5 at 1/16 units).
+
 ## [0.0.1655] — 2026-12-06
 
 **A task joining its own child under async(limit: n) gives its place back while it waits (ADR-async-v7 D38) (#3396)**
