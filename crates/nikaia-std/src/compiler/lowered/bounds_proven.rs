@@ -66,11 +66,10 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
                 let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { nikaia_std::block::Text::from(function.to_string()) } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(&mut work, &owned, &walked);
                 if !walked.used.is_empty() { used.insert(k, walked.used.copy_owned()); }
-                for (of, holding) in walked.held.iter() { context.around.held.insert(nikaia_std::block::Text::from(of.to_string()), holding.copy_owned()); }
+                rules_held_keep(&mut context, &walked.held, &walked.held_reads);
                 rules_checked_keep(&mut context, &walked.checked);
-                let entries = context.around.derived.entry.len() as i64;
-                derived_note(&mut context.around, &walked);
-                if (context.around.derived.entry.len() as i64) != entries { context.around.held.clear(); }
+                let changed = derived_note(&mut context.around, &walked);
+                if changed.is_some() { rules_held_drop(&mut context, nikaia_std::index::or(changed, || 0)); }
                 bp_add(&mut out, &walked);
             },
             _ => { },
@@ -82,7 +81,7 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
     out.gates = derived_gates(&context.around.derived);
     if rules_asked { out.rules = rules_report(&context, program, words, &mut *ask); }
     let none: Vec<FnArg> = vec![];
-    context.around.held.clear();
+    rules_held_clear(&mut context);
     context.around.checked.clear();
     for item in program.items.iter() {
         match &item.node {
@@ -141,7 +140,7 @@ pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, wor
                 let walked = bp_walk_adopted(args, body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep);
                 let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { nikaia_std::block::Text::from(function.to_string()) } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(work, &owned, &walked);
-                for (of, holding) in walked.held.iter() { context.around.held.insert(nikaia_std::block::Text::from(of.to_string()), holding.copy_owned()); }
+                rules_held_keep(context, &walked.held, &walked.held_reads);
                 rules_checked_keep(context, &walked.checked);
                 bp_add(out, &walked);
             },

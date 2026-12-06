@@ -242,6 +242,9 @@ pub struct BoundsProven {
 	/// (`rules_settle`, #1581): kept by `bounds_proven` for the next bodies,
 	/// as long as nothing they depend on changed.
 	pub held: collections::BTreeMap[String, Vec[BoundsRule]],
+	/// **The derived preconditions each type's settle in `held` read**
+	/// (`rules_settle`, #3326), by `derived_key`.
+	pub held_reads: collections::BTreeMap[String, collections::BTreeSet[i64]],
 	/// **What the methods it walked to check rules failed** (`rules_check`,
 	/// #2396), not given in `context.around.checked`: kept by
 	/// `bounds_proven` for the next bodies.
@@ -650,6 +653,7 @@ fn no_proofs() -> BoundsProven {
 		returned: null,
 		trace: [],
 		held: collections::BTreeMap(),
+		held_reads: collections::BTreeMap(),
 		checked: collections::BTreeMap(),
 		used: collections::BTreeMap(),
 		walks: 0,
@@ -714,10 +718,22 @@ fn bounds_rounds(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> BoundsProven {
 	let mut found_checked: collections::BTreeMap[String, RulesChecked] = collections::BTreeMap()
-	let found_held = rules_settle(walk, args, body, context, program, words, ask, found_checked)
+	let mut found_reads: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
+	let found_held = rules_settle(
+		walk,
+		args,
+		body,
+		context,
+		program,
+		words,
+		ask,
+		found_checked,
+		found_reads,
+	)
 	return bounds_rounds_settled(
 		walk,
 		found_held,
+		found_reads,
 		found_checked,
 		args,
 		body,
@@ -734,6 +750,7 @@ fn bounds_rounds(
 fn bounds_rounds_settled(
 	mut walk: BoundsWalk,
 	found_held: ref collections::BTreeMap[String, Vec[BoundsRule]],
+	found_reads: ref collections::BTreeMap[String, collections::BTreeSet[i64]],
 	found_checked: ref collections::BTreeMap[String, RulesChecked],
 	args: ref Vec[FnArg],
 	body: ref Block,
@@ -821,6 +838,7 @@ fn bounds_rounds_settled(
 		walk.proven.returned = bounding_returns_found(walk, body, words)
 	}
 	walk.proven.held = found_held.clone()
+	walk.proven.held_reads = found_reads.clone()
 	walk.proven.checked = found_checked.clone()
 	walk.proven.used = rules_used(walk.rules, walk.rule_roots)
 	walk.proven.walks = walk.walks
@@ -933,7 +951,7 @@ fn fields_round(
 	// The rules that hold depend on the context alone, not on the body
 	// walked: found once a round, by the first body that needs them, not
 	// once a body (#1581).
-	context.around.held.clear()
+	rules_held_clear(context)
 	for item in bodies {
 		match item.node {
 			Item::Fn { args, body, .. } => {
@@ -947,9 +965,7 @@ fn fields_round(
 					ask,
 				)
 				context.questions.extend(proven.questions.clone())
-				for (of, holding) in proven.held {
-					context.around.held.insert(of.clone(), holding.clone())
-				}
+				rules_held_keep(context, proven.held, proven.held_reads)
 				rules_checked_keep(context, proven.checked)
 				for (key, bound) in proven.fields {
 					let was = written.get(key)
@@ -964,7 +980,7 @@ fn fields_round(
 			else => {},
 		}
 	}
-	context.around.held.clear()
+	rules_held_clear(context)
 	let mut out: collections::BTreeMap[String, Range] = collections::BTreeMap()
 	for (key, bound) in written {
 		if !lost.contains(key) {
@@ -14793,7 +14809,7 @@ fn bounding_returns_round(
 	let mut found: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
 	// **The rules that hold, found once a round** (#1581): its bodies all
 	// walk the same context.
-	context.around.held.clear()
+	rules_held_clear(context)
 	for at in 0..<bodies.len() {
 		let item = bodies[at]
 		match item.node {
@@ -14861,6 +14877,7 @@ fn bounding_returns_round(
 					})
 				}
 				let mut found_checked: collections::BTreeMap[String, RulesChecked] = collections::BTreeMap()
+				let mut found_reads: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
 				let found_held = rules_settle(
 					walk,
 					args,
@@ -14870,10 +14887,9 @@ fn bounding_returns_round(
 					words,
 					ask,
 					found_checked,
+					found_reads,
 				)
-				for (of, holding) in found_held {
-					context.around.held.insert(of.clone(), holding.clone())
-				}
+				rules_held_keep(context, found_held, found_reads)
 				rules_checked_keep(context, found_checked)
 				let reads = rules_returns_read(body, context, words)
 				let rules = walk.rules.clone()
@@ -14893,6 +14909,7 @@ fn bounding_returns_round(
 					let proven = bounds_rounds_settled(
 						walk,
 						found_held,
+						found_reads,
 						found_checked,
 						args,
 						body,
@@ -15141,7 +15158,7 @@ fn bounding_returns_round(
 			else => {},
 		}
 	}
-	context.around.held.clear()
+	rules_held_clear(context)
 	return found
 }
 

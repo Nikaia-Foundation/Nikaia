@@ -1231,7 +1231,7 @@ pub(crate) fn derived_order(around: &Around, starts: &[i64]) -> Vec<i64> {
     out
 }
 
-pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) {
+pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) -> Option<i64> {
     for (node, proved) in walked.derived.iter() {
         let node = nikaia_std::num::value(node);
         if around.derived.answers.contains_key(&node) {
@@ -1248,7 +1248,7 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) {
         } else { around.derived.answers.insert(node, proved.copy_owned()); }
     }
     around.derived.walked += 1;
-    if around.derived.walked >= around.derived.order.len() as i64 { return; }
+    if around.derived.walked >= around.derived.order.len() as i64 { return None; }
     let next = *nikaia_std::index::get(&around.derived.order, nikaia_std::index::at(around.derived.walked));
     for (_, function) in around.derived.functions.iter() {
         if function.position != next { continue; }
@@ -1268,9 +1268,11 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) {
             }
             if everywhere { held.push((*unsafe { nikaia_std::proven::read(&function.claims, (k) as usize) }).clone()); }
         }
-        if !held.is_empty() { around.derived.entry.insert(function.key, held); }
-        return;
+        if held.is_empty() { return None; }
+        around.derived.entry.insert(function.key, held);
+        return Some(function.key);
     }
+    None
 }
 
 pub(crate) fn derived_written(claim: &DerivedClaim) -> String {
