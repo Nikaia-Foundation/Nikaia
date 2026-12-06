@@ -1,0 +1,15 @@
+// Two tasks that read standard input meet on it (ADR-touch-kinds-v1 D2,
+// #3211): reading a stream consumes it, so `stdin` is a write, NK2104.
+use std::io
+
+fn line() -> String throws {
+	return io::read_line() ?? ""
+}
+
+fn main() throws {
+	async {
+		async line()
+		async line()
+	}
+	println("read")
+}

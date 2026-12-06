@@ -1,0 +1,14 @@
+// A task that reads standard input beside a statement that prints meets
+// nothing (ADR-touch-kinds-v1 D2, #3211): `stdin` and `stdout` are two
+// resources, so the two run beside each other.
+use std::io
+
+fn line() -> String throws {
+	return io::read_line() ?? "none"
+}
+
+fn main() throws {
+	let got = async line()
+	println("asked")
+	println(f"got {got.len() > 0}")
+}

@@ -1,0 +1,25 @@
+// Two tasks that send on two senders, and a sender beside a receiver, meet
+// on nothing (ADR-touch-kinds-v1 D5, #3211): each channel is named by the
+// binding that holds its end.
+use std::channel
+
+fn put(tx: ref channel::Sender[i64], n: i64) {
+	tx.send(n)
+}
+
+fn take(rx: ref channel::Receiver[i64]) -> i64 {
+	return rx.recv() ?? 0
+}
+
+fn main() throws {
+	let (one, first) = channel::bounded[i64](4)
+	let (two, second) = channel::bounded[i64](4)
+	async {
+		async put(one, 1)
+		async put(two, 2)
+	}
+	let (_, got) = async {
+		(async put(one, 3), async take(second))
+	}
+	println(f"{first.recv() ?? 0} {first.recv() ?? 0} {got}")
+}

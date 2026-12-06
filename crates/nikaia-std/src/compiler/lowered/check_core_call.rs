@@ -748,6 +748,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         };
         state.flow.lambda_expected = None;
     }
+    if lanes && name == "simd::splat" && args.len() == 1 && wanted.is_some() { check_core_splat_lane_marked(state, &check_simd_made(Option::as_ref(&wanted), name, args), unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
     let entered: Option<String> = state.grammar_path(name);
     if entered.is_some() {
         let entered_path: String = nikaia_std::index::or(entered, || "".into());
@@ -855,20 +856,19 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
             _ => Ty::Unknown,
         };
         state.text_literal(world, &lane, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, true);
-        let lane_name = match lane {
-            Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
-            _ => String::from(""),
-        };
-        let written_out = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-            Expr::LitInt { negative, .. } => { let negative = *negative; !negative },
-            _ => false,
-        };
-        if written_out && (lane_name == "u8" || lane_name == "u32" || lane_name == "u64" || lane_name == "i64") { state.facts.unsigned_literals.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, lane_name); }
+        check_core_splat_lane_marked(state, &made, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
     }
     if lanes && name == "simd::load" && args.len() == 2 {
         let read = check_simd_bytes(&made);
         if read != 0 {
             state.facts.simd_loads.insert(id_of(func) as i64, read);
+            state.facts.list_indices.insert(id_of(func) as i64);
+        }
+    }
+    if lanes && (name == "simd::store" || name == "simd::store_be") && args.len() == 3 && found.len() == 3 {
+        let written = check_simd_bytes(unsafe { nikaia_std::proven::read(&found, (2) as usize) });
+        if written != 0 {
+            state.facts.simd_loads.insert(id_of(func) as i64, written);
             state.facts.list_indices.insert(id_of(func) as i64);
         }
     }
@@ -1191,5 +1191,25 @@ pub(crate) fn check_core_tuple<H: CheckHost>(state: &mut CheckState, world: &Che
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     Ty::Tuple(found)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_splat_lane_marked(state: &mut CheckState, made: &Ty, arg: &Expr) {
+    if check_simd_kind(made).is_empty() { return; }
+    let lane_name = match made {
+        Ty::Named { args: lane_args, .. } => if !lane_args.is_empty() {
+            match unsafe { nikaia_std::proven::read(&lane_args, (0) as usize) } {
+                Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+                _ => String::from(""),
+            }
+        } else { String::from("") },
+        _ => String::from(""),
+    };
+    let written_out = match arg {
+        Expr::LitInt { negative, .. } => { let negative = *negative; !negative },
+        _ => false,
+    };
+    if written_out && (lane_name == "u8" || lane_name == "u32" || lane_name == "u64" || lane_name == "i64") { state.facts.unsigned_literals.insert(id_of(arg) as i64, lane_name); }
 }
 

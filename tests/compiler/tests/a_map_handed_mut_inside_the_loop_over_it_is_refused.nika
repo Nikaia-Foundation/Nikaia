@@ -1,0 +1,15 @@
+use std::collections
+fn bump(mut m: collections::BTreeMap[String, i64]) { m.insert("b", 2) }
+fn walk(mut m: collections::BTreeMap[String, i64]) -> i64 {
+    let mut total = 0
+    for (key, value) in m {
+        bump(m)
+        total += value
+    }
+    return total
+}
+fn main() throws {
+    let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+    m.insert("a", 1)
+    println(f"{walk(m)}")
+}

@@ -1125,6 +1125,29 @@ pub enum ComptimeDriven {
 /// (#3087): the checker says it as `NK1343` at its place.
 pub comptime COMPTIME_RUSTC_SAID: ref String = "rustc output: "
 
+/// **Why the program that computes a value did not build, in its own
+/// words** (#3175): `COMPTIME_NOT_LOWERED`, then what the build said (the
+/// bundle's message, Cargo's or rustc's output), its first
+/// `COMPTIME_SAID_LINES` lines, so `NK1127` names the cause instead of
+/// losing it.
+fn comptime_build_said(detail: ref String) -> String sync {
+	let lines: Vec[String] = detail.trim().lines().map(fn(line) { line.clone() }).collect()
+	if lines.len() == 0 {
+		return COMPTIME_NOT_LOWERED.clone()
+	}
+	let mut said = f"{COMPTIME_NOT_LOWERED}. The build said:"
+	for line in lines.iter().take(COMPTIME_SAID_LINES) {
+		said.push_str(f"\n    {line}")
+	}
+	if lines.len() > COMPTIME_SAID_LINES {
+		said.push_str(f"\n    … ({lines.len() - COMPTIME_SAID_LINES} more lines)")
+	}
+	return said
+}
+
+/// How many lines of a failed build `comptime_build_said` keeps.
+comptime COMPTIME_SAID_LINES: i64 = 12
+
 /// **What rustc refused in a build-time program, and where** (#3087): its
 /// first error, as `rustc output: …`, and the byte of the unit `unit` the
 /// line it names maps to in the program's site table (`cr_with_driver`), the
@@ -1582,7 +1605,7 @@ fn comptime_computed[H: ComptimeComputeHost](
 		// program's** (#3087): at the place of this file it maps to, not as
 		// `NK1127` on each `comptime` of the file.
 		CheckWall::DidNotBuild { detail } => match comptime_rustc_refusal(program, detail, here) {
-			null => not_here(COMPTIME_NOT_LOWERED),
+			null => CheckComputed::NotHere(comptime_build_said(detail)),
 			(message, at) => CheckComputed::Refused { message: message, at: at },
 		},
 		CheckWall::Unwritable { dir } => CheckComputed::NotHere(f"The build-time directory `{dir}` can't be created or written, and a value that runs code is computed only by compiling it and running it"),

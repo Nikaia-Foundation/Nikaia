@@ -20,6 +20,6 @@ bounds in tests/an_extend_of_a_fixed_count_is_followed_through_a_loop.nika: 12 i
     24  i + 4                                     proved
     25  out.extend(v.to_be_bytes())               proved
     26  i += 5                                    proved
-    35  a[5]                                      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    35  b[3]                                      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    35  b[7]                                      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    35  a[5]                                      checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    35  b[3]                                      checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    35  b[7]                                      checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

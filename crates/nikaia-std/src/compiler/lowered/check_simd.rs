@@ -183,6 +183,22 @@ pub(crate) fn check_simd_constant_indices(world: &CheckWorld<'_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_simd_a_buffer(key: &str, ty: &Ty) -> bool {
+    let load = key == "simd::load";
+    if !load && key != "simd::store" && key != "simd::store_be" { return false; }
+    match ty {
+        Ty::Named { name, args, .. } => if name == "Bytes" { load && args.is_empty() } else if name == "Vec" || name == "Array" {
+            !args.is_empty() && match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                Ty::Named { name: lane, args: none, .. } => lane == "u8" && none.is_empty(),
+                _ => false,
+            }
+        } else { false },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_simd_a_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     let func = match value {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },

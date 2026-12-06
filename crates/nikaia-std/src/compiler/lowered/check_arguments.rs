@@ -369,6 +369,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let mut want = declared.clone();
         let mut found_here = argument.found.clone();
         if is_a_view_of_a_string(&found_here) { found_here = text_view.clone(); }
+        if at == 0 && check_simd_a_buffer(key, &found_here) { want = found_here.clone(); }
         let var_here = check_arguments_var_name(&declared);
         if var_here.is_some() && given_here.is_some() && !check_arguments_nullable(&found_here) {
             let var = match var_here { Some(__nikaia_value) => __nikaia_value, None => continue };

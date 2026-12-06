@@ -1,0 +1,17 @@
+// Two tasks that send on one sender meet on its channel
+// (ADR-touch-kinds-v1 D5, #3211): `send` writes `channel(self)`, named by
+// the binding the call hands it, NK2104.
+use std::channel
+
+fn put(tx: ref channel::Sender[i64], n: i64) {
+	tx.send(n)
+}
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[i64](4)
+	async {
+		async put(tx, 1)
+		async put(tx, 2)
+	}
+	println(f"{rx.recv() ?? 0}")
+}

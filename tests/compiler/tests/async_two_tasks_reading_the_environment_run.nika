@@ -1,0 +1,14 @@
+// Two tasks that read the environment meet on nothing (ADR-touch-kinds-v1
+// D4, #3211): `env` is a read, and two reads do not conflict.
+use std::env
+
+fn look(name: String) -> String throws {
+	return env::var(name) ?? "unset"
+}
+
+fn main() throws {
+	let (a, b) = async {
+		(async look("NIKAIA_TOUCH_A"), async look("NIKAIA_TOUCH_B"))
+	}
+	println(f"{a} {b}")
+}

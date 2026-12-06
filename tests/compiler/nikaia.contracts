@@ -493,6 +493,7 @@ signature = "(found: String) -> String?"
 sync = "inferred"
 throws = ["?"]
 panics = false
+touches = ["env read"]
 signature = "() -> String"
 
 [fn."trait_keep_beside_send"]

@@ -8,7 +8,7 @@ bounds in tests/prove_for_counts_its_turns.nika: 1 indexes, 1 proved; 12 operati
     65  n += 2   checked: a counter the loop on line 64 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
     76  n += 1   proved
     85  n += 1   checked: a counter the loop on line 84 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
-    94  n * 2    checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    94  n * 2    checked: a name the loop on line 93 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
    102  s += 1   checked: a counter the loop on line 101 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
    110  n += 1   proved
    118  n += 1   proved
