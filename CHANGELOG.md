@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1643] — 2026-12-06
+
+**Keep the cached rule walks whose recorded list-returning answers did not change (#3351)**
+- Bounds proofs: a cached rule walk survives a change of the list-returning functions it did not ask about (check packages/logic -6 %, 315G -> 296G Ir)
+
+## [0.0.1642] — 2026-12-06
+
+**Builders' changes (#3342)**
+- simd::store and simd::store_be write a vector into a mutable Vec[u8] or Array[u8, M] (ADR-377 D14), and simd::load reads from them. The reverse-complement program for speed uses them and counts 8.1 instructions a letter at x86-64-v3, down from 10.1.
+- simd::store and simd::store_be write a vector's bytes into a mutable Vec[u8] or Array[u8, M] (ADR-377 D14), the cut checked as load's and dropped where proved; simd::load now reads from those buffers too.
+- none in Nikaia yet; winnow-grammar: "A fixed-width run reads its first bytes as an array (ADR 24 §8e)": a run of §8 elements at most 64 bytes wide is generated twice, over a &[u8; W] head (one length test, LLVM drops the per-index tests, the advance inside the copy drops its byte-before test) and over the slice as before
+
+## [0.0.1641] — 2026-12-06
+
+**Touch sets for io, env, time, channels, handles and child processes (ADR-touch-kinds-v1) (#3211)**
+- Touch sets for standard input, the clock, the environment, channels, task handles and child processes: a task that reads stdin beside another is refused (NK2104), tasks that call time::now or env::var are checked instead of warned (NK2127), and sends on two channels, joins of two handles and reads of a child's id run beside each other (ADR-touch-kinds-v1).
+
 ## [0.0.1640] — 2026-12-06
 
 **bounds report: the catch-all "no fact bounds what it reads" split into seven reasons that name what is missing (#3284)**

@@ -76,6 +76,9 @@ pub(crate) fn same_resource(kind: &str, named: Option<&str>, unnameable: bool) -
     if named.is_some() {
         let name = nikaia_std::index::or(named, || "");
         if kind == "lock" { return format!("both reach the lock `{}`, and one writes it", name); }
+        if kind == "channel" { return format!("both use the channel `{}`, and one changes it", name); }
+        if kind == "handle" { return format!("both use the task handle `{}`, and one changes it", name); }
+        if kind == "process" { return format!("both use the child process `{}`, and one changes it", name); }
         return format!("both reach {} `{}`, and one writes it", kind, name);
     }
     if unnameable { return format!("both touch a {} the compiler can't name, and one writes to it", kind); }
@@ -130,7 +133,28 @@ pub(crate) fn fits_with_the_front(run: &[Operation], at: i64) -> bool {
     true
 }
 
-pub(crate) const KNOWN_KINDS: [&str; 6] = ["file", "stdout", "stderr", "args", "lock", "socket"];
+pub(crate) const KNOWN_KINDS: [&str; 12] = ["file", "stdin", "stdout", "stderr", "args", "lock", "socket", "clock", "env", "channel", "handle", "process"];
+
+pub(crate) const BOUND_KINDS: [&str; 4] = ["lock", "channel", "handle", "process"];
+
+pub fn named_by_binding(kind: &str) -> bool {
+    for bound in BOUND_KINDS.iter() {
+        let bound = *bound;
+        if bound == kind { return true; }
+    }
+    false
+}
+
+pub fn bound_owner(ty: &str) -> Option<String> {
+    match ty {
+        "Sender" | "channel::Sender" => Some(String::from("channel::Sender")),
+        "Receiver" | "channel::Receiver" => Some(String::from("channel::Receiver")),
+        "TaskHandle" | "task::TaskHandle" => Some(String::from("TaskHandle")),
+        "ChildHandle" | "task::ChildHandle" => Some(String::from("task::ChildHandle")),
+        "Child" | "process::Child" => Some(String::from("process::Child")),
+        _ => None,
+    }
+}
 
 pub fn accounted(stmt: &Stmt, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Accounted { accounted_as(stmt, words, walking, false) }
 
@@ -206,7 +230,7 @@ pub(crate) fn a_call_reaches(call: &OneCall, caught: bool, walking: &Walking<'_,
     if !crossed.may() { return Some(Accounted::MayNotCross { callee: nikaia_std::block::Text::from(key.to_string()), crossing: crossed }); }
     let parameters = call_parameters(&signature);
     reaches.reserve(contract.touches.iter().size_hint().0); for touch in contract.touches.iter() {
-        let lock = touch.kind == "lock";
+        let lock = named_by_binding(&touch.kind);
         let named = nikaia_std::index::or_maybe(match touch.named.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

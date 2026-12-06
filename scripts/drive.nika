@@ -1522,7 +1522,7 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 	}
 	let mut failed = drive_local_tests(paths)
 	if failed != "" { return failed }
-	failed = drive_watch_tests()
+	failed = drive_watch_tests(paths)
 	if failed != "" { return failed }
 	let mut names: Vec[String] = []
 	for p in paths {
@@ -1541,23 +1541,100 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 // The five tests of `it` that turned develop red most often in the 48 hours
 // to 2026-12-05 (owner, 2026-12-05): a corpus, the specification's
 // EXPECTED.txt, the repository's type errors, its naked views and the 1brc
-// example; together about 20 s after the `it` binary's build. Every short
-// check runs them, whatever the batch changed. Red: the output, else "".
-fn drive_watch_tests() -> String throws {
+// example; with them the shipped std ledger against its sources, together
+// about 20 s after the `it` binary's build. Then `nikaia test --std` and the
+// compiler test `lowered_digest_names_its_set` (a few seconds each). Every
+// short check runs these, whatever the batch changed. Two more go by PATHS
+// (owner, 2026-12-06): the prover's files (drive_prover_touched) run every
+// compiler test with a `.bounds` file, and guide/ the page examples; std's
+// runtime or a Cargo manifest or lock (drive_perf_touched, a grammar pin)
+// counts `brc.nikaia` with scripts/perfgate.nika. Red: the output, else "".
+fn drive_watch_tests(paths: Vec[String]) -> String throws {
 	let tests = [
 		"fold_lambdas::nothing_in_the_corpus_is_newly_refused",
 		"specification::the_specifications_programs_are_the_ones_in_expected_txt",
 		"typecheck::no_program_in_the_repository_has_a_type_error",
 		"stored_views::no_program_in_the_repository_keeps_a_naked_view",
 		"one_brc::the_1brc_example_means_the_same_under_every_order_and_setting",
+		"contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources",
 	]
 	drive_log("LOCAL watched tests " + tests.join(" "))
 	let out = process::run(
 		"sh",
 		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact " + tests.join(" ") + " 2>&1"],
 	)
-	if out.ok { return "" }
-	return "cargo test --test it (the watched tests)\n" + drive_tail(out.stdout + out.stderr, 60)
+	if !out.ok { return "cargo test --test it (the watched tests)\n" + drive_tail(out.stdout + out.stderr, 60) }
+	let exe = drive_exe()
+	drive_log("LOCAL nikaia test --std")
+	let std = process::run("sh", ["-c", f"'{exe}' test --std 2>&1"])
+	if !std.ok { return "nikaia test --std\n" + drive_tail(std.stdout + std.stderr, 60) }
+	drive_log("LOCAL tests lowered_digest_names_its_set")
+	let mut failed = drive_tests_run(" --filter 'lowered_digest_names_its_set'")
+	if failed != "" { return failed }
+	if drive_prover_touched(paths) {
+		let mut args: String = ""
+		let mut count = 0
+		let listed = process::run("ls", ["tests/compiler/tests"]).stdout
+		for file in listed.split("\n") {
+			let f = file.trim().clone()
+			if !f.ends_with(".bounds") { continue }
+			let name = f.split(".").collect()[0].clone()
+			args = args + f" --filter '{name}'"
+			count = count + 1
+		}
+		drive_log(f"LOCAL tests with a .bounds file ({count})")
+		failed = drive_tests_run(args)
+		if failed != "" { return failed }
+	}
+	if drive_guide_touched(paths) {
+		drive_log("LOCAL page examples")
+		let pages = process::run("sh", ["-c", f"'{exe}' test --project tests/page-examples 2>&1"])
+		if !pages.ok { return "nikaia test --project tests/page-examples\n" + drive_tail(pages.stdout + pages.stderr, 60) }
+	}
+	if drive_perf_touched(paths) {
+		drive_log("LOCAL perfgate brc.nikaia")
+		let perf = process::run(
+			"sh",
+			["-c", f"'{exe}' run scripts/perfgate.nika -- --only brc.nikaia 2>&1"],
+		)
+		if !perf.ok { return "nikaia run scripts/perfgate.nika -- --only brc.nikaia\n" + drive_tail(perf.stdout + perf.stderr, 60) }
+	}
+	return ""
+}
+
+// Whether PATHS touch the prover: its compiler files (`bounds*`, `prove*`,
+// `prover*` in crates/nikaia-std/src/compiler/, the lowered ones with them),
+// a test's `.bounds` file or guide/prover.md.
+fn drive_prover_touched(paths: Vec[String]) -> bool throws {
+	for p in paths {
+		if p == "guide/prover.md" { return true }
+		if p.starts_with("tests/compiler/tests/") && p.ends_with(".bounds") { return true }
+		if !p.starts_with("crates/nikaia-std/src/compiler/") { continue }
+		let parts = p.split("/").collect()
+		let file = parts[parts.len() - 1]
+		if file.starts_with("bounds") || file.starts_with("prove") { return true }
+	}
+	return false
+}
+
+// Whether PATHS touch a page the examples are tested from: guide/,
+// website/ or tests/page-examples/.
+fn drive_guide_touched(paths: Vec[String]) -> bool throws {
+	for p in paths {
+		if p.starts_with("guide/") || p.starts_with("website/") || p.starts_with("tests/page-examples/") { return true }
+	}
+	return false
+}
+
+// Whether PATHS touch what the counted programs run on: std's runtime
+// (crates/nikaia-std/src/ outside compiler/) or a Cargo manifest or lock,
+// where a grammar pin lives.
+fn drive_perf_touched(paths: Vec[String]) -> bool throws {
+	for p in paths {
+		if p == "Cargo.lock" || p.ends_with("Cargo.toml") { return true }
+		if p.starts_with("crates/nikaia-std/src/") && !p.starts_with("crates/nikaia-std/src/compiler/") { return true }
+	}
+	return false
 }
 
 // Before each issue and each suite (#1717): `origin/develop` fetched and

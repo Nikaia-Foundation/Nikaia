@@ -59,7 +59,6 @@ fn bounds_around(
 		held: collections::BTreeMap(),
 		held_reads: collections::BTreeMap(),
 		checked: collections::BTreeMap(),
-		checked_returning: collections::BTreeSet(),
 		derived: no_derived(),
 		fields: collections::BTreeSet(),
 		field_writers: collections::BTreeSet(),

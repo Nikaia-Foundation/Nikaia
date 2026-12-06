@@ -307,11 +307,65 @@ pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &wi
     match value {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if !config.is_empty() { return CheckWalksDoor::NotADoor; }
-            check_walks_door_on(state, value, receiver, &nikaia_std::block::Text::from(words.resolve(method).to_string()), args, words, walking)
+            let door = nikaia_std::block::Text::from(words.resolve(method).to_string());
+            if config.is_empty() {
+                let locked = check_walks_door_on(state, value, receiver, &nikaia_std::block::Text::from(door.to_string()), args, words, walking);
+                match locked {
+                    CheckWalksDoor::NotADoor => { },
+                    _ => { return locked; },
+                }
+            }
+            check_walks_resource_door(state, value, receiver, &door, config, words, walking)
         },
         _ => CheckWalksDoor::NotADoor,
     }
+}
+
+pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiver: &Expr, door: &str, config: &[ConfigArg], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+    let name = match receiver {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        _ => return CheckWalksDoor::NotADoor,
+    };
+    let held = match state.lookup(&name) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
+    let ty = match held {
+        Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return CheckWalksDoor::NotADoor,
+    };
+    if !ty.contains("::") && (state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || walking.own.types.contains_key(nikaia_std::index::as_text(&ty))) { return CheckWalksDoor::NotADoor; }
+    let owner = match bound_owner(&ty) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
+    let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    options.reserve(config.iter().size_hint().0); for option in config.iter() { options.push(nikaia_std::block::Text::from(words.resolve(option.name).to_string())); }
+    let key = if options.is_empty() { format!("{}::{}", owner, door) } else { format!("{}::{}({})", owner, door, nikaia_std::block::Text::from(options.join(", "))) };
+    let contract = match *nikaia_std::index::get(&walking.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
+    if !contract.touches_known { return CheckWalksDoor::NotADoor; }
+    let mut reaches: Vec<Reached> = vec![];
+    for touch in contract.touches.iter() {
+        let on_self = nikaia_std::index::or(match touch.parameter.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if on_self == "self" { reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write: touch.write }); } else if touch.parameter.is_none() {
+            reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: match touch.named.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, unknown: false, write: touch.write });
+        } else { return CheckWalksDoor::NotADoor; }
+    }
+    let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
+    names_in(value, words, &mut mentions);
+    let args = match value {
+        Expr::MethodCall { args, .. } => args.copy_owned(),
+        _ => vec![],
+    };
+    for arg in args.iter() {
+        let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
+        for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
+    }
+    for option in config.iter() {
+        let inside = match check_walks_task_operations(state, &option.value, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
+        for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
+    }
+    CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: key })
 }
 
 pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &Expr, door: &str, args: &[Expr], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {

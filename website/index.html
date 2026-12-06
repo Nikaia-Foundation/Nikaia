@@ -125,14 +125,15 @@ assert(n == 41)</code></pre></div><div class="home-code markdown-body"><pre clas
 <section class="home-section home-section-alt" id="fast">
   <div class="home-inner">
     <p class="home-eyebrow home-eyebrow-center">Very fast</p>
-    <h2 class="home-heading">How fast, and how it is measured.</h2>
-    <p class="safe-lead home-intro">Programs written in Nikaia run in the league of the fastest languages there are. This is where that comes from.</p>
+    <h2 class="home-heading">Less work than classic systems code.</h2>
+    <p class="safe-lead home-intro">A Nikaia program usually does less work than the same program in other systems languages, because the compiler knows more about it. It proves checks instead of making them. It sees the whole program, so it releases memory at known points and gives each task an allocator of its own. And <code>std</code> takes the fast path where it knows that is safe, such as a fast hash for input you declared trusted. Every step the compiler learns makes every program faster, with no change to its code.</p>
+    <p class="safe-lead home-intro">As of 6 December 2026, the fastest published Rust is still ahead on five of the eleven problems we count: reverse-complement, binary-trees, fannkuch-redux, n-body and small JSON documents. The <a href="https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/game">table</a> says what is known of each cause. Nikaia is built by AI agents, and they work through the night, so the figures today may already be better than these. On 6 December alone the allocator gained size classes of its own and zeroed lists, and the compiler made 5 % fewer allocations.</p>
     <div class="safe-tiles">
       <div class="safe-tile safe-tile-b">
         <span class="safe-chip safe-chip-build">Measured</span>
-        <h3><a href="{{ "/fast/#tuned" | relative_url }}">1BRC study: the Nikaia compiler vs. human vs. AI</a></h3>
-        <p>On the One Billion Row Challenge at the baseline CPU level Nikaia's safe program already does less work than the fastest Rust a person wrote, and mispredicts a third as many branches.</p>
-        <a class="safe-more" href="{{ "/fast/#tuned" | relative_url }}">Read more →</a>
+        <h3><a href="https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/game">Ahead in 6 of 11 problems</a></h3>
+        <p>Counted in instructions against the fastest Rust published for each problem. Nikaia does less work on spectral-norm, fasta, k-nucleotide, large and deeply nested JSON and the One Billion Row Challenge, where it needs 94 instructions a row against 131 for the fastest Rust a person wrote.</p>
+        <a class="safe-more" href="{{ "/fast/#tuned" | relative_url }}">Read the 1BRC study →</a>
       </div>
       <div class="safe-tile safe-tile-b">
         <span class="safe-chip safe-chip-build">Parallelism by configuration</span>

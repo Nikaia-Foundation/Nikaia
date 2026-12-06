@@ -627,6 +627,12 @@ fn check_arguments[H: CheckHost](
 		if is_a_view_of_a_string(found_here) {
 			found_here = text_view.clone()
 		}
+		// **A vector's buffer** (ADR-377 D3, D14): `simd::load` reads a
+		// `Bytes`, a `Vec[u8]` or an `Array[u8, M]`, `simd::store` writes
+		// either of the last two.
+		if at == 0 && check_simd_a_buffer(key, found_here) {
+			want = found_here.clone()
+		}
 		let var_here = check_arguments_var_name(declared)
 		if var_here != null && given_here != null && !check_arguments_nullable(found_here) {
 			let var = var_here ?? continue

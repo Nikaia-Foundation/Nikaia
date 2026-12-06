@@ -107,6 +107,25 @@ pub unsafe fn array<T, const N: usize>(items: &[T], at: usize) -> &[T; N] {
     unsafe { &*items.as_ptr().add(at).cast::<[T; N]>() }
 }
 
+/// The `N` elements from `at`, as an array to change in place: a vector's
+/// store (ADR-377 D14) is `simd::store_proven(array_mut::<u8, 16>(b, at), v)`.
+///
+/// # Safety
+///
+/// `at <= items.len()` and `N <= items.len() - at`. A debug build checks it.
+#[inline(always)]
+pub unsafe fn array_mut<T, const N: usize>(items: &mut [T], at: usize) -> &mut [T; N] {
+    debug_assert!(
+        at <= items.len() && N <= items.len() - at,
+        "a proved store is outside: {N} from {at} of {}",
+        items.len()
+    );
+    // SAFETY: the caller guarantees the `N` elements from `at` are inside,
+    // `items` is borrowed `mut`, and `[T; N]` has the layout of `N`
+    // consecutive `T`.
+    unsafe { &mut *items.as_mut_ptr().add(at).cast::<[T; N]>() }
+}
+
 /// The element at `at`, to change in place.
 ///
 /// # Safety

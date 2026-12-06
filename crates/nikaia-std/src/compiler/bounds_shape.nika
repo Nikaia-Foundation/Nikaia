@@ -42,6 +42,10 @@ pub struct BodyShape {
 	/// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	/// `.name`, the key of its values whichever value holds it.
 	pub fields: collections::BTreeSet[String],
+	/// **The free functions it asked whether they return a list**
+	/// (`Around.returning`, `returning_call`), each with the answer it got:
+	/// a walk's roots depend on these alone of `returning` (#3351).
+	pub returning: collections::BTreeMap[String, bool],
 }
 
 /// **What the program around a body says about a call**: each free
@@ -69,6 +73,10 @@ pub struct RulesChecked {
 	/// The found returns it asked for anywhere (`BoundsWalk.found_read`):
 	/// `reads` holds only these.
 	pub looked: collections::BTreeSet[String],
+	/// The free functions it asked whether they return a list, each with
+	/// the answer (`BodyShape.returning`, #3351): it serves only a context
+	/// whose `Around.returning` answers the same.
+	pub returning: collections::BTreeMap[String, bool],
 	pub failed: collections::BTreeSet[i64],
 }
 
@@ -104,11 +112,6 @@ pub struct Around {
 	/// found again from it, walking only the bodies it changed; kept by
 	/// `bounds_proven` for the bodies after.
 	pub checked: collections::BTreeMap[String, RulesChecked],
-	/// **The list-returning functions `checked` was found under**: a walk
-	/// reads them, so `checked` serves only a context that holds the same,
-	/// and is emptied when they change (`rules_checked_keep`). The field
-	/// bounds each entry read it keeps itself (`RulesChecked.fields`).
-	pub checked_returning: collections::BTreeSet[String],
 	/// The private functions whose callers may bound their parameters, and
 	/// what the walks so far proved at their calls (ADR-prover-found-facts-v1 D11,
 	/// `bounds_derived.nika`).
@@ -163,6 +166,7 @@ fn shape_of(
 			bound: collections::BTreeSet(),
 			twice: collections::BTreeSet(),
 			fields: around.fields.clone(),
+			returning: collections::BTreeMap(),
 		},
 		lost: collections::BTreeSet(),
 		returning: around.returning.clone(),
@@ -432,25 +436,29 @@ fn read_let(
 	}
 	if is_list_literal(value)
 		|| is_empty_map(value, words)
-		|| returning_call(value, seen.returning, words) {
+		|| returning_call(value, words, seen) {
 			seen.shape.roots.insert(name.clone())
 		}
 }
 
 /// **A call of a free function found to return a list** (ADR-prover-found-facts-v1 D5):
 /// what it hands back is a list whose values the walk knows as a literal's.
+/// The name asked is kept with its answer in `seen.shape.returning` (#3351).
 fn returning_call(
 	expr: ref Expr,
-	returning: ref collections::BTreeSet[String],
 	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
 ) -> bool {
-	return match expr {
+	let name = match expr {
 		Expr::Call { func, .. } => match func {
-			Expr::Variable(name, _) => returning.contains(words.resolve(name)),
-			else => false,
+			Expr::Variable(name, _) => words.resolve(name),
+			else => return false,
 		},
-		else => false,
+		else => return false,
 	}
+	let answer = seen.returning.contains(name)
+	seen.shape.returning.insert(name.clone(), answer)
+	return answer
 }
 
 /// **A map made empty** (ADR-prover-found-facts-v1 D5): `collections::BTreeMap()` or

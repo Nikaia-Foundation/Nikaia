@@ -433,9 +433,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let floor = state.next_binding;
             let mut run = false;
             match inner {
-                Expr::Closure { params, .. } => {
+                Expr::Closure { params, body, .. } => {
                     state.a_task_takes_no_arguments(world, params, span);
                     run = true;
+                    if state.discarded.contains(&(id_of(expr) as i64)) { check_core_stmt_tail_catches_unused(state, body); }
                 },
                 _ => { },
             }
@@ -571,6 +572,12 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                 state.an_async_inside_a_door(span);
             }
             let held = check_core_expr_hold_a_task(state);
+            if state.discarded.contains(&(id_of(expr) as i64)) {
+                match body {
+                    Expr::Closure { body: block, .. } => { check_core_stmt_tail_catches_unused(state, block); },
+                    _ => { },
+                }
+            }
             check_core_async_within(state, world, host, (within).as_ref(), span);
             let reads_from = state.reads_on_paths.len() as i64;
             let floor = state.next_binding;

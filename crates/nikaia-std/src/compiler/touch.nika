@@ -166,6 +166,24 @@ struct LockDoors {
 	values: collections::BTreeSet[String],
 	named: Vec[Touch],
 	other: bool,
+	/// The parameters that hold a channel's end, a task handle or a child
+	/// process (ADR-touch-kinds-v1 D5), by the `std` type whose methods
+	/// reach it (`channel::Receiver`).
+	bound: collections::BTreeMap[String, String],
+	/// Each method call on one of `bound`, which reaches what that type's
+	/// entry in `std`'s ledger says of its `self`, by the parameter's name.
+	bound_calls: Vec[BoundCall],
+	/// The methods called on anything else, whose `self` this walk cannot name.
+	loose: collections::BTreeSet[String],
+}
+
+/// A method called on a parameter that holds a channel's end, a task
+/// handle or a child process (ADR-touch-kinds-v1 D5): `rx.recv()` on
+/// `rx: channel::Receiver[T]`.
+struct BoundCall {
+	param: String,
+	owner: String,
+	method: String,
 }
 
 /// The graph the walk builds, with the type checker's method calls by the
@@ -198,14 +216,14 @@ fn unit_touches(
 					calls: collections::BTreeSet(),
 					passes: [],
 				}
-				let doors = lock_doors(args, body, names, holes_of)
+				let doors = lock_doors(args, body, names, holes_of, own)
 				reached_by(
 					seen_in(body, names, unaliased, holes_of, no_root, false),
 					items,
 					names,
 					own,
 					library,
-					doors.locks,
+					handed_on(doors),
 					reach,
 				)
 				methods_reach(graph.methods[key], own, library, doors, reach)
@@ -223,14 +241,14 @@ fn unit_touches(
 								calls: collections::BTreeSet(),
 								passes: [],
 							}
-							let doors = lock_doors(args, body, names, holes_of)
+							let doors = lock_doors(args, body, names, holes_of, own)
 							reached_by(
 								seen_in(body, names, unaliased, holes_of, no_root, false),
 								items,
 								names,
 								own,
 								library,
-								doors.locks,
+								handed_on(doors),
 								reach,
 							)
 							methods_reach(graph.methods[key], own, library, doors, reach)
@@ -589,48 +607,38 @@ fn touch_connect(
 /// `order.nika`, moved here with the check from the compiler's `contracts::touch`.
 ///
 /// It grows when a function needs it and never before - ADR-288 D11's rule,
-/// which is the same rule the rest of the ledger lives under. What is here is
-/// what `std`'s own entries reach:
+/// which is the same rule the rest of the ledger lives under; a new word comes
+/// by a new version of ADR-touch-kinds-v1, whose D1 is this table. What is
+/// here is what `std`'s own entries reach:
 ///
 /// | kind | the resource | who asked |
 /// | :--- | :--- | :--- |
 /// | `file(path)` | the file that parameter names | `fs::read`, `fs::write`, `fs::map` |
+/// | `stdin` | the program's standard input, **write** | `io::read`, `io::lines`, `io::read_line`, `io::read_exact`, `io::read_to_string` |
 /// | `stdout` | the program's standard output | `print`, `println` |
 /// | `stderr` | the program's standard error | `eprint`, `eprintln` |
 /// | `args` | the arguments the program was started with | `cli::args` |
+/// | `clock` | the wall and monotonic clocks, **read** only | `time::now`, `time::since_epoch`, `Instant::elapsed` |
+/// | `env` | the environment variables, **read** only | `env::var`, `env::vars`, `env::pairs`, `env::temp_dir`, `env::current_exe` |
 ///
-/// **What is deliberately not here**, and each for the same reason. ADR-292
-/// D2's table names `endpoint(url)` for `net::post` and a lock for
-/// `counter.access fn { … }`, and §3 rests Part II 12.2's
-/// no-pausing-while-locked rule on the second - neither function exists. And
-/// **standard input**, which is the near miss: `io::read`, `io::lines` and
-/// `io::read_to_string` are all in `std`'s ledger already and none of them
-/// says what it reaches, so all three order against everything. Nothing in
-/// `examples/` asks - the two programs that read a pipe do it inside a `for`
-/// or behind a handler that `return`s, so no pair reaches the question - and
-/// ADR-288 D11 is the rule that keeps a word out until a program asks for it.
+/// **`stdin` is a write**, and the reason is worth leaving here rather than
+/// being rediscovered (ADR-touch-kinds-v1 D2). `write` in a touch set means *it
+/// changes the resource*, and reading a stream consumes it: two
+/// `io::read_to_string()` calls do not both get the bytes, so the read/read
+/// rule that lets two file reads overlap would be exactly wrong.
 ///
-/// When one does, the entry is `stdin` **write** and not `stdin read`, and the
-/// reason is worth leaving here rather than being rediscovered. `write` in a
-/// touch set means *it changes the resource*, and reading a stream consumes
-/// it: two `io::read_to_string()` calls do not both get the bytes, so the
-/// read/read rule that lets two file reads overlap would be exactly wrong.
-///
-/// **And the clock, which is the one that is asked about before it is needed.**
-/// `std` has no function that reads one - `Instant::now` appears in the runtime's
-/// own executor and nowhere a program can reach - so the rule above keeps it out,
-/// and the rule is the same one that let `lock` in the day the doors existed.
-///
-/// What to write when the day comes: **`clock read`**, and the read is right,
-/// because two calls genuinely conflict over nothing and neither changes
-/// anything - the opposite of `stdin`, whose read is a write. The reason it is
-/// worth a paragraph anyway is the **second consumer**
+/// **`clock` and `env` are reads** (D3, D4): two calls conflict over nothing
+/// and neither changes anything, and nothing in `std` writes either, so no
+/// pair is refused on them. They are named anyway for the **second consumer**
 /// ([ADR-288](../../../../docs/specification/adr/adr-288.md)): to
 /// `contracts::order` an empty touch set is a *speed*, and to a repetition it
-/// would be a *permission*. A clock left out of an entry would read as "repeat me
-/// freely" and the repetition would see a different time. Naming it at all is
-/// enough to stop that - any named resource makes the set non-empty - which is
-/// why the note is here and not a special case somewhere.
+/// would be a *permission*. A clock left out of an entry would read as "repeat
+/// me freely" and the repetition would see a different time. Naming it at all
+/// is enough to stop that - any named resource makes the set non-empty.
+///
+/// **What is deliberately not here** (D1): `endpoint(url)`, which ADR-292 D2's
+/// table names for a `net::post` that does not exist, and the memory counters
+/// and thread ids of D6, whose functions keep no line and so reach everything.
 /// | `lock` | the lock a parameter holds, or **a** lock | `get`, `set`, `access`, `update`, and the two doors over several |
 ///
 /// **`lock` joined the list the day the doors existed**
@@ -669,6 +677,19 @@ fn touch_connect(
 /// not conflict - reads never do - and a write orders against every socket
 /// touch, which is the safe direction and the one a server's two writes want
 /// anyway.
+///
+/// | `channel(p)` | the channel whose end that parameter holds, **write** | `Sender::send`, `Receiver::recv` |
+/// | `handle(p)` | the task that handle names, **write** | `join`, `cancel`, `detach`, `start` of `TaskHandle` and `ChildHandle` |
+/// | `process(p)` | the child process that parameter holds | `Child::id` reads, `Child::try_wait`, `wait`, `kill` write |
+///
+/// **`channel`, `handle` and `process` name their parameter as `lock` does**
+/// (ADR-touch-kinds-v1 D5): `channel(self) write` in `std`'s entry is
+/// `channel(tx)` at a call on `tx`, and a function that calls `rx.recv()` on
+/// its parameter `rx` reaches `channel(rx)`, which a call hands on by its
+/// binding. So two sends on two senders meet on nothing, two on one sender
+/// meet, and a sender's send beside a receiver's receive do not: each end is
+/// its own binding. What the walk cannot name is the kind unnamed, which
+/// meets every one of it.
 ///
 /// **Whether this compiler knows what a touch's resource *is*** (ADR-292 D3):
 /// `order.nika`'s list of kinds. Kept apart from reading a touch back on
@@ -822,6 +843,14 @@ fn methods_reach(
 	for callee in known.resolved {
 		if own.functions.contains_key(callee) {
 			reach.calls.insert(callee.clone())
+		} else if covered_by_bound_calls(callee, library.functions[callee], doors) {
+			// What it reaches of its `self` is a bound call's, by the
+			// parameter (ADR-touch-kinds-v1 D5); the rest is its own.
+			for touch in library.functions[callee]?.touches ?? [] {
+				if !of_self(touch) && !holds_touch(reach.outside, touch) {
+					reach.outside.push(touch.clone())
+				}
+			}
 		} else if named && (callee.starts_with("SharedMut::") || callee.starts_with("Locked::")) {
 			let contract = library.functions[callee]
 			if !touches_said(contract) {
@@ -844,6 +873,75 @@ fn methods_reach(
 			}
 		}
 	}
+	for call in doors.bound_calls {
+		let contract = library.functions[f"{call.owner}::{call.method}"]
+		if !touches_said(contract) {
+			continue
+		}
+		for touch in contract?.touches ?? [] {
+			if of_self(touch) {
+				let mine = Touch {
+					kind: touch.kind.clone(),
+					parameter: call.param.clone(),
+					named: null,
+					write: touch.write,
+				}
+				if !holds_touch(reach.outside, mine) {
+					reach.outside.push(mine)
+				}
+			}
+		}
+	}
+}
+
+// Whether `touch` names the value a method is called on, by a kind a binding
+// names other than a lock's (ADR-touch-kinds-v1 D5): `channel(self)`.
+fn of_self(touch: ref Touch) -> bool {
+	let parameter = touch.parameter?.clone() ?? return false
+	return parameter == "self" && named_by_binding(touch.kind) && touch.kind != "lock"
+}
+
+// Whether every call of `callee`'s method in the body is on a parameter that
+// holds the value, so the bound calls name what its `self` reaches.
+fn covered_by_bound_calls(
+	callee: ref String,
+	contract: ref FnContract?,
+	doors: ref LockDoors,
+) -> bool {
+	let known = contract ?? return false
+	if !known.touches_known {
+		return false
+	}
+	let mut on_self = false
+	for touch in known.touches {
+		if of_self(touch) {
+			on_self = true
+		}
+	}
+	if !on_self {
+		return false
+	}
+	let mut seen = false
+	for call in doors.bound_calls {
+		let key = f"{call.owner}::{call.method}"
+		if callee.starts_with(ref key) {
+			seen = true
+			if doors.loose.contains(call.method) {
+				return false
+			}
+		}
+	}
+	return seen
+}
+
+// The parameters a call may hand on by their binding: the locks, and the
+// channels, handles and children (ADR-288 D23, ADR-touch-kinds-v1 D5).
+fn handed_on(doors: ref LockDoors) -> collections::BTreeSet[String] {
+	let mut out = doors.locks.clone()
+	for (name, _) in doors.bound {
+		out.insert(name.clone())
+	}
+	return out
 }
 
 // Take a described callee's touch set into a caller's, or give up. A resource
@@ -864,9 +962,9 @@ fn absorb(
 	}
 	let known = contract ?? return
 	for touch in known.touches {
-		if touch.parameter != null && touch.kind == "lock" {
+		if touch.parameter != null && named_by_binding(touch.kind) {
 			let mine = Touch {
-				kind: "lock",
+				kind: touch.kind.clone(),
 				parameter: handed[touch.parameter ?? ""]?.clone(),
 				named: null,
 				write: touch.write,
@@ -905,6 +1003,7 @@ fn lock_doors(
 	body: ref Block,
 	names: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	own: ref Ledger,
 ) -> LockDoors {
 	let mut doors = no_doors()
 	for arg in args {
@@ -914,12 +1013,18 @@ fn lock_doors(
 		}
 		let ty = names.resolve(arg.ty.name).clone()
 		if !arg.mutable && !arg.ty.is_nullable && (ty == "SharedMut" || ty == "Locked") {
-			doors.locks.insert(name)
+			doors.locks.insert(name.clone())
 		} else if ty != "SharedMut" && ty != "Locked" {
-			doors.values.insert(name)
+			doors.values.insert(name.clone())
+		}
+		// A channel's end, a handle or a child (ADR-touch-kinds-v1 D5), where
+		// the program declares no type of that name itself.
+		let owner = bound_owner(ty) ?? continue
+		if !arg.ty.is_nullable && (ty.contains("::") || !own.types.contains_key(ty)) {
+			doors.bound.insert(name, owner)
 		}
 	}
-	if !doors.locks.is_empty() {
+	if !doors.locks.is_empty() || !doors.bound.is_empty() {
 		doors_in_block(body, names, holes_of, doors)
 	}
 	return doors
@@ -931,6 +1036,9 @@ fn no_doors() -> LockDoors {
 		values: collections::BTreeSet(),
 		named: [],
 		other: false,
+		bound: collections::BTreeMap(),
+		bound_calls: [],
+		loose: collections::BTreeSet(),
 	}
 }
 
@@ -960,6 +1068,20 @@ fn door_at(
 	match expr {
 		Expr::MethodCall { receiver, method, .. } => {
 			let door = names.resolve(method).clone()
+			let called_on = match receiver {
+				Expr::Variable(name, _) => names.resolve(name).clone(),
+				else => "",
+			}
+			let owner = doors.bound[called_on]?.clone() ?? ""
+			if owner.len() > 0 {
+				doors.bound_calls.push(BoundCall {
+					param: called_on,
+					owner: owner,
+					method: door.clone(),
+				})
+			} else {
+				doors.loose.insert(door.clone())
+			}
 			let write = door == "set" || door == "update"
 			if write || door == "get" || door == "access" || door == "wait_until" {
 				let on = match receiver {
@@ -978,6 +1100,7 @@ fn door_at(
 		}
 		Expr::SafeMethod { method, .. } => {
 			let door = names.resolve(method).clone()
+			doors.loose.insert(door.clone())
 			if door == "set"
 				|| door == "update"
 				|| door == "get"
@@ -1148,7 +1271,7 @@ test "a kind outside the vocabulary is not known" {
 		}
 		assert(touch_kind_is_known(touch))
 	}
-	for written in ["stdoutt write", "stdin write", "endpoint(url) write"] {
+	for written in ["stdoutt write", "memory write", "endpoint(url) write"] {
 		let touch = touch_of(written) catch {
 			assert(false)
 			return
