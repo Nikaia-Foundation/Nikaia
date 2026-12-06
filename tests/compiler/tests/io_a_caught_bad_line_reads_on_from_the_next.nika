@@ -1,0 +1,27 @@
+// A step of `io::lines()` that meets a line which is not UTF-8 fails, and the
+// failure leaves `count`; but the reader has already passed that line, so the
+// next `io::lines()` reads on from the line after it (Part III 17.1, #3411).
+use std::io
+
+fn count() -> i64 throws {
+	let mut n = 0
+	for line in io::lines() {
+		n += 1
+		println(f"{n}: {line}")
+	}
+	return n
+}
+
+fn main() throws {
+	let mut bad = 0
+	let mut done = false
+	while !done {
+		let got = count() catch {
+			bad += 1
+			continue
+		}
+		println(f"the last walk read {got}")
+		done = true
+	}
+	println(f"bad: {bad}")
+}

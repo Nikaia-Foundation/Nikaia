@@ -824,6 +824,8 @@ impl<K: crate::tether::Pooled> Lines<K> {
                 place: chunk.place,
                 over,
             })),
+            // `cut` has already moved past this line and its newline, so the
+            // next step reads the line after it, as in [`Lines::next`].
             None => Some(Err(IoError::NotText(STDIN.to_string()))),
         }
     }
@@ -845,6 +847,13 @@ impl<K: crate::tether::Pooled> Lines<K> {
     /// either, and a final line without one is still a line — which is
     /// `BufRead::lines`' own rule, kept because programs were written against
     /// it.
+    ///
+    /// **A line that is not UTF-8 is consumed before its `NotText` is
+    /// returned** (Part III 17.1): the step that fails has already passed the
+    /// line and its newline, so a program that catches the failure and asks
+    /// for lines again reads on from the next one. That is sound because a
+    /// `\n` byte never occurs inside a UTF-8 character, so the newline after
+    /// a bad byte is always a character boundary.
     pub async fn next(&mut self) -> Option<Result<crate::block::Text, IoError>> {
         loop {
             if let Some(line) = with_held(Held::take_a_line) {
@@ -947,6 +956,9 @@ impl Held {
             None => line,
         };
         let line = crate::block::Text::from_utf8(crate::block::List::from(line));
+        // Past the line whether it is text or not: a bad line is consumed
+        // before its `NotText` goes out, so the next step starts at the next
+        // line (Part III 17.1; `\n` is never inside a UTF-8 character).
         self.at += step;
         Some(line.map_err(|e| {
             IoError::of(
