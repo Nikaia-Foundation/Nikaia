@@ -96,6 +96,22 @@ pub(crate) fn check_core_stmt_arms_all_reads(state: &CheckState, value: &Expr) -
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_map_view_name(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr) -> bool {
+    match target {
+        Expr::Variable(name, _) => { let name = *name; check_core_ops_a_map_view(state, world.words.resolve(name)) },
+        _ => false,
+    }
+}
+
+pub(crate) fn check_core_stmt_a_map_view_of(inner: &Ty) -> Ty {
+    match inner {
+        Ty::Tuple(parts) => views_of_parts(parts),
+        _ => view_of_type(inner),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_get(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, read: &Expr) -> bool {
     match read {
         Expr::MethodCall { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
@@ -1436,7 +1452,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let kept: Ty = match bound {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                if inner.is_a_view() { bound.clone() } else { Ty::Nullable(nikaia_std::block::Boxed::new(view_of_type(inner))) }
+                if inner.is_a_view() { bound.clone() } else { Ty::Nullable(nikaia_std::block::Boxed::new(check_core_stmt_a_map_view_of(inner))) }
             },
             _ => bound.clone(),
         };
@@ -1814,6 +1830,13 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() && check_simd_wanted(world, value, Some(&into)).is_some() { state.flow.lambda_expected = Some(into.clone()); }
     let mut found = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;
+    if op.is_none() && state.flow.map_read_sites.contains(&(id_of(value) as i64)) && check_core_stmt_a_map_view_name(&state, world, target) {
+        let viewed: Ty = match found {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); if a_view_or_views(inner) { found.clone() } else { Ty::Nullable(nikaia_std::block::Boxed::new(check_core_stmt_a_map_view_of(inner))) } },
+            _ => found.clone(),
+        };
+        found = viewed;
+    }
     let cut_write = op.is_none() && check_core_stmt_cut_write(state, world, target, value, &found, &into, span);
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is assigned to a place, which may outlive its group"); }
     if !code_keys.is_empty() { check_core_places_stored_keys(state, world, host, Some(value), &code_keys); }

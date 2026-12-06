@@ -591,6 +591,12 @@ struct BoundsWalk {
 	/// `bounding_divides`): every question it asks there is the check's own,
 	/// kept whatever it comes to.
 	own_check: bool,
+	/// **The lists `bounding_shape_key` fills** (#3332): the shape of the
+	/// question being asked and its fresh names, emptied and refilled for
+	/// each question, so a shape grows no list of its own; `answers` keeps
+	/// a copy of `asked_shape`, made at its length.
+	asked_shape: Vec[i64],
+	asked_fresh: Vec[i64],
 }
 
 /// **A question the walk keeps** (`BoundsWalk.kept`): its facts and goal,
@@ -1125,6 +1131,8 @@ fn bounding_new(
 		asks: 0,
 		kept: [],
 		own_check: false,
+		asked_shape: [],
+		asked_fresh: [],
 	}
 	for arg in args {
 		let name = words.resolve(arg.name).clone()
@@ -2120,8 +2128,8 @@ fn bounding_asked(
 	// or a search names its ghosts anew, so one question comes back under
 	// new ids; its shape (`bounding_shape_key`) answers it as it was. A
 	// check's question not kept yet is asked, to be kept.
-	let shape = bounding_shape_key(walk.arena, key, goal)
-	let alike = walk.answers.get(shape)
+	bounding_shape_key(walk.arena, key, goal, walk.asked_fresh, walk.asked_shape)
+	let alike = walk.answers.get(walk.asked_shape)
 	if alike != null {
 		let state = alike ?? 0
 		if state > 0 || !check {
@@ -2143,7 +2151,7 @@ fn bounding_asked(
 	}
 	key.push(goal)
 	walk.answers.insert(key, state)
-	walk.answers.insert(shape, state)
+	walk.answers.insert(walk.asked_shape.clone(), state)
 	return proved
 }
 
@@ -2153,15 +2161,23 @@ fn bounding_asked(
 /// value; a fresh name (`#` or `@` in it) by its first place in the
 /// question, any other name by its number. Two questions of one shape
 /// differ only in the names of their ghosts, and one follows where the
-/// other does.
-fn bounding_shape_key(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64) -> Vec[i64] {
-	let mut out: Vec[i64] = [-1, facts.len()]
-	let mut fresh: Vec[i64] = []
+/// other does. Written into `out`, emptied first, with `fresh` emptied
+/// for the fresh names (`BoundsWalk.asked_shape`, #3332).
+fn bounding_shape_key(
+	arena: ref logic::TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	mut fresh: Vec[i64],
+	mut out: Vec[i64],
+) {
+	fresh.clear()
+	out.clear()
+	out.push(-1)
+	out.push(facts.len())
 	for fact in facts {
 		bounding_shape(arena, fact, fresh, out)
 	}
 	bounding_shape(arena, goal, fresh, out)
-	return out
 }
 
 /// The term at `id` in preorder onto `out` (`bounding_shape_key`), the
