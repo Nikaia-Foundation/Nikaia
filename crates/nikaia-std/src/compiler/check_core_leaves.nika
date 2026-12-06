@@ -549,7 +549,12 @@ fn check_core_a_kept_lambda[H: CheckHost](
 						)
 						return
 					}
-					check_core_a_kept_let_lambda(state, world, host, want, params, named, span)
+					// **Its first read is a copy too** (#1031): it was still
+					// code run in place when the read was checked, so nothing
+					// marked it, and a second use would read a moved value.
+					if check_core_a_kept_let_lambda(state, world, host, want, params, named, span) {
+						state.facts.kept_fn_copies.insert(id_of(value) as i64)
+					}
 				}
 				// **A method of this program named by its path** (`P::add`,
 				// #601) is the closure that calls it, as a named function is.
@@ -584,7 +589,8 @@ fn check_core_a_kept_lambda[H: CheckHost](
 
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
 /// lambda, once, as a typed `let`'s is: named as a value (`H { f: g }`) or
-/// by a field's shorthand (`H { g }`, #3248).
+/// by a field's shorthand (`H { g }`, #3248). Whether it was code run in
+/// place until now.
 fn check_core_a_kept_let_lambda[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -593,9 +599,9 @@ fn check_core_a_kept_let_lambda[H: CheckHost](
 	params: ref Vec[Ty],
 	named: ref String,
 	span: ref Span,
-) sync {
-	let local = state.binding(named) ?? return
-	let closure: Expr = (state.facts.let_lambdas.get(local.id) ?? return).clone()
+) -> bool sync {
+	let local = state.binding(named) ?? return false
+	let closure: Expr = (state.facts.let_lambdas.get(local.id) ?? return false).clone()
 	if !state.facts.kept_lambdas.contains_key(node_key(closure)) {
 		check_core_a_kept_lambda(state, world, host, want, closure, span)
 		state.facts.let_kept_lambdas.insert(node_key(closure))
@@ -604,7 +610,7 @@ fn check_core_a_kept_let_lambda[H: CheckHost](
 		}
 	}
 	// A kept value now, not code run in place (#997).
-	let was_run = state.run_code.remove(named)
+	return state.run_code.remove(named)
 }
 
 /// **A field's shorthand that names a lambda an untyped `let` bound**, in
@@ -624,7 +630,15 @@ fn check_core_a_kept_shorthand[H: CheckHost](
 	}
 	match inner {
 		Ty::Fn { params, .. } => {
-			check_core_a_kept_let_lambda(state, world, host, want, params, named, span)
+			let was_run = check_core_a_kept_let_lambda(
+				state,
+				world,
+				host,
+				want,
+				params,
+				named,
+				span,
+			)
 		},
 		else => {},
 	}
