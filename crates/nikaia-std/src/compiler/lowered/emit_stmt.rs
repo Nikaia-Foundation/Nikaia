@@ -746,6 +746,14 @@ impl EmitState {
                 return Ok(());
             }
         }
+        if self.facts.grown_views.contains(&node_key(value)) {
+            out.push("nikaia_std::index::GivenText::given_whole(");
+            self.emit_core_operand(world, walk, out, host, value, false, depth, flow, &inner)?;
+            out.push(")");
+            out.push(&after);
+            out.push(";");
+            return Ok(());
+        }
         if self.facts.lent_lets.contains(&at) { out.push("&"); }
         let viewed = match value {
             Expr::Variable(name, _) => { let name = *name; self.facts.viewed_numbers.contains(&(flow.statement, emit_text(world, name))) },

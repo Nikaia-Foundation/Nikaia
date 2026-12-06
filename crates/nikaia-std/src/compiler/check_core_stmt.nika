@@ -141,7 +141,11 @@ fn check_core_stmt_arms_all_reads(state: ref CheckState, value: ref Expr) -> boo
 }
 
 /// A name bound as a view of what a map keeps (#739).
-fn check_core_stmt_a_map_view_name(state: ref CheckState, world: ref CheckWorld, target: ref Expr) -> bool sync {
+fn check_core_stmt_a_map_view_name(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+) -> bool sync {
 	return match target {
 		Expr::Variable(name, _) => check_core_ops_a_map_view(state, world.words.resolve(name)),
 		else => false,
@@ -1296,6 +1300,55 @@ fn check_core_stmt_given_cut(
 	state.hands_over_name(world, source, to, span)
 }
 
+/// **`let mut s = w`, with `s` grown, copies the view `w`** (ADR-text-representation-v2
+/// D32, D33, #3135): a view (a `for` binding, a field read, a fallback) is not
+/// ours to give, so `s` gets a copy, as a given cut of a view does; one read
+/// through a binding only lent here is refused as such a cut is (`NK2106`).
+fn check_core_stmt_copied_view(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: ref String,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	state.facts.grown_views.insert(node_key(value))
+	let root = check_core_stmt_copied_root(value) ?? return
+	let source: String = match root {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return,
+	}
+	let held = state.binding(source) ?? return
+	if !held.lent && !state.a_lent_let(world, root) {
+		return
+	}
+	let shown = check_core_stmt_read_shown(world, value)
+	let written = if shown == "…" { source.clone() } else { shown }
+	state.findings.push(check_refusal(
+		"NK2106",
+		span,
+		f"`{written}` is given to `{name}`, which changes it, but `{source}` is only borrowed here.",
+		[
+			f"`{source}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place): a view that changes takes its text, which is not yours to give (ADR-text-representation-v2 D33).",
+			"Nikaia never makes a copy behind your back.",
+		],
+		f"Hand over a copy: `{written}.clone()`; or, where `{source}` is a parameter, take it as `keep {source}`.",
+	))
+}
+
+/// The name a view is read out of: `w`, `b.a`, `b?.a`, `xs[i]`, `w.trim()`,
+/// `b?.a ?? "-"`.
+fn check_core_stmt_copied_root(value: ref Expr) -> ref Expr? {
+	return match value {
+		Expr::Variable(_, _) => value,
+		Expr::Field { base, .. } => check_core_stmt_copied_root(base),
+		Expr::SafeField { base, .. } => check_core_stmt_copied_root(base),
+		Expr::Index { base, .. } => check_core_stmt_copied_root(base),
+		Expr::MethodCall { receiver, .. } => check_core_stmt_copied_root(receiver),
+		Expr::Coalesce { value: read, .. } => check_core_stmt_copied_root(read),
+		else => null,
+	}
+}
+
 /// The name a cut is cut from, as the expression it is.
 fn check_core_stmt_given_source(value: ref Expr) -> ref Expr? {
 	return match value {
@@ -1865,6 +1918,11 @@ fn check_core_stmt_let[H: CheckHost](
 			true) != null {
 				// **A `let mut` of a literal that the body later grows holds text of
 				// its own** (0.0.232).
+				bound = check_core_method_named("String")
+			} else if mutable && names.len() == 1 && shape.len() == 0 && state.flow.grown_only_text.contains(name) && found.is_a_view() && is_text_type(found.unseen()) && !state.flow.text_slot_views.contains(id_of(check_core_stmt_slot_read(value)) as i64) && !state.facts.mut_view_reads.contains_key(id_of(value) as i64) {
+				// **Any other view a `let mut` grows is copied into text of its
+				// own** (ADR-text-representation-v2 D32, D33, #3135).
+				check_core_stmt_copied_view(state, world, name, value, span)
 				bound = check_core_method_named("String")
 			} else {
 				// **A number nothing typed is open** (ADR-285 D1).

@@ -864,6 +864,34 @@ pub(crate) fn check_core_stmt_given_cut(state: &mut CheckState, world: &CheckWor
     state.hands_over_name(world, &source, &to, span);
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_copied_view(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, value: &Expr, span: &Span) {
+    state.facts.grown_views.insert(node_key(value));
+    let root = match check_core_stmt_copied_root(value) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let source: String = match root {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+        _ => return,
+    };
+    let held = match state.binding(&source) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if !held.lent && !state.a_lent_let(world, root) { return; }
+    let shown = check_core_stmt_read_shown(world, value);
+    let written = if shown == "…" { nikaia_std::block::Text::from(source.to_string()) } else { shown };
+    state.findings.push(check_refusal("NK2106", span, format!("`{}` is given to `{}`, which changes it, but `{}` is only borrowed here.", written, name, source), vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place): a view that changes takes its text, which is not yours to give (ADR-text-representation-v2 D33).", source), String::from("Nikaia never makes a copy behind your back.")], Some(format!("Hand over a copy: `{}.clone()`; or, where `{}` is a parameter, take it as `keep {}`.", written, source, source))));
+}
+
+pub(crate) fn check_core_stmt_copied_root(value: &Expr) -> Option<&Expr> {
+    match value {
+        Expr::Variable(_, _) => Some(value),
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_stmt_copied_root(base) },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_stmt_copied_root(base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_stmt_copied_root(base) },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); check_core_stmt_copied_root(receiver) },
+        Expr::Coalesce { value: read, .. } => { let read = nikaia_std::boxed::open(read); check_core_stmt_copied_root(read) },
+        _ => None,
+    }
+}
+
 pub(crate) fn check_core_stmt_given_source(value: &Expr) -> Option<&Expr> {
     match value {
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); Some(base) },
@@ -1175,7 +1203,10 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     } else if mutable && names.len() == 1 && shape.is_empty() && state.flow.grown_text.contains(nikaia_std::index::as_text(&name)) && found.is_a_view() && given_cut_source(value, world.words).is_some() {
         check_core_stmt_given_cut(state, world, &name, value, span);
         bound = check_core_method_named("String");
-    } else if mutable && state.flow.grown_text.contains(nikaia_std::index::as_text(&name)) && found.is_a_view() && state.text_literal(world, &check_core_method_named("String"), value, true).is_some() { bound = check_core_method_named("String"); } else {
+    } else if mutable && state.flow.grown_text.contains(nikaia_std::index::as_text(&name)) && found.is_a_view() && state.text_literal(world, &check_core_method_named("String"), value, true).is_some() { bound = check_core_method_named("String"); } else if mutable && names.len() == 1 && shape.is_empty() && state.flow.grown_only_text.contains(nikaia_std::index::as_text(&name)) && found.is_a_view() && is_text_type(&found.unseen()) && !state.flow.text_slot_views.contains(&(id_of(check_core_stmt_slot_read(value)) as i64)) && !state.facts.mut_view_reads.contains_key(&(id_of(value) as i64)) {
+        check_core_stmt_copied_view(state, world, &name, value, span);
+        bound = check_core_method_named("String");
+    } else {
         if !(found.is_unknown() && state.number_shaped(world, value)) { state.constant_fits(world, value, None, span); }
         if found.is_unknown() {
             let met = state.views_meet_owned_text(world, value);
