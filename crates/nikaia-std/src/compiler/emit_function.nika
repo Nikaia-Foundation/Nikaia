@@ -974,14 +974,15 @@ impl EmitState {
 					let at = source_at ?? 0
 					let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 					source_mixed = emit_holds_mixed_text(world, args[at].ty, seen)
-					// Only where the result holds such text too: `Event.tag` is
-					// owned, so `handed_over(d: ref Document) -> Vec[Event]` views
-					// only what the document views.
+					// Only where the result holds such text too, or a view a
+					// read of it may become (#3215: `Ev.tag` a view, filled by
+					// `cut(d.tag)`): `Event.tag` is owned, so `handed_over(d: ref
+					// Document) -> Vec[Event]` views only what the document views.
 					match ret_type {
 						each => {
 							let mut seen_ret: collections::BTreeSet[String] = collections::BTreeSet()
 							source_mixed = source_mixed
-								&& emit_holds_mixed_text(world, each, seen_ret)
+								&& emit_holds_viewed_text(world, each, seen_ret)
 						},
 						null => {
 							source_mixed = false
@@ -2167,6 +2168,47 @@ fn emit_holds_mixed_text(
 	return false
 }
 
+/// Whether a type holds text a view of a parameter's text may become: mixed
+/// text (ADR-text-representation-v2 D15) or a text view, in itself, its
+/// generics or a field of a struct of this file (#3215).
+fn emit_holds_viewed_text(
+	world: ref EmitWorld,
+	ty: ref Type,
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	if ty.either {
+		return true
+	}
+	let own = world.words.resolve(ty.name)
+	if own == "String" && ty.is_view {
+		return true
+	}
+	for inner in ty.generics {
+		if emit_holds_viewed_text(world, inner, seen) {
+			return true
+		}
+	}
+	if seen.contains(own) {
+		return false
+	}
+	seen.insert(own.clone())
+	for item in world.items {
+		match item.node {
+			Item::Struct { name, fields, .. } => {
+				if world.words.resolve(name) == own {
+					for field in fields {
+						if emit_holds_viewed_text(world, field.ty, seen) {
+							return true
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
 /// Whether a type holds text the value itself owns or may own: an owned
 /// `String`, mixed text (ADR-text-representation-v2 D15), in itself, its
 /// generics or a field of a struct of this file. A view read out of such text
@@ -2338,6 +2380,27 @@ fn emit_lends_own_text(
 	// **What a loop over a part of the parameter binds is the parameter's
 	// own** (#2417): `for x in n.items` lends only what `x`'s uses lend, an
 	// element of a list of this file, not every text the list may hold.
+	// **A `??` only looked at or copied copies both its sides** (#3215):
+	// `f"<{n.tag ?? "-"}>"` lends nothing of `n`.
+	let mut grew = true
+	while grew {
+		grew = false
+		for each in all {
+			match each {
+				Expr::Coalesce { value, fallback, id } => {
+					if fine.contains(id.get()) {
+						for side in [id_of(value), id_of(fallback)] {
+							if !fine.contains(side) {
+								fine.insert(side)
+								grew = true
+							}
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
 	let heads = loops_in_block(body)
 	for each in all {
 		let id = id_of(each)
