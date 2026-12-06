@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1663] — 2026-12-06
+
+**std: NotText carries an io::BadText (source, bad line, offset, line); io::lines(numbered: false) counts no line (ADR-not-text-v1, ADR-platform-layer-v1) (#3410)**
+- NotText says where the bad bytes were. | `io::IoError::NotText` carries an `io::BadText`: `what` (where the bytes came from), `bytes` (the bad line), `offset` (the first bad byte, counted from 0) and `line` (counted from 1). It prints `not valid UTF-8: standard input:3 (byte 10)`. `io::lines(numbered: false)` counts no lines, and `line` is then null.
+
 ## [0.0.1662] — 2026-12-06
 
 **A map test finds a text key of every length 0-17 and misses one changed at each byte**
