@@ -979,15 +979,16 @@ built, Part II 12.4 counts an arm that fails as an arm that ended first, the
 default policy here, so a program written today keeps its meaning across the
 change. (Built in #1237: `NK2126` is the warning.)
 
-### D45 - A pausing task that shares nothing may be polled on the pool as a whole (owner, 2026-12-03, by D20 and ADR-328 D10; #1232).
+### D45 - A pausing task that shares nothing is polled on the pool as a whole (owner, 2026-12-03 and 2026-12-06, by D20 and ADR-328 D10; #1232).
 
 *Narrows [ADR-328](adr-328.md) D10 to tasks that share something; replaces the
 fourth sentence of §6. Its "the duration and not the meaning" is narrowed by
 D47: after a crash nobody took, what the siblings did by then is not fixed.*
 
 A pausing task started by `async` that **shares nothing** and is not small (D20's
-size rule: no loop, no recursion and no call that is not inlined) may be polled on
-the pool as a whole instead of on its group's thread. *Shares nothing* is two
+size rule: no loop, no recursion and no call that is not inlined) is polled on the
+pool as a whole instead of on its group's thread, always: also when it only
+waits, and also when it may fail. *Shares nothing* is two
 facts, both proved by the checker for each `async` task:
 
 1. the task borrows nothing; and
@@ -1001,6 +1002,26 @@ work runs beside what follows; the compiler decides only *where*, which changes
 the duration and not the meaning (D20). The tasks of one group that stay on its
 thread may still share plain-counted values among themselves; that is exactly
 what keeps a task from moving.
+
+**Always, not by a guess (owner, 2026-12-06).** The compiler does not try to
+tell a task that only waits from one that computes between its pauses. It could
+see that a task only waits (no loop, no recursion and no working call between
+two pauses), but not how long a mixed task computes, which mostly depends on
+data known at run time; measuring at run time is the clock this decision
+rejects. Staying gains nothing measurable, and moving can only help, so every
+such task moves (measured in #1232 at 30832f231, wall time natively on four
+cores, instructions with callgrind, in place against moved):
+
+* four tasks that sleep 5 ms, compute a checksum of 2M steps and sleep 5 ms:
+  47.0 ms against 22.1 ms;
+* the same without the checksum: 13.0 ms against 13.2 ms, 557k against 632k
+  instructions;
+* three tasks that sleep 50 ms: 53.4 ms against 53.4 ms, 547k against 622k
+  instructions.
+
+A move costs about 19,000 instructions, some 10 µs, per task. A task that only
+waits gains nothing by moving, but it loses nothing either. A task that stays
+in place and has woken waits until the line it shares a thread with pauses.
 
 **Why it is sound.** ADR-328 D10 keeps a pausing task in its group for two
 reasons; neither holds for such a task.
