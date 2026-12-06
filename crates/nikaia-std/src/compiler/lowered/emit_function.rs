@@ -578,6 +578,7 @@ impl EmitState {
                         walk.trusting = fast;
                         spelled = self.emit_fn_ty(world, walk, host, &ty, &position, &key, &pname);
                         walk.trusting = outer;
+                        if reference == "" && spelled.starts_with("&'a Vec<") && emit_stores_its_elements(world, &args, &stores, each) { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'a "), || "").to_string())); }
                         if on_a_cycle && runs && reference.starts_with('&') && !reference.starts_with("&mut") && (spelled.starts_with("impl Fn(") || spelled.starts_with("impl for<")) {
                             let bound = nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("impl "), || "").to_string());
                             spelled = format!("dyn {}", bound);
@@ -951,6 +952,22 @@ pub(crate) fn emit_split_root(group: &[i64], at: i64) -> i64 {
     let mut here = at;
     while *nikaia_std::index::get(&group, nikaia_std::index::at(here)) != here { here = *unsafe { nikaia_std::proven::read(&group, (here) as usize) }; }
     here
+}
+
+#[inline(always)]
+pub(crate) fn emit_stores_its_elements(world: &EmitWorld<'_, '_, '_, '_>, args: &[FnArg], stores: &[EmitPair], source: &FnArg) -> bool {
+    if source.mutable || !source.ty.is_view || source.ty.generics.len() != 1 { return false; }
+    if emit_text(world, source.ty.name) != "Vec" || !unsafe { nikaia_std::proven::read(&source.ty.generics, (0) as usize) }.is_view { return false; }
+    let name = emit_text(world, source.name);
+    if emit_store_place(stores, &name) { return false; }
+    for pair in stores.iter() {
+        if pair.second != name { continue; }
+        let place = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&a| { emit_text(world, a.name) == pair.first }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if place.ty.generics.len() != 1 || emit_text(world, place.ty.name) != "Vec" { return false; }
+        let held = (*unsafe { nikaia_std::proven::read(&place.ty.generics, (0) as usize) }).clone();
+        if held.name == source.ty.name || !held.is_view { return false; }
+    }
+    true
 }
 
 pub(crate) fn emit_holds_a_ref_of_a_type(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool {

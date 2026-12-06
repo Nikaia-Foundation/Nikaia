@@ -398,27 +398,59 @@ fn vc_calls(
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Vec[VcCall] {
+	let mut nodes: Vec[ref Expr] = []
+	check_visit_stmt_into(stmt, nodes)
+	return vc_calls_of(stmt, nodes, ask, holes_of)
+}
+
+/// `vc_calls`, read off `nodes`, which `check_visit_stmt_into` gave for
+/// `stmt` (#3324). An `emit` hands no call here.
+fn vc_calls_of(
+	stmt: ref Stmt,
+	nodes: ref Vec[ref Expr],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Vec[VcCall] {
 	let mut out: Vec[VcCall] = []
 	match stmt {
-		Stmt::Let { value, .. } => vc_calls_in(value, ask, holes_of, out),
-		Stmt::Comptime { value, .. } => vc_calls_in(value, ask, holes_of, out),
-		Stmt::Assign { target, value, .. } => {
-			vc_calls_in(target, ask, holes_of, out)
-			vc_calls_in(value, ask, holes_of, out)
-		}
-		Stmt::For { iter, .. } => vc_calls_in(iter, ask, holes_of, out),
-		Stmt::While { cond, .. } => vc_calls_in(cond, ask, holes_of, out),
-		Stmt::Return(value) => {
-			let returned = value ?? return out
-			vc_calls_in(returned, ask, holes_of, out)
-		}
-		Stmt::Expr(expr) => vc_calls_in(expr, ask, holes_of, out),
+		Stmt::Emit(_) => return out,
 		else => {},
 	}
+	vc_calls_through(nodes, ask, holes_of, out)
 	return out
 }
 
+/// The calls at `nodes`, a walk's nodes in its order, each literal's holes
+/// walked right after it.
+fn vc_calls_through(
+	nodes: ref Vec[ref Expr],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut out: Vec[VcCall],
+) {
+	for node in nodes {
+		vc_call_at(node, ask, holes_of, out)
+		if check_visit_has_holes(node) {
+			for hole in holes_of(node) {
+				vc_calls_in(hole, ask, holes_of, out)
+			}
+		}
+	}
+}
+
+/// The calls in `expr` and everything it holds outside its blocks: one list
+/// of its nodes, not one per node (#3324).
 fn vc_calls_in(
+	expr: ref Expr,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut out: Vec[VcCall],
+) {
+	vc_calls_through(check_visit_preorder(expr), ask, holes_of, out)
+}
+
+/// The call `expr` is itself, pushed to `out`.
+fn vc_call_at(
 	expr: ref Expr,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -498,14 +530,6 @@ fn vc_calls_in(
 			})
 		}
 		else => {}
-	}
-	if check_visit_has_holes(expr) {
-		for hole in holes_of(expr) {
-			vc_calls_in(hole, ask, holes_of, out)
-		}
-	}
-	for child in check_visit_children(expr) {
-		vc_calls_in(child, ask, holes_of, out)
 	}
 }
 
@@ -688,7 +712,10 @@ fn vc_changes(
 		}
 		else => {}
 	}
-	for call in vc_calls(stmt, ask, holes_of) {
+	// One list of the statement's nodes gives its calls and its blocks (#3324).
+	let mut nodes: Vec[ref Expr] = []
+	check_visit_stmt_into(stmt, nodes)
+	for call in vc_calls_of(stmt, nodes, ask, holes_of) {
 		if call.method {
 			let root = call.root ?? continue
 			let method = call.callee ?? continue
@@ -704,7 +731,9 @@ fn vc_changes(
 			}
 		}
 	}
-	for inner in check_visit_stmt_blocks(stmt) {
+	let mut blocks: Vec[ref Block] = []
+	check_visit_stmt_blocks_of(stmt, nodes, blocks)
+	for inner in blocks {
 		for each in inner.stmts {
 			if vc_changes(each.node, name, ask, holes_of, walk) {
 				return true

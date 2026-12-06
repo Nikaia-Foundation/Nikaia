@@ -1279,6 +1279,13 @@ impl EmitState {
 						walk.trusting = fast
 						spelled = self.emit_fn_ty(world, walk, host, ty, position, key, pname)
 						walk.trusting = outer
+						// **A lent list whose elements alone are stored**
+						// (#3324) is lent for the call: `&Vec<&'a T>`.
+						if reference == ""
+							&& spelled.starts_with("&'a Vec<")
+							&& emit_stores_its_elements(world, args, stores, each) {
+								spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
+							}
 						if on_a_cycle
 							&& runs
 							&& reference.starts_with("&")
@@ -2032,6 +2039,44 @@ fn emit_split_root(group: ref Vec[i64], at: i64) -> i64 {
 		here = group[here]
 	}
 	return here
+}
+
+/// **A lent list of views whose elements, not the list, are stored**
+/// (#3324): `fn kids(nodes: ref Vec[ref Node], mut out: Vec[ref Node])`
+/// pushes what the elements view, so the list is lent for the call alone,
+/// `nodes: &Vec<&'a Node>`; tying its loan to `'a` kept a reused list
+/// borrowed while the place lived.
+fn emit_stores_its_elements(
+	world: ref EmitWorld,
+	args: ref Vec[FnArg],
+	stores: ref Vec[EmitPair],
+	source: ref FnArg,
+) -> bool {
+	if source.mutable || !source.ty.is_view || source.ty.generics.len() != 1 {
+		return false
+	}
+	if emit_text(world, source.ty.name) != "Vec" || !source.ty.generics[0].is_view {
+		return false
+	}
+	let name = emit_text(world, source.name)
+	if emit_store_place(stores, name) {
+		return false
+	}
+	for pair in stores {
+		if pair.second != name {
+			continue
+		}
+		let place = args.iter().find(fn(a) { emit_text(world, a.name) == pair.first })
+			?? return false
+		if place.ty.generics.len() != 1 || emit_text(world, place.ty.name) != "Vec" {
+			return false
+		}
+		let held = place.ty.generics[0].clone()
+		if held.name == source.ty.name || !held.is_view {
+			return false
+		}
+	}
+	return true
 }
 
 /// Whether a type holds a `ref` of anything but text (`ref Node`,

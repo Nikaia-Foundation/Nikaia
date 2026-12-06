@@ -662,6 +662,8 @@ pub(crate) fn prover_outside_function(found: &mut ProverOutside, item: &Spanned<
 pub(crate) fn prover_outside_block(found: &mut ProverOutside, block: &Block, key: &str, tail: bool, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, proof: &mut OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) {
     let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
     let before = proof.saved();
+    let mut nodes: Vec<&Expr> = vec![];
+    let mut blocks: Vec<&Block> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
         match &stmt.node {
@@ -740,12 +742,20 @@ pub(crate) fn prover_outside_block(found: &mut ProverOutside, block: &Block, key
             },
             _ => { },
         }
-        for expr in check_visit_stmt(&stmt.node) { prover_outside_expr(found, expr, key, &tainted, &sources, &proof, words, library, state, &mut &mut *holes_of); }
+        nodes.clear();
+        check_visit_stmt_into(&stmt.node, &mut nodes);
+        for expr in nodes.iter() {
+            let expr = *expr;
+            prover_outside_expr(found, expr, key, &tainted, &sources, &proof, words, library, state, &mut &mut *holes_of);
+        }
         let mut then = match &stmt.node {
             Stmt::Expr(inner) => matches!(inner, Expr::If { .. }),
             _ => false,
         };
-        for inner in check_visit_stmt_blocks(&stmt.node) {
+        blocks.clear();
+        check_visit_stmt_blocks_of(&stmt.node, &nodes, &mut blocks);
+        for inner in blocks.iter() {
+            let inner = *inner;
             let guarded = then;
             let mut saved: collections::BTreeSet<String> = collections::BTreeSet::new();
             if then {
@@ -1076,7 +1086,7 @@ impl OutsideProof {
             },
             _ => { },
         }
-        let __keep_63771 = nikaia_std::tether::Keep::new();
+        let __keep_64024 = nikaia_std::tether::Keep::new();
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.operand_start(first, outside, words)
     }
@@ -1430,20 +1440,28 @@ pub(crate) fn prover_leaving_spelled(func: &Expr, words: &winnow_grammar::Intern
 }
 
 pub(crate) fn prover_binds_anywhere(block: &Block, names: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
-    for stmt in block.stmts.iter() {
-        for expr in check_visit_stmt(&stmt.node) {
-            match expr {
-                Expr::Match { arms, .. } => {
-                    for arm in arms.iter() {
-                        let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
-                        prover_pattern_names(&arm.pattern, words, &mut bound);
-                        for name in bound.iter() { if names.contains(nikaia_std::index::as_text(&name)) { return true; } }
-                    }
-                },
-                _ => { },
+    let mut blocks: Vec<&Block> = vec![block];
+    let mut nodes: Vec<&Expr> = vec![];
+    while !blocks.is_empty() {
+        let next = match blocks.pop() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        for stmt in next.stmts.iter() {
+            nodes.clear();
+            check_visit_stmt_into(&stmt.node, &mut nodes);
+            for expr in nodes.iter() {
+                let expr = *expr;
+                match expr {
+                    Expr::Match { arms, .. } => {
+                        for arm in arms.iter() {
+                            let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
+                            prover_pattern_names(&arm.pattern, words, &mut bound);
+                            for name in bound.iter() { if names.contains(nikaia_std::index::as_text(&name)) { return true; } }
+                        }
+                    },
+                    _ => { },
+                }
             }
+            check_visit_stmt_blocks_of(&stmt.node, &nodes, &mut blocks);
         }
-        for inner in check_visit_stmt_blocks(&stmt.node) { if prover_binds_anywhere(inner, names, words) { return true; } }
     }
     false
 }

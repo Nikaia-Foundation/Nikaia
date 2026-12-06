@@ -1412,6 +1412,10 @@ fn prover_outside_block(
 	let last = block.stmts.len() - 1
 	// What a guard or a binding proves holds to the end of its block.
 	let before = proof.saved()
+	// One list of nodes and one of blocks for the whole block, emptied for
+	// each statement (#3324).
+	let mut nodes: Vec[ref Expr] = []
+	let mut blocks: Vec[ref Block] = []
 	for (at, stmt) in block.stmts.iter().enumerate() {
 		match stmt.node {
 			Stmt::Let { names, value, mutable, .. } => {
@@ -1576,7 +1580,9 @@ fn prover_outside_block(
 			},
 			else => {},
 		}
-		for expr in check_visit_stmt(stmt.node) {
+		nodes.clear()
+		check_visit_stmt_into(stmt.node, nodes)
+		for expr in nodes {
 			prover_outside_expr(
 				found,
 				expr,
@@ -1599,7 +1605,9 @@ fn prover_outside_block(
 			},
 			else => false,
 		}
-		for inner in check_visit_stmt_blocks(stmt.node) {
+		blocks.clear()
+		check_visit_stmt_blocks_of(stmt.node, nodes, blocks)
+		for inner in blocks {
 			// The block restores `operands` itself (`restore`); only what
 			// `guard_then` adds before it is kept here to be taken back (#2382).
 			let guarded = then
@@ -2897,27 +2905,32 @@ fn prover_binds_anywhere(
 	names: ref collections::BTreeSet[String],
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
-	for stmt in block.stmts {
-		for expr in check_visit_stmt(stmt.node) {
-			match expr {
-				Expr::Match { arms, .. } => {
-					for arm in arms {
-						let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-						prover_pattern_names(arm.pattern, words, bound)
-						for name in bound {
-							if names.contains(name) {
-								return true
+	// The blocks still to read wait in one list, and one list holds a
+	// statement's nodes (#3324); the answer does not depend on the order.
+	let mut blocks: Vec[ref Block] = [block]
+	let mut nodes: Vec[ref Expr] = []
+	while blocks.len() > 0 {
+		let next = blocks.pop() ?? return false
+		for stmt in next.stmts {
+			nodes.clear()
+			check_visit_stmt_into(stmt.node, nodes)
+			for expr in nodes {
+				match expr {
+					Expr::Match { arms, .. } => {
+						for arm in arms {
+							let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+							prover_pattern_names(arm.pattern, words, bound)
+							for name in bound {
+								if names.contains(name) {
+									return true
+								}
 							}
 						}
-					}
-				},
-				else => {},
+					},
+					else => {},
+				}
 			}
-		}
-		for inner in check_visit_stmt_blocks(stmt.node) {
-			if prover_binds_anywhere(inner, names, words) {
-				return true
-			}
+			check_visit_stmt_blocks_of(stmt.node, nodes, blocks)
 		}
 	}
 	return false

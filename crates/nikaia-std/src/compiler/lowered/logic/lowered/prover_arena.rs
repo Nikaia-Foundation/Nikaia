@@ -526,7 +526,7 @@ impl TermArena {
 pub(crate) fn merged_ids(a: &[i64], b: &[i64]) -> Vec<i64> {
     if b.is_empty() { return a.copy_owned(); }
     if a.is_empty() { return b.copy_owned(); }
-    let mut out: Vec<i64> = vec![];
+    let mut out: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, b.len() as i64) }));
     let mut i: i64 = 0;
     let mut j: i64 = 0;
     while ((i) as usize) < a.len() && ((j) as usize) < b.len() {
