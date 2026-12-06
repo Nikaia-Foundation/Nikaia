@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1653] — 2026-12-06
+
+**Builders' changes (#2782, #3009)**
+- The bounds walk keeps the lengths a function's nullable struct or list result is found to have where `?? return` takes its value: `let s = book.split(a) ?? return null; s.lits[1]` is proved when every value return builds `lits` of two.
+- Bounds: a `while` counter stepped by a constant (`t += 8` under `t < 64`) is bounded by its turns, so block-wise reads `k[t + 7]` are proved (#3009).
+
 ## [0.0.1652] — 2026-12-06
 
 **A pausing task that may fail moves to the pool too (ADR-async-v7 D45) (#3389)**
