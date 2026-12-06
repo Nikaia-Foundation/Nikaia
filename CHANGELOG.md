@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1651] — 2026-12-06
+
+**winnow-grammar pinned at 61266af: a cut's stash work hands no pointer into the input to a call, so par_fold keeps the parse position in registers (#3349)**
+- Grammar runtime: a cut no longer makes a par_fold reload the parse position for every item. examples/1brc.nika runs 189.8 instructions a row optimized and 191.8 safe at 16 units, down from 197.8 and 202.8 (#3349).
+
 ## [0.0.1650] — 2026-12-06
 
 **File::line, and two tasks appending whole lines to one file meet nothing (ADR-races-v1 D2) (#3377)**
