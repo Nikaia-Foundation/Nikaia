@@ -10284,8 +10284,68 @@ fn prover_blocks_in(
 				)
 			}
 		},
+		// **A literal's parts are reached too** (ADR-369 D2, #3064): a rule
+		// literal inside a list, a tuple or another literal is the block of
+		// its `assert`s, which stands there as it does in a `let`.
+		Expr::ListLit { .. } | Expr::Tuple(..) | Expr::StructLit { .. } | Expr::With { .. } => {
+			for part in prover_literal_parts(expr) {
+				prover_blocks_in(
+					walk,
+					part,
+					scope,
+					at,
+					program,
+					words,
+					own,
+					library,
+					ask,
+					model,
+					escape,
+					holes_of,
+					unaliased,
+					written_of,
+					condition,
+				)
+			}
+		},
 		else => {},
 	}
+}
+
+/// The parts a list, tuple or struct literal (or a `with`) is built of.
+fn prover_literal_parts(expr: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match expr {
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				out.push(item)
+			}
+		},
+		Expr::Tuple(parts, _) => {
+			for part in parts {
+				out.push(part)
+			}
+		},
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				match field.value {
+					value => out.push(value),
+					null => {},
+				}
+			}
+		},
+		Expr::With { base, fields, .. } => {
+			out.push(base)
+			for field in fields {
+				match field.value {
+					value => out.push(value),
+					null => {},
+				}
+			}
+		},
+		else => {},
+	}
+	return out
 }
 
 /// A nested block: a lambda's body, `lambda` its parameters, knows what the
