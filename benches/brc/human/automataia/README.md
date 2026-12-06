@@ -17,10 +17,10 @@ taken.
   end of an unpadded file, panics on a name longer than 32 bytes and loops
   forever on more than 4 096 stations. It runs only **derived and corrected**,
   with [`v16-derived.patch`](v16-derived.patch) applied to a copy
-  (`../humans.sh` does that). The patch's header gives the reason for every
+  (`../../brc.nika` does that). The patch's header gives the reason for every
   hunk; it adds no speed. The patch is under the same MIT licence, with the
   original notice kept.
 
-[`../humans.sh`](../humans.sh) builds both at the bench's settings and at the
+[`../../brc.nika`](../../brc.nika) builds both at the bench's settings and at the
 authors' and counts them; [`../build.sh`](../build.sh) says how the authors'
 settings are overridden.

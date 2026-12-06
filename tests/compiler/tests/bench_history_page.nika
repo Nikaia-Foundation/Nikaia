@@ -1,7 +1,14 @@
 // tools/bench-history.nika page (#3290): on a history of three days, the
 // chart of the last 30 days, Nikaia's instructions divided by the Rust
 // entry's (`first` dashed, `speed` solid, a case without `speed` with one
-// line), and the table of the newest day.
+// line), and the table of the newest day; the yaml suites (#3291) in panels
+// of their own, Nikaia at both overflow-check settings over the fastest Rust
+// program of the row (`checks-on` dashed, `checks-off` solid), and a yaml
+// section in the columns of `benches/yaml/README.md`; 1BRC (#3292) in a panel
+// of its own, a line per Nikaia program at 1 codegen unit (dashed) and 16
+// (solid) over the fastest Rust program of the setting, never the C++ entry
+// `human-lehuyduc` though it is the fastest, and a 1BRC section, a program
+// counted at one setting only with the other's cells empty.
 use std::env
 use std::fs
 use std::process
@@ -29,6 +36,25 @@ fn main() throws {
 		history.push_str(f"{head}\tn-body\tspeed\t{day[2]}\t1\n")
 		history.push_str(f"{head}\tbinary-trees\trust\t1000\t1\n")
 		history.push_str(f"{head}\tbinary-trees\tfirst\t3400\t1\n")
+		let yaml = f"{day[0]}\t123456789\t0.0.1700"
+		history.push_str(f"{yaml}\tyaml-events\tlarge\tchecks-on\t{day[1]}0000000\t29200000\n")
+		history.push_str(f"{yaml}\tyaml-events\tlarge\tchecks-off\t{day[2]}0000000\t26900000\n")
+		history.push_str(f"{yaml}\tyaml-events\tlarge\tlibyaml\t1200000000\t22500000\n")
+		history.push_str(f"{yaml}\tyaml-events\tlarge\tsaphyr-parser\t1000000000\t20000000\n")
+		history.push_str(f"{yaml}\tyaml-typed\tlarge\tchecks-on\t5037600000\t31900000\n")
+		history.push_str(f"{yaml}\tyaml-typed\tlarge\tchecks-off\t4466200000\t30600000\n")
+		history.push_str(f"{yaml}\tyaml-typed\tlarge\tserde_yaml\t4107700000\t27700000\n")
+		for units in ["1", "16"] {
+			let brc = f"{day[0]}\t123456789\t0.0.1700\tbrc\t{units}"
+			history.push_str(f"{brc}\tfast.nika\t{day[2]}00000\t34000\n")
+			history.push_str(f"{brc}\tnaive.nika\t{day[1]}00000\t150000\n")
+			if units == "1" {
+				history.push_str(f"{brc}\t1brc.nika\t{day[1]}0000\t49000\n")
+			}
+			history.push_str(f"{brc}\tai2\t5500000\t39000\n")
+			history.push_str(f"{brc}\thuman-beowolx\t{units}0300000\t27000\n")
+			history.push_str(f"{brc}\thuman-lehuyduc\t1500000\t100000\n")
+		}
 	}
 	fs::write("history.tsv", tmp, history)
 	fs::create_dir("out", tmp)

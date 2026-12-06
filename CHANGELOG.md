@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1657] — 2026-12-06
+
+**Builders' changes (#3291, #3292)**
+- Benchmark history | The performance page's daily history also shows the yaml package against unsafe-libyaml, saphyr-parser, serde_yaml and saphyr (events, trees, typed records), as panels of their own and a table in the columns of benches/yaml/README.md.
+- The benchmark history (research/performance) shows 1BRC: each Nikaia program's instructions over the fastest Rust program's, at 1 and 16 codegen units, counted daily by benches/brc/brc.nika
+- benches/brc/brc.nika replaces brc.sh and human/humans.sh; `--tsv` prints 1BRC's rows of the benchmark history
+
 ## [0.0.1656] — 2026-12-06
 
 **Builders' changes (#3343, #3344)**
