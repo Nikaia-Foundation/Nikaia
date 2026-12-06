@@ -3263,13 +3263,14 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
             Escape::Outer(name) => { outer.push(nikaia_std::block::Text::from(name.to_string())); },
         }
     }
-    let mut shedding: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut outer = outer;
+    let mut shedding: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut outer = outer;
     for keeper in outer.iter() { if sheds_across(keeper, path, walk) { shedding.push(nikaia_std::block::Text::from(keeper.to_string())); } }
     if bound_first && !shedding.is_empty() { return; }
     if task && leaves {
         plan.refusals.push(source_refusal(source, "is passed to a task and also returned from this function.", "The task may outlive the caller, or the caller the task, so neither can be the one that keeps the data alive.", "Give the task a copy with `.clone()`, or pass the task only what it needs and return the rest."));
         return;
     }
+    let per_buffer = !shedding.is_empty() && (shedding.len() as i64) == outer.len() as i64 && all_held(&id.clone(), &shedding, walk);
     let mut keep = KeepAt::Frame;
     if task {
         keep = KeepAt::Task;
@@ -3277,7 +3278,7 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
     } else if leaves {
         keep = KeepAt::Param;
         plan.takes_keep = true;
-    } else if !shedding.is_empty() && (shedding.len() as i64) == outer.len() as i64 {
+    } else if per_buffer {
         keep = KeepAt::Element(source_at(source));
         held_one_per_buffer(&id.clone(), source, &outer, walk, plan);
         if walk.reads.contains(&source_at(source)) { plan.reads.insert(source_at(source)); }
@@ -3375,6 +3376,26 @@ pub(crate) fn held_one_per_buffer(id: &(i64, String), source: &Source, shedding:
             }
         }
     }
+}
+
+pub(crate) fn all_held(id: &(i64, String), shedding: &[String], walk: &BufferWalk) -> bool {
+    let mut held: collections::BTreeSet<(String, i64)> = collections::BTreeSet::new();
+    for (place, puts) in walk.puts_into.iter() {
+        if !a_name_among(&place.1, shedding) { continue; }
+        for (arg, origins) in puts.by_arg.iter() {
+            let arg = nikaia_std::num::value(arg);
+            if origins.contains(&id) { held.insert((nikaia_std::block::Text::from(place.1.to_string()), arg.clone())); }
+        }
+    }
+    for (place, puts) in walk.puts_into.iter() {
+        for (arg, origins) in puts.by_arg.iter() {
+            let arg = nikaia_std::num::value(arg);
+            if !held.contains(&(nikaia_std::block::Text::from(place.1.to_string()), arg.clone())) { continue; }
+            if origins.is_empty() { return false; }
+            for origin in origins.iter() { if !walk.sources.contains_key(origin) { return false; } }
+        }
+    }
+    true
 }
 
 pub(crate) fn hold(place: &(i64, String), arg: i64, statement: i64, plan: &mut BufferPlan) {

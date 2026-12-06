@@ -1,0 +1,63 @@
+// A map that drops entries in a loop, given owned text beside views of a
+// parameter, a literal or views of a local buffer, keeps them all
+// (ADR-282 D14, #3066): it compiled to Rust that refused the owned text.
+use std::collections
+
+fn make(s: String) -> String {
+	let mut o = String()
+	o.push_str(s)
+	o.push_str(" tail")
+	o
+}
+
+fn keyed(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
+	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for k in keys {
+		let n = k.split(":").last() ?? continue
+		m.insert(n, 1)
+	}
+	for k in more {
+		let x = make(k)
+		m.insert(x, 2)
+	}
+	m.len()
+}
+
+fn valued(keys: ref Vec[String], more: ref Vec[String]) -> i64 {
+	let mut m: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	for k in keys {
+		let n = k.split(":").last() ?? continue
+		m.insert(1, n)
+	}
+	for k in more {
+		let x = make(k)
+		m.insert(2, x)
+	}
+	m.len()
+}
+
+fn pieces(keys: ref Vec[String], more: ref Vec[String]) -> String {
+	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	m.insert("lit", 0)
+	m.insert(keys[0], 1)
+	for k in more {
+		let x = make(k)
+		for w in x.split(" ") {
+			m.insert(w, 2)
+			break
+		}
+	}
+	let mut out = String()
+	for (k, v) in m {
+		out.push_str(f"{k}={v} ")
+	}
+	out
+}
+
+fn main() throws {
+	let keys = ["a:b", "c:d"]
+	let more = ["e", "f"]
+	println(keyed(keys, more))
+	println(valued(keys, more))
+	println(pieces(keys, more))
+}
