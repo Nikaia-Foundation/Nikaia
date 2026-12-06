@@ -29,7 +29,7 @@
 
 // `runtime/hash.nika` imports `std::hash`, so its names stand at the package root
 // (#1601), not in a `hash` module of their own.
-use crate::runtime::{fx_add, fx_finish, hash_bytes, hash_long, hash_short};
+use crate::runtime::{fx_add, fx_finish, hash_bytes};
 use std::hash::{BuildHasherDefault, Hasher};
 
 /// **A map**: `std`'s own type over `hashbrown`'s table (`map.rs`,
@@ -124,20 +124,6 @@ impl Hasher for FxHasher {
     fn finish(&self) -> u64 {
         fx_finish(self.hash)
     }
-}
-
-/// **What [`FxHasher`] gives a text** (`str`'s `Hash`: the bytes, then the
-/// byte `0xff`), worked out without a hasher: the map's hash of a text key
-/// under the fast hasher (`map.rs`). A key of up to 16 bytes is hashed inline,
-/// a longer one by the call.
-#[inline(always)]
-pub(crate) fn fx_text(bytes: &[u8]) -> u64 {
-    let word = if bytes.len() <= 16 {
-        hash_short(bytes)
-    } else {
-        hash_long(bytes)
-    };
-    fx_finish(fx_add(fx_add(0, word), 0xff))
 }
 
 /// **One CRC-32C step over a word** (ADR-371 D5): the CRC-32C of `word`'s

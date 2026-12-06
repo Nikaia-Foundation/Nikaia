@@ -113,9 +113,9 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 | Nikaia, `naive.nika` | 359.0⁴ | 6.41 | 350.3⁴ | 6.71 | 375³ |
 | Rust, AI variant 1 (`ai1`) | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
 | Rust, AI variant 2 (`ai2`) | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
-| **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 200.0² | 1.13 | 202.8² | 1.13 | 641² |
-| **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 193.8² | 1.91 | 199.9² | 1.13 |  |
-| Nikaia optimized, `examples/1brc.nika`, overflow checks off | 194.7² | 1.91 | 199.9² | 1.13 |  |
+| **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 196.9⁵ | 1.23 | 202.8⁵ | 1.16 | 641² |
+| **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 191.7⁵ | 1.91 | 197.8⁵ | 1.13 |  |
+| Nikaia optimized, `examples/1brc.nika`, overflow checks off | 192.6⁵ | 1.91 | 197.8⁵ | 1.14 |  |
 | **Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust | 141.4³ | 0.14 | 145.0³ | 0.14 | 1603³ |
 | **Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust | 94.3¹ | 0.14 | 94.3¹ | 0.14 |  |
 | Nikaia optimized, `fast.nika`, overflow checks off | 91.3³ | 0.14 | 91.3³ | 0.14 |  |
@@ -154,6 +154,8 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 ⁴ Counted at Nikaia 0.0.1642 the way `brc.sh` builds and runs it, after a one-byte `find` reads the first 16 bytes of the text as two words and calls `memchr` only past them (#3358): 408.6 and 395.5 a row before, with 7.05 and 7.15 mispredictions. The other programs do not move (`1brc.nika` 199.9, `fast.nika` 94.3, `fast-unsafe.nika` 86.4 at 16 units, optimized).
 
+⁵ Counted at Nikaia 0.0.1644 the way `brc.sh` builds and runs it, after the map's hash of a text key under the fast hasher moved into Nikaia (`runtime/hash.nika`, `fx_text`) with a tail of its own for a key of up to 16 bytes and for a longer one (#3347): 2.1 instructions a row fewer optimized at 16 units and at 1 unit, 3.1 fewer safe at 1 unit (against the rows of footnote ²), and the safe row at 16 units the same (202.8, 202.9 counted just before). The second Fx round with the byte `0xff` stays: a program's `String` key is a block's text, hashed by `FxHasher`, and a `str` looked up among such keys has to get the same value. Without that round the row was 185.2 optimized and 188.2 safe at 16 units.
+
 **Safe against optimized.** In the safe mode the emitted Rust holds no
 `unsafe`; every check of the row stays, each a compare and a branch: the
 word and vector loads from the input, the table's indexes, and each `+` and
@@ -163,7 +165,7 @@ than sheplu's `v12_pairs` (152.2, no `unsafe` on x86-64), 10 % more than
 beowolx (131.3, `unsafe` Rust); at `x86-64-v3` 138.0 against 88.3. The
 mispredictions stay at 0.14 at 16 units: the checks are never taken.
 `1brc.nika` is the same in both modes within 3 instructions at 16 units
-(202.8 safe, 199.9 optimized) and 6 at 1 unit (200.0, 193.8): the checks
+(202.8 safe, 197.8 optimized) and 6 at 1 unit (196.9, 191.7): the checks
 the optimized build drops there are few. Everywhere below, a Nikaia program without a
 mode is the optimized one.
 
