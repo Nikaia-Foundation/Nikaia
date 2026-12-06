@@ -97,16 +97,19 @@ pub(crate) fn check_visit_preorder(expr: &Expr) -> Vec<&Expr> {
 }
 
 pub(crate) fn check_visit_preorder_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+    let mut at = out.len() as i64;
     out.push(expr);
-    let mut waiting: Vec<&Expr> = vec![];
-    check_visit_children_into(expr, &mut waiting);
-    waiting.reverse();
-    while !waiting.is_empty() {
-        let next = match waiting.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
-        out.push(next);
-        let start = waiting.len() as i64;
-        check_visit_children_into(next, &mut waiting);
-        waiting[nikaia_std::index::part_from(start..)].reverse();
+    while at < out.len() as i64 {
+        let next = *unsafe { nikaia_std::proven::read(&out, (at) as usize) };
+        let end = out.len() as i64;
+        check_visit_children_into(next, out);
+        let added = unsafe { nikaia_std::proven::sub::<i64>(out.len() as i64, end) };
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        if added > 0 && end > at {
+            out[nikaia_std::index::part_from(at..)].reverse();
+            out[nikaia_std::index::part(at..unsafe { nikaia_std::proven::add::<i64>(at, added) })].reverse();
+            out[nikaia_std::index::part_from(unsafe { nikaia_std::proven::add::<i64>(at, added) }..)].reverse();
+        }
     }
 }
 
@@ -115,19 +118,19 @@ pub(crate) fn check_visit_has_holes(expr: &Expr) -> bool { matches!(expr, Expr::
 pub(crate) fn check_visit_stmt(stmt: &Stmt) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
     match stmt {
-        Stmt::Let { value, .. } => { out.extend(check_visit_preorder(value)); },
-        Stmt::Comptime { value, .. } => { out.extend(check_visit_preorder(value)); },
+        Stmt::Let { value, .. } => { check_visit_preorder_into(value, &mut out); },
+        Stmt::Comptime { value, .. } => { check_visit_preorder_into(value, &mut out); },
         Stmt::Assign { target, value, .. } => {
-            out.extend(check_visit_preorder(target));
-            out.extend(check_visit_preorder(value));
+            check_visit_preorder_into(target, &mut out);
+            check_visit_preorder_into(value, &mut out);
         },
-        Stmt::For { iter, .. } => { out.extend(check_visit_preorder(iter)); },
-        Stmt::While { cond, .. } => { out.extend(check_visit_preorder(cond)); },
-        Stmt::Return(value) => { if value.is_some() { out.extend(check_visit_preorder(match value { Some(__nikaia_value) => __nikaia_value, None => return out })); } },
+        Stmt::For { iter, .. } => { check_visit_preorder_into(iter, &mut out); },
+        Stmt::While { cond, .. } => { check_visit_preorder_into(cond, &mut out); },
+        Stmt::Return(value) => { if value.is_some() { check_visit_preorder_into(match value { Some(__nikaia_value) => __nikaia_value, None => return out }, &mut out); } },
         Stmt::Break => { },
         Stmt::Continue => { },
-        Stmt::Expr(inner) => { out.extend(check_visit_preorder(inner)); },
-        Stmt::Emit(inner) => { out.extend(check_visit_preorder(inner)); },
+        Stmt::Expr(inner) => { check_visit_preorder_into(inner, &mut out); },
+        Stmt::Emit(inner) => { check_visit_preorder_into(inner, &mut out); },
     }
     out
 }
@@ -189,15 +192,15 @@ pub(crate) fn check_visit_stmt_blocks(stmt: &Stmt) -> Vec<&Block> {
     match stmt {
         Stmt::For { body, .. } => { out.push(body); },
         Stmt::While { body, .. } => { out.push(body); },
-        Stmt::Let { value, .. } => { out.extend(check_visit_expr_blocks(value)); },
-        Stmt::Comptime { value, .. } => { out.extend(check_visit_expr_blocks(value)); },
-        Stmt::Expr(value) => { out.extend(check_visit_expr_blocks(value)); },
-        Stmt::Emit(value) => { out.extend(check_visit_expr_blocks(value)); },
+        Stmt::Let { value, .. } => { check_visit_expr_blocks_into(value, &mut out); },
+        Stmt::Comptime { value, .. } => { check_visit_expr_blocks_into(value, &mut out); },
+        Stmt::Expr(value) => { check_visit_expr_blocks_into(value, &mut out); },
+        Stmt::Emit(value) => { check_visit_expr_blocks_into(value, &mut out); },
         Stmt::Assign { target, value, .. } => {
-            out.extend(check_visit_expr_blocks(target));
-            out.extend(check_visit_expr_blocks(value));
+            check_visit_expr_blocks_into(target, &mut out);
+            check_visit_expr_blocks_into(value, &mut out);
         },
-        Stmt::Return(value) => { if value.is_some() { out.extend(check_visit_expr_blocks(match value { Some(__nikaia_value) => __nikaia_value, None => return out })); } },
+        Stmt::Return(value) => { if value.is_some() { check_visit_expr_blocks_into(match value { Some(__nikaia_value) => __nikaia_value, None => return out }, &mut out); } },
         Stmt::Break => { },
         Stmt::Continue => { },
     }
