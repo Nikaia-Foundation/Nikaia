@@ -2524,7 +2524,10 @@ fn derived_order(around: ref Around, starts: ref Vec[i64]) -> Vec[i64] {
 /// **What one walk proved at its call sites**, kept for the callees walked
 /// after it; and where the next body is a function every call of which is
 /// answered, the claims all of them proved are the facts at its entry.
-fn derived_note(mut around: Around, walked: ref BoundsProven) {
+/// Hands back the `derived_key` of the entry it wrote, the one derived
+/// precondition a walk reads that it changes (#3326); none where it wrote
+/// none.
+fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 	for (node, proved) in walked.derived {
 		if around.derived.answers.contains_key(node) {
 			let was = around.derived.answers[node]?.clone() ?? collections::BTreeSet()
@@ -2541,7 +2544,7 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) {
 	}
 	around.derived.walked += 1
 	if around.derived.walked >= around.derived.order.len() {
-		return
+		return null
 	}
 	let next = around.derived.order[around.derived.walked]
 	for (_, function) in around.derived.functions {
@@ -2562,11 +2565,13 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) {
 				held.push(function.claims[k].clone())
 			}
 		}
-		if !held.is_empty() {
-			around.derived.entry.insert(function.key, held)
+		if held.is_empty() {
+			return null
 		}
-		return
+		around.derived.entry.insert(function.key, held)
+		return function.key
 	}
+	return null
 }
 
 /// A claim as `--bounds` writes it.

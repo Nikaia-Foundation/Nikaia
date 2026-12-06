@@ -1,11 +1,12 @@
-bounds in tests/a_segment_patched_in_a_loop_stepping_by_a_data_length_is_proved.nika: 3 indexes, 3 proved; 7 operations, 7 proved
-    12  (…) + 1           proved
-    12  chars[i]          proved
-    13  i += 1            proved
-    14  n - i             proved
-    18  i + len           proved
-    19  out.len() - from  proved
-    22  chars[g]          proved
-    23  out[at + g]       proved
-    23  at + g            proved
-    26  i += len          proved
+bounds in tests/a_segment_patched_in_a_loop_stepping_by_a_data_length_is_proved.nika: 4 indexes, 3 proved; 7 operations, 7 proved
+    14  (…) + 1                       proved
+    14  chars[i]                      proved
+    15  i += 1                        proved
+    16  n - i                         proved
+    20  i + len                       proved
+    21  out.len() - from              proved
+    22  out.extend(chars[from..<to])  checked: the room the list had does not hold here
+    24  chars[g]                      proved
+    25  out[at + g]                   proved
+    25  at + g                        proved
+    28  i += len                      proved

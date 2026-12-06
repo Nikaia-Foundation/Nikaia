@@ -90,6 +90,7 @@ pub struct BoundsProven {
     pub returned: Option<collections::BTreeSet<i64>>,
     pub trace: Vec<String>,
     pub held: collections::BTreeMap<String, Vec<BoundsRule>>,
+    pub held_reads: collections::BTreeMap<String, collections::BTreeSet<i64>>,
     pub checked: collections::BTreeMap<String, RulesChecked>,
     pub used: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub walks: i64,
@@ -236,7 +237,7 @@ pub(crate) fn most_held() -> i64 { 256 }
 
 pub(crate) fn call_depth() -> i64 { 4 }
 
-pub(crate) fn no_proofs() -> BoundsProven { BoundsProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), loops: collections::BTreeMap::new(), derived: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), fields_lost: collections::BTreeSet::new(), returned: None, trace: vec![], held: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), used: collections::BTreeMap::new(), walks: 0, asks: 0, questions: vec![] } }
+pub(crate) fn no_proofs() -> BoundsProven { BoundsProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), loops: collections::BTreeMap::new(), derived: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), fields_lost: collections::BTreeSet::new(), returned: None, trace: vec![], held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), used: collections::BTreeMap::new(), walks: 0, asks: 0, questions: vec![] } }
 
 pub(crate) fn nothing_changed() -> BoundsChanged { BoundsChanged { values: collections::BTreeSet::new(), lengths: collections::BTreeSet::new(), parts: collections::BTreeSet::new(), jumps: collections::BTreeSet::new(), drops: collections::BTreeSet::new(), falls: collections::BTreeSet::new(), bare_falls: collections::BTreeSet::new(), elements: collections::BTreeSet::new() } }
 
@@ -252,12 +253,13 @@ pub(crate) fn bounds_aggressive(args: &[FnArg], body: &Block, nonnegative: colle
 
 pub(crate) fn bounds_rounds(walk: &mut BoundsWalk, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProven {
     let mut found_checked: collections::BTreeMap<String, RulesChecked> = collections::BTreeMap::new();
-    let found_held = rules_settle(walk, args, body, context, program, words, &mut *ask, &mut found_checked);
-    bounds_rounds_settled(walk, &found_held, &found_checked, args, body, context, program, words, &mut *ask)
+    let mut found_reads: collections::BTreeMap<String, collections::BTreeSet<i64>> = collections::BTreeMap::new();
+    let found_held = rules_settle(walk, args, body, context, program, words, &mut *ask, &mut found_checked, &mut found_reads);
+    bounds_rounds_settled(walk, &found_held, &found_reads, &found_checked, args, body, context, program, words, &mut *ask)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounds_rounds_settled(walk: &mut BoundsWalk, found_held: &collections::BTreeMap<String, Vec<BoundsRule>>, found_checked: &collections::BTreeMap<String, RulesChecked>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProven {
+pub(crate) fn bounds_rounds_settled(walk: &mut BoundsWalk, found_held: &collections::BTreeMap<String, Vec<BoundsRule>>, found_reads: &collections::BTreeMap<String, collections::BTreeSet<i64>>, found_checked: &collections::BTreeMap<String, RulesChecked>, args: &[FnArg], body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> BoundsProven {
     let mut settled = false;
     if !walk.shape.roots.is_empty() {
         walk.collecting = true;
@@ -318,6 +320,7 @@ pub(crate) fn bounds_rounds_settled(walk: &mut BoundsWalk, found_held: &collecti
     for key in walk.poisoned.iter() { if key.starts_with('.') { walk.proven.fields_lost.insert(key_root(key)); } }
     if !walk.return_params.is_empty() { walk.proven.returned = bounding_returns_found(&walk, body, words); }
     walk.proven.held = found_held.copy_owned();
+    walk.proven.held_reads = found_reads.copy_owned();
     walk.proven.checked = found_checked.copy_owned();
     walk.proven.used = rules_used(&walk.rules, &walk.rule_roots);
     walk.proven.walks = walk.walks;
@@ -384,14 +387,14 @@ pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, word
 pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>], program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> collections::BTreeMap<String, Range> {
     let mut written: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
     let mut lost: collections::BTreeSet<String> = collections::BTreeSet::new();
-    context.around.held.clear();
+    rules_held_clear(context);
     for item in bodies.iter() {
         let item = *item;
         match &item.node {
             Item::Fn { args, body, .. } => {
                 let proven = bounds_aggressive(args, body, collections::BTreeSet::new(), &context, program, words, &mut *ask);
                 context.questions.extend(proven.questions.iter().cloned());
-                for (of, holding) in proven.held.iter() { context.around.held.insert(nikaia_std::block::Text::from(of.to_string()), holding.copy_owned()); }
+                rules_held_keep(context, &proven.held, &proven.held_reads);
                 rules_checked_keep(context, &proven.checked);
                 for (key, bound) in proven.fields.iter() {
                     let bound = *bound;
@@ -403,7 +406,7 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
             _ => { },
         }
     }
-    context.around.held.clear();
+    rules_held_clear(context);
     let mut out: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
     for (key, bound) in written.iter() {
         let bound = *bound;
@@ -8358,7 +8361,7 @@ pub(crate) fn bounding_returns_asked(wanted: &BoundsReturns) -> BoundsReturns {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>], keys: &[String], assumed: &collections::BTreeMap<String, BoundsReturns>, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, walked: &mut collections::BTreeMap<String, ReturnsWalked>, measured: &mut collections::BTreeMap<String, ReturnsMeasured>) -> collections::BTreeMap<String, BoundsReturns> {
     let mut found: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
-    context.around.held.clear();
+    rules_held_clear(context);
     for at in 0..bodies.len() as i64 {
         let item = *unsafe { nikaia_std::proven::read(&bodies, (at) as usize) };
         match &item.node {
@@ -8394,8 +8397,9 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                     walk.return_lens.push(if wanted.within.contains(&k) && !taken_mut { format!("self.{}", field) } else { String::from("") });
                 }
                 let mut found_checked: collections::BTreeMap<String, RulesChecked> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
-                let found_held = rules_settle(&mut walk, args, body, &context, program, words, &mut *ask, &mut found_checked);
-                for (of, holding) in found_held.iter() { context.around.held.insert(nikaia_std::block::Text::from(of.to_string()), holding.copy_owned()); }
+                let mut found_reads: collections::BTreeMap<String, collections::BTreeSet<i64>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
+                let found_held = rules_settle(&mut walk, args, body, &context, program, words, &mut *ask, &mut found_checked, &mut found_reads);
+                rules_held_keep(context, &found_held, &found_reads);
                 rules_checked_keep(context, &found_checked);
                 let reads = rules_returns_read(body, &context, words);
                 let rules = walk.rules.copy_owned();
@@ -8407,7 +8411,7 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                     if got.asked == asked && got.reads == reads && got.rules == rules { seen = Some(got.clone()); }
                 }
                 if seen.is_none() {
-                    let proven = bounds_rounds_settled(&mut walk, &found_held, &found_checked, args, body, &context, program, words, &mut *ask);
+                    let proven = bounds_rounds_settled(&mut walk, &found_held, &found_reads, &found_checked, args, body, &context, program, words, &mut *ask);
                     context.questions.extend(proven.questions.iter().cloned());
                     let returned = proven.returned.is_some();
                     let mut sized_seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -8555,7 +8559,7 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
             _ => { },
         }
     }
-    context.around.held.clear();
+    rules_held_clear(context);
     found
 }
 

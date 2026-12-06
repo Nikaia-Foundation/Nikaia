@@ -1,6 +1,6 @@
 // The event stream of each file named on the command line, through
-// `yaml::documents` and `yaml::events`, one line per event in the form every
-// program of the bench prints (README, *The output*): the yaml-test-suite's
+// `yaml::Yaml::events`, as the parse reaches them, one line per event in the
+// form every program of the bench prints (README, *The output*): the yaml-test-suite's
 // event lines without the flow markers and `...`, which `saphyr-parser` does
 // not report, and with each anchor numbered in the order it is defined. A file
 // the parser refuses prints `error`.
@@ -28,7 +28,12 @@ fn escaped(mut out: String, t: String) {
 
 // An event's anchor, numbered in the order it is defined, and its tag onto
 // `out`.
-fn props(mut out: String, e: ref yaml::Event, mut ids: collections::HashMap[String, i64], mut next: i64) -> i64 {
+fn props(
+	mut out: String,
+	e: ref yaml::Event,
+	mut ids: collections::HashMap[String, i64],
+	mut next: i64,
+) -> i64 {
 	match e.anchor {
 		null => {}
 		a => {
@@ -48,50 +53,56 @@ fn props(mut out: String, e: ref yaml::Event, mut ids: collections::HashMap[Stri
 	return next
 }
 
+// The lines of `input`'s events; a parse error throws, and the lines read
+// before it are dropped with `out`.
+fn lines(input: ref Bytes) -> String throws {
+	let mut out = String()
+	let mut ids: collections::HashMap[String, i64] = collections::HashMap()
+	let mut next = 1
+	for e in yaml::Yaml::events(input) {
+		match e.kind {
+			yaml::EventKind::StreamStart => out.push_str("+STR")
+			yaml::EventKind::StreamEnd => out.push_str("-STR")
+			yaml::EventKind::DocumentStart => out.push_str(if e.explicit { "+DOC ---" } else {
+				"+DOC"
+			})
+			yaml::EventKind::DocumentEnd => out.push_str("-DOC")
+			yaml::EventKind::SequenceStart => {
+				out.push_str("+SEQ")
+				next = props(out, e, ids, next)
+			}
+			yaml::EventKind::SequenceEnd => out.push_str("-SEQ")
+			yaml::EventKind::MappingStart => {
+				out.push_str("+MAP")
+				next = props(out, e, ids, next)
+			}
+			yaml::EventKind::MappingEnd => out.push_str("-MAP")
+			yaml::EventKind::Alias => out.push_str(f"=ALI *{ids.get(e.value) ?? 0}")
+			yaml::EventKind::Scalar => {
+				out.push_str("=VAL")
+				next = props(out, e, ids, next)
+				out.push_str(match e.style {
+					yaml::Style::Plain => " :"
+					yaml::Style::Single => " '"
+					yaml::Style::Double => " \""
+					yaml::Style::Literal => " |"
+					yaml::Style::Folded => " >"
+				})
+				escaped(out, e.text ?? e.value)
+			}
+		}
+		out.push_str("\n")
+	}
+	return out
+}
+
 fn main() throws {
 	let mut out = String()
 	let mut args = cli::args()
 	args.nth(0)
 	for path in args {
 		let input = fs::read(path, fs::Root::Anywhere)
-		let mut docs = yaml::documents(input) catch {
-			out.push_str("error\n")
-			continue
-		}
-		let mut ids: collections::HashMap[String, i64] = collections::HashMap()
-		let mut next = 1
-		for e in yaml::events(docs) {
-			match e.kind {
-				yaml::EventKind::StreamStart => out.push_str("+STR")
-				yaml::EventKind::StreamEnd => out.push_str("-STR")
-				yaml::EventKind::DocumentStart => out.push_str(if e.explicit { "+DOC ---" } else { "+DOC" })
-				yaml::EventKind::DocumentEnd => out.push_str("-DOC")
-				yaml::EventKind::SequenceStart => {
-					out.push_str("+SEQ")
-					next = props(out, e, ids, next)
-				}
-				yaml::EventKind::SequenceEnd => out.push_str("-SEQ")
-				yaml::EventKind::MappingStart => {
-					out.push_str("+MAP")
-					next = props(out, e, ids, next)
-				}
-				yaml::EventKind::MappingEnd => out.push_str("-MAP")
-				yaml::EventKind::Alias => out.push_str(f"=ALI *{ids.get(e.value) ?? 0}")
-				yaml::EventKind::Scalar => {
-					out.push_str("=VAL")
-					next = props(out, e, ids, next)
-					out.push_str(match e.style {
-						yaml::Style::Plain => " :"
-						yaml::Style::Single => " '"
-						yaml::Style::Double => " \""
-						yaml::Style::Literal => " |"
-						yaml::Style::Folded => " >"
-					})
-					escaped(out, e.text ?? e.value)
-				}
-			}
-			out.push_str("\n")
-		}
+		out.push_str(lines(input) catch { "error\n" })
 	}
 	print(out)
 }
