@@ -63,8 +63,10 @@ impl CheckState {
 			}
 		}
 		// **`s?.bytes` of a `String?` is the text's bytes, as a `Bytes?`**
-		// (ADR-320 D11, #2911): borrowed from the text, as `s.bytes` is.
-		if (ty == "String" || ty == "str") && field == "bytes" {
+		// (ADR-320 D11, #2911): borrowed from the text, as `s.bytes` is;
+		// **`s?.scalars` and `s?.graphemes` the text's sequences, as a
+		// `Seq?`** (ADR-320 D3, D9, #3074).
+		if (ty == "String" || ty == "str") && ["bytes", "scalars", "graphemes"].contains(field) {
 			return Ty::Nullable(check_core_places_a_named_field(
 				self,
 				world,
