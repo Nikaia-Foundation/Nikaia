@@ -1,0 +1,16 @@
+bounds in tests/a_derived_precondition_drops_only_the_rules_whose_walks_read_it.nika: 8 indexes, 8 proved; 4 operations, 4 proved
+    18  self.used += 1       proved
+    26  done += 1            proved
+    55  v += 1               proved
+    64  self.value[…]        proved
+    72  self.place[…]        proved
+    78  self.place[…]        proved
+    83  self.heap[0]         proved
+    84  self.heap.len() - 1  proved
+    85  self.heap[last]      proved
+    86  self.heap[0]         proved
+    87  self.place[…]        proved
+    89  self.place[…]        proved
+  derived  budget: 0 <= n, proved at the calls on lines 95
+  derived  heap_insert: v <= self.place.len(), v < self.place.len(), proved at the calls on lines 73
+  derived  heap_pop: 0 < self.heap.len(), proved at the calls on lines 63

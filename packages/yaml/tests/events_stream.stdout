@@ -156,16 +156,16 @@
 -STR
 # spans of k: [a, b]\n--- x\n...\n
 0-0 +STR
-0-9 +DOC
-0-9 +MAP
+0-0 +DOC
+0-0 +MAP
 0-1 =VAL :k
-3-9 +SEQ []
+3-3 +SEQ []
 4-5 =VAL :a
 7-8 =VAL :b
 9-9 -SEQ
 9-9 -MAP
 9-9 -DOC
-14-15 +DOC ---
+14-14 +DOC ---
 14-15 =VAL :x
 15-15 -DOC ...
 15-15 -STR
