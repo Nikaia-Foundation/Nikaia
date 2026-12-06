@@ -1,12 +1,16 @@
 // The Benchmarks Game's `reverse-complement`, written for speed: the same
 // output as `main.nika`. Standard input is read whole into one list of bytes,
-// and each sequence is reversed and complemented in place, through a table of
-// the 256 bytes: a letter from the left swaps with one from the right, a run
-// of them at a time, and the line ends stay where they are, so the lines of
-// 60 are written back as they were read.
+// and each sequence is reversed and complemented in place: a letter from the
+// left swaps with one from the right, a run of them at a time, and the line
+// ends stay where they are, so the lines of 60 are written back as they were
+// read. Sixteen letters at a time are complemented by two lookups in tables of
+// sixteen (`std::simd`, ADR-377 D10), reversed by a constant shuffle and
+// written back with one store (D14); the rest of a run goes through a table of
+// the 256 bytes.
 //
 //     nikaia run speed.nika < fasta-output.txt
 use std::io
+use std::simd
 
 // The complement of one IUB code, upper or lower case, in upper case.
 fn complement(b: u8) -> u8 {
@@ -40,6 +44,53 @@ fn complements() -> Array[u8, 256] {
 	return table
 }
 
+// The complements of sixteen letters, the order reversed: a letter's five low
+// bits pick it from `low` (below 16) or `high` (16 and above), as the entry
+// in Rust does with `pshufb`; the other table answers 0 for it.
+fn reversed_complements(v: simd::Fixed[u8, 16]) -> simd::Fixed[u8, 16] sync {
+	// T V G H at 1 to 4, C D at 7 and 8, M at 11, K N at 13 and 14.
+	let low: simd::Fixed[u8, 16] = simd::Fixed::from([
+		0,
+		84,
+		86,
+		71,
+		72,
+		0,
+		0,
+		67,
+		68,
+		0,
+		0,
+		77,
+		0,
+		75,
+		78,
+		0,
+	])
+	// Y S A A B W at 2 to 7, R at 9.
+	let high: simd::Fixed[u8, 16] = simd::Fixed::from([
+		0,
+		0,
+		89,
+		83,
+		65,
+		65,
+		66,
+		87,
+		0,
+		82,
+		0,
+		0,
+		0,
+		0,
+		0,
+		0,
+	])
+	let five = v & simd::splat(31)
+	let c = low.lookup_or_zero(five) | high.lookup_or_zero(five ^ simd::splat(16))
+	return c.shuffle(simd::Fixed::from([15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]))
+}
+
 // The letters of `data[start..<end]`, lines of 60 letters each but the last,
 // each ended by a line feed, reversed and complemented in place.
 fn reverse_complement(mut data: Vec[u8], table: Array[u8, 256], start: i64, end: i64) {
@@ -63,10 +114,19 @@ fn reverse_complement(mut data: Vec[u8], table: Array[u8, 256], start: i64, end:
 			if i < 0 || j >= data.len() || i + n > j - n + 1 {
 				return
 			}
-			for k in 0..<n {
+			let mut k = 0
+			while k + 16 <= n {
+				let a: simd::Fixed[u8, 16] = simd::load(data, i + k)
+				let b: simd::Fixed[u8, 16] = simd::load(data, j - k - 15)
+				simd::store(data, i + k, reversed_complements(b))
+				simd::store(data, j - k - 15, reversed_complements(a))
+				k = k + 16
+			}
+			while k < n {
 				let a = data[i + k]
 				data[i + k] = table[data[j - k]]
 				data[j - k] = table[a]
+				k = k + 1
 			}
 			i = i + n
 			j = j - n
