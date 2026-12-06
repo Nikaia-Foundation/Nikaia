@@ -627,11 +627,11 @@ pub(crate) fn sv_real_model_holds(arena: &TermArena, facts: &[i64], goal: i64, v
 pub(crate) fn sv_smt_test_family(n: i64, k: i64, total: i64, status: &str, extra: &str) -> String {
     let mut text = format!("(set-logic QF_LIA)\n(set-info :status {})\n", status);
     let mut terms: String = String::from("");
-    for i in 1..n + 1 {
+    for i in 1..unsafe { nikaia_std::proven::add::<i64>(n, 1) } {
         text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const x{} Int)\n", i)));
         terms = nikaia_std::block::Text::from(nikaia_std::concat::plus(terms, format!(" x{}", i)));
     }
-    for i in 1..n + 1 { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (or (= x{} 0) (= x{} {})))\n", i, i, k))); }
+    for i in 1..unsafe { nikaia_std::proven::add::<i64>(n, 1) } { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (or (= x{} 0) (= x{} {})))\n", i, i, k))); }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(text, extra)), format!("(assert (= (+{}) {}))\n(check-sat)\n", terms, total)))
 }
 

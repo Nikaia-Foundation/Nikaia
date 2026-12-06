@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1658] — 2026-12-06
+
+**Builders' changes (#2969, #3209)**
+- The prover proves what a call's tuple result holds in a whole-number part (`cursor(steps).2`, `c.2`), as it did for a struct's fields (ADR-prover-found-facts-v1 D10); the chain loops the compiler writes drop their index checks (#2969)
+- Derived preconditions: a parameter a number is added to is proved below 2^60 from callers that pass a position of their own list (14 more operations proved in the toolchain, 66.10 %)
+
 ## [0.0.1657] — 2026-12-06
 
 **Builders' changes (#3291, #3292)**
