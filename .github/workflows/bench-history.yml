@@ -16,6 +16,13 @@ name: bench-history
 # `benches/game/Cargo.lock` and the `rustc --version` they were counted with;
 # while both are the same the entries are not counted again
 # (`--rust-from`). It runs on its own, not in promote.
+#
+# Then `benches/yaml/bench.nika -- 1 --tsv` counts the yaml package against
+# the Rust YAML libraries (#3291) at the 1 MB size; its Rust rows are kept
+# beside as `rust-yaml.tsv`, keyed on `benches/yaml/Cargo.lock`, the
+# facade's `Cargo.toml` and `rustc --version` (the input `suite` is counted
+# every day, its cases are the day's). A failed yaml count leaves the day's
+# game rows in.
 on:
   schedule:
     - cron: "23 3 * * *"
@@ -97,6 +104,27 @@ jobs:
           cat target/bench-history/run.tsv
           { echo "$key"; grep -P '^[^\t]*\t[^\t]*\trust\t' target/bench-history/run.tsv; } > "$H/rust.tsv"
 
+      - name: Count the yaml package
+        continue-on-error: true
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          key="# $(cat benches/yaml/Cargo.lock benches/yaml/facade/Cargo.toml | sha256sum | cut -d' ' -f1) $(rustc --version) 1 MB"
+          from=""
+          if [ -f "$H/rust-yaml.tsv" ] && [ "$(head -1 "$H/rust-yaml.tsv")" = "$key" ]; then
+            cp "$H/rust-yaml.tsv" target/bench-history/rust-yaml-from.tsv
+            from="--rust-from target/bench-history/rust-yaml-from.tsv"
+            echo "the Rust rows from rust-yaml.tsv ($key)"
+          fi
+          status=0
+          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/yaml/bench.nika -- 1 --tsv $from \
+            > target/bench-history/yaml.tsv || status=$?
+          cat target/bench-history/yaml.tsv
+          [ "$status" = 0 ]
+          grep -qP '^yaml-typed\tlarge\tchecks-off\t' target/bench-history/yaml.tsv
+          { echo "$key"; grep -vP '^[^\t]*\t[^\t]*\tchecks-o(n|ff)\t' target/bench-history/yaml.tsv; } > "$H/rust-yaml.tsv"
+          cat target/bench-history/yaml.tsv >> target/bench-history/run.tsv
+
       - name: Append the day and draw the page
         run: |
           set -eu
@@ -114,6 +142,7 @@ jobs:
           set -eu
           cd target/bench-history/branch
           git add history.tsv rust.tsv chart.svg table.md
+          if [ -f rust-yaml.tsv ]; then git add rust-yaml.tsv; fi
           if git diff --cached --quiet; then
             echo "nothing changed"
           else
