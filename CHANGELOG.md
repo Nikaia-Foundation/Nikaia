@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1644] — 2026-12-06
+
+**std: a one-byte find reads the text's first 16 bytes as two words before memchr (#3358)**
+- A one-byte `find` on text is faster on short texts: it compares the first 16 bytes inline as two words and calls memchr only past them; 1BRC's naive.nika runs 45 instructions a row fewer (395.5 to 350.3 at 16 units).
+
 ## [0.0.1643] — 2026-12-06
 
 **Keep the cached rule walks whose recorded list-returning answers did not change (#3351)**
