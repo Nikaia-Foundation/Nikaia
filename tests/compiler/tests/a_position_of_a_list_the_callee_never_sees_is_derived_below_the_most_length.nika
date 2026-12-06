@@ -1,0 +1,26 @@
+/// A whole-number parameter a number is added to asks of its callers, as a
+/// derived precondition (ADR-prover-found-facts-v1 D11), that it lies below
+/// the most a length is, 2^60 (ADR-prover-walk-v1 D13, #3209): every caller
+/// hands `keeps` a position of `names`, a list `keeps` never sees, so
+/// `index + 1` needs no check.
+fn owns(xs: ref Vec[i64], i: i64) -> bool sync {
+	return xs.contains(i)
+}
+
+fn keeps(xs: ref Vec[i64], index: i64) -> bool sync {
+	return owns(xs, index + 1)
+}
+
+pub fn kept(xs: ref Vec[i64], names: ref Vec[String]) -> i64 sync {
+	let mut n = 0
+	for index in 0..<names.len() {
+		if keeps(xs, index) {
+			n += 1
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	println(kept([1, 2, 5], ["a", "b", "c"]))
+}

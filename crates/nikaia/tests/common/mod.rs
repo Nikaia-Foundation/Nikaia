@@ -228,7 +228,7 @@ pub fn standalone_programs(dir: &Path) -> Vec<PathBuf> {
 /// **The trust a corpus program is built with** (ADR-trust-v1 D1-D3): its
 /// manifest's `[trust]`, as the manifest reader writes it (`args`, `files`,
 /// `files:DIR`). `examples/1brc.nika` is a file of its own with no manifest:
-/// the harnesses that build it (`benches/brc/brc.sh`, `benches/perf.baseline`)
+/// the harnesses that build it (`benches/brc/brc.nika`, `benches/perf.baseline`)
 /// write the `[trust]` its header names, `args` and `files`.
 #[allow(dead_code)]
 pub fn corpus_trust(path: &Path) -> Vec<String> {

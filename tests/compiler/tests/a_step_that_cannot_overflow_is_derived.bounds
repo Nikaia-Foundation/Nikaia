@@ -4,5 +4,5 @@ bounds in tests/a_step_that_cannot_overflow_is_derived.nika: 1 indexes, 1 proved
     15  n + 1     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
     24  k += 1    proved
     27  xs[2]     proved
-  derived  after: 0 <= from, from < xs.len(), proved at the calls on lines 22
+  derived  after: 0 <= from, from < xs.len(), from < 1152921504606846976, proved at the calls on lines 22
   derived  before: 0 <= high, proved at the calls on lines 23

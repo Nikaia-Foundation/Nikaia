@@ -61,7 +61,7 @@ pub(crate) fn check_core_args_lent_past_a_receiver(world: &CheckWorld<'_, '_, '_
     let contract = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     if !signature.takes_a_receiver() { return false; }
-    if own { lends_in_own(contract, at + 1, &vec![world.library]) } else { lends_in(contract, at + 1, &vec![world.library]) }
+    if own { lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, &vec![world.library]) } else { lends_in(contract, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, &vec![world.library]) }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

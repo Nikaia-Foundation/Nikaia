@@ -1,9 +1,9 @@
-# Sourced by `fetch.sh` and `humans.sh`: builds one binary of a human-written
+# Sourced by `fetch.sh` and `../brc.nika`: builds one binary of a human-written
 # 1BRC program at every setting the table has. Each setting gets a target
 # directory of its own under `benches/brc/target/human/build`, and the binary
 # is copied out to `benches/brc/target/human/bin/NAME.SETTING`.
 #
-# The bench's settings are `brc.sh`'s for its Rust programs: `opt-level = 3`,
+# The bench's settings are `brc.nika`'s for its Rust programs: `opt-level = 3`,
 # Cargo's default `lto = false` (no link-time optimisation across crates),
 # `panic = "unwind"`, codegen units 1 and 16, the default CPU level `x86-64`,
 # and the same at `x86-64-v3`. The authors' projects say otherwise -

@@ -5797,6 +5797,12 @@ pub(crate) fn bounding_let(walk: &mut BoundsWalk, names: &[winnow_grammar::Symbo
         measured = bounding_measured(walk, &facts, root, root, value, context, program, words);
         for fact in bounding_room_made(walk, &facts, root, value, context, program, words) { measured.push(fact); }
         field_facts = bounding_fields_found(walk, &facts, root, value, &mut field_paths, context, program, words, &mut &mut *ask);
+        let read = bounding_field_read_found(walk, &facts, root, value, context, program, words, &mut &mut *ask);
+        if !read.is_empty() { field_paths.push(nikaia_std::block::Text::from(root.to_string())); }
+        field_facts.reserve(read.iter().size_hint().0); for fact in read.iter() {
+            let fact = nikaia_std::num::value(fact);
+            field_facts.push(fact);
+        }
     }
     let mut halves: Option<i64> = None;
     if names.len() == 2 { halves = bounding_halves(walk, names, value, &facts, context, program, words); }
@@ -9245,8 +9251,19 @@ pub(crate) fn bounding_projected_key(callee: &str, field: &str) -> String {
     format!("{}#{}", callee, field)
 }
 
+#[inline(always)]
 pub(crate) fn bounding_struct_wholes(ty: &Type, whole_fields: &collections::BTreeMap<String, Vec<String>>, words: &winnow_grammar::InternerContext) -> Vec<String> {
-    if ty.is_nullable || ty.is_tuple || !ty.generics.is_empty() { return vec![]; }
+    if ty.is_nullable { return vec![]; }
+    if ty.is_tuple {
+        let mut out: Vec<String> = vec![];
+        let mut k = 0;
+        for part in ty.generics.iter() {
+            if !part.is_nullable && !part.is_tuple && part.generics.is_empty() && is_whole_number(words.resolve(part.name)) { out.push(format!("{}", k)); }
+            k += 1;
+        }
+        return out;
+    }
+    if !ty.generics.is_empty() { return vec![]; }
     nikaia_std::index::or(match whole_fields.get(nikaia_std::index::as_text(&(words.resolve(ty.name)))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -9262,6 +9279,14 @@ pub(crate) fn bounding_field_built(built: &Expr, field: &str, words: &winnow_gra
                     None => Expr::Variable(each.name, node_id::NodeId::fresh()),
                     Some(written) => written.clone(),
                 });
+            }
+            None
+        },
+        Expr::Tuple(parts, _) => {
+            let mut k = 0;
+            for part in parts.iter() {
+                if format!("{}", k) == field { return Some(part.clone()); }
+                k += 1;
             }
             None
         },
@@ -9281,36 +9306,62 @@ pub(crate) fn bounding_fields_found(walk: &mut BoundsWalk, facts: &BoundsFacts, 
     for (key, found) in context.returns.iter() { if key.starts_with(&*prefix) && !found.each && !found.pending { projected.push(nikaia_std::block::Text::from(found.projected.to_string())); } }
     paths.reserve(projected.iter().size_hint().0); for field in projected.iter() {
         let path = format!("{}.{}", name, field);
-        walk.found_at = node_key(value);
-        walk.found_field = nikaia_std::block::Text::from(field.to_string());
-        let relations = bounding_relations_of(walk, facts, &path, value, context, program, words, &mut *ask);
-        let mut given = facts.clone();
-        given.facts = vec![];
-        bounding_returned_facts(walk, &mut given, &path, value, context, words);
-        bounding_relations_push(walk, &mut given, &path, &relations);
-        let range = nikaia_std::index::or(bounding_range(walk, value, facts, context, program, words, &mut *ask), || Range::open());
-        walk.found_at = -1;
-        walk.found_field = String::from("");
-        let n = walk.arena.var(&path);
-        if range.lo.is_some() {
-            let least = walk.arena.int(nikaia_std::index::or(range.lo, || 0));
-            let low = walk.arena.ge(n, least);
-            bounding_push(&walk, &mut given, low);
-        }
-        if range.hi.is_some() {
-            let most = walk.arena.int(nikaia_std::index::or(range.hi, || 0));
-            let high = walk.arena.le(n, most);
-            bounding_push(&walk, &mut given, high);
-        }
-        for fact in given.facts.iter() {
-            let fact = nikaia_std::num::value(fact);
-            let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
-            walk.arena.variables(fact, &mut read);
-            let mut stale = false;
-            for v in read.iter() { if *v != path && path_within(v, name) { stale = true; } }
-            if !stale { out.push(fact); }
-        }
+        for fact in bounding_field_found(walk, facts, name, &path, value, field, context, program, words, &mut *ask) { out.push(fact); }
         paths.push(path);
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_field_read_found(walk: &mut BoundsWalk, facts: &BoundsFacts, name: &str, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Vec<i64> {
+    match value {
+        Expr::Field { base, name: field, .. } => { let base = nikaia_std::boxed::open(base); let field = *field; bounding_part_found(walk, facts, name, base, &nikaia_std::block::Text::from(words.resolve(field).to_string()), context, program, words, &mut *ask) },
+        _ => vec![],
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_part_found(walk: &mut BoundsWalk, facts: &BoundsFacts, name: &str, value: &Expr, field: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Vec<i64> {
+    let call = matches!(value, Expr::Call { .. } | Expr::MethodCall { .. });
+    if !call || bounding_found_options(value) { return vec![]; }
+    let callee = match bounding_found_key(&walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    walk.found_read.insert(format!("{}#", callee));
+    let found = match context.returns.get(nikaia_std::index::as_text(&(bounding_projected_key(&callee, field)))) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    if found.each || found.pending { return vec![]; }
+    bounding_field_found(walk, facts, name, name, value, field, context, program, words, &mut *ask)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_field_found(walk: &mut BoundsWalk, facts: &BoundsFacts, name: &str, path: &str, value: &Expr, field: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Vec<i64> {
+    let mut out: Vec<i64> = vec![];
+    walk.found_at = node_key(value);
+    walk.found_field = nikaia_std::block::Text::from(field.to_string());
+    let relations = bounding_relations_of(walk, facts, path, value, context, program, words, &mut *ask);
+    let mut given = facts.clone();
+    given.facts = vec![];
+    bounding_returned_facts(walk, &mut given, path, value, context, words);
+    bounding_relations_push(walk, &mut given, path, &relations);
+    let range = nikaia_std::index::or(bounding_range(walk, value, facts, context, program, words, &mut *ask), || Range::open());
+    walk.found_at = -1;
+    walk.found_field = String::from("");
+    let n = walk.arena.var(path);
+    if range.lo.is_some() {
+        let least = walk.arena.int(nikaia_std::index::or(range.lo, || 0));
+        let low = walk.arena.ge(n, least);
+        bounding_push(&walk, &mut given, low);
+    }
+    if range.hi.is_some() {
+        let most = walk.arena.int(nikaia_std::index::or(range.hi, || 0));
+        let high = walk.arena.le(n, most);
+        bounding_push(&walk, &mut given, high);
+    }
+    for fact in given.facts.iter() {
+        let fact = nikaia_std::num::value(fact);
+        let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+        walk.arena.variables(fact, &mut read);
+        let mut stale = false;
+        for v in read.iter() { if v != path && path_within(v, name) { stale = true; } }
+        if !stale { out.push(fact); }
     }
     out
 }

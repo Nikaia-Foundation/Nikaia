@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The human-written programs whose code is not in this repository, cloned at
 # a fixed commit into `benches/brc/target/human` (ignored by git) and built at
-# the bench's settings (`build.sh`). `humans.sh` calls it.
+# the bench's settings (`build.sh`). `../brc.nika` calls it.
 #
 # * beowolx/fast_1brc has no licence, so none of its code is here: it is
 #   built as it is cloned.

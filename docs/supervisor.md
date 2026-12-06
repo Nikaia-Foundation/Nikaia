@@ -742,6 +742,11 @@ own driver run:
   concept, task" (#983) is closed; its steps are the lane). They run in the
   order of their dependencies; the session sets a `blocked` step to `ready`
   once what it waits for is closed.
+* **Website lane, `docs/briefs/website/`** (owner, 2026-12-06): the issues
+  labelled `website`: the pages of `website/` and `guide/`, the site build
+  (`scripts/site-build.sh` and the generated files it fetches), and that a
+  page shows a figure from its generated source, not a hand copy. The
+  benchmark suites themselves are their lanes' (yaml, solver, performance).
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.

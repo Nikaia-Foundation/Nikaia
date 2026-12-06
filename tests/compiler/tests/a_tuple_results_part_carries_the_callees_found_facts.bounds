@@ -1,0 +1,12 @@
+bounds in tests/a_tuple_results_part_carries_the_callees_found_facts.nika: 3 indexes, 3 proved; 8 operations, 7 proved
+    11  steps[first]     proved
+    12  first += 1       proved
+    18  steps.len() - 5  proved
+    25  steps[at - 1]    proved
+    25  at - 1           proved
+    26  at -= 1          proved
+    28  steps[at - 1]    proved
+    28  at - 1           proved
+    29  at - 1           proved
+    36  c.1 - 1          proved
+    41  first - 1        checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)

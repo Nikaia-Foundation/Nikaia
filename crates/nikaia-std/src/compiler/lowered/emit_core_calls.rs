@@ -2059,10 +2059,10 @@ impl EmitState {
         let mut less: Vec<(Expr, Option<String>)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         if name == "count" {
             let mut at = steps.len() as i64;
-            while at > first && emit_list_step_name(world, nikaia_std::index::get(&steps, nikaia_std::index::at(at - 1))) == "skip" { at -= 1; }
-            if at > first && emit_list_step_name(world, nikaia_std::index::get(&steps, nikaia_std::index::at(at - 1))) == "filter" {
-                last = at - 1;
-                counted = Some((*nikaia_std::index::get(&steps, nikaia_std::index::at(at - 1))).clone());
+            while at > first && emit_list_step_name(world, unsafe { nikaia_std::proven::read(&steps, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }) == "skip" { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
+            if at > first && emit_list_step_name(world, unsafe { nikaia_std::proven::read(&steps, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }) == "filter" {
+                last = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
+                counted = Some((*unsafe { nikaia_std::proven::read(&steps, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }).clone());
                 for tail in at..steps.len() as i64 {
                     match unsafe { nikaia_std::proven::read(&steps, (tail) as usize) } {
                         Expr::MethodCall { receiver: before, args: given, .. } => {
