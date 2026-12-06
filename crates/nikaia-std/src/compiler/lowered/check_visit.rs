@@ -97,14 +97,16 @@ pub(crate) fn check_visit_preorder(expr: &Expr) -> Vec<&Expr> {
 }
 
 pub(crate) fn check_visit_preorder_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
-    #[allow(unused_mut)] let mut waiting: Vec<&Expr> = vec![expr];
-    let mut children: Vec<&Expr> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut waiting = waiting;
+    out.push(expr);
+    let mut waiting: Vec<&Expr> = vec![];
+    check_visit_children_into(expr, &mut waiting);
+    waiting.reverse();
     while !waiting.is_empty() {
         let next = match waiting.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
         out.push(next);
-        children.clear();
-        check_visit_children_into(next, &mut children);
-        for child in children.iter().rev() { waiting.push(child); }
+        let start = waiting.len() as i64;
+        check_visit_children_into(next, &mut waiting);
+        waiting[nikaia_std::index::part_from(start..)].reverse();
     }
 }
 
@@ -137,14 +139,16 @@ pub(crate) fn check_visit_expr_blocks(expr: &Expr) -> Vec<&Block> {
 }
 
 pub(crate) fn check_visit_expr_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) {
-    #[allow(unused_mut)] let mut waiting: Vec<&Expr> = vec![expr];
-    let mut children: Vec<&Expr> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut waiting = waiting;
+    if !check_visit_own_blocks_into(expr, out) { return; }
+    let mut waiting: Vec<&Expr> = vec![];
+    check_visit_children_into(expr, &mut waiting);
+    waiting.reverse();
     while !waiting.is_empty() {
         let next = match waiting.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
         if check_visit_own_blocks_into(next, out) {
-            children.clear();
-            check_visit_children_into(next, &mut children);
-            for child in children.iter().rev() { waiting.push(child); }
+            let start = waiting.len() as i64;
+            check_visit_children_into(next, &mut waiting);
+            waiting[nikaia_std::index::part_from(start..)].reverse();
         }
     }
 }
