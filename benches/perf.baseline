@@ -44,10 +44,10 @@ nikaia kernels benches/solver-kernels.nika
 # checks the whole `logic` package, 52 s natively (2026-11-23), about 45
 # minutes under callgrind.
 row check.drive compile 51970703322 2 22fbdc21fc0b1344 {nikaia} check --bounds scripts/drive.nika
-count perf-aarch64 check.drive 43742234068
+count perf-aarch64 check.drive 24875038601
 row check.gate compile 1361648687 2 681d1bd37f5d6f9c {nikaia} check --bounds scripts/gate.nika
-count perf-aarch64 check.gate 1312766100
-row check.game compile 1395570442 2 9b719908c0e8e93d {nikaia} check --bounds benches/game/game.nika
+count perf-aarch64 check.gate 909664455
+row check.game compile 1395570442 2 7a8cf2478a725d2a {nikaia} check --bounds benches/game/game.nika
 count perf-aarch64 check.game 772520064
 #
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
