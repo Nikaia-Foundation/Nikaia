@@ -113,7 +113,7 @@ fn a_for_over_a_pausing_sequence_awaits_each_step() {
          }",
     );
     assert!(
-        rust.contains("let mut __nikaia_sequence = io::lines().await.in_pool(2);"),
+        rust.contains("let mut __nikaia_sequence = io::lines(true).await.in_pool(2);"),
         "{rust}"
     );
     assert!(
