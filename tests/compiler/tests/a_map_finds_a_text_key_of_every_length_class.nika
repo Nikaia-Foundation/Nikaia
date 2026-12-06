@@ -1,0 +1,36 @@
+// #3346: a map's lookup of a text key branches on the key's length class
+// once and compares each stored key with the words its hash read
+// (`runtime/hash.nika`'s `text_words`, `same_text`). A key of every class
+// (empty, 1-3, 4-7, 8-16 and over 16 bytes) is found in a map the program's
+// own keys fill, which keeps the fast hash (ADR-010 D5); a key one byte
+// different at its first, middle or last byte, one byte shorter or one byte
+// longer is not. `a_keyed_map_finds_a_text_key_of_every_length_class` is the
+// same under the keyed hash.
+use std::collections
+
+fn main() throws {
+    let mut names: collections::HashMap[String, i64] = collections::HashMap()
+    let stored = ["", "a", "ab", "abc", "abcd", "abcdefg", "abcdefgh", "abcdefghijklmnop", "abcdefghijklmnopq", "abcdefghijklmnopqrstuvwxyz0123"]
+    for i in 0..<stored.len() {
+        names.insert(stored[i], i)
+    }
+    let keys = ["", "a", "ab", "abc", "abcd", "abcdefg", "abcdefgh", "abcdefghijklmnop", "abcdefghijklmnopq", "abcdefghijklmnopqrstuvwxyz0123"]
+    let wrong = [
+        "x", "ax", "xb", "abx", "xbc", "axc", "abcx", "xbcd", "abxd", "abcdx",
+        "abcdefx", "xbcdefg", "abcxefg", "abcdef", "abcdefgx", "xbcdefgh", "abcdxfgh", "abcdefghx",
+        "abcdefghijklmnox", "xbcdefghijklmnop", "abcdefghxjklmnop", "abcdefghijklmno",
+        "abcdefghijklmnopx", "xbcdefghijklmnopq", "abcdefghxjklmnopq", "abcdefghijklmnopqr",
+        "abcdefghijklmnopqrstuvwxyz012x", "xbcdefghijklmnopqrstuvwxyz0123",
+        "abcdefghijklmnoxqrstuvwxyz0123", "abcdefghijklmnopqrstuvwxyz012",
+        "abcdefghijklmnopqrstuvwxyz01234",
+    ]
+    for key in keys {
+        println(f"\"{key}\": {names[key] ?? -1}")
+    }
+    for w in wrong {
+        if names.get(w) != null {
+            println(f"wrongly found \"{w}\"")
+        }
+    }
+    println(f"{names.len()} keys, {wrong.len()} misses")
+}

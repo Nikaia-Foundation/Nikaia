@@ -36,15 +36,15 @@ its own tests. Every index in its source is proved, and of its 101 arithmetic
 operations 77 are proved and the other 24 are justified by a named bound.
 
 The [benchmark](https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/yaml/README.md)
-counts instructions with callgrind, with overflow checks on and off, and checks
-that every program prints the same output byte for byte. On the large input,
-10 MB of YAML, reading the events takes 2.20 times the instructions of
-`saphyr-parser` with checks off, and building the tree takes 1.76 times those
-of `saphyr::Yaml`. Reading into typed values through the facade takes 1.50
-times those of `serde_yaml::from_str`, and the README traces that gap to the
-parser. The same programs are shorter in Nikaia, 418 tokens for the events
-against 616, and 388 for the tree against 554. The README gives the full
-tables, the method and the causes still open.
+counts instructions with callgrind, with overflow checks on and off, against
+`saphyr-parser`, `unsafe-libyaml`, `saphyr::Yaml` and `serde_yaml`, and checks
+that every program prints the same output byte for byte. Its README holds the
+current table, the commit it was counted at, the method and the causes still
+open; this page does not copy its figures, so that they cannot fall behind.
+In short, the events are now within 1.5 times the instructions of
+`saphyr-parser` on four of its five inputs and need fewer than it on long
+scalars, and the tree and the typed reading are close to their Rust
+counterparts on the large input.
 
 We expect the package to reach `saphyr-parser`, and in the end to need fewer
 instructions than it. That is a hypothesis these questions test. The present
@@ -77,34 +77,32 @@ what can be left out, not what a default build leaves out.
 ### How close does the yaml package come to the speed of saphyr-parser?
 
 <div class="rq-bars">
-<div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 35 % of the estimated whole, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 50%"></span></span><span class="rq-unknown" style="width: 30%"></span></div></div>
-<div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence for a positive answer"><span class="rq-conf-pos" style="width: 5%"></span></div></div>
-<p class="rq-note">The benchmark is built and the first causes are fixed. The events take between 1.64 and 3.04 times the instructions of saphyr-parser across the five inputs, with checks off. The gap has been narrowing as causes are fixed, which is all the evidence there is so far for the hypothesis.</p>
+<div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 50 % of the estimated whole, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 72%"></span></span><span class="rq-unknown" style="width: 30%"></span></div></div>
+<div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence for a positive answer"><span class="rq-conf-pos" style="width: 20%"></span></div></div>
+<p class="rq-note">The benchmark is built and most of the causes it found are fixed. With checks off, the events are within 1.5 times the instructions of saphyr-parser on four of the five inputs and below it on long scalars; the test suite is still further behind. The <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/yaml/README.md">README</a> has the figures.</p>
 </div>
 
 The benchmark compares the package's events with `saphyr-parser` and with
 `unsafe-libyaml`, its tree with `saphyr::Yaml` and `serde_yaml::Value`, and its
-typed reading with `serde_yaml::from_str`, on five inputs. With checks off the
-events take 1.64 times the instructions of `saphyr-parser` on the small input,
-2.20 on the large one, 2.53 on deeply nested input, 2.73 on long scalars and
-3.04 over the test suite. On the large input that is 6703.0 million
-instructions against 3040.4 million, and 7205.1 million against 3142.4 million
-with checks on.
+typed reading with `serde_yaml::from_str`, on five inputs. The
+[README](https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/yaml/README.md)
+gives the instructions per input and program, checks on and off, and the
+ratio to the fastest Rust program; this section only follows the trend.
 
-The README names the causes it found. Copying each event at every level of
-nesting is fixed, which took the deep input from 5.4 to 2.5 times, and reading
-properties twice is fixed, which took the large input from 2.5 to 2.2. Three
-are open. A rule of the grammar clones the values it is given at each call,
-about 4 % of the large input; a rule's values are to be lent like a function's
-arguments ([ADR-grammar-actions-v1](/docs/specification/adr/adr-grammar-actions-v1.html) D7),
-and the build is [#1560](https://github.com/Nikaia-Foundation/Nikaia/issues/1560).
-Allocating and copying take about 15 % of the large input and wait on events
-read straight from the parse
-([#1518](https://github.com/Nikaia-Foundation/Nikaia/issues/1518)). Plain
-scalars are read one character at a time, about 7 %, and wait on a fix in the
-grammar engine. The question is how far the gap closes once these are built,
-and whether the hypothesis holds that the package can reach `saphyr-parser`
-and pass it.
+Since the benchmark was first built the gap has narrowed step by step, and the
+README traces each step to a cause found with `callgrind_annotate`. Events are
+no longer copied at every level of nesting, properties are read once, a rule's
+values are lent instead of cloned
+([ADR-grammar-actions-v1](/docs/specification/adr/adr-grammar-actions-v1.html) D7,
+[#1560](https://github.com/Nikaia-Foundation/Nikaia/issues/1560)), quoted
+scalars are read with one byte search, and a plain scalar's run is scanned
+byte by byte instead of decoded one character at a time
+([#3193](https://github.com/Nikaia-Foundation/Nikaia/issues/3193)). The causes
+still open are in the README; the largest is the number of steps the grammar
+takes for each plain scalar. The question is how far the gap closes once
+these are built, and whether the hypothesis holds that the package can reach
+`saphyr-parser` and pass it
+([#1548](https://github.com/Nikaia-Foundation/Nikaia/issues/1548)).
 
 ### Does the compiler show where to optimise?
 
