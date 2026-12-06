@@ -1,0 +1,56 @@
+// **A `??` beside a jump lends its left side where the answer is only read**
+// (ADR-279 D5, D7, #3065): a jump leaves no value, so the answer is a view of
+// the left side alone. A part a `match` arm binds stays bound by reference,
+// and the value it came from is whole afterwards.
+
+struct Ty {
+	name: String,
+}
+
+enum Node {
+	Let { names: Vec[String], ty: Ty? },
+	Other,
+}
+
+struct Sp {
+	node: Node,
+}
+
+fn shown(seen: String, t: ref Ty) -> String {
+	return f"{seen}: {t.name}"
+}
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn typed(stmts: Vec[Sp]) -> Vec[Sp] throws {
+	let mut out: Vec[Sp] = []
+	for stmt in stmts.drain() {
+		match stmt.node {
+			Node::Let { names, ty, .. } => {
+				println(shown(names[0], ty ?? continue))
+			},
+			else => {},
+		}
+		out.push(stmt)
+	}
+	return out
+}
+
+fn first(maybe: Ty?) throws {
+	println(shown("first", maybe ?? return))
+	println(maybe == null)
+}
+
+fn main() throws {
+	let mut stmts: Vec[Sp] = []
+	stmts.push(Sp { node: Node::Let { names: [made("a")], ty: Ty { name: made("T") } } })
+	stmts.push(Sp { node: Node::Other })
+	stmts.push(Sp { node: Node::Let { names: [made("b")], ty: null } })
+	let out = typed(stmts)
+	println(out.len())
+	first(Ty { name: made("U") })
+}
