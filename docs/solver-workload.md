@@ -511,9 +511,10 @@ stays checked under kind (c).
 
 ## 9. Against z3 and cvc5 on SMT-LIB (#1338)
 
-The prover research page shows these figures as bars, reached and behind
-per family (`website/research/prover/index.md`, *Against z3 and cvc5*):
-when this section is measured again, that section is updated with it.
+The prover research page (`website/research/prover/index.md`, *Against z3
+and cvc5*) summarises this section and links it without copying its counts;
+when this section is measured again, check only that its summary still
+holds.
 
 **Ran on 2026-11-20** (0.0.1481, at 0e4862662), on the set `scripts/solver.nika
 fetch` builds from GitHub at fixed commits (`tests/solver/SOURCES.md`): 578
