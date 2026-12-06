@@ -564,6 +564,22 @@ pub const COMPTIME_RUSTC_SAID: &str = "rustc output: ";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn comptime_build_said(detail: &str) -> String {
+    let lines: Vec<String> = detail.trim().lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+    if lines.is_empty() { return nikaia_std::block::Text::from(COMPTIME_NOT_LOWERED.to_string()); }
+    let mut said = format!("{}. The build said:", COMPTIME_NOT_LOWERED); #[allow(clippy::redundant_locals)] let lines = lines;
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(COMPTIME_SAID_LINES); for __nikaia_item in __nikaia_cursor {
+        if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let line = __nikaia_item; 
+        { use ::core::fmt::Write as _; let _ = said.write_fmt(format_args!("\n    {}", line)); };
+    } } } }
+    if (lines.len() as i64) > COMPTIME_SAID_LINES { { use ::core::fmt::Write as _; let _ = said.write_fmt(format_args!("\n    … ({} more lines)", unsafe { nikaia_std::proven::sub::<i64>(lines.len() as i64, COMPTIME_SAID_LINES) })); }; }
+    said
+}
+
+pub(crate) const COMPTIME_SAID_LINES: i64 = 12;
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> Option<(String, i64)> {
     let mut said: String = String::from("");
     let mut line: i64 = -1;
@@ -802,7 +818,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         CheckWall::InsideAnother { .. } => not_here("It is met while another build-time program is built, and one isn't built inside another"),
         CheckWall::NoCrossedForm { ref ty, ref because } => CheckComputed::NotHere(format!("`{}` has no form that crosses from build time: {}", ty, because)),
         CheckWall::DidNotBuild { ref detail } => match comptime_rustc_refusal(&program, detail, here) {
-            None => not_here(COMPTIME_NOT_LOWERED),
+            None => CheckComputed::NotHere(comptime_build_said(detail)),
             Some((message, at)) => CheckComputed::Refused { message, at },
         },
         CheckWall::Unwritable { ref dir } => CheckComputed::NotHere(format!("The build-time directory `{}` can't be created or written, and a value that runs code is computed only by compiling it and running it", dir)),

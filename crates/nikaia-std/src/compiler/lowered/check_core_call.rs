@@ -865,6 +865,13 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
             state.facts.list_indices.insert(id_of(func) as i64);
         }
     }
+    if lanes && (name == "simd::store" || name == "simd::store_be") && args.len() == 3 && found.len() == 3 {
+        let written = check_simd_bytes(unsafe { nikaia_std::proven::read(&found, (2) as usize) });
+        if written != 0 {
+            state.facts.simd_loads.insert(id_of(func) as i64, written);
+            state.facts.list_indices.insert(id_of(func) as i64);
+        }
+    }
     let open = !args.is_empty() && state.flow.open_calls.contains_key(&(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64));
     if check_core_call_hands_back_a_variable(&contract) && (copies_as_a_view(&made) || open) {
         state.facts.copied_results.insert(id_of(func) as i64);

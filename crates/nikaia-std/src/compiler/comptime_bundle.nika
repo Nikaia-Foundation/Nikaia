@@ -546,7 +546,10 @@ fn comptime_bundle_bundle_text[H: ComptimeBundleHost](
 	flavour: ComptimeBundleFlavour,
 	host: ref H,
 ) -> (String, String, String) {
-	let dependencies = host.runtime_dependencies(comptime_bundle_named().join(" "))
+	let dependencies = comptime_bundle_pinned_by_std(
+		host.runtime_dependencies(comptime_bundle_named().join(" ")),
+		host.std_dir(),
+	)
 	let name = comptime_bundle_library(flavour, dependencies)
 	let mut manifest = cr_bundle_manifest(name, dependencies)
 	let source = match flavour {
@@ -557,6 +560,82 @@ fn comptime_bundle_bundle_text[H: ComptimeBundleHost](
 		ComptimeBundleFlavour::Run => COMPTIME_BUNDLE_RUN_SOURCE.clone(),
 	}
 	return (manifest, source, name)
+}
+
+/// **The dependencies as the `std` the bundle builds pins them** (#3175).
+///
+/// The bundle takes `std` from `std_dir` and each other crate at the value
+/// this compiler was built with (ADR-002 D4). Where that `std` pins a crate
+/// to another value (a checkout moved on after the compiler was built), Cargo
+/// built the crate twice, once for `std` and once for the bundle, and the
+/// bundle did not link. So a crate `std`'s own `Cargo.toml` declares takes
+/// the value it declares there, following `workspace = true` to the
+/// `[workspace.dependencies]` of the workspace above it; where `std`
+/// declares none it can read (a sysroot has no workspace above it), the
+/// compiler's own value stays.
+fn comptime_bundle_pinned_by_std(
+	dependencies: Vec[(String, String)],
+	std_dir: fs::Path,
+) -> Vec[(String, String)] {
+	let manifest = fs::read_to_string(std_dir.join("Cargo.toml"), fs::Root::Anywhere) catch {
+		return dependencies
+	}
+	let mut pinned: Vec[(String, String)] = []
+	for (named, value) in dependencies {
+		let bare = named.trim_start_matches("\"").trim_end_matches("\"")
+		let declared = comptime_bundle_pin_of(manifest, bare, std_dir)
+		match declared {
+			null => pinned.push((named.clone(), value.clone())),
+			text => pinned.push((named.clone(), text)),
+		}
+	}
+	return pinned
+}
+
+/// What a crate's `Cargo.toml` (at `dir`) declares `named` as in its
+/// `[dependencies]`, followed to the workspace where it says
+/// `workspace = true`; `null` where it declares nothing one line holds.
+fn comptime_bundle_pin_of(manifest: ref String, named: ref String, dir: ref fs::Path) -> String? {
+	let value = comptime_bundle_declared(manifest, "[dependencies]", named) ?? return null
+	if !value.contains("workspace") {
+		return null
+	}
+	let mut above = dir.parent()
+	while true {
+		let at = above ?? return null
+		let text = fs::read_to_string(at.join("Cargo.toml"), fs::Root::Anywhere) catch { "" }
+		if text.lines().any(fn(line) { line.trim() == "[workspace]" || line.trim() == "[workspace.dependencies]" }) {
+			return comptime_bundle_declared(text, "[workspace.dependencies]", named)
+		}
+		above = at.parent()
+	}
+	return null
+}
+
+/// The value `named` has in the table `table` of a manifest, where one line
+/// holds it whole (an inline table closes on its own line).
+fn comptime_bundle_declared(manifest: ref String, table: ref String, named: ref String) -> String? {
+	let mut inside = false
+	for line in manifest.lines() {
+		let text = line.trim()
+		if text.starts_with("[") {
+			inside = text == table
+			continue
+		}
+		if !inside || text.starts_with("#") {
+			continue
+		}
+		let (key, value) = text.split_once("=") ?? continue
+		if key.trim().trim_start_matches("\"").trim_end_matches("\"") != named {
+			continue
+		}
+		let value = value.trim()
+		if value.starts_with("{") && !value.ends_with("}") {
+			return null
+		}
+		return value.clone()
+	}
+	return null
 }
 
 /// **The bundle's crate**, one name for each flavour and each `std` it is
@@ -633,6 +712,47 @@ fn comptime_bundle_stamp_of(
 	return lines.join("\n")
 }
 
+/// **What cargo said when the bundle did not build** (#3175): rustc's
+/// errors, as cargo rendered them; with `--message-format=json` they come on
+/// standard output, and its standard error holds only the closing
+/// `could not compile` line, which is added after them.
+fn comptime_bundle_cargo_said(messages: String, stderr: ref String) -> String {
+	let mut said: Vec[String] = []
+	for line in cargo_json_lines(messages) {
+		if (cargo_json_text(cargo_json_member(line, "reason")) ?? "") != "compiler-message" {
+			continue
+		}
+		let message = cargo_json_member(line, "message")
+		if (cargo_json_text(cargo_json_member(message, "level")) ?? "") != "error" {
+			continue
+		}
+		match cargo_json_text(cargo_json_member(message, "rendered")) {
+			null => {},
+			rendered => said.push(rendered.trim().clone()),
+		}
+	}
+	said.push(stderr.trim().clone())
+	return said.join("\n")
+}
+
+/// **What a bundle build that named too few libraries said** (#3175): the
+/// crates of `COMPTIME_BUNDLE_NAMED` Cargo named an `rlib` of, each with its
+/// file, and those it did not, so `NK1127` says which one is missing.
+fn comptime_bundle_short_of(rlibs: ref Vec[(String, fs::Path)]) -> String sync {
+	let mut found: Vec[String] = []
+	for (name, rlib) in rlibs.iter() {
+		found.push(f"{name}={rlib.display()}")
+	}
+	let mut missing: Vec[String] = []
+	for name in COMPTIME_BUNDLE_NAMED.iter() {
+		if !rlibs.iter().any(fn(each) { each.0 == name }) {
+			missing.push(name.clone())
+		}
+	}
+	let named = if found.len() == 0 { "none" } else { found.join(", ") }
+	return f"cargo built the bundle with {rlibs.len()} of the {COMPTIME_BUNDLE_NAMED.len()} libraries it names: {named}; missing: {missing.join(", ")}"
+}
+
 /// Builds the bundle of `flavour` with Cargo, or finds it built.
 fn comptime_bundle_bundle_of[H: ComptimeBundleHost](
 	flavour: ComptimeBundleFlavour,
@@ -686,14 +806,14 @@ fn comptime_bundle_bundle_of[H: ComptimeBundleHost](
 		throw ComptimeBundleFailed::Said(f"running cargo: {error}")
 	}
 	if !built.ok {
-		throw ComptimeBundleFailed::Said(built.stderr)
+		throw ComptimeBundleFailed::Said(comptime_bundle_cargo_said(built.stdout, built.stderr))
 	}
 	let found = comptime_bundle_artifacts(built.stdout, comptime_bundle_named(), library)
 	if found.rlibs.len() != COMPTIME_BUNDLE_NAMED.len() {
-		throw ComptimeBundleFailed::Said("cargo built the bundle and named no library")
+		throw ComptimeBundleFailed::Said(comptime_bundle_short_of(found.rlibs))
 	}
 	let dylib = found.dylib
-		?? throw ComptimeBundleFailed::Said("cargo built the bundle and named no library")
+		?? throw ComptimeBundleFailed::Said(f"cargo built the bundle and named no library `{library}`")
 	let std_dir = found.rlibs[0].1.parent()
 		?? throw ComptimeBundleFailed::Said("no directory for std")
 	// `std`'s directory first: a program built against the bundle loads

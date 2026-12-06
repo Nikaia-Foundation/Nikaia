@@ -330,7 +330,8 @@ pub struct CheckFacts {
 	pub outside: ProverOutside,
 	/// **A vector's load, read as the cut it reads** (ADR-377 D3), by the
 	/// node of the called path: the bytes it reads, or minus the most a
-	/// `Lanes` reads on any CPU level where its count is the build's.
+	/// `Lanes` reads on any CPU level where its count is the build's. A
+	/// store (D14), three arguments to a load's two, by the bytes it writes.
 	pub simd_loads: collections::BTreeMap[i64, i64],
 	pub copied_slots: collections::BTreeSet[i64],
 	pub owned_copies: collections::BTreeSet[i64],
