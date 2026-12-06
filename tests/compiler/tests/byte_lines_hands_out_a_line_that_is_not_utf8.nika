@@ -1,0 +1,14 @@
+// `io::byte_lines()` hands out every line of standard input as bytes, text or
+// not (Part III 17.1, ADR-not-text-v1 Option D, #3426): the second line is
+// not UTF-8, its `.text()` fails and is counted, and the lines after it are
+// read; the last one has no newline and is still a line.
+use std::io
+
+fn main() throws {
+    let mut bad = 0
+    for raw in io::byte_lines() {
+        let line = raw.text() catch { bad += 1; continue }
+        println(line)
+    }
+    eprintln(f"{bad} lines not UTF-8")
+}

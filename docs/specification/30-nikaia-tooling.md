@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1666 (Draft)
+**Version:** 0.0.1667 (Draft)
 **Date:** 2026-12-06
 
 ---
@@ -1105,10 +1105,13 @@ pub fn read() -> Bytes throws              // all of it, as bytes
 pub fn lines(; numbered: bool = true) -> Lines throws  // one line at a time
 pub fn read_line() -> String? throws       // the next line; null at the end
 pub fn read_exact(n: i64) -> Bytes throws  // exactly n bytes
+pub fn byte_lines() -> ByteLines throws   // one line at a time, as bytes
 pub fn bytes() -> ByteStream throws        // chunks as they arrive
 ```
 
 `read_line` and `read_exact` read a framed message, a header line and then exactly the body's length of bytes, as LSP's `Content-Length` framing needs: both pause, and both take from the one buffer `lines()` takes from, so the three can be mixed; `null` from `read_line` is the end of the input, and an input that ends before `read_exact` has its `n` bytes is an error, not a shorter result (Part I 6.4). What they read is from outside the program unless the manifest's `[trust]` says `stdin = true` ([ADR-trust-v1](adr/adr-trust-v1.md)), and neither takes a `trusted:` option: a line is proved by a guard ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D16.1).
+
+**`byte_lines` hands out every line as `Bytes`, text or not**, without its `\n`, and a final line without a newline is still a line. It reads from the one buffer `lines()`, `read_line()` and `read_exact()` read from, so all four can be mixed. Its lines are owned, as `lines()`'s are: a stream's bytes are gone once consumed. A step fails only where the input cannot be read, never on encoding, so it has no `NotText` and no `numbered:` option; it counts the lines it hands out in the reader's count, so a later `NotText` from `lines()` or `read_line()` still says its line ([ADR-not-text-v1](adr/adr-not-text-v1.md) Option D). A program that wants the bytes of a line that is not text, a filter that passes it through or a counter of bad lines, walks `byte_lines()` and calls `.text()` on each.
 
 **A line that is not UTF-8 fails with `io::IoError::NotText(io::BadText)`, which says where it was.** `what` is where the bytes came from (`standard input`), `bytes` the bad line without its `\n`, a view of the reader's buffer, `offset` its first bad byte's position from the start of the input, counted from 0, and `line` its line, counted from 1. The reader counts the lines it hands out, so `line` is set; `io::lines(numbered: false)` counts nothing per line, and `line` is `null` ([ADR-not-text-v1](adr/adr-not-text-v1.md) D3, D4). `read_line` and `read_exact` share that reader's count. The walk of `io::lines()` resumes after it (`resumes(io::IoError::NotText)`, [ADR-iterator-v2](adr/adr-iterator-v2.md) D9): a `catch` at the loop's end that handles it reads on with the next line.
 

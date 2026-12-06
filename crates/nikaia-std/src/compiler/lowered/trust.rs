@@ -105,7 +105,7 @@ pub fn covered_call(library: &Ledger, names: &winnow_grammar::InternerContext, s
 
 pub fn trust_key_of(source: &str) -> String {
     match source {
-        "io::read" | "io::read_to_string" | "io::lines" | "io::read_line" | "io::read_exact" => String::from("stdin"),
+        "io::read" | "io::read_to_string" | "io::lines" | "io::byte_lines" | "io::read_line" | "io::read_exact" => String::from("stdin"),
         "cli::args" => String::from("args"),
         "fs::map" | "fs::read" | "fs::read_to_string" | "fs::read_to_string_into" | "fs::walk" | "fs::read_dir" => String::from("files"),
         _ => String::from(""),
