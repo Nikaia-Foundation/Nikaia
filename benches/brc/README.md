@@ -110,7 +110,7 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 | | instructions, 1 unit | mispredictions, 1 unit | instructions, 16 units | mispredictions, 16 units | tokens |
 | Rust, `naive` | 841.0 | 9.24 | 859.0 | 8.61 | 556 |
-| Nikaia, `naive.nika` | 412.8³ | 7.82 | 401.4³ | 7.82 | 375³ |
+| Nikaia, `naive.nika` | 359.0⁴ | 6.41 | 350.3⁴ | 6.71 | 375³ |
 | Rust, AI variant 1 (`ai1`) | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
 | Rust, AI variant 2 (`ai2`) | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
 | **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 200.0² | 1.13 | 202.8² | 1.13 | 641² |
@@ -152,6 +152,8 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 ³ Counted again at Nikaia 0.0.1637 by `brc.sh`. `fast.nika` merges the stations' tables through `par::pieces` now, so `merge` is a second caller of `slot_of` and the emitter marks it `#[inline(always)]` (#3208); inlined that early, the safe row loop spills more than when LLVM inlined it on its own, about 1.5 instructions a row more. Without the mark it is 156.7; `#[inline]`, a wrapper or `#[cold]` on the claim path do not get below 145. `naive.nika` compares bytes now (byte literals) and is three tokens longer.
 
+⁴ Counted at Nikaia 0.0.1642 the way `brc.sh` builds and runs it, after a one-byte `find` reads the first 16 bytes of the text as two words and calls `memchr` only past them (#3358): 408.6 and 395.5 a row before, with 7.05 and 7.15 mispredictions. The other programs do not move (`1brc.nika` 199.9, `fast.nika` 94.3, `fast-unsafe.nika` 86.4 at 16 units, optimized).
+
 **Safe against optimized.** In the safe mode the emitted Rust holds no
 `unsafe`; every check of the row stays, each a compare and a branch: the
 word and vector loads from the input, the table's indexes, and each `+` and
@@ -165,7 +167,7 @@ mispredictions stay at 0.14 at 16 units: the checks are never taken.
 the optimized build drops there are few. Everywhere below, a Nikaia program without a
 mode is the optimized one.
 
-The naive programs: Nikaia's is a third shorter and runs about half the
+The naive programs: Nikaia's is a third shorter and runs about 40 % of the
 instructions at both settings, from the same algorithm (below). Both read the
 temperature's digits as bytes; read as scalars, `naive.nika` ran 412.8 and
 401.4 a row, with 0.8 more mispredictions.
