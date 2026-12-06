@@ -1,0 +1,35 @@
+// A place filled from a lent list of views views what the list's elements
+// view (#3327): here `root`, so a new `root` while `kids` is still read is a
+// binding of its own, and `kids` reads the old one. Before, `kids` viewed
+// only `nodes`, and Rust refused the program it became (NK1343).
+
+struct Node {
+	name: String,
+	kids: Vec[Node],
+}
+
+fn kids_into(node: ref Node, mut out: Vec[ref Node]) {
+	for kid in node.kids {
+		out.push(kid)
+	}
+}
+
+fn kids_of(nodes: ref Vec[ref Node], mut out: Vec[ref Node]) {
+	for node in nodes {
+		kids_into(node, out)
+	}
+}
+
+fn main() throws {
+	let mut root = Node {
+		name: "r",
+		kids: [Node { name: "a", kids: [Node { name: "c", kids: [] }] }],
+	}
+	let mut nodes: Vec[ref Node] = []
+	let mut kids: Vec[ref Node] = []
+	kids_into(root, nodes)
+	kids_of(nodes, kids)
+	root = Node { name: "s", kids: [] }
+	println(kids[0].name)
+	println(root.name)
+}

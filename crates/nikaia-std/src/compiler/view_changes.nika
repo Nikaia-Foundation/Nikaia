@@ -1318,11 +1318,16 @@ fn vc_reads_in(
 
 /// The views a call keeps in the places its arguments hold (ADR-tether-v1 D27):
 /// the ledger's `stores` says `v:s`, so the argument at `v` holds views of
-/// the one at `s` from here on.
+/// the one at `s` from here on. **Where `s` is a lent list of views whose
+/// elements alone are stored** (#3327, as `emit_stores_its_elements` lowers
+/// it), `v` holds views of what those elements view: of the roots of the
+/// views `views` keeps under `s`'s name, not of the list, which the caller
+/// may then clear and refill.
 fn vc_kept_in_places(
 	at: ref Span,
 	func: ref Expr,
 	args: ref Vec[Expr],
+	views: ref Vec[VcView],
 	ask: ref VcAsk,
 ) -> Vec[VcView] {
 	let callee = vc_variable(func, ask) ?? return []
@@ -1344,12 +1349,27 @@ fn vc_kept_in_places(
 		let holder = root_of(ask.names, args[held_at]) ?? continue
 		let root = root_of(ask.names, args[source_at]) ?? continue
 		let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
-		roots.insert(root.clone())
+		if vc_stores_its_elements(signature, held_at, source_at) {
+			for view in views {
+				if view.name == root {
+					for inner in view.roots {
+						roots.insert(inner.clone())
+					}
+				}
+			}
+		} else {
+			roots.insert(root.clone())
+		}
+		if roots.is_empty() {
+			continue
+		}
 		let mut way_out: collections::BTreeMap[String, String] = collections::BTreeMap()
-		way_out.insert(
-			root.clone(),
-			f"`{callee}` keeps views of what it was given as `{source}` in `{place}`.",
-		)
+		for each in roots {
+			way_out.insert(
+				each.clone(),
+				f"`{callee}` keeps views of what it was given as `{source}` in `{place}`.",
+			)
+		}
 		out.push(VcView {
 			name: holder.clone(),
 			roots: roots,
@@ -1368,6 +1388,45 @@ fn vc_kept_in_places(
 		})
 	}
 	return out
+}
+
+/// Whether the parameter at `source_at`, a lent `ref Vec[ref T]`, hands the
+/// one at `held_at`, a `mut Vec[ref U]` of no lists, only what its elements
+/// view (#3327): the check `emit_stores_its_elements` makes on the lowering
+/// side, read off the ledger's signature.
+fn vc_stores_its_elements(signature: ref Signature, held_at: i64, source_at: i64) -> bool {
+	let source = signature.params[source_at]
+	if signature.mutable.contains(source.0) {
+		return false
+	}
+	match source.1 {
+		Ty::Named { name, args, view } => {
+			if !view || name != "Vec" || args.len() != 1 {
+				return false
+			}
+			match args[0] {
+				Ty::Named { view, .. } => {
+					if !view {
+						return false
+					}
+				},
+				else => return false,
+			}
+		},
+		else => return false,
+	}
+	match signature.params[held_at].1 {
+		Ty::Named { name, args, .. } => {
+			if name != "Vec" || args.len() != 1 {
+				return false
+			}
+			return match args[0] {
+				Ty::Named { name, view, .. } => view && name != "Vec",
+				else => false,
+			}
+		},
+		else => return false,
+	}
 }
 
 /// The way out of `callee` that hands back `param`: `return b`, where the
@@ -1657,7 +1716,7 @@ fn vc_block_from(
 			Stmt::Expr(expr) => {
 				match expr {
 					Expr::Call { func, args, .. } => {
-						for view in vc_kept_in_places(at, func, args, ask) {
+						for view in vc_kept_in_places(at, func, args, views, ask) {
 							views.push(view)
 						}
 					}

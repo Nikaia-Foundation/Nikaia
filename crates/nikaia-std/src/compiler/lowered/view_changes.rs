@@ -701,8 +701,7 @@ pub(crate) fn vc_reads_in(stmt: &Stmt, at: &Span, views: &[VcView], ask: &VcAsk<
     }
 }
 
-#[inline(always)]
-pub(crate) fn vc_kept_in_places(at: &Span, func: &Expr, args: &[Expr], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<VcView> {
+pub(crate) fn vc_kept_in_places(at: &Span, func: &Expr, args: &[Expr], views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<VcView> {
     let callee = match vc_variable(func, ask) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let contract = match *nikaia_std::index::get(&ask.own.functions, &callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &callee) { Some(__nikaia_value) => __nikaia_value, None => return vec![] } };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
@@ -721,12 +720,42 @@ pub(crate) fn vc_kept_in_places(at: &Span, func: &Expr, args: &[Expr], ask: &VcA
         let holder = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (held_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
-        roots.insert(nikaia_std::block::Text::from(root.to_string()));
+        if vc_stores_its_elements(signature, held_at, source_at) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
+        if roots.is_empty() { continue; }
         let mut way_out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-        way_out.insert(nikaia_std::block::Text::from(root.to_string()), format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place));
+        for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place)); }
         out.push(VcView { name: nikaia_std::block::Text::from(holder.to_string()), roots, parts: collections::BTreeSet::new(), made: at.clone(), from: format!("`{}` keeps a view of `{}` in `{}` here", callee, root, holder), way_out, used: None, call: None, callee: None, shown: vec![], help: Some(format!("Use `{}` before this change, or hand `{}` a copy: `{}.clone()`.", holder, callee, root)), looped: false, exclusive: false, lent_only: false });
     }
     out
+}
+
+pub(crate) fn vc_stores_its_elements(signature: &Signature, held_at: i64, source_at: i64) -> bool {
+    let source = nikaia_std::index::get(&signature.params, nikaia_std::index::at(source_at));
+    if nikaia_std::list::contains(&signature.mutable, &source.0) { return false; }
+    match &source.1 {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            if !view || name != "Vec" || args.len() != 1 { return false; }
+            match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                Ty::Named { view, .. } => {
+                    let view = *view;
+                    if !view { return false; }
+                },
+                _ => { return false; },
+            }
+        },
+        _ => { return false; },
+    }
+    match &nikaia_std::index::get(&signature.params, nikaia_std::index::at(held_at)).1 {
+        Ty::Named { name, args, .. } => {
+            if name != "Vec" || args.len() != 1 { return false; }
+            return match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                Ty::Named { name, view, .. } => { let view = *view; view && name != "Vec" },
+                _ => false,
+            };
+        },
+        _ => return false,
+    }
 }
 
 #[inline(always)]
@@ -910,7 +939,7 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
                 match expr {
                     Expr::Call { func, args, .. } => {
                         let func = nikaia_std::boxed::open(func);
-                        for view in vc_kept_in_places(&at, func, args, ask) { views.push(view); }
+                        for view in vc_kept_in_places(&at, func, args, &views, ask) { views.push(view); }
                     },
                     _ => { },
                 }
