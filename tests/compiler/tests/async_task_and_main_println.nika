@@ -1,8 +1,8 @@
 // A task that writes a whole line and the main-line println beside it are
 // not refused (ADR-races-v1 D1, #3359; NK2104 before, Part I 8.1.2, #1259).
-// Each prints the same line, so the output does not depend on the order
-// until `nikaia test` compares order-free lines as a multiset (ADR-races-v1 D8).
+// Each prints its own line, in either order: `nikaia test` compares the
+// lines of a stream written in any order as a multiset (ADR-races-v1 D8).
 fn main() throws {
 	async fn { println("x") }
-	println("x")
+	println("y")
 }
