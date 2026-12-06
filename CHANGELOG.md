@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1665] — 2026-12-06
+
+**A pub field of a dependency's type handed to a mut parameter keeps the type's rule, and a mut parameter's unchanged field paths are prover names (ADR-369 D2, ADR-prover-walk-v1 D3) (#714, #714), #2816)**
+- A `pub` field of a dependency's type handed to a `mut` parameter is held to the type's rule (NK1300, or checked after the call under `unproved-claims = "warn"`); a `mut` parameter's fields the body never changes are read by the prover as a borrowed parameter's are; a library keeps a rule over a `pub` list's length as a fact
+
 ## [0.0.1664] — 2026-12-06
 
 **A dependency type's rule is kept by its consumer at every write, literal, copy and list change, and is a fact in its own package (ADR-369 D2, D3) (#714)**
