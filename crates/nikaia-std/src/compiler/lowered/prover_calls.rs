@@ -410,6 +410,19 @@ pub(crate) fn outside_filled(expr: &Expr, tainted: &collections::BTreeSet<String
 
 pub(crate) fn outside_fills(stmt: &Stmt, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> collections::BTreeMap<String, String> {
     let mut fills: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    match stmt {
+        Stmt::Expr(inner) => {
+            if check_visit_expr_blocks(inner).is_empty() {
+                let filled = outside_filled(inner, tainted, sources, words, library, state, &mut *holes_of);
+                if filled.is_some() {
+                    let (n, source) = nikaia_std::index::or(filled, || ("".into(), "".into()));
+                    fills.insert(n, source);
+                }
+                return fills;
+            }
+        },
+        _ => { },
+    }
     let mut seen = tainted.copy_owned();
     let mut named = sources.copy_owned();
     let mut locals: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -648,7 +661,7 @@ pub(crate) fn prover_outside_function(found: &mut ProverOutside, item: &Spanned<
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prover_outside_block(found: &mut ProverOutside, block: &Block, key: &str, tail: bool, tainted: &mut collections::BTreeSet<String>, sources: &mut collections::BTreeMap<String, String>, proof: &mut OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) {
     let last = unsafe { nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1) };
-    let before = proof.clone();
+    let before = proof.saved();
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
         match &stmt.node {
@@ -733,8 +746,10 @@ pub(crate) fn prover_outside_block(found: &mut ProverOutside, block: &Block, key
             _ => false,
         };
         for inner in check_visit_stmt_blocks(&stmt.node) {
-            let saved = proof.operands.copy_owned();
+            let guarded = then;
+            let mut saved: collections::BTreeSet<String> = collections::BTreeSet::new();
             if then {
+                saved = proof.operands.copy_owned();
                 match &stmt.node {
                     Stmt::Expr(inner) => { match inner {
                         Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); proof.guard_then(cond, words); },
@@ -745,7 +760,7 @@ pub(crate) fn prover_outside_block(found: &mut ProverOutside, block: &Block, key
                 then = false;
             }
             prover_outside_block(found, inner, key, false, tainted, sources, proof, words, library, state, &mut &mut *holes_of);
-            proof.operands = saved;
+            if guarded { proof.operands = saved; }
         }
         proof.guard(&stmt.node, words);
     } } } }
@@ -949,6 +964,17 @@ pub(crate) struct OutsideProof {
     pub(crate) returns: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct OutsideSaved {
+    pub(crate) params: collections::BTreeMap<String, i64>,
+    pub(crate) fixed: collections::BTreeSet<String>,
+    pub(crate) guarded: collections::BTreeSet<String>,
+    pub(crate) joined: collections::BTreeMap<String, collections::BTreeSet<i64>>,
+    pub(crate) clean: collections::BTreeSet<String>,
+    pub(crate) operands: collections::BTreeSet<String>,
+    pub(crate) lists: collections::BTreeSet<String>,
+}
+
 impl OutsideProof {
     pub(crate) fn of(args: &[FnArg], method: bool, leaving: ProverLeaving, returns: bool, words: &winnow_grammar::InternerContext) -> OutsideProof {
         let mut proof = OutsideProof { params: collections::BTreeMap::new(), fixed: collections::BTreeSet::new(), guarded: collections::BTreeSet::new(), joined: collections::BTreeMap::new(), clean: collections::BTreeSet::new(), operands: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), leaving, returns };
@@ -961,7 +987,8 @@ impl OutsideProof {
         } } } }
         proof
     }
-    pub(crate) fn restore(&mut self, before: OutsideProof) {
+    pub(crate) fn saved(&self) -> OutsideSaved { OutsideSaved { params: self.params.copy_owned(), fixed: self.fixed.copy_owned(), guarded: self.guarded.copy_owned(), joined: self.joined.copy_owned(), clean: self.clean.copy_owned(), operands: self.operands.copy_owned(), lists: self.lists.copy_owned() } }
+    pub(crate) fn restore(&mut self, before: OutsideSaved) {
         self.params = before.params;
         self.fixed = before.fixed;
         self.guarded = before.guarded;
@@ -1049,7 +1076,7 @@ impl OutsideProof {
             },
             _ => { },
         }
-        let __keep_62105 = nikaia_std::tether::Keep::new();
+        let __keep_63771 = nikaia_std::tether::Keep::new();
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.operand_start(first, outside, words)
     }

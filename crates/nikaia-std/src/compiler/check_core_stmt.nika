@@ -520,6 +520,17 @@ fn check_core_stmt_a_call(value: ref Expr) -> bool sync {
 	}
 }
 
+/// An element taken from a list, `xs[i]`, or a `??`'s value
+/// (`xs.first() ?? return 0`): a value of a type of fields read through them
+/// as a call's result is (ADR-369 D3, #3063).
+fn check_core_stmt_an_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Index { .. } => true,
+		Expr::Coalesce { .. } => true,
+		else => false,
+	}
+}
+
 /// `x ?? d`.
 fn check_core_stmt_a_choice(value: ref Expr) -> bool sync {
 	return match value {
@@ -1538,7 +1549,8 @@ fn check_core_stmt_let[H: CheckHost](
 				// decision, 2026-11-12, for ADR-prover-refusals-v1 D9): its field paths are
 				// names of the prover, as a parameter's are.
 				let whole = args.is_empty() && !view && is_whole_number(name)
-				let fields = args.is_empty() && check_core_stmt_a_call(value)
+				let fields = args.is_empty()
+					&& (check_core_stmt_a_call(value) || check_core_stmt_an_element(value))
 				// **A `bool` or an `enum` shows as a few words** (#2633): a
 				// raw sink's part of one is proved (ADR-raw-sinks-1 D2), as a
 				// float's, which shows as a number (#2634).
@@ -1595,10 +1607,17 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 	}
 	// **A value with a cleanup, bound here, dies where this block ends**
-	// (ADR-297 D2).
+	// (ADR-297 D2). Its type is the one written on the `let`, where there is
+	// one: `let all: Vec[Res] = []` holds `Res` values though `[]` names
+	// none (#3048).
 	if names.len() == 1 {
 		let single: String = f"{world.words.resolve(names[0])}"
-		check_crossings_a_value_with_a_cleanup_bound(state, world, single, found, span)
+		let mut bound_ty: Ty = found.clone()
+		if ty != null && shape.len() == 0 {
+			let t: ref Type = ty ?? return check_core_stmt_unit()
+			bound_ty = written_ty(world.words, world.here.aliases, t)
+		}
+		check_crossings_a_value_with_a_cleanup_bound(state, world, single, bound_ty, span)
 	}
 	// **`let t = s` is a rename, and a rename moves** (ADR-094 D4, ADR-collections-v4
 	// D39), except `let _ = s`.
@@ -4812,6 +4831,7 @@ fn check_core_block[H: CheckHost](
 	}
 	check_crossings_a_bound_handle_is_taken(state, world, block)
 	check_crossings_a_deferred_handle_starts(state, world, block)
+	check_crossings_open_holders_typed(state, world)
 	// **The block's value leaves it** (#1323): `{ let r = ...; r }` hands `r`
 	// on as `return r` does.
 	if count > 0 {

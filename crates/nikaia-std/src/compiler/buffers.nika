@@ -4890,7 +4890,7 @@ fn made_arguments(
 	let copying: Vec[ref Ledger] = [ask.own, ask.library]
 	for k in 0..<args.len() {
 		let lent = lends_in(contract, k, copying) || (k == 0 && a_grammar_entry_input(contract))
-		if !made_in_the_call(args[k]) || !lent || buffers_view_call(args[k], ask, unaliased) {
+		if !makes_a_source(args[k]) || !lent || buffers_view_call(args[k], ask, unaliased) {
 			continue
 		}
 		let id = (walk.statement, f"{named}#{k}")
@@ -4948,7 +4948,7 @@ fn stored_arguments(
 		if !lends_in(contract, k, copying) {
 			continue
 		}
-		if !made_in_the_call(args[k]) {
+		if !makes_a_source(args[k]) {
 			if k < each.len() {
 				let root = root_of(ask.names, args[place]) ?? continue
 				flow_into(root, each[k].clone(), walk)
@@ -5124,6 +5124,18 @@ fn buffers_hands_back_a_view(found: ref FnContract?, ask: ref BufferAsk) -> bool
 	let signature = contract.signature ?? return false
 	let result = signature.result ?? return false
 	return a_result_of_views(result, ask)
+}
+
+// **A source the argument makes** for a keep: `x ?? return out` is `x`
+// where it comes to a value (#2382), made here only where a side that comes
+// to one is. The jump reads what it hands back only where the call is not
+// made, so no other check is changed.
+fn makes_a_source(arg: ref Expr) -> bool {
+	return match arg {
+		Expr::Coalesce { value, fallback, .. } => makes_a_source(value)
+			|| (!jumps(fallback) && makes_a_source(fallback)),
+		else => made_in_the_call(arg),
+	}
 }
 
 // A value the argument itself makes: not a name, a part or an element of one,

@@ -891,6 +891,29 @@ fn outside_fills(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> collections::BTreeMap[String, String] {
 	let mut fills: collections::BTreeMap[String, String] = collections::BTreeMap()
+	// An expression statement with no block inside fills only by its own
+	// changing call, read on the sets as they are: nothing to copy (#2382).
+	match stmt {
+		Stmt::Expr(inner) => {
+			if check_visit_expr_blocks(inner).is_empty() {
+				let filled = outside_filled(
+					inner,
+					tainted,
+					sources,
+					words,
+					library,
+					state,
+					holes_of,
+				)
+				if filled != null {
+					let (n, source) = filled ?? ("", "")
+					fills.insert(n, source)
+				}
+				return fills
+			}
+		},
+		else => {},
+	}
 	let mut seen = tainted.clone()
 	let mut named = sources.clone()
 	let mut locals: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1388,7 +1411,7 @@ fn prover_outside_block(
 ) {
 	let last = block.stmts.len() - 1
 	// What a guard or a binding proves holds to the end of its block.
-	let before = proof.clone()
+	let before = proof.saved()
 	for (at, stmt) in block.stmts.iter().enumerate() {
 		match stmt.node {
 			Stmt::Let { names, value, mutable, .. } => {
@@ -1577,8 +1600,12 @@ fn prover_outside_block(
 			else => false,
 		}
 		for inner in check_visit_stmt_blocks(stmt.node) {
-			let saved = proof.operands.clone()
+			// The block restores `operands` itself (`restore`); only what
+			// `guard_then` adds before it is kept here to be taken back (#2382).
+			let guarded = then
+			let mut saved: collections::BTreeSet[String] = collections::BTreeSet()
 			if then {
+				saved = proof.operands.clone()
 				match stmt.node {
 					Stmt::Expr(inner) => match inner {
 						Expr::If { cond, .. } => proof.guard_then(cond, words),
@@ -1601,7 +1628,9 @@ fn prover_outside_block(
 				state,
 				holes_of,
 			)
-			proof.operands = saved
+			if guarded {
+				proof.operands = saved
+			}
 		}
 		proof.guard(stmt.node, words)
 	}
@@ -2011,6 +2040,18 @@ struct OutsideProof {
 	returns: bool,
 }
 
+/// The sets of an `OutsideProof` a block takes back when it ends
+/// (`OutsideProof::saved`, `restore`).
+struct OutsideSaved {
+	params: collections::BTreeMap[String, i64],
+	fixed: collections::BTreeSet[String],
+	guarded: collections::BTreeSet[String],
+	joined: collections::BTreeMap[String, collections::BTreeSet[i64]],
+	clean: collections::BTreeSet[String],
+	operands: collections::BTreeSet[String],
+	lists: collections::BTreeSet[String],
+}
+
 impl OutsideProof {
 	fn of(
 		args: ref Vec[FnArg],
@@ -2043,7 +2084,22 @@ impl OutsideProof {
 		return proof
 	}
 
-	fn restore(mut self, before: OutsideProof) {
+	/// What `restore` takes back at the end of a block: every set but
+	/// `leaving`, which a block does not change, so it is not copied at
+	/// each block (#2382).
+	fn saved(ref self) -> OutsideSaved {
+		return OutsideSaved {
+			params: self.params.clone(),
+			fixed: self.fixed.clone(),
+			guarded: self.guarded.clone(),
+			joined: self.joined.clone(),
+			clean: self.clean.clone(),
+			operands: self.operands.clone(),
+			lists: self.lists.clone(),
+		}
+	}
+
+	fn restore(mut self, before: OutsideSaved) {
 		self.params = before.params
 		self.fixed = before.fixed
 		self.guarded = before.guarded

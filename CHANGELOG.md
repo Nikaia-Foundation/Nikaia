@@ -8,6 +8,21 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1636] — 2026-12-06
+
+**lower-std: a file lowered with its tests is proved once, by the ledger, with its tests (ADR-361 D17) (#3303)**
+- lower-std proves a file with test blocks once: the ledger proves it with its tests, the emit takes that proof (ADR-361 D17); a cold lower-std of std plus logic takes 44 % fewer instructions
+
+## [0.0.1635] — 2026-12-06
+
+**Compiler allocates less in the check walks and property names**
+- Performance: the compiler's check walks and property-name lookups allocate less (about 79,000 fewer allocations on a bounds check of scripts/gate.nika, 1.6 % fewer instructions)
+
+## [0.0.1634] — 2026-12-05
+
+**A list of n copies of an all-zero value is taken from the allocator zeroed (#3317)**
+- A list of zeros is taken zeroed: `[v; n]` and an empty list resized at once, with `v` a literal zero, a tuple of them or a struct literal of zeros, take their memory from the allocator's zeroed path (calloc for a large block) instead of writing every byte; fast-unsafe.nika's table no longer pays glibc's memset (−0.92 instructions a row at 1 000 000 rows).
+
 ## [0.0.1633] — 2026-12-05
 
 **build: the compiler identity names only what the binary holds, not the compiler's .nika (#3288)**

@@ -218,7 +218,7 @@ impl ProverScope {
 		for part in parts {
 			self.rebind(arena, part)
 		}
-		let length = length_of(name)
+		let length = own
 		self.ints.remove(name)
 		self.ints.remove(length)
 		self.tainted.remove(name)

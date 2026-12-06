@@ -356,7 +356,12 @@ pub(crate) fn check_crossings_a_kept_parameter_with_a_cleanup(state: &mut CheckS
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_crossings_a_value_with_a_cleanup_bound(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, ty: &Ty, span: &Span) {
-    let held = match state.cleanup_of(world, ty) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let known: Option<CheckCleanup> = state.cleanup_of(world, ty);
+    if known.is_none() {
+        if check_crossings_an_open_type(ty) { state.an_open_holder_held(name, span); }
+        return;
+    }
+    let held = match known { Some(__nikaia_value) => __nikaia_value, None => return };
     check_crossings_settle(state, held.fails, held.pauses);
     if held.pauses {
         state.a_cleanup_that_may_pause(name, span);
@@ -367,6 +372,41 @@ pub(crate) fn check_crossings_a_value_with_a_cleanup_bound(state: &mut CheckStat
     let refused: Option<CheckFinding> = state.a_failing_cleanup_refusal(name, ty, &held.owner, span);
     let finding = match refused { Some(__nikaia_value) => __nikaia_value, None => return };
     state.a_failing_cleanup_held(name, finding, span);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_crossings_an_open_type(ty: &Ty) -> bool {
+    match ty.unseen() {
+        Ty::Unknown => true,
+        Ty::Named { ref args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_crossings_an_open_type(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); check_crossings_an_open_type(inner) },
+        Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_crossings_an_open_type(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_crossings_open_holders_typed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    let depth = state.scope.len() as i64;
+    let pending = state.cleanups_pending.copy_owned();
+    let mut kept: Vec<CheckPendingCleanup> = vec![];
+    let mut open: Vec<CheckPendingCleanup> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for held in pending.iter() { if held.depth == depth && held.open.is_some() { open.push(held.clone()); } else { kept.push(held.clone()); } }
+    if open.is_empty() { return; }
+    state.cleanups_pending = kept;
+    for held in open.iter() {
+        let span: Span = match match held.open.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let bound: i64 = match held.binding { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let local = match state.binding(&held.name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if local.id != bound || check_crossings_an_open_type(&local.ty) { continue; }
+        check_crossings_a_value_with_a_cleanup_bound(state, world, &held.name, &local.ty, &span);
+    }
+    state.failing_cleanups_bound();
 }
 
 #[allow(clippy::too_many_arguments)]
