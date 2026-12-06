@@ -81,6 +81,10 @@ impl CheckState {
     pub(crate) fn a_view_of_what_does_not_copy(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty) -> bool {
         match found {
             Ty::Named { name, args, view } => { let view = *view; view && self.is_a_view_of(world, name, args, want) },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match want {
+                Ty::Nullable(wanted) => { let wanted = nikaia_std::boxed::open(wanted); self.a_view_of_what_does_not_copy(world, inner, wanted) },
+                _ => false,
+            } },
             _ => false,
         }
     }
@@ -94,7 +98,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_view_kept_whole(&mut self, key: &str, name: &str, found: &Ty, want: &Ty, span: &Span) { self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("`{}` expects `{}` to be `{}` here, but you're passing `{}`.", key, name, want.text(), found.text()), want, Some(found)), vec![format!("This is a view: it points into a `{}` that something else owns.", want.shown()), format!("`{}` keeps its `{}` after the call returns, so it needs a `{}` of its own.", key, name, want.shown())], Some(String::from("Write `.clone()` to copy it here.")))); }
+    pub(crate) fn a_view_kept_whole(&mut self, key: &str, name: &str, found: &Ty, want: &Ty, span: &Span) { self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("`{}` expects `{}` to be `{}` here, but you're passing `{}`.", key, name, want.text(), found.text()), want, Some(found)), vec![format!("This is a view: it points into a `{}` that something else owns.", a_view_kept_owner(want).shown()), format!("`{}` keeps its `{}` after the call returns, so it needs a `{}` of its own.", key, name, want.shown())], Some(a_view_kept_help(want)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_handler_that_does_more_than_the_type_allows(&mut self, promised: &CheckPromises, seen: &CheckHanded, span: &Span) {
@@ -198,5 +202,23 @@ pub(crate) fn chars_renamed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, 
     let written = u32::try_from(".chars()".as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
     if of.start > whole.start && of.end + written < whole.end { return Some(CheckEdit { span: Span { start: whole.end - written, end: whole.end }, text: String::from(".scalars"), also: vec![] }); }
     None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn a_view_kept_owner(want: &Ty) -> Ty {
+    match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_view_kept_owner(inner) },
+        _ => want.clone(),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn a_view_kept_help(want: &Ty) -> String {
+    match want {
+        Ty::Nullable(_) => String::from("Write `?.clone()` to copy it here: an empty option stays `null`."),
+        _ => String::from("Write `.clone()` to copy it here."),
+    }
 }
 

@@ -67,7 +67,7 @@ impl ProverScope {
         let own = length_of(name);
         for n in self.ints.iter() { if (n.starts_with(&*under) || n.starts_with(&*element) || n.ends_with(&*index)) && *n != own { parts.insert(nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || std::convert::AsRef::<str>::as_ref(n)).to_string())); } else if n.ends_with(')') && property_reads(n, name) { parts.insert(nikaia_std::block::Text::from(n.to_string())); } }
         for part in parts.iter() { self.rebind(arena, part); }
-        let length = length_of(name);
+        let length = own;
         self.ints.remove(nikaia_std::index::as_text(&name));
         self.ints.remove(nikaia_std::index::as_text(&length));
         self.tainted.remove(nikaia_std::index::as_text(&name));

@@ -99,6 +99,7 @@ pub(crate) fn check_core_stmt_arms_all_reads(state: &CheckState, value: &Expr) -
 pub(crate) fn check_core_stmt_a_get(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, read: &Expr) -> bool {
     match read {
         Expr::MethodCall { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
+        Expr::SafeMethod { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
         _ => false,
     }
 }
@@ -338,6 +339,10 @@ pub(crate) fn check_core_stmt_a_whole_run_viewed(found: &Ty, want: &Ty) -> bool 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_call(value: &Expr) -> bool { matches!(value, Expr::Call { .. } | Expr::MethodCall { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_element(value: &Expr) -> bool { matches!(value, Expr::Index { .. } | Expr::Coalesce { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1017,7 +1022,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         match found {
             Ty::Named { ref name, ref args, view } => {
                 let whole = args.is_empty() && !view && is_whole_number(name);
-                let fields = args.is_empty() && check_core_stmt_a_call(value);
+                let fields = args.is_empty() && (check_core_stmt_a_call(value) || check_core_stmt_an_element(value));
                 let worded = args.is_empty() && !view && (name == "bool" || name == "f64" || name == "f32" || state.enums.contains_key(nikaia_std::index::as_text(&name)));
                 if whole || has_a_length(name) || a_map_type(name) || fields || worded { state.facts.whole_lets.insert(span.start as i64, nikaia_std::block::Text::from(name.to_string())); }
             },
@@ -1052,7 +1057,12 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if names.len() == 1 {
         let single: String = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));
-        check_crossings_a_value_with_a_cleanup_bound(state, world, &single, &found, span);
+        let mut bound_ty: Ty = found.clone();
+        if ty.is_some() && shape.is_empty() {
+            let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+            bound_ty = written_ty(world.words, world.here.aliases, t);
+        }
+        check_crossings_a_value_with_a_cleanup_bound(state, world, &single, &bound_ty, span);
     }
     let mut bound_names: Vec<String> = vec![];
     bound_names.reserve(names.iter().size_hint().0); for n in names.iter() {
@@ -2748,6 +2758,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     }
     check_crossings_a_bound_handle_is_taken(state, world, block);
     check_crossings_a_deferred_handle_starts(state, world, block);
+    check_crossings_open_holders_typed(state, world);
     if count > 0 {
         match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
             Stmt::Expr(value) => { state.a_held_cleanup_returned(world, value); },

@@ -6,3 +6,6 @@ bounds in tests/a_let_of_an_if_or_match_value_is_proved.nika: 4 indexes, 3 prove
     38  input[0..<end]  proved
     43  n - 1           proved
     44  input[0..<end]  checked: an `if` or `match` value, which the walk does not read (#1053)
+  derived  cut: 0 <= at, proved at the calls on lines 51, 52, 53
+  derived  head: 0 <= at, proved at the calls on lines 49, 50
+  derived  line_start: 0 <= at, proved at the calls on lines 26, 34

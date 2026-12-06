@@ -1,0 +1,49 @@
+// A local that keeps a literal's part lent into a `ref` field views what the
+// part was read from (ADR-views-v4 D5, D9, #3019): changing that list while
+// the local is still used is refused, as for a `let` view of the place,
+// where it was a rustc error before. A loop's binding is an element of the
+// list it walks.
+struct N {
+	raw: String,
+}
+
+struct E {
+	v: String,
+}
+
+fn make() -> String {
+	let mut s = String()
+	s.push_str("abc def")
+	return s
+}
+
+fn in_a_loop() throws {
+	let mut ns = [N { raw: make() }]
+	let mut es: Vec[E] = []
+	for n in ns {
+		es.push(E { v: n.raw })
+	}
+	ns[0].raw = make()
+	println(es[0].v)
+}
+
+fn pushed() throws {
+	let mut ns = [N { raw: make() }]
+	let mut es: Vec[E] = []
+	es.push(E { v: ns[0].raw })
+	ns.push(N { raw: make() })
+	println(es[0].v)
+}
+
+fn bound() throws {
+	let mut ns = [N { raw: make() }]
+	let e = E { v: ns[0].raw }
+	ns[0].raw = make()
+	println(e.v)
+}
+
+fn main() throws {
+	in_a_loop()
+	pushed()
+	bound()
+}

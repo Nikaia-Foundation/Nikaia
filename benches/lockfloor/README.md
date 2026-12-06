@@ -1,11 +1,16 @@
 # What an uncontended lock acquisition costs
 
-Part II [12.2](../../docs/specification/20-nikaia-advance.md) expands `Locked[T]`
-from `user_parallelism`: at `no` it is "similar to a `RefCell` with a reentrancy
-check", at `yes` "a real OS-level **Mutex**". Whether the floor could be a
-`Mutex` at *both* settings is open, and it is only worth asking if the `Mutex` is
-worth avoiding. This measures that, and it is the evidence
-[`docs/mutex-floor.md`](../../docs/mutex-floor.md) rests on.
+When this bench was written, Part II [12.2](../../docs/specification/20-nikaia-advance.md)
+expanded `Locked[T]` from the build switch `user_parallelism`, which
+[ADR-threads-v1](../../docs/specification/adr/adr-threads-v1.md) has since removed:
+at `no` it was "similar to a `RefCell` with a reentrancy check", at `yes` "a real
+OS-level **Mutex**". Whether the floor could be a `Mutex` at *both* settings was
+open, and it was only worth asking if the `Mutex` is worth avoiding. This measures
+that, and it is the evidence [`docs/mutex-floor.md`](../../docs/mutex-floor.md)
+rests on. Today there is one build, and a lock is `Local` (the `RefCell` half) or
+`Crossing` (the `Mutex` half) per value, by the crossing analysis (ADR-281,
+ADR-threads-v1 D3); the pairs below still compare those two representations. The
+bench is plain Rust and reads no Nikaia setting.
 
 One binary, five shapes, each run as a **pair** whose two halves differ in one
 thing — the lock — so the difference is the lock and nothing else:
@@ -15,7 +20,7 @@ thing — the lock — so the difference is the lock and nothing else:
 | `access` | Part II 12.2's `counter.access fn { a += 1 }` with no reference count in it: `RefCell<i32>` against `Mutex<i32>` |
 | `access` twice over | the *same* half run twice. **The control**: it must tie, and it bounds every other difference from below |
 | `access` + `k` work | the same acquisition with `k` multiply-adds inside the guard — the lock as a share of a `sync` body that does something |
-| reentrancy-checked | a `Mutex` that keeps 12.2's `no` diagnostic against a plain one — what recovering that panic would cost on a `Mutex` floor |
+| reentrancy-checked | a `Mutex` that keeps the `RefCell` half's reentrancy diagnostic against a plain one — what recovering that panic would cost on a `Mutex` floor |
 | N threads | one `Mutex` each against one `Mutex` between them |
 
 The `RefCell` half of the last shape does not exist, and that is the point rather

@@ -1,6 +1,8 @@
 == check --asserts --unproved-claims=warn find.nika
-asserts in find.nika: 1 - not proved 1 (refused 0, checked at run time 1, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0)
+asserts in find.nika: 1 - not proved 1 (refused 0, checked at run time 1, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0); derived from the callers 2
   find.nika:3  assert(sorted(v))  precondition of `find`: one call checks it when it runs; any other call proves it or reaches the entry that checks it
+  find.nika  derived  find: 0 < v.len(), proved at the calls on lines 8
+  find.nika  derived  sorted: 0 < v.len(), proved at the calls on lines 3
 Checked find.nika
 warning[NK1300]: `assert(sorted(v))`, the precondition of `find`, is not proved: one call does not prove it.
   --> find.nika:3:5

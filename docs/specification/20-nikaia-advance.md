@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1630 (Draft)
-**Date:** 2026-12-05
+**Version:** 0.0.1636 (Draft)
+**Date:** 2026-12-06
 
 ---
 

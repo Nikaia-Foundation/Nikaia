@@ -125,35 +125,36 @@ pub(crate) fn check_function_grows(op: Option<&BinaryOp>, value: &Expr) -> bool 
 }
 
 pub(crate) fn check_function_grown_in(words: &winnow_grammar::InternerContext, block: &Block, out: &mut collections::BTreeSet<String>) {
-    for stmt in block.stmts.iter() {
-        match &stmt.node {
-            Stmt::Assign { target, op, value } => {
-                match target {
-                    Expr::Variable(name, _) => {
-                        let name = *name;
-                        if check_function_grows((op).as_ref(), value) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
-                    },
-                    _ => { },
-                }
-            },
-            Stmt::Expr(value) => {
-                match value {
-                    Expr::MethodCall { receiver, method, .. } => {
-                        let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                        match receiver {
-                            Expr::Variable(name, _) => {
-                                let name = *name;
-                                if changes_its_text(words.resolve(method)) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
-                            },
-                            _ => { },
-                        }
-                    },
-                    _ => { },
-                }
-            },
-            _ => { },
+    for each in check_visit_blocks_within(block) {
+        for stmt in each.stmts.iter() {
+            match &stmt.node {
+                Stmt::Assign { target, op, value } => {
+                    match target {
+                        Expr::Variable(name, _) => {
+                            let name = *name;
+                            if check_function_grows((op).as_ref(), value) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                        },
+                        _ => { },
+                    }
+                },
+                Stmt::Expr(value) => {
+                    match value {
+                        Expr::MethodCall { receiver, method, .. } => {
+                            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                            match receiver {
+                                Expr::Variable(name, _) => {
+                                    let name = *name;
+                                    if changes_its_text(words.resolve(method)) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                                },
+                                _ => { },
+                            }
+                        },
+                        _ => { },
+                    }
+                },
+                _ => { },
+            }
         }
-        for inner in check_visit_stmt_blocks(&stmt.node) { check_function_grown_in(words, inner, out); }
     }
 }
 

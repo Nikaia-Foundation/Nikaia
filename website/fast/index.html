@@ -42,12 +42,12 @@ description: >-
       <span class="safe-chip safe-chip-build">Parallelism by configuration</span>
       <h2>One core or all of them</h2>
       <p><strong>Code written for one core usually has to be rewritten, or at least re-checked, to use several.</strong></p>
-      <p>The choice is one line in <code>nikaia.toml</code>, either <code>user-parallelism = "no"</code> (the default) or <code>"yes"</code>. At <code>no</code>, two pieces of your code are never running at the same moment. At <code>yes</code>, a multi-threaded runtime spreads the work over the cores, and thread safety is checked at compile time. A library built at <code>no</code> is still checked against the rules parallel code needs, so it also works when a program built at <code>yes</code> uses it.</p>
-      <p>The setting allows parallelism; it does not set a thread count. How many threads serve <code>yes</code> is the runtime&rsquo;s choice, because it depends on the machine. At <code>no</code>, only your own code is limited to one thread, since waiting for I/O happens on the runtime&rsquo;s own threads and the standard library may still use every core.</p>
+      <p>One build serves every number of threads. How many run your code is <code>user-pool</code> in <code>nikaia-runtime.toml</code>, read when the program starts. At <code>1</code>, every task runs on the program&rsquo;s own thread in one deterministic order, and two pieces of your code are never running at the same moment. At <code>0</code> (the default), a pool of as many threads as the process may run on spreads the work over the cores. Thread safety is checked at compile time, and the checks do not read the number, so a program accepted once is checked for every <code>user-pool</code>.</p>
+      <p>At <code>1</code>, only your own code is limited to one thread, since waiting for I/O happens on the runtime&rsquo;s own threads and the standard library may still use every core. A value that the compiler cannot prove stays on one thread is counted and locked for several, even in a run at <code>1</code>.</p>
     </div>
     <div class="home-code-side">
-<div class="home-code markdown-body"><pre><code class="language-toml">[build]
-user-parallelism = "no"    # or "yes"</code></pre></div>
+<div class="home-code markdown-body"><pre><code class="language-toml"># nikaia-runtime.toml
+user-pool = 1    # 0, the default: every core</code></pre></div>
     </div>
     <p class="home-split-more"><a class="safe-in-depth" href="{{ "/fast/one-core-or-all.html" | relative_url }}">In depth →</a></p>
   </div>

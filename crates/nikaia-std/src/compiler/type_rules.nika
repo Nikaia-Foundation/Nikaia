@@ -1501,8 +1501,34 @@ fn tr_given_elements(
 	for mut stmt in block.stmts.drain() {
 		let at = tr_span(stmt.span)
 		tr_given_in_stmt(words, intern, renew, ruled, changed, elements, seen, at, stmt.node)
+		let mut given: Vec[Spanned[Stmt]] = []
 		match stmt.node {
-			Stmt::Let { names, ty, .. } => {
+			Stmt::Let { names, ty, mutable, mut_names, value, .. } => {
+				// An element taken from a list holds its rules (ADR-369 D3).
+				let element: String = tr_taken(words, elements, seen, value) ?? ""
+				if ruled.contains_key(element)
+					&& names.len() == 1
+					&& !mutable
+					&& mut_names.is_empty()
+					&& !changed.contains(element) {
+						let no_rules = TrRuled {
+							fields: collections::BTreeSet(),
+							rules: [],
+							binding: names[0],
+						}
+						let of_element: ref TrRuled = ruled.get(element) ?? no_rules
+						let base = Expr::Variable(names[0], node_id::NodeId::fresh())
+						given = tr_asserts(
+							words,
+							intern,
+							renew,
+							of_element,
+							element,
+							base,
+							Span { start: at.end, end: at.end },
+							true,
+						)
+					}
 				for n in names {
 					seen.lists.remove(words.resolve(n))
 					seen.holders.remove(words.resolve(n))
@@ -1515,8 +1541,45 @@ fn tr_given_elements(
 			else => {},
 		}
 		out.push(stmt)
+		out.extend(given)
 	}
 	block.stmts = out
+}
+
+/// The type of the element a `let` takes from a list: `list[i]`, or
+/// `list.first()`, `list.last()` or `list.get(i)` whose `??` leaves the block,
+/// where the list is one `tr_iterated` reads.
+fn tr_taken(
+	words: ref winnow_grammar::InternerContext,
+	elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	read: ref TrElements,
+	value: ref Expr,
+) -> String? {
+	return match value {
+		Expr::Index { base, .. } => tr_iterated(words, elements, read, base),
+		Expr::Coalesce { value: taken, fallback, .. } => {
+			let leaves = match fallback {
+				Expr::Return(_, _) => true,
+				Expr::Break(_) => true,
+				Expr::Continue(_) => true,
+				else => false,
+			}
+			if !leaves {
+				return null
+			}
+			match taken {
+				Expr::MethodCall { receiver, method, .. } => {
+					let name = words.resolve(method)
+					if name != "first" && name != "last" && name != "get" {
+						return null
+					}
+					tr_iterated(words, elements, read, receiver)
+				},
+				else => null,
+			}
+		},
+		else => null,
+	}
 }
 
 fn tr_given_in_stmt(

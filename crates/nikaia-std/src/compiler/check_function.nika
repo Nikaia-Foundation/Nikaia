@@ -219,38 +219,38 @@ fn check_function_grown_in(
 	block: ref Block,
 	mut out: collections::BTreeSet[String],
 ) {
-	for stmt in block.stmts {
-		match stmt.node {
-			Stmt::Assign { target, op, value } => {
-				match target {
-					Expr::Variable(name, _) => {
-						if check_function_grows(op, value) {
-							out.insert(words.resolve(name).clone())
-						}
-					},
-					else => {},
-				}
-			},
-			Stmt::Expr(value) => {
-				// **A method that changes the text in place grows it too** (ADR-text-representation-v2 D31).
-				match value {
-					Expr::MethodCall { receiver, method, .. } => {
-						match receiver {
-							Expr::Variable(name, _) => {
-								if changes_its_text(words.resolve(method)) {
-									out.insert(words.resolve(name).clone())
-								}
-							},
-							else => {},
-						}
-					},
-					else => {},
-				}
-			},
-			else => {},
-		}
-		for inner in check_visit_stmt_blocks(stmt.node) {
-			check_function_grown_in(words, inner, out)
+	// A set of names: the order the blocks are read in does not matter (#3324).
+	for each in check_visit_blocks_within(block) {
+		for stmt in each.stmts {
+			match stmt.node {
+				Stmt::Assign { target, op, value } => {
+					match target {
+						Expr::Variable(name, _) => {
+							if check_function_grows(op, value) {
+								out.insert(words.resolve(name).clone())
+							}
+						},
+						else => {},
+					}
+				},
+				Stmt::Expr(value) => {
+					// **A method that changes the text in place grows it too** (ADR-text-representation-v2 D31).
+					match value {
+						Expr::MethodCall { receiver, method, .. } => {
+							match receiver {
+								Expr::Variable(name, _) => {
+									if changes_its_text(words.resolve(method)) {
+										out.insert(words.resolve(name).clone())
+									}
+								},
+								else => {},
+							}
+						},
+						else => {},
+					}
+				},
+				else => {},
+			}
 		}
 	}
 }

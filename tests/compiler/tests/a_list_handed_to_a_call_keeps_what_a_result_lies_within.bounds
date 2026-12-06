@@ -4,4 +4,6 @@ bounds in tests/a_list_handed_to_a_call_keeps_what_a_result_lies_within.nika: 3 
     13  i - 1           proved
     16  i -= 1          proved
     23  input[0..<end]  proved
+  derived  head: 0 <= at, proved at the calls on lines 28, 29, 30
   derived  is_mark: 0 <= i, i <= input.len(), proved at the calls on lines 13
+  derived  start: 0 <= at, proved at the calls on lines 22

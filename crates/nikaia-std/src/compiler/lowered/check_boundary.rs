@@ -124,7 +124,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_coalesce_that_may_lend(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, left: &Ty, fallback: &Expr, other: &Ty) -> Option<String> {
+    pub(crate) fn a_coalesce_that_may_lend(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, left: &Ty, fallback: &Expr, other: &Ty) -> Option<String> {
         let held = match left {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
             _ => return None,
@@ -138,13 +138,23 @@ impl CheckState {
         let viewable = match fallback {
             Expr::LitStr { .. } => text,
             Expr::Variable(_, _) => text || !other.is_a_view(),
-            Expr::Field { .. } => (text || !other.is_a_view()) && self.rooted_at(world, fallback).is_some(),
             Expr::Path(segments, _) => !text && segments.len() == 2 && self.is_variant(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })),
             _ => false,
         };
-        if !viewable { return None; }
+        if !viewable && !self.a_jump_beside_an_arm_part(world, value, &held, fallback) { return None; }
         if text { return Some(String::from(".as_deref()")); }
         Some(String::from(".as_ref()"))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_jump_beside_an_arm_part(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, held: &Ty, fallback: &Expr) -> bool {
+        if held.is_a_view() || !self.jumps(world, fallback) { return false; }
+        let name = match value {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+            _ => return false,
+        };
+        let bound = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        self.arm_bound.contains_key(&bound.id)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

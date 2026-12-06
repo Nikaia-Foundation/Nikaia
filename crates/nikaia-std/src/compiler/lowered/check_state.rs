@@ -115,7 +115,7 @@ pub struct CheckPendingCleanup {
     pub from: i64,
     pub leaves: Vec<i64>,
     pub finding: CheckFinding,
-    pub handed_on: bool,
+    pub open: Option<Span>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -137,8 +137,6 @@ pub struct CheckPendingCoalesce {
     pub ty: Ty,
     pub span: Span,
     pub opened: String,
-    pub fallback: i64,
-    pub fallback_ty: Ty,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

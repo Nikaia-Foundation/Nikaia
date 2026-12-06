@@ -53,7 +53,8 @@ impl CheckState {
 	}
 
 	/// **`NK2605` waits for the block's end** (#934): `name`'s cleanup can
-	/// fail, but a `close()` later in the block may leave nothing to clean up.
+	/// fail, but a `close()` later in the block, or a taking that hands it
+	/// on (#3048), may leave nothing to clean up.
 	fn a_failing_cleanup_held(
 		ref mut self,
 		name: ref String,
@@ -69,7 +70,7 @@ impl CheckState {
 			from: span.end as i64,
 			leaves: [],
 			finding: finding,
-			handed_on: false,
+			open: null,
 		})
 	}
 
@@ -91,7 +92,25 @@ impl CheckState {
 			from: span.end as i64,
 			leaves: [],
 			finding: finding,
-			handed_on: true,
+			open: null,
+		})
+	}
+
+	/// **A `let` whose type is still open waits for its block's end** (#3048):
+	/// `let mut all = Vec()` names no cleanup yet, but `all.push(r)` may hand
+	/// it a value that has one, and that value, handed on, is no longer held.
+	fn an_open_holder_held(ref mut self, name: ref String, span: ref Span) {
+		let notes: Vec[String] = []
+		self.cleanups_pending.push(CheckPendingCleanup {
+			name: name.clone(),
+			binding: null,
+			depth: self.scope.len(),
+			choices: self.branch.clone(),
+			loops: self.flow.loops,
+			from: span.end as i64,
+			leaves: [],
+			finding: check_refusal("NK2605", span, "", notes, null),
+			open: span.clone(),
 		})
 	}
 
@@ -170,14 +189,15 @@ impl CheckState {
 		self.cleanups_pending = []
 	}
 
-	/// **Closed on every path**: by a `close()` (or, for a held `NK2202`, any
-	/// taking that hands the value on) in the block itself - not in
+	/// **Closed on every path**: by a `close()`, or by any taking that hands
+	/// the value on (#1323, #3048: it dies with what took it, a list pushed
+	/// to or a kept parameter, whose own `let` or parameter is settled where
+	/// it dies), in the block itself - not in
 	/// one arm of a choice (a loop or a lambda is `NK2105`'s) - with no
 	/// `return`, `break` or `continue` between the `let` and it.
 	fn closed_by_hand(ref self, held: ref CheckPendingCleanup) -> bool {
 		for taken in self.handed {
 			if taken.path != held.name
-				|| (!held.handed_on && taken.to != "closed by `close`")
 				|| taken.binding != held.binding
 				|| taken.from < held.from
 				|| taken.until != null

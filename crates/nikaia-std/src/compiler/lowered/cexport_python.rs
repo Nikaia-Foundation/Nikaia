@@ -134,7 +134,7 @@ impl CxPython {
                     args.push(format!("{}_at", name));
                     args.push(format!("{}_len", name));
                 },
-                CxIn::Callback { ref lent, result } => {
+                CxIn::Callback { ref lent, ref result } => {
                     #[allow(unused_mut)] let mut c_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
                     #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut c_args = c_args;
                     #[allow(unused_mut)] let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut c_args = c_args; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
@@ -166,7 +166,7 @@ impl CxPython {
                     let mut restype: String = String::from("None"); #[allow(unused_mut, clippy::redundant_locals)] let mut c_args = c_args;
                     let mut default: &'static str = "None"; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
                     if result.is_some() {
-                        restype = cx_python_scalar(&match result { Some(__nikaia_value) => __nikaia_value, None => continue });
+                        restype = cx_python_scalar(match result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue });
                         default = "0";
                     }
                     let kind = format!("ctypes.CFUNCTYPE({}, {})", restype, nikaia_std::block::Text::from(c_args.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
