@@ -252,7 +252,7 @@ pub(crate) fn sv_walk(query: &SvQuery, carried: &[Vec<u32>], params: &SvWalkPara
                 let col = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&w.atoms, (a) as usize) }.row.cols, (i) as usize) as i64;
                 let k = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&w.atoms, (a) as usize) }.row.ks, (i) as usize);
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-                let delta = match sv_walk_delta(*nikaia_std::index::get(&w.row_value, nikaia_std::index::at(a)), k, &unsafe { nikaia_std::proven::read(&w.atoms, (a) as usize) }.rel, positive, &mut rng) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let delta = match sv_walk_delta(*unsafe { nikaia_std::proven::read(&w.row_value, (a) as usize) }, k, &unsafe { nikaia_std::proven::read(&w.atoms, (a) as usize) }.rel, positive, &mut rng) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if delta == 0 { continue; }
                 let next = match (*nikaia_std::index::get(&w.values, nikaia_std::index::at(col))).checked_add(delta) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if next > params.bound || next < -params.bound { continue; }
