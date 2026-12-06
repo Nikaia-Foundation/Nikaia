@@ -113,9 +113,9 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 | Nikaia, `naive.nika` | 359.0⁴ | 6.41 | 350.3⁴ | 6.71 | 375³ |
 | Rust, AI variant 1 (`ai1`) | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
 | Rust, AI variant 2 (`ai2`) | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
-| **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 185.4⁷ | 1.13 | 189.5⁷ | 1.13 | 641² |
-| **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 179.5⁷ | 1.68 | 185.6⁷ | 1.68 |  |
-| Nikaia optimized, `examples/1brc.nika`, overflow checks off | 180.4⁷ | 1.68 | 185.6⁷ | 1.79 |  |
+| **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 172.3⁹ | 1.13 | 182.1⁹ | 1.22 | 641² |
+| **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 168.3⁹ | 1.13 | 178.9⁹ | 1.13 |  |
+| Nikaia optimized, `examples/1brc.nika`, overflow checks off | 169.3⁹ | 1.13 | 178.9⁹ | 1.13 |  |
 | **Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust | 141.4³ | 0.14 | 145.0³ | 0.14 | 1603³ |
 | **Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust | 94.3¹ | 0.14 | 94.3¹ | 0.14 |  |
 | Nikaia optimized, `fast.nika`, overflow checks off | 91.3³ | 0.14 | 91.3³ | 0.14 |  |
@@ -156,9 +156,13 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 ⁵ Counted at Nikaia 0.0.1644 the way `brc.sh` builds and runs it, after the map's hash of a text key under the fast hasher moved into Nikaia (`runtime/hash.nika`, `fx_text`) with a tail of its own for a key of up to 16 bytes and for a longer one (#3347): 2.1 instructions a row fewer optimized at 16 units and at 1 unit, 3.1 fewer safe at 1 unit (against the rows of footnote ²), and the safe row at 16 units the same (202.8, 202.9 counted just before). The second Fx round with the byte `0xff` stays: a program's `String` key is a block's text, hashed by `FxHasher`, and a `str` looked up among such keys has to get the same value. Without that round the row was 185.2 optimized and 188.2 safe at 16 units.
 
-⁶ Counted at Nikaia 0.0.1647 the way `brc.sh` builds and runs it, after a run of fixed-width grammar elements reads its first bytes as an array where that many are left (winnow-grammar `claude/fixed-run-head`, its ADR 24 §8e; #3343): the temperature after the `;`, up to the line's end, tested the remaining length seven times a row and tests it once. Against the rows of footnote ⁵, counted again just before (196.8 and 202.9 safe, 191.7 and 197.8 optimized): 6.9 instructions a row fewer optimized at both settings, 3.3 fewer safe at 1 unit and 9.3 at 16, the output byte for byte the same; the optimized row's mispredictions at 1 unit fell from 1.91 to 1.13 with the layout.
+⁶ Counted at Nikaia 0.0.1647 by `brc.sh`, after a cut's stash work in the grammar runtime stopped handing the out-of-line calls (the stash's growing push, the merge at the cut's end) a pointer into the input, which had made every item of the `par_fold` reload the parse position from memory (winnow-grammar `claude/fold-position-local`, #3349): against footnote ⁵, 8.0 instructions a row fewer optimized and 11.0 fewer safe at 16 units, 11.8 and 11.9 at 1 unit, the same output. Without the cut in `MEASUREMENT` the row was 180.9 optimized at 16 units, one thread.
 
-⁷ Counted at Nikaia 0.0.1648 the way `brc.sh` builds and runs it, after the end of a cut scope (`=>`, `MEASUREMENT`'s after the `;`) tests only the length of the stash of set-aside records inline and leaves everything past the scope's own single entry to a cold function (winnow-grammar `claude/cut-end-inline-test`, `rt::cut_end`; #3344): the fast pass sets nothing aside, yet the pop loop written inline computed an element's address before its test, every row. Against the rows of footnote ⁶: 5.3 instructions a row fewer optimized at both settings, 8.1 fewer safe at 1 unit and 4.1 at 16, the output byte for byte the same; the optimized rows' mispredictions rose from 1.13 to 1.68 with the layout.
+⁷ Counted at Nikaia 0.0.1647 the way `brc.sh` builds and runs it, after a run of fixed-width grammar elements reads its first bytes as an array where that many are left (winnow-grammar `claude/fixed-run-head`, its ADR 24 §8e; #3343): the temperature after the `;`, up to the line's end, tested the remaining length seven times a row and tests it once. Against the rows of footnote ⁵, counted again just before (196.8 and 202.9 safe, 191.7 and 197.8 optimized): 6.9 instructions a row fewer optimized at both settings, 3.3 fewer safe at 1 unit and 9.3 at 16, the output byte for byte the same; the optimized row's mispredictions at 1 unit fell from 1.91 to 1.13 with the layout.
+
+⁸ Counted at Nikaia 0.0.1648 the way `brc.sh` builds and runs it, after the end of a cut scope (`=>`, `MEASUREMENT`'s after the `;`) tests only the length of the stash of set-aside records inline and leaves everything past the scope's own single entry to a cold function (winnow-grammar `claude/cut-end-inline-test`, `rt::cut_end`; #3344): the fast pass sets nothing aside, yet the pop loop written inline computed an element's address before its test, every row. Against the rows of footnote ⁷: 5.3 instructions a row fewer optimized at both settings, 8.1 fewer safe at 1 unit and 4.1 at 16, the output byte for byte the same; the optimized rows' mispredictions rose from 1.13 to 1.68 with the layout.
+
+⁹ Counted at Nikaia 0.0.1651 the way `brc.sh` builds and runs it, with the changes of footnotes ⁶, ⁷ and ⁸ together (winnow-grammar `claude/cut-end-combined`): the end of a cut scope tests the stash's length first, pops the leading `None`s inline and merges a recorded entry back cold on the stash moved out of the context. Measured once, against none of the rows above alone; the output the same.
 
 **Safe against optimized.** In the safe mode the emitted Rust holds no
 `unsafe`; every check of the row stays, each a compare and a branch: the
@@ -169,7 +173,7 @@ than sheplu's `v12_pairs` (152.2, no `unsafe` on x86-64), 10 % more than
 beowolx (131.3, `unsafe` Rust); at `x86-64-v3` 138.0 against 88.3. The
 mispredictions stay at 0.14 at 16 units: the checks are never taken.
 `1brc.nika` is the same in both modes within 4 instructions at 16 units
-(189.5 safe, 185.6 optimized) and 6 at 1 unit (185.4, 179.5): the checks
+(182.1 safe, 178.9 optimized) and 4 at 1 unit (172.3, 168.3): the checks
 the optimized build drops there are few. Everywhere below, a Nikaia program without a
 mode is the optimized one.
 
