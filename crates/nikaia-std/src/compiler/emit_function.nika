@@ -812,9 +812,10 @@ impl EmitState {
 				let mut lowered_views = 0
 				let mut index = 0
 				for each in args {
-					if self.emit_fn_lowered_as_a_view(world, key, recv, index, each) {
-						lowered_views += 1
-					}
+					if self.emit_fn_lowered_as_a_view(world, key, recv, index, each)
+						|| emit_fn_a_match_by_value(world, each.ty) {
+							lowered_views += 1
+						}
 					index += 1
 				}
 				let mut source_at: i64? = null
@@ -2693,4 +2694,16 @@ fn emit_fn_code_that_changes(spelled: ref String) -> String {
 	let before = spelled.before(at.start)
 	let after = spelled.after(at.end)
 	return f"{before}FnMut({after}"
+}
+
+/// **A `text::Match` taken by value has a lifetime of its own** (#3166): below
+/// the language it is `Match<'s>`, holding a view of the searched text
+/// (ADR-text-positions-v3 D2), so beside a text parameter the result points
+/// into, elision cannot tell which of the two it is from.
+fn emit_fn_a_match_by_value(world: ref EmitWorld, ty: ref Type) -> bool {
+	if ty.is_view || ty.code != null || !ty.generics.is_empty() {
+		return false
+	}
+	let name = emit_text(world, ty.name)
+	return name == "text::Match" || name == "std::text::Match"
 }

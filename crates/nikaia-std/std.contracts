@@ -6407,6 +6407,18 @@ touches = ["file write"]
 throws = ["io::IoError"]
 signature = "(mut self: ref fs::File, data: ?) -> i64"
 
+# **A whole line** (ADR-races-v1 D2): `text` and a newline, in one write; a
+# newline inside `text` stops the program. Two places that write one file only
+# through `line` on handles opened with `append: true` meet nothing (`NK2104`);
+# any other write to it meets them as before.
+[fn."fs::File::line"]
+pub = true
+panics = true
+sync = true
+touches = ["file line"]
+throws = ["io::IoError"]
+signature = "(mut self: ref fs::File, text: String)"
+
 [fn."fs::File::flush"]
 pub = true
 panics = false
