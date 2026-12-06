@@ -1049,7 +1049,7 @@ pub(crate) fn project_drive_splice_span(toml: &str, key: &str) -> Span {
         } else if inside && !key.is_empty() {
             let name = nikaia_std::index::or(trimmed.split('=').next(), || "");
             if name.trim() == key {
-                let start = offset + line.len() as i64 - line.trim_start().len() as i64;
+                let start = unsafe { nikaia_std::proven::sub::<i64>(offset + line.len() as i64, line.trim_start().len() as i64) };
                 return Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(start + key.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
             }
         }

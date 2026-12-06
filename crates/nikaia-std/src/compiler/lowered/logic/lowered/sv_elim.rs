@@ -228,7 +228,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
                 let s = sv_mul_add(1, *unsafe { nikaia_std::proven::read(&squares, (p) as usize) }, b, b);
                 if s.is_none() { { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut square_over, (p) as usize, __nikaia_stored) }; } } else { { let __nikaia_stored = nikaia_std::index::or(s, || 0); unsafe { nikaia_std::proven::write(&mut squares, (p) as usize, __nikaia_stored) }; } }
             }
-            t += 1;
+            t = unsafe { nikaia_std::proven::add::<i64>(t, 1) };
         }
         r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
     }
@@ -257,7 +257,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
                     let s = sv_mul_add(1, *unsafe { nikaia_std::proven::read(&products, (p) as usize) }, a, *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&held, (at) as usize) }.row.ks, (t) as usize));
                     if s.is_none() { { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut product_over, (p) as usize, __nikaia_stored) }; } } else { { let __nikaia_stored = nikaia_std::index::or(s, || 0); unsafe { nikaia_std::proven::write(&mut products, (p) as usize, __nikaia_stored) }; } }
                 }
-                t += 1;
+                t = unsafe { nikaia_std::proven::add::<i64>(t, 1) };
             }
         }
         ui = unsafe { nikaia_std::proven::add::<i64>(ui, 1) };
