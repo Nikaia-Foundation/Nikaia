@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1647] — 2026-12-06
+
+**std: the map's text hash moves into Nikaia, and keeps FxHasher's value, which a block's text key needs (#3347)**
+- std: a map's hash of a text key is written in Nikaia (runtime/hash.nika); 1brc.nika runs 197.8 instructions a row optimized at 16 units, 2.1 fewer
+
 ## [0.0.1646] — 2026-12-06
 
 **CI: deal compiler programs without a recorded time by an estimate in the longest-first pass**
