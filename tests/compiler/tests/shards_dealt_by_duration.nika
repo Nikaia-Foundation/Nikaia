@@ -2,7 +2,9 @@
 // measured times, longest first onto the shard with the least so far; a
 // name without a time goes round-robin as before. `record` takes the times
 // from the `test-time` lines of a run's logs, the mean where several logs
-// time a name. `--arch` names the file of one architecture (#3158).
+// time a name. `--arch` names the file of one architecture (#3158). A name
+// without a time is dealt in the same pass, as if it took the shortest time
+// of the slowest tenth of the recorded ones (#3374).
 use std::env
 use std::fs
 use std::process
@@ -44,6 +46,13 @@ fn main() throws {
     println("dealt by the times:")
     for k in ks.iter() {
         print(shards(nikaia, repo, dir, ["pick", k.clone(), "3", "names", "times.tsv"]))
+    }
+    println("names without a time, dealt by the estimate:")
+    fs::write("new", here, "a\nb\nx\ny\nz\n")
+    fs::write("two.tsv", here, "a\t500\nb\t100\n")
+    let halves: Vec[String] = ["0", "1"]
+    for k in halves.iter() {
+        print(shards(nikaia, repo, dir, ["pick", k.clone(), "2", "new", "two.tsv"]))
     }
     println("by architecture, from its own file:")
     process::run("mkdir", ["-p", f"{dir}/.github"])
