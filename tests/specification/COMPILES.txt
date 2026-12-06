@@ -15,7 +15,6 @@
 10-nikaia-light.md #35 compiles
 10-nikaia-light.md #36 compiles
 10-nikaia-light.md #40 compiles
-10-nikaia-light.md #41 compiles
 10-nikaia-light.md #42 compiles
 10-nikaia-light.md #43 compiles
 10-nikaia-light.md #46 compiles

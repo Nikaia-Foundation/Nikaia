@@ -1,4 +1,4 @@
-// ADR-iterator-v1 D5: `rev()` on a type whose `impl Iterator` does not say
+// ADR-iterator-v2 D5: `rev()` on a type whose `impl Iterator` does not say
 // `ends` is refused (#3387).
 struct Up {
 	at: i64,

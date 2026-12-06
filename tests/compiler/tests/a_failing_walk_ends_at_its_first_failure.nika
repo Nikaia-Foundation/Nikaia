@@ -1,5 +1,5 @@
 // A walk of a sequence whose step can fail fails at the failing step
-// (ADR-loop-failure-v1 D1), whatever ends it: `count`, `sum`, `fold`, `any` and the other
+// (ADR-loop-failure-v2 D1), whatever ends it: `count`, `sum`, `fold`, `any` and the other
 // ends that hand back one value walk up to the first failure and hand it to
 // the `catch`; `enumerate`, `zip`, `rev`, `take_while` and `skip_while` keep
 // each failure where it stands. An end that stops before the failing step

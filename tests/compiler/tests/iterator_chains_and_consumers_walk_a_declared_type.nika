@@ -1,4 +1,4 @@
-// ADR-iterator-v1 D2: a type with `impl Iterator` takes the chains and the
+// ADR-iterator-v2 D2: a type with `impl Iterator` takes the chains and the
 // consumers of a sequence, and `ends` allows `rev()` (#3387).
 struct Span {
 	low: i64,

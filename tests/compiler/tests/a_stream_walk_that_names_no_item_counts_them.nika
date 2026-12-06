@@ -1,4 +1,4 @@
-// A `for _ in` over a `@stream` entry whose step can fail (ADR-loop-failure-v1 D1,
+// A `for _ in` over a `@stream` entry whose step can fail (ADR-loop-failure-v2 D1,
 // ADR-grammar-typed-read-v2 D7): the step is bound under a hidden name before it is
 // unwrapped, so a walk that names no item counts them.
 

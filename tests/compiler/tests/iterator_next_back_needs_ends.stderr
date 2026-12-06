@@ -4,6 +4,6 @@ error[NK1130]: `impl Iterator for Pair` writes `next_back` without `ends`.
  11 | 	fn next_back(mut self) -> i64? {
     |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: `next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v1 D5).
+    = note: `next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v2 D5).
     = help: Write `impl Iterator for Pair ends`, or leave `next_back` out.
 1 type error

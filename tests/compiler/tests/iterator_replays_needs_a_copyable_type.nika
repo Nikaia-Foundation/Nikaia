@@ -1,4 +1,4 @@
-// ADR-iterator-v1 D4: `replays` walks a copy, so the type must copy; a
+// ADR-iterator-v2 D4: `replays` walks a copy, so the type must copy; a
 // task's handle does not (#3387).
 struct Held {
 	h: TaskHandle[i64],

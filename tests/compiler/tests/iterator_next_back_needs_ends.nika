@@ -1,4 +1,4 @@
-// ADR-iterator-v1 D3: `next_back` comes with `ends` after the type (#3387).
+// ADR-iterator-v2 D3: `next_back` comes with `ends` after the type (#3387).
 struct Pair {
 	left: i64,
 }

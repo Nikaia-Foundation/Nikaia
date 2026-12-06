@@ -1,4 +1,4 @@
-// ADR-iterator-v1 D3: `replays` lets a value be walked more than once; each
+// ADR-iterator-v2 D3: `replays` lets a value be walked more than once; each
 // walk walks a copy, so the value is the same at the second (#3387).
 struct Upto {
 	at: i64,

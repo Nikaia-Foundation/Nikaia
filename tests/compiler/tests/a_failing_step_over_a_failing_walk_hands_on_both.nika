@@ -1,5 +1,5 @@
 // A step whose lambda fails over a walk whose elements already fail hands
-// on the failure from below and adds its own (ADR-loop-failure-v1 D1): `map`, `filter`
+// on the failure from below and adds its own (ADR-loop-failure-v2 D1): `map`, `filter`
 // and `for_each` fail at whichever step fails first, and a `catch` reading
 // `error` opens either set. It drew "only one step of a chain can fail so
 // far" (#2743).
