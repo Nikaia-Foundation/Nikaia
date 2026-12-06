@@ -4,12 +4,12 @@
 // `examples/1brc.nika` is the program that has them. See `README.md`.
 //
 // The temperature is read in tenths, digit by digit, as `naive.rs` reads it:
-// the same integer arithmetic, so the two print the same, and the comparison is
-// of the languages and not of two algorithms.
+// its bytes, `'-'` and `'.'` as bytes, and the same integer arithmetic, so the
+// two print the same, and the comparison is of the languages and not of two
+// algorithms.
 
 use std::fs
 use std::cli
-use std::text
 use std::collections
 
 struct Stats {
@@ -35,8 +35,8 @@ fn main() throws {
         let (name, _) = line.split_at(at.start)
         let (_, reading) = line.split_at(at.end)
         let mut temp = 0
-        for c in reading.scalars {
-            if c != '-' && c != '.' { temp = temp * 10 + text::digit_value(c) }
+        for b in reading.bytes {
+            if b != '-' && b != '.' { temp = temp * 10 + (b - '0') as i32 }
         }
         if reading.starts_with("-") { temp = -temp }
         stations.entry(name)

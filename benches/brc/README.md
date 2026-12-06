@@ -8,7 +8,7 @@ the same aggregation written in Rust:
 | program | what it is |
 |---|---|
 | [`naive.rs`](src/bin/naive.rs) | what a competent Rust programmer writes first: `read_to_string`, `str::lines`, `split_once`, a `HashMap` with the default hasher |
-| [`naive.nika`](naive.nika) | the same in Nikaia: `fs::read_to_string`, `lines`, `find` and `split_at` at the `;`, the temperature read digit by digit as `naive.rs` reads it, `std`'s `HashMap` (its own type over `hashbrown`'s table, with Fx hashing and text keys compared by words) |
+| [`naive.nika`](naive.nika) | the same in Nikaia: `fs::read_to_string`, `lines`, `find` and `split_at` at the `;`, the temperature read digit by digit as `naive.rs` reads it, over its bytes, `std`'s `HashMap` (its own type over `hashbrown`'s table, with Fx hashing and text keys compared by words) |
 | [`ai1.rs`](src/bin/ai1.rs), AI variant 1 | written by an AI assistant at medium effort, in one request, as an optimised solution; what a 1BRC entry looks like before it is parallelised: `mmap` (`unsafe`), raw bytes with **no UTF-8 validation**, one `memchr` searcher over the whole file, the separator found by walking back from the line's end, integer temperatures, a word-at-a-time hash |
 | [`ai2.rs`](src/bin/ai2.rs), AI variant 2 | written by the same AI assistant over several rounds, each measured with callgrind and improved: a SIMD compare finds the `;` (SSE2; AVX2 where the CPU level has it), a word hash of the name (crc32c where the CPU level has it), a branch-free temperature parse, an own open-addressing table, the end of the input run from a padded copy so that nothing reads past the end; `mmap` and `unsafe` throughout, **no UTF-8 validation** |
 | [`examples/1brc.nika`](../../examples/1brc.nika) | a grammar over the whole file, a `par_fold`, names that are slices of a mapped file, `std`'s `HashMap` |
@@ -110,7 +110,7 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 | | instructions, 1 unit | mispredictions, 1 unit | instructions, 16 units | mispredictions, 16 units | tokens |
 | Rust, `naive` | 841.0 | 9.24 | 859.0 | 8.61 | 556 |
-| Nikaia, `naive.nika` | 557.4 | 8.07 | 544.8 | 8.31 | 375 |
+| Nikaia, `naive.nika` | 408.6 | 7.05 | 395.5 | 7.15 | 372 |
 | Rust, AI variant 1 (`ai1`) | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
 | Rust, AI variant 2 (`ai2`) | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
 | **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 200.0² | 1.13 | 202.8² | 1.13 | 641² |
@@ -163,8 +163,10 @@ mispredictions stay at 0.14 at 16 units: the checks are never taken.
 the optimized build drops there are few. Everywhere below, a Nikaia program without a
 mode is the optimized one.
 
-The naive programs: Nikaia's is a third shorter and runs a third fewer
-instructions at both settings, from the same algorithm (below).
+The naive programs: Nikaia's is a third shorter and runs about half the
+instructions at both settings, from the same algorithm (below). Both read the
+temperature's digits as bytes; read as scalars, `naive.nika` ran 412.8 and
+401.4 a row, with 0.8 more mispredictions.
 
 Against AI variant 1, Nikaia runs 28 % fewer instructions at 1 unit and 36 %
 fewer at 16 units, where AI variant 1 leaves its table's entry out of line.
@@ -359,7 +361,9 @@ inlined postcondition). What a row still checks, and what proving it needs:
 
 ## Where `naive.nika` differs from `naive.rs`
 
-Callgrind's attribution per row at 16 units, by function. `naive.nika`'s loop
+Callgrind's attribution per row at 16 units, by function, from an earlier
+version (`naive.nika` at 544.8 a row, before its `;` search used `memchr` and
+its digits were read as bytes). `naive.nika`'s loop
 has the table's entry inlined into it, so there its instructions are split by
 the crate they were inlined from, as above (built again with `debug = 1`, the
 same count as the table's).
