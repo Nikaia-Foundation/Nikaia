@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1646] — 2026-12-06
+
+**CI: deal compiler programs without a recorded time by an estimate in the longest-first pass**
+- CI: programs without a recorded time are dealt to the compiler shards by an estimate (the 90th-percentile recorded time) in the same longest-first pass, not round-robin afterwards.
+
+## [0.0.1645] — 2026-12-06
+
+**target::Instruction::ByteLookup; reverse-complement for speed takes the vector path only where the level has it (#3356)**
+- target::has(target::Instruction::ByteLookup) answers whether the CPU level has a 16-byte run-time lookup (pshufb from x86-64-v2, tbl on AArch64). reverse-complement for speed uses it: at the baseline x86-64 it counts 10.6 instructions a letter again (was 20.7), 8.1 at x86-64-v3.
+
 ## [0.0.1644] — 2026-12-06
 
 **std: a one-byte find reads the text's first 16 bytes as two words before memchr (#3358)**
