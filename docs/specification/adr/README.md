@@ -324,6 +324,7 @@ implementation.
 | [280](adr-280.md) | A failure travels as its error type in a one-word envelope; the site is free, a trace is asked for, and the failures that joined it are shown, not read. Where more than one error type arrives, `error` is an `Error`, one of the members (D30). | Accepted | yes |
 | [023](adr-023.md) | `throws` carries no type list and the error set is inferred into the ledger; `throw` exists, an error knows its site, and there is no postfix `?`. | Accepted | yes |
 | [loop-failure-v1](adr-loop-failure-v1.md) | A loop's step can fail, and the enclosing function gains a `throws` for it.; `io::lines()` yields views of the stream's buffers (D4) | Accepted | yes |
+| [not-text-v1](adr-not-text-v1.md) | `NotText` carries an `io::BadText`: source, the bad line as a view, offset and line; a stream counts lines unless `numbered: false` | Accepted | no |
 
 ### The runtime
 
@@ -394,7 +395,7 @@ one), the new `-v` record's **Supersedes / Related** line names that change
 
 ## Topics in use
 
-`async`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `lambdas`, `loop-failure`, `output-buffering`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-refusals`, `prover-walk`, `races`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `touch-kinds`, `traits-order`, `views`, `yaml`.
+`async`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `lambdas`, `loop-failure`, `not-text`, `output-buffering`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-refusals`, `prover-walk`, `races`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `touch-kinds`, `traits-order`, `views`, `yaml`.
 
 ## Reserved numbers
 
