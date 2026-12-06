@@ -1073,6 +1073,14 @@ group's thread:
   value, which the group receives where the body would have left;
 * a sibling's handle the body joins: it is a local of the group's, so such a
   task stays;
+* a group a callee of the task starts (#3395): not seen at the task's site,
+  so the moved task carries its frame of gates (D15) and sets it as the
+  current one on whichever worker polls it; the callee's tasks take their
+  places in those gates there. A gate a task under it moves with counts
+  atomically (D18), so its places are taken and given back from any thread,
+  and a place found free is taken in the same step, under the gate's lock;
+  a frame that holds a plain gate - its group moved none of its own tasks -
+  never leaves its thread, so a task started under it stays as well;
 * cleanups the task parks (ADR-297 D3) in a queue of the thread that polls it:
   the moved future settles them itself, inside, at its end, so they go with it.
 

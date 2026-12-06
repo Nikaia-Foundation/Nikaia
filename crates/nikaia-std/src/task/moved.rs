@@ -115,6 +115,10 @@ pub struct Polled<F> {
     /// (`task::pooled`): put in place on whichever worker polls the task, so
     /// what it holds outside is counted against its budget wherever it runs.
     block: Option<crate::block::Block>,
+    /// **The gates around the task, which go with it** (ADR-async-v7 D45):
+    /// its frame is the current one on whichever worker polls it, so a group
+    /// it or a callee starts there waits under the same `limit`s.
+    frame: Option<Arc<super::gate::Frame>>,
     driving: Arc<Driving>,
     /// The executor of the group's thread waits on the bell while this is
     /// alive, as for a body of `on_pool` (`task::in_flight`).
@@ -142,6 +146,7 @@ impl<F: Future> Future for Polled<F> {
         *locked(&self.driving.task) = Some(cx.waker().clone());
         let this = &mut *self;
         let _block = this.block.as_ref().map(crate::block::enter);
+        let _frame = super::gate::Entered::enter(&mut this.frame);
         let _task = InATask::enter();
         let future = this.future.as_mut();
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.poll(cx))) {
@@ -355,10 +360,16 @@ where
     let Some(pool) = crate::rt::handle().pool_for_tasks() else {
         return Moved::Here(Box::pin(future));
     };
+    // Under a gate that counts plainly the task stays (ADR-async-v7 D18,
+    // D45): no task under it was to move, so it is a callee's task.
+    let Some(frame) = super::gate::Frame::carried() else {
+        return Moved::Here(Box::pin(future));
+    };
     let driving = Arc::new(Driving::default());
     let polled = Polled {
         future: Box::pin(future),
         block: task_block::budget_of_running().map(crate::block::Block::with_budget),
+        frame,
         driving: driving.clone(),
         _flight: InFlight::started(),
     };
