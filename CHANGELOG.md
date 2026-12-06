@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1639] — 2026-12-06
+
+**The bounds walk fills one shape list per walk, not one per question (#3332)**
+- The bounds walk reuses one list per walk for the shape of a question: `check --bounds scripts/gate.nika` grows 5.2k fewer lists (35.9k to 30.7k).
+
 ## [0.0.1638] — 2026-12-06
 
 **Builders' changes (#3324, #3327)**
