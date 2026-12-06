@@ -45,6 +45,16 @@ pub(super) enum Op {
         named: crate::fs::NamedBuf,
         reply: Sender<io::Result<Vec<u8>>>,
     },
+    /// **A file that is not a regular file, read on the descriptor the
+    /// caller already opened** `O_NONBLOCK` (#3398): a FIFO's read side kept
+    /// open from the caller's `stat` to the end of the read, so no writer can
+    /// meet a moment with no reader, lose its bytes and leave a second `open`
+    /// waiting for a partner that has come and gone.
+    #[cfg(target_os = "linux")]
+    ReadOpened {
+        file: std::fs::File,
+        reply: Sender<io::Result<Vec<u8>>>,
+    },
     /// All of standard input, read on the worker thread
     /// ([ADR-121](../../../../docs/specification/adr/adr-121.md) D4).
     ///
@@ -282,6 +292,10 @@ fn perform(op: Op) {
         Op::Read { named, reply } => {
             let _ = reply.send(read_whole(&named));
         }
+        #[cfg(target_os = "linux")]
+        Op::ReadOpened { file, reply } => {
+            let _ = reply.send(read_opened(file));
+        }
         Op::Stdin { reply } => {
             use std::io::Read;
 
@@ -344,6 +358,36 @@ pub(super) fn blocking_write(
     named
         .open(crate::fs::Opening::writing(append, create))?
         .write_all(bytes)
+}
+
+/// **A FIFO (or a device) read to its end on the descriptor the caller
+/// opened `O_NONBLOCK`** (#3398), with the semantics of the blocking `open`
+/// it replaces: the wait for a writer is a `poll` here instead of in `open`.
+///
+/// Linux reports no `POLLHUP` on such a descriptor until a writer has opened
+/// the FIFO (`fifo_open` keeps the writer count the reader saw), so `poll`
+/// waits while none has come, and answers once one has - with its bytes still
+/// in the pipe, even where it has written and closed already. From there the
+/// read is the blocking one: the flag is cleared and the descriptor read to
+/// its end, which is where the last writer closes.
+#[cfg(target_os = "linux")]
+fn read_opened(file: std::fs::File) -> io::Result<Vec<u8>> {
+    use rustix::event::{PollFd, PollFlags, poll};
+    use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
+    use std::io::Read;
+
+    loop {
+        let mut wait = [PollFd::new(&file, PollFlags::IN)];
+        match poll(&mut wait, None) {
+            Ok(_) if !wait[0].revents().is_empty() => break,
+            Ok(_) | Err(rustix::io::Errno::INTR) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    fcntl_setfl(&file, fcntl_getfl(&file)? - OFlags::NONBLOCK)?;
+    let mut bytes = Vec::new();
+    (&file).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// A whole file, read as `std::fs::read` reads it: opened, sized, and read

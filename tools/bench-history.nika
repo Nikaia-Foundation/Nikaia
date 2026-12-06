@@ -7,18 +7,30 @@
 //
 // A run R holds one row per program counted, `suite case variant
 // instructions mispredicted`, tab-separated (`benches/game/game.nika --
+// --tsv`, `benches/yaml/bench.nika -- --tsv`, `benches/brc/brc.nika --
 // --tsv`); `variant` is `first` (Nikaia as first written), `speed` (written
-// for speed) or `rust` (the Rust entry). `append` adds R's rows to the
+// for speed), `checks-on` or `checks-off` (the yaml package at either
+// overflow-check setting, #3291), a 1BRC Nikaia program (`1brc.nika`,
+// `naive.nika`, `fast.nika`, `fast-unsafe.nika`, suite `brc`, case the
+// codegen units, 1 or 16, #3292), else a Rust program: `rust` (the game's
+// entry), a Rust YAML library (`libyaml`, `saphyr-parser`, `serde_yaml`,
+// `saphyr`) or a 1BRC program (`naive`, `ai1`, `ai2`, the human-written
+// `human-NAME`; `human-lehuyduc` is C++ and no Rust program's figure the
+// ratios divide by). `append` adds R's rows to the
 // history H, each prefixed with `date commit version`, and drops the rows H
 // held of the same date and suite before: a second run on one day leaves one
 // point. H starts from `tools/bench-history.seed.tsv`, the table of
 // `benches/game/README.md` counted on 2026-11-23 (0.0.1557), each figure per
 // unit there multiplied by the unit count.
 //
-// `page` writes `DIR/chart.svg`, Nikaia's instructions divided by the Rust
-// entry's over the last 30 days of H, one panel per suite, a line per case
-// and variant (`first` dashed, `speed` solid, Rust the line at 1), and
-// `DIR/table.md`, the newest day's ratios. The same H gives the same bytes.
+// `page` writes `DIR/chart.svg`, Nikaia's instructions divided by those of
+// the fastest Rust program of the same day, suite and case over the last 30
+// days of H, one panel per suite, a line per case and variant (`first` and
+// `checks-on` dashed, `speed` and `checks-off` solid, Rust the line at 1;
+// the 1BRC panel a line per program, dashed at 1 codegen unit, solid at 16),
+// and `DIR/table.md`, the newest day's ratios: the game's, then the yaml
+// suites' (`yaml-*`) in the columns of `benches/yaml/README.md`, then 1BRC's.
+// The same H gives the same bytes.
 // Paths are relative to the working directory.
 use std::cli
 use std::fs
@@ -192,6 +204,40 @@ fn month_day(n: i64) -> String {
 
 // --- the ratios ------------------------------------------------------------
 
+// A Nikaia program's variant; every other variant is a Rust program's.
+fn is_nikaia(variant: String) -> bool {
+	return variant == "first" || variant == "speed" || variant == "checks-on"
+		|| variant == "checks-off" || variant.ends_with(".nika")
+}
+
+// A program the ratios of `suite` divide by: a Rust one, not the C++ entry
+// of 1BRC.
+fn is_rust(suite: String, variant: String) -> bool {
+	return !is_nikaia(variant) && !(suite == "brc" && variant == "human-lehuyduc")
+}
+
+fn is_brc(suite: String) -> bool {
+	return suite == "brc"
+}
+
+fn is_yaml(suite: String) -> bool {
+	return suite.starts_with("yaml-")
+}
+
+// The fewest instructions of a Rust program on `date` for `suite` and `case`
+// in `rows`, else 0.
+fn fastest_rust(rows: Vec[Row], date: String, suite: String, case: String) -> i64 {
+	let mut best = 0
+	for e in rows {
+		if is_rust(e.suite, e.variant) && e.date == date && e.suite == suite && e.case == case
+			&& e.instructions > 0 && (best == 0 || e.instructions < best)
+		{
+			best = e.instructions
+		}
+	}
+	return best
+}
+
 // One point of the chart: a variant's instructions against the entry's on
 // one day.
 struct Point {
@@ -206,20 +252,24 @@ struct Point {
 fn points(rows: Vec[Row]) -> Vec[Point] {
 	let mut out: Vec[Point] = []
 	for r in rows {
-		if r.variant == "rust" || r.instructions <= 0 { continue }
-		for e in rows {
-			if e.variant == "rust" && e.date == r.date && e.suite == r.suite && e.case == r.case
-				&& e.instructions > 0
-			{
-				out.push(Point {
-					day: day_number(r.date),
-					suite: r.suite.clone(),
-					case: r.case.clone(),
-					variant: r.variant.clone(),
-					nikaia: r.instructions,
-					rust: e.instructions,
-				})
-			}
+		if !is_nikaia(r.variant) || r.instructions <= 0 { continue }
+		let rust = fastest_rust(rows, r.date, r.suite, r.case)
+		// 1BRC's line is a program's, its two settings the variants.
+		let mut case = r.case.clone()
+		let mut variant = r.variant.clone()
+		if is_brc(r.suite) {
+			case = r.variant.clone()
+			variant = f"units-{r.case}"
+		}
+		if rust > 0 {
+			out.push(Point {
+				day: day_number(r.date),
+				suite: r.suite.clone(),
+				case: case,
+				variant: variant,
+				nikaia: r.instructions,
+				rust: rust,
+			})
 		}
 	}
 	return out
@@ -298,7 +348,19 @@ fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
 	for s in 0..<suites.len() {
 		let suite = suites[s].clone()
 		let top = top() + s * panel()
-		out.push_str(f"<text x=\"{left()}\" y=\"{top - 16}\" font-size=\"14\" font-weight=\"bold\">{suite}: Nikaia's instructions ÷ the Rust entry's, last {days()} days</text>\n")
+		let mut against = "the Rust entry's"
+		let mut dashed = "dashed: as first written"
+		let mut solid = "solid: written for speed"
+		if is_yaml(suite) {
+			against = "the fastest Rust program's"
+			dashed = "dashed: overflow checks on"
+			solid = "solid: checks off"
+		} else if is_brc(suite) {
+			against = "the fastest Rust program's"
+			dashed = "dashed: 1 codegen unit"
+			solid = "solid: 16 codegen units"
+		}
+		out.push_str(f"<text x=\"{left()}\" y=\"{top - 16}\" font-size=\"14\" font-weight=\"bold\">{suite}: Nikaia's instructions ÷ {against}, last {days()} days</text>\n")
 		// The scale: a line at each power of two, the one at 1 for Rust.
 		for k in 0..<7 {
 			let y = top + height() - k * height() / 6
@@ -328,7 +390,7 @@ fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
 		}
 		for c in 0..<cases.len() {
 			let colour = palette(c)
-			for variant in ["first", "speed"] {
+			for variant in ["first", "speed", "checks-on", "checks-off", "units-1", "units-16"] {
 				let mut xy: Vec[String] = []
 				let mut marks = String()
 				for p in all {
@@ -341,7 +403,7 @@ fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
 				}
 				if xy.len() == 0 { continue }
 				let mut dash = ""
-				if variant == "first" {
+				if variant == "first" || variant == "checks-on" || variant == "units-1" {
 					dash = " stroke-dasharray=\"6 4\""
 				}
 				out.push_str(f"<polyline points=\"{xy.join(" ")}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"1.5\"{dash}/>\n")
@@ -352,8 +414,8 @@ fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
 			out.push_str(f"<text x=\"{left() + width() + 66}\" y=\"{y + 4}\">{cases[c]}</text>\n")
 		}
 		let y = top + cases.len() * 18 + 10
-		out.push_str(f"<text x=\"{left() + width() + 40}\" y=\"{y}\">dashed: as first written</text>\n")
-		out.push_str(f"<text x=\"{left() + width() + 40}\" y=\"{y + 16}\">solid: written for speed</text>\n")
+		out.push_str(f"<text x=\"{left() + width() + 40}\" y=\"{y}\">{dashed}</text>\n")
+		out.push_str(f"<text x=\"{left() + width() + 40}\" y=\"{y + 16}\">{solid}</text>\n")
 	}
 	out.push_str("</svg>\n")
 	return out
@@ -367,6 +429,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String) -> String {
 		if r.date != newest { continue }
 		commit = r.commit.clone()
 		version = r.version.clone()
+		if is_yaml(r.suite) || is_brc(r.suite) { continue }
 		let key = f"{r.suite}\t{r.case}"
 		if !cases.contains(key) {
 			cases.push(key)
@@ -376,7 +439,32 @@ fn table(rows: Vec[Row], newest: String, rustc: String) -> String {
 	if rustc.len() > 0 {
 		compiler = f" and {rustc}"
 	}
-	let mut out = f"Counted on {newest} at commit `{commit}` with Nikaia {version}{compiler}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry.\n\n"
+	let counted = f"Counted on {newest} at commit `{commit}` with Nikaia {version}{compiler}"
+	let mut out = String()
+	if cases.len() > 0 {
+		out.push_str(game_table(rows, cases, newest, counted))
+	}
+	let yaml = yaml_table(rows, newest)
+	if yaml.len() > 0 {
+		if out.len() > 0 {
+			out.push_str("\n")
+		}
+		out.push_str(f"The yaml package against the Rust YAML libraries. {counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, the Rust programs with overflow checks off; the last column is the instructions with checks off over those of the fastest Rust program of the row's input.\n\n")
+		out.push_str(yaml)
+	}
+	let brc = brc_table(rows, newest)
+	if brc.len() > 0 {
+		if out.len() > 0 {
+			out.push_str("\n")
+		}
+		out.push_str(f"1BRC, the whole run of 200 000 rows. {counted} (`benches/brc/brc.nika -- 200000 --tsv`): millions of instructions and of mispredicted branches at 1 and 16 codegen units, the Nikaia programs on one core, the human-written ones on every core; each ratio is the instructions over those of the fastest Rust program at the same setting (the C++ entry `human-lehuyduc` is not one).\n\n")
+		out.push_str(brc)
+	}
+	return out
+}
+
+fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: String) -> String {
+	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry.\n\n"
 	out.push_str("| problem | Nikaia, as first written | Nikaia, written for speed | Rust entry |\n")
 	out.push_str("|---|---:|---:|---:|\n")
 	for key in cases {
@@ -402,6 +490,122 @@ fn table(rows: Vec[Row], newest: String, rustc: String) -> String {
 	return out
 }
 
+// A count in millions, one decimal.
+fn millions(n: i64) -> String {
+	let tenths = (n + 50000) / 100000
+	return f"{tenths / 10}.{tenths % 10}"
+}
+
+// The name a yaml suite's program has in `benches/yaml/README.md`.
+fn yaml_program(suite: String, variant: String) -> String {
+	if is_nikaia(variant) {
+		if suite == "yaml-events" { return "yaml::events" }
+		if suite == "yaml-load" { return "yaml::load" }
+		if suite == "yaml-typed" { return "nikaia_yaml::from_str" }
+		return suite
+	}
+	if variant == "libyaml" { return "unsafe-libyaml" }
+	if variant == "saphyr" { return "saphyr::Yaml" }
+	if variant == "serde_yaml" {
+		if suite == "yaml-typed" { return "serde_yaml::from_str" }
+		return "serde_yaml::Value"
+	}
+	return variant
+}
+
+// The cells of a count: millions of instructions and of mispredicted
+// branches, empty for none.
+fn count_cells(r: Row?) -> String {
+	return match r {
+		null => " | ",
+		c => f"{millions(c.instructions)} | {millions(c.mispredicted)}",
+	}
+}
+
+// The newest day's rows of the yaml suites as the table of
+// `benches/yaml/README.md`: per suite and input the Nikaia program at both
+// settings in one row, then each Rust program, its checks-on cells empty;
+// empty when the day holds none.
+fn yaml_table(rows: Vec[Row], newest: String) -> String {
+	let mut keys: Vec[String] = []
+	for r in rows {
+		if r.date != newest || !is_yaml(r.suite) { continue }
+		let key = f"{r.suite}\t{r.case}"
+		if !keys.contains(key) {
+			keys.push(key)
+		}
+	}
+	if keys.len() == 0 { return String() }
+	let mut out = "| input | program | instructions (M), checks on | mispredicted (M), on | instructions (M), checks off | mispredicted (M), off | off / fastest Rust |\n"
+	out.push_str("|---|---|---:|---:|---:|---:|---:|\n")
+	for key in keys {
+		let parts: Vec[String] = key.split("\t").collect()
+		let suite = parts[0].clone()
+		let case = parts[1].clone()
+		let best = fastest_rust(rows, newest, suite, case)
+		let mut on: Row? = null
+		let mut off: Row? = null
+		for r in rows {
+			if r.date != newest || r.suite != suite || r.case != case { continue }
+			if r.variant == "checks-on" {
+				on = r.clone()
+			} else if r.variant == "checks-off" {
+				off = r.clone()
+			}
+		}
+		let shown = match off {
+			null => "none",
+			c => if best > 0 { ratio(c.instructions, best) } else { "none" },
+		}
+		out.push_str(f"| {case} | {yaml_program(suite, "checks-off")} | {count_cells(on)} | {count_cells(off)} | {shown} |\n")
+		for r in rows {
+			if r.date != newest || r.suite != suite || r.case != case || is_nikaia(r.variant) {
+				continue
+			}
+			let against = if best > 0 { ratio(r.instructions, best) } else { "none" }
+			out.push_str(f"| {case} | {yaml_program(suite, r.variant)} |  |  | {millions(r.instructions)} | {millions(r.mispredicted)} | {against} |\n")
+		}
+	}
+	return out
+}
+
+// The newest day's 1BRC rows: per program, in the order the run gave them,
+// its counts and ratio at 1 codegen unit, then at 16; empty when the day
+// holds none.
+fn brc_table(rows: Vec[Row], newest: String) -> String {
+	let mut programs: Vec[String] = []
+	for r in rows {
+		if r.date == newest && is_brc(r.suite) && !programs.contains(r.variant) {
+			programs.push(r.variant.clone())
+		}
+	}
+	if programs.len() == 0 { return String() }
+	let mut out = "| program | instructions (M), 1 unit | mispredicted (M), 1 unit | ÷ fastest Rust, 1 unit | instructions (M), 16 units | mispredicted (M), 16 units | ÷ fastest Rust, 16 units |\n"
+	out.push_str("|---|---:|---:|---:|---:|---:|---:|\n")
+	for program in programs {
+		let mut line = f"| {program} |"
+		for units in ["1", "16"] {
+			let best = fastest_rust(rows, newest, "brc", units)
+			let mut found: Row? = null
+			for r in rows {
+				if r.date == newest && is_brc(r.suite) && r.case == units && r.variant == program {
+					found = r.clone()
+				}
+			}
+			let shown = match found {
+				null => "  |  | none |",
+				c => {
+					let against = if best > 0 { ratio(c.instructions, best) } else { "none" }
+					f" {millions(c.instructions)} | {millions(c.mispredicted)} | {against} |"
+				},
+			}
+			line.push_str(shown)
+		}
+		out.push_str(f"{line}\n")
+	}
+	return out
+}
+
 fn page(words: Vec[String]) throws {
 	let history = needed(words, "--history")
 	let dir = needed(words, "--out")
@@ -418,12 +622,14 @@ fn page(words: Vec[String]) throws {
 	}
 	let last = day_number(newest)
 	let first = last - (days() - 1)
-	let mut shown: Vec[Point] = []
-	for p in points(rows) {
-		if p.day >= first {
-			shown.push(p)
+	// Only the window's rows are paired: the history keeps every day.
+	let mut window: Vec[Row] = []
+	for r in rows {
+		if day_number(r.date) >= first {
+			window.push(r.clone())
 		}
 	}
+	let shown = points(window)
 	fs::write(f"{dir}/chart.svg", here(), chart(shown, first, last))
 	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc))
 }

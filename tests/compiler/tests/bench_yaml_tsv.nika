@@ -1,0 +1,69 @@
+// benches/yaml/bench.nika -- --tsv (#3291): the rows of the daily history,
+// one per program, input and setting, `suite case variant instructions
+// mispredicted`. `--dry-run` counts nothing and gives every Nikaia row one
+// fixed count and every Rust row counted another; `--rust-from FILE` takes
+// the Rust rows FILE holds, here every one's, but those of the input
+// `suite`, whose cases are the day's, which are counted.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let mut rows = String()
+	for (suite, programs) in [
+		("yaml-events", ["libyaml", "saphyr-parser"]),
+		("yaml-load", ["serde_yaml", "saphyr"]),
+		("yaml-typed", ["serde_yaml"]),
+	] {
+		for case in ["small", "large", "deep", "scalars", "suite"] {
+			for program in programs {
+				rows.push_str(f"{suite}\t{case}\t{program}\t{case.len() * 1000 + program.len()}\t{case.len()}\n")
+			}
+		}
+	}
+	fs::write("rust.tsv", tmp, rows)
+	let dir = tmp.path().to_text()
+	let all = process::run(
+		nikaia.clone(),
+		[
+			"run",
+			f"{repo}/benches/yaml/bench.nika",
+			"--",
+			"1",
+			"--tsv",
+			"--dry-run",
+		]; dir: dir.clone(),
+	)
+	println("every Rust program counted:")
+	print(all.stdout)
+	if !all.ok { println(all.stderr) }
+	let taken = process::run(
+		nikaia,
+		[
+			"run",
+			f"{repo}/benches/yaml/bench.nika",
+			"--",
+			"1",
+			"--tsv",
+			"--dry-run",
+			"--rust-from",
+			"rust.tsv",
+		]; dir: dir,
+	)
+	println("the Rust rows from rust.tsv, the suite's counted:")
+	print(taken.stdout)
+	if !taken.ok { println(taken.stderr) }
+}

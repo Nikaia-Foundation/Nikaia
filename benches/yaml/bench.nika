@@ -6,6 +6,19 @@
 //
 //     nikaia run benches/yaml/bench.nika            the large input 10 MB
 //     nikaia run benches/yaml/bench.nika -- 1       quicker, 1 MB
+//     nikaia run benches/yaml/bench.nika -- 1 --tsv [--rust-from FILE] [--dry-run]
+//
+// `--tsv` prints, instead of the tables, the rows of the daily history
+// (`tools/bench-history.nika`, #3291): one per program, input and setting,
+// `suite case variant instructions mispredicted`, tab-separated. `suite` is
+// `yaml-events`, `yaml-load` or `yaml-typed`, `case` the input, `variant`
+// `checks-on` or `checks-off` for the Nikaia program and the Rust program's
+// name (`libyaml`, `saphyr-parser`, `serde_yaml`, `saphyr`) for its count
+// with checks off, the comparison column of the table. `--rust-from FILE`
+// takes the Rust rows from FILE (rows of that form) instead of counting
+// them, but for the input `suite`, whose cases are those every program of
+// the day agrees on, so it is always counted. `--dry-run` builds and counts
+// nothing and gives every program a fixed count, for the test of the rows.
 //
 // Counts, not a clock (docs/measuring.md): instructions and mispredicted
 // branches (`--branch-sim=yes`, conditional and indirect), over the whole
@@ -383,13 +396,115 @@ fn compare(work: String, programs: Vec[Program], inputs: Vec[(String, String)]) 
 	return out
 }
 
+// --- the rows of the history (#3291) ---------------------------------------
+
+// One row of `--tsv`: `suite case variant instructions mispredicted`.
+fn tsv_row(suite: String, case: String, variant: String, counted: Count) -> String {
+	return f"{suite}\t{case}\t{variant}\t{counted.instructions}\t{counted.mispredicted}\n"
+}
+
+// The row of `variant` for `suite` and `case` in `rows` (the text of
+// `--rust-from`), else empty: that program is counted. The input `suite`
+// is never taken, since its cases are the day's.
+fn rust_row(rows: String, suite: String, case: String, variant: String) -> String {
+	if case == "suite" { return String() }
+	let head = f"{suite}\t{case}\t{variant}\t"
+	for line in rows.split("\n") {
+		if line.starts_with(head) { return f"{line.trim_end()}\n" }
+	}
+	return String()
+}
+
+// One comparison's rows: for every input, the Nikaia program (the first of
+// `programs`) at both settings, then each Rust program, named `names[i]`,
+// with checks off, from `rows` where it holds it. `dry` counts nothing:
+// every Nikaia row counts as one fixed `Count` and every Rust row counted
+// as another, which shows which rows a run counts.
+fn measure_tsv(
+	work: String,
+	suite: String,
+	programs: Vec[Program],
+	names: Vec[String],
+	inputs: Vec[(String, String)],
+	rows: String,
+	dry: bool,
+) -> String throws {
+	let mut out = String()
+	for (case, args) in inputs {
+		if !dry {
+			same_output(work, programs, args, case)
+		}
+		let nikaia = programs[0].clone()
+		if dry {
+			out.push_str(tsv_row(
+				suite,
+				case,
+				"checks-on",
+				Count { instructions: 2100000, mispredicted: 2100 },
+			))
+			out.push_str(tsv_row(
+				suite,
+				case,
+				"checks-off",
+				Count { instructions: 2000000, mispredicted: 2000 },
+			))
+		} else {
+			out.push_str(tsv_row(suite, case, "checks-on", count(work, nikaia.on, args)))
+			out.push_str(tsv_row(suite, case, "checks-off", count(work, nikaia.off, args)))
+		}
+		for i in 1..<programs.len() {
+			let taken = rust_row(rows, suite, case, names[i])
+			if taken.len() > 0 {
+				out.push_str(taken)
+			} else if dry {
+				out.push_str(tsv_row(
+					suite,
+					case,
+					names[i],
+					Count { instructions: 1000000, mispredicted: 1000 },
+				))
+			} else {
+				out.push_str(tsv_row(suite, case, names[i], count(work, programs[i].off, args)))
+			}
+		}
+	}
+	return out
+}
+
 fn main() throws {
 	let repo = root()
-	let mut args = cli::args()
-	args.nth(0)
-	let mb = text::parse_i64(args.nth(0) ?? "10") ?? 10
-	let nikaia = toolchain(repo.clone())
+	let mut words: Vec[String] = []
+	for a in cli::args() {
+		words.push(a)
+	}
+	let mut mb = 10
+	let mut tsv = false
+	let mut dry = false
+	let mut rust_from = String()
+	let mut i = 1
+	while i < words.len() {
+		if words[i] == "--tsv" {
+			tsv = true
+		} else if words[i] == "--dry-run" {
+			dry = true
+		} else if words[i] == "--rust-from" && i + 1 < words.len() {
+			i += 1
+			rust_from = words[i].clone()
+		} else {
+			mb = text::parse_i64(words[i]) ?? 10
+		}
+		i += 1
+	}
 	let work = f"{repo}/target/yaml-bench"
+	if tsv {
+		let mut rows = String()
+		if rust_from.len() > 0 {
+			rows = fs::read_to_string(rust_from, fs::Root::Dir("."))
+		}
+		print(history_rows(repo, work, mb, rows, dry))
+		return
+	}
+	let nikaia = toolchain(repo.clone())
 	must(f"mkdir -p {work}/bin {work}/inputs {work}/out", "mkdir")
 	must("command -v valgrind", "bench.nika needs valgrind (callgrind):")
 	println(f"compiler: {nikaia}")
@@ -458,4 +573,83 @@ fn main() throws {
 			println(f"| {p.name} | {tokens(repo, nikaia, p.source.clone())} |")
 		}
 	}
+}
+
+// The rows of `--tsv`: the inputs generated, the programs built and checked
+// for the same output, as for the table, unless `dry`.
+fn history_rows(repo: String, work: String, mb: i64, rows: String, dry: bool) -> String throws {
+	let input = f"{work}/inputs"
+	if !dry {
+		let nikaia = toolchain(repo)
+		must(f"mkdir -p {work}/bin {work}/inputs {work}/out", "mkdir")
+		must("command -v valgrind", "bench.nika needs valgrind (callgrind):")
+		write(f"{input}/small.yaml", small())
+		write(f"{input}/large.yaml", records(mb * 1000000))
+		write(f"{input}/deep.yaml", deep(mb * 100000))
+		write(f"{input}/scalars.yaml", scalars(mb * 200000))
+		build_rust(repo, work)
+		build_nikaia(nikaia, repo, work, "events", f"{repo}/benches/yaml/events/events.nika")
+		build_nikaia(nikaia, repo, work, "load", f"{repo}/benches/yaml/load/load.nika")
+		build_facade(nikaia, repo, work)
+	}
+	let events: Vec[Program] = [
+		nika(work, repo, "events", "yaml::events"),
+		rust(work, repo, "events_libyaml", "unsafe-libyaml"),
+		rust(work, repo, "events_saphyr", "saphyr-parser"),
+	]
+	let load: Vec[Program] = [
+		nika(work, repo, "load", "yaml::load"),
+		rust(work, repo, "load_serde_yaml", "serde_yaml::Value"),
+		rust(work, repo, "load_saphyr", "saphyr::Yaml"),
+	]
+	let typed: Vec[Program] = [
+		Program {
+			name: "nikaia_yaml::from_str",
+			on: f"{work}/bin/typed_facade.on",
+			off: f"{work}/bin/typed_facade.off",
+			source: f"{repo}/benches/yaml/facade/src/main.rs",
+		},
+		rust(work, repo, "typed_serde_yaml", "serde_yaml::from_str"),
+	]
+	let mut generated: Vec[(String, String)] = []
+	for name in ["small", "large", "deep", "scalars"] {
+		generated.push((name.clone(), f"{input}/{name}.yaml"))
+	}
+	let mut with_events = generated.clone()
+	let mut with_load = generated
+	if dry {
+		with_events.push(("suite", ""))
+		with_load.push(("suite", ""))
+	} else {
+		with_events.push(("suite", agreed(repo, events)))
+		with_load.push(("suite", agreed(repo, load)))
+	}
+	let mut out = measure_tsv(
+		work,
+		"yaml-events",
+		events,
+		["", "libyaml", "saphyr-parser"],
+		with_events,
+		rows,
+		dry,
+	)
+	out.push_str(measure_tsv(
+		work,
+		"yaml-load",
+		load,
+		["", "serde_yaml", "saphyr"],
+		with_load,
+		rows,
+		dry,
+	))
+	out.push_str(measure_tsv(
+		work,
+		"yaml-typed",
+		typed,
+		["", "serde_yaml"],
+		[("large", f"{input}/large.yaml")],
+		rows,
+		dry,
+	))
+	return out
 }

@@ -1665,7 +1665,13 @@ impl EmitState {
         let either = is_return && call_returns_either(world.words, world.items, &scope.function) && !is_null && !never_a_value(expr) && !self.facts.mixed_choices.contains(&node_key(expr)) && !self.facts.mixed_leaves.contains_key(&node_key(expr)) && !self.note_either_arms(world, walk, expr, &scope.function);
         if either { out.push("nikaia_std::either_text::either("); }
         if is_return && self.facts.lent_returns.contains(&at) { out.push("&"); }
-        let dropped_operator = is_statement && matches!(expr, Expr::Unary { .. } | Expr::Binary { .. });
+        let dropped_operator = is_statement && match expr {
+            Expr::Unary { .. } => true,
+            Expr::Binary { .. } => true,
+            Expr::LitInt { negative, .. } => { let negative = *negative; negative },
+            Expr::LitFloat(text, _) => text.starts_with('-'),
+            _ => false,
+        };
         if dropped_operator { out.push("let _ = "); }
         let start = out.mark();
         self.emit_expr(world, walk, out, host, expr, depth, flow, scope)?;

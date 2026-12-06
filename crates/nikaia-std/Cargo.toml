@@ -167,7 +167,8 @@ file-ring = { path = "../unsafe/file-ring", optional = true }
 # **A name opened beneath its root** (ADR-010 D1, ADR-platform-layer-v1):
 # `openat2` with `RESOLVE_BENEATH`, safe. Already in every build through
 # `polling`, with the same features.
-rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+# Its `poll` waits on a FIFO's descriptor kept open from the `stat` (#3398).
+rustix = { version = "1", default-features = false, features = ["event", "fs", "std"] }
 
 # **No build dependencies, and that is the point** (ADR-002 D4). This crate used
 # to build the Stage 0 compiler to lower its own `src/*.nika`, which meant Cargo

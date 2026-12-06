@@ -1,0 +1,818 @@
+// What `examples/1brc.nika`, `naive.nika`, `fast.nika` and `fast-unsafe.nika`
+// cost against the same aggregation written in Rust, by an AI assistant and
+// by humans (beowolx, sheplu, automataIA and, in C++, lehuyduc; `human/`):
+// instructions and mispredicted branches per row, counted with callgrind,
+// and each program's length in tokens. It prints the table `README.md` keeps.
+//
+//     nikaia run benches/brc/brc.nika            1 000 000 rows
+//     nikaia run benches/brc/brc.nika -- 200000  quicker, the same table at a smaller size
+//     nikaia run benches/brc/brc.nika -- 200000 --tsv [--rust-from FILE] [--dry-run]
+//
+// `--tsv` prints, instead of the table, the rows of the daily history
+// (`tools/bench-history.nika`, #3292): `suite case variant instructions
+// mispredicted`, tab-separated, the counts of the whole run (per row they
+// are divided by the row count). `suite` is `brc`, `case` the codegen units
+// (`1`, `16`), `variant` the Nikaia program (`1brc.nika`, `naive.nika`,
+// `fast.nika`, `fast-unsafe.nika`, optimized, on one core) or the other
+// program: `naive`, `ai1`, `ai2` (Rust) and `human-NAME` (the human-written
+// ones at the bench's settings on every core; `human-lehuyduc` is C++ at
+// `x86-64-v3`, its one count in both cases). `--rust-from FILE` takes the
+// rows of the other programs from FILE (rows of that form) instead of
+// building and counting them. `--dry-run` builds and counts nothing and
+// gives every program a fixed count, for the test of the rows.
+//
+// Counts, not a clock: on a shared machine the same binaries swap places
+// from one round to the next, and a count does not.
+use std::cli
+use std::fs
+use std::process
+use std::text
+
+fn root() -> String throws {
+	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+}
+
+// The compiler: `$NIKAIA`, else a release build of the repository's own.
+fn toolchain(repo: String) -> String throws {
+	let exe = sh("echo ${NIKAIA:-}").stdout.trim().clone()
+	if exe.len() > 0 { return exe }
+	must(
+		f"cargo build -q --release -p nikaia --manifest-path {repo}/Cargo.toml",
+		"the compiler's release build",
+	)
+	return f"{repo}/target/release/nikaia"
+}
+
+// The script starts with a line of its own, so the shell cannot read it as
+// an option where it starts with a path (ADR-raw-sinks-1 D18).
+fn sh(script: String) -> process::Output throws {
+	return process::run("bash", ["-c", f"\n{script}"])
+}
+
+fn must(script: String, what: String) throws {
+	let r = sh(script)
+	if r.code != 0 {
+		println(f"{what} failed:\n{r.stdout}{r.stderr}")
+		process::exit(1)
+	}
+}
+
+fn write(path: String, body: String) throws {
+	fs::write(path, fs::Root::Anywhere, body)
+}
+
+// --- the builds ------------------------------------------------------------
+
+// Every optimization on, the default of a program counted (ADR-prover-walk-v1
+// D6, ADR-378: a check the compiler proved is written without it, in
+// `unsafe` Rust, and an `assume` is believed).
+fn optimized() -> String {
+	return "remove-bounds-checks:on,remove-overflow-checks:on,skip-free-at-exit:on"
+}
+
+// No optimization: what is proved is the same in every build (ADR-361 D14),
+// and nothing proved is dropped: every check is kept, and the emitted Rust
+// holds no `unsafe` at all (`skip-free-at-exit` is off too: its allocator is
+// `unsafe`). Each word written `off`: a name the words leave out is `on`
+// (ADR-prover-checks-v1 D11).
+fn safe() -> String {
+	return "remove-bounds-checks:off,remove-overflow-checks:off,skip-free-at-exit:off"
+}
+
+// The Rust programs of `units` codegen units, a target directory of its own
+// for each setting, so the compiler's build in `target/release` is left as it
+// is.
+fn rustbin(work: String, units: String) -> String {
+	return f"{work}/target-cu{units}/release"
+}
+
+fn rustbin_v3(work: String, units: String) -> String {
+	return f"{work}/target-v3-cu{units}/release"
+}
+
+// Which codegen unit rustc puts a function in decides whether LLVM inlines it
+// into the hot loop (`hashbrown`'s `entry`; on Nikaia's side also the grammar
+// runtime's `advance`), and that moves a row by about 40 instructions either
+// way (README, #695). So every program is built and counted at two settings,
+// the same on both sides each time: one unit, and release's default of 16.
+fn units() -> Vec[String] {
+	return ["1", "16"]
+}
+
+// `cargo build --release` of the Rust programs at both settings, and with
+// `v3` the same at `x86-64-v3` (AVX2, BMI2, SSE 4.2), for the row that
+// compares `fast.nika` and AI variant 2 there.
+fn build_rust(repo: String, work: String, v3: bool) throws {
+	for u in units() {
+		must(
+			f"CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
+			f"cargo build of brc-bench ({u} units)",
+		)
+		if v3 {
+			must(
+				f"RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-v3-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
+				f"cargo build of brc-bench at x86-64-v3 ({u} units)",
+			)
+		}
+	}
+}
+
+// A Nikaia program is built the way a user builds it: a project with a
+// `nikaia.toml`. `opt-level = 3` as Cargo's release profile has it, no LTO on
+// either side. The unit count is the project's `codegen-units` (ADR-002 D6).
+fn nikaia_toml(optimization: String, units: String) -> String {
+	return f"[package]
+name = \"brc\"
+version = \"0.1.0\"
+
+[build]
+optimization = \"{optimization}\"
+
+[build.x86_64-linux]
+opt-level = 3
+codegen-units = {units}
+incremental = false
+
+[trust]
+args = true
+files = true
+"
+}
+
+// One Nikaia build: `source` as `nikaia.NAME.cuU` in the work directory.
+struct Build {
+	name: String,
+	source: String,
+	optimization: String,
+	// `RUSTFLAGS` for rustc, empty for none: it comes after the profile's
+	// flags, so it wins.
+	rustflags: String,
+	// The CPU level, empty for the default.
+	cpu: String,
+}
+
+fn nika(name: String, source: String) -> Build {
+	return Build {
+		name: name,
+		source: source,
+		optimization: optimized(),
+		rustflags: String(),
+		cpu: String(),
+	}
+}
+
+fn build_nikaia(nikaia: String, work: String, units: String, b: Build) throws {
+	let proj = f"{work}/project"
+	must(f"mkdir -p {proj}/src && cp {b.source} {proj}/src/main.nika", "copy")
+	write(f"{proj}/nikaia.toml", nikaia_toml(b.optimization, units))
+	let flags = if b.rustflags.len() > 0 { f"RUSTFLAGS='{b.rustflags}' " } else { "" }
+	let cpu = if b.cpu.len() > 0 { f" --cpu={b.cpu}" } else { "" }
+	must(
+		f"cd {proj} && {flags}{nikaia} build{cpu} >{work}/build.log 2>&1 && cp target/nikaia/bin/brc {work}/nikaia.{b.name}.cu{units}",
+		f"nikaia build of {b.name} ({units} units, log in {work}/build.log)",
+	)
+}
+
+// How many threads run a program is no build setting but `user-pool` in its
+// runtime configuration (ADR-threads-v1 D1, D2). A program counted on one
+// core runs with this file; without it the pool takes every core, and
+// `fast.nika` cuts the file into pieces whose number depends on how the
+// threads were scheduled, each with a table of its own to fill and merge
+// (#3302). Only the builds named `parallel` run on every core.
+fn env_of(work: String, bin: String) -> String {
+	if bin.contains("/nikaia.") && !bin.contains("parallel") {
+		return f"NIKAIA_RUNTIME_CONFIG={work}/one-thread.toml "
+	}
+	return ""
+}
+
+// The input, `gen`'s, and `naive`'s answer to it, which every program has to
+// print byte for byte.
+fn input_and_answer(work: String, rows: i64) throws {
+	let input = f"{work}/measurements-{rows}.txt"
+	must(
+		f"[ -s {input} ] || {rustbin(work, "16")}/gen {rows} {input} 2>/dev/null",
+		"gen",
+	)
+	must(f"cd {work} && {rustbin(work, "16")}/naive {input_name(rows)} > out.naive", "naive")
+	write(f"{work}/one-thread.toml", "user-pool = 1\n")
+}
+
+// Every program runs in the work directory and names its input relatively,
+// as `benches/perf.baseline`'s brc row runs it: `examples/1brc.nika` maps its
+// input under `fs::Root::Dir(".")`, which keeps a name inside the working
+// directory (ADR-raw-sinks-1 D11), so from any other directory it refuses the
+// input.
+fn input_name(rows: i64) -> String {
+	return f"measurements-{rows}.txt"
+}
+
+// `bin` prints `naive`'s answer.
+fn agrees(work: String, rows: i64, bin: String, env: String) throws {
+	let r = sh(f"cd {work} && {env}{env_of(work, bin)}{bin} {input_name(rows)} | cmp -s - out.naive")
+	if r.code != 0 {
+		println(f"FAIL: {env}{bin} disagrees with naive")
+		process::exit(1)
+	}
+}
+
+// --- the human-written programs --------------------------------------------
+
+// Where `human/build.sh` puts what it builds.
+fn human_out(repo: String) -> String {
+	return f"{repo}/benches/brc/target/human"
+}
+
+// `human/fetch.sh` fetches beowolx, sheplu and lehuyduc at fixed commits and
+// builds them at every setting `human/build.sh` has; automataIA's two are
+// built here, `v16_flat_table` derived and corrected by its patch.
+fn build_humans(repo: String) throws {
+	let here = f"{repo}/benches/brc/human"
+	let out = human_out(repo)
+	must(
+		f"set -euo pipefail
+root={repo}
+{here}/fetch.sh
+. {here}/build.sh
+human_build {here}/automataia v20 v20_safe
+derived={out}/automataia-v16-derived
+rm -rf $derived
+mkdir -p $derived
+cp -r {here}/automataia/Cargo.toml {here}/automataia/Cargo.lock {here}/automataia/LICENSE {here}/automataia/.cargo {here}/automataia/src $derived/
+patch --quiet -p1 -d $derived < {here}/automataia/v16-derived.patch
+human_build $derived v16d v16_flat_table",
+		"the human-written programs' fetch and builds",
+	)
+}
+
+// The human programs that `human/build.sh` built, with their names in the
+// rows of the history.
+fn humans() -> Vec[(String, String)] {
+	return [
+		("beowolx", "human-beowolx"),
+		("sheplu", "human-sheplu"),
+		("v20", "human-automataia-v20"),
+		("v16d", "human-automataia-v16"),
+	]
+}
+
+// These programs run on every core. Callgrind runs their threads one at a
+// time and counts every thread's instructions, so a count is the total work,
+// not the time on the clock. beowolx takes its thread count from
+// `FAST1BRC_THREADS` and sheplu from `OBRC_THREADS` (8 unless set); both are
+// set to the core count, and also counted at 1. automataIA's take
+// `available_parallelism` and have no setting.
+fn cores() -> String throws {
+	return sh("nproc").stdout.trim().clone()
+}
+
+fn human_env(threads: String) -> String {
+	return f"FAST1BRC_THREADS={threads} OBRC_THREADS={threads} "
+}
+
+// Every human build at every setting prints `naive`'s answer; lehuyduc's run
+// in a directory of its own, since it writes `result.txt` there.
+fn humans_agree(repo: String, work: String, rows: i64) throws {
+	let bin = f"{human_out(repo)}/bin"
+	let all = cores()
+	for (p, _) in humans() {
+		for s in ["cu1", "cu16", "v3-cu1", "v3-cu16", "authors", "authors-v3"] {
+			agrees(work, rows, f"{bin}/{p}.{s}", human_env(all))
+		}
+	}
+	for s in ["cu1", "cu16"] {
+		agrees(work, rows, f"{bin}/beowolx.{s}", human_env("1"))
+		agrees(work, rows, f"{bin}/sheplu.{s}", human_env("1"))
+	}
+	for s in ["v3", "v3-1", "authors"] {
+		let dir = f"{work}/lehuyduc"
+		must(
+			f"rm -rf {dir} && mkdir -p {dir} && cd {dir} && {bin}/lehuyduc.{s} {work}/{input_name(rows)} >/dev/null && cmp -s result.txt {work}/out.naive",
+			f"FAIL: lehuyduc.{s} disagrees with naive;",
+		)
+	}
+}
+
+// --- the counts ------------------------------------------------------------
+
+struct Count {
+	instructions: i64,
+	mispredicted: i64,
+}
+
+// The counts of callgrind's `summary:` lines in `lines`, summed:
+// instructions, and mispredicted branches, conditional and indirect
+// (`events: Ir Bc Bcm Bi Bim`).
+fn summed(lines: String) -> Count {
+	let mut c = Count { instructions: 0, mispredicted: 0 }
+	for line in lines.lines() {
+		let fields: Vec[String] = line.split_whitespace().collect()
+		if fields.len() < 6 || fields[0] != "summary:" { continue }
+		c.instructions += text::parse_i64(fields[1]) ?? 0
+		c.mispredicted += (text::parse_i64(fields[3]) ?? 0) + (text::parse_i64(fields[5]) ?? 0)
+	}
+	return c
+}
+
+// One run of `bin` under callgrind, its output compared with `naive`'s.
+fn count(work: String, rows: i64, bin: String, env: String) -> Count throws {
+	let file = f"{work}/cg.out"
+	must(
+		f"cd {work} && {env}{env_of(work, bin)}valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file={file} {bin} {input_name(rows)} >out.counted 2>valgrind.log",
+		f"callgrind of {bin} (log in {work}/valgrind.log)",
+	)
+	if sh(f"cmp -s {work}/out.counted {work}/out.naive").code != 0 {
+		println(f"FAIL: {bin} under callgrind disagrees with naive")
+		process::exit(1)
+	}
+	return summed(sh(f"grep '^summary:' {file}").stdout)
+}
+
+// lehuyduc's run under callgrind: its `result.txt` compared, and the counts
+// of the process it forks summed with its own.
+fn count_lehuyduc(work: String, rows: i64, bin: String) -> Count throws {
+	let dir = f"{work}/lehuyduc"
+	must(
+		f"rm -rf {dir} && mkdir -p {dir} && cd {dir} && valgrind --tool=callgrind --branch-sim=yes --trace-children=yes --callgrind-out-file={dir}/cg.%p {bin} {work}/{input_name(rows)} >/dev/null 2>&1",
+		f"callgrind of {bin}",
+	)
+	if sh(f"cmp -s {dir}/result.txt {work}/out.naive").code != 0 {
+		println(f"FAIL: {bin} under callgrind disagrees with naive")
+		process::exit(1)
+	}
+	return summed(sh(f"cat {dir}/cg.* | grep '^summary:'").stdout)
+}
+
+// `n / rows` to `places` decimals (1 or 2), rounded.
+fn per_row(n: i64, rows: i64, places: i64) -> String {
+	let scale = if places == 1 { 10 } else { 100 }
+	let v = (n * scale + rows / 2) / rows
+	let frac = v % scale
+	let pad = if places == 2 && frac < 10 { "0" } else { "" }
+	return f"{v / scale}.{pad}{frac}"
+}
+
+// Instructions and mispredictions per row, as two cells.
+fn cells(c: Count, rows: i64) -> String {
+	return f"{per_row(c.instructions, rows, 1)} | {per_row(c.mispredicted, rows, 2)}"
+}
+
+// The tokens of `files`, summed, by `scripts/tokens.nika`, each counted
+// whole. Paths below the repository, so no argument starts with `/`, which a
+// program may read as an option (ADR-raw-sinks-1 D18).
+fn tokens(repo: String, nikaia: String, files: Vec[String]) -> i64 throws {
+	let mut args: Vec[String] = ["run", "./scripts/tokens.nika", "--"]
+	for f in files {
+		let below = f.strip_prefix(f"{repo}/") ?? f
+		args.push(f"./{below}")
+	}
+	let r = process::run(nikaia, args; dir: repo)
+	let mut n = 0
+	for line in r.stdout.lines() {
+		let fields: Vec[String] = line.split_whitespace().collect()
+		if fields.len() > 0 {
+			n += text::parse_i64(fields[0]) ?? 0
+		}
+	}
+	return n
+}
+
+// The tokens of the one file at `path` below the repository.
+fn one_file(repo: String, nikaia: String, path: String) -> String throws {
+	return f"{tokens(repo, nikaia, [f"{repo}/{path}"])}"
+}
+
+// --- the table -------------------------------------------------------------
+
+// The builds of the table at one unit count.
+fn table_builds(repo: String) -> Vec[Build] {
+	let example = f"{repo}/examples/1brc.nika"
+	let fast = f"{repo}/benches/brc/fast.nika"
+	let unsafe_src = f"{repo}/benches/brc/fast-unsafe.nika"
+	let mut out: Vec[Build] = []
+	out.push(nika("parallel", example))
+	out.push(nika("checked", example))
+	let mut b = nika("checked-safe", example)
+	b.optimization = safe()
+	out.push(b)
+	// The same program without the overflow checks the language keeps, to
+	// say what they cost.
+	b = nika("unchecked", example)
+	b.rustflags = "-C overflow-checks=off"
+	out.push(b)
+	out.push(nika("naive", f"{repo}/benches/brc/naive.nika"))
+	out.push(nika("fast", fast))
+	b = nika("fast-safe", fast)
+	b.optimization = safe()
+	out.push(b)
+	b = nika("fast-safe-v3", fast)
+	b.optimization = safe()
+	b.cpu = "x86-64-v3"
+	out.push(b)
+	b = nika("fast-unchecked", fast)
+	b.rustflags = "-C overflow-checks=off"
+	out.push(b)
+	b = nika("fast-v3", fast)
+	b.cpu = "x86-64-v3"
+	out.push(b)
+	// `fast.nika` with `unsafe { assume(…) }` (ADR-376), optimized only: its
+	// assumes believed.
+	out.push(nika("fast-unsafe", unsafe_src))
+	b = nika("fast-unsafe-v3", unsafe_src)
+	b.cpu = "x86-64-v3"
+	out.push(b)
+	// On every core: checked for its output, not counted.
+	out.push(nika("fast-parallel", fast))
+	return out
+}
+
+// One row: the label, the tokens, then the program at each setting (`@`
+// stands for the unit count in its path).
+fn row(work: String, rows: i64, label: String, tokens: String, path: String) -> String throws {
+	let mut line = f"| {label}"
+	for u in units() {
+		line.push_str(f" | {cells(count(work, rows, path.replace("@", u), ""), rows)}")
+	}
+	return f"{line} | {tokens} |\n"
+}
+
+fn the_table(repo: String, work: String, rows: i64) throws {
+	let nikaia = toolchain(repo)
+	build_rust(repo, work, true)
+	input_and_answer(work, rows)
+	for u in units() {
+		for b in table_builds(repo) {
+			build_nikaia(nikaia, work, u, b)
+		}
+	}
+	// --- the same answer, first, at each setting
+	for u in units() {
+		let r = rustbin(work, u)
+		agrees(work, rows, f"{r}/naive", "")
+		agrees(work, rows, f"{r}/ai1", "")
+		agrees(work, rows, f"{r}/ai2", "")
+		agrees(work, rows, f"{rustbin_v3(work, u)}/ai2", "")
+		for b in table_builds(repo) {
+			agrees(work, rows, f"{work}/nikaia.{b.name}.cu{u}", "")
+		}
+	}
+	build_humans(repo)
+	humans_agree(repo, work, rows)
+
+	// --- then the counts
+	let version = sh(
+		f"sed -n 's/^\\*\\*Version:\\*\\* \\([0-9.]*\\).*/\\1/p' {repo}/docs/specification/10-nikaia-light.md",
+	).stdout.trim().clone()
+	let rustc = sh("rustc --version | cut -d' ' -f1-2").stdout.trim().clone()
+	let cpu = sh("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ //'").stdout
+		.trim()
+		.clone()
+	println(f"Nikaia {version}, {rustc}, {cpu}")
+	println(f"callgrind, {rows} rows, per row; every program prints the same, byte for byte, at each setting")
+	println("")
+	println("| | instructions, 1 unit | mispredictions, 1 unit | instructions, 16 units | mispredictions, 16 units | tokens |")
+	println("|---|---:|---:|---:|---:|---:|")
+	let n = f"{work}/nikaia"
+	let r = f"{work}/target-cu@/release"
+	print(row(
+		work,
+		rows,
+		"Rust, `naive`",
+		one_file(repo, nikaia, "benches/brc/src/bin/naive.rs"),
+		f"{r}/naive",
+	))
+	print(row(
+		work,
+		rows,
+		"Nikaia, `naive.nika`",
+		one_file(repo, nikaia, "benches/brc/naive.nika"),
+		f"{n}.naive.cu@",
+	))
+	print(row(
+		work,
+		rows,
+		"Rust, AI variant 1 (`ai1`)",
+		one_file(repo, nikaia, "benches/brc/src/bin/ai1.rs"),
+		f"{r}/ai1",
+	))
+	print(row(
+		work,
+		rows,
+		"Rust, AI variant 2 (`ai2`)",
+		one_file(repo, nikaia, "benches/brc/src/bin/ai2.rs"),
+		f"{r}/ai2",
+	))
+	print(row(
+		work,
+		rows,
+		"**Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust",
+		one_file(repo, nikaia, "examples/1brc.nika"),
+		f"{n}.checked-safe.cu@",
+	))
+	print(row(
+		work,
+		rows,
+		"**Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust",
+		"",
+		f"{n}.checked.cu@",
+	))
+	print(row(
+		work,
+		rows,
+		"Nikaia optimized, `examples/1brc.nika`, overflow checks off",
+		"",
+		f"{n}.unchecked.cu@",
+	))
+	print(row(
+		work,
+		rows,
+		"**Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust",
+		one_file(repo, nikaia, "benches/brc/fast.nika"),
+		f"{n}.fast-safe.cu@",
+	))
+	print(row(
+		work,
+		rows,
+		"**Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust",
+		"",
+		f"{n}.fast.cu@",
+	))
+	print(row(
+		work,
+		rows,
+		"Nikaia optimized, `fast.nika`, overflow checks off",
+		"",
+		f"{n}.fast-unchecked.cu@",
+	))
+	print(row(
+		work,
+		rows,
+		"**Nikaia optimized**, `fast-unsafe.nika`: assumes believed, proved checks removed in `unsafe` Rust",
+		one_file(repo, nikaia, "benches/brc/fast-unsafe.nika"),
+		f"{n}.fast-unsafe.cu@",
+	))
+	print(row(
+		work,
+		rows,
+		"Rust, AI variant 2 (`ai2`), `x86-64-v3`",
+		"",
+		f"{work}/target-v3-cu@/release/ai2",
+	))
+	print(row(work, rows, "Nikaia safe, `fast.nika`, `x86-64-v3`", "", f"{n}.fast-safe-v3.cu@"))
+	print(row(work, rows, "Nikaia optimized, `fast.nika`, `x86-64-v3`", "", f"{n}.fast-v3.cu@"))
+	print(row(
+		work,
+		rows,
+		"Nikaia optimized, `fast-unsafe.nika`, `x86-64-v3`",
+		"",
+		f"{n}.fast-unsafe-v3.cu@",
+	))
+	print(human_table(repo, nikaia, work, rows))
+}
+
+// The human programs' rows: the bench's settings, then their authors' build.
+// The authors' own build is `target-cpu=native`, which callgrind cannot run
+// where `native` has AVX-512; their profile at `x86-64-v3` is counted too.
+fn human_table(repo: String, nikaia: String, work: String, rows: i64) -> String throws {
+	let out_dir = human_out(repo)
+	let bin = f"{out_dir}/bin"
+	let all = cores()
+	let countable = sh("grep -q -w avx512f /proc/cpuinfo").code != 0
+	let a = f"{repo}/benches/brc/human/automataia/src"
+	let d = f"{out_dir}/automataia-v16-derived/src"
+	let s = f"{out_dir}/sheplu/src"
+	// sheplu: the binary and the library files it uses, whole: their tests
+	// and the other stages' variants included, so at most what `v12_pairs`
+	// needs.
+	let programs: Vec[(String, String, String)] = [
+		(
+			"beowolx",
+			"Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc)",
+			f"{tokens(repo, nikaia, [f"{out_dir}/beowolx/src/main.rs"])}",
+		),
+		(
+			"sheplu",
+			"Rust, human: [sheplu `v12_pairs`](https://github.com/sheplu/1brc), on x86-64",
+			f"at most {tokens(
+				repo,
+				nikaia,
+				[
+					f"{s}/bin/v12_pairs.rs",
+					f"{s}/lib.rs",
+					f"{s}/chunk.rs",
+					f"{s}/inline_table.rs",
+					f"{s}/output.rs",
+					f"{s}/parse.rs",
+					f"{s}/swar.rs",
+					f"{s}/sys.rs",
+				],
+			)}",
+		),
+		(
+			"v20",
+			"Rust, human: [automataIA `v20_safe`](https://github.com/automataIA/1brc-rs)",
+			f"{tokens(repo, nikaia, [f"{a}/bin/v20_safe.rs", f"{a}/lib.rs"])}",
+		),
+		(
+			"v16d",
+			"Rust, human: [automataIA `v16_flat_table`](https://github.com/automataIA/1brc-rs), derived and corrected",
+			f"{tokens(repo, nikaia, [f"{d}/bin/v16_flat_table.rs", f"{d}/lib.rs", f"{d}/hash.rs"])}",
+		),
+	]
+	let threads = human_env(all)
+	let one = human_env("1")
+	let mut out = String()
+	for (p, label, t) in programs {
+		out.push_str(f"| {label}, {all} threads | {cells(count(work, rows, f"{bin}/{p}.cu1", threads), rows)} | {cells(count(work, rows, f"{bin}/{p}.cu16", threads), rows)} | {t} |\n")
+		if p == "beowolx" || p == "sheplu" {
+			out.push_str(f"| {label}, 1 thread | {cells(count(work, rows, f"{bin}/{p}.cu1", one), rows)} | {cells(count(work, rows, f"{bin}/{p}.cu16", one), rows)} | |\n")
+		}
+		out.push_str(f"| {label}, `x86-64-v3`, {all} threads | {cells(count(work, rows, f"{bin}/{p}.v3-cu1", threads), rows)} | {cells(count(work, rows, f"{bin}/{p}.v3-cu16", threads), rows)} | |\n")
+		let authors = f"{label}, as its authors build it (`native`, fat LTO, 1 unit, `panic = \"abort\"`)"
+		if countable {
+			out.push_str(f"| {authors} | {cells(count(work, rows, f"{bin}/{p}.authors", threads), rows)} | | | |\n")
+		} else {
+			out.push_str(f"| {authors} | not countable with callgrind (AVX-512) | | | | |\n")
+		}
+		out.push_str(f"| {label}, its authors' profile at `x86-64-v3` | {cells(count(work, rows, f"{bin}/{p}.authors-v3", threads), rows)} | | | |\n")
+	}
+	// lehuyduc: one translation unit, no codegen units, so the one count
+	// stands in both columns; no build at `x86-64`, which it does not compile
+	// for. The same token rule applied to C++: its comments are Rust's.
+	let label = "C++, human: [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), `g++ -O3`"
+	let lt = tokens(
+		repo,
+		nikaia,
+		[f"{out_dir}/lehuyduc/main.cpp", f"{out_dir}/lehuyduc/my_timer.h"],
+	)
+	let c = cells(count_lehuyduc(work, rows, f"{bin}/lehuyduc.v3"), rows)
+	out.push_str(f"| {label}, `x86-64-v3`, {all} threads | {c} | {c} | {lt} |\n")
+	let c1 = cells(count_lehuyduc(work, rows, f"{bin}/lehuyduc.v3-1"), rows)
+	out.push_str(f"| {label}, `x86-64-v3`, 1 thread | {c1} | {c1} | |\n")
+	if countable {
+		out.push_str(f"| {label}, as its authors build it (`native`) | {cells(count_lehuyduc(work, rows, f"{bin}/lehuyduc.authors"), rows)} | | | |\n")
+	} else {
+		out.push_str(f"| {label}, as its authors build it (`native`) | not countable with callgrind (AVX-512) | | | | |\n")
+	}
+	return out
+}
+
+// --- the rows of the history (#3292) ---------------------------------------
+
+// One row of `--tsv`: `suite case variant instructions mispredicted`.
+fn tsv_row(units: String, variant: String, c: Count) -> String {
+	return f"brc\t{units}\t{variant}\t{c.instructions}\t{c.mispredicted}\n"
+}
+
+// The row of `variant` at `units` in `rows` (the text of `--rust-from`),
+// else empty: that program is counted.
+fn rust_row(rows: String, units: String, variant: String) -> String {
+	let head = f"brc\t{units}\t{variant}\t"
+	for line in rows.split("\n") {
+		if line.starts_with(head) { return f"{line.trim_end()}\n" }
+	}
+	return String()
+}
+
+// The Nikaia programs of the history, by the build each is counted at:
+// optimized, on one core.
+fn history_programs() -> Vec[(String, String, String)] {
+	return [
+		("1brc.nika", "checked", "examples/1brc.nika"),
+		("naive.nika", "naive", "benches/brc/naive.nika"),
+		("fast.nika", "fast", "benches/brc/fast.nika"),
+		("fast-unsafe.nika", "fast-unsafe", "benches/brc/fast-unsafe.nika"),
+	]
+}
+
+// The rows of `--tsv`. Unless `dry`, the programs are built and every count
+// compared with `naive`'s answer; the human programs are fetched and built
+// only where `from` lacks a row of theirs. `dry` counts nothing: every
+// Nikaia row counts as one fixed `Count` and every other row counted as
+// another, which shows which rows a run counts.
+fn history_rows(repo: String, work: String, rows: i64, from: String, dry: bool) -> String throws {
+	let mut lacking = false
+	for u in units() {
+		for (_, variant) in humans() {
+			if rust_row(from, u, variant).len() == 0 {
+				lacking = true
+			}
+		}
+		if rust_row(from, u, "human-lehuyduc").len() == 0 {
+			lacking = true
+		}
+	}
+	if !dry {
+		let nikaia = toolchain(repo)
+		build_rust(repo, work, false)
+		input_and_answer(work, rows)
+		for u in units() {
+			for (_, name, source) in history_programs() {
+				build_nikaia(nikaia, work, u, nika(name, f"{repo}/{source}"))
+			}
+		}
+		if lacking {
+			build_humans(repo)
+		}
+	}
+	let bin = f"{human_out(repo)}/bin"
+	let threads = if dry { "" } else { human_env(cores()) }
+	let mut lehuyduc: Count? = null
+	let mut out = String()
+	for u in units() {
+		for (variant, name, _) in history_programs() {
+			if dry {
+				out.push_str(tsv_row(
+					u,
+					variant,
+					Count { instructions: 20000000, mispredicted: 30000 },
+				))
+			} else {
+				out.push_str(tsv_row(
+					u,
+					variant,
+					count(work, rows, f"{work}/nikaia.{name}.cu{u}", ""),
+				))
+			}
+		}
+		let mut others: Vec[(String, String, String)] = []
+		for p in ["naive", "ai1", "ai2"] {
+			others.push((p.clone(), f"{rustbin(work, u)}/{p}", ""))
+		}
+		for (p, variant) in humans() {
+			others.push((variant, f"{bin}/{p}.cu{u}", threads.clone()))
+		}
+		for (variant, path, env) in others {
+			let taken = rust_row(from, u, variant)
+			if taken.len() > 0 {
+				out.push_str(taken)
+			} else if dry {
+				out.push_str(tsv_row(
+					u,
+					variant,
+					Count { instructions: 40000000, mispredicted: 80000 },
+				))
+			} else {
+				out.push_str(tsv_row(u, variant, count(work, rows, path, env)))
+			}
+		}
+		let taken = rust_row(from, u, "human-lehuyduc")
+		if taken.len() > 0 {
+			out.push_str(taken)
+		} else if dry {
+			out.push_str(tsv_row(
+				u,
+				"human-lehuyduc",
+				Count { instructions: 40000000, mispredicted: 80000 },
+			))
+		} else {
+			let c = match lehuyduc {
+				null => count_lehuyduc(work, rows, f"{bin}/lehuyduc.v3"),
+				c => c,
+			}
+			lehuyduc = c
+			out.push_str(tsv_row(u, "human-lehuyduc", c))
+		}
+	}
+	return out
+}
+
+fn main() throws {
+	let repo = root()
+	let mut words: Vec[String] = []
+	for a in cli::args() {
+		words.push(a)
+	}
+	let mut rows = 1000000
+	let mut tsv = false
+	let mut dry = false
+	let mut rust_from = String()
+	let mut i = 1
+	while i < words.len() {
+		if words[i] == "--tsv" {
+			tsv = true
+		} else if words[i] == "--dry-run" {
+			dry = true
+		} else if words[i] == "--rust-from" && i + 1 < words.len() {
+			i += 1
+			rust_from = words[i].clone()
+		} else {
+			rows = text::parse_i64(words[i]) ?? 1000000
+		}
+		i += 1
+	}
+	let work = f"{repo}/target/brc-bench"
+	if !dry {
+		must(f"mkdir -p {work}", "mkdir")
+		must("command -v valgrind", "brc.nika needs valgrind (callgrind):")
+	}
+	if tsv {
+		let mut from = String()
+		if rust_from.len() > 0 {
+			from = fs::read_to_string(rust_from, fs::Root::Dir("."))
+		}
+		print(history_rows(repo, work, rows, from, dry))
+		return
+	}
+	the_table(repo, work, rows)
+}
