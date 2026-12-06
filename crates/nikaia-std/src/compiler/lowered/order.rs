@@ -93,6 +93,14 @@ pub fn verdict(earlier: &Operation, later: &Operation) -> Verdict {
     Verdict::Overlap
 }
 
+pub fn verdict_beside(earlier: &Operation, later: &Operation) -> Verdict {
+    let bound = written_or_nothing((earlier.binds).as_deref());
+    if earlier.binds.is_some() && later.mentions.contains(nikaia_std::index::as_text(&bound)) { return Verdict::DataDependency(nikaia_std::block::Text::from(bound.to_string())); }
+    if earlier.binds.is_some() && later.binds.is_some() && earlier.binds.as_deref().unwrap() == later.binds.as_deref().unwrap() { return Verdict::Shadowed(nikaia_std::block::Text::from(bound.to_string())); }
+    for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && !a.in_any_order(b) { return conflict(a, b); } } }
+    Verdict::Overlap
+}
+
 pub(crate) fn conflict(a: &Reached, b: &Reached) -> Verdict {
     if a.kind != b.kind { return Verdict::SameDestination { one: nikaia_std::block::Text::from(a.kind.to_string()), other: nikaia_std::block::Text::from(b.kind.to_string()) }; }
     let named = match readable_name(a) { Some(__nikaia_value) => __nikaia_value, None => match readable_name(b) { Some(__nikaia_value) => __nikaia_value, None => return Verdict::SameResource { kind: nikaia_std::block::Text::from(a.kind.to_string()), named: None, unnameable: a.unknown || b.unknown } } };
@@ -235,7 +243,7 @@ pub(crate) fn a_call_reaches(call: &OneCall, caught: bool, walking: &Walking<'_,
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || argument_named((touch.parameter).as_deref(), &parameters, if lock { &call.bindings } else { &call.literals }));
-        reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), unknown: !lock && touch.parameter.is_some() && named.is_none(), named, write: touch.write });
+        reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), unknown: !lock && touch.parameter.is_some() && named.is_none(), named, write: touch.write, how: if touch.line { String::from("line") } else { String::from("") } });
     }
     named_by.push(key);
     None

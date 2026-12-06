@@ -344,11 +344,11 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        if on_self == "self" { reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write: touch.write }); } else if touch.parameter.is_none() {
+        if on_self == "self" { reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write: touch.write, how: if touch.line { String::from("line") } else { String::from("") } }); } else if touch.parameter.is_none() {
             reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: match touch.named.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, unknown: false, write: touch.write });
+            }, unknown: false, write: touch.write, how: if touch.line { String::from("line") } else { String::from("") } });
         } else { return CheckWalksDoor::NotADoor; }
     }
     let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -383,12 +383,87 @@ pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &E
     if lock != "SharedMut" && lock != "Locked" { return CheckWalksDoor::NotADoor; }
     let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(value, words, &mut mentions);
-    let mut reaches: Vec<Reached> = vec![Reached { kind: String::from("lock"), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write }];
+    let marked = match state.binding(&name) {
+        Some(ref bound) => state.flow.any_order_locks.contains(&bound.id),
+        None => false,
+    };
+    let how: String = if lock == "SharedMut" && write && marked { String::from("any_order") } else if lock == "SharedMut" && door == "update" && args.len() == 1 { check_walks_update_family(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &held, words) } else { String::from("") };
+    let mut reaches: Vec<Reached> = vec![Reached { kind: String::from("lock"), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write, how }];
     for arg in args.iter() {
         let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
         for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
     }
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: format!("{}::{}", lock, door) })
+}
+
+pub(crate) fn check_walks_update_family(lambda: &Expr, lock: &Ty, words: &winnow_grammar::InternerContext) -> String {
+    match lambda {
+        Expr::Closure { params, body, .. } => {
+            if params.len() != 1 || body.stmts.len() != 1 { return String::from(""); }
+            let value = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string());
+            match &unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node {
+                Stmt::Assign { target, op, value: written } => check_walks_assign_family(&value, target, (op).as_ref(), written, words),
+                Stmt::Expr(written) => check_walks_insert_family(&value, written, lock, words),
+                _ => String::from(""),
+            }
+        },
+        _ => String::from(""),
+    }
+}
+
+pub(crate) fn check_walks_assign_family(value: &str, target: &Expr, op: Option<&BinaryOp>, written: &Expr, words: &winnow_grammar::InternerContext) -> String {
+    if !check_walks_is_the_value(target, value, words) { return String::from(""); }
+    if op.is_some() {
+        let applied = match op { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        let adds = matches!(applied, BinaryOp::Add | BinaryOp::Sub);
+        if !adds || check_walks_reads_the_value(written, value, words) { return String::from(""); }
+        return String::from("add");
+    }
+    match written {
+        Expr::MethodCall { receiver, method, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let named = nikaia_std::block::Text::from(words.resolve(method).to_string());
+            if named != "max" && named != "min" || args.len() != 1 || !config.is_empty() { return String::from(""); }
+            let on_value = check_walks_is_the_value(receiver, value, words) && !check_walks_reads_the_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, value, words);
+            let of_value = check_walks_is_the_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, value, words) && !check_walks_reads_the_value(receiver, value, words);
+            if !on_value && !of_value { return String::from(""); }
+            named
+        },
+        _ => String::from(""),
+    }
+}
+
+pub(crate) fn check_walks_insert_family(value: &str, written: &Expr, lock: &Ty, words: &winnow_grammar::InternerContext) -> String {
+    let held = match lock {
+        Ty::Named { args, .. } => if args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return String::from(""); },
+        _ => return String::from(""),
+    };
+    let set = match held {
+        Ty::Named { ref name, .. } => name == "collections::BTreeSet" || name == "collections::HashSet" || name == "BTreeSet" || name == "HashSet" || name == "Set",
+        _ => false,
+    };
+    if !set { return String::from(""); }
+    match written {
+        Expr::MethodCall { receiver, method, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if words.resolve(method) != "insert" || args.len() != 1 || !config.is_empty() || !check_walks_is_the_value(receiver, value, words) || check_walks_reads_the_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, value, words) { return String::from(""); }
+            String::from("insert")
+        },
+        _ => String::from(""),
+    }
+}
+
+pub(crate) fn check_walks_is_the_value(expr: &Expr, value: &str, words: &winnow_grammar::InternerContext) -> bool {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == value },
+        _ => false,
+    }
+}
+
+pub(crate) fn check_walks_reads_the_value(expr: &Expr, value: &str, words: &winnow_grammar::InternerContext) -> bool {
+    let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
+    names_in(expr, words, &mut named);
+    named.contains(nikaia_std::index::as_text(&value))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -404,7 +479,7 @@ pub(crate) fn check_walks_a_lambda_against_itself(state: &mut CheckState, world:
     let mut reaches: Vec<Reached> = vec![];
     for operation in operations.iter() { for reached in operation.reaches.iter() { if reached.kind != "lock" { reaches.push(reached.clone()); } } }
     let own = Operation { binds: None, mentions: collections::BTreeSet::new(), reaches, callee: String::from("") };
-    let found = verdict(&own, &own);
+    let found = verdict_beside(&own, &own);
     if found.is_overlap() { return; }
     let why = capitalised(&found.why());
     let start = nikaia_std::index::or(world.here.spans.get(&id_of(lambda)).map(|__nikaia_it| __nikaia_it.start), || span.start.into());
@@ -422,7 +497,7 @@ pub(crate) fn check_walks_task_clash(earlier: &CheckWalksTask, later: &CheckWalk
 pub(crate) fn check_walks_operations_clash(first: &[Operation], second: &[Operation]) -> Option<Verdict> {
     for a in first.iter() {
         for b in second.iter() {
-            let found = verdict(a, b);
+            let found = verdict_beside(a, b);
             if !found.is_overlap() { return Some(found); }
         }
     }

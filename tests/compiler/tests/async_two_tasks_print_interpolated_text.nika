@@ -1,10 +1,12 @@
 // Two tasks of one group print text with holes and a name each reads: both
-// write standard output, so they meet, `NK2104` (ADR-async-v7 D7). The touch
-// set reads an `f"…"`'s holes as code (ADR-309), and a name a task reads is
-// no reason to leave it unaccounted, since the task is no closure carried
-// anywhere else (#2508).
+// write whole lines to standard output, so they are not refused
+// (ADR-races-v1 D1, #3359). The touch set reads an `f"…"`'s holes as code
+// (ADR-309), and a name a task reads is no reason to leave it unaccounted,
+// since the task is no closure carried anywhere else (#2508).
+// Each prints the same line, so the output does not depend on the order
+// until `nikaia test` compares order-free lines as a multiset (ADR-races-v1 D8).
 fn main() throws {
 	let n = 2
-	async fn { println(f"one {n}") catch {} }
-	async fn { println(f"two {n}") catch {} }
+	async fn { println(f"line {n}") catch {} }
+	async fn { println(f"line {n}") catch {} }
 }

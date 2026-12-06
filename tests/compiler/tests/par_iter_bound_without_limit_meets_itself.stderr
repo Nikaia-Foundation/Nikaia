@@ -1,8 +1,8 @@
 error[NK2104]: This lambda can't run beside its own other runs.
-  --> tests/par_iter_bound_without_limit_meets_itself.nika:7:16
+  --> tests/par_iter_bound_without_limit_meets_itself.nika:8:16
    |
- 7 | 	walk.for_each(fn(x) { println(f"{x}") catch {} })
-   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 8 | 	walk.for_each(fn(x) { print(f"{x}") catch {} })
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: Both touch stdout, and one writes to it.
    = note: `par_iter()` runs the lambda once for every element, and those runs happen at the same time.

@@ -1,7 +1,7 @@
 error[NK2104]: This statement can't run at the same time as a task before it.
-  --> tests/async_handle_beside_main_println.nika:6:2
+  --> tests/async_handle_beside_main_println.nika:7:2
    |
- 6 | 	println("y")
+ 7 | 	println("y")
    |  ^^^^^^^^^^^^
    |
    = note: Both touch stdout, and one writes to it.

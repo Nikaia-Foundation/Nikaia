@@ -1,11 +1,11 @@
 // A task that reads the environment is checked (ADR-touch-kinds-v1 D4,
-// #3211): `env::var` touches `env read`, so the task's `println` and the
-// main line's meet on stdout, NK2104.
+// #3211): `env::var` touches `env read`, so the task's `print`, part of a
+// line, and the main line's `println` meet on stdout, NK2104 (ADR-races-v1 D1).
 use std::env
 
 fn look() -> String throws {
 	let seen = env::var("NIKAIA_TOUCH_UNSET") ?? "unset"
-	println(seen)
+	print(seen)
 	return seen
 }
 
