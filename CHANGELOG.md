@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1648] — 2026-12-06
+
+**Builders' changes (#3372)**
+- Two tasks that print whole lines (println, eprintln), that add to one SharedMut, take its max or min, or insert into its set are no longer refused (NK2104); SharedMut::any_order(v) accepts every update/set pair; print beside println still meets (ADR-races-v1 D1, D3, D4)
+- nikaia test compares the lines that tasks print in any order as a multiset (ADR-races-v1 D8): a program whose tasks write whole lines to stdout or stderr passes with its expected lines in any order, and a mismatch names the missing and extra lines; a program whose order is fixed still fails on swapped lines.
+
 ## [0.0.1647] — 2026-12-06
 
 **std: the map's text hash moves into Nikaia, and keeps FxHasher's value, which a block's text key needs (#3347)**
