@@ -32,7 +32,7 @@ sync = "inferred"
 throws = ["io::IoError"]
 locks = true
 panics = true
-touches = ["args read", "stdout write"]
+touches = ["args read", "stdout line"]
 signature = "()"
 
 [fn."solar_system"]

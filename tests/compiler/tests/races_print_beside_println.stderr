@@ -1,8 +1,8 @@
 error[NK2104]: These two tasks can't run at the same time.
-  --> tests/async_two_tasks_print_interpolated_text.nika:9:2
+  --> tests/races_print_beside_println.nika:5:2
    |
- 9 | 	async fn { println(f"two {n}") catch {} }
-   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 5 | 	async fn { println("y") }
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: Both touch stdout, and one writes to it.
    = note: The tasks of a group run at the same time, so they can't depend on each other.

@@ -1,5 +1,9 @@
-// Two tasks of one group both write to standard output: NK2104 (ADR-async-v7 D7, #1227).
+// Two tasks of one group both write whole lines to standard output: a line
+// stays whole, so they are not refused and the order of the lines is open
+// (ADR-races-v1 D1, #3359; NK2104 before, ADR-async-v7 D7, #1227).
+// Each prints the same line, so the output does not depend on the order
+// until `nikaia test` compares order-free lines as a multiset (ADR-races-v1 D8).
 fn main() throws {
 	async fn { println("x") }
-	async fn { println("y") }
+	async fn { println("x") }
 }
