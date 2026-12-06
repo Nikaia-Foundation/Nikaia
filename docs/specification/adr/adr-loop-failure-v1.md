@@ -1,7 +1,7 @@
 # ADR-loop-failure-v1: A Loop Can Fail, and the Rule Was Already Written
 
 **Status:** Accepted
-**History:** the record this one replaces is archived in [`docs/history/adr`](../../history/adr/README.md); D4 changed November 28, 2026 (owner, #2834)
+**History:** the record this one replaces is archived in [`docs/history/adr`](../../history/adr/README.md); D4 changed November 28, 2026 (owner, #2834); D8 added December 6, 2026 (owner)
 **Related:** [ADR-297](adr-297.md) D1, D4 and Part I 6.4 (a block's end may fail —
 the same rule, one line earlier), [ADR-023](adr-023.md) D8 (the events nothing
 marks), [ADR-020](adr-020.md) (the ledger D6 extends),
@@ -175,6 +175,55 @@ for line in stream { … }
 
 is the same to it as the direct form, because `let` carries the type. Matching
 on the name `io::lines` would have handled one and quietly not the other.
+
+### D8 — A `catch` written at a loop's end handles a failed step, and `continue` reads on.
+
+Added December 6, 2026 (owner). D1 makes a failed step fail the function. A
+program that reads a stream with bad records in it, a server log with junk
+bytes from an attack probe, wants to handle the record and go on. It may write
+a `catch` right after the loop's closing brace:
+
+```nika
+use std::io
+
+fn main() {
+    let mut n = 0
+    let mut bad = 0
+    for line in io::lines() {
+        n += 1
+        println(f"{n}: {line}")
+    } catch e {
+        bad += 1
+        println(f"skipped: {e}")
+        continue
+    }
+    println(f"lines: {n}, bad: {bad}")
+}
+```
+
+* **It handles the step, not the body.** The block runs when getting the next
+  element fails; a failure in the body travels as it would without the
+  `catch`. `e` is the step's error, as a `catch e` after a call names it
+  (Part I 7.1); `catch { … }` without a name is allowed.
+* **The block says how the loop goes on, and nothing goes on by itself.**
+  `continue` asks the sequence for the next element, `break` leaves the loop,
+  `return` and `throw` leave the function. A block that ends without one of
+  them leaves the loop, as `break` would. No element is skipped unless the
+  program wrote `continue`, so Part I 6.4 holds: a failure is never
+  swallowed unseen.
+* **Where the next element comes from is the sequence's.** A sequence that has
+  passed the bad element (standard input's lines pass the bad line, ending at
+  its `\n`) gives the next one; one that cannot go on after a failure ends,
+  and the loop with it.
+* **`NK2701` asks for `throws` only where the block can let a failure out.** A
+  loop whose `catch` cannot fail needs no `throws` for its step.
+* **A `catch` on a loop whose step cannot fail** is refused with `NK1134`, the
+  code that refuses a `catch` over an expression that cannot fail.
+
+It keeps D2: the loop carries no marker; the `catch` is written only where the
+program handles the failure, as at a call. It is not §5's item that may be a
+failure: the elements stay plain, and the handling is written once, beside the
+loop, not at the top of every turn.
 
 ## 4. Prior art
 
