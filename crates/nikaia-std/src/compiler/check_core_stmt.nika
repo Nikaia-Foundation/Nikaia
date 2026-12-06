@@ -6557,7 +6557,7 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 							last,
 							stmt.span,
 						))
-						check_async_in(state, inner, group, stmt.span)
+						check_async_in(state, world.words, inner, group, stmt.span)
 					},
 					// `let x = async e catch { f }`: the fallback (D22) stands
 					// in where the task's failure arrives, the binding waits
@@ -6586,9 +6586,9 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 									last,
 									stmt.span,
 								))
-								check_async_in(state, inner, group, stmt.span)
+								check_async_in(state, world.words, inner, group, stmt.span)
 							},
-							else => check_async_in(state, value, group, stmt.span),
+							else => check_async_in(state, world.words, value, group, stmt.span),
 						}
 					},
 					Expr::Tuple(parts, _) => {
@@ -6619,16 +6619,16 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 										last,
 										stmt.span,
 									))
-									check_async_in(state, inner, group, stmt.span)
+									check_async_in(state, world.words, inner, group, stmt.span)
 								},
-								else => check_async_in(state, part, group, stmt.span),
+								else => check_async_in(state, world.words, part, group, stmt.span),
 							}
 						}
 					},
-					else => check_async_in(state, value, group, stmt.span),
+					else => check_async_in(state, world.words, value, group, stmt.span),
 				}
 			},
-			Stmt::Emit(value) => check_async_in(state, value, group, stmt.span),
+			Stmt::Emit(value) => check_async_in(state, world.words, value, group, stmt.span),
 			Stmt::Expr(value) => {
 				match value {
 					// A child task as a statement runs to its end, waited for
@@ -6665,6 +6665,7 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 						match guarded {
 							Expr::Async(inner, _, _, _) => check_async_in(
 								state,
+								world.words,
 								inner,
 								group,
 								stmt.span,
@@ -6684,21 +6685,27 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 							)
 						}
 						pending.push(count)
-						check_async_in(state, inner, group, stmt.span)
+						check_async_in(state, world.words, inner, group, stmt.span)
 					},
-					else => check_async_in(state, value, group, stmt.span),
+					else => check_async_in(state, world.words, value, group, stmt.span),
 				}
 			},
-			Stmt::Comptime { value, .. } => check_async_in(state, value, group, stmt.span),
+			Stmt::Comptime { value, .. } => check_async_in(
+				state,
+				world.words,
+				value,
+				group,
+				stmt.span,
+			),
 			Stmt::Assign { target, value, .. } => {
-				check_async_in(state, target, group, stmt.span)
-				check_async_in(state, value, group, stmt.span)
+				check_async_in(state, world.words, target, group, stmt.span)
+				check_async_in(state, world.words, value, group, stmt.span)
 			},
-			Stmt::For { iter, .. } => check_async_in(state, iter, group, stmt.span),
-			Stmt::While { cond, .. } => check_async_in(state, cond, group, stmt.span),
+			Stmt::For { iter, .. } => check_async_in(state, world.words, iter, group, stmt.span),
+			Stmt::While { cond, .. } => check_async_in(state, world.words, cond, group, stmt.span),
 			Stmt::Return(value) => {
 				if value != null {
-					check_async_in(state, value ?? return, group, stmt.span)
+					check_async_in(state, world.words, value ?? return, group, stmt.span)
 				}
 			},
 			Stmt::Break => {},
@@ -6867,39 +6874,49 @@ fn starts_a_task(stmt: ref Stmt) -> bool sync {
 /// The tasks in one expression, outside its blocks and lambdas: an argument
 /// waits before its call, an operand before its operation, a part before its
 /// tuple (D6); one standing anywhere else is waited for where it stands.
-fn check_async_in(mut state: CheckState, expr: ref Expr, group: i64, span: ref Span) sync {
+fn check_async_in(
+	mut state: CheckState,
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	group: i64,
+	span: ref Span,
+) sync {
 	match expr {
+		// The tier pass's wrap stands where the value it wraps stood (#3139).
+		Expr::MethodCall { receiver, .. } if check_async_a_tier_wrap(words, expr) => {
+			check_async_in(state, words, receiver, group, span)
+		},
 		Expr::Call { func, args, .. } => {
 			let mut parts: Vec[ref Expr] = [func]
 			for arg in args {
 				parts.push(arg)
 			}
-			check_async_operands(state, parts, id_of(expr) as i64, group, span)
+			check_async_operands(state, words, parts, id_of(expr) as i64, group, span)
 		},
 		Expr::MethodCall { receiver, args, .. } => {
 			let mut parts: Vec[ref Expr] = [receiver]
 			for arg in args {
 				parts.push(arg)
 			}
-			check_async_operands(state, parts, id_of(expr) as i64, group, span)
+			check_async_operands(state, words, parts, id_of(expr) as i64, group, span)
 		},
 		Expr::SafeMethod { receiver, args, .. } => {
 			let mut parts: Vec[ref Expr] = [receiver]
 			for arg in args {
 				parts.push(arg)
 			}
-			check_async_operands(state, parts, id_of(expr) as i64, group, span)
+			check_async_operands(state, words, parts, id_of(expr) as i64, group, span)
 		},
 		Expr::Binary { lhs, rhs, .. } => {
 			let parts: Vec[ref Expr] = [lhs, rhs]
-			check_async_operands(state, parts, id_of(expr) as i64, group, span)
+			check_async_operands(state, words, parts, id_of(expr) as i64, group, span)
 		},
 		Expr::Tuple(items, _) => {
 			let mut parts: Vec[ref Expr] = []
 			for item in items {
 				parts.push(item)
 			}
-			check_async_operands(state, parts, id_of(expr) as i64, group, span)
+			check_async_operands(state, words, parts, id_of(expr) as i64, group, span)
 		},
 		// A child task anywhere else gives its handle where it stands.
 		Expr::Spawn { child, .. } if child => {
@@ -6917,11 +6934,11 @@ fn check_async_in(mut state: CheckState, expr: ref Expr, group: i64, span: ref S
 				span,
 				"where it stands, its value is needed at once",
 			)
-			check_async_in(state, inner, group, span)
+			check_async_in(state, words, inner, group, span)
 		},
 		else => {
 			for child in child_exprs_of(expr) {
-				check_async_in(state, child, group, span)
+				check_async_in(state, words, child, group, span)
 			}
 		},
 	}
@@ -6932,6 +6949,7 @@ fn check_async_in(mut state: CheckState, expr: ref Expr, group: i64, span: ref S
 /// where nothing else among them is computed beside it.
 fn check_async_operands(
 	mut state: CheckState,
+	words: ref winnow_grammar::InternerContext,
 	parts: ref Vec[ref Expr],
 	at: i64,
 	group: i64,
@@ -6939,7 +6957,7 @@ fn check_async_operands(
 ) sync {
 	let mut computed = 0
 	for part in parts {
-		if check_async_computes(part) {
+		if check_async_computes(check_async_past_tier_wrap(words, part)) {
 			computed += 1
 		}
 	}
@@ -6947,9 +6965,10 @@ fn check_async_operands(
 		// **A part with its own fallback is a task too** (ADR-async-v7 D22
 		// step 3, #2829): `(async a() catch { … }, async b() catch { … })`
 		// runs both, each fallback at its wait point.
-		let task: ref Expr = match part {
+		let bare = check_async_past_tier_wrap(words, part)
+		let task: ref Expr = match bare {
 			Expr::TryCatch { expr, .. } if check_an_async_task(expr) => expr,
-			else => part,
+			else => bare,
 		}
 		match task {
 			Expr::Async(inner, _, _, _) => {
@@ -6963,10 +6982,47 @@ fn check_async_operands(
 						"nothing beside it in the same call or operation is computed while it runs",
 					)
 				}
-				check_async_in(state, inner, group, span)
+				check_async_in(state, words, inner, group, span)
 			},
-			else => check_async_in(state, part, group, span),
+			else => check_async_in(state, words, part, group, span),
 		}
+	}
+}
+
+/// **A value the tier pass wrapped into a mixed position** (ADR-text-representation-v2
+/// D14): `value.into_either()` and its kin, written by `wrap_item` after the
+/// program was written and checked again, is the value it wraps as far as
+/// tasks go, so `return (async a(), async b())` whose parts became
+/// `(async a()).into_either()` still starts both side by side (ADR-async-v7
+/// D6, #3139).
+fn check_async_a_tier_wrap(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+) -> bool sync {
+	return match expr {
+		Expr::MethodCall { method, args, config, .. } => {
+			let called = words.resolve(method)
+			args.len() == 0
+				&& config.len() == 0
+				&& (called == "into_either"
+						|| called == "into_either_maybe"
+						|| called == "either_items"
+						|| called == "either_keys"
+						|| called == "either_values"
+						|| called == "either_pairs")
+		},
+		else => false,
+	}
+}
+
+/// The value under a tier wrap (`check_async_a_tier_wrap`), else `expr`.
+fn check_async_past_tier_wrap(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+) -> ref Expr from expr sync {
+	return match expr {
+		Expr::MethodCall { receiver, .. } if check_async_a_tier_wrap(words, expr) => receiver,
+		else => expr,
 	}
 }
 
