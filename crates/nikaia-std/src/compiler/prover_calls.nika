@@ -1411,7 +1411,11 @@ fn prover_outside_block(
 ) {
 	let last = block.stmts.len() - 1
 	// What a guard or a binding proves holds to the end of its block.
-	let before = proof.saved()
+	let before = proof.mark()
+	// One list of nodes and one of blocks for the whole block, emptied for
+	// each statement (#3324).
+	let mut nodes: Vec[ref Expr] = []
+	let mut blocks: Vec[ref Block] = []
 	for (at, stmt) in block.stmts.iter().enumerate() {
 		match stmt.node {
 			Stmt::Let { names, value, mutable, .. } => {
@@ -1425,17 +1429,17 @@ fn prover_outside_block(
 				let list = names.len() == 1 && proof.list_proved(value, state.outside, words)
 				proof.bind(names, mutable, value, words, holes_of)
 				if starts_proved {
-					proof.operands.insert(words.resolve(names[0]).clone())
+					proof.add(OutsideSet::Operands, words.resolve(names[0]))
 				}
 				if list {
-					proof.lists.insert(words.resolve(names[0]).clone())
+					proof.add(OutsideSet::Lists, words.resolve(names[0]))
 				}
 				let outside = from_outside(value, tainted, words, library, state, holes_of)
 				if names.len() == 1
 					&& !mutable
 					&& !outside
 					&& proof.reads_clean(value, state.outside.returning, words, holes_of) {
-						proof.clean.insert(words.resolve(names[0]).clone())
+						proof.add(OutsideSet::Clean, words.resolve(names[0]))
 					}
 				if outside {
 					let source: String = outside_source(
@@ -1465,7 +1469,7 @@ fn prover_outside_block(
 						let list = raw_sink_name(base, words) ?? ""
 						if proof.lists.contains(list)
 							&& !proof.operand_proved(value, state.outside, words) {
-								proof.lists.remove(list)
+								proof.take(OutsideSet::Lists, list)
 							}
 						if list != ""
 							&& from_outside(value, tainted, words, library, state, holes_of) {
@@ -1476,7 +1480,7 @@ fn prover_outside_block(
 						let list = proof.list_proved(value, state.outside, words)
 						proof.forget(words.resolve(name))
 						if list {
-							proof.lists.insert(words.resolve(name).clone())
+							proof.add(OutsideSet::Lists, words.resolve(name))
 						}
 						if from_outside(value, tainted, words, library, state, holes_of) {
 							let n = words.resolve(name).clone()
@@ -1552,7 +1556,7 @@ fn prover_outside_block(
 					let (n, source) = filled ?? ("", "")
 					proof.forget(n)
 					if (kept ?? "") == n {
-						proof.lists.insert(n.clone())
+						proof.add(OutsideSet::Lists, n)
 					}
 					if !source.is_empty() {
 						sources.insert(n.clone(), source.clone())
@@ -1576,7 +1580,9 @@ fn prover_outside_block(
 			},
 			else => {},
 		}
-		for expr in check_visit_stmt(stmt.node) {
+		nodes.clear()
+		check_visit_stmt_into(stmt.node, nodes)
+		for expr in nodes {
 			prover_outside_expr(
 				found,
 				expr,
@@ -1599,13 +1605,14 @@ fn prover_outside_block(
 			},
 			else => false,
 		}
-		for inner in check_visit_stmt_blocks(stmt.node) {
+		blocks.clear()
+		check_visit_stmt_blocks_of(stmt.node, nodes, blocks)
+		for inner in blocks {
 			// The block restores `operands` itself (`restore`); only what
 			// `guard_then` adds before it is kept here to be taken back (#2382).
 			let guarded = then
-			let mut saved: collections::BTreeSet[String] = collections::BTreeSet()
+			let saved = proof.mark()
 			if then {
-				saved = proof.operands.clone()
 				match stmt.node {
 					Stmt::Expr(inner) => match inner {
 						Expr::If { cond, .. } => proof.guard_then(cond, words),
@@ -1615,6 +1622,7 @@ fn prover_outside_block(
 				}
 				then = false
 			}
+			let guards = proof.mark()
 			prover_outside_block(
 				found,
 				inner,
@@ -1629,7 +1637,7 @@ fn prover_outside_block(
 				holes_of,
 			)
 			if guarded {
-				proof.operands = saved
+				proof.unguard(saved, guards)
 			}
 		}
 		proof.guard(stmt.node, words)
@@ -1653,8 +1661,9 @@ fn prover_outside_tail(
 ) {
 	match expr {
 		Expr::If { cond, then_branch, else_branch, .. } => {
-			let saved = proof.operands.clone()
+			let saved = proof.mark()
 			proof.guard_then(cond, words)
+			let guards = proof.mark()
 			prover_outside_block(
 				found,
 				then_branch,
@@ -1668,7 +1677,7 @@ fn prover_outside_tail(
 				state,
 				holes_of,
 			)
-			proof.operands = saved
+			proof.unguard(saved, guards)
 			let other = else_branch ?? return
 			prover_outside_block(
 				found,
@@ -2038,18 +2047,31 @@ struct OutsideProof {
 	/// Whether the function hands back a value: only then is what starts
 	/// proved (`operands`) asked (`prover_outside_result`).
 	returns: bool,
+	/// **Each change made to the sets since the function's start**, in
+	/// order (#3323): a block takes back what it changed when it ends
+	/// (`restore`), so no set is copied at a block's start.
+	trail: Vec[OutsideUndo],
 }
 
-/// The sets of an `OutsideProof` a block takes back when it ends
-/// (`OutsideProof::saved`, `restore`).
-struct OutsideSaved {
-	params: collections::BTreeMap[String, i64],
-	fixed: collections::BTreeSet[String],
-	guarded: collections::BTreeSet[String],
-	joined: collections::BTreeMap[String, collections::BTreeSet[i64]],
-	clean: collections::BTreeSet[String],
-	operands: collections::BTreeSet[String],
-	lists: collections::BTreeSet[String],
+/// One of the name sets of an `OutsideProof`.
+enum OutsideSet {
+	Fixed,
+	Guarded,
+	Clean,
+	Operands,
+	Lists,
+}
+
+/// **One change to an `OutsideProof`**, as its `trail` keeps it (#3323).
+enum OutsideUndo {
+	/// The name went into the set, which did not hold it.
+	Added(OutsideSet, String),
+	/// The name left the set, which held it.
+	Removed(OutsideSet, String),
+	/// The name left `params`, which gave it this position.
+	Param(String, i64),
+	/// `joined` gave the name other leads, or none: the ones it had before.
+	Joined(String, collections::BTreeSet[i64]?),
 }
 
 impl OutsideProof {
@@ -2070,6 +2092,7 @@ impl OutsideProof {
 			lists: collections::BTreeSet(),
 			leaving: leaving,
 			returns: returns,
+			trail: [],
 		}
 		for (at, arg) in args.iter().enumerate() {
 			if arg.mutable {
@@ -2084,48 +2107,144 @@ impl OutsideProof {
 		return proof
 	}
 
-	/// What `restore` takes back at the end of a block: every set but
-	/// `leaving`, which a block does not change, so it is not copied at
-	/// each block (#2382).
-	fn saved(ref self) -> OutsideSaved {
-		return OutsideSaved {
-			params: self.params.clone(),
-			fixed: self.fixed.clone(),
-			guarded: self.guarded.clone(),
-			joined: self.joined.clone(),
-			clean: self.clean.clone(),
-			operands: self.operands.clone(),
-			lists: self.lists.clone(),
+	/// Where `restore` (or `undo_to`) takes the sets back to: the changes
+	/// made so far (#3323).
+	fn mark(ref self) -> i64 {
+		return self.trail.len()
+	}
+
+	/// The sets at the end of a block, `mark` its start: as they were at
+	/// `mark`, but a list a block gave an element that is not proved stays
+	/// unproved after it; one it proved anew is forgotten with the block.
+	fn restore(mut self, mark: i64) {
+		let mut unproved: Vec[String] = []
+		let mut at = mark
+		while at < self.trail.len() {
+			match self.trail[at] {
+				OutsideUndo::Added(set, name) => {
+					if set == OutsideSet::Lists && !self.lists.contains(name) {
+						unproved.push(name.clone())
+					}
+				},
+				OutsideUndo::Removed(set, name) => {
+					if set == OutsideSet::Lists && !self.lists.contains(name) {
+						unproved.push(name.clone())
+					}
+				},
+				else => {},
+			}
+			at += 1
+		}
+		self.undo_to(mark)
+		for name in unproved {
+			self.take(OutsideSet::Lists, name)
 		}
 	}
 
-	fn restore(mut self, before: OutsideSaved) {
-		self.params = before.params
-		self.fixed = before.fixed
-		self.guarded = before.guarded
-		self.joined = before.joined
-		self.clean = before.clean
-		self.operands = before.operands
-		// A list a block gave an element that is not proved stays unproved
-		// after it; one it proved anew is forgotten with the block.
-		let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
-		for name in before.lists {
-			if self.lists.contains(name) {
-				lists.insert(name.clone())
+	/// What `guard_then` added to `operands` between the marks `from` and
+	/// `to` taken back, on the trail: the block it guarded has ended.
+	fn unguard(mut self, from: i64, to: i64) {
+		let mut at = from
+		while at < to {
+			match self.trail[at] {
+				OutsideUndo::Added(set, name) => {
+					if set == OutsideSet::Operands {
+						let gone = name.clone()
+						self.take(OutsideSet::Operands, gone)
+					}
+				},
+				else => {},
+			}
+			at += 1
+		}
+	}
+
+	/// The sets exactly as they were at `mark`.
+	fn undo_to(mut self, mark: i64) {
+		while self.trail.len() > mark {
+			let change = self.trail.pop() ?? return
+			match change {
+				OutsideUndo::Added(set, name) => self.set_out(set, name),
+				OutsideUndo::Removed(set, name) => self.set_in(set, name),
+				OutsideUndo::Param(name, at) => {
+					self.params.insert(name, at)
+				},
+				OutsideUndo::Joined(name, leads) => {
+					if leads == null {
+						self.joined.remove(name)
+					} else {
+						self.joined.insert(name, leads ?? collections::BTreeSet())
+					}
+				},
 			}
 		}
-		self.lists = lists
+	}
+
+	fn holds(ref self, set: OutsideSet, name: ref String) -> bool {
+		return match set {
+			OutsideSet::Fixed => self.fixed.contains(name),
+			OutsideSet::Guarded => self.guarded.contains(name),
+			OutsideSet::Clean => self.clean.contains(name),
+			OutsideSet::Operands => self.operands.contains(name),
+			OutsideSet::Lists => self.lists.contains(name),
+		}
+	}
+
+	fn set_in(mut self, set: OutsideSet, name: String) {
+		match set {
+			OutsideSet::Fixed => { self.fixed.insert(name) },
+			OutsideSet::Guarded => { self.guarded.insert(name) },
+			OutsideSet::Clean => { self.clean.insert(name) },
+			OutsideSet::Operands => { self.operands.insert(name) },
+			OutsideSet::Lists => { self.lists.insert(name) },
+		}
+	}
+
+	fn set_out(mut self, set: OutsideSet, name: ref String) {
+		match set {
+			OutsideSet::Fixed => { self.fixed.remove(name) },
+			OutsideSet::Guarded => { self.guarded.remove(name) },
+			OutsideSet::Clean => { self.clean.remove(name) },
+			OutsideSet::Operands => { self.operands.remove(name) },
+			OutsideSet::Lists => { self.lists.remove(name) },
+		}
+	}
+
+	/// `name` goes into `set`, on the trail.
+	fn add(mut self, set: OutsideSet, name: ref String) {
+		if self.holds(set, name) {
+			return
+		}
+		self.set_in(set, name.clone())
+		self.trail.push(OutsideUndo::Added(set, name.clone()))
+	}
+
+	/// `name` leaves `set`, on the trail.
+	fn take(mut self, set: OutsideSet, name: ref String) {
+		if !self.holds(set, name) {
+			return
+		}
+		self.set_out(set, name)
+		self.trail.push(OutsideUndo::Removed(set, name.clone()))
 	}
 
 	/// `name` bound or changed again: nothing proved of it holds.
 	fn forget(mut self, name: ref String) {
-		self.params.remove(name)
-		self.fixed.remove(name)
-		self.guarded.remove(name)
-		self.joined.remove(name)
-		self.clean.remove(name)
-		self.operands.remove(name)
-		self.lists.remove(name)
+		let at = self.params[name]?.clone()
+		if at != null {
+			self.params.remove(name)
+			self.trail.push(OutsideUndo::Param(name.clone(), at ?? 0))
+		}
+		self.take(OutsideSet::Fixed, name)
+		self.take(OutsideSet::Guarded, name)
+		let leads = self.joined[name]?.clone()
+		if leads != null {
+			self.joined.remove(name)
+			self.trail.push(OutsideUndo::Joined(name.clone(), leads))
+		}
+		self.take(OutsideSet::Clean, name)
+		self.take(OutsideSet::Operands, name)
+		self.take(OutsideSet::Lists, name)
 	}
 
 	/// **Whether `value` is a list whose every element starts proved**
@@ -2179,7 +2298,7 @@ impl OutsideProof {
 				}
 				for arg in args {
 					if !self.operand_proved(arg, outside, words) {
-						self.lists.remove(name)
+						self.take(OutsideSet::Lists, name)
 						return null
 					}
 				}
@@ -2207,7 +2326,7 @@ impl OutsideProof {
 				}
 				let on = raw_sink_name(args[0], words) ?? return
 				if self.fixed.contains(on) {
-					self.operands.insert(on)
+					self.add(OutsideSet::Operands, on)
 				}
 			},
 			else => {},
@@ -2428,10 +2547,12 @@ impl OutsideProof {
 			let n = words.resolve(name).clone()
 			self.forget(n)
 			if !mutable {
-				self.fixed.insert(n.clone())
+				self.add(OutsideSet::Fixed, n)
 			}
 			if carried {
-				self.joined.insert(n, leads.clone())
+				// `forget` left `n` no leads.
+				self.joined.insert(n.clone(), leads.clone())
+				self.trail.push(OutsideUndo::Joined(n, null))
 			}
 		}
 	}
@@ -2479,9 +2600,9 @@ impl OutsideProof {
 							return
 						}
 						if called == "process::is_operand" {
-							self.operands.insert(on)
+							self.add(OutsideSet::Operands, on)
 						} else if called == "path::is_component" || called == "path::is_below" {
-							self.guarded.insert(on)
+							self.add(OutsideSet::Guarded, on)
 						}
 					},
 					else => {},
@@ -2897,27 +3018,32 @@ fn prover_binds_anywhere(
 	names: ref collections::BTreeSet[String],
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
-	for stmt in block.stmts {
-		for expr in check_visit_stmt(stmt.node) {
-			match expr {
-				Expr::Match { arms, .. } => {
-					for arm in arms {
-						let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-						prover_pattern_names(arm.pattern, words, bound)
-						for name in bound {
-							if names.contains(name) {
-								return true
+	// The blocks still to read wait in one list, and one list holds a
+	// statement's nodes (#3324); the answer does not depend on the order.
+	let mut blocks: Vec[ref Block] = [block]
+	let mut nodes: Vec[ref Expr] = []
+	while blocks.len() > 0 {
+		let next = blocks.pop() ?? return false
+		for stmt in next.stmts {
+			nodes.clear()
+			check_visit_stmt_into(stmt.node, nodes)
+			for expr in nodes {
+				match expr {
+					Expr::Match { arms, .. } => {
+						for arm in arms {
+							let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+							prover_pattern_names(arm.pattern, words, bound)
+							for name in bound {
+								if names.contains(name) {
+									return true
+								}
 							}
 						}
-					}
-				},
-				else => {},
+					},
+					else => {},
+				}
 			}
-		}
-		for inner in check_visit_stmt_blocks(stmt.node) {
-			if prover_binds_anywhere(inner, names, words) {
-				return true
-			}
+			check_visit_stmt_blocks_of(stmt.node, nodes, blocks)
 		}
 	}
 	return false
