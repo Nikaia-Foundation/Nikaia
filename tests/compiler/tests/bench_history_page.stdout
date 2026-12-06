@@ -5,9 +5,19 @@ Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.
 |---|---:|---:|---:|
 | n-body | 1.80 | 1.10 | 1.00 |
 | binary-trees | 3.40 | none | 1.00 |
+
+The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, the Rust programs with overflow checks off; the last column is the instructions with checks off over those of the fastest Rust program of the row's input.
+
+| input | program | instructions (M), checks on | mispredicted (M), on | instructions (M), checks off | mispredicted (M), off | off / fastest Rust |
+|---|---|---:|---:|---:|---:|---:|
+| large | yaml::events | 1800.0 | 29.2 | 1100.0 | 26.9 | 1.10 |
+| large | unsafe-libyaml |  |  | 1200.0 | 22.5 | 1.20 |
+| large | saphyr-parser |  |  | 1000.0 | 20.0 | 1.00 |
+| large | nikaia_yaml::from_str | 5037.6 | 31.9 | 4466.2 | 30.6 | 1.09 |
+| large | serde_yaml::from_str |  |  | 4107.7 | 27.7 | 1.00 |
 chart.svg:
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" viewBox="0 0 900 340" font-family="sans-serif" font-size="12">
-<rect width="900" height="340" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="980" viewBox="0 0 900 980" font-family="sans-serif" font-size="12">
+<rect width="900" height="980" fill="#ffffff"/>
 <text x="60" y="24" font-size="14" font-weight="bold">game: Nikaia's instructions ÷ the Rust entry's, last 30 days</text>
 <line x1="60" y1="280" x2="660" y2="280" stroke="#dddddd"/>
 <text x="52" y="284" text-anchor="end">1/2</text>
@@ -52,4 +62,80 @@ chart.svg:
 <text x="726" y="62">binary-trees</text>
 <text x="700" y="86">dashed: as first written</text>
 <text x="700" y="102">solid: written for speed</text>
+<text x="60" y="344" font-size="14" font-weight="bold">yaml-events: Nikaia's instructions ÷ the fastest Rust program's, last 30 days</text>
+<line x1="60" y1="600" x2="660" y2="600" stroke="#dddddd"/>
+<text x="52" y="604" text-anchor="end">1/2</text>
+<line x1="60" y1="560" x2="660" y2="560" stroke="#000000"/>
+<text x="52" y="564" text-anchor="end">1</text>
+<line x1="60" y1="520" x2="660" y2="520" stroke="#dddddd"/>
+<text x="52" y="524" text-anchor="end">2</text>
+<line x1="60" y1="480" x2="660" y2="480" stroke="#dddddd"/>
+<text x="52" y="484" text-anchor="end">4</text>
+<line x1="60" y1="440" x2="660" y2="440" stroke="#dddddd"/>
+<text x="52" y="444" text-anchor="end">8</text>
+<line x1="60" y1="400" x2="660" y2="400" stroke="#dddddd"/>
+<text x="52" y="404" text-anchor="end">16</text>
+<line x1="60" y1="360" x2="660" y2="360" stroke="#dddddd"/>
+<text x="52" y="364" text-anchor="end">32</text>
+<text x="664" y="564">Rust</text>
+<line x1="80" y1="600" x2="80" y2="604" stroke="#000000"/>
+<text x="80" y="618" text-anchor="middle">11-07</text>
+<line x1="225" y1="600" x2="225" y2="604" stroke="#000000"/>
+<text x="225" y="618" text-anchor="middle">11-14</text>
+<line x1="370" y1="600" x2="370" y2="604" stroke="#000000"/>
+<text x="370" y="618" text-anchor="middle">11-21</text>
+<line x1="515" y1="600" x2="515" y2="604" stroke="#000000"/>
+<text x="515" y="618" text-anchor="middle">11-28</text>
+<line x1="660" y1="600" x2="660" y2="604" stroke="#000000"/>
+<text x="660" y="618" text-anchor="middle">12-05</text>
+<polyline points="411,497 639,507 660,526" fill="none" stroke="#1f77b4" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="411" cy="497" r="2.5" fill="#1f77b4"/>
+<circle cx="639" cy="507" r="2.5" fill="#1f77b4"/>
+<circle cx="660" cy="526" r="2.5" fill="#1f77b4"/>
+<polyline points="411,600 639,566 660,554" fill="none" stroke="#1f77b4" stroke-width="1.5"/>
+<circle cx="411" cy="600" r="2.5" fill="#1f77b4"/>
+<circle cx="639" cy="566" r="2.5" fill="#1f77b4"/>
+<circle cx="660" cy="554" r="2.5" fill="#1f77b4"/>
+<line x1="700" y1="360" x2="720" y2="360" stroke="#1f77b4" stroke-width="3"/>
+<text x="726" y="364">large</text>
+<text x="700" y="388">dashed: overflow checks on</text>
+<text x="700" y="404">solid: checks off</text>
+<text x="60" y="664" font-size="14" font-weight="bold">yaml-typed: Nikaia's instructions ÷ the fastest Rust program's, last 30 days</text>
+<line x1="60" y1="920" x2="660" y2="920" stroke="#dddddd"/>
+<text x="52" y="924" text-anchor="end">1/2</text>
+<line x1="60" y1="880" x2="660" y2="880" stroke="#000000"/>
+<text x="52" y="884" text-anchor="end">1</text>
+<line x1="60" y1="840" x2="660" y2="840" stroke="#dddddd"/>
+<text x="52" y="844" text-anchor="end">2</text>
+<line x1="60" y1="800" x2="660" y2="800" stroke="#dddddd"/>
+<text x="52" y="804" text-anchor="end">4</text>
+<line x1="60" y1="760" x2="660" y2="760" stroke="#dddddd"/>
+<text x="52" y="764" text-anchor="end">8</text>
+<line x1="60" y1="720" x2="660" y2="720" stroke="#dddddd"/>
+<text x="52" y="724" text-anchor="end">16</text>
+<line x1="60" y1="680" x2="660" y2="680" stroke="#dddddd"/>
+<text x="52" y="684" text-anchor="end">32</text>
+<text x="664" y="884">Rust</text>
+<line x1="80" y1="920" x2="80" y2="924" stroke="#000000"/>
+<text x="80" y="938" text-anchor="middle">11-07</text>
+<line x1="225" y1="920" x2="225" y2="924" stroke="#000000"/>
+<text x="225" y="938" text-anchor="middle">11-14</text>
+<line x1="370" y1="920" x2="370" y2="924" stroke="#000000"/>
+<text x="370" y="938" text-anchor="middle">11-21</text>
+<line x1="515" y1="920" x2="515" y2="924" stroke="#000000"/>
+<text x="515" y="938" text-anchor="middle">11-28</text>
+<line x1="660" y1="920" x2="660" y2="924" stroke="#000000"/>
+<text x="660" y="938" text-anchor="middle">12-05</text>
+<polyline points="411,868 639,868 660,868" fill="none" stroke="#1f77b4" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="411" cy="868" r="2.5" fill="#1f77b4"/>
+<circle cx="639" cy="868" r="2.5" fill="#1f77b4"/>
+<circle cx="660" cy="868" r="2.5" fill="#1f77b4"/>
+<polyline points="411,875 639,875 660,875" fill="none" stroke="#1f77b4" stroke-width="1.5"/>
+<circle cx="411" cy="875" r="2.5" fill="#1f77b4"/>
+<circle cx="639" cy="875" r="2.5" fill="#1f77b4"/>
+<circle cx="660" cy="875" r="2.5" fill="#1f77b4"/>
+<line x1="700" y1="680" x2="720" y2="680" stroke="#1f77b4" stroke-width="3"/>
+<text x="726" y="684">large</text>
+<text x="700" y="708">dashed: overflow checks on</text>
+<text x="700" y="724">solid: checks off</text>
 </svg>
