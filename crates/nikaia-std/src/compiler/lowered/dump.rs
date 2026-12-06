@@ -57,7 +57,7 @@ pub(crate) fn dump_nullable(shapes: &Shapes, inner: &Ty, expr: &str, depth: i64,
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    None => out.push_str(\"(v Option None)\"),\n", pad)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    Some({}) => {{\n", pad, held)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}        out.push_str(\"(v Option Some \");\n", pad)); };
-    let refused = dump(shapes, inner, &held, depth + 2, out);
+    let refused = dump(shapes, inner, &held, unsafe { nikaia_std::proven::add::<i64>(depth, 2) }, out);
     if refused.is_some() { return std::convert::identity(refused); }
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}        out.push(')');\n", pad)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    }}\n", pad)); };
@@ -71,7 +71,7 @@ pub(crate) fn dump_tuple(shapes: &Shapes, parts: &[Ty], expr: &str, depth: i64, 
     let mut at: i64 = 0;
     while ((at) as usize) < parts.len() {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(' ');\n", pad)); };
-        let refused = dump(shapes, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, &format!("{}.{}", expr, at), depth + 1, out);
+        let refused = dump(shapes, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, &format!("{}.{}", expr, at), unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
         if refused.is_some() { return std::convert::identity(refused); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -127,7 +127,7 @@ pub(crate) fn dump_run(shapes: &Shapes, item: &Ty, expr: &str, depth: i64, out: 
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\"(l\");\n", pad)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}for {} in {}.iter() {{\n", pad, held, expr)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    out.push(' ');\n", pad)); };
-    let refused = dump(shapes, item, &held, depth + 1, out);
+    let refused = dump(shapes, item, &held, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
     if refused.is_some() { return std::convert::identity(refused); }
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}}}\n", pad)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(')');\n", pad)); };
@@ -156,7 +156,7 @@ pub(crate) fn dump_variants(shapes: &Shapes, ty: &Ty, name: &str, expr: &str, de
         let mut i: i64 = 0;
         while ((i) as usize) < bound.len() {
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}        out.push(' ');\n", pad)); };
-            let refused = dump(shapes, unsafe { nikaia_std::proven::read(&variant.carried, (i) as usize) }, unsafe { nikaia_std::proven::read(&bound, (i) as usize) }, depth + 2, out);
+            let refused = dump(shapes, unsafe { nikaia_std::proven::read(&variant.carried, (i) as usize) }, unsafe { nikaia_std::proven::read(&bound, (i) as usize) }, unsafe { nikaia_std::proven::add::<i64>(depth, 2) }, out);
             if refused.is_some() { return std::convert::identity(refused); }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
@@ -174,7 +174,7 @@ pub(crate) fn dump_fields(shapes: &Shapes, ty: &Ty, name: &str, expr: &str, dept
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\"(t {}\");\n", pad, name)); };
     for field in fields.iter() {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\" ({} \");\n", pad, field.name)); };
-        let refused = dump(shapes, &field.ty, &format!("{}.{}", expr, field.spelled), depth + 1, out);
+        let refused = dump(shapes, &field.ty, &format!("{}.{}", expr, field.spelled), unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
         if refused.is_some() { return std::convert::identity(refused); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(')');\n", pad)); };
     }

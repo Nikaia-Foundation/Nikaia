@@ -10355,6 +10355,15 @@ fn bounding_let(
 			words,
 			ask,
 		)
+		// **A field read off the call** (#2969): `let first = cursor(steps).2`
+		// holds what `let c = cursor(steps)` holds of `c.2`.
+		let read = bounding_field_read_found(walk, facts, root, value, context, program, words, ask)
+		if !read.is_empty() {
+			field_paths.push(root.clone())
+		}
+		for fact in read {
+			field_facts.push(fact)
+		}
 	}
 	// **What `a.overflowing_add(b)` or `a.widening_mul(b)` says of its
 	// two halves** (#1555), read before the names move.
@@ -16259,13 +16268,32 @@ fn bounding_projected_key(callee: ref String, field: ref String) -> String {
 }
 
 /// **The whole-number fields of a struct type declared here** (ADR-prover-found-facts-v1
-/// D10), each a result D23, D31 and D32 read; none of any other type.
+/// D10), each a result D23, D31 and D32 read; none of any other type. A
+/// tuple's whole-number parts are its fields by position (`0`, `1`, ...),
+/// as `.2` reads them (#2969).
 fn bounding_struct_wholes(
 	ty: ref Type,
 	whole_fields: ref collections::BTreeMap[String, Vec[String]],
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[String] {
-	if ty.is_nullable || ty.is_tuple || !ty.generics.is_empty() {
+	if ty.is_nullable {
+		return []
+	}
+	if ty.is_tuple {
+		let mut out: Vec[String] = []
+		let mut k = 0
+		for part in ty.generics {
+			if !part.is_nullable
+				&& !part.is_tuple
+				&& part.generics.is_empty()
+				&& is_whole_number(words.resolve(part.name)) {
+					out.push(f"{k}")
+				}
+			k += 1
+		}
+		return out
+	}
+	if !ty.generics.is_empty() {
 		return []
 	}
 	return whole_fields.get(words.resolve(ty.name))?.clone() ?? []
@@ -16288,6 +16316,17 @@ fn bounding_field_built(
 					null => Expr::Variable(each.name, node_id::NodeId::fresh()),
 					written => written.clone(),
 				}
+			}
+			null
+		},
+		// A tuple's part by its position (#2969).
+		Expr::Tuple(parts, _) => {
+			let mut k = 0
+			for part in parts {
+				if f"{k}" == field {
+					return part.clone()
+				}
+				k += 1
 			}
 			null
 		},
@@ -16330,51 +16369,147 @@ fn bounding_fields_found(
 	}
 	for field in projected {
 		let path = f"{name}.{field}"
-		walk.found_at = node_key(value)
-		walk.found_field = field.clone()
-		let relations = bounding_relations_of(
+		for fact in bounding_field_found(
 			walk,
 			facts,
+			name,
 			path,
 			value,
+			field,
 			context,
 			program,
 			words,
 			ask,
-		)
-		let mut given = facts.clone()
-		given.facts = []
-		bounding_returned_facts(walk, given, path, value, context, words)
-		bounding_relations_push(walk, given, path, relations)
-		let range = bounding_range(walk, value, facts, context, program, words, ask)
-			?? Range::open()
-		walk.found_at = -1
-		walk.found_field = ""
-		let n = walk.arena.var(path)
-		if range.lo != null {
-			let least = walk.arena.int(range.lo ?? 0)
-			let low = walk.arena.ge(n, least)
-			bounding_push(walk, given, low)
-		}
-		if range.hi != null {
-			let most = walk.arena.int(range.hi ?? 0)
-			let high = walk.arena.le(n, most)
-			bounding_push(walk, given, high)
-		}
-		for fact in given.facts {
-			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-			walk.arena.variables(fact, read)
-			let mut stale = false
-			for v in read {
-				if v != path && path_within(v, name) {
-					stale = true
-				}
-			}
-			if !stale {
-				out.push(fact)
-			}
+		) {
+			out.push(fact)
 		}
 		paths.push(path)
+	}
+	return out
+}
+
+/// **A field read off a call, bound to `name`** (ADR-prover-found-facts-v1 D10, #2969):
+/// of `let first = cursor(steps).2`, what the callee is found to hand back
+/// in that field, as facts of `name`; none of any other value.
+fn bounding_field_read_found(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	name: ref String,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Vec[i64] {
+	return match value {
+		Expr::Field { base, name: field, .. } => bounding_part_found(
+			walk,
+			facts,
+			name,
+			base,
+			words.resolve(field).clone(),
+			context,
+			program,
+			words,
+			ask,
+		),
+		else => [],
+	}
+}
+
+/// **What a call's result is found to hold in one whole-number field**
+/// (ADR-prover-found-facts-v1 D10, #2969), as facts of `name`: the field read off the
+/// call, or a part of a tuple taken apart. None where `value` is no call, or
+/// the callee has no entry for that field.
+fn bounding_part_found(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	name: ref String,
+	value: ref Expr,
+	field: ref String,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Vec[i64] {
+	let call = match value {
+		Expr::Call { .. } => true,
+		Expr::MethodCall { .. } => true,
+		else => false,
+	}
+	if !call || bounding_found_options(value) {
+		return []
+	}
+	let callee = bounding_found_key(walk, value, context, words) ?? return []
+	walk.found_read.insert(f"{callee}#")
+	let found = context.returns.get(bounding_projected_key(callee, field)) ?? return []
+	if found.each || found.pending {
+		return []
+	}
+	return bounding_field_found(walk, facts, name, name, value, field, context, program, words, ask)
+}
+
+/// **What one whole-number field of a call's struct result is found to
+/// hold** (ADR-prover-found-facts-v1 D10), as facts of `path`: `name.field` where
+/// the result is bound to `name`, `name` itself where the `let` reads the field
+/// off the call (`let first = cursor(steps).2`, #2969). A fact that reads
+/// another part of `name` reads its old value, and is left out.
+fn bounding_field_found(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	name: ref String,
+	path: ref String,
+	value: ref Expr,
+	field: ref String,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	walk.found_at = node_key(value)
+	walk.found_field = field.clone()
+	let relations = bounding_relations_of(
+		walk,
+		facts,
+		path,
+		value,
+		context,
+		program,
+		words,
+		ask,
+	)
+	let mut given = facts.clone()
+	given.facts = []
+	bounding_returned_facts(walk, given, path, value, context, words)
+	bounding_relations_push(walk, given, path, relations)
+	let range = bounding_range(walk, value, facts, context, program, words, ask)
+		?? Range::open()
+	walk.found_at = -1
+	walk.found_field = ""
+	let n = walk.arena.var(path)
+	if range.lo != null {
+		let least = walk.arena.int(range.lo ?? 0)
+		let low = walk.arena.ge(n, least)
+		bounding_push(walk, given, low)
+	}
+	if range.hi != null {
+		let most = walk.arena.int(range.hi ?? 0)
+		let high = walk.arena.le(n, most)
+		bounding_push(walk, given, high)
+	}
+	for fact in given.facts {
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		walk.arena.variables(fact, read)
+		let mut stale = false
+		for v in read {
+			if v != path && path_within(v, name) {
+				stale = true
+			}
+		}
+		if !stale {
+			out.push(fact)
+		}
 	}
 	return out
 }

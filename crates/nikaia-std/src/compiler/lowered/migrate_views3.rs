@@ -325,10 +325,10 @@ pub(crate) fn migrate_name_a_code(tokens: &[MigrateToken], k: i64, prefix: &mut 
     let open = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     let close = migrate_closing(tokens, open);
     let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut start = open + 1;
+    let mut start = unsafe { nikaia_std::proven::add::<i64>(open, 1) };
     let mut depth = 0;
     let mut position: i64 = 0;
-    let mut j = open + 1;
+    let mut j = unsafe { nikaia_std::proven::add::<i64>(open, 1) };
     while j <= close {
         let ends = j == close || depth == 0 && unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.text == ",";
         if ends && j > start {

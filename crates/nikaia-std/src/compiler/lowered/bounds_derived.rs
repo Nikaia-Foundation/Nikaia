@@ -1174,6 +1174,7 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
         for list in indexed.iter() { if !nikaia_std::list::contains(&over, &list) { over.push(nikaia_std::block::Text::from(list.to_string())); } }
         out.reserve(over.iter().size_hint().0); for list in over.iter() { out.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: true, right: nikaia_std::block::Text::from(list.to_string()), length: true, each: false, fixed: None, scale: 1, offset: 1 - k, apart: false, room: false }); }
     }
+    out.reserve(added.iter().size_hint().0); for (p, _) in added.iter() { out.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: true, right: String::from(""), length: false, each: false, fixed: Some(length_below()), scale: 1, offset: 0, apart: false, room: false }); }
     out
 }
 

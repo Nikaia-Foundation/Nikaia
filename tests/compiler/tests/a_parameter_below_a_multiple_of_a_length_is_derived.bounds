@@ -12,5 +12,5 @@ bounds in tests/a_parameter_below_a_multiple_of_a_length_is_derived.nika: 5 inde
     51  sat.value[0]   proved
     51  sat.value[1]   proved
   derived  half: 0 <= l, l < 2 * xs.len(), proved at the calls on lines 35
-  derived  next: 0 <= at, at <= xs.len(), at < xs.len(), at < xs.len() - 1, proved at the calls on lines 41
+  derived  next: 0 <= at, at <= xs.len(), at < xs.len(), at < xs.len() - 1, at < 1152921504606846976, proved at the calls on lines 41
   derived  set: l < 2 * self.value.len(), proved at the calls on lines 48

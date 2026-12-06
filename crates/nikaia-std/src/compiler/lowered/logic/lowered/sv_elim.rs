@@ -460,11 +460,11 @@ pub(crate) fn sv_elim_test_both(name: &str, source: &str) -> String {
 pub(crate) fn sv_elim_test_sum(n: i64) -> String {
     let mut text: String = String::from("(set-logic QF_LIA)\n");
     let mut terms: String = String::from("");
-    for i in 1..n + 1 {
+    for i in 1..unsafe { nikaia_std::proven::add::<i64>(n, 1) } {
         text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const x{} Int)\n", i)));
         terms = nikaia_std::block::Text::from(nikaia_std::concat::plus(terms, format!(" x{}", i)));
     }
-    for i in 1..n + 1 { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (or (= x{} (- 1)) (= x{} 1)))\n", i, i))); }
+    for i in 1..unsafe { nikaia_std::proven::add::<i64>(n, 1) } { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (or (= x{} (- 1)) (= x{} 1)))\n", i, i))); }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (= (+{}) 1))\n(check-sat)\n", terms)))
 }
 
