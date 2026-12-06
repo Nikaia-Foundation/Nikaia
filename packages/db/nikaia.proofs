@@ -4,8 +4,8 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
-5bk~rI1PO@4@TG(=_T+w39P}efm1J?kFCMXj31eb unknown fourier-motzkin-1+sv-1
-J6hVu9]`d+Uwy9B7Dso$zuLn/RHGjXDvlEXHX/d` unknown fourier-motzkin-1+sv-1
+5bk~rI1PO@4@TG(=_T+w39P}efm1J?kFCMXj31eb unknown fourier-motzkin-2+sv-1
+J6hVu9]`d+Uwy9B7Dso$zuLn/RHGjXDvlEXHX/d` unknown fourier-motzkin-2+sv-1
 JxWf$PzbCCw3dw4LDjLZFfY=sPCeSLd}y(YycI9s refuted d0,0,0,-1,-1
 SQ[8wv$aAJgFgqrD%nkbd/BP=eb:}50/sM9iV#I6 refuted b5.30
 TmpQokdK-fO^Y*-O^xw)z*shf6V+YTdH1erE$~=? refuted b6.30
