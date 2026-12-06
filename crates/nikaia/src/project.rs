@@ -175,7 +175,7 @@ impl Settings {
             project_settings::project_settings_resolve(
                 &mut |key, default| manifest.setting(key, None, default).to_text(),
                 manifest.package_name(),
-                target.map(str::to_text),
+                target,
                 crate::emit::default_target().name(),
             )
             .map_err(|e| anyhow!("{e}"))?,

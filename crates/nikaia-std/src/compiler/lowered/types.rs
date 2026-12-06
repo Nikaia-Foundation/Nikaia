@@ -322,8 +322,11 @@ pub(crate) fn declared_label(at: &Span, word: &str, text: &str) -> Vec<CheckLabe
 #[allow(clippy::too_many_arguments)]
 #[inline(never)]
 pub(crate) fn types_text_by_ref(names: &winnow_grammar::InternerContext, ty: &Type, position: &str, views: &collections::BTreeSet<String>, key: &str, span: &Span, at: &Span, word: &str, out: &mut Vec<Finding>) {
-    if views.contains(nikaia_std::index::as_text(&key)) { return; }
-    if !ty.is_view || ty.is_mut || ty.is_slice || ty.is_tuple || !ty.generics.is_empty() { return; }
+    let rewritten = views.contains(nikaia_std::index::as_text(&(format!("written {}", key))));
+    if !rewritten {
+        if views.contains(nikaia_std::index::as_text(&key)) { return; }
+        if !ty.is_view || ty.is_mut || ty.is_slice || ty.is_tuple || !ty.generics.is_empty() { return; }
+    }
     if names.resolve(ty.name) != "String" { return; }
     let mut written: &'static str = "String";
     if ty.is_nullable { written = "String?"; }

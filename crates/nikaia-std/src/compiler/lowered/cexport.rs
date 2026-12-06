@@ -78,11 +78,11 @@ pub(crate) fn cx_fails_with(contracts: &Ledger, key: &str) -> Vec<String> {
 
 #[allow(clippy::too_many_arguments)]
 pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], found: &[CxEntry], contracts: &Ledger, prefix: &str, package: &str, concurrent: bool, target: &str) -> Result<Option<CxExported>, nikaia_std::error::Thrown<CxRefused>> {
-    let mut user_code: String = String::from("Sequential");
-    if concurrent { user_code = String::from("Concurrent"); }
+    let mut user_code: &'static str = "Sequential";
+    if concurrent { user_code = "Concurrent"; }
     let upper = nikaia_std::block::Text::from(prefix.to_uppercase());
     let mut rust = cx_preamble();
-    rust.push_str(&cx_library_functions(prefix, &user_code));
+    rust.push_str(&cx_library_functions(prefix, user_code));
     let codes = cx_variant_codes(words, items, &found, contracts, target);
     let mut plains = cx_plain_enums(words, items);
     let handles = cx_handled_structs(words, items);

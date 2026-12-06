@@ -717,6 +717,88 @@ fn declare_rules(
 	}
 }
 
+/// **A parameter written `ref String` walks as one written `String`**
+/// (ADR-text-representation-v2 D2, #3230): `ref` on text adds nothing inside
+/// Nikaia, so the walk decides keep and lend for both alike; `types` still
+/// warns `NK1261` on the word. An `extern` function keeps the pointer C
+/// expects.
+fn as_written_text(names: ref winnow_grammar::InternerContext, ty: ref Type, is_extern: bool) -> Type {
+	let mut plain = ty.clone()
+	if !is_extern
+		&& ty.is_view
+		&& !ty.is_mut
+		&& !ty.is_slice
+		&& !ty.is_tuple
+		&& ty.generics.len() == 0
+		&& names.resolve(ty.name) == "String"
+	{
+		plain.is_view = false
+	}
+	return plain
+}
+
+/// **A `ref String` parameter of our own is a `String`, once, for every
+/// reader** (ADR-text-representation-v2 D2, #3230): right after parsing, a
+/// parameter of a function or an inherent method written `ref String` is
+/// rewritten to `String`, so the tiers, the checker, the ledger and the
+/// emitter all read the one type the program means. An `extern` keeps what it
+/// writes; a method of an impl of a trait keeps the trait's signature. It
+/// returns the positions it rewrote, keyed `written param {owner} {at}` as
+/// `types` keys them, so `NK1261` still names the `ref` written there.
+pub fn tier_text_as_written(
+	mut program: Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut written: collections::BTreeSet[String] = collections::BTreeSet()
+	for mut item in program.items {
+		match item.node {
+			Item::Fn { .. } => {
+				as_written_params(item.node, words, "", written)
+			},
+			Item::Impl { trait_name, target, methods } => {
+				if trait_name == null {
+					let prefix = f"{words.resolve(target.name)}::"
+					for mut method in methods {
+						as_written_params(method.node, words, prefix, written)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return written
+}
+
+fn as_written_params(
+	mut item: Item,
+	words: ref winnow_grammar::InternerContext,
+	owner: ref String,
+	mut written: collections::BTreeSet[String],
+) {
+	match item {
+		Item::Fn { name, args, is_extern, .. } => {
+			if is_extern {
+				return
+			}
+			let mut key = owner.clone()
+			match name {
+				null => key.push_str("new"),
+				symbol => key.push_str(words.resolve(symbol)),
+			}
+			let mut at = 0
+			for mut arg in args {
+				let plain = as_written_text(words, arg.ty, false)
+				if plain.is_view != arg.ty.is_view {
+					arg.ty = plain
+					written.insert(f"written param {key} {at}")
+				}
+				at += 1
+			}
+		},
+		else => {},
+	}
+}
+
 fn declare_function(
 	item: ref Item,
 	target: String?,
@@ -725,14 +807,15 @@ fn declare_function(
 	of_a_trait: bool,
 	beside_calls: ref collections::BTreeSet[String],
 ) {
-	let (name, receiver, args, config, ret_type, is_public) = match item {
-		Item::Fn { name, receiver, args, config, ret_type, is_public, .. } => (
+	let (name, receiver, args, config, ret_type, is_public, is_extern) = match item {
+		Item::Fn { name, receiver, args, config, ret_type, is_public, is_extern, .. } => (
 			name,
 			receiver,
 			args,
 			config,
 			ret_type,
 			is_public,
+			is_extern,
 		),
 		else => return,
 	}
@@ -1106,6 +1189,10 @@ struct TierWalk {
 	demoted: collections::BTreeSet[String],
 	/// The struct literal being handed back, by its id, and -1 for none.
 	handed_back: i64,
+	/// The struct literal a `let` binds to a name that never leaves the
+	/// function, by its id, and -1 for none: a parameter put into its fields
+	/// is lent there, as the checker reads it (`keeps.nika`, `bound_structs`).
+	bound_local: i64,
 	/// Parameters a walk lent where what they went into did not end a view:
 	/// never lent again, so the fixpoint does not swing.
 	unlent: collections::BTreeSet[String],
@@ -3638,6 +3725,11 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		if bound >= 0 {
 			walk.handed_back = bound
 		}
+		let local_before = walk.bound_local
+		let local = kept_by_name(stmt.node, block, k, ask)
+		if local >= 0 {
+			walk.bound_local = local
+		}
 		if k + 1 == block.stmts.len() && (walk.frames.len() == 2 || back) && walk.result != null {
 			walk.tail_back = a_value_statement(stmt.node)
 		}
@@ -3646,6 +3738,9 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 		walk.tail_back = false
 		if bound >= 0 {
 			walk.handed_back = before
+		}
+		if local >= 0 {
+			walk.bound_local = local_before
 		}
 		if k + 1 == block.stmts.len() {
 			tail = kinds
@@ -3710,6 +3805,24 @@ fn handed_by_name(stmt: ref Stmt, block: ref Block, at: i64, ask: ref TierAsk) -
 			if names.len() == 1
 				&& handed_struct(value) >= 0
 				&& local_struct_handed_back(ask.names, block, at, ask.names.resolve(names[0])) > 0 {
+					handed_struct(value)
+				} else {
+					-1
+				}
+		},
+		else => -1,
+	}
+}
+
+/// The id of a struct literal an immutable `let` binds to a name that never
+/// leaves the block, and -1 for anything else.
+fn kept_by_name(stmt: ref Stmt, block: ref Block, at: i64, ask: ref TierAsk) -> i64 {
+	return match stmt {
+		Stmt::Let { names, value, mutable, .. } => {
+			if names.len() == 1
+				&& !mutable
+				&& handed_struct(value) >= 0
+				&& local_struct_handed_back(ask.names, block, at, ask.names.resolve(names[0])) == 0 {
 					handed_struct(value)
 				} else {
 					-1
@@ -7425,8 +7538,10 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			let owner = ask.names.resolve(name).clone()
 			let back = walk.handed_back >= 0 && walk.handed_back == id_of(expr) as i64
 			walk.handed_back = -1
+			let local = walk.bound_local >= 0 && walk.bound_local == id_of(expr) as i64
+			walk.bound_local = -1
 			for field in fields {
-				tier_struct_field(owner, field, back, ask, walk)
+				tier_struct_field(owner, field, back, back || local, ask, walk)
 			}
 			owned_kinds()
 		}
@@ -7786,6 +7901,7 @@ fn tier_struct_field(
 	owner: ref String,
 	field: ref FieldInit,
 	back: bool,
+	lend: bool,
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
@@ -7807,7 +7923,9 @@ fn tier_struct_field(
 	// **A parameter handed back in a field of a struct handed back** goes in
 	// as nothing yet: the decision lends it, and makes the field a view of
 	// it, where nothing else fills the field with text of its own (#678).
-	if back && plain_string(ask.names, found.ty) && !found.ty.is_nullable {
+	// So does one put into a field of a struct bound to a name that never
+	// leaves the function: the struct is read where it stands.
+	if lend && plain_string(ask.names, found.ty) && !found.ty.is_nullable {
 		let mut lent: String? = null
 		if field.value != null {
 			let value = field.value ?? return
@@ -9714,14 +9832,15 @@ fn grammar_reference_kinds(
 }
 
 fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: TierWalk) {
-	let (name, receiver, args, config, body, ret_type) = match item {
-		Item::Fn { name, receiver, args, config, body, ret_type, .. } => (
+	let (name, receiver, args, config, body, ret_type, is_extern) = match item {
+		Item::Fn { name, receiver, args, config, body, ret_type, is_extern, .. } => (
 			name,
 			receiver,
 			args,
 			config,
 			body,
 			ret_type,
+			is_extern,
 		),
 		else => return,
 	}
@@ -9763,9 +9882,9 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 	let mut at = 0
 	for arg in args {
 		let owner = TextOwner::Param(key.clone(), at)
-		let kinds = kinds_of(owner, arg.ty, [], ask, walk)
-		let of: String = ask.names.resolve(arg.ty.name).clone()
 		let mut ty = arg.ty.clone()
+		let kinds = kinds_of(owner, ty, [], ask, walk)
+		let of: String = ask.names.resolve(arg.ty.name).clone()
 		if lent_fields.contains(ask.names.resolve(arg.name)) {
 			ty.is_view = true
 		}
@@ -10155,6 +10274,10 @@ fn lent_parameters(
 	mut positions: collections::BTreeMap[String, Kinds],
 ) -> collections::BTreeSet[String] {
 	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	// **One lent but for its callers' literals** (D29) is still a view in its
+	// body: beside text of its own the place it lands is mixed, as for any
+	// lent parameter, not owned.
+	let mut lasting_lent: collections::BTreeSet[String] = collections::BTreeSet()
 	for (from, _) in flows.lent_into {
 		// One its callers hand only literals is the program's own static
 		// text already, which needs no lifetime (ADR-text-representation-v2 D29).
@@ -10164,9 +10287,12 @@ fn lent_parameters(
 		let argued = flows.arg_uses[from] ?? 0
 		if named == handed + argued
 			&& !flows.changed.contains(from)
-			&& !unlent.contains(from)
-			&& !lasting_tier(tier_of_kinds(given)) {
-				lent.insert(from.clone())
+			&& !unlent.contains(from) {
+				if lasting_tier(tier_of_kinds(given)) {
+					lasting_lent.insert(from.clone())
+				} else {
+					lent.insert(from.clone())
+				}
 			}
 	}
 	for (from, to) in flows.param_into {
@@ -10228,10 +10354,10 @@ fn lent_parameters(
 	}
 	for (from, to) in flows.lent_into {
 		let mut kinds = flows.lent_kinds[from]?.clone() ?? owned_kinds()
+		let before = positions[to]?.clone() ?? no_kinds()
 		if lent.contains(from) {
 			kinds = view_kinds()
 		}
-		let before = positions[to]?.clone() ?? no_kinds()
 		positions.insert(to.clone(), kinds_joined(before, kinds))
 	}
 	for (from, to) in flows.arg_into {
@@ -10241,6 +10367,17 @@ fn lent_parameters(
 		}
 		let before = positions[to]?.clone() ?? no_kinds()
 		positions.insert(to.clone(), kinds_joined(before, kinds))
+	}
+	// Once every flow is joined: where one lent but for literals lands
+	// beside text of its own, the place is mixed (D29).
+	for (from, to) in flows.lent_into {
+		if !lasting_lent.contains(from) {
+			continue
+		}
+		let after = positions[to]?.clone() ?? no_kinds()
+		if after.owned || after.either {
+			positions.insert(to.clone(), kinds_joined(after, view_kinds()))
+		}
 	}
 	return lent
 }
@@ -10633,6 +10770,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		adopted: collections::BTreeMap(),
 		demoted: collections::BTreeSet(),
 		handed_back: -1,
+		bound_local: -1,
 		unlent: collections::BTreeSet(),
 		read_here: false,
 		tail_back: false,

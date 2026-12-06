@@ -1,0 +1,36 @@
+// A key taken out of a field of a local (`inner.parameters.remove(name)`)
+// is only looked up, not kept (#1344): the result holds what `context`
+// views, not `shadowed`, so the function lowers over one lifetime.
+use std::collections
+
+struct Index {
+	names: Vec[String],
+}
+
+struct Body {
+	parameters: collections::BTreeSet[String],
+	index: ref Index,
+}
+
+fn without(context: ref Body, shadowed: ref collections::BTreeSet[String]) -> Body {
+	let mut inner = Body { parameters: context.parameters.clone(), index: context.index }
+	for name in shadowed {
+		inner.parameters.remove(name)
+	}
+	return inner
+}
+
+fn plain(context: ref Body, shadowed: ref collections::BTreeSet[String]) -> Body {
+	let inner = Body { parameters: context.parameters.clone(), index: context.index }
+	return inner
+}
+
+fn main() {
+	let index = Index { names: [] }
+	let body = Body { parameters: collections::BTreeSet(), index: index }
+	let s: collections::BTreeSet[String] = collections::BTreeSet()
+	let b = without(body, s)
+	println(f"{b.parameters.len()}") catch {}
+	let c = plain(body, s)
+	println(f"{c.parameters.len()}") catch {}
+}

@@ -62,7 +62,7 @@ fn emit_grammar_plain_bytes(world: ref EmitWorld, ty: ref Type) -> bool {
 /// D7): its lifetime is the input's, `'a`, which the backend's head declares.
 fn emit_grammar_input_lifetime(written: ref String) -> String {
 	let mut out = String()
-	let mut rest: ref String = written
+	let mut rest: String = written
 	while true {
 		let found = rest.find("text::Match") ?? break
 		out.push_str(rest.before(found.end))

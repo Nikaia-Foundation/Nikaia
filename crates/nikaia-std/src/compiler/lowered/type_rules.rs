@@ -913,8 +913,16 @@ pub(crate) fn tr_given_elements(words: &winnow_grammar::InternerContext, intern:
     for mut stmt in block.stmts.drain(..) {
         let at = tr_span(&stmt.span);
         tr_given_in_stmt(words, &mut &mut *intern, &mut &mut *renew, ruled, changed, elements, &seen, &at, &mut stmt.node);
+        let mut given: Vec<Spanned<Stmt>> = vec![];
         match stmt.node {
-            Stmt::Let { ref names, ref ty, .. } => {
+            Stmt::Let { ref names, ref ty, mutable, ref mut_names, ref value, .. } => {
+                let element: String = nikaia_std::index::or(tr_taken(words, elements, &seen, value), || "".into());
+                if ruled.contains_key(nikaia_std::index::as_text(&element)) && names.len() == 1 && !mutable && mut_names.is_empty() && !changed.contains(nikaia_std::index::as_text(&element)) {
+                    let no_rules = TrRuled { fields: collections::BTreeSet::new(), rules: vec![], binding: *unsafe { nikaia_std::proven::read(&names, (0) as usize) } };
+                    let of_element: &TrRuled = nikaia_std::index::or(ruled.get(nikaia_std::index::as_text(&element)), || &no_rules);
+                    let base = Expr::Variable(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }, node_id::NodeId::fresh());
+                    given = tr_asserts(words, &mut &mut *intern, &mut &mut *renew, of_element, &element, &base, &Span { start: at.end, end: at.end }, true);
+                }
                 for n in names.iter() {
                     let n = *n;
                     seen.lists.remove(nikaia_std::index::as_text(&(words.resolve(n))));
@@ -925,8 +933,30 @@ pub(crate) fn tr_given_elements(words: &winnow_grammar::InternerContext, intern:
             _ => { },
         }
         out.push(stmt);
+        out.extend(given);
     }
     block.stmts = out;
+}
+
+pub(crate) fn tr_taken(words: &winnow_grammar::InternerContext, elements: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, read: &TrElements, value: &Expr) -> Option<String> {
+    match value {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); tr_iterated(words, elements, read, base) },
+        Expr::Coalesce { value: taken, fallback, .. } => {
+            let taken = nikaia_std::boxed::open(taken); let fallback = nikaia_std::boxed::open(fallback);
+            let leaves = matches!(fallback, Expr::Return(_, _) | Expr::Break(_) | Expr::Continue(_));
+            if !leaves { return None; }
+            match taken {
+                Expr::MethodCall { receiver, method, .. } => {
+                    let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                    let name = words.resolve(method);
+                    if name != "first" && name != "last" && name != "get" { return None; }
+                    tr_iterated(words, elements, read, receiver)
+                },
+                _ => None,
+            }
+        },
+        _ => None,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

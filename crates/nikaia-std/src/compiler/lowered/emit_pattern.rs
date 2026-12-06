@@ -343,7 +343,7 @@ impl EmitState {
             self.emit_built_in_args(world, walk, out, host, &called, args)?;
             walk.grammar_raw = raw;
             walk.grammar_bytes = bytes;
-            out.push(if wrap { "))" } else { ")" });
+            out.push(&if wrap { String::from("))") } else { String::from(")") });
             return Ok(());
         }
         let raw_any = walk.grammar_raw && called == "any" && args.is_empty();

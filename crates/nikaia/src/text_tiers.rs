@@ -141,6 +141,12 @@ pub fn beside_fields(files: &[&Parsed]) -> BesideFields {
 pub fn refine_with(parsed: &mut Parsed, beside: &BesideFields) {
     separate_repeated_ids(parsed);
     comptime_text_is_a_view(parsed);
+    // A `ref String` parameter of our own is a `String` for every reader
+    // (ADR-text-representation-v2 D2, #3230).
+    let as_written = nikaia_std::compiler::text_tiers::tier_text_as_written(
+        &mut parsed.program,
+        &parsed.interner,
+    );
     use nikaia_std::compiler::text_tiers::{TierAsk, hand_number, text_tiers, tier_write};
     let library = crate::contracts::std_ledger();
     // Built once: every proved condition is parsed and refined here, and
@@ -173,6 +179,7 @@ pub fn refine_with(parsed: &mut Parsed, beside: &BesideFields) {
     );
     if decided.tiers.is_empty() && decided.lets.is_empty() && decided.adopted.is_empty() {
         parsed.text_views = handed;
+        parsed.text_views.extend(as_written);
         return;
     }
     let wraps: BTreeMap<usize, usize> = decided
@@ -238,6 +245,7 @@ pub fn refine_with(parsed: &mut Parsed, beside: &BesideFields) {
     parsed.text_tiers = written.said;
     parsed.text_views = written.views;
     parsed.text_views.extend(handed);
+    parsed.text_views.extend(as_written);
 }
 
 /// **A `comptime` declared `String` is a view of text the build fixed**

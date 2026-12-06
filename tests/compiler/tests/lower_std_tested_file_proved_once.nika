@@ -1,0 +1,49 @@
+// A file with `test` blocks is proved once, with its tests, and the
+// lowering takes that proof (ADR-361 D17, #3303). A test can call a private
+// function, whose derived preconditions are what all its callers prove
+// (ADR-prover-found-facts-v1 D11): `a_at`'s callers all bound its index, so
+// its read is written without a check; the test reads `a_peek` at an index
+// it cannot bound, so `a_peek` keeps its check, in the proof the ledger
+// made and the lowering took alike.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let dir = tmp.join("crates/nikaia-std/src/compiler")
+	process::run("mkdir", ["-p", dir.path().to_text()])
+	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
+	fs::write(
+		"a.nika",
+		dir,
+		f"/// The sum of the first `n` values, each read at an index below `n`.\npub fn a_sum(xs: ref Vec[i64], n: i64) -> i64 sync {{\n\tif n > xs.len() {{\n\t\treturn 0\n\t}}\n\tlet mut total = 0\n\tlet mut i = 0\n\twhile i < n {{\n\t\ttotal = total + a_at(xs, i) + a_peek(xs, i)\n\t\ti = i + 1\n\t}}\n\treturn total\n}}\n\n/// The value at `i`.\nfn a_at(xs: ref Vec[i64], i: i64) -> i64 sync {{\n\treturn xs[i]\n}}\n\n/// The value at `i`, which a test reads at an index it cannot bound.\nfn a_peek(xs: ref Vec[i64], i: i64) -> i64 sync {{\n\treturn xs[i]\n}}\n\ntest \"a private function a test calls\" {{\n\tlet xs = [1, 2, 3]\n\tassert(a_at(xs, 2) == 3)\n\tassert(a_sum(xs, 3) == 12)\n\tassert(a_peek(xs, a_sum(xs, 1) - 1) == 2)\n}}\n",
+	)
+	let out = process::run(
+		nikaia,
+		["lower-std", "--sysroot", f"{tmp.path().to_text()}/crates"]; dir: tmp.path().to_text(),
+		env: [
+			("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"),
+			("NIKAIA_LOWER_CACHE_SALT", "tested-proved-once"),
+		],
+	)
+	println(f"exit {out.code}")
+	for line in out.stderr.lines() {
+		if line.contains("NK") {
+			println(line)
+		}
+	}
+	let lowered = process::run("cat", [f"{dir.path().to_text()}/lowered/a.rs"]).stdout
+	for line in lowered.lines() {
+		if line.contains("fn a_at") || line.contains("fn a_peek") {
+			println(line)
+		}
+	}
+}

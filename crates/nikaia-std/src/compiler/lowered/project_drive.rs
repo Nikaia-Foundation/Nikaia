@@ -326,13 +326,13 @@ pub async fn project_drive_drive_to<H: ProjectDriveHost>(host: &H, subcommand: &
     if library && subcommand == "run" { return Err(nikaia_std::error::raise(ProjectDriveRefusal::Refused(String::from("This package is built as a library (`artifact = \"c-library\"`), and a library has nothing to run: `nikaia build` makes it, and a C program calls it.")), &"project_drive_drive_to")); }
     if library && header.is_none() { return Err(nikaia_std::error::raise(ProjectDriveRefusal::Failed(cx_nothing_exported()), &"project_drive_drive_to")); }
     if subcommand == "run" || subcommand == "check" { build_args.push(String::from("--quiet")); }
-    let verb = if subcommand == "check" { "check" } else { "build" }; #[allow(unused_mut, clippy::redundant_locals)] let mut build_args = build_args; #[allow(clippy::redundant_locals)] let cargo = cargo;
+    let verb: String = if subcommand == "check" { String::from("check") } else { String::from("build") }; #[allow(unused_mut, clippy::redundant_locals)] let mut build_args = build_args; #[allow(clippy::redundant_locals)] let cargo = cargo;
     let record = nikaia_std::index::or(match nikaia_std::fs::path::parent(&(manifest)).as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::join(&(__nikaia_it), std::path::Path::new(&("cargo-fresh")))),
         None => None,
     }, || nikaia_std::fs::path::join(&(host.gen_dir()), std::path::Path::new(&("cargo-fresh"))).into());
     let recorded = verb == "build" && !no_cache;
-    let handed = project_drive_handed(host, verb, &build_args, &env, &unset, shared, &manifest, &rust, &switched);
+    let handed = project_drive_handed(host, &verb, &build_args, &env, &unset, shared, &manifest, &rust, &switched);
     let mut roots: Vec<fs::Path> = vec![host.project_root(), host.std_sources(), project_drive_target_dir(host, &manifest, shared)?];
     for member in members.iter() { if !roots.contains(&member.root) { roots.push(nikaia_std::fs::path::clone(&(member.root))); } }
     match env::var(&project_batch_var()) {
@@ -350,7 +350,7 @@ pub async fn project_drive_drive_to<H: ProjectDriveHost>(host: &H, subcommand: &
         false => None,
     }; #[allow(clippy::redundant_locals)] let cargo = cargo;
     let (built_code, messages) = match fresh {
-        None => project_drive_cargo_messages(host, &cargo, verb, &build_args).await?,
+        None => project_drive_cargo_messages(host, &cargo, &verb, &build_args).await?,
         Some(ref said) => (0, nikaia_std::block::Text::from(said.to_string())),
     };
     if fresh.is_none() {
@@ -1006,7 +1006,7 @@ pub(crate) fn project_drive_splice_checked<H: ProjectDriveHost>(host: &H, rust_l
     let (path, toml) = host.manifest_text();
     let mut message: String = String::from("");
     let mut help: String = String::from("");
-    let mut key: String = String::from("");
+    let mut key: &'static str = "";
     if !rust_library {
         message = String::from("`[rust-library]` splices hand-written Rust into the crate a rust-library build writes, and this package is not built as one.");
         help = String::from("Write `artifact = \"rust-library\"` under `[build]`, or remove `[rust-library]`.");
@@ -1027,11 +1027,11 @@ pub(crate) fn project_drive_splice_checked<H: ProjectDriveHost>(host: &H, rust_l
         }, || false) {
             message = format!("`[rust-library] root` names `{}`, which is not a file of the package.", written);
             help = String::from("Name the hand-written Rust file that becomes the crate root, relative to `nikaia.toml`.");
-            key = String::from("root");
+            key = "root";
         }
     }
     if message.is_empty() { return 0; }
-    let span = project_drive_splice_span(&toml, &key);
+    let span = project_drive_splice_span(&toml, key);
     let shown = Shown { warning: false, code: String::from("NK1348"), message, notes: vec![], help: Some(help), span, labels: vec![], edit: None };
     host.eprint(&rendered(&shown, &path, &toml));
     1

@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1636] — 2026-12-06
+
+**lower-std: a file lowered with its tests is proved once, by the ledger, with its tests (ADR-361 D17) (#3303)**
+- lower-std proves a file with test blocks once: the ledger proves it with its tests, the emit takes that proof (ADR-361 D17); a cold lower-std of std plus logic takes 44 % fewer instructions
+
 ## [0.0.1635] — 2026-12-06
 
 **Compiler allocates less in the check walks and property names**
