@@ -3372,7 +3372,10 @@ pub mod check_types {
     #[allow(unused_imports)]
     pub use super::{type_last_segment, moves_away};
 }
-pub mod check_values {}
+pub mod check_values {
+    #[allow(unused_imports)]
+    pub use super::{a_view_kept_owner, a_view_kept_help};
+}
 pub mod check_visit {}
 pub mod check_walk {}
 pub mod check_walked {
@@ -3997,4 +4000,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "34334817fc5a9d0f7f9a122f995915bcb20878beaaabf37bbb636e9a0b78dd76";
+pub const LOWERED_DIGEST: &str = "c27d4336661b93b09599c275816fce3855c81021e81c08ddfb77d9e314906a88";

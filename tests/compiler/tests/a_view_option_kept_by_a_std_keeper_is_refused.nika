@@ -1,0 +1,41 @@
+// A view of an option of a value that does not copy, handed to a `std`
+// keeper of options of their own, is refused as the view of the value is
+// (Part I 6.5, #3070): `NK1102` with `.clone()` as the help, never a Rust
+// error about a file nobody wrote. A `for` over a `ref Vec[Bytes?]`, a
+// `match` arm over a `ref E`, and a user struct.
+enum E {
+	Two { a: i64, b: Bytes? },
+	No,
+}
+
+struct P {
+	name: String,
+}
+
+fn walked(v: ref Vec[Bytes?], mut all: Vec[Bytes?]) {
+	for b in v {
+		all.push(b)
+	}
+}
+
+fn matched(e: ref E, mut all: Vec[Bytes?]) {
+	match e {
+		E::Two { a, b } => all.push(b),
+		else => {}
+	}
+}
+
+fn people(v: ref Vec[P?], mut all: Vec[P?]) {
+	for p in v {
+		all.push(p)
+	}
+}
+
+fn main() throws {
+	let mut all: Vec[Bytes?] = []
+	walked([Bytes([1]), null], all)
+	matched(E::Two { a: 1, b: Bytes([1]) }, all)
+	let mut them: Vec[P?] = []
+	people([P { name: "a" }, null], them)
+	println(all.len() + them.len())
+}
