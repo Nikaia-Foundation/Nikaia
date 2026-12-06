@@ -315,16 +315,19 @@ impl Ring {
     /// with no writer from waiting in `open` on the calling thread - the
     /// thread that runs the program.
     ///
-    /// **`Ok(None)` for anything but a regular file** (Nikaia #2137): the
-    /// caller reads such a file where waiting is allowed, opening it again:
-    /// its descriptor cannot be kept, since a FIFO read without the wait in
-    /// `open` ends at once, empty, while no writer has come. A regular file
-    /// has the flag cleared again before it reaches the ring, which would
+    /// **`Ok(Err(file))` for anything but a regular file** (Nikaia #2137):
+    /// the caller reads such a file where waiting is allowed, **on the
+    /// descriptor handed back** (Nikaia #3398). Closing it and opening the
+    /// path again would leave a moment with no reader on a FIFO: a writer
+    /// that opened against this descriptor and wrote and closed in that
+    /// moment loses its bytes when this one closes, and the second `open`
+    /// then waits for a writer that has come and gone. A regular file has
+    /// the flag cleared again before it reaches the ring, which would
     /// otherwise answer a read of an uncached page with `EAGAIN`.
-    pub fn begin_read(&mut self, file: File) -> io::Result<Option<usize>> {
+    pub fn begin_read(&mut self, file: File) -> io::Result<Result<usize, File>> {
         self.release_finished();
         if !file.metadata()?.is_file() {
-            return Ok(None);
+            return Ok(Err(file));
         }
         // SAFETY: `fcntl` with `F_SETFL` takes a descriptor and an integer and
         // borrows nothing; the descriptor is `file`'s, open for this call. The
@@ -339,7 +342,7 @@ impl Ring {
         // Handed to the kernel now rather than at the next poll: a submission
         // sitting in the queue is an operation that has not started.
         let _ = self.ring.submit();
-        Ok(Some(slot))
+        Ok(Ok(slot))
     }
 
     /// The same for a write, to `file` the caller opened to write.
