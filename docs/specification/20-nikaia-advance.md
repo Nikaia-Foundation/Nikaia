@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1651 (Draft)
+**Version:** 0.0.1652 (Draft)
 **Date:** 2026-12-06
 
 ---
@@ -1273,7 +1273,7 @@ At one worker, `fold` is one sequential fold: one accumulator, every element in 
 
 ### 12.7. Work That Borrows: `async`
 
-Work that runs beside the code after it and borrows what the function holds is a child task of an `async` form (Part I 8.1.2). Its group waits for it, so nothing it borrows ends before it does; a child handle, `async(handle)`, points at the task's slot in its group and needs no `Send` and no heap. A task that never pauses (12.1) runs on the pool beside the main line at more than one worker: from its start where its captured values can be copied, moved or shared with it for its run, or where the main line does not pause before its value is first needed; otherwise from the start of the part of the main line that needs its value, and the group's thread waits for it where its value is first needed ([ADR-async-v7](adr/adr-async-v7.md) D20). A task that may pause is run by its group. At more than one worker, the pausing tasks of one group take turns on one thread: they run at the same time as each other, but not on separate cores, so a pausing task that computes long between its pauses holds back the others. Computation over a list that should use the cores is a `par_iter` chain whose lambdas do not pause (12.6); a lambda that starts to pause turns it into one task per element, and `NK2119` says so.
+Work that runs beside the code after it and borrows what the function holds is a child task of an `async` form (Part I 8.1.2). Its group waits for it, so nothing it borrows ends before it does; a child handle, `async(handle)`, points at the task's slot in its group and needs no `Send` and no heap. A task that never pauses (12.1) runs on the pool beside the main line at more than one worker: from its start where its captured values can be copied, moved or shared with it for its run, or where the main line does not pause before its value is first needed; otherwise from the start of the part of the main line that needs its value, and the group's thread waits for it where its value is first needed ([ADR-async-v7](adr/adr-async-v7.md) D20). A task that may pause and **shares nothing** (it borrows nothing, and no holder of a plain-counted value it holds stays outside it) is polled on the pool as a whole at more than one worker: it pauses and resumes on any thread of the pool, one thread at a time, also when it only waits and also when it may fail; one whose body starts a group of its own stays, since that group's tasks take their places in the gates around it ([ADR-async-v7](adr/adr-async-v7.md) D45). Any other task that may pause is run by its group. At more than one worker, the pausing tasks of one group that stay take turns on one thread: they run at the same time as each other, but not on separate cores, so such a task that computes long between its pauses holds back the others. Computation over a list that should use the cores is a `par_iter` chain whose lambdas do not pause (12.6); a lambda that starts to pause turns it into one task per element, and `NK2119` says so.
 
 ### 12.8. Supervision Trees
 A **supervisor** runs tasks and restarts them when they end ([ADR-328](adr/adr-328.md)).

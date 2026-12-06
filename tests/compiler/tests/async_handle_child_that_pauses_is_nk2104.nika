@@ -1,0 +1,16 @@
+// A child that pauses is still checked against its window (ADR-async-v7 D46,
+// #3143): `time::sleep` touches nothing, so the task's `print`, part of a
+// line on stdout, meets the `println` after it, NK2104 (ADR-races-v1 D1).
+// Before #3146 a task that paused was skipped as one with no touch set.
+use std::time
+
+fn slow(n: i64) -> i64 throws {
+	time::sleep(1.millis())
+	print(f"slow {n}")
+	return n
+}
+
+fn main() throws {
+	async(handle) fn { slow(2) }
+	println("main")
+}
