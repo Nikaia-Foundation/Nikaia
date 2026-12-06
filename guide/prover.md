@@ -428,7 +428,7 @@ bounds in shapes.nika: 1 indexes, 1 proved; 7 operations, 4 proved - written wit
      3  part * 100 / whole  proved
      3  part * 100          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
      8  depth - 1           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
-    14  i + 1               checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    14  i + 1               checked: a name the loop on line 14 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
     15  xs[i + 1]           proved
     15  i + 1               proved
     16  i * 2 + 1           proved

@@ -445,6 +445,70 @@ No claim in these files needs a run, so this is the walk's own share: each
 `let` and open claim looks for calls with known arguments. The largest single
 file, `examples/n-body`, is +1.2 %.
 
+### 8.7 Indexes read out of another list in `packages/logic` (#1890)
+
+`nikaia check --bounds packages/logic/src/main.nika`, the binary of
+b5dcd0ea0 (2026-12-05): 1393 indexes and operations, 710 proved. 186 stop
+at *a value read out of a list, of which the walk knows no fact*: 125 an
+element of a named list (ADR-prover-found-facts-v1 D1, D2), 46 another
+read, 14 an element of a call's result, 1 a map's value. The 125 are sorted
+here by the rule that would prove each one:
+
+* **(a)** the elements of `Y` stay in `0..X.len()`, and the rule is
+  inductive: 82 sites;
+* **(b)** the same with `-1` allowed, read after a `>= 0` test: 12 sites;
+* **(c)** a permutation pair `X[Y[v]] == v`, `Y[X[p]] == p`: 2 sites (and
+  sv_sat.nika 960, `heap[i]` in `heap_up` with `i` from `place[v]` at 916,
+  which shows under *no fact bounds what it reads*);
+* **(d)** something else: 29 sites, kind named in the row.
+
+Where `Y` lives is the gap D2 has to cross: **F** a field of the same
+value as `X`; **P** a parameter against another parameter or `self`; **L** a
+local; **I** an inner list (a list of lists, or the list field of an
+element, D7); **E** a whole-number field of a list's elements (`item.n`,
+`u.var`); **R** a call's result; **lin** the index is a linear term of the
+element (`l / 2`, `l >> 1`, `c + 1`), so the end is D15's linear term.
+
+| Sites (file:line) | Read | Kind | `Y` against `X` |
+| :--- | :--- | :---: | :--- |
+| sv_sat 951 | `place[heap[0]]` | a F | `heap` against `place`: pushes of `v < place.len()`, moves of its own elements |
+| sv_sat 516, 521 | `seen`, `reason[trail[i] >> 1]` | a F lin | `trail` literals against `seen`, `reason` |
+| sv_sat 827, 851 | `arena[c + 1]`, `c` in `learnts` | a F lin | clause offsets against `arena`, rebuilt by `compact` |
+| sv_simplex 800, 802, 1112, 1175, 1192, 1712, 1774, 1790 (2), 1791, 1856 | `values`, `row_of`, `lower`, `upper`, `big_values[basic[r]]` | a F | `basic` against the per-variable lists |
+| sv_simplex 2238, 2249, 2260, 2263, 2289, 2299, 2303, 2372, 2381, 2555, 2558, 2578, 2580 | `exam_at`, `col_rows`, `basic`, `atom_at`, `redo_in`, `touched`, `row_dirty`, `gcd_var_in`, `gcd_at`, `gcd_row_in` | a F / L | worklists (`dirty_list`, `touched_list`, `redo`, `gcd_vars`, `gcd_rows`, locals copied from them) against their flag lists |
+| sv_walk 192, 387, 421 | `unsat_at[last]`, `clauses[c]`, `weight[f]` | a F | `unsat` against `unsat_at`, `clauses`, `weight` |
+| sv_simplex 688 (2), 689 | `col_count`, `col_rows[c]`, `c` in `rows[r].cols` | a I | a row's columns against the column lists |
+| sv_simplex 1731, 1815 (2), 1817, 1888 (2) | `big_values`, `upper`, `lower[v]`, `v` a row's column | a I | as above |
+| sv_simplex 2252 (2), 2253 | `exam_at`, `rows[col_rows[v][k]]` | a I | inner lists of a field (the D7 gap for fields, `builder-facts`) |
+| sv_cnf 584; sv_smt 527 | `truth`, `definition[l / 2]`, `l` in a clause | a I lin | clause literals against the per-variable lists |
+| sv_elim 826 | `names[a.row.cols[i]]` | a I P | a parameter's rows against another parameter |
+| sv_simplex 657, 1745 | `row_of[c]`, `c` in `row.cols` | a E P | a row handed in against `row_of` |
+| sv_cnf 177 | `vars.names[c]`, `c` in `row.cols` | a E P | as above |
+| sv_simplex 2354, 2357, 2359; 2786 | `bound_at`, `upper`, `lower[u.var]`; `var_form[t.var]` | a E | the `var` field of undo entries and terms |
+| logic_lia 455; logic_search 93 (2) | `atoms[item.n]`; `ors[open_ors[i]]` | a E P | an element's field against the index's lists |
+| logic_alethe 504 | `atoms[item.n]` | a E R | the same, of a call's result |
+| logic_lia 823, 848, 916, 971; prover_arena 84; sv_fast 146 | `atoms[at]`, `held[place]`, `reads[part]`, `ids[u]` | a P | a parameter list of indexes against another parameter or `self` (a found precondition, D2) |
+| sv_cnf 618; sv_elim 531, 546; sv_sat 530, 531; sv_simplex 1091 (2), 1092, 1700 | `values[free[at]]`, `head[own[at]]`, `head[opposite[i]]`, `unit`, `seen[v]`, `col_count`, `col_rows[came[m]]`, `rows[slot[r]]` | a L | a local list of indexes (D1) |
+| sv_sat 544, 545; sv_trim 127 (3) | `seen`, `level[lits[i] >> 1]`; `atom_need[a]`, `[a + 1]`, `a + 1` | a L lin | a local's elements against a linear end |
+| sv_check 212 | `value[l / 2]`, `l` in `touched` | a L lin | `touched` filled by `sv_unit_chain` through a `mut` parameter (D1: no bound) |
+| sv_elim 884; sv_simplex 3053, 3700 | `inputs[l / 2]`, `l` in `c.lits` | a R lin | a conflict's literals against `inputs` |
+| sv_elim 548, 576; 551, 552, 555 | `next[j]`; `held[j]`, `j >= 0` | b L | linked lists `head`/`next`, `-1` the end, against `next` and `held` |
+| sv_simplex 659, 1750 | `rows`, `big_rows[row_of[c]]`, `at >= 0` | b F | `row_of`, `-1` for a non-basic variable, against the rows |
+| sv_simplex 1510, 1513 (3), 1528 | `exam_at[r]`, `2 * r + 1`, `2 * r`, `rows[r]`, `r >= 0` | b F | as above |
+| sv_simplex 2701 | `rows[row_of[b]]`, no `>= 0` test | c | `b` is basic: `basic[row_of[b]] == b` |
+| sv_walk 191 | `unsat[unsat_at[c]]` | c | position map of a swap-remove list, `unsat[unsat_at[c]] == c` |
+| sv_sat 330, 332, 439, 495, 499 | `watch_clause[a]`, `seen`, `level[q >> 1]` | d arena | a literal read at an offset of `arena`, which holds headers and literals in one list |
+| sv_sat 840, 841 | `arena[c + 1]`, `wasted += arena[c] + 3` | d arena | an offset decoded from a sort key (`key % 2^32`) |
+| logic_lia 722, 921, 923, 926 | `rank_names[form[at]]`, `present`, `ups`, `downs[rank]` | d stride | ranks at the even slots of a form, coefficients at the odd ones |
+| sv_elim 316 | `place[c]`, `c` in `h.row.cols` | d cover | `place` grown to a computed maximum of the columns |
+| sv_elim 349, 383 | `rows_of`, `product_over[place[c]]` | d cover | `place` starts at `-1` and every slot read was set before |
+| sv_elim 102 | `uses[c]`, `c >= uses.len()` breaks | d range | `c = cols[i] as i64` of a `u32`: its lower end 0 is the type's range (D9), suspected not taken |
+| sv_simplex 2273, 2295; sv_trim 240 | `atom_at[a]`, `a += 1`; `need[h]` | d field | a counter below another field (`old_atoms`, `made`), a relation of fields (ADR-369), not an element rule |
+| prover_arena 634; sv_pre 98 (2); sv_proof 609 (2), 675; sv_simplex 127, 453; sv_strategy 271; sv_walk 234, 421 | `p + base`, `l ± 1`, `k / d`, `k / scale`, `boolean += len`, `before + scratch[c]`, `weight[f] += 1` | d op | an operation on an element, not an index: overflow or division, under a parity fact (`l % 2`) for `l ± 1` |
+
+The issue's sv_sat 967 and 971 (`heap[i]` in `heap_up`) are proved today; 960
+stays checked under kind (c).
+
 ## 9. Against z3 and cvc5 on SMT-LIB (#1338)
 
 The prover research page shows these figures as bars, reached and behind

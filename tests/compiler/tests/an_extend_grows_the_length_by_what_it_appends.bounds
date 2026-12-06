@@ -7,8 +7,8 @@ bounds in tests/an_extend_grows_the_length_by_what_it_appends.nika: 8 indexes, 4
     19  at + 2           proved
     25  out[at + 3]      proved
     25  at + 3           proved
-    32  out[1]           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    32  out[3]           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    34  out[6]           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    37  out[10]          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    32  out[1]           checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    32  out[3]           checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    34  out[6]           checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    37  out[10]          checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
   derived  copy_and_mark: 0 <= a, a <= out.len(), a <= data.len(), a < data.len(), a <= b, a < b, 0 <= b, b <= data.len(), proved at the calls on lines 31

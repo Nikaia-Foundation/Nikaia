@@ -1,0 +1,19 @@
+// Two tasks that join two handles, each by the parameter that holds it,
+// meet on nothing (ADR-touch-kinds-v1 D5, #3211): `join` writes
+// `handle(self)`, named by the binding the call hands it.
+fn work(n: i64) -> i64 {
+	return n
+}
+
+fn finish(h: TaskHandle[i64]) -> i64 throws {
+	return h.join()
+}
+
+fn main() throws {
+	let a = async(detached) fn { work(1) }
+	let b = async(detached) fn { work(2) }
+	let (x, y) = async {
+		(async finish(a), async finish(b))
+	}
+	println(f"{x + y}")
+}

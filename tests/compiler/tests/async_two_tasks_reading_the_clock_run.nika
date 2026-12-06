@@ -1,0 +1,15 @@
+// Two tasks that read the clock meet on nothing (ADR-touch-kinds-v1 D3,
+// #3211): `clock` is a read, and two reads do not conflict.
+use std::time
+
+fn since() -> bool {
+	let start = time::now()
+	return start.elapsed().in_millis() >= 0
+}
+
+fn main() throws {
+	let (a, b) = async {
+		(async since(), async since())
+	}
+	println(f"{a} {b}")
+}

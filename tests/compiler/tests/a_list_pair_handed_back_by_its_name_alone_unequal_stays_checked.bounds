@@ -1,2 +1,2 @@
 bounds in tests/a_list_pair_handed_back_by_its_name_alone_unequal_stays_checked.nika: 1 indexes, 0 proved; 0 operations, 0 proved
-    17  row.ks[0]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    17  row.ks[0]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
