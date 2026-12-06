@@ -8666,7 +8666,9 @@ pub(crate) fn bounding_returns_count(returns: &collections::BTreeMap<String, Bou
 pub(crate) fn bounding_returned(walk: &mut BoundsWalk, facts: &BoundsFacts, returned: Option<&Expr>, throwing: bool, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     if throwing { return; }
     if bounding_null_returned(returned) {
-        walk.return_seen.insert(node_key(match returned { Some(__nikaia_value) => __nikaia_value, None => return }));
+        let at = node_key(match returned { Some(__nikaia_value) => __nikaia_value, None => return });
+        walk.return_seen.insert(at);
+        walk.return_measured.insert(at);
         return;
     }
     bounding_return_lengths(walk, facts, returned, context, program, words, &mut *ask);
@@ -8757,7 +8759,7 @@ pub(crate) fn bounding_returned_value(walk: &mut BoundsWalk, facts: &BoundsFacts
 }
 
 pub(crate) fn bounding_returns_measures(ty: &Type, fields: &collections::BTreeMap<String, Vec<String>>, words: &winnow_grammar::InternerContext) -> Vec<String> {
-    if ty.is_nullable || ty.is_tuple { return vec![]; }
+    if ty.is_tuple { return vec![]; }
     if bounding_is_list_type(ty, words) { return vec![String::from("")]; }
     if !ty.generics.is_empty() { return vec![]; }
     nikaia_std::index::or(match fields.get(nikaia_std::index::as_text(&(words.resolve(ty.name)))) {
@@ -8984,8 +8986,9 @@ pub(crate) fn bounding_kept_names(before: &collections::BTreeSet<String>, now: &
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounding_measured(walk: &mut BoundsWalk, facts: &BoundsFacts, root: &str, name: &str, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<i64> {
+pub(crate) fn bounding_measured(walk: &mut BoundsWalk, facts: &BoundsFacts, root: &str, name: &str, written: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
+    let value = bounding_unwrapped(written);
     match value {
         Expr::StructLit { fields, .. } => {
             for field in fields.iter() {

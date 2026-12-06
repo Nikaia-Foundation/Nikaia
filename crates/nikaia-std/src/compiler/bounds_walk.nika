@@ -15425,9 +15425,12 @@ fn bounding_returned(
 		return
 	}
 	// **A `return null` of a nullable result** (#1758) hands back no
-	// value, so it bounds nothing the found facts say of one.
+	// value, so it bounds nothing the found facts say of one: neither
+	// a bound nor a length of what it returns (#2782).
 	if bounding_null_returned(returned) {
-		walk.return_seen.insert(node_key(returned ?? return))
+		let at = node_key(returned ?? return)
+		walk.return_seen.insert(at)
+		walk.return_measured.insert(at)
 		return
 	}
 	bounding_return_lengths(walk, facts, returned, context, program, words, ask)
@@ -15546,13 +15549,15 @@ fn bounding_returned_value(
 
 /// **What a function returning `ty` is found the lengths of** (ADR-prover-found-facts-v1
 /// D4, #1756): `""` for a list, each list field of a struct `fields` holds
-/// for one declared here, nothing else.
+/// for one declared here, nothing else. A nullable one's too (#2782): a
+/// `return null` hands back no value (`bounding_returned`), and a call is
+/// read where `?? return` took its value (`bounding_measured`).
 fn bounding_returns_measures(
 	ty: ref Type,
 	fields: ref collections::BTreeMap[String, Vec[String]],
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[String] {
-	if ty.is_nullable || ty.is_tuple {
+	if ty.is_tuple {
 		return []
 	}
 	if bounding_is_list_type(ty, words) {
@@ -15834,18 +15839,20 @@ fn bounding_kept_names(
 /// to or at least the argument's value or a list argument's length, and two
 /// fields as long as each other; a struct literal's fields each, as the
 /// calls in them build them. Stated before `root` moves: a term that reads
-/// it is left out.
+/// it is left out. A call `?? return` (`?? continue`, `?? break`) unwraps is
+/// read as the call (#2782): the name holds its value only where it gave one.
 fn bounding_measured(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
 	root: ref String,
 	name: ref String,
-	value: ref Expr,
+	written: ref Expr,
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[i64] {
 	let mut out: Vec[i64] = []
+	let value = bounding_unwrapped(written)
 	match value {
 		Expr::StructLit { fields, .. } => {
 			for field in fields {
