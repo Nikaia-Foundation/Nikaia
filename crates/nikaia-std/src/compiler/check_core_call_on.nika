@@ -837,6 +837,22 @@ fn check_core_call_on_now_expected(
 	entry: ref String,
 	expected: Vec[Ty],
 ) -> Vec[Ty] sync {
+	// **What a send on a channel declared with its item type expects** (#3198):
+	// the contract leaves `value` open (`?`), so a channel made without a type
+	// takes it from its first send (ADR-149 D1), and one that has it builds a
+	// text literal handed to it as `Vec::push` does.
+	if entry == "send" && expected.len() == 1 {
+		let item: Ty = check_core_call_on_sender_item(state, world, receiver) ?? return expected
+		let unsaid = match expected[0] {
+			Ty::Unknown => true,
+			Ty::Var { .. } => true,
+			else => false,
+		}
+		if unsaid {
+			return [item]
+		}
+		return expected
+	}
 	let mut map = receiver.clone()
 	let mut from = 0
 	if entry == "insert" && expected.len() == 2 {
@@ -902,6 +918,31 @@ fn check_core_call_on_now_expected(
 		at += 1
 	}
 	return out
+}
+
+/// The item type a channel's sending end was declared with, `null` where it
+/// is open or the receiver is no local `Sender` (#3198).
+fn check_core_call_on_sender_item(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+) -> Ty? sync {
+	let name: String = match receiver {
+		Expr::Variable(n, _) => world.words.resolve(n).clone(),
+		else => return null,
+	}
+	let local = state.binding(name) ?? return null
+	match local.ty {
+		Ty::Named { name, args, .. } => {
+			if (name == "channel::Sender" || name == "Sender")
+				&& args.len() == 1
+				&& !args[0].is_unknown() {
+					return args[0].clone()
+				}
+		},
+		else => {},
+	}
+	return null
 }
 
 /// A key read out of a map whose keys are open: a number in it is that
