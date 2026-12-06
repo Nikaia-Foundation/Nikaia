@@ -1,0 +1,8 @@
+bounds in tests/room_through_two_ifs_on_opposite_conditions.nika: 6 indexes, 6 proved; 1 operations, 1 proved
+     8  out.reserve(zeros + 2)  proved
+     8  zeros + 2               proved
+    10  out.push(a)             proved
+    11  out.push(b)             proved
+    14  out.push(0)             proved
+    17  out.push(a)             proved
+    18  out.push(b)             proved

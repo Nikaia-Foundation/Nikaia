@@ -1,0 +1,7 @@
+bounds in tests/room_through_two_ifs_on_the_same_condition_is_checked.nika: 5 indexes, 4 proved; 1 operations, 1 proved
+     8  out.reserve(zeros + 2)  proved
+     8  zeros + 2               proved
+    10  out.push(a)             proved
+    11  out.push(b)             proved
+    14  out.push(0)             proved
+    17  out.push(a)             checked: the room the list had does not hold here

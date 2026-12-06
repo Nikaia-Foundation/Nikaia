@@ -10,6 +10,7 @@ pub struct BoundsReportFacts {
     pub proven_indices: collections::BTreeSet<i64>,
     pub proven_arithmetic: collections::BTreeSet<i64>,
     pub proven_negations: collections::BTreeSet<i64>,
+    pub open_appends: collections::BTreeSet<i64>,
     pub derived: Vec<String>,
     pub gates: collections::BTreeMap<String, String>,
     pub outside: collections::BTreeMap<(i64, String), OutsideIndex>,
@@ -313,9 +314,9 @@ pub(crate) fn bounds_report_site(expr: &Expr, line: i64, args: &[FnArg], body: &
                 walk.seen.insert(key);
                 let proved = facts.proven_indices.contains(&key);
                 let appends = words.resolve(method) == "push" || words.resolve(method) == "extend";
-                if appends && !proved { return; }
+                if appends && !proved && !facts.open_appends.contains(&key) { return; }
                 let mut blocked: Option<String> = None;
-                if !proved { blocked = Some(blocked_index(receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, args, body, words, source, &walk.gate)); }
+                if appends && !proved { blocked = Some(String::from("the room the list had does not hold here")); } else if !proved { blocked = Some(blocked_index(receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, args, body, words, source, &walk.gate)); }
                 walk.sites.push(BoundsReportSite { line, text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }) });
             }
         },
