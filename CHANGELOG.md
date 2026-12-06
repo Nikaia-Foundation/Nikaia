@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1637] — 2026-12-06
+
+**Drop only the held rules whose walks read a changed derived precondition (#3326)**
+- Settling a type's rules records which derived preconditions its walks read; a new derived precondition now clears only the held rule sets that read it (a set without a read record is cleared, fail-closed), instead of every held set
+
 ## [0.0.1636] — 2026-12-06
 
 **lower-std: a file lowered with its tests is proved once, by the ledger, with its tests (ADR-361 D17) (#3303)**
