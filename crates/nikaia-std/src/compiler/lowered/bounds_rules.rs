@@ -1417,10 +1417,18 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
             let batch = match batches.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
             let mut rules: Vec<BoundsRule> = vec![];
             let mut rule_ids: Vec<i64> = vec![];
+            let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
             for at in batch.iter() {
                 let at = nikaia_std::num::value(at);
                 rules.push((*nikaia_std::index::get(&held, nikaia_std::index::at(at))).clone());
                 rule_ids.push(*nikaia_std::index::get(&ids, nikaia_std::index::at(at)));
+                own.insert(rules_key(unsafe { nikaia_std::proven::read(&held, (at) as usize) }));
+            }
+            for at in 0..held.len() as i64 {
+                if (unsafe { nikaia_std::proven::read(&held, (at) as usize) }.kind == "index" || unsafe { nikaia_std::proven::read(&held, (at) as usize) }.kind == "inner") && !batch.contains(&at) {
+                    rules.push((*unsafe { nikaia_std::proven::read(&held, (at) as usize) }).clone());
+                    rule_ids.push(*nikaia_std::index::get(&ids, nikaia_std::index::at(at)));
+                }
             }
             let mut noted = rules_why_none();
             let got = rules_round(owner, &rules, &rule_ids, context, program, words, &mut *ask, checked, &mut noted);
@@ -1447,6 +1455,7 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
                 continue;
             }
             for (key, by) in noted.broken.iter() {
+                if !own.contains(nikaia_std::index::as_text(&key)) { continue; }
                 let mut all = nikaia_std::index::or(match why.broken.get(nikaia_std::index::as_text(&key)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
