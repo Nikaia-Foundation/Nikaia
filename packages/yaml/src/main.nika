@@ -539,24 +539,12 @@ pub grammar Yaml {
 			emit opening(kind, s, s, flow, p.anchor, p.tag, ds)
 		}
 
-	// The properties of a line above, `p`, and the node's own, `q`, as one:
-	// the node starts at the first. A rule, not a function: a function of
-	// two values that view the input lowers without a lifetime (Found, #3197).
-	rule Joined(p: Props, q: Props) -> Props =
-		"" -> {
-			Props {
-				start: if has_props(p) { p.start } else { q.start },
-				end: q.end,
-				anchor: p.anchor ?? q.anchor,
-				tag: p.tag ?? q.tag,
-			}
-		}
 	// `Propped`: the node's own properties `q`, joined to those of a line
 	// above, `p`, then what follows them.
 	rule EPropped(ds: Vec[Dir], left: i64, n: i64, p: Props, d: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> u32 =
 		q:Props(ds) => if(p.anchor == null || q.anchor == null, "one anchor to a node")
 		if(p.tag == null || q.tag == null, "one tag to a node")
-		j:Joined(p, q) b:EPropTail(ds, left, n, j, d; c: c, k: kind_with(ds, q.tag, k)) -> { b }
+		b:EPropTail(ds, left, n, joined(p, q), d; c: c, k: kind_with(ds, q.tag, k)) -> { b }
 	// `PropTail`, `k` the kind the properties give.
 	rule EPropTail(ds: Vec[Dir], left: i64, n: i64, p: Props, d: i64; c: Ctx = Ctx::BlockIn, k: TagKind = TagKind::Untagged) -> u32 =
 		s:count(" " | "\t") if(s > 0) peek("|" | ">") => v:BlockScalar(n; k: k) BlockTail -> {
@@ -3096,8 +3084,7 @@ fn opening(
 // events and its end; a scalar's or an alias's one event. One list for the
 // whole walk, so no event is copied once per level around it. A start event
 // has the empty span at its node's start (ADR-yaml-1 D7), as `Yaml::events`
-// hands it over before the node is read. A leaf's event is `leaf_event`'s,
-// written out here: `walk` borrows its node, and `leaf_event` takes its own.
+// hands it over before the node is read.
 fn walk(mut n: Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 	match n.value {
 		Value::Seq(items) => {
@@ -3131,42 +3118,7 @@ fn walk(mut n: Node, ds: ref Vec[Dir], mut out: Vec[Event]) sync {
 			}
 			out.push(bare(EventKind::MappingEnd, n.end, n.end))
 		}
-		Value::Alias(a) => out.push(Event {
-			kind: EventKind::Alias,
-			start: n.start,
-			end: n.end,
-			explicit: false,
-			flow: false,
-			anchor: null,
-			tag: null,
-			style: Style::Plain,
-			value: a,
-			text: null,
-		})
-		Value::Str(s) => out.push(Event {
-			kind: EventKind::Scalar,
-			start: n.start,
-			end: n.end,
-			explicit: false,
-			flow: false,
-			anchor: n.anchor,
-			tag: resolved(ds, n.tag),
-			style: s.style,
-			value: n.raw,
-			text: taken_text(s),
-		})
-		else => out.push(Event {
-			kind: EventKind::Scalar,
-			start: n.start,
-			end: n.end,
-			explicit: false,
-			flow: false,
-			anchor: n.anchor,
-			tag: resolved(ds, n.tag),
-			style: n.style,
-			value: n.raw,
-			text: null,
-		})
+		else => out.push(leaf_event(n, ds))
 	}
 }
 
@@ -3180,7 +3132,7 @@ fn is_leaf(n: ref Node) -> bool sync {
 }
 
 // The one event of a scalar, an alias or an empty node.
-fn leaf_event(n: Node, ds: ref Vec[Dir]) -> Event sync {
+fn leaf_event(mut n: Node, ds: ref Vec[Dir]) -> Event sync {
 	return match n.value {
 		Value::Alias(a) => Event {
 			kind: EventKind::Alias,
@@ -3249,6 +3201,17 @@ fn none_props() -> Props sync {
 
 fn has_props(p: ref Props) -> bool sync {
 	return p.anchor != null || p.tag != null
+}
+
+// The properties of a line above, `p`, and the node's own, `q`, as one: the
+// node starts at the first.
+fn joined(p: Props, q: Props) -> Props sync {
+	return Props {
+		start: if has_props(p) { p.start } else { q.start },
+		end: q.end,
+		anchor: p.anchor ?? q.anchor,
+		tag: p.tag ?? q.tag,
+	}
 }
 
 // Whether a collection fits the kind `k` its tag gives (`fits_node`).

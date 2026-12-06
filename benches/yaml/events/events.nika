@@ -88,10 +88,7 @@ fn lines(input: ref Bytes) -> String throws {
 					yaml::Style::Literal => " |"
 					yaml::Style::Folded => " >"
 				})
-				match e.text {
-					null => escaped(out, e.value)
-					t => escaped(out, t)
-				}
+				escaped(out, e.text ?? e.value)
 			}
 		}
 		out.push_str("\n")
