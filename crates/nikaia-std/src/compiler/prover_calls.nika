@@ -918,7 +918,20 @@ fn outside_fills(
 	let mut named = sources.clone()
 	let mut locals: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
-	outside_fills_stmt(stmt, seen, named, locals, declared, fills, words, library, state, holes_of)
+	let mut blocks: Vec[ref Block] = []
+	outside_fills_stmt(
+		stmt,
+		seen,
+		named,
+		locals,
+		declared,
+		fills,
+		words,
+		library,
+		state,
+		holes_of,
+		blocks,
+	)
 	return fills
 }
 
@@ -932,6 +945,7 @@ fn outside_fills_block(
 	library: ref Ledger,
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut blocks: Vec[ref Block],
 ) {
 	let mut seen = tainted.clone()
 	let mut named = sources.clone()
@@ -948,7 +962,7 @@ fn outside_fills_block(
 			words,
 			library,
 			state,
-			holes_of,
+			holes_of, blocks,
 		)
 	}
 	for n in seen {
@@ -973,10 +987,15 @@ fn outside_fills_stmt(
 	library: ref Ledger,
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut blocks: Vec[ref Block],
 ) {
 	match stmt {
 		Stmt::Let { names, value, .. } => {
-			for inner in check_visit_stmt_blocks(stmt) {
+			let start = blocks.len()
+			check_visit_stmt_blocks_onto(stmt, blocks)
+			let end = blocks.len()
+			for at in start..<end {
+				let inner = blocks[at]
 				outside_fills_block(
 					inner,
 					tainted,
@@ -986,9 +1005,10 @@ fn outside_fills_stmt(
 					words,
 					library,
 					state,
-					holes_of,
+					holes_of, blocks,
 				)
 			}
+			blocks.truncate(start)
 			let outside = from_outside(value, tainted, words, library, state, holes_of)
 			let source = outside_source(value, tainted, sources, words, library, state, holes_of)
 				?? ""
@@ -1036,7 +1056,7 @@ fn outside_fills_stmt(
 					words,
 					library,
 					state,
-					holes_of,
+					holes_of, blocks,
 				)
 			}
 			for n in seen {
@@ -1063,7 +1083,7 @@ fn outside_fills_stmt(
 					words,
 					library,
 					state,
-					holes_of,
+					holes_of, blocks,
 				)
 			}
 			return
@@ -1133,9 +1153,25 @@ fn outside_fills_stmt(
 		},
 		else => {},
 	}
-	for inner in check_visit_stmt_blocks(stmt) {
-		outside_fills_block(inner, tainted, sources, locals, fills, words, library, state, holes_of)
+	let start = blocks.len()
+	check_visit_stmt_blocks_onto(stmt, blocks)
+	let end = blocks.len()
+	for at in start..<end {
+		let inner = blocks[at]
+		outside_fills_block(
+			inner,
+			tainted,
+			sources,
+			locals,
+			fills,
+			words,
+			library,
+			state,
+			holes_of,
+			blocks,
+		)
 	}
+	blocks.truncate(start)
 }
 
 /// **The source of a field a struct literal of the package filled from
@@ -1310,6 +1346,9 @@ fn prover_outside(
 		unstarted: collections::BTreeSet(),
 	}
 	let leaving = ProverLeaving::of(program, own, words)
+	// One list of nodes and one of blocks for the whole walk (#3327).
+	let mut nodes: Vec[ref Expr] = []
+	let mut blocks: Vec[ref Block] = []
 	for item in program.items {
 		match item.node {
 			Item::Fn { .. } => prover_outside_function(
@@ -1321,6 +1360,8 @@ fn prover_outside(
 				library,
 				state,
 				holes_of,
+				nodes,
+				blocks,
 			),
 			Item::Impl { methods, target, .. } => {
 				let owner = words.resolve(target.name).clone()
@@ -1334,6 +1375,8 @@ fn prover_outside(
 						library,
 						state,
 						holes_of,
+						nodes,
+						blocks,
 					)
 				}
 			},
@@ -1354,6 +1397,8 @@ fn prover_outside_function(
 	library: ref Ledger,
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut nodes: Vec[ref Expr],
+	mut blocks: Vec[ref Block],
 ) {
 	match item.node {
 		Item::Fn { name, body, ret_type, receiver, args, .. } => {
@@ -1386,6 +1431,8 @@ fn prover_outside_function(
 					library,
 					state,
 					holes_of,
+					nodes,
+					blocks,
 				)
 			}
 		},
@@ -1408,14 +1455,16 @@ fn prover_outside_block(
 	library: ref Ledger,
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut nodes: Vec[ref Expr],
+	mut blocks: Vec[ref Block],
 ) {
 	let last = block.stmts.len() - 1
 	// What a guard or a binding proves holds to the end of its block.
 	let before = proof.mark()
-	// One list of nodes and one of blocks for the whole block, emptied for
-	// each statement (#3324).
-	let mut nodes: Vec[ref Expr] = []
-	let mut blocks: Vec[ref Block] = []
+	// `nodes` and `blocks` are the walk's (#3324, #3327): `nodes` is emptied
+	// for each statement and done with before its blocks are walked; a
+	// statement's blocks wait in `blocks` behind those of the statements
+	// around, taken off once walked.
 	for (at, stmt) in block.stmts.iter().enumerate() {
 		match stmt.node {
 			Stmt::Let { names, value, mutable, .. } => {
@@ -1575,6 +1624,8 @@ fn prover_outside_block(
 						library,
 						state,
 						holes_of,
+						nodes,
+						blocks,
 					)
 				}
 			},
@@ -1605,9 +1656,11 @@ fn prover_outside_block(
 			},
 			else => false,
 		}
-		blocks.clear()
+		let start = blocks.len()
 		check_visit_stmt_blocks_of(stmt.node, nodes, blocks)
-		for inner in blocks {
+		let end = blocks.len()
+		for index in start..<end {
+			let inner = blocks[index]
 			// The block restores `operands` itself (`restore`); only what
 			// `guard_then` adds before it is kept here to be taken back (#2382).
 			let guarded = then
@@ -1635,11 +1688,14 @@ fn prover_outside_block(
 				library,
 				state,
 				holes_of,
+				nodes,
+				blocks,
 			)
 			if guarded {
 				proof.unguard(saved, guards)
 			}
 		}
+		blocks.truncate(start)
 		proof.guard(stmt.node, words)
 	}
 	proof.restore(before)
@@ -1658,6 +1714,8 @@ fn prover_outside_tail(
 	library: ref Ledger,
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut nodes: Vec[ref Expr],
+	mut blocks: Vec[ref Block],
 ) {
 	match expr {
 		Expr::If { cond, then_branch, else_branch, .. } => {
@@ -1676,6 +1734,8 @@ fn prover_outside_tail(
 				library,
 				state,
 				holes_of,
+				nodes,
+				blocks,
 			)
 			proof.unguard(saved, guards)
 			let other = else_branch ?? return
@@ -1691,6 +1751,8 @@ fn prover_outside_tail(
 				library,
 				state,
 				holes_of,
+				nodes,
+				blocks,
 			)
 		},
 		Expr::Block(block, _) => prover_outside_block(
@@ -1705,6 +1767,8 @@ fn prover_outside_tail(
 			library,
 			state,
 			holes_of,
+			nodes,
+			blocks,
 		),
 		Expr::Match { arms, .. } => {
 			for arm in arms {
@@ -1719,6 +1783,8 @@ fn prover_outside_tail(
 					library,
 					state,
 					holes_of,
+					nodes,
+					blocks,
 				)
 			}
 		},

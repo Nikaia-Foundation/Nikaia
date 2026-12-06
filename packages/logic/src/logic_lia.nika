@@ -183,9 +183,21 @@ fn lg_scale(a: ref LgLin, k: i64) -> LgLin? {
     return LgLin { terms: terms, constant: constant }
 }
 
+/// `a - b`, subtracted term by term, so a part of `b` at `i64::MIN` is no
+/// overflow where the difference fits (#3102).
 fn lg_sub(a: ref LgLin, b: ref LgLin) -> LgLin? {
-    let negated = lg_scale(b, -1) ?? return null
-    return lg_add(negated, a)
+    let constant = a.constant.checked_sub(b.constant) ?? return null
+    let mut terms = a.terms.clone()
+    for (name, k) in b.terms {
+        let before = terms.get(name) ?? 0
+        let difference = before.checked_sub(k) ?? return null
+        if difference == 0 {
+            terms.remove(name)
+        } else {
+            terms.insert(name.clone(), difference)
+        }
+    }
+    return LgLin { terms: terms, constant: constant }
 }
 
 fn lg_add_constant(a: LgLin, c: i64) -> LgLin {
@@ -341,20 +353,24 @@ fn lg_compare(arena: ref TermArena, a: i64, b: i64, op: i64, holds: bool, mut wh
     }
     let x = lg_linear(arena, a, why) ?? return null
     let y = lg_linear(arena, b, why) ?? return null
-    let a_minus_b = lg_overflowed(lg_sub(x, y), why) ?? return null
-    let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
-    if kind == 0 {
-        return LgFormula::Le(lg_add_constant(a_minus_b, 1))
-    }
-    if kind == 1 {
+    // Only the differences the comparison needs are made: `b - a` can
+    // overflow where `a - b` fits, as `i64::MIN <= a` does (#3102).
+    if kind == 0 || kind == 1 {
+        let a_minus_b = lg_overflowed(lg_sub(x, y), why) ?? return null
+        if kind == 0 {
+            return LgFormula::Le(lg_add_constant(a_minus_b, 1))
+        }
         return LgFormula::Le(a_minus_b)
     }
-    if kind == 2 {
-        return LgFormula::Le(lg_add_constant(b_minus_a, 1))
-    }
-    if kind == 3 {
+    if kind == 2 || kind == 3 {
+        let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
+        if kind == 2 {
+            return LgFormula::Le(lg_add_constant(b_minus_a, 1))
+        }
         return LgFormula::Le(b_minus_a)
     }
+    let a_minus_b = lg_overflowed(lg_sub(x, y), why) ?? return null
+    let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
     if kind == 4 {
         return LgFormula::And([LgFormula::Le(a_minus_b), LgFormula::Le(b_minus_a)])
     }

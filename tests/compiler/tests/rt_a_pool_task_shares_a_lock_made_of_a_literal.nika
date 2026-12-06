@@ -1,0 +1,37 @@
+// A pool task shares a lock made of a number literal (ADR-async-v7 D20,
+// ADR-285, #3090): `SharedMut(0)` holds a number nothing typed, which the
+// checker sees as `SharedMut[?]`; its content is a number whatever its uses
+// make it, so at a pool above one thread a task that never pauses and reads
+// it runs on a thread of the pool, as one reading `SharedMut(n - n)` does,
+// and its `thread::id()` differs from the main line's. So does one reading a
+// `SharedMut` made of a name bound to a number literal. At `user-pool
+// = 1` all run on the one thread. The runtime config pins the pool at two
+// threads (ADR-303 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+	fs::write("pool-2.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::thread\nuse std::time\n\nfn bump(c: SharedMut[i64], n: i64, main: thread::Id) -> bool {\n\tlet mut i = 0\n\twhile i < n {\n\t\tc.update(fn(mut v) { v += 1 })\n\t\ti += 1\n\t}\n\treturn thread::id() != main\n}\n\nfn side(n: i64) -> i64 {\n\tlet mut t = 0\n\tlet mut i = 0\n\twhile i < n {\n\t\tt += i\n\t\ti += 1\n\t}\n\treturn t\n}\n\nfn literal(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet c = SharedMut(0)\n\ttime::sleep(0.millis())\n\tlet a = async bump(c, n, main)\n\tlet b = side(n)\n\treturn f\"{a} {b} {c.get()}\"\n}\n\nfn named(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet k = 7\n\tlet c = SharedMut(k)\n\ttime::sleep(0.millis())\n\tlet a = async bump(c, n, main)\n\tlet b = side(n)\n\treturn f\"{a} {b} {c.get()}\"\n}\n\nfn main() throws {\n\tprintln(f\"literal: {literal(3)}\")\n\tprintln(f\"named: {named(3)}\")\n}\n",
+	)
+	for setting in ["1", "2"] {
+		let out = process::run(
+			toolchain(),
+			["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
+		)
+		println(f"user-pool {setting}, exit {out.code}:")
+		println(out.stdout.trim())
+	}
+}

@@ -1746,7 +1746,7 @@ fn check_core_task_lends_in(
 			continue
 		}
 		let name = a_root_segment(read.path)
-		let ty: Ty = state.binding_type_if(name, bound) ?? return false
+		let ty: Ty = check_core_task_read_type(state, name, bound) ?? return false
 		if state.a_word_by_its_kind(world, ty) {
 			continue
 		}
@@ -1755,6 +1755,28 @@ fn check_core_task_lends_in(
 		}
 	}
 	return true
+}
+
+/// **The type a task reads an outer binding at**: the binding's, where a
+/// `Shared`, `SharedMut` or `Locked` made of a number nothing typed
+/// (`SharedMut(0)`, `shared_numbers`) holds an `i64`, which stands for the
+/// number its uses make it (ADR-285, #3090); `null` where `bound` is not the
+/// binding `name` has.
+fn check_core_task_read_type(state: ref CheckState, name: ref String, bound: i64) -> Ty? {
+	let ty: Ty = state.binding_type_if(name, bound) ?? return null
+	if state.flow.shared_numbers.contains(bound) {
+		match ty {
+			Ty::Named { name: kind, view, .. } => {
+				return Ty::Named {
+					name: kind.clone(),
+					args: [check_core_expr_named("i64")],
+					view: view,
+				}
+			},
+			else => {},
+		}
+	}
+	return ty
 }
 
 /// **What a task shares with the main line for its run** (ADR-async-v7
@@ -1784,7 +1806,7 @@ fn check_core_task_shares_in(
 		if name == "self" {
 			return null
 		}
-		let ty: Ty = state.binding_type_if(name, bound) ?? return null
+		let ty: Ty = check_core_task_read_type(state, name, bound) ?? return null
 		if state.a_word_by_its_kind(world, ty) {
 			continue
 		}

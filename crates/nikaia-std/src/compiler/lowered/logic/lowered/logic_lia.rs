@@ -124,8 +124,15 @@ pub(crate) fn lg_scale(a: &LgLin, k: i64) -> Option<LgLin> {
 }
 
 pub(crate) fn lg_sub(a: &LgLin, b: &LgLin) -> Option<LgLin> {
-    let negated = match lg_scale(b, -1) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    lg_add(negated, a)
+    let constant = match a.constant.checked_sub(b.constant) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut terms = a.terms.copy_owned();
+    for (name, k) in b.terms.iter() {
+        let k = nikaia_std::num::value(k);
+        let before = nikaia_std::index::or(terms.get(nikaia_std::index::as_text(&name)), || 0);
+        let difference = match before.checked_sub(k) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if difference == 0 { terms.remove(nikaia_std::index::as_text(&name)); } else { terms.insert(nikaia_std::block::Text::from(name.to_string()), difference); }
+    }
+    Some(LgLin { terms, constant })
 }
 
 pub(crate) fn lg_add_constant(a: LgLin, c: i64) -> LgLin { LgLin { terms: a.terms, constant: a.constant.saturating_add(c) } }
@@ -247,12 +254,18 @@ pub(crate) fn lg_compare(arena: &TermArena, a: i64, b: i64, op: i64, holds: bool
     if !holds { kind = lg_negated(op); }
     let x = match lg_linear(arena, a, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let y = match lg_linear(arena, b, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if kind == 0 || kind == 1 {
+        let a_minus_b = match lg_overflowed(lg_sub(&x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if kind == 0 { return Some(LgFormula::Le(lg_add_constant(a_minus_b, 1))); }
+        return Some(LgFormula::Le(a_minus_b));
+    }
+    if kind == 2 || kind == 3 {
+        let b_minus_a = match lg_overflowed(lg_sub(&y, &x), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if kind == 2 { return Some(LgFormula::Le(lg_add_constant(b_minus_a, 1))); }
+        return Some(LgFormula::Le(b_minus_a));
+    }
     let a_minus_b = match lg_overflowed(lg_sub(&x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let b_minus_a = match lg_overflowed(lg_sub(&y, &x), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if kind == 0 { return Some(LgFormula::Le(lg_add_constant(a_minus_b, 1))); }
-    if kind == 1 { return Some(LgFormula::Le(a_minus_b)); }
-    if kind == 2 { return Some(LgFormula::Le(lg_add_constant(b_minus_a, 1))); }
-    if kind == 3 { return Some(LgFormula::Le(b_minus_a)); }
     if kind == 4 { return Some(LgFormula::And(vec![LgFormula::Le(a_minus_b), LgFormula::Le(b_minus_a)])); }
     Some(LgFormula::Or(vec![LgFormula::Le(lg_add_constant(a_minus_b, 1)), LgFormula::Le(lg_add_constant(b_minus_a, 1))]))
 }
