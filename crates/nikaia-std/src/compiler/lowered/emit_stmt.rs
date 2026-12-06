@@ -316,6 +316,11 @@ impl EmitState {
             return Ok(());
         }
         self.emit_stmt_written(world, walk, out, host, node, span, depth, &tail, flow, scope)?;
+        let after = emit_rule_checks_after(&self.facts, span.start as i64);
+        if after.is_some() && !tail.is_value() {
+            if !out.buf.trim_end().ends_with(';') && !out.buf.trim_end().ends_with('}') { out.push(";"); }
+            out.push(&format!(" {}", nikaia_std::index::or(after.as_deref(), || "")));
+        }
         walk.statements_open -= 1;
         emit_stmt_declare_rests(walk, out, declare, kept);
         emit_stmt_declare_slots(walk, out, declare, slots);
@@ -405,7 +410,22 @@ impl EmitState {
                 if self.facts.folded_comptimes.contains(nikaia_std::index::as_text(&bound)) { out.push("#[allow(dead_code)]\n"); }
                 out.push(&format!("const {}: {} = {};", bound, below, written));
             },
-            Stmt::Assign { target, op, value } => { self.emit_stmt_assign(world, walk, out, host, target, (op).as_ref(), value, span, depth, here, scope)?; },
+            Stmt::Assign { target, op, value } => {
+                self.emit_stmt_assign(world, walk, out, host, target, (op).as_ref(), value, span, depth, here, scope)?;
+                match target {
+                    Expr::Field { base, .. } => {
+                        let base = nikaia_std::boxed::open(base);
+                        let checks = emit_rule_checks_of(&self.facts, node_key(target));
+                        if checks.is_some() && emit_rule_path(base) {
+                            if !out.buf.trim_end().ends_with(';') { out.push(";"); }
+                            out.push(" { let __nikaia_rule = &(");
+                            self.emit_expr(world, walk, out, host, base, depth, here, scope)?;
+                            out.push(&format!("); {}}}", nikaia_std::index::or(checks.as_deref(), || "")));
+                        }
+                    },
+                    _ => { },
+                }
+            },
             Stmt::While { cond, body } => {
                 let mut forever = false;
                 match cond {

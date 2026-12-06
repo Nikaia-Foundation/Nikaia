@@ -1028,31 +1028,51 @@ impl EmitState {
 				flow,
 				scope,
 			),
-			Expr::StructLit { name, fields, .. } => self.emit_core_struct_lit(
-				world,
-				walk,
-				out,
-				host,
-				node,
-				name,
-				fields,
-				depth,
-				flow,
-				scope,
-			),
-			Expr::With { base, fields, at: written_at, .. } => self.emit_core_with(
-				world,
-				walk,
-				out,
-				host,
-				node,
-				base,
-				fields,
-				written_at,
-				depth,
-				flow,
-				scope,
-			),
+			Expr::StructLit { name, fields, .. } => {
+				// **A literal or a copy of another package's type its rule is
+				// not proved of is checked as it is made** (ADR-369 D2, #714).
+				let checks = emit_rule_checks_of(self.facts, at)
+				if checks != null {
+					out.push("{ let __nikaia_rule = ")
+				}
+				self.emit_core_struct_lit(
+					world,
+					walk,
+					out,
+					host,
+					node,
+					name,
+					fields,
+					depth,
+					flow,
+					scope,
+				)
+				if checks != null {
+					out.push(f"; {checks ?? ""}__nikaia_rule }}")
+				}
+			},
+			Expr::With { base, fields, at: written_at, .. } => {
+				let checks = emit_rule_checks_of(self.facts, at)
+				if checks != null {
+					out.push("{ let __nikaia_rule = ")
+				}
+				self.emit_core_with(
+					world,
+					walk,
+					out,
+					host,
+					node,
+					base,
+					fields,
+					written_at,
+					depth,
+					flow,
+					scope,
+				)
+				if checks != null {
+					out.push(f"; {checks ?? ""}__nikaia_rule }}")
+				}
+			},
 			Expr::Closure { params, mutable, body, .. } => self.emit_core_closure(
 				world,
 				walk,

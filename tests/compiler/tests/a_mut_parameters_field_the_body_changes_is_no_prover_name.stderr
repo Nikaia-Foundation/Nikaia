@@ -1,0 +1,10 @@
+error[NK1300]: `assert(p.n > 0)` is not proved: `p` is not a whole number the prover reads.
+   --> tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika:11:3
+    |
+ 11 | 		assert(p.n > 0)
+    |   ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+1 type error

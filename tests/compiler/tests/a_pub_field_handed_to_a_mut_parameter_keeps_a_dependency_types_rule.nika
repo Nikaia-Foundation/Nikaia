@@ -1,0 +1,78 @@
+// A `pub` field of a dependency's type handed to a `mut` parameter is a
+// write to it (Part I 4.1, ADR-369 D2, #2816): the type's rule must hold
+// once the call returns. The callee may write anything there, so each rule
+// that reads the field is a claim not proved: `NK1300`, or, where the build
+// goes on (`unproved-claims = "warn"`), a check after the call that fails
+// with the rule's message. A field no rule reads is handed over freely. It
+// was built unchecked: the library read past its table.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn library() -> String {
+	return "pub struct Slot {\n    pub at: i64,\n    pub mark: i64,\n    assert(0 <= at && at <= 4; message: \"a slot lies within the table\")\n}\n\nimpl Slot {\n    pub fn read(self, table: ref Vec[i64]) -> i64 {\n        if table.len() != 5 { return 0 }\n        return table[self.at]\n    }\n}\n\npub struct Ring {\n    pub slots: Vec[i64],\n    assert(slots.len() == 4; message: \"a ring has four slots\")\n}\n\nimpl Ring {\n    pub fn last(self) -> i64 {\n        return self.slots[3]\n    }\n}\n"
+}
+
+// The consumer: `bump` and `fill` take a `mut` parameter, `main` runs `body`.
+fn consumer(body: String) -> String {
+	return f"use lib\nuse std::cli\n\nfn bump(mut x: i64, by: i64) {{\n    x = x + by\n}}\n\nfn fill(mut xs: Vec[i64]) {{\n    xs.push(5)\n}}\n\nfn main() throws {{\n    let n = cli::args().len()\n    let table = [10, 11, 12, 13, 14]\n    let mut s = lib::Slot {{ at: 1, mark: 0 }}\n    let mut r = lib::Ring {{ slots: [1, 2, 3, 4] }}\n{body}\n    println(s.read(table) + r.last())\n}}\n"
+}
+
+fn shown(tmp: String, label: String, out: ref process::Output) throws {
+	println(f"-- {label}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.contains("error[")
+			|| line.contains("stopped")
+			|| line.starts_with("    the rule")
+			|| line.starts_with("    at is")
+			|| line.starts_with("    slots")
+			|| line.starts_with("1") {
+				println(line.replace(tmp, "TMP").trim())
+			}
+	}
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let scratch = fs::scratch()
+	let tmp = f"{scratch.path().display()}"
+	fs::create_dir("lib", scratch)
+	fs::create_dir("lib/src", scratch)
+	fs::create_dir("app", scratch)
+	fs::create_dir("app/src", scratch)
+	fs::write("lib/nikaia.toml", scratch, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("lib/src/lib.nika", scratch, library())
+	let manifest = f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {{ path = \"{tmp}/lib\" }}\n"
+	fs::write("app/nikaia.toml", scratch, manifest.clone())
+	for (label, body) in [
+		("a field no rule reads", "    bump(s.mark, n)"),
+		("a whole number handed over", "    bump(s.at, n)"),
+		("a list handed over", "    fill(r.slots)"),
+	] {
+		fs::write("app/src/main.nika", scratch, consumer(body))
+		shown(tmp.clone(), label, process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp}/app"))
+	}
+	fs::write("app/nikaia.toml", scratch, f"{manifest}\n[build]\nunproved-claims = \"warn\"\n")
+	for (label, body) in [
+		("a call that breaks it", "    bump(s.at, n + 8)"),
+		("a list grown", "    fill(r.slots)"),
+		("a call that keeps it", "    bump(s.at, n + 2)"),
+	] {
+		fs::write("app/src/main.nika", scratch, consumer(body))
+		shown(tmp.clone(), label, process::run(
+			nikaia,
+			[
+				"run",
+				"--optimization",
+				"remove-bounds-checks:on",
+				"src/main.nika",
+			]; dir: f"{tmp}/app",
+			env: [("RUST_BACKTRACE", "0")],
+		))
+	}
+}

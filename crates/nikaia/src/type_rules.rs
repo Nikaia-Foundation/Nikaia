@@ -74,12 +74,12 @@ fn renew(e: &Expr) -> Expr {
 /// `tr_changed_outside` reads them, take the type's rule out of the facts at
 /// every entry of the package.
 ///
-/// **Nor where another package can break it.** A package is lowered without
-/// the code of the packages that use it: a `pub` field a rule reads may be
-/// written there, and a literal of a `pub` type whose every field is `pub`
-/// (or has a default) may be built there, neither checked. Such a type's
-/// rule is no fact anywhere in its package; what is lost is a proof, never a
-/// check.
+/// **Another package cannot break it unchecked** (#714): a consumer holds a
+/// write to a `pub` field, a literal and a `with` copy of the type to the
+/// rule its ledger publishes, proved or checked there
+/// (`prover_walk.nika`, `prover_rule_kept`), so an open type's rule stays a
+/// fact in its own package - unless it reads a `pub` field beyond what the
+/// consumer checks: a list's items, a float (`TrDeclared::open`).
 pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
     let declared: Vec<BTreeMap<String, TrDeclared>> = files
         .iter()

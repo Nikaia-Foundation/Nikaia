@@ -28,6 +28,57 @@ fn emit_call_failed_check(check: ref PreconditionCheck) -> String {
 	return f"if !{check.rust} {{ nikaia_std::abort::assertion_failed({rust_string(check.written)}, {shown}, &[{operands}]) }} "
 }
 
+/// **The checks of another package's type's rule at the write, literal or
+/// copy of node `key`** (ADR-369 D2, #714), over the value bound as
+/// `__nikaia_rule`; `null` where the prover proved the rule there, or did not
+/// ask.
+fn emit_rule_checks_of(facts: ref CheckFacts, key: i64) -> String? {
+	let reach = facts.reaches.get(prover_rule_reach_key(key)) ?? return null
+	return match reach {
+		CallReach::Checked(checks) => {
+			let mut text: String = ""
+			for check in checks {
+				text.push_str(emit_call_failed_check(check))
+			}
+			text
+		},
+		else => null,
+	}
+}
+
+/// **The checks of the types' rules after the statement at `start`**
+/// (ADR-369 D2, #714): a `pub` list of another package's type a method of
+/// the statement may have grown or shrunk, read through its path.
+fn emit_rule_checks_after(facts: ref CheckFacts, start: i64) -> String? {
+	let reach = facts.reaches.get(prover_rule_after_key(start)) ?? return null
+	return match reach {
+		CallReach::Checked(checks) => {
+			let mut text: String = ""
+			for check in checks {
+				text.push_str(emit_call_failed_check(check))
+			}
+			text
+		},
+		else => null,
+	}
+}
+
+/// Whether a write's base is a path the lowering can read again after it
+/// (#714): a name, `self`, a field of one, or an element of one at a name
+/// or a number.
+fn emit_rule_path(base: ref Expr) -> bool {
+	return match base {
+		Expr::Variable(..) => true,
+		Expr::Field { base: inner, .. } => emit_rule_path(inner),
+		Expr::Index { base: inner, index, .. } => emit_rule_path(inner) && match index {
+			Expr::Variable(..) => true,
+			Expr::LitInt { .. } => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
 /// `text` with each word `self` in it written `by` (#3254): a check over a
 /// method's parameters reads the receiver of the call where the body read
 /// `self`.

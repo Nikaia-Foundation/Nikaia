@@ -1,0 +1,23 @@
+-- the library: 2 reads by the rules
+-- kept: exit 0
+-- a write shown false: exit 1
+error[NK1207]: This write breaks `lib::Slot`'s rule `0 <= at && at <= 4` every time it is reached.
+1 claim shown false
+-- a write: exit 101
+TMP/app/src/main.nika:9: the program stopped: assertion failed: a slot lies within the table
+the rule of `lib::Slot`: 0 <= at && at <= 4
+at is 9
+-- a copy: exit 101
+TMP/app/src/main.nika:9: the program stopped: assertion failed: a slot lies within the table
+the rule of `lib::Slot`: 0 <= at && at <= 4
+at is 9
+-- a literal: exit 101
+TMP/app/src/main.nika:9: the program stopped: assertion failed: a slot lies within the table
+the rule of `lib::Slot`: 0 <= at && at <= 4
+at is 9
+-- a list shrunk: exit 101
+TMP/app/src/main.nika:9: the program stopped: assertion failed: a ring has four slots
+the rule of `lib::Ring`: slots.len() == 4
+slots.len() is 3
+-- a write that keeps it: exit 0
+17

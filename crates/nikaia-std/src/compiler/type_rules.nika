@@ -75,8 +75,10 @@ pub struct TrDeclared {
 	/// Each rule as written, `assert(...)`, to be read again in the file that
 	/// builds a literal of the type.
 	pub rules: Vec[String],
-	/// A rule reads a `pub` field, or the type is `pub` and every field is
-	/// `pub` or has a default: another package can break the rule unchecked.
+	/// A rule reads a `pub` field that is neither a whole number nor a
+	/// list read by its length (its items, a float): another package can
+	/// change it where no check of its follows (#714, #2816), so the rule is
+	/// no fact.
 	pub open: bool,
 }
 
@@ -868,41 +870,6 @@ pub fn tr_built_elsewhere(
 
 // --- Which rules a method cannot break --------------------------------------
 
-/// Whether `claim` reads one of `names` as a field.
-fn tr_reads(
-	words: ref winnow_grammar::InternerContext,
-	claim: ref Expr,
-	names: ref collections::BTreeSet[String],
-) -> bool {
-	return match claim {
-		Expr::Variable(name, _) => names.contains(words.resolve(name)),
-		Expr::Binary { lhs, rhs, .. } => tr_reads(words, lhs, names) || tr_reads(words, rhs, names),
-		Expr::Unary { expr, .. } => tr_reads(words, expr, names),
-		Expr::Cast { expr, .. } => tr_reads(words, expr, names),
-		Expr::Field { base, .. } => tr_reads(words, base, names),
-		// A named property reads what it is handed (ADR-381 D2).
-		Expr::Call { args, .. } => args.iter().any(fn(arg) { tr_reads(words, arg, names) }),
-		Expr::MethodCall { receiver, args, .. } => {
-			if tr_reads(words, receiver, names) {
-				return true
-			}
-			for arg in args {
-				if tr_reads(words, arg, names) {
-					return true
-				}
-			}
-			return false
-		},
-		Expr::Path(..) => false,
-		Expr::LitInt { .. } => false,
-		Expr::LitBool(..) => false,
-		Expr::LitChar(..) => false,
-		Expr::LitFloat(..) => false,
-		Expr::LitNull(_) => false,
-		else => true,
-	}
-}
-
 /// **What a rule reads of each field**: `names` holds every field it reads,
 /// `full` those it reads as more than its length (`xs.len()`).
 fn tr_rule_reads(
@@ -1036,38 +1003,40 @@ pub fn tr_declared_rules(
 	let mut out: collections::BTreeMap[String, TrDeclared] = collections::BTreeMap()
 	for item in items {
 		match item.node {
-			Item::Struct { name, fields, rules, is_public, .. } => {
+			Item::Struct { name, fields, rules, .. } => {
 				if rules.len() == 0 {
 					continue
 				}
-				let mut public: collections::BTreeSet[String] = collections::BTreeSet()
 				let mut all: collections::BTreeSet[String] = collections::BTreeSet()
-				let mut buildable = is_public
+				let mut handed: collections::BTreeSet[String] = collections::BTreeSet()
+				let mut measured: collections::BTreeSet[String] = collections::BTreeSet()
 				for f in fields {
 					all.insert(words.resolve(f.name).clone())
-					if f.is_public {
-						public.insert(words.resolve(f.name).clone())
-					} else if f.default == null {
-						buildable = false
+					let ty = words.resolve(f.ty.name)
+					if !f.is_public || (f.ty.generics.is_empty() && is_whole_number(ty)) {
+						continue
 					}
-				}
-				let mut reads_public = false
-				let mut written: Vec[String] = []
-				for rule in rules {
-					let found = tr_a_rule(words, rule.node, tr_span(rule.span))
-					if found == null {
-						reads_public = true
+					if has_a_length(ty) {
+						measured.insert(words.resolve(f.name).clone())
 					} else {
-						let one = found ?? continue
-						if tr_reads(words, one.claim, public) {
-							reads_public = true
-						}
+						handed.insert(words.resolve(f.name).clone())
 					}
-					written.push(written_at(rule.span))
 				}
+				let mut written: Vec[String] = []
+				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+				let mut full: collections::BTreeSet[String] = collections::BTreeSet()
+				for rule in rules {
+					written.push(written_at(rule.span))
+					tr_rule_reads(words, rule.node, all, read, full)
+				}
+				// A `pub` list read by its length only is kept by the consumer
+				// too: a method that may change the length, and the list
+				// handed to a `mut` parameter, are checked there (#2816).
+				let open = read.iter().any(fn(field) { handed.contains(field) })
+					|| full.iter().any(fn(field) { measured.contains(field) })
 				out.insert(
 					words.resolve(name).clone(),
-					TrDeclared { fields: all, rules: written, open: buildable || reads_public },
+					TrDeclared { fields: all, rules: written, open: open },
 				)
 			},
 			else => {},

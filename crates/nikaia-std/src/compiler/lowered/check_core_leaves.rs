@@ -286,14 +286,7 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
                         check_core_a_kept_function(state, world, host, params, is_sync, can_throw, false, value, span);
                         return;
                     }
-                    let local = match state.binding(&named) { Some(__nikaia_value) => __nikaia_value, None => return };
-                    let closure: Expr = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return }.clone();
-                    if !state.facts.kept_lambdas.contains_key(&node_key(&closure)) {
-                        check_core_a_kept_lambda(state, world, host, want, &closure, span);
-                        state.facts.let_kept_lambdas.insert(node_key(&closure));
-                        if !state.facts.lambda_params_by_use.contains_key(&node_key(&closure)) { state.facts.lambda_params_by_use.insert(node_key(&closure), params.copy_owned()); }
-                    }
-                    let was_run = state.run_code.remove(nikaia_std::index::as_text(&named));
+                    if check_core_a_kept_let_lambda(state, world, host, want, params, &named, span) { state.facts.kept_fn_copies.insert(id_of(value) as i64); }
                 },
                 Expr::Path(segments, _) => {
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -311,6 +304,32 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
                 _ => { },
             }
         },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_kept_let_lambda<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, want: &Ty, params: &[Ty], named: &str, span: &Span) -> bool {
+    let local = match state.binding(named) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let closure: Expr = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return false }.clone();
+    if !state.facts.kept_lambdas.contains_key(&node_key(&closure)) {
+        check_core_a_kept_lambda(state, world, host, want, &closure, span);
+        state.facts.let_kept_lambdas.insert(node_key(&closure));
+        if !state.facts.lambda_params_by_use.contains_key(&node_key(&closure)) { state.facts.lambda_params_by_use.insert(node_key(&closure), params.copy_owned()); }
+    }
+    state.run_code.remove(nikaia_std::index::as_text(&named))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_kept_shorthand<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, want: &Ty, named: &str, span: &Span) {
+    let inner: Ty = match want {
+        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held.clone() },
+        _ => want.clone(),
+    };
+    match inner {
+        Ty::Fn { ref params, .. } => { let was_run = check_core_a_kept_let_lambda(state, world, host, want, params, named, span); },
         _ => { },
     }
 }

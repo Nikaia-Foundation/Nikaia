@@ -1,0 +1,102 @@
+// #714, ADR-369 D2 and D3: a `pub` struct whose rule reads its `pub` fields
+// keeps the rule as a fact in its own package - the library indexes by it
+// with no check - because every package that uses the type keeps the rule
+// where it changes a value of it: a write to a `pub` field, a literal, a
+// `with` copy and a method that grows or shrinks a `pub` list. A change the
+// compiler proves keeps it costs nothing, one it shows false is `NK1207`, and
+// one it cannot prove is checked when the program runs, failing with the
+// rule's message, where the build goes on (`unproved-claims = "warn"`). A
+// rule over a `pub` list's length is a fact in the library too (#2816): the
+// consumer checks the list handed to a `mut` parameter as well.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn library() -> String {
+	return "pub struct Slot {\n    pub at: i64,\n    pub mark: i64,\n    assert(0 <= at && at <= 4; message: \"a slot lies within the table\")\n}\n\nimpl Slot {\n    pub fn read(self, table: ref Vec[i64]) -> i64 {\n        if table.len() != 5 { return 0 }\n        return table[self.at]\n    }\n}\n\npub struct Ring {\n    pub slots: Vec[i64],\n    assert(slots.len() == 4; message: \"a ring has four slots\")\n}\n\nimpl Ring {\n    pub fn last(self) -> i64 {\n        return self.slots[3]\n    }\n}\n"
+}
+
+// `main` of the consumer, around `body`.
+fn consumer(body: String) -> String {
+	return f"use lib\nuse std::cli\n\nfn main() throws {{\n    let n = cli::args().len()\n    let table = [10, 11, 12, 13, 14]\n    let mut s = lib::Slot {{ at: 1, mark: 0 }}\n    let mut r = lib::Ring {{ slots: [1, 2, 3, 4] }}\n{body}\n    println(s.read(table) + r.last())\n}}\n"
+}
+
+fn shown(tmp: String, label: String, out: ref process::Output) throws {
+	println(f"-- {label}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.contains("error[")
+			|| line.contains("stopped")
+			|| line.starts_with("    the rule")
+			|| line.starts_with("    at is")
+			|| line.starts_with("    slots")
+			|| line.starts_with("1") {
+				println(line.replace(tmp, "TMP").trim())
+			}
+	}
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let scratch = fs::scratch()
+	let tmp = f"{scratch.path().display()}"
+	fs::create_dir("lib", scratch)
+	fs::create_dir("lib/src", scratch)
+	fs::create_dir("app", scratch)
+	fs::create_dir("app/src", scratch)
+	fs::write("lib/nikaia.toml", scratch, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("lib/src/lib.nika", scratch, library())
+	let manifest = f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {{ path = \"{tmp}/lib\" }}\n"
+	// The library reads `table[self.at]` by `Slot`'s rule and `self.slots[3]`
+	// by `Ring`'s.
+	let lowered = process::run(
+		nikaia,
+		["lower", "--optimization", "remove-bounds-checks:on", "src/lib.nika"]; dir: f"{tmp}/lib",
+	)
+	let rust = fs::read_to_string("lib/src/lib.rs", scratch) catch {
+		f"not lowered: {lowered.stderr}"
+	}
+	let proven = rust.split("nikaia_std::proven::read(").count() - 1
+	println(f"-- the library: {proven} reads by the rules")
+	fs::write("app/nikaia.toml", scratch, manifest.clone())
+	// Kept: a guarded write, a field no rule reads, a literal and a copy.
+	fs::write(
+		"app/src/main.nika",
+		scratch,
+		consumer("    if 0 <= n && n <= 4 { s.at = n }\n    s.mark = n + 100\n    let t = lib::Slot { at: 4, mark: n }\n    s = t with { at: 2 }\n    r.slots.sort()"),
+	)
+	shown(tmp.clone(), "kept", process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp}/app"))
+	// Shown false.
+	fs::write("app/src/main.nika", scratch, consumer("    s.at = 9"))
+	shown(
+		tmp.clone(),
+		"a write shown false",
+		process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp}/app"),
+	)
+	// Not proved: checked when the program runs, with the index checks the
+	// library proved by the rule removed.
+	fs::write("app/nikaia.toml", scratch, f"{manifest}\n[build]\nunproved-claims = \"warn\"\n")
+	for (label, body) in [
+		("a write", "    s.at = n + 8"),
+		("a copy", "    s = s with { at: n + 8 }"),
+		("a literal", "    s = lib::Slot { at: n + 8, mark: 0 }"),
+		("a list shrunk", "    let gone = r.slots.pop() ?? 0"),
+		("a write that keeps it", "    s.at = n + 2"),
+	] {
+		fs::write("app/src/main.nika", scratch, consumer(body))
+		shown(tmp.clone(), label, process::run(
+			nikaia,
+			[
+				"run",
+				"--optimization",
+				"remove-bounds-checks:on",
+				"src/main.nika",
+			]; dir: f"{tmp}/app",
+			env: [("RUST_BACKTRACE", "0")],
+		))
+	}
+}

@@ -15,6 +15,39 @@ pub(crate) fn emit_call_failed_check(check: &PreconditionCheck) -> String {
     format!("if !{} {{ nikaia_std::abort::assertion_failed({}, {}, &[{}]) }} ", check.rust, rust_string(&check.written), shown, operands)
 }
 
+pub(crate) fn emit_rule_checks_of(facts: &CheckFacts, key: i64) -> Option<String> {
+    let reach = match facts.reaches.get(&prover_rule_reach_key(key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match reach {
+        CallReach::Checked(checks) => {
+            let mut text: String = String::from("");
+            for check in checks.iter() { text.push_str(&emit_call_failed_check(check)); }
+            Some(text)
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn emit_rule_checks_after(facts: &CheckFacts, start: i64) -> Option<String> {
+    let reach = match facts.reaches.get(&prover_rule_after_key(start)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match reach {
+        CallReach::Checked(checks) => {
+            let mut text: String = String::from("");
+            for check in checks.iter() { text.push_str(&emit_call_failed_check(check)); }
+            Some(text)
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn emit_rule_path(base: &Expr) -> bool {
+    match base {
+        Expr::Variable(..) => true,
+        Expr::Field { base: inner, .. } => { let inner = nikaia_std::boxed::open(inner); emit_rule_path(inner) },
+        Expr::Index { base: inner, index, .. } => { let inner = nikaia_std::boxed::open(inner); let index = nikaia_std::boxed::open(index); emit_rule_path(inner) && matches!(index, Expr::Variable(..) | Expr::LitInt { .. }) },
+        _ => false,
+    }
+}
+
 pub(crate) fn emit_call_self_replaced(text: &str, by: &str) -> String {
     let chars: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let word: Vec<scalar> = nikaia_std::list::scalars("self".chars());
@@ -3251,8 +3284,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple235141| {
-        let (i, word) = __nikaia_tuple235141;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple236789| {
+        let (i, word) = __nikaia_tuple236789;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

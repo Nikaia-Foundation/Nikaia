@@ -383,48 +383,6 @@ fn a_literal_in_another_file_is_checked() {
     assert_eq!(out.trim(), "4");
 }
 
-/// A package another package uses cannot see what that package does with a
-/// `pub` field its rule reads: the rule is no fact in the dependency, so a
-/// slot popped by the consumer leaves the index checked, with the bounds
-/// checks removed where proved.
-#[test]
-fn a_rule_over_a_pub_field_is_no_fact_in_a_dependency() {
-    let dir = common::scratch_dir("type-rules-dependency");
-    for (name, manifest, file, source) in [
-        (
-            "lib",
-            "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n",
-            "lib.nika",
-            RING_FILE.to_text(),
-        ),
-        (
-            "app",
-            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
-            "main.nika",
-            "use lib\n\nfn main() throws {\n    let mut r = lib::ring()\n    let gone = r.slots.pop() ?? 0\n    print(f\"{gone} {r.at(3)}\")\n}\n".to_text(),
-        ),
-    ] {
-        std::fs::create_dir_all(dir.join(name).join("src")).expect("make src");
-        std::fs::write(dir.join(name).join("nikaia.toml"), manifest).expect("write the manifest");
-        std::fs::write(dir.join(name).join("src").join(file), source).expect("write the source");
-    }
-    let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
-        .current_dir(dir.join("app"))
-        .args(["run", "--optimization", "remove-bounds-checks:on"])
-        .args(["--unproved-claims", "warn"])
-        .env_remove("RUST_BACKTRACE")
-        .output()
-        .expect("the nikaia binary runs");
-    std::fs::remove_dir_all(&dir).ok();
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        !out.status.success(),
-        "the slot read past the end:\n{}",
-        String::from_utf8_lossy(&out.stdout)
-    );
-    assert!(err.contains("out of bounds"), "{err}");
-}
-
 /// D3 holds only where every change is checked: a field of the type changed
 /// outside its methods leaves the index checked.
 #[test]

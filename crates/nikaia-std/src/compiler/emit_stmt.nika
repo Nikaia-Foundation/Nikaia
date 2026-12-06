@@ -611,6 +611,16 @@ impl EmitState {
 			return
 		}
 		self.emit_stmt_written(world, walk, out, host, node, span, depth, tail, flow, scope)
+		// **A `pub` list of another package's type a method may have grown
+		// or shrunk is checked against the type's rule after the statement**
+		// (ADR-369 D2, #714).
+		let after = emit_rule_checks_after(self.facts, span.start as i64)
+		if after != null && !tail.is_value() {
+			if !out.buf.trim_end().ends_with(";") && !out.buf.trim_end().ends_with("}") {
+				out.push(";")
+			}
+			out.push(f" {after ?? ""}")
+		}
 		walk.statements_open -= 1
 		emit_stmt_declare_rests(walk, out, declare, kept)
 		emit_stmt_declare_slots(walk, out, declare, slots)
@@ -776,19 +786,38 @@ impl EmitState {
 				}
 				out.push(f"const {bound}: {below} = {written};")
 			},
-			Stmt::Assign { target, op, value } => self.emit_stmt_assign(
-				world,
-				walk,
-				out,
-				host,
-				target,
-				op,
-				value,
-				span,
-				depth,
-				here,
-				scope,
-			),
+			Stmt::Assign { target, op, value } => {
+				self.emit_stmt_assign(
+					world,
+					walk,
+					out,
+					host,
+					target,
+					op,
+					value,
+					span,
+					depth,
+					here,
+					scope,
+				)
+				// **A write to another package's type it does not prove
+				// keeps the type's rule is checked after it** (ADR-369 D2,
+				// #714): the value is read again through its path.
+				match target {
+					Expr::Field { base, .. } => {
+						let checks = emit_rule_checks_of(self.facts, node_key(target))
+						if checks != null && emit_rule_path(base) {
+							if !out.buf.trim_end().ends_with(";") {
+								out.push(";")
+							}
+							out.push(" { let __nikaia_rule = &(")
+							self.emit_expr(world, walk, out, host, base, depth, here, scope)
+							out.push(f"); {checks ?? ""}}}")
+						}
+					},
+					else => {},
+				}
+			},
 			Stmt::While { cond, body } => {
 				// **`while true` is emitted as `loop`** (ADR-276 D1): the one
 				// place the lowering translates what a loop means rather than how

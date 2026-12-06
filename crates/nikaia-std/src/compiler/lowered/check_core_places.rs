@@ -468,6 +468,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     let found_field = nikaia_std::index::get(&declared, nikaia_std::index::at(at));
     let want: Ty = found_field.ty.clone();
     bind(&want, &given, bound);
+    if value.is_none() { check_core_a_kept_shorthand(state, world, host, &want, field, span); }
     if !want.is_a_view() {
         let to = format!("stored in `{}.{}`", name, field);
         if value.is_none() && state.a_text_bytes_name(field) { state.facts.kept_byte_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() && check_core_places_a_kept_fn(&state, field, &given) { state.facts.kept_fn_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() { state.hands_over_name(world, field, &to, span); } else {
@@ -683,6 +684,7 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     for init in fields.iter() { check_core_places_a_with_field(state, world, host, expr, &name, &declared, init, &mut seen, span); }
     state.facts.with_types.insert(id_of(expr) as i64, nikaia_std::block::Text::from(name.to_string()));
+    state.facts.field_owners.insert(id_of(base) as i64, nikaia_std::block::Text::from(written.to_string()));
     found
 }
 

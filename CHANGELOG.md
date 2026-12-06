@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1665] — 2026-12-06
+
+**A pub field of a dependency's type handed to a mut parameter keeps the type's rule, and a mut parameter's unchanged field paths are prover names (ADR-369 D2, ADR-prover-walk-v1 D3) (#714, #714), #2816)**
+- A `pub` field of a dependency's type handed to a `mut` parameter is held to the type's rule (NK1300, or checked after the call under `unproved-claims = "warn"`); a `mut` parameter's fields the body never changes are read by the prover as a borrowed parameter's are; a library keeps a rule over a `pub` list's length as a fact
+
+## [0.0.1664] — 2026-12-06
+
+**A dependency type's rule is kept by its consumer at every write, literal, copy and list change, and is a fact in its own package (ADR-369 D2, D3) (#714)**
+- A consumer keeps a dependency type's published rule wherever it changes a value: a `with` copy and a method that grows or shrinks a `pub` list are now asked too, a write asks only the rules that read its field, and a change not proved is checked when the program runs (failing with the rule's message); the library keeps an open type's rule as a fact, except a rule over a `pub` list's length
+
 ## [0.0.1663] — 2026-12-06
 
 **std: NotText carries an io::BadText (source, bad line, offset, line); io::lines(numbered: false) counts no line (ADR-not-text-v1, ADR-platform-layer-v1) (#3410)**
