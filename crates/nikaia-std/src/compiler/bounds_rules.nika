@@ -2135,7 +2135,8 @@ fn rules_built(
 ///
 /// What it finds itself, not given in `context.around.held`, it hands back,
 /// for the bodies after it (#1581); so it does what each method it walked
-/// to check them failed, into `checked` (#2396).
+/// to check them failed, into `checked` (#2396), and of each type it found
+/// the derived preconditions its walks read, into `reads` (#3326).
 fn rules_settle(
 	mut walk: BoundsWalk,
 	args: ref Vec[FnArg],
@@ -2145,6 +2146,7 @@ fn rules_settle(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
+	mut reads: collections::BTreeMap[String, collections::BTreeSet[i64]],
 ) -> collections::BTreeMap[String, Vec[BoundsRule]] {
 	let mut found: collections::BTreeMap[String, Vec[BoundsRule]] = collections::BTreeMap()
 	if context.around.rules.is_empty() {
@@ -2166,8 +2168,10 @@ fn rules_settle(
 			held.extend(given?.clone() ?? [])
 			continue
 		}
-		let holding = rules_holding(of, context, program, words, ask, checked)
+		let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
+		let holding = rules_holding(of, context, program, words, ask, checked, read)
 		found.insert(of.clone(), holding.clone())
+		reads.insert(of.clone(), read)
 		held.extend(holding)
 	}
 	walk.rules = held
@@ -2265,9 +2269,14 @@ fn rules_holding(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
+	mut reads: collections::BTreeSet[i64],
 ) -> Vec[BoundsRule] {
 	let mut why = rules_why_none()
-	return rules_holding_why(owner, context, program, words, ask, checked, why)
+	let held = rules_holding_why(owner, context, program, words, ask, checked, why)
+	for at in why.reads {
+		reads.insert(at)
+	}
+	return held
 }
 
 /// **Why each candidate of a type held or not** (ADR-369 D5), for
@@ -2278,10 +2287,27 @@ pub struct RulesWhy {
 	pub bodies: Vec[String],
 	pub broken: collections::BTreeMap[String, Vec[String]],
 	pub rounds: bool,
+	/// **The derived preconditions the walks read** (#3326), by the
+	/// `derived_key` of each body walked to check the candidates: a held set
+	/// is found again only where one of these changes.
+	pub reads: collections::BTreeSet[i64],
 }
 
 fn rules_why_none() -> RulesWhy {
-	return RulesWhy { bodies: [], broken: collections::BTreeMap(), rounds: false }
+	return RulesWhy {
+		bodies: [],
+		broken: collections::BTreeMap(),
+		rounds: false,
+		reads: collections::BTreeSet(),
+	}
+}
+
+/// **A body walked to check candidates reads its derived precondition**
+/// (`bounding_derived_entry`, the one part of `context.around.derived` a
+/// walk reads, #3326): its `derived_key` goes into `why.reads`.
+fn rules_why_read(mut why: RulesWhy, args: ref Vec[FnArg], body: ref Block) {
+	let at = derived_key(args, body) ?? return
+	why.reads.insert(at)
 }
 
 /// A candidate by its kind and fields, its owner aside.
@@ -2345,6 +2371,7 @@ fn rules_round(
 					let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
 					owners.insert(owner.clone())
 					let made = rules_builder(body, owners, program, words)
+					rules_why_read(why, args, body)
 					let key = rules_checked_key(given, "", made.0, args, body, context)
 					let before = failed.clone()
 					rules_check_once(
@@ -2391,6 +2418,7 @@ fn rules_round(
 										context,
 										words,
 									)
+									rules_why_read(why, args, body)
 									let key = rules_checked_key(
 										given,
 										m,
@@ -2430,6 +2458,7 @@ fn rules_round(
 							)
 							if !locals.is_empty()
 								|| rules_names_lists(body, owner, impl_of, held, words) {
+									rules_why_read(why, args, body)
 									let key = rules_checked_key(
 										given,
 										"",
@@ -2554,6 +2583,11 @@ fn rules_holding_why(
 				if k >= 0 && k < batch.len() {
 					lost.push(batch[k])
 				}
+			}
+			// Each batch notes into a fresh `noted`: what its walks read is
+			// merged here, or `why.reads` stays empty (#3326).
+			for at in noted.reads {
+				why.reads.insert(at)
 			}
 			for body in noted.bodies {
 				if !why.bodies.contains(body) {
@@ -2826,6 +2860,54 @@ fn rules_checked_keep(
 	}
 	for (key, failed) in found {
 		context.around.checked.insert(key.clone(), failed.clone())
+	}
+}
+
+/// **The rules a walk found of each type, kept for the bodies after**
+/// (#1581), each with the derived preconditions its settle read (#3326).
+fn rules_held_keep(
+	mut context: BoundsContext,
+	held: ref collections::BTreeMap[String, Vec[BoundsRule]],
+	reads: ref collections::BTreeMap[String, collections::BTreeSet[i64]],
+) {
+	for (of, holding) in held {
+		context.around.held.insert(of.clone(), holding.clone())
+		match reads.get(of) {
+			read => {
+				context.around.held_reads.insert(of.clone(), read.clone())
+			},
+			null => {
+				context.around.held_reads.remove(of)
+			},
+		}
+	}
+}
+
+/// **No rules kept**: each type's are found again by the next body.
+fn rules_held_clear(mut context: BoundsContext) {
+	context.around.held.clear()
+	context.around.held_reads.clear()
+}
+
+/// **The held sets a changed derived precondition reaches** (#3326): of
+/// each type, the set whose settle read the precondition at `changed` (a
+/// `derived_key`) is dropped, found again by the next body; a set with no
+/// record of what it read is dropped too. A settle that read none of it
+/// would walk the same inputs to the same greatest fixpoint.
+fn rules_held_drop(mut context: BoundsContext, changed: i64) {
+	let mut stale: Vec[String] = []
+	for (of, _) in context.around.held {
+		let read = context.around.held_reads.get(of) ?? {
+			stale.push(of.clone())
+			continue
+		}
+		if read.contains(changed) {
+			stale.push(of.clone())
+		}
+	}
+	for of in stale {
+		context.around.held.remove(of)
+		context.around.held_reads.remove(of)
 	}
 }
 
