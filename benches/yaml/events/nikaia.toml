@@ -7,3 +7,8 @@ version = "0.1.0"
 
 [dependencies]
 yaml = { path = "../../../packages/yaml" }
+
+# The file names come from the command line, as the Rust programs take them
+# (ADR-raw-sinks-1).
+[allow]
+untrusted-paths-read = ["args"]
