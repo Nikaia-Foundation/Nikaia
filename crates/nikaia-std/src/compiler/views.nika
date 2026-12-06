@@ -3565,7 +3565,11 @@ fn rsrc_struct_fields(
 		}
 		let mut owning = false
 		let mut moves_in = false
+		let mut mixed_field = false
 		for (written, ty) in declared {
+			if written == named && ty.either && rsrc_text_or_none(asked, ty) {
+				mixed_field = true
+			}
 			if written == named
 				&& !ty.is_view
 				&& !ty.either
@@ -3584,6 +3588,9 @@ fn rsrc_struct_fields(
 		}
 		if moves_in {
 			more = rsrc_moved_in(more, rsrc_bare_name(asked, field.value, named))
+		}
+		if !mixed_field {
+			more = rsrc_unmixed_all(more)
 		}
 		if !owning {
 			rsrc_join(out, rsrc_under(named, more))
@@ -4349,7 +4356,13 @@ fn rsrc_callee(
 			if at < 0 || at >= positional.len() {
 				return everything.clone()
 			}
-			let mapped = rsrc_under(rsrc_path_of(entry), positional[at])
+			let mut mapped = rsrc_under(rsrc_path_of(entry), positional[at])
+			// **Into a field of what the callee hands back** (#3190): only a
+			// mixed result takes a parameter moved in (`=a`); a field of a
+			// struct it hands back holds a view of it.
+			if rsrc_path_of(entry).len() > 0 {
+				mapped = rsrc_unmixed_all(mapped)
+			}
 			if written.starts_with("~") {
 				rsrc_join(out, rsrc_all_loose(mapped))
 			} else if written.starts_with("+") {
@@ -4684,11 +4697,13 @@ fn rsrc_function(
 					&& !sources.contains(owned)
 					&& !rsrc_textless(unit, asked, arg.ty, []) {
 						let mut marked = rsrc_none()
-						if rsrc_either_text(asked, ret_type) && rsrc_plain_text(asked, arg.ty) {
-							marked.insert(f"={owned}")
-						} else {
-							marked.insert(f"!{owned}")
-						}
+						if (rsrc_either_text(asked, ret_type)
+								|| rsrc_holds_either_text(unit, asked, ret_type))
+							&& rsrc_plain_text(asked, arg.ty) {
+								marked.insert(f"={owned}")
+							} else {
+								marked.insert(f"!{owned}")
+							}
 						flow.env.insert(owned, marked)
 					}
 			}
@@ -4841,6 +4856,41 @@ fn rsrc_trait_result(
 fn rsrc_either_text(asked: ref Asked, ty: ref Type?) -> bool {
 	let result = ty ?? return false
 	return result.either && rsrc_plain_text(asked, result)
+}
+
+// **A result of a struct of the unit with a field of text of either kind**
+// (ADR-text-representation-v2 D13, D14, #3190): a parameter taken by value
+// handed into that field moves in as its own text, as into a mixed result
+// (`=a`); handed into any other field it is a view of the parameter again
+// (`rsrc_fields`, `rsrc_callee`).
+fn rsrc_holds_either_text(unit: ref Unit, asked: ref Asked, ty: ref Type?) -> bool {
+	let result = ty ?? return false
+	if result.code != null || result.is_view || result.is_nullable || result.generics.len() > 0 {
+		return false
+	}
+	let fields = unit.fields[asked.names.resolve(result.name)] ?? return false
+	return fields.iter().any(fn(field) { field.1.either && rsrc_text_or_none(asked, field.1) })
+}
+
+// Each parameter handed on whole into text of either kind (`=a`) made a
+// view of it (`!a`), keeping its path: where it goes is no mixed text.
+fn rsrc_unmixed_all(entries: ref collections::BTreeSet[String]) -> collections::BTreeSet[String] {
+	let mut out = rsrc_none()
+	for entry in entries {
+		let path = rsrc_path_of(entry)
+		let param = rsrc_param_of(entry)
+		let moved = param.strip_prefix("=") ?? param.strip_prefix("+=") ?? ""
+		if moved.len() == 0 {
+			out.insert(entry.clone())
+			continue
+		}
+		if path.len() == 0 {
+			out.insert(f"!{moved}")
+		} else {
+			out.insert(f"{path}:!{moved}")
+		}
+	}
+	return out
 }
 
 // Text, or text or none (`String?`).
