@@ -11,4 +11,6 @@ bounds in tests/a_counter_returned_past_a_conjunct_lies_within_its_list.nika: 6 
     50  i += 1     proved
     53  cs[i - 1]  proved
     53  i - 1      proved
+  derived  before_space: 0 <= from, proved at the calls on lines 60, 60
   derived  first_blank: 0 <= from, from <= cs.len(), proved at the calls on lines 40
+  derived  first_space: 0 <= from, proved at the calls on lines 18
