@@ -1,10 +1,10 @@
 # ADR-match-coverage-v1: A `match` Is Complete When Every Value Reaches an Arm, Looked at Through Every Level of Its Patterns
 
-**Status:** Accepted, but for C4 (Open)
+**Status:** Accepted
 **Date:** December 5, 2026
 **Answers:** whether `NK1151` judges a `match` by the variants its arms name at
 the top, or by the values its nested patterns take, boxed parts included; and,
-if by the values, how far that judgement goes (#3280; C4 stays open there)
+if by the values, how far that judgement goes (#3280)
 **Supersedes / Related:**
 [ADR-291](adr-291.md) D19 (a `match` covers every case, `NK1151`; a guarded arm
 covers nothing): this record restates what "every case" is.
@@ -198,7 +198,7 @@ The algorithm of C answers both as a by-product.
 
 **Recommended: C3b**, a new warning code, staged as every new refusal of our
 own code is: the compiler's own sources pass it first. The never-taken `else` is
-C4's question.
+C4's question, which warns about it (C4e).
 
 ### C4 — An `else` over an enum, and an enum of another package
 
@@ -225,6 +225,23 @@ match s {
   another package's enum needs an `else`.
 * **C4d — As C4a, and an `else` over one's own enum is a warning** (OCaml's
   fragile match), so that a new variant is never silent inside a package.
+* **C4e — As C4a, and an `else` is a warning where it stands for one case
+  only, or for none.** An `else` that takes exactly one case (one variant, one
+  value of `bool` or of a small integer type, one pattern as `NK1151` would
+  name it) is a warning that names the case to write instead; an `else` no
+  value reaches is a warning too. An `else` that takes several cases is the
+  plain way to say "the rest" and is never warned about.
+
+```nika
+match s {
+	Shape::Leaf(n) => n,
+	else => 0,          // warning: takes only `Shape::Tagged(_)`; write that
+}
+match op {
+	Op::Plus => a + b,
+	else => 0,          // no warning: takes Times, Minus and Divide
+}
+```
 
 | | D1 | D2 | D3 | D4 | If it is wrong |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -232,12 +249,18 @@ match s {
 | **C4b** | The library pays a word where it means to grow; users pay an `else` only there. | The checker reads one word. | None. | Two kinds of enum, chosen by their author. | A word set wrongly is a contract change to undo. |
 | **C4c** | Every user of every library pays an `else`, and loses the new-variant warning everywhere across packages. | None. | None. | Simple, and gives up what `NK1151` is for at the package boundary. | Silent misses across every package. |
 | **C4d** | Every `else` written for brevity over a small enum pays a warning. | As C4a. | None. | Strong, and contradicts `else` as the plain way to say "the rest" (ADR-291 D16). | Noise in ordinary code. |
+| **C4e** | Only the `else` that hides a single case, or none, pays: it costs one arm to write the case out. The `match` that handles a few cases of a large enum and the rest alike pays nothing. | The compiler names the case to write; the coverage judgement already knows what reaches the `else`. | None. | A new variant is reported wherever a `match` names its cases, as with C4a, and the defensive `else` that would silently take it is the one warned about. | A warning where an `else` is meant to take a future variant; it is answered by writing the case out. |
 
-**Recommended: C4a.** Not decided (section 6). Whether the ledger diff already narrates a new
-variant as a contract change, and whether C4b's word is wanted, are questions
-of the package and ledger records (section 6); C4a is what the language does
-until they are answered, and C4b can be added to it without changing a program
-that has no open enum.
+**Recommended: C4a.** **Decided: C4e** (owner, December 6, 2026). A new case
+is reported by the compiler anyway wherever a `match` names its cases, so a
+defensive `else` adds no safety, and it can be wrong after a change: the case
+it was written for is joined by one it was not. An `else` that stands for one
+case is that risk with no saving, and one that stands for none is dead code.
+An `else` that takes many cases, where a `match` handles a few of a large enum
+and the rest alike, is not forced into arms: that would be far more ceremony
+than the risk is worth. Whether a package may declare an exported enum open
+(C4b) is a question for the package and ledger records (section 6), which can
+be added to C4e without changing a program that has no open enum.
 
 ### C5 — What `NK1151` says, and a limit on the check
 
@@ -272,8 +295,8 @@ until a real program needs one, which is then measured and decided.
 
 ## 4. Decision
 
-Decided by the owner, December 5, 2026: option C, with C1b, C2a, C3b, C5b and,
-for now, C5d. C4 is open.
+Decided by the owner: option C, with C1b, C2a, C3b, C5b and, for now, C5d
+(December 5, 2026), and C4e (December 6, 2026).
 
 ### D1 — A `match` is complete when every value of the subject's type reaches an arm without a guard.
 
@@ -312,15 +335,19 @@ rule for the alternatives of an `|`.
 ### D5 — An arm no value reaches is a warning, `NK1387`. (C3b)
 
 The warning names the arm and the arm above it that takes its values. An
-`else` after arms that take every value is accepted and not lowered, as today.
-It is staged: the compiler's own sources pass it before it is on for every
-program.
+`else` after arms that take every value is such an arm (C4e): the warning
+says the arms above take every value. The `else` is still not lowered. The
+warning is staged: the compiler's own sources pass it before it is on for
+every program.
 
-### D6 — An enum of another package, until C4 is decided.
+### D6 — Every enum is closed, and an `else` that takes one case is a warning, `NK1388`. (C4e)
 
-C4 is open. Until it is decided, a `match` over an enum of another package is
-judged as one over one's own, which is what `NK1151` does today; this states
-the present behaviour and decides nothing about C4.
+A `match` over an enum of another package is judged as one over one's own; a
+variant a package adds is met by its users as `NK1151` wherever a `match`
+names its cases. An `else` that takes exactly one case, one pattern as D7
+writes it (`Shape::Tagged(_)`, `false`, `255` over a `u8`), is the warning
+`NK1388`, whose help writes that case as the arm. An `else` that takes several
+cases is never warned about. `NK1388` is staged as `NK1387` is.
 
 ### D7 — `NK1151` names up to three values that reach no arm, written as patterns. (C5b)
 
@@ -352,18 +379,20 @@ written, and `rustc`'s check stays the second line it is today.
 * The checker needs the part types of each variant and the interval of each
   integer type where it walks the patterns; it has both for typing patterns
   already. The algorithm is the one OCaml and Rust use.
-* Until C4 is decided, a package that adds a variant to an exported enum
-  breaks its users' complete `match`es, as it does today.
+* A package that adds a variant to an exported enum breaks its users'
+  `match`es that name their cases, and only those: an `else` over several
+  cases takes the new one.
+* An `else` that stands for one case or for none is reported, so a defensive
+  `else` does not silently take a new case.
 * Part I 3.4 and 4.4, ADR-291 D19 and ADR-246 D5 are rewritten to say it; the
   `NK1151` row in Part III names values instead of variants; `NK1387` is added
-  for D5.
+  for D5 and `NK1388` for D6.
 
 ## 6. What this does not decide
 
-* **C4: an `else` over an enum, and an enum of another package** (C4a-C4d,
-  section 3): open, with the package and ledger records (whether a package may
-  declare an exported enum open, and whether the ledger diff narrates a new
-  variant as a contract change).
+* **Whether a package may declare an exported enum open** (C4b), and whether
+  the ledger diff narrates a new variant as a contract change: the package and
+  ledger records.
 * **A budget for the check** (C5e): decided when a program needs one.
 * **A range the type cannot hold** (C1c): the range rules of ADR-291 D12-D14.
 * **Patterns more than one level into a boxed part** (ADR-246 D4, `NK1193`):
