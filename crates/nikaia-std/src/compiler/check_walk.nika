@@ -194,7 +194,13 @@ fn match_body(arm: ref MatchArm) -> ref Expr {
 fn blocks_of_stmt(stmt: ref Stmt) -> Vec[ref Block] {
 	let mut out: Vec[ref Block] = []
 	match stmt {
-		Stmt::For { body, .. } => out.push(body),
+		Stmt::For { body, handler, .. } => {
+			out.push(body)
+			match handler {
+				null => {},
+				caught => out.push(caught),
+			}
+		},
 		Stmt::While { body, .. } => out.push(body),
 		Stmt::Let { value, .. } => return blocks_of_expr(value),
 		Stmt::Comptime { value, .. } => return blocks_of_expr(value),

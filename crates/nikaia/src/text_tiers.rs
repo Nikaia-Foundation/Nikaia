@@ -305,9 +305,17 @@ pub(crate) fn visit_block_mut(
                 visit_expr_mut(target, f, s);
                 visit_expr_mut(value, f, s);
             }
-            Stmt::For { iter, body, .. } => {
+            Stmt::For {
+                iter,
+                body,
+                handler,
+                ..
+            } => {
                 visit_expr_mut(iter, f, s);
                 visit_block_mut(body, f, s);
+                if let Some(handler) = handler {
+                    visit_block_mut(handler, f, s);
+                }
             }
             Stmt::While { cond, body } => {
                 visit_expr_mut(cond, f, s);

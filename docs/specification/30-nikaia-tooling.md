@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1660 (Draft)
+**Version:** 0.0.1661 (Draft)
 **Date:** 2026-12-06
 
 ---
@@ -1125,6 +1125,36 @@ fn tally() -> i64 throws {          // NK2701 without the `throws`
 ```
 
 A failed read is never indistinguishable from the end of the input. Part I 6.4 refuses that at the closing brace of a block; this is the same refusal at the top of a loop.
+
+**A line that is not UTF-8 is consumed before its step fails, so a caught failure reads on from the next line.** The reader has passed the bad line, up to and including its `\n`, when the step fails with `NotText`. A fresh `io::lines()` or `io::read_line()` after the `catch` starts at the following line. The resume is sound because a `\n` byte never occurs inside a UTF-8 character, so the next newline is a character boundary. Given the four lines `GET /a`, `GET /` followed by the bytes `ff fe`, `GET /c` and `GET /d`, this prints `1: GET /a`, then `1: GET /c` and `2: GET /d`, then `bad: 1`:
+
+```nika
+use std::io
+
+fn count() -> i64 throws {
+    let mut n = 0
+    for line in io::lines() {
+        n += 1
+        println(f"{n}: {line}")
+    }
+    return n
+}
+
+fn main() throws {
+    let mut bad = 0
+    let mut done = false
+    while !done {
+        count() catch {
+            bad += 1
+            continue
+        }
+        done = true
+    }
+    println(f"bad: {bad}")
+}
+```
+
+The form that handles the failure inside the loop, a `catch` at the loop's end whose `continue` reads on, is [ADR-loop-failure-v1](adr/adr-loop-failure-v1.md) D8. It is specified but not yet built (#3409).
 
 The surface is `std::fs`'s shape minus what a stream cannot keep. A read looks blocking and is not: no `async` on the signature, no `await` at the call. A `for` over `lines()` is the same: each step may pause, nothing in the loop says so, and the thread is given up between lines. On a single-threaded runtime the event loop runs another task while the pipe is empty; with threads the read may resume on a different one. A `sync` function cannot call it (Part II, 12.1), so a `par_iter` body cannot wait on a pipe.
 

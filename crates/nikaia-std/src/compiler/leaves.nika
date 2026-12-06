@@ -94,7 +94,17 @@ fn leaves_stmt_at(
 		return true
 	}
 	return match stmt {
-		Stmt::For { body, .. } => leaves_block_at(body, throwing, holes_of, with_continue, true),
+		Stmt::For { body, handler, .. } => leaves_block_at(
+			body,
+			throwing,
+			holes_of,
+			with_continue,
+			true,
+		)
+			|| match handler {
+				null => false,
+				caught => leaves_block_at(caught, throwing, holes_of, with_continue, true),
+			},
 		Stmt::While { body, .. } => leaves_block_at(body, throwing, holes_of, with_continue, true),
 		Stmt::Let { value, .. } => blocks_leave(value, throwing, holes_of, with_continue, in_loop),
 		Stmt::Comptime { value, .. } => blocks_leave(

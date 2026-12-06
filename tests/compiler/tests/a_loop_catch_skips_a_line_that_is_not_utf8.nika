@@ -1,0 +1,18 @@
+// A `catch` at a loop's end handles a failed step (ADR-loop-failure-v1 D8):
+// `io::lines()` meets a line that is not UTF-8, the handler counts it, and
+// `continue` reads on from the next line (#3409).
+use std::io
+
+fn main() throws {
+    let mut n = 0
+    let mut bad = 0
+    for line in io::lines() {
+        n += 1
+        println(f"{n}: {line}")
+    } catch e {
+        bad += 1
+        println(f"skipped: {e}")
+        continue
+    }
+    println(f"lines: {n}, bad: {bad}")
+}

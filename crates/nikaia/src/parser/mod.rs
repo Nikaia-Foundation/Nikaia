@@ -3038,12 +3038,22 @@ grammar! {
         // stands in front of a `let`'s, and marks every name in it.
         rule for_stmt -> Stmt =
             KW_FOR mutable:kw_mut? head:let_names KW_IN
-            iter:head_expr body:block semi?
+            iter:head_expr body:block handled:loop_catch? semi?
             -> {
                 let (bindings, shape, marks) = head;
                 let (mutable, mut_names) = marked_names(mutable.is_some(), marks);
-                Stmt::For { bindings, shape, mutable, mut_names, iter, body }
+                let (caught, handler) = match handled {
+                    Some((caught, handler)) => (caught, Some(handler)),
+                    None => (None, None),
+                };
+                Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught }
             }
+
+        // **A `catch` at a loop's end handles a failed step**
+        // (ADR-loop-failure-v1 D8): `} catch e { … }`, or `} catch { … }`
+        // where the error is `error`.
+        rule loop_catch -> (Option<Symbol>, Block) =
+            KW_CATCH caught:NAME? handler:block -> { (caught, handler) }
 
         // **A `for` head is a `let`'s pattern** (ADR-356): `for (_, bucket) in
         // order`, `for (name, (line, col)) in places`.

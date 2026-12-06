@@ -16,9 +16,10 @@ pub(crate) fn visited_in_stmt(stmt: &Stmt) -> Vec<&Expr> {
             out.extend(visited_in_expr(target));
             out.extend(visited_in_expr(value));
         },
-        Stmt::For { iter, body, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
             out.extend(visited_in_expr(iter));
             out.extend(visited_in_block(body));
+            out.extend(visited_in_maybe_block((handler).as_ref()));
         },
         Stmt::While { cond, body } => {
             out.extend(visited_in_expr(cond));

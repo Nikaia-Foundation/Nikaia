@@ -1,0 +1,13 @@
+// A loop's `catch` that ends without `continue` leaves the loop
+// (ADR-loop-failure-v1 D8): the line after the bad one is not read, and the
+// program goes on after the loop (#3409).
+use std::io
+
+fn main() throws {
+    for line in io::lines() {
+        println(line)
+    } catch {
+        println("stopped")
+    }
+    println("after the loop")
+}

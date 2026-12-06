@@ -112,7 +112,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn fallible_step(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, bindings: i64, span: &Span) {
+    pub(crate) fn fallible_step(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, bindings: i64, handled: bool, span: &Span) {
         let mut name: String = String::from("");
         match over {
             Ty::Named { name: written, .. } => {
@@ -134,7 +134,7 @@ impl CheckState {
             return;
         }
         let added = self.facts.fallible_loops.insert(span.start as i64);
-        if self.flow.throwing { return; }
+        if self.flow.throwing || handled { return; }
         self.findings.push(check_refusal("NK2701", span, String::from("This function can fail, because a turn of this loop can fail."), vec![format!("{} reads as it goes, and a read can fail, so the failure passes through this function like a failing call's would.", capitalised(&name))], Some(String::from("Add `throws` to this function, or handle the failure inside the loop."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1113,9 +1113,20 @@ fn thrown_in_block(
 			// **A lambda in a loop's head is walked too** (#2736), as one
 			// in a `let`'s value is: `for d in xs.iter().map(fn(x) { f(x) })`
 			// fails with what `f` does.
-			Stmt::For { iter, body, .. } => {
+			Stmt::For { iter, body, handler, .. } => {
 				thrown_in_blocks(iter, names, holes_of, contribution_of, in_a_handler, out)
 				thrown_in_block(body, names, holes_of, contribution_of, in_a_handler, out)
+				match handler {
+					null => {},
+					caught => thrown_in_block(
+						caught,
+						names,
+						holes_of,
+						contribution_of,
+						in_a_handler,
+						out,
+					),
+				}
 			}
 			Stmt::While { cond, body, .. } => {
 				thrown_in_blocks(cond, names, holes_of, contribution_of, in_a_handler, out)

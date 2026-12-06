@@ -2213,7 +2213,7 @@ pub(crate) fn check_core_stmt_walk_words_in(view: &ParsedView<'_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, span: &Span) -> Ty {
+pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, span: &Span) -> Ty {
     state.the_caller_writes_no_reference(iter, span, "a `for` lends what it iterates");
     let collected = a_collect_of_a_chain(world, iter).is_some();
     if collected { state.stored_frames.push(CheckStoredCode::empty()); }
@@ -2236,8 +2236,9 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     let mut width = bindings.len() as i64;
     if !shape.is_empty() && *unsafe { nikaia_std::proven::read(&shape, (0) as usize) } > 0 { width = *unsafe { nikaia_std::proven::read(&shape, (0) as usize) }; }
     let before = state.findings.len() as i64;
-    state.fallible_step(world, &over, width, span);
+    state.fallible_step(world, &over, width, handler.is_some(), span);
     let stepped_fallibly = (state.findings.len() as i64) > before;
+    if handler.is_some() && !stepped_fallibly && !state.facts.fallible_loops.contains(&(span.start as i64)) { state.findings.push(check_refusal("NK1134", span, String::from("Nothing here can fail, so the `catch` has nothing to handle."), vec![String::from("A loop's `catch` runs when getting the next element fails, and getting an element of this sequence cannot fail."), String::from("A failure in the loop's body is not the `catch`'s.")], Some(String::from("Remove the `catch` and its handler.")))); }
     if shape_timed(&over) {
         state.facts.timed_loops.insert(span.start as i64);
         check_core_walk_timed_out(state, span);
@@ -2472,10 +2473,36 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         }
     }
     state.scope.pop();
+    if handler.is_some() {
+        let block = match handler { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+        let name: String = match caught {
+            None => String::from("error"),
+            Some(word) => format!("{}", world.words.resolve(*word)),
+        };
+        let id = state.a_new_binding();
+        state.scope.push(vec![CheckLocal::free(name, check_core_stmt_step_error(&over), id)]);
+        state.flow.loops += 1;
+        check_core_stmt_body_discarded(state, block);
+        check_core_block(state, world, host, block);
+        state.flow.loops -= 1;
+        state.scope.pop();
+    }
     check_narrow_turn_ends(state);
     state.a_loop_ends();
     state.repeats.pop();
     check_core_stmt_unit()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_step_error(over: &Ty) -> Ty {
+    let mut guarded = CheckGuarded::nothing();
+    guarded.fallible = true;
+    match over {
+        Ty::Seq { fails, .. } => { for name in fails.iter() { guarded.thrown.insert(nikaia_std::block::Text::from(name.to_string())); } },
+        _ => { guarded.unanswered = true; },
+    }
+    check_core_flow_caught_type(&guarded)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2564,7 +2591,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Comptime { name, ty, value, bounds } => { let name = *name; check_core_comptime_binding(state, world, host, name, (ty).as_ref(), value, bounds, span) },
         Stmt::Assign { target, op, value, .. } => check_core_stmt_assign(state, world, host, target, (op).as_ref(), value, span),
         Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
-        Stmt::For { bindings, shape, mutable, mut_names, iter, body } => { let mutable = *mutable; check_core_stmt_for(state, world, host, bindings, shape, mutable, mut_names, iter, body, span) },
+        Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => { let caught = *caught; let mutable = *mutable; check_core_stmt_for(state, world, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), span) },
         Stmt::Return(value) => check_core_stmt_return(state, world, host, (value).as_ref(), span),
         Stmt::Break => check_core_stmt_jump(state, "break", span),
         Stmt::Continue => check_core_stmt_jump(state, "continue", span),

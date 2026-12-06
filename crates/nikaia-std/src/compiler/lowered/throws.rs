@@ -554,9 +554,13 @@ pub(crate) fn thrown_in_block(block: &Block, names: &winnow_grammar::InternerCon
             _ => { },
         }
         match &stmt.node {
-            Stmt::For { iter, body, .. } => {
+            Stmt::For { iter, body, handler, .. } => {
                 thrown_in_blocks(iter, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
                 thrown_in_block(body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+                match handler {
+                    None => { },
+                    Some(caught) => { thrown_in_block(caught, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
+                }
             },
             Stmt::While { cond, body, .. } => {
                 thrown_in_blocks(cond, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);

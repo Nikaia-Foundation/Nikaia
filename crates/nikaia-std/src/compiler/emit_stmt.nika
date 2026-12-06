@@ -821,7 +821,7 @@ impl EmitState {
 					emit_counted_turn(host.counts_steps(), null),
 				)
 			},
-			Stmt::For { bindings, shape, mutable, mut_names, iter, body } => self.emit_stmt_for(
+			Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => self.emit_stmt_for(
 				world,
 				walk,
 				out,
@@ -832,6 +832,8 @@ impl EmitState {
 				mut_names,
 				iter,
 				body,
+				handler,
+				caught,
 				span,
 				depth,
 				here,
@@ -2483,6 +2485,8 @@ impl EmitState {
 		mut_names: ref Vec[bool],
 		iter: ref Expr,
 		body: ref Block,
+		handler: ref Block?,
+		caught: ref winnow_grammar::Symbol?,
 		span: ref Span,
 		depth: i64,
 		flow: EmitFlow,
@@ -2552,6 +2556,8 @@ impl EmitState {
 					mut_names,
 					call,
 					body,
+					handler,
+					caught,
 					at,
 					id_of(iter) as i64,
 					depth,
@@ -2572,6 +2578,8 @@ impl EmitState {
 			mut_names,
 			iter,
 			body,
+			handler,
+			caught,
 			at,
 			id_of(iter) as i64,
 			depth,
@@ -2594,13 +2602,17 @@ impl EmitState {
 		mut_names: ref Vec[bool],
 		iter: ref Expr,
 		body: ref Block,
+		handler: ref Block?,
+		caught: ref winnow_grammar::Symbol?,
 		at: i64,
 		key: i64,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		let each = self.emit_stmt_each_walk(world, iter, at, flow)
+		// **A loop with a `catch` handles its step in place** (ADR-loop-failure-v1
+		// D8): the parser's `each` would hand the failure out of the walk.
+		let each = handler == null && self.emit_stmt_each_walk(world, iter, at, flow)
 		if each
 			&& self.emit_stmt_for_each(
 				world,
@@ -2637,6 +2649,37 @@ impl EmitState {
 		// **A step that can fail is bound before it is unwrapped** (ADR-loop-failure-v1
 		// D1): a `_` there takes a hidden name, which `let _ = _?` cannot read.
 		let fallible = self.facts.fallible_loops.contains(at)
+		// **A `catch` at the loop's end is the step's `?`** (ADR-loop-failure-v1
+		// D8): its `continue` and `break` are this loop's, and a handler that
+		// ends without one leaves the loop.
+		let mut handled = ""
+		let mut stepped_by: String? = null
+		if handler != null {
+			let block = handler ?? return
+			let mut written = EmitOut::empty()
+			let mut name: String = "_"
+			let named = match caught {
+				null => "error",
+				word => emit_text(world, word),
+			}
+			if host.block_mentions(block, named) {
+				name = self.emit_stmt_local(named)
+			}
+			self.emit_stmt_block_opening_with(
+				world,
+				walk,
+				written,
+				host,
+				block,
+				depth + 2,
+				flow.inside_a_loop(),
+				scope,
+				EmitTail::Statement,
+				null,
+			)
+			stepped_by = f" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({name}) => {{ {written.buf} break }} }}"
+			handled = "#[allow(unreachable_code)] "
+		}
 		let mut each: Vec[String] = []
 		for one in bindings {
 			let local = self.emit_stmt_local(emit_text(world, one))
@@ -2694,7 +2737,7 @@ impl EmitState {
 			let mut unwrap: String? = null
 			let lent_item = if self.facts.lent_stream_loops.contains(at) { "&" } else { "" }
 			if self.facts.fallible_loops.contains(at) {
-				unwrap = f"let {bound} = {lent_item}{plain}?;"
+				unwrap = f"{handled}let {bound} = {lent_item}{emit_stmt_stepped(plain, stepped_by)};"
 			} else if lent_item != "" {
 				unwrap = f"let {bound} = &{plain};"
 			}
@@ -2717,10 +2760,12 @@ impl EmitState {
 					"in_pool"
 				}
 				opened = f".{opener}({pool ?? 2})"
-				let step = if self.facts.fallible_loops.contains(at) { "__nikaia_line?" } else {
+				let step = if self.facts.fallible_loops.contains(at) {
+					emit_stmt_stepped("__nikaia_line", stepped_by)
+				} else {
 					"__nikaia_line"
 				}
-				unwrap = f"let ({bound}, __keep_{at}, __place_{at}) = {step}.parts();"
+				unwrap = f"{handled}let ({bound}, __keep_{at}, __place_{at}) = {step}.parts();"
 			}
 			let stepped_bound = if pool != null { "__nikaia_line" } else { bound.clone() }
 			let pad = "    ".repeat(depth)
@@ -2783,7 +2828,7 @@ impl EmitState {
 					out.push(".in_pool(2);\n")
 					out.push(inner)
 					out.append(lets)
-					let opening = f"{heads.buf}let __nikaia_item = match __nikaia_sequence.next_line(){emit_async_pause(walk)} {{ None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {checks.buf}let {bound} = __nikaia_item?;"
+					let opening = f"{heads.buf}let __nikaia_item = match __nikaia_sequence.next_line(){emit_async_pause(walk)} {{ None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {checks.buf}{handled}let {bound} = {emit_stmt_stepped("__nikaia_item", stepped_by)};"
 					out.push(f"{allowed}loop ")
 					self.emit_stmt_block_opening_with(
 						world,
@@ -2910,10 +2955,12 @@ impl EmitState {
 					scope,
 				)
 				out.append(lets)
-				let step = if self.facts.fallible_loops.contains(at) { "__nikaia_parts?" } else {
+				let step = if self.facts.fallible_loops.contains(at) {
+					emit_stmt_stepped("__nikaia_parts", stepped_by)
+				} else {
 					"__nikaia_parts"
 				}
-				let opening = f"{heads.buf}let Some(__nikaia_line) = __nikaia_sequence.next_line(){emit_async_pause(walk)} else {{ break; }}; let __nikaia_parts = __nikaia_line.map(|__nikaia_line| __nikaia_line.parts()); let __nikaia_text = __nikaia_parts.as_ref().map(|__nikaia_parts| __nikaia_parts.0); {checks.buf}let ({bound}, __keep_{at}, __place_{at}) = {step};"
+				let opening = f"{heads.buf}let Some(__nikaia_line) = __nikaia_sequence.next_line(){emit_async_pause(walk)} else {{ break; }}; let __nikaia_parts = __nikaia_line.map(|__nikaia_line| __nikaia_line.parts()); let __nikaia_text = __nikaia_parts.as_ref().map(|__nikaia_parts| __nikaia_parts.0); {checks.buf}{handled}let ({bound}, __keep_{at}, __place_{at}) = {step};"
 				out.push(f"{allowed}loop ")
 				self.emit_stmt_block_opening_with(
 					world,
@@ -3030,7 +3077,7 @@ impl EmitState {
 		// is held for the turn, and the name is a reference to it.
 		let lent_item = if self.facts.lent_stream_loops.contains(at) { "&" } else { "" }
 		if self.facts.fallible_loops.contains(at) {
-			unwrap = f"let {names} = {lent_item}{each.join(", ")}?;"
+			unwrap = f"{handled}let {names} = {lent_item}{emit_stmt_stepped(each.join(", "), stepped_by)};"
 		} else if lent_item != "" {
 			unwrap = f"let {names} = &{names};"
 		}
@@ -3650,5 +3697,14 @@ fn emit_stmt_same_place(world: ref EmitWorld, a: ref Expr, b: ref Expr) -> bool 
 			else => false,
 		},
 		else => false,
+	}
+}
+
+/// **A failed step's `?`, or the loop's `catch`** (ADR-loop-failure-v1 D1,
+/// D8): `stepped_by` is the `match` arms the handler is written into.
+fn emit_stmt_stepped(value: ref String, stepped_by: ref String?) -> String {
+	return match stepped_by {
+		null => f"{value}?",
+		arms => f"match {value}{arms}",
 	}
 }

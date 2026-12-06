@@ -162,7 +162,13 @@ pub(crate) fn nn_every(body: &Block, visited: &[&Expr], state: &mut NnState) {
         let block = *unsafe { nikaia_std::proven::read(&blocks, (at) as usize) };
         for stmt in block.stmts.iter() {
             match &stmt.node {
-                Stmt::For { body, .. } => { blocks.push(body); },
+                Stmt::For { body, handler, .. } => {
+                    blocks.push(body);
+                    match handler {
+                        None => { },
+                        Some(caught) => { blocks.push(caught); },
+                    }
+                },
                 Stmt::While { body, .. } => { blocks.push(body); },
                 _ => { },
             }

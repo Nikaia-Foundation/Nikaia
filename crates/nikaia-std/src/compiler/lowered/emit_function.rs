@@ -1221,7 +1221,13 @@ pub(crate) fn emit_bound_or_assigned_here(block: &Block) -> Vec<u32> {
         match &stmt.node {
             Stmt::Let { value, .. } => { out.push(id_of(value)); },
             Stmt::Assign { target, .. } => { out.push(id_of(target)); },
-            Stmt::For { body, .. } => { out.extend(emit_bound_or_assigned_here(body)); },
+            Stmt::For { body, handler, .. } => {
+                out.extend(emit_bound_or_assigned_here(body));
+                match handler {
+                    None => { },
+                    Some(caught) => { out.extend(emit_bound_or_assigned_here(caught)); },
+                }
+            },
             Stmt::While { body, .. } => { out.extend(emit_bound_or_assigned_here(body)); },
             _ => { },
         }

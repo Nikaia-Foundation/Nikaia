@@ -1,0 +1,5 @@
+1: GET /a
+1: GET /c
+2: GET /d
+the last walk read 2
+bad: 1

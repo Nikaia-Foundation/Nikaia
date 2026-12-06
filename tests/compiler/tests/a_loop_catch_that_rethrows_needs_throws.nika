@@ -1,0 +1,18 @@
+// A loop's `catch` handles the step (ADR-loop-failure-v1 D8), so the loop
+// asks for no `throws` (`NK2701`); a handler that throws the error on fails
+// itself, and a function without `throws` refuses that `throw` (#3409).
+use std::io
+
+fn count() -> i64 {
+    let mut n = 0
+    for line in io::lines() {
+        n += line.len()
+    } catch e {
+        throw e
+    }
+    return n
+}
+
+fn main() throws {
+    println(count())
+}

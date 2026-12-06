@@ -192,7 +192,13 @@ fn nn_every(body: ref Block, visited: ref Vec[ref Expr], mut state: NnState) {
 		let block = blocks[at]
 		for stmt in block.stmts {
 			match stmt.node {
-				Stmt::For { body, .. } => blocks.push(body),
+				Stmt::For { body, handler, .. } => {
+					blocks.push(body)
+					match handler {
+						null => {},
+						caught => blocks.push(caught),
+					}
+				},
 				Stmt::While { body, .. } => blocks.push(body),
 				else => {},
 			}

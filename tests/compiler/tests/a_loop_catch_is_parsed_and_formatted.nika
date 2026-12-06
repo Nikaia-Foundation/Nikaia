@@ -1,0 +1,20 @@
+// A `catch` after a loop's closing brace is the loop's (ADR-loop-failure-v1
+// D8), with or without a name for the error; `nikaia fmt` writes it as
+// `} catch e {` (#3409).
+use std::io
+
+fn main() throws {
+    let mut n = 0
+    for line in io::lines() {
+        n += line.len()
+    } catch e {
+        println(f"bad: {e}")
+        continue
+    }
+    for line in io::lines() {
+        n += line.len()
+    } catch {
+        break
+    }
+    println(n)
+}

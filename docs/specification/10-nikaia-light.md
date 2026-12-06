@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1660 (Draft)
+**Version:** 0.0.1661 (Draft)
 **Date:** 2026-12-06
 
 ---
@@ -1487,7 +1487,7 @@ ends without either leaves the loop too:
 ```nika
 use std::io
 
-fn main() {
+fn main() throws {
     let mut bad = 0
     for line in io::lines() {
         println(line)

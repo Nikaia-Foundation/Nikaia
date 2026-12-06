@@ -422,7 +422,7 @@ impl EmitState {
                 }
                 self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, here.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), None))?;
             },
-            Stmt::For { bindings, shape, mutable, mut_names, iter, body } => { let mutable = *mutable; self.emit_stmt_for(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, span, depth, here, scope)?; },
+            Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => { let caught = *caught; let mutable = *mutable; self.emit_stmt_for(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), span, depth, here, scope)?; },
             Stmt::Break => { self.emit_stmt_jump(out, "break", &here)?; },
             Stmt::Continue => { self.emit_stmt_jump(out, "continue", &here)?; },
             Stmt::Return(value) => {
@@ -1227,7 +1227,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_stmt_for<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, span: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_stmt_for<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, span: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = span.start as i64;
         if walk.specialising.is_some() {
             let parameter = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
@@ -1277,21 +1277,36 @@ impl EmitState {
         match walk.deferred_streams.remove(&deferred_at) {
             None => { },
             Some(ref call) => {
-                self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, call, body, at, id_of(iter) as i64, depth, flow, scope)?;
+                self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, call, body, handler, caught, at, id_of(iter) as i64, depth, flow, scope)?;
                 return Ok(());
             },
         }
-        self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, at, id_of(iter) as i64, depth, flow, scope)?;
+        self.emit_stmt_for_walked(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, handler, caught, at, id_of(iter) as i64, depth, flow, scope)?;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_stmt_for_walked<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, at: i64, key: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let each = self.emit_stmt_each_walk(world, iter, at, &flow);
+    pub(crate) fn emit_stmt_for_walked<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, at: i64, key: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let each = handler.is_none() && self.emit_stmt_each_walk(world, iter, at, &flow);
         if each && self.emit_stmt_for_each(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, at, key, depth, flow, scope)? { return Ok(()); }
         walk.stream_use = if each || self.facts.pausing_loops.contains(&at) { String::from("is walked by a `for` whose body pauses") } else if flow.caught { String::from("is walked by a `for` inside a `catch`") } else if !flow.can_throw { String::from("is walked by a `for` in a function that doesn't throw") } else if self.facts.timed_loops.contains(&at) { String::from("is walked by a `for` with a time limit") } else { String::from("is walked by a `for` that can't run inside the parser's walk") };
         let fallible = self.facts.fallible_loops.contains(&at);
+        let mut handled = "";
+        let mut stepped_by: Option<String> = None;
+        if handler.is_some() {
+            let block = match handler { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            let mut written = EmitOut::empty();
+            let mut name: String = String::from("_");
+            let named = match caught {
+                None => String::from("error"),
+                Some(word) => emit_text(world, *word),
+            };
+            if host.block_mentions(block, &named) { name = self.emit_stmt_local(&named); }
+            self.emit_stmt_block_opening_with(world, walk, &mut written, host, block, depth + 2, flow.inside_a_loop(), scope, &EmitTail::Statement, None)?;
+            stepped_by = Some(format!(" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({}) => {{ {} break }} }}", name, written.buf));
+            handled = "#[allow(unreachable_code)] ";
+        }
         let mut each: Vec<String> = vec![];
         for one in bindings.iter() {
             let one = *one;
@@ -1320,7 +1335,7 @@ impl EmitState {
         if self.facts.pausing_loops.contains(&at) {
             let mut unwrap: Option<String> = None;
             let lent_item = if self.facts.lent_stream_loops.contains(&at) { "&" } else { "" };
-            if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("let {} = {}{}?;", bound, lent_item, plain)); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", bound, plain)); }
+            if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("{}let {} = {}{};", handled, bound, lent_item, emit_stmt_stepped(&plain, (stepped_by).as_deref()))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", bound, plain)); }
             let pool = self.stream_pool(&walk, &scope.function, at);
             let mut stepped = "next";
             let mut opened = String::from("");
@@ -1329,8 +1344,8 @@ impl EmitState {
                 let counting = self.stream_counting_at(&walk, &scope.function, at);
                 let opener = if counting == "Cursor" { "in_ring" } else if counting == "Plain" { "in_pool_plain" } else { "in_pool" };
                 opened = format!(".{}({})", opener, nikaia_std::index::or(pool, || 2));
-                let step = if self.facts.fallible_loops.contains(&at) { "__nikaia_line?" } else { "__nikaia_line" };
-                unwrap = Some(format!("let ({}, __keep_{}, __place_{}) = {}.parts();", bound, at, at, step));
+                let step = if self.facts.fallible_loops.contains(&at) { emit_stmt_stepped("__nikaia_line", (stepped_by).as_deref()) } else { String::from("__nikaia_line") };
+                unwrap = Some(format!("{}let ({}, __keep_{}, __place_{}) = {}.parts();", handled, bound, at, at, step));
             }
             let stepped_bound = if pool.is_some() { String::from("__nikaia_line") } else { nikaia_std::block::Text::from(bound.to_string()) };
             let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
@@ -1357,7 +1372,7 @@ impl EmitState {
                     out.push(".in_pool(2);\n");
                     out.push(&inner);
                     out.append(&lets);
-                    let opening = format!("{}let __nikaia_item = match __nikaia_sequence.next_line(){} {{ None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {}let {} = __nikaia_item?;", heads.buf, emit_async_pause(&walk), checks.buf, bound);
+                    let opening = format!("{}let __nikaia_item = match __nikaia_sequence.next_line(){} {{ None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }}; {}{}let {} = {};", heads.buf, emit_async_pause(&walk), checks.buf, handled, bound, emit_stmt_stepped("__nikaia_item", (stepped_by).as_deref()));
                     out.push(&format!("{}loop ", allowed));
                     self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), Some(opening)))?;
                     out.push("\n");
@@ -1403,8 +1418,8 @@ impl EmitState {
                 let mut checks = EmitOut::empty();
                 self.emit_stream_steps(world, walk, &mut lets, &mut heads, &mut checks, host, &steps, "__nikaia_text", "__nikaia_view", true, depth + 1, flow, scope)?;
                 out.append(&lets);
-                let step = if self.facts.fallible_loops.contains(&at) { "__nikaia_parts?" } else { "__nikaia_parts" };
-                let opening = format!("{}let Some(__nikaia_line) = __nikaia_sequence.next_line(){} else {{ break; }}; let __nikaia_parts = __nikaia_line.map(|__nikaia_line| __nikaia_line.parts()); let __nikaia_text = __nikaia_parts.as_ref().map(|__nikaia_parts| __nikaia_parts.0); {}let ({}, __keep_{}, __place_{}) = {};", heads.buf, emit_async_pause(&walk), checks.buf, bound, at, at, step);
+                let step = if self.facts.fallible_loops.contains(&at) { emit_stmt_stepped("__nikaia_parts", (stepped_by).as_deref()) } else { String::from("__nikaia_parts") };
+                let opening = format!("{}let Some(__nikaia_line) = __nikaia_sequence.next_line(){} else {{ break; }}; let __nikaia_parts = __nikaia_line.map(|__nikaia_line| __nikaia_line.parts()); let __nikaia_text = __nikaia_parts.as_ref().map(|__nikaia_parts| __nikaia_parts.0); {}{}let ({}, __keep_{}, __place_{}) = {};", heads.buf, emit_async_pause(&walk), checks.buf, handled, bound, at, at, step);
                 out.push(&format!("{}loop ", allowed));
                 self.emit_stmt_block_opening_with(world, walk, out, host, body, depth + 1, flow.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), Some(opening)))?;
                 out.push("\n");
@@ -1448,7 +1463,7 @@ impl EmitState {
         out.push(" ");
         let mut unwrap: Option<String> = None;
         let lent_item = if self.facts.lent_stream_loops.contains(&at) { "&" } else { "" };
-        if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("let {} = {}{}?;", names, lent_item, nikaia_std::block::Text::from(each.join(", ")))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", names, names)); }
+        if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("{}let {} = {}{};", handled, names, lent_item, emit_stmt_stepped(&nikaia_std::block::Text::from(each.join(", ")), (stepped_by).as_deref()))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", names, names)); }
         let copied = self.emit_stmt_loop_copies(world, bindings, key);
         let mut opening: Option<String> = None;
         if copied == "" { opening = unwrap; } else if unwrap.is_none() { opening = Some(nikaia_std::block::Text::from(copied.to_string())); } else { opening = Some(format!("{} {}", nikaia_std::index::or(unwrap.as_deref(), || ""), copied)); }
@@ -1772,6 +1787,13 @@ pub(crate) fn emit_stmt_same_place(world: &EmitWorld<'_, '_, '_, '_>, a: &Expr, 
             _ => false,
         } },
         _ => false,
+    }
+}
+
+pub(crate) fn emit_stmt_stepped(value: &str, stepped_by: Option<&str>) -> String {
+    match stepped_by {
+        None => format!("{}?", value),
+        Some(arms) => format!("match {}{}", value, arms),
     }
 }
 

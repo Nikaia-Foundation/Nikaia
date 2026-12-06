@@ -125,7 +125,13 @@ pub(crate) fn match_body(arm: &MatchArm) -> &Expr { &arm.body }
 pub(crate) fn blocks_of_stmt(stmt: &Stmt) -> Vec<&Block> {
     let mut out: Vec<&Block> = vec![];
     match stmt {
-        Stmt::For { body, .. } => { out.push(body); },
+        Stmt::For { body, handler, .. } => {
+            out.push(body);
+            match handler {
+                None => { },
+                Some(caught) => { out.push(caught); },
+            }
+        },
         Stmt::While { body, .. } => { out.push(body); },
         Stmt::Let { value, .. } => { return blocks_of_expr(value); },
         Stmt::Comptime { value, .. } => { return blocks_of_expr(value); },
