@@ -455,7 +455,7 @@ impl EmitState {
                     match ret_type {
                         Some(each) => {
                             let mut seen_ret: collections::BTreeSet<String> = collections::BTreeSet::new();
-                            source_mixed = source_mixed && emit_holds_mixed_text(world, each, &mut seen_ret);
+                            source_mixed = source_mixed && emit_holds_viewed_text(world, each, &mut seen_ret);
                         },
                         None => { source_mixed = false; },
                     }
@@ -1002,6 +1002,25 @@ pub(crate) fn emit_holds_mixed_text(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type
     false
 }
 
+pub(crate) fn emit_holds_viewed_text(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
+    if ty.either { return true; }
+    let own = world.words.resolve(ty.name);
+    if own == "String" && ty.is_view { return true; }
+    for inner in ty.generics.iter() { if emit_holds_viewed_text(world, inner, seen) { return true; } }
+    if seen.contains(nikaia_std::index::as_text(&own)) { return false; }
+    seen.insert(nikaia_std::block::Text::from(own.to_string()));
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Struct { name, fields, .. } => {
+                let name = *name;
+                if world.words.resolve(name) == own { for field in fields.iter() { if emit_holds_viewed_text(world, &field.ty, seen) { return true; } } }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
 pub(crate) fn emit_holds_own_text(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type, seen: &mut collections::BTreeSet<String>) -> bool {
     if ty.either { return true; }
     let own = world.words.resolve(ty.name);
@@ -1100,6 +1119,27 @@ pub(crate) fn emit_lends_own_text(world: &EmitWorld<'_, '_, '_, '_>, body: &Bloc
                 }
             },
             _ => { },
+        }
+    }
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for each in all.iter() {
+            let each = *each;
+            match each {
+                Expr::Coalesce { value, fallback, id } => {
+                    let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); let id = *id;
+                    if fine.contains(&id.get()) {
+                        for side in [id_of(value), id_of(fallback)] {
+                            if !fine.contains(&side) {
+                                fine.insert(side);
+                                grew = true;
+                            }
+                        }
+                    }
+                },
+                _ => { },
+            }
         }
     }
     let heads = loops_in_block(body);
