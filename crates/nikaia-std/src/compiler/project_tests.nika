@@ -39,6 +39,10 @@ pub struct ProjectTestsOutcome {
 	/// `NAME.sharing`), what
 	/// the file holds and what was reported - one entry per file there is.
 	pub bounds: Vec[(String, Bytes, Bytes)],
+	/// **What a stream whose lines may come in any order got wrong**
+	/// (ADR-races-v1 D8): the lines its expectation holds that it lacks, and
+	/// those it holds beyond them, said per stream; empty where none differs.
+	pub unordered: String,
 }
 
 /// **An output test** ([ADR-269](../../../docs/specification/adr/adr-269.md) D13,
@@ -547,6 +551,7 @@ fn project_tests_bounds_outcome(
 		stderr: outcome.stderr.clone(),
 		files: outcome.files.clone(),
 		bounds: bounds,
+		unordered: outcome.unordered.clone(),
 	}
 }
 
@@ -707,6 +712,7 @@ pub fn project_tests_output_outcome(
 		stderr: stderr,
 		files: files,
 		bounds: [],
+		unordered: "",
 	}
 }
 
@@ -734,6 +740,7 @@ pub fn project_tests_block_outcome(
 		stderr: stderr,
 		files: [],
 		bounds: [],
+		unordered: "",
 	}
 }
 
@@ -759,6 +766,7 @@ fn project_tests_refused_outcome(program: ref ProgramTest, stderr: String) -> Pr
 		stderr: shown,
 		files: [],
 		bounds: [],
+		unordered: "",
 	}
 }
 
@@ -795,7 +803,149 @@ fn project_tests_ran_outcome(
 		stderr: said,
 		files: [],
 		bounds: [],
+		unordered: "",
 	}
+}
+
+/// **The lines `expected` holds that `produced` lacks, and those it holds
+/// beyond them**, as multisets (ADR-races-v1 D8): `([], [])` where the two
+/// hold the same lines in any order; `null` where either is not text.
+fn project_tests_line_difference(
+	expected: ref Bytes,
+	produced: ref Bytes,
+) -> (Vec[String], Vec[String])? {
+	let want = expected.text() catch { return null }
+	let got = produced.text() catch { return null }
+	let mut wanted: Vec[String] = want.split("\n").map(fn(line) { line.clone() }).collect()
+	let mut printed: Vec[String] = got.split("\n").map(fn(line) { line.clone() }).collect()
+	wanted.sort()
+	printed.sort()
+	let mut missing: Vec[String] = []
+	let mut extra: Vec[String] = []
+	let mut i = 0
+	let mut j = 0
+	while i < wanted.len() || j < printed.len() {
+		if j == printed.len() || (i < wanted.len() && wanted[i] < printed[j]) {
+			missing.push(wanted[i].clone())
+			i += 1
+		} else if i == wanted.len() || printed[j] < wanted[i] {
+			extra.push(printed[j].clone())
+			j += 1
+		} else {
+			i += 1
+			j += 1
+		}
+	}
+	return (missing, extra)
+}
+
+/// **What a stream written in any order got wrong**, in words: the lines it
+/// lacks and those it holds beyond its expectation (ADR-races-v1 D8).
+fn project_tests_unordered_said(
+	stream: ref str,
+	missing: ref Vec[String],
+	extra: ref Vec[String],
+) -> String {
+	let mut said = f"{stream}: its lines may come in any order (ADR-races-v1 D8), and they differ\n"
+	for line in missing {
+		said.push_str(f"  missing: {line}\n")
+	}
+	for line in extra {
+		said.push_str(f"  extra:   {line}\n")
+	}
+	return said
+}
+
+/// **A program's verdict, its tasks' streams compared as multisets** where
+/// the check found them written in any order (ADR-races-v1 D8): a run whose
+/// stream differs from its expectation asks the check, through the host's
+/// `--order-free` hand-through (ADR-platform-layer-v1), which streams its
+/// tasks write in any order; one listed passes when it holds the same lines
+/// in any order, else its missing and extra lines are said. A program with
+/// no such stream is compared as written.
+fn project_tests_lines_outcome[H: ProjectTestsProgramHost](
+	host: ref H,
+	program: ref ProgramTest,
+	entry: ref fs::Path,
+	own: ref fs::Path,
+	main: ref fs::Path,
+	code: i64,
+	stdout: Bytes,
+	said: String,
+) -> ProjectTestsOutcome throws {
+	let outcome = project_tests_ran_outcome(program, code, stdout.clone(), said.clone())
+	if outcome.passed {
+		return outcome
+	}
+	let want_out = program.stdout?.clone()
+	let want_err = match program.stops {
+		null => program.stderr?.clone(),
+		stops => stops.clone(),
+	}
+	let out_differs = match want_out {
+		null => false,
+		want => want != stdout,
+	}
+	let err_differs = match want_err {
+		null => false,
+		want => want != said.bytes,
+	}
+	if !out_differs && !err_differs {
+		return outcome
+	}
+	let listed = host.explained(["--order-free"], entry, own, main).text_lossy()
+	// The program's own section comes first; in a package the files beside
+	// it follow, each under its `--- path` line, and are not its streams.
+	let mut streams: Vec[String] = []
+	let mut headers = 0
+	for line in listed.lines() {
+		if line.starts_with("--- ") {
+			headers += 1
+			if headers == 2 {
+				break
+			}
+		} else {
+			streams.push(line.clone())
+		}
+	}
+	let mut printed = stdout
+	let mut wrote = said
+	let mut unordered = ""
+	match want_out {
+		null => {},
+		want => if out_differs && streams.contains("stdout") {
+			match project_tests_line_difference(want, printed) {
+				null => {},
+				differ => {
+					let (missing, extra) = differ
+					if missing.is_empty() && extra.is_empty() {
+						printed = want.clone()
+					} else {
+						unordered.push_str(project_tests_unordered_said("stdout", missing, extra))
+					}
+				},
+			}
+		},
+	}
+	match want_err {
+		null => {},
+		want => if err_differs && streams.contains("stderr") {
+			match project_tests_line_difference(want, wrote.bytes) {
+				null => {},
+				differ => {
+					let (missing, extra) = differ
+					if missing.is_empty() && extra.is_empty() {
+						wrote = want.text_lossy()
+					} else {
+						unordered.push_str(project_tests_unordered_said("stderr", missing, extra))
+					}
+				},
+			}
+		},
+	}
+	let mut ran = project_tests_ran_outcome(program, code, printed, wrote)
+	ran.unordered = unordered
+	return ran
 }
 
 /// A step of a test program's run that failed, in the words the compiler
@@ -873,6 +1023,7 @@ fn project_tests_capped_outcome(cap: i64, stdout: Bytes, said: String) -> Projec
 		stderr: shown,
 		files: [],
 		bounds: [],
+		unordered: "",
 	}
 }
 
@@ -910,6 +1061,7 @@ fn project_tests_timed_out_outcome(limit: i64, stdout: Bytes, said: String) -> P
 		stderr: shown,
 		files: [],
 		bounds: [],
+		unordered: "",
 	}
 }
 
@@ -928,6 +1080,7 @@ fn project_tests_build_timed_out_outcome(limit: i64, said: String) -> ProjectTes
 		stderr: shown,
 		files: [],
 		bounds: [],
+		unordered: "",
 	}
 }
 
@@ -1579,8 +1732,12 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 					project_tests_relocated(out.stderr, batch.entry, written, root),
 				)
 			}
-			let ran = project_tests_ran_outcome(
+			let ran = project_tests_lines_outcome(
+				host,
 				program,
+				entry,
+				own,
+				main,
 				out.code,
 				out.stdout,
 				project_tests_relocated(
@@ -1661,8 +1818,12 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 			project_tests_relocated(said, entry, written, root),
 		)
 	}
-	let outcome = project_tests_ran_outcome(
+	let outcome = project_tests_lines_outcome(
+		host,
 		program,
+		entry,
+		own,
+		main,
 		out.code,
 		out.stdout,
 		project_tests_relocated(said, entry, written, root),
@@ -1955,6 +2116,7 @@ pub fn project_tests_report_failures(failed: ref Vec[ProjectTestsFailed]) throws
 				null => {
 					print(outcome.stdout.text_lossy())
 					project_tests_explain_bounds(outcome)
+					print(outcome.unordered)
 				}
 				output => project_tests_explain_output(output, outcome),
 			}

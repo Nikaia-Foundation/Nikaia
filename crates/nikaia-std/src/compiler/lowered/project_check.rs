@@ -271,12 +271,12 @@ pub fn project_check_explain<H: ProjectCheckExplainHost>(host: &H, comptime_aske
     Ok(())
 }
 
-pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool) -> Vec<String> {
-    vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust)].iter().filter(|&__nikaia_tuple30509| {
-        let (_, asked) = __nikaia_tuple30509; let asked = nikaia_std::num::value(asked);
+pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool, order_free: bool) -> Vec<String> {
+    vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free)].iter().filter(|&__nikaia_tuple30582| {
+        let (_, asked) = __nikaia_tuple30582; let asked = nikaia_std::num::value(asked);
         asked
-    }).map(|__nikaia_tuple30544| {
-        let (kind, _) = __nikaia_tuple30544;
+    }).map(|__nikaia_tuple30617| {
+        let (kind, _) = __nikaia_tuple30617;
         nikaia_std::block::Text::from(kind.to_string())
     }).collect::<Vec<_>>()
 }

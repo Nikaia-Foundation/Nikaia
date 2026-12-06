@@ -197,6 +197,24 @@ pub fn verdict_beside(earlier: ref Operation, later: ref Operation) -> Verdict {
 	return Verdict::Overlap
 }
 
+/// **The streams two tasks write whole lines of in any order**
+/// (ADR-races-v1 D1, D8): each pair of their writes [`verdict_beside`] lets
+/// through as lines, `stdout` or `stderr`, into `into`. `nikaia test`
+/// compares the lines of such a stream as a multiset.
+pub fn streams_in_any_order(
+	earlier: ref Operation,
+	later: ref Operation,
+	mut into: collections::BTreeSet[String],
+) {
+	for a in earlier.reaches {
+		for b in later.reaches {
+			if a.conflicts_with(b) && a.in_any_order(b) && a.how == "line" {
+				into.insert(a.kind.clone())
+			}
+		}
+	}
+}
+
 // Two kinds that conflict at all are two names for what may be one thing; one
 // kind is one resource, and the named half is the more useful one to print.
 fn conflict(a: ref Reached, b: ref Reached) -> Verdict {

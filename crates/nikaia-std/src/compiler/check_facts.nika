@@ -117,6 +117,11 @@ pub struct CheckFacts {
 	pub privates_reached: collections::BTreeMap[i64, String],
 	/// What a task binds and still holds at a pause (ADR-055 D6): seen by the tests.
 	pub held_across_a_pause: collections::BTreeSet[(i64, String)],
+	/// **The streams tasks write whole lines of in any order**
+	/// (ADR-races-v1 D1, D8): `stdout`, `stderr`, each a pair of writes
+	/// `NK2104` let through as lines named. `check --order-free` prints them,
+	/// and `nikaia test` compares the lines of each as a multiset.
+	pub order_free: collections::BTreeSet[String],
 	pub comptime_values: collections::BTreeMap[i64, (String, String)],
 	/// A `comptime` that reads the turn's field (#1087), once per turn: by
 	/// `"<start>:<type>:<field>"`, as `comptime_values` has it.
@@ -1142,11 +1147,27 @@ pub struct CheckFacts {
 }
 
 impl CheckFacts {
+	/// **What `check --order-free` prints** (ADR-races-v1 D8): each stream
+	/// tasks write whole lines of in any order, `stdout` or `stderr`, on a
+	/// line of its own; where there is none, a line that says so. `nikaia
+	/// test` reads the lines that are a stream's name.
+	pub fn order_free_report(ref self) -> String {
+		if self.order_free.is_empty() {
+			return "no stream is written in any order\n"
+		}
+		let mut out = ""
+		for stream in self.order_free {
+			out.push_str(f"{stream}\n")
+		}
+		return out
+	}
+
 	pub fn empty() -> CheckFacts {
 		return CheckFacts {
 			std_helpers_reached: collections::BTreeSet(),
 			privates_reached: collections::BTreeMap(),
 			held_across_a_pause: collections::BTreeSet(),
+			order_free: collections::BTreeSet(),
 			comptime_values: collections::BTreeMap(),
 			turn_comptime_values: collections::BTreeMap(),
 			member_names: collections::BTreeMap(),

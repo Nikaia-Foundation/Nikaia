@@ -867,6 +867,7 @@ fn check_walks_a_lambda_against_itself(
 		reaches: reaches,
 		callee: "",
 	}
+	streams_in_any_order(own, own, state.facts.order_free)
 	let found = verdict_beside(own, own)
 	if found.is_overlap() {
 		return
@@ -889,18 +890,29 @@ fn check_walks_a_lambda_against_itself(
 
 /// Whether two tasks meet on a resource one of them writes, and the verdict
 /// that says so; `null` where either cannot be accounted for or they meet on
-/// nothing.
-fn check_walks_task_clash(earlier: ref CheckWalksTask, later: ref CheckWalksTask) -> Verdict? {
+/// nothing. The streams they write lines of in any order go into `free`.
+fn check_walks_task_clash(
+	earlier: ref CheckWalksTask,
+	later: ref CheckWalksTask,
+	mut free: collections::BTreeSet[String],
+) -> Verdict? {
 	let first = earlier.operations ?? return null
 	let second = later.operations ?? return null
-	return check_walks_operations_clash(first, second)
+	return check_walks_operations_clash(first, second, free)
 }
 
 /// The first pair of `first` and `second` that meets on a resource one of
-/// them writes, as its verdict; `null` where none does.
-fn check_walks_operations_clash(first: ref Vec[Operation], second: ref Vec[Operation]) -> Verdict? {
+/// them writes, as its verdict; `null` where none does. The streams the
+/// pairs before it write lines of in any order go into `free`
+/// (ADR-races-v1 D8).
+fn check_walks_operations_clash(
+	first: ref Vec[Operation],
+	second: ref Vec[Operation],
+	mut free: collections::BTreeSet[String],
+) -> Verdict? {
 	for a in first {
 		for b in second {
+			streams_in_any_order(a, b, free)
 			let found = verdict_beside(a, b)
 			if !found.is_overlap() {
 				return found
@@ -1038,6 +1050,7 @@ fn check_walks_window(
 	group: i64,
 	tasks: ref Vec[CheckWalksTask],
 	mut out: Vec[CheckFinding],
+	mut free: collections::BTreeSet[String],
 ) {
 	for stmt in block.stmts {
 		let mut holds = false
@@ -1057,7 +1070,7 @@ fn check_walks_window(
 		if holds {
 			if group >= 0 {
 				for nested in check_visit_stmt_blocks(stmt.node) {
-					check_walks_window(state, world, walking, nested, group, tasks, out)
+					check_walks_window(state, world, walking, nested, group, tasks, out, free)
 				}
 			}
 			continue
@@ -1121,7 +1134,7 @@ fn check_walks_window(
 				main = found ?? break
 				read = true
 			}
-			let clash = check_walks_operations_clash(operations, main)
+			let clash = check_walks_operations_clash(operations, main, free)
 			if clash != null {
 				let verdict = clash ?? Verdict::NotAccountedFor
 				let why = capitalised(verdict.why())
@@ -1272,8 +1285,13 @@ impl CheckState {
 			}
 		}
 		let mut beside: Vec[CheckFinding] = []
-		check_walks_window(self, world, walking, block, group, tasks, beside)
+		let mut free: collections::BTreeSet[String] = collections::BTreeSet()
+		check_walks_window(self, world, walking, block, group, tasks, beside, free)
 		self.findings.extend(beside.drain())
+		for stream in free {
+			self.facts.order_free.insert(stream.clone())
+		}
+		free.clear()
 		// **`limit: 1` written as the literal** (D15): its tasks never run
 		// at once, so only the window is asked of them.
 		if self.flow.async_one_at_a_time.contains(group) {
@@ -1297,7 +1315,7 @@ impl CheckState {
 				if !before || inside || held || later.span.start as i64 >= earlier.until {
 					continue
 				}
-				let clash = check_walks_task_clash(earlier, later)
+				let clash = check_walks_task_clash(earlier, later, free)
 				if clash != null {
 					let verdict = clash ?? Verdict::NotAccountedFor
 					let why = capitalised(verdict.why())
@@ -1317,6 +1335,9 @@ impl CheckState {
 					break
 				}
 			}
+		}
+		for stream in free {
+			self.facts.order_free.insert(stream.clone())
 		}
 	}
 
