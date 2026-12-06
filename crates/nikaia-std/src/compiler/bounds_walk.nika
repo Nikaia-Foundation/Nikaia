@@ -334,6 +334,10 @@ struct BoundsWalk {
 	/// How many `char` codes the walk has read: each reading is a number of
 	/// its own (ADR-314 D2).
 	codes: i64,
+	/// **The bounds of each length with no path** (`xs[k].len()`, #3285),
+	/// by its variable's number: each reading names one of its own, so its
+	/// bounds go only with the questions that read it (`bounding_known`).
+	unnamed: collections::BTreeMap[i64, Vec[i64]],
 	/// **The calls of the condition being assumed, each by the name of its
 	/// result** (ADR-prover-found-facts-v1 D4, D8, #1785): `bounding_name_calls` binds
 	/// them for the one claim, as a `let` binds a call.
@@ -1046,6 +1050,7 @@ fn bounding_new(
 		pinned: pinned,
 		nonnegative: nonnegative,
 		codes: 0,
+		unnamed: collections::BTreeMap(),
 		call_names: collections::BTreeMap(),
 		loop_classes: collections::BTreeMap(),
 		shape: shape,
@@ -2689,7 +2694,36 @@ fn bounding_known(walk: ref BoundsWalk, facts: ref BoundsFacts, asked: i64) -> V
 			all.push(floor)
 		}
 	}
+	// **A length with no path goes only with the questions that read it**
+	// (#3285): its bounds, once each, where the goal or a fact names it.
+	if !walk.unnamed.is_empty() {
+		let mut added: collections::BTreeSet[i64] = collections::BTreeSet()
+		let mut more: Vec[i64] = []
+		bounding_unnamed_read(walk, asked, added, more)
+		for fact in all {
+			bounding_unnamed_read(walk, fact, added, more)
+		}
+		all.extend(more)
+	}
 	return all
+}
+
+/// The bounds of each length with no path that `term` reads and `added`
+/// does not hold yet, onto `more`.
+fn bounding_unnamed_read(
+	walk: ref BoundsWalk,
+	term: i64,
+	mut added: collections::BTreeSet[i64],
+	mut more: Vec[i64],
+) {
+	for v in walk.arena.variable_ids(term) {
+		if added.contains(v) {
+			continue
+		}
+		let held = walk.unnamed.get(v) ?? continue
+		added.insert(v)
+		more.extend(held.clone())
+	}
 }
 
 /// **What is known of a linear term, as constants**: a candidate from
@@ -5833,9 +5867,19 @@ fn bounding_length_unnamed(
 	if !context.lengths.contains(node_key(receiver)) {
 		return null
 	}
-	let name = f"unnamed#{walk.codes}"
+	let length = length_of(f"unnamed#{walk.codes}")
 	walk.codes += 1
-	return bounding_length_named(walk, name, context.sized.contains(node_key(receiver)))
+	let n = walk.arena.var(length)
+	walk.typed.insert(length.clone(), "i64")
+	let zero = walk.arena.int(0)
+	let mut held: Vec[i64] = [walk.arena.ge(n, zero)]
+	if context.sized.contains(node_key(receiver)) {
+		let most = walk.arena.int(length_below())
+		held.push(walk.arena.le(n, most))
+	}
+	let id = walk.arena.variable_id(length) ?? return null
+	walk.unnamed.insert(id, held)
+	return n
 }
 
 /// **The list whose length `list.len()` is, read at `node`**: the text `s`
