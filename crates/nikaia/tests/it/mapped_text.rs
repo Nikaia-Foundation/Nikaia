@@ -73,7 +73,7 @@ fn a_mapping_is_bytes_and_its_text_names_the_bad_byte() {
     );
     assert_eq!(lines[1], "ab");
     assert!(lines[2].starts_with("text: "), "{out}");
-    assert!(lines[2].contains("(at byte 10)"), "{out}");
+    assert!(lines[2].contains(":1 (byte 10)"), "{out}");
     assert_eq!(lines.len(), 3, "{out}");
 }
 

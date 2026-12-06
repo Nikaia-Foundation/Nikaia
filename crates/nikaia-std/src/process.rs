@@ -292,10 +292,15 @@ pub async fn run(
         crate::rt::io::beside(move || started(&found, &args, &dir, environment, within, streams))
             .await
             .map_err(|e| IoError::of(e, &named))?;
+    // The bad line is a view of what the child wrote (ADR-not-text-v1 D1, D2).
+    let not_text = |what: String, e: std::string::FromUtf8Error| {
+        let at = e.utf8_error().valid_up_to();
+        crate::io::BadText::in_whole(what, &crate::bytes::Bytes::from(e.into_bytes()), at)
+    };
     let stdout = String::from_utf8(finished.stdout)
-        .map_err(|_| IoError::NotText(format!("{named}'s standard output")))?;
+        .map_err(|e| not_text(format!("{named}'s standard output"), e))?;
     let stderr = String::from_utf8(finished.stderr)
-        .map_err(|_| IoError::NotText(format!("{named}'s standard error")))?;
+        .map_err(|e| not_text(format!("{named}'s standard error"), e))?;
     let status = finished.waited.status;
     Ok(Output {
         code: status.code().map(i64::from).unwrap_or(-1),

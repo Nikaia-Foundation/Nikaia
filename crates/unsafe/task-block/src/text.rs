@@ -209,11 +209,18 @@ impl Text {
     /// `bytes` as text where they are UTF-8, in their place.
     #[inline]
     pub fn from_utf8(bytes: List<u8>) -> Result<Text, std::str::Utf8Error> {
+        Text::try_from_utf8(bytes).map_err(|(_, e)| e)
+    }
+
+    /// [`Text::from_utf8`], the bytes handed back with the failure, so that
+    /// whoever reports it can point into them.
+    #[inline]
+    pub fn try_from_utf8(bytes: List<u8>) -> Result<Text, (List<u8>, std::str::Utf8Error)> {
         match std::str::from_utf8(&bytes) {
             Ok(_) => Ok(Text {
                 bytes: bytes.into_items(),
             }),
-            Err(e) => Err(e),
+            Err(e) => Err((bytes, e)),
         }
     }
 

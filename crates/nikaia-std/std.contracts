@@ -838,13 +838,17 @@ signature = "() -> Vec[u8]"
 # because the signature hands back a `Seq` and names no type. The item is
 # written `ref String` with no source named: its source is the stream's pool
 # (ADR-stream-buffers-v1 D10).
+#
+# A line that is not UTF-8 fails with `NotText`, whose `line` the reader counts
+# a buffer at a time; `numbered: false` counts nothing, and `line` is `null`
+# (ADR-not-text-v1 D4).
 [fn."io::lines"]
 pub = true
 panics = false
 provenance = "untrusted"
 iterates = "stream"
 touches = ["stdin write"]
-signature = "() -> Seq[ref String] pauses throws"
+signature = "(; numbered: bool = true) -> Seq[ref String] pauses throws"
 
 # The whole of standard input, as text.
 #
@@ -6548,7 +6552,8 @@ signature = "(self: ref io::IoError) -> String"
 #
 # Part I 7.1's error type, for the library: `NotFound(what)` where the thing is
 # not there, `PermissionDenied(what)` where this program may not have it,
-# `NotText(what)` where the bytes are not UTF-8, `Outside(what)` where a name
+# `NotText(t)` where the bytes are not UTF-8 (`t` an `io::BadText`: where, the
+# bad line, its offset and its line), `Outside(what)` where a name
 # would leave the `fs::Root` it was given, and `Other(what)` for
 # everything else the operating system said. A `catch` that only passes the
 # failure on names nothing; one that takes it apart writes `use std::io` and
@@ -6574,7 +6579,20 @@ compares = true
 # Each carries what it was about, which is
 # [ADR-280](../../docs/specification/adr/adr-280.md) D5's *the variant is the
 # kind and it carries the thing*.
-variants = ["NotFound(fs::Path)", "PermissionDenied(fs::Path)", "NotText(String)", "Outside(fs::Path)", "Other(String)"]
+variants = ["NotFound(fs::Path)", "PermissionDenied(fs::Path)", "NotText(io::BadText)", "Outside(fs::Path)", "Other(String)"]
+
+# Where bytes that are not text were, and what they were: `NotText`'s payload
+# (ADR-not-text-v1 D1).
+#
+# `what` is where they came from (a file's name, `standard input`), `bytes` the
+# line that holds the first bad byte, without its `\n`, `offset` that byte's
+# position from the start of the input, counted from 0, and `line` its line,
+# counted from 1, `null` where a stream was read with `numbered: false`.
+[type."io::BadText"]
+pub = true
+crosses = true
+compares = true
+fields = ["pub what: String", "pub bytes: Bytes", "pub offset: i64", "pub line: i64?"]
 
 # **What a parse fails with** ([ADR-grammar-actions-v1](../../docs/specification/adr/adr-grammar-actions-v1.md)
 # D4), and the end of the last `"?"` in this tree. A `dsl` entry rule's ledger
