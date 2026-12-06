@@ -463,14 +463,10 @@ fn property_mark() -> String {
 
 /// **The path a property's name is keyed under** (ADR-381 D1), where `name`
 /// is one: `xs` of `xs.prop@p()`.
-/// Most names asked are no property: one without the mark's `@` is
-/// answered by a byte search, before the mark is built and searched (#3322:
-/// the prover asks this of every number in scope at every statement).
 fn property_base(name: ref String) -> String? {
-	if !name.contains("@") {
-		return null
-	}
-	let at = name.find(f".{property_mark()}") ?? return null
+	// `.` and `property_mark()` written as one literal: most names asked are
+	// no property, and the miss then allocates nothing (#2382).
+	let at = name.find(".prop@") ?? return null
 	return name.before(at.start).clone()
 }
 

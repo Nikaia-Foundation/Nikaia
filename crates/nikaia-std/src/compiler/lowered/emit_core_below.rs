@@ -219,6 +219,143 @@ pub(crate) fn emit_resize_args(next: &Stmt) -> Vec<&Expr> {
     out
 }
 
+pub(crate) fn emit_zeroed_list(world: &EmitWorld<'_, '_, '_, '_>, value: &str, count: &str, place: &str) -> Option<String> {
+    let bs = zero_bytes(value);
+    let placed = if place == "" { "nikaia_std::block::Place::Outside" } else { place };
+    let pattern = zero_struct(world, value, &bs);
+    if pattern.is_some() { return Some(format!("nikaia_std::block::zeroed_list!({}, {}, {}, {})", value, count, placed, nikaia_std::index::or(pattern.as_deref(), || ""))); }
+    if zero_space(&bs, zero_part(value, &bs, 0)) != bs.len() as i64 { return None; }
+    if place == "" { return Some(format!("nikaia_std::block::List::zeroed({}, {})", value, count)); }
+    Some(format!("nikaia_std::block::List::zeroed_in({}, {}, {})", value, count, place))
+}
+
+pub(crate) fn zero_bytes(text: &str) -> Vec<i64> {
+    let mut out: Vec<i64> = vec![];
+    for b in text.bytes() { out.push(b as i64); }
+    out
+}
+
+pub(crate) fn zero_at(bs: &[i64], at: i64) -> i64 {
+    if at < 0 || at >= bs.len() as i64 { return -1; }
+    *unsafe { nikaia_std::proven::read(&bs, (at) as usize) }
+}
+
+pub(crate) fn zero_space(bs: &[i64], at: i64) -> i64 {
+    if at < 0 { return -1; }
+    let mut i = at;
+    while zero_at(bs, i) == 32 { i = unsafe { nikaia_std::proven::add::<i64>(i, 1) }; }
+    i
+}
+
+pub(crate) fn zero_word_byte(b: i64) -> bool { b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 95 }
+
+pub(crate) fn zero_word_end(bs: &[i64], at: i64, dots: bool) -> i64 {
+    let mut i = at;
+    while zero_word_byte(zero_at(bs, i)) || dots && zero_at(bs, i) == 46 { i += 1; }
+    i
+}
+
+pub(crate) fn zero_part(text: &str, bs: &[i64], at: i64) -> i64 {
+    let i = zero_space(bs, at);
+    let b = zero_at(bs, i);
+    if b == 40 { return zero_parts_until(text, bs, unsafe { nikaia_std::proven::add::<i64>(i, 1) }, 41); }
+    if b == 91 {
+        let first = zero_part(text, bs, unsafe { nikaia_std::proven::add::<i64>(i, 1) });
+        let semi = zero_space(bs, first);
+        if first >= 0 && zero_at(bs, semi) == 59 {
+            let k = zero_space(bs, unsafe { nikaia_std::proven::add::<i64>(semi, 1) });
+            let e = zero_word_end(bs, k, false);
+            let close = zero_space(bs, e);
+            if e > k && zero_at(bs, close) == 93 { return unsafe { nikaia_std::proven::add::<i64>(close, 1) }; }
+            return -1;
+        }
+        return zero_parts_until(text, bs, unsafe { nikaia_std::proven::add::<i64>(i, 1) }, 93);
+    }
+    if b < 0 || !zero_word_byte(b) { return -1; }
+    let e = zero_word_end(bs, i, b >= 48 && b <= 57);
+    let word = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(i..e))) {
+        Ok(value) => value,
+        Err(_error) => { return -1; },
+    };
+    if word == "false" || zero_literal(word) { return e; }
+    -1
+}
+
+pub(crate) fn zero_parts_until(text: &str, bs: &[i64], at: i64, close: i64) -> i64 {
+    let mut i = at;
+    let mut parts = 0;
+    while i >= 0 {
+        let next = zero_space(bs, i);
+        if parts > 0 && zero_at(bs, next) == close { return next + 1; }
+        let end = zero_space(bs, zero_part(text, bs, next));
+        if end < 0 { return -1; }
+        parts += 1;
+        if zero_at(bs, end) == 44 { i = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; } else if zero_at(bs, end) == close { return end + 1; } else { return -1; }
+    }
+    -1
+}
+
+pub(crate) fn zero_literal(word: &str) -> bool {
+    let mut core = nikaia_std::block::Text::from(word.to_string());
+    let radix = nikaia_std::index::or_maybe(word.strip_prefix("0x"), || nikaia_std::index::or_maybe(word.strip_prefix("0o"), || word.strip_prefix("0b")));
+    if radix.is_some() { core = format!("0{}", nikaia_std::index::or(radix, || "")); } else {
+        for suffix in ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64"] {
+            let bare = word.strip_suffix(AsRef::<str>::as_ref(suffix));
+            if bare.is_some() {
+                core = format!("{}", nikaia_std::index::or(bare, || ""));
+                break;
+            }
+        }
+    }
+    if !core.starts_with('0') { return false; }
+    for c in core.bytes() {
+        let b = c as i64;
+        if b != 48 && b != 95 && !(b == 46 && radix.is_none()) { return false; }
+    }
+    true
+}
+
+pub(crate) fn zero_struct(world: &EmitWorld<'_, '_, '_, '_>, value: &str, bs: &[i64]) -> Option<String> {
+    let e = zero_word_end(bs, 0, false);
+    let name = match nikaia_std::bytes::text_of_a_cut(&*value, nikaia_std::index::get(&value.as_bytes(), nikaia_std::index::at(0..e))) {
+        Ok(value) => value,
+        Err(_error) => { return None; },
+    };
+    if e == 0 || !zero_declared_plain(world, name) { return None; }
+    let open = zero_space(bs, e);
+    if zero_at(bs, open) != 123 { return None; }
+    let mut fields: Vec<&str> = vec![];
+    let mut i = zero_space(bs, unsafe { nikaia_std::proven::add::<i64>(open, 1) });
+    while zero_at(bs, i) != 125 {
+        let fe = zero_word_end(bs, i, false);
+        let field = match nikaia_std::bytes::text_of_a_cut(&*value, nikaia_std::index::get(&value.as_bytes(), nikaia_std::index::at(i..fe))) {
+            Ok(value) => value,
+            Err(_error) => { return None; },
+        };
+        let colon = zero_space(bs, fe);
+        if fe == i || zero_at(bs, colon) != 58 { return None; }
+        let end = zero_space(bs, zero_part(value, bs, unsafe { nikaia_std::proven::add::<i64>(colon, 1) }));
+        if end < 0 { return None; }
+        fields.push(field);
+        if zero_at(bs, end) == 44 { i = zero_space(bs, unsafe { nikaia_std::proven::add::<i64>(end, 1) }); } else if zero_at(bs, end) == 125 { i = end; } else { return None; }
+    }
+    if unsafe { nikaia_std::proven::add::<i64>(i, 1) } != bs.len() as i64 { return None; }
+    Some(format!("{} {{ {} }}", name, nikaia_std::block::Text::from(fields.join(", "))))
+}
+
+pub(crate) fn zero_declared_plain(world: &EmitWorld<'_, '_, '_, '_>, name: &str) -> bool {
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Struct { name: declared, generics, .. } => {
+                let declared = *declared;
+                if generics.is_empty() && emit_text(world, declared) == name { return true; }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
 pub(crate) fn emit_arm_values(arms: &[SelectArm]) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
     for arm in arms.iter() {

@@ -253,7 +253,7 @@ impl EmitState {
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         if signature.takes_a_receiver() { return Ok(()); }
         for i in 0..args.len() as i64 {
-            if ((i) as usize) >= signature.params.len() || !nikaia_std::list::contains(&borrows, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) { continue; }
+            if i >= signature.params.len() as i64 || !nikaia_std::list::contains(&borrows, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) { continue; }
             let arg = unsafe { nikaia_std::proven::read(&args, (i) as usize) };
             let made = match arg {
                 Expr::Call { .. } => true,
@@ -261,13 +261,22 @@ impl EmitState {
                 Expr::Binary { .. } => self.emit_core_a_concatenation(arg),
                 _ => false,
             };
-            if !made { continue; }
+            let arg_key = node_key(arg);
+            let (before, after) = emit_leaf_wrapped(&self.facts.nullable_args, arg_key)?;
+            let in_an_option = before == "Some(" && self.facts.lent_args.contains(&arg_key) && self.emit_arg_opening(world, &callee, None, i) == "";
+            if !made && !in_an_option { continue; }
             if caught && (self.emit_call_fails(world, arg) || self.emit_catch_nests_a_failure(world, arg)) { continue; }
-            let key = node_key(arg);
+            let key = arg_key;
             walk.held.remove(&key);
             let name = format!("__nikaia_held_{}", walk.held.len() as i64);
             out.push(&format!("let {} = ", name));
+            if in_an_option { out.push(&before); }
             self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
+            if in_an_option && emit_arg_names_a_place(arg) && !self.facts.kept_functions.contains_key(&key) { out.push(".clone()"); }
+            if in_an_option {
+                out.push(&after);
+                walk.held_options.insert(key);
+            }
             out.push(&format!(";\n{}", nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))));
             walk.held.insert(key, name);
         }

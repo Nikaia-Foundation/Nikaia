@@ -73,6 +73,9 @@ pub struct VcAsk {
 	/// ADR-text-positions-v3 D9, #2523): by the first byte of the `let` that
 	/// binds one, or of the function that takes them, each name and its text.
 	pub positions: ref collections::BTreeMap[i64, Vec[(String, Expr)]],
+	/// The values lent into a `ref` field of a struct literal, by their
+	/// nodes (`lent_fields`, ADR-views-v4 D37, #3019).
+	pub lent_fields: ref collections::BTreeSet[i64],
 }
 
 struct VcView {
@@ -1423,6 +1426,163 @@ fn vc_position_parameters(at: ref Span, ask: ref VcAsk) -> Vec[VcView] {
 }
 
 /// A block, with `seeds` views of its own from its first statement on.
+/// **A literal's part lent into a `ref` field, kept by a local**
+/// (ADR-views-v4 D9, D37, #3019): `let e = E { v: ns[0].raw }`, or
+/// `es.push(E { v: n.raw })` in a loop over `ns`. The local views what the
+/// part was read from while it is used, as a `let` view of the place does,
+/// so a change of `ns` then is refused (`NK2305`); a loop's binding is an
+/// element of what the loop walks. A statement nested in this one counts
+/// where the local is declared outside it.
+fn vc_stored_views(
+	stmt: ref Stmt,
+	at: ref Span,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+	walk: ref VcWalk,
+) -> Vec[VcView] sync {
+	let mut out: Vec[VcView] = []
+	if ask.lent_fields.len() == 0 {
+		return out
+	}
+	let loops: collections::BTreeMap[String, (String, String)] = collections::BTreeMap()
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	vc_stored_in(stmt, at, true, loops, declared, outer, ask, walk, out)
+	return out
+}
+
+/// `vc_stored_views` of one statement, `top` where it is the walked one:
+/// `loops` maps a loop's binding to the root and the place it walks, and
+/// `declared` holds the names declared in the blocks nested so far.
+fn vc_stored_in(
+	stmt: ref Stmt,
+	at: ref Span,
+	top: bool,
+	loops: ref collections::BTreeMap[String, (String, String)],
+	mut declared: collections::BTreeSet[String],
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+	walk: ref VcWalk,
+	mut out: Vec[VcView],
+) sync {
+	let mut parts: Vec[Expr] = []
+	let mut holder = String()
+	match stmt {
+		Stmt::Let { names, value, .. } => {
+			if top && names.len() == 1 {
+				holder = ask.names.resolve(names[0]).clone()
+				vc_lent_parts(value, ask, parts)
+			}
+			if !top {
+				for name in names {
+					declared.insert(ask.names.resolve(name).clone())
+				}
+			}
+		}
+		Stmt::Assign { target, value, .. } => {
+			holder = (root_of(ask.names, target) ?? "").clone()
+			vc_lent_parts(value, ask, parts)
+		}
+		Stmt::Expr(expr) => {
+			match expr {
+				Expr::MethodCall { receiver, method, args, .. } => {
+					let name = ask.names.resolve(method)
+					for i in 0..<args.len() {
+						if vc_method_keeps(name, i as i64, ask, walk) {
+							vc_lent_parts(args[i], ask, parts)
+						}
+					}
+					holder = (root_of(ask.names, receiver) ?? "").clone()
+				}
+				else => {}
+			}
+		}
+		else => {}
+	}
+	if holder != "" && !declared.contains(holder) {
+		for part in parts {
+			let root = root_of(ask.names, part) ?? continue
+			let mut base = root.clone()
+			let mut path = vc_path_of(part, ask)
+			let walked = loops[root]
+			if walked != null {
+				let (of, place) = walked ?? continue
+				let rest = (path.strip_prefix(root) ?? "").clone()
+				base = of.clone()
+				path = if place == "" { f"{of}{rest}" } else { f"{place}{rest}" }
+			}
+			if base == holder {
+				continue
+			}
+			let (roots, read) = vc_through(base, path, outer)
+			out.push(VcView {
+				name: holder.clone(),
+				roots: roots,
+				parts: read,
+				made: at.clone(),
+				from: f"`{holder}` keeps a view into `{base}` here",
+				way_out: collections::BTreeMap(),
+				used: null,
+				call: null,
+				callee: null,
+				shown: [],
+				help: f"Use `{holder}` before this change, or put a copy of the text into it with `.clone()`.",
+				looped: false,
+				exclusive: false,
+				lent_only: false,
+			})
+		}
+	}
+	let mut inner_loops = loops.clone()
+	match stmt {
+		Stmt::For { bindings, iter, .. } => {
+			let walked = (root_of(ask.names, iter) ?? "").clone()
+			if walked != "" {
+				for binding in bindings {
+					inner_loops.insert(
+						ask.names.resolve(binding).clone(),
+						(walked.clone(), vc_path_of(iter, ask)),
+					)
+				}
+			}
+		}
+		else => {}
+	}
+	for block in check_visit_stmt_blocks(stmt) {
+		let mut inner_declared = declared.clone()
+		for inner in block.stmts {
+			vc_stored_in(inner.node, at, false, inner_loops, inner_declared, outer, ask, walk, out)
+		}
+	}
+}
+
+/// The parts of a literal lent into a `ref` field, through the literals
+/// nested in it: `E { v: n.raw }`, `[E { v: n.raw }]`, `(E { v: n.raw }, 1)`.
+fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
+	match value {
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				let given = field.value ?? continue
+				if ask.lent_fields.contains(node_key(given)) {
+					out.push(given.clone())
+				} else {
+					vc_lent_parts(given, ask, out)
+				}
+			}
+		}
+		Expr::Tuple(items, _) => {
+			for item in items {
+				vc_lent_parts(item, ask, out)
+			}
+		}
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				vc_lent_parts(item, ask, out)
+			}
+		}
+		else => {}
+	}
+}
+
 fn vc_block_from(
 	block: ref Block,
 	outer: ref Vec[VcView],
@@ -1484,6 +1644,11 @@ fn vc_block_from(
 				}
 			}
 			else => {}
+		}
+		// **A local that keeps a literal's part lent into a `ref` field**
+		// views what the part was read from (#3019).
+		for view in vc_stored_views(stmt.node, at, views, ask, walk) {
+			views.push(view)
 		}
 		// Nested blocks: a loop around a change uses what its body names.
 		let mut inner_views = views.clone()

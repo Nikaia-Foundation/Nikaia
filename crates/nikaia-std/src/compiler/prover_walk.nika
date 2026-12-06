@@ -4299,10 +4299,10 @@ fn prover_else(
 fn prover_join(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
-	then_scope: ref ProverScope,
+	then_scope: ProverScope,
 	then_leaves: bool,
 	then_branch: ref Block,
-	else_scope: ref ProverScope,
+	else_scope: ProverScope,
 	else_leaves: bool,
 	else_branch: ref Block?,
 	span: Span,
@@ -4321,14 +4321,14 @@ fn prover_join(
 		}
 	let sides = [
 		ProverArm {
-			scope: then_scope.clone(),
+			scope: then_scope,
 			leaves: then_leaves,
 			assigns: then_assigns,
 			own: prover_own_names(then_branch, words),
 			tag: f"{span.start}t",
 		},
 		ProverArm {
-			scope: else_scope.clone(),
+			scope: else_scope,
 			leaves: else_leaves,
 			assigns: else_assigns,
 			own: prover_else_own_names(else_branch, words),
