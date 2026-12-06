@@ -1531,6 +1531,18 @@ fn check_core_call_named_call[H: CheckHost](
 			state.facts.list_indices.insert(id_of(func) as i64)
 		}
 	}
+	// **So is a store** (ADR-377 D14): the cut it writes, as many bytes as
+	// the vector handed holds.
+	if lanes
+		&& (name == "simd::store" || name == "simd::store_be")
+		&& args.len() == 3
+		&& found.len() == 3 {
+			let written = check_simd_bytes(found[2])
+			if written != 0 {
+				state.facts.simd_loads.insert(id_of(func) as i64, written)
+				state.facts.list_indices.insert(id_of(func) as i64)
+			}
+		}
 	// **A view of a parameter bound to a copied word is read at the call**
 	// (ADR-views-v4 D12, D4, #1239): `hand(3)` of `fn hand[T](x: T) -> T` hands
 	// back a view of `x`, and a view of a number is the number (ADR-279 D8);

@@ -12657,8 +12657,10 @@ fn bounding_expr(
 			// (ADR-376 D1).
 			// **A vector's load lies inside where its cut does** (ADR-377 D3):
 			// `0 <= at` and `at + n <= len`, `n` the most a `Lanes` reads.
+			// A store (D14) lies inside where its cut does too.
 			let loaded = context.simd_loads[node_key(func)] ?? 0
-			if loaded != 0 && args.len() == 2 {
+			let stored = loaded != 0 && args.len() == 3
+			if loaded != 0 && (args.len() == 2 || stored) {
 				let list = path_of(args[0], words)
 				let read = if loaded < 0 { -loaded } else { loaded }
 				if list != null
@@ -12688,7 +12690,7 @@ fn bounding_expr(
 			// **`std`'s `Wide` makers take their values and change none**
 			// (#2647): `Wide::of(a)` keeps what holds of `a`.
 			let handing = !context.wide_calls.contains_key(node_key(func))
-			if walk.checking && loaded == 0 {
+			if walk.checking && (loaded == 0 || stored) {
 				let mut handed: Vec[String] = []
 				for at in 0..<args.len() {
 					if hands_on(callee, at) && handing {
@@ -14199,10 +14201,17 @@ fn changed_by(
 				return
 			}
 			let callee = callee_params(func, context.around, words)
+			let simd = context.simd_loads.contains_key(node_key(func))
 			for at in 0..<args.len() {
 				let handed = path_of(args[at], words) ?? continue
+				// A vector's store changes its buffer's bytes, never its length
+				// (ADR-377 D14).
+				if simd && args.len() == 3 && at == 0 {
+					out.elements.insert(f"{handed}|*|")
+					continue
+				}
 				// A vector's load reads its bytes and changes nothing.
-				if hands_on(callee, at) && !context.simd_loads.contains_key(node_key(func)) {
+				if hands_on(callee, at) && !simd {
 					out.lengths.insert(handed.clone())
 					changed_falls(out, handed)
 					out.jumps.insert(handed.clone())
