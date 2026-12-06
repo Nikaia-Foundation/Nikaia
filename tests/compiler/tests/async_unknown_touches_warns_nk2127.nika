@@ -1,14 +1,14 @@
 // A task NK2104 cannot check, because a call in it has touches nothing
 // describes, is warned with NK2127, naming the call (ADR-async-v7 D46, #3146).
-// `env::var` has no `touches` line in `std.contracts`.
-use std::env
+// `mem::usage` has no `touches` line in `std.contracts` (ADR-touch-kinds-v1 D6).
+use std::mem
 
-fn look() -> String {
-	return env::var("NIKAIA_NK2127_UNSET") ?? "unset"
+fn look() -> i64 {
+	return mem::usage()
 }
 
 fn main() throws {
 	let seen = async look()
 	let n = 1 + 2
-	println(f"{seen} {n}")
+	println(f"{seen >= 0} {n}")
 }

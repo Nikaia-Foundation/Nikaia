@@ -1,0 +1,24 @@
+// Two tasks that join handles the walk cannot name meet on them
+// (ADR-touch-kinds-v1 D5, #3211): a handle reached through a loop's binding
+// is `handle` unnamed, which meets every handle, NK2104.
+fn work(n: i64) -> i64 {
+	return n
+}
+
+fn finish_all(mut hs: Vec[TaskHandle[i64]]) -> i64 throws {
+	let mut total = 0
+	while true {
+		let h = hs.pop() ?? break
+		total += h.join()
+	}
+	return total
+}
+
+fn main() throws {
+	let a = async(detached) fn { work(1) }
+	let b = async(detached) fn { work(2) }
+	let (x, y) = async {
+		(async finish_all([a]), async finish_all([b]))
+	}
+	println(f"{x + y}")
+}

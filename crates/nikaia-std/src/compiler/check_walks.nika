@@ -515,21 +515,117 @@ fn check_walks_lock_door(
 ) -> CheckWalksDoor {
 	return match value {
 		Expr::MethodCall { receiver, method, args, config, .. } => {
-			if config.len() > 0 {
-				return CheckWalksDoor::NotADoor
+			let door = words.resolve(method).clone()
+			if config.len() == 0 {
+				let locked = check_walks_door_on(
+					state,
+					value,
+					receiver,
+					door.clone(),
+					args,
+					words,
+					walking,
+				)
+				match locked {
+					CheckWalksDoor::NotADoor => {},
+					else => return locked,
+				}
 			}
-			check_walks_door_on(
-				state,
-				value,
-				receiver,
-				words.resolve(method).clone(),
-				args,
-				words,
-				walking,
-			)
+			check_walks_resource_door(state, value, receiver, door, config, words, walking)
 		},
 		else => CheckWalksDoor::NotADoor,
 	}
+}
+
+// A method of a channel's end, a task handle or a child process called on
+// the local or parameter that holds it (ADR-touch-kinds-v1 D5): what the
+// type's entry in `std`'s ledger says of its `self` is that binding's, so
+// `tx.send(1)` and `other.send(2)` meet on nothing and two sends on `tx`
+// meet. Where the entry says nothing, it is no door and the ledger walk
+// reads the call.
+fn check_walks_resource_door(
+	state: ref CheckState,
+	value: ref Expr,
+	receiver: ref Expr,
+	door: String,
+	config: ref Vec[ConfigArg],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksDoor {
+	let name = match receiver {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	let held = state.lookup(name) ?? return CheckWalksDoor::NotADoor
+	let ty = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	if !ty.contains("::")
+		&& (state.structs.contains_key(ty) || state.enums.contains_key(ty) || walking.own.types.contains_key(ty)) {
+			return CheckWalksDoor::NotADoor
+		}
+	let owner = bound_owner(ty) ?? return CheckWalksDoor::NotADoor
+	let mut options: Vec[String] = []
+	for option in config {
+		options.push(words.resolve(option.name).clone())
+	}
+	let key = if options.is_empty() {
+		f"{owner}::{door}"
+	} else {
+		f"{owner}::{door}({options.join(", ")})"
+	}
+	let contract = walking.library.functions[key] ?? return CheckWalksDoor::NotADoor
+	if !contract.touches_known {
+		return CheckWalksDoor::NotADoor
+	}
+	let mut reaches: Vec[Reached] = []
+	for touch in contract.touches {
+		let on_self = touch.parameter?.clone() ?? ""
+		if on_self == "self" {
+			reaches.push(Reached {
+				kind: touch.kind.clone(),
+				named: name.clone(),
+				unknown: false,
+				write: touch.write,
+			})
+		} else if touch.parameter == null {
+			reaches.push(Reached {
+				kind: touch.kind.clone(),
+				named: touch.named?.clone(),
+				unknown: false,
+				write: touch.write,
+			})
+		} else {
+			return CheckWalksDoor::NotADoor
+		}
+	}
+	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentions)
+	let args = match value {
+		Expr::MethodCall { args, .. } => args.clone(),
+		else => [],
+	}
+	for arg in args {
+		let inside = check_walks_task_operations(state, arg, words, walking)
+			?? return CheckWalksDoor::Unaccounted
+		for operation in inside {
+			reaches.extend(operation.reaches.clone())
+		}
+	}
+	for option in config {
+		let inside = check_walks_task_operations(state, option.value, words, walking)
+			?? return CheckWalksDoor::Unaccounted
+		for operation in inside {
+			reaches.extend(operation.reaches.clone())
+		}
+	}
+	return CheckWalksDoor::Door(Operation {
+		binds: null,
+		mentions: mentions,
+		reaches: reaches,
+		callee: key,
+	})
 }
 
 // The door `door` on `receiver`, where it is a lock's.

@@ -3682,7 +3682,7 @@ pub mod node_numbers {
 }
 pub mod order {
     #[allow(unused_imports)]
-    pub use super::{Operation, Accounted, Verdict, verdict, group_verdict, group_of, accounted, OneCall, task_report, par_report, ParSite, ParPause, par_sites, par_sites_checked};
+    pub use super::{Operation, Accounted, Verdict, verdict, group_verdict, group_of, named_by_binding, bound_owner, accounted, OneCall, task_report, par_report, ParSite, ParPause, par_sites, par_sites_checked};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -4000,4 +4000,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "58d3f22296edef6b839ef4d29ddfa36ed51abf921b7ddf3d805639cffd7e8382";
+pub const LOWERED_DIGEST: &str = "82b32e29694331d35ff25b0bc3dfd7a0e016d58e348876c2716602955402bd54";
