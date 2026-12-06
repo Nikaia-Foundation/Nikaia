@@ -140,6 +140,23 @@ fn check_core_stmt_arms_all_reads(state: ref CheckState, value: ref Expr) -> boo
 	}
 }
 
+/// A name bound as a view of what a map keeps (#739).
+fn check_core_stmt_a_map_view_name(state: ref CheckState, world: ref CheckWorld, target: ref Expr) -> bool sync {
+	return match target {
+		Expr::Variable(name, _) => check_core_ops_a_map_view(state, world.words.resolve(name)),
+		else => false,
+	}
+}
+
+/// **What a map lends of what it keeps**: a view of it, of a tuple the
+/// views of its parts (#739).
+fn check_core_stmt_a_map_view_of(inner: ref Ty) -> Ty {
+	return match inner {
+		Ty::Tuple(parts) => views_of_parts(parts),
+		else => view_of_type(inner),
+	}
+}
+
 /// A call of `get`, by its method's name.
 fn check_core_stmt_a_get(world: ref CheckWorld, read: ref Expr) -> bool sync {
 	return match read {
@@ -2355,7 +2372,7 @@ fn check_core_stmt_let[H: CheckHost](
 					if inner.is_a_view() {
 						bound.clone()
 					} else {
-						Ty::Nullable(view_of_type(inner))
+						Ty::Nullable(check_core_stmt_a_map_view_of(inner))
 					}
 				},
 				else => bound.clone(),
@@ -3084,6 +3101,20 @@ fn check_core_stmt_assign[H: CheckHost](
 	}
 	let mut found = check_core_expr(state, world, host, value, span)
 	state.flow.lambda_expected = null
+	// **A map's read assigned to a name bound as a view of a map is a view
+	// as well**, as the `let` typed it: `found = m.get(k)` after
+	// `let mut found = m.get(at)`.
+	if op == null
+		&& state.flow.map_read_sites.contains(id_of(value) as i64)
+		&& check_core_stmt_a_map_view_name(state, world, target) {
+			let viewed: Ty = match found {
+				Ty::Nullable(inner) => if a_view_or_views(inner) { found.clone() } else {
+					Ty::Nullable(check_core_stmt_a_map_view_of(inner))
+				},
+				else => found.clone(),
+			}
+			found = viewed
+		}
 	// **A cut on the left of `=` is written into** (ADR-collections-v4
 	// D44, #3093): what it is given is copied, not kept.
 	let cut_write = op == null

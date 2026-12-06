@@ -1,0 +1,28 @@
+// **A map's read of a tuple is a tuple of views** (#739): the parts bound
+// from it are views of what the map keeps, typed, and a part's method is
+// answered.
+use std::collections
+
+fn first(loops: ref collections::BTreeMap[String, (String, String)], root: String) -> String {
+	let walked = loops[root]
+	if walked != null {
+		let (of, place) = walked ?? return ""
+		let mut base = of.clone()
+		base.push_str(place)
+		return base
+	}
+	return ""
+}
+
+fn main() throws {
+	let mut loops: collections::BTreeMap[String, (String, String)] = collections::BTreeMap()
+	loops.insert("a", ("b", "c"))
+	let mut found = loops.get("a")
+	if found == null {
+		found = loops.get("z")
+	}
+	println(first(loops, "a"))
+	println(first(loops, "z"))
+	let (x, y) = found ?? return
+	println(f"{x}{y}")
+}

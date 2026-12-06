@@ -1,0 +1,19 @@
+// **A part of a map's read of a tuple is typed** (#739): text bound where a
+// number is declared is refused by the checker, not left to Rust.
+use std::collections
+
+fn first(loops: ref collections::BTreeMap[String, (String, String)], root: String) -> i64 {
+	let walked = loops[root]
+	if walked != null {
+		let (of, place) = walked ?? return 0
+		let n: i64 = of.clone()
+		return n
+	}
+	return 0
+}
+
+fn main() throws {
+	let mut loops: collections::BTreeMap[String, (String, String)] = collections::BTreeMap()
+	loops.insert("a", ("b", "c"))
+	println(f"{first(loops, "a")}")
+}
