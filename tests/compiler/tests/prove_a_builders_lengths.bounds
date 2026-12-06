@@ -1,8 +1,8 @@
-bounds in tests/prove_a_builders_lengths.nika: 11 indexes, 10 proved; 6 operations, 2 proved
+bounds in tests/prove_a_builders_lengths.nika: 11 indexes, 10 proved; 6 operations, 3 proved
     31  self.col[m]                               proved
     32  self.holds[a]                             proved
     33  s += self.row[a] + self.lits[2 * a].len()  checked: a counter the loop on line 31 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
-    33  self.row[a] + self.lits[2 * a].len()      checked: a value read out of a list, of which the walk knows no fact (#797, #798): another read
+    33  self.row[a] + self.lits[2 * a].len()      proved
     33  self.row[a]                               proved
     33  self.lits[2 * a]                          proved
     33  2 * a                                     checked: a value read out of a list, of which the walk knows no fact (#797, #798): another read

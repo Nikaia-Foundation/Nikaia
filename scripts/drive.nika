@@ -1843,10 +1843,16 @@ fn drive_merge_try(cause: String, lower: String, build: String, badges: String, 
 	// conflicted ledger or badge is generated too (drive_is_generated): it
 	// takes their side and drive_merge_regenerate writes it again from the
 	// merged tree (a `packages/logic/nikaia.lock` conflict, 2026-11-20).
+	// A conflicted bounds expectation of a compiler test (drive_is_expectation)
+	// takes their side too and is blessed again with the merged compiler.
 	let mut sources: Vec[String] = []
 	let mut lowered = false
 	for p in unmerged.split(" ") {
-		if drive_is_generated(p) { lowered = true } else { sources.push(p.clone()) }
+		if drive_is_generated(p) {
+			lowered = true
+		} else if !drive_is_expectation(p) {
+			sources.push(p.clone())
+		}
 	}
 	if sources.len() > 0 {
 		let after = if lowered { " (lowered files re-lowered after)" } else { "" }
@@ -1882,6 +1888,14 @@ fn drive_is_generated(path: String) -> bool throws {
 		if path == ledger || path.ends_with("/" + ledger) { return true }
 	}
 	return false
+}
+
+// True for a bounds expectation of a compiler test
+// (`tests/compiler/tests/NAME.bounds`, `NAME.loops.bounds`): `nikaia test
+// --bless` writes it again from the test and the compiler, so a merge
+// conflict in it is settled by blessing the test with the merged compiler.
+fn drive_is_expectation(path: String) -> bool {
+	return path.starts_with("tests/compiler/tests/") && path.ends_with(".bounds")
 }
 
 fn drive_all_generated(paths: Vec[String]) -> bool throws {
@@ -2072,8 +2086,22 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	// One side changed no generator input since the merge base: the merged
 	// inputs are the other side's, so are its generated files, and nothing is
 	// built or lowered.
-	let fast = drive_merge_one_side(cause, unmerged, badges)
-	if fast { return }
+	// The tests whose bounds expectations conflicted: both sides changed them,
+	// so neither side's copy is right for the merged tree; they are blessed
+	// again once the merged compiler is built, and the fast path is not taken.
+	let mut bless: Vec[String] = []
+	if unmerged != "" {
+		for p in unmerged.split(" ") {
+			if !drive_is_expectation(p) { continue }
+			let file = p.strip_prefix("tests/compiler/tests/") ?? ""
+			let name = (file.strip_suffix(".loops.bounds") ?? (file.strip_suffix(".bounds") ?? "")).clone()
+			if name != "" && !bless.contains(name) { bless.push(name) }
+		}
+	}
+	if bless.len() == 0 {
+		let fast = drive_merge_one_side(cause, unmerged, badges)
+		if fast { return }
+	}
 	// The conflicted lowered paths take their side into the index, so the
 	// merged index is a tree to lower from.
 	if unmerged != "" {
@@ -2244,6 +2272,53 @@ fn drive_merge_regenerate(cause: String, unmerged: String, lower: String, build:
 	}
 	if changed.len() > 0 && !process::run("git", add).ok {
 		drive_merge_abort_paths(cause, unmerged, "re-lowering failed (git add of the lowered files)")
+	}
+	// The tests whose bounds expectations conflicted are blessed in the
+	// worktree with the compiler the lowering settled on; only their
+	// `.bounds` and `.loops.bounds` may change there. Any other file the
+	// bless rewrote (a `.stdout` or `.stderr`) is a test the merge broke,
+	// and escalates.
+	if bless.len() > 0 {
+		at = drive_now()
+		let exe = drive_abs(drive_tree_target()) + "/fast/nikaia"
+		if build != drive_merge_build() || !fs::exists(exe, drive_here()) {
+			drive_merge_abort_paths(cause, unmerged, "re-blessing failed (no compiler built from the merged tree)")
+		}
+		for name in bless.iter() {
+			let blessed = process::run("sh", ["-c", f"cd '{wt}/tests/compiler' && '{exe}' test --bless --filter '{name}' 2>&1"])
+			if !blessed.ok {
+				drive_log(drive_tail(blessed.stdout, 30))
+				drive_merge_abort_paths(cause, unmerged, f"re-blessing {name} failed")
+			}
+		}
+		times.push(f"bless {drive_now() - at}s")
+		let mut add_bounds: Vec[String] = ["add", "--"]
+		let mut reblessed: Vec[String] = []
+		// Against the merged index, not the worktree's HEAD, which is stale.
+		let staged_tree = drive_operand(process::run("git", ["write-tree"]).stdout.trim().clone())
+		if staged_tree == "" { drive_merge_abort_paths(cause, unmerged, "git write-tree of the merge failed") }
+		let listed = process::run("git", ["-C", wt.clone(), "diff", "--name-status", staged_tree, "--", "./tests/"])
+		if !listed.ok { drive_merge_abort_paths(cause, unmerged, "re-blessing failed (git diff in the worktree)") }
+		for line in listed.stdout.split("\n") {
+			let l = line.trim()
+			if l == "" { continue }
+			let words = l.split("\t").collect()
+			let path = words[words.len() - 1].clone()
+			if !drive_is_expectation(path) || !l.starts_with("M") {
+				drive_merge_abort_paths(cause, unmerged, f"re-blessing changed {path}, not a bounds expectation")
+			}
+			if !process::run("cp", [f"{wt}/{path}", "./" + path]).ok {
+				drive_merge_abort_paths(cause, unmerged, f"re-blessing failed (copying {path} from the worktree)")
+			}
+			add_bounds.push("./" + path)
+			reblessed.push(path.clone())
+			changed.push(path)
+		}
+		if reblessed.len() > 0 && !process::run("git", add_bounds).ok {
+			drive_merge_abort_paths(cause, unmerged, "re-blessing failed (git add of the bounds expectations)")
+		}
+		let what = if reblessed.len() == 0 { "nothing changed" } else { reblessed.join(" ") }
+		drive_log(f"MERGE re-blessed {bless.join(" ")}: {what}")
 	}
 	let tree = process::run("git", ["write-tree"])
 	if !tree.ok { drive_merge_abort_paths(cause, unmerged, "git write-tree of the merge failed") }
