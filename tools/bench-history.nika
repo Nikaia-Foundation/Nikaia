@@ -3,7 +3,7 @@
 // shown on the website's page `research/performance/`.
 //
 //     nikaia run tools/bench-history.nika -- append --history H --run R --date D --commit C --version V
-//     nikaia run tools/bench-history.nika -- page --history H --out DIR [--rustc TEXT]
+//     nikaia run tools/bench-history.nika -- page --history H --out DIR [--rustc TEXT] [--solvers TEXT]
 //
 // A run R holds one row per program counted, `suite case variant
 // instructions mispredicted`, tab-separated (`benches/game/game.nika --
@@ -30,6 +30,13 @@
 // the 1BRC panel a line per program, dashed at 1 codegen unit, solid at 16),
 // and `DIR/table.md`, the newest day's ratios: the game's, then the yaml
 // suites' (`yaml-*`) in the columns of `benches/yaml/README.md`, then 1BRC's.
+// The solver's rows (#3293, `scripts/solver.nika -- compare --instructions
+// --tsv`), suite `solver`, case an SMT-LIB logic, variant `ours`, `z3` or
+// `cvc5`, its instructions the median over the files all three solved and in
+// place of the mispredicted branches the files answered wrongly, draw a panel
+// of their own, ours divided by z3 (dashed) and by cvc5 (solid) per logic,
+// the line at 1 level, on a scale of 1/16 to 4, a wrong answer as a red ring;
+// and a solver section of the table, its wrong answers in a column.
 // The same H gives the same bytes.
 // Paths are relative to the working directory.
 use std::cli
@@ -224,6 +231,10 @@ fn is_yaml(suite: String) -> bool {
 	return suite.starts_with("yaml-")
 }
 
+fn is_solver(suite: String) -> bool {
+	return suite == "solver"
+}
+
 // The fewest instructions of a Rust program on `date` for `suite` and `case`
 // in `rows`, else 0.
 fn fastest_rust(rows: Vec[Row], date: String, suite: String, case: String) -> i64 {
@@ -247,11 +258,35 @@ struct Point {
 	variant: String,
 	nikaia: i64,
 	rust: i64,
+	// The solver's: either solver answered a file wrongly that day.
+	wrong: bool,
 }
 
 fn points(rows: Vec[Row]) -> Vec[Point] {
 	let mut out: Vec[Point] = []
 	for r in rows {
+		// The solver's line is ours over another solver, per logic.
+		if is_solver(r.suite) {
+			if r.variant != "ours" || r.instructions <= 0 { continue }
+			for other in ["z3", "cvc5"] {
+				for e in rows {
+					if e.suite == r.suite && e.date == r.date && e.case == r.case
+						&& e.variant == other && e.instructions > 0
+					{
+						out.push(Point {
+							day: day_number(r.date),
+							suite: r.suite.clone(),
+							case: r.case.clone(),
+							variant: other.clone(),
+							nikaia: r.instructions,
+							rust: e.instructions,
+							wrong: r.mispredicted > 0 || e.mispredicted > 0,
+						})
+					}
+				}
+			}
+			continue
+		}
 		if !is_nikaia(r.variant) || r.instructions <= 0 { continue }
 		let rust = fastest_rust(rows, r.date, r.suite, r.case)
 		// 1BRC's line is a program's, its two settings the variants.
@@ -269,6 +304,7 @@ fn points(rows: Vec[Row]) -> Vec[Point] {
 				variant: variant,
 				nikaia: r.instructions,
 				rust: rust,
+				wrong: false,
 			})
 		}
 	}
@@ -300,7 +336,8 @@ fn palette(i: i64) -> String {
 }
 
 // The chart's geometry: the plot area of a panel, the days on x and the
-// ratio on a log scale, 1/2 to 32, on y.
+// ratio on a log scale on y, six powers of two from 2 to the `low`: 1/2 to
+// 32, the solver's 1/16 to 4.
 fn left() -> i64 {
 	return 60
 }
@@ -324,15 +361,22 @@ fn x_of(day: i64, first: i64) -> i64 {
 	return left() + (day - first) * width() / (days() - 1)
 }
 
-fn y_of(top: i64, nikaia: i64, rust: i64) -> i64 {
+fn y_of(top: i64, low: i64, nikaia: i64, rust: i64) -> i64 {
+	let bottom = low as f64
 	let mut l = (nikaia as f64 / rust as f64).log2()
-	if l < -1.0 {
-		l = -1.0
+	if l < bottom {
+		l = bottom
 	}
-	if l > 5.0 {
-		l = 5.0
+	if l > bottom + 6.0 {
+		l = bottom + 6.0
 	}
-	return top + height() - ((l + 1.0) * height() as f64 / 6.0).round() as i64
+	return top + height() - ((l - bottom) * height() as f64 / 6.0).round() as i64
+}
+
+// A line drawn dashed: Nikaia as first written, with overflow checks on, at
+// one codegen unit, or ours over z3.
+fn is_dashed(variant: String) -> bool {
+	return variant == "first" || variant == "checks-on" || variant == "units-1" || variant == "z3"
 }
 
 fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
@@ -351,7 +395,18 @@ fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
 		let mut against = "the Rust entry's"
 		let mut dashed = "dashed: as first written"
 		let mut solid = "solid: written for speed"
-		if is_yaml(suite) {
+		let mut title = String()
+		let mut low = -1
+		let mut labels = ["1/2", "1", "2", "4", "8", "16", "32"]
+		let mut level = "Rust"
+		if is_solver(suite) {
+			title = f"solver: our solver's instructions ÷ z3's and cvc5's, median per logic, last {days()} days"
+			dashed = "dashed: ours ÷ z3"
+			solid = "solid: ours ÷ cvc5"
+			low = -4
+			labels = ["1/16", "1/8", "1/4", "1/2", "1", "2", "4"]
+			level = "level"
+		} else if is_yaml(suite) {
 			against = "the fastest Rust program's"
 			dashed = "dashed: overflow checks on"
 			solid = "solid: checks off"
@@ -360,19 +415,22 @@ fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
 			dashed = "dashed: 1 codegen unit"
 			solid = "solid: 16 codegen units"
 		}
-		out.push_str(f"<text x=\"{left()}\" y=\"{top - 16}\" font-size=\"14\" font-weight=\"bold\">{suite}: Nikaia's instructions ÷ {against}, last {days()} days</text>\n")
+		if !is_solver(suite) {
+			title = f"{suite}: Nikaia's instructions ÷ {against}, last {days()} days"
+		}
+		out.push_str(f"<text x=\"{left()}\" y=\"{top - 16}\" font-size=\"14\" font-weight=\"bold\">{title}</text>\n")
 		// The scale: a line at each power of two, the one at 1 for Rust.
 		for k in 0..<7 {
 			let y = top + height() - k * height() / 6
-			let label = ["1/2", "1", "2", "4", "8", "16", "32"][k].clone()
+			let label = labels[k].clone()
 			let mut stroke = "#dddddd"
-			if k == 1 {
+			if k == -low {
 				stroke = "#000000"
 			}
 			out.push_str(f"<line x1=\"{left()}\" y1=\"{y}\" x2=\"{left() + width()}\" y2=\"{y}\" stroke=\"{stroke}\"/>\n")
 			out.push_str(f"<text x=\"{left() - 8}\" y=\"{y + 4}\" text-anchor=\"end\">{label}</text>\n")
 		}
-		out.push_str(f"<text x=\"{left() + width() + 4}\" y=\"{top + height() - height() / 6 + 4}\">Rust</text>\n")
+		out.push_str(f"<text x=\"{left() + width() + 4}\" y=\"{top + height() + low * height() / 6 + 4}\">{level}</text>\n")
 		let mut day = first
 		while day <= newest {
 			if (newest - day) % 7 == 0 {
@@ -390,20 +448,23 @@ fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
 		}
 		for c in 0..<cases.len() {
 			let colour = palette(c)
-			for variant in ["first", "speed", "checks-on", "checks-off", "units-1", "units-16"] {
+			for variant in ["first", "speed", "checks-on", "checks-off", "units-1", "units-16", "z3", "cvc5"] {
 				let mut xy: Vec[String] = []
 				let mut marks = String()
 				for p in all {
 					if p.suite == suite && p.case == cases[c] && p.variant == variant {
 						let x = x_of(p.day, first)
-						let y = y_of(top, p.nikaia, p.rust)
+						let y = y_of(top, low, p.nikaia, p.rust)
 						xy.push(f"{x},{y}")
 						marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"2.5\" fill=\"{colour}\"/>\n")
+						if p.wrong {
+							marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"6\" fill=\"none\" stroke=\"#d62728\" stroke-width=\"2\"/>\n")
+						}
 					}
 				}
 				if xy.len() == 0 { continue }
 				let mut dash = ""
-				if variant == "first" || variant == "checks-on" || variant == "units-1" {
+				if is_dashed(variant) {
 					dash = " stroke-dasharray=\"6 4\""
 				}
 				out.push_str(f"<polyline points=\"{xy.join(" ")}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"1.5\"{dash}/>\n")
@@ -416,12 +477,16 @@ fn chart(all: Vec[Point], first: i64, newest: i64) -> String {
 		let y = top + cases.len() * 18 + 10
 		out.push_str(f"<text x=\"{left() + width() + 40}\" y=\"{y}\">{dashed}</text>\n")
 		out.push_str(f"<text x=\"{left() + width() + 40}\" y=\"{y + 16}\">{solid}</text>\n")
+		if is_solver(suite) {
+			out.push_str(f"<circle cx=\"{left() + width() + 46}\" cy=\"{y + 28}\" r=\"6\" fill=\"none\" stroke=\"#d62728\" stroke-width=\"2\"/>\n")
+			out.push_str(f"<text x=\"{left() + width() + 58}\" y=\"{y + 32}\">a wrong answer</text>\n")
+		}
 	}
 	out.push_str("</svg>\n")
 	return out
 }
 
-fn table(rows: Vec[Row], newest: String, rustc: String) -> String {
+fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> String {
 	let mut commit = String()
 	let mut version = String()
 	let mut cases: Vec[String] = []
@@ -429,7 +494,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String) -> String {
 		if r.date != newest { continue }
 		commit = r.commit.clone()
 		version = r.version.clone()
-		if is_yaml(r.suite) || is_brc(r.suite) { continue }
+		if is_yaml(r.suite) || is_brc(r.suite) || is_solver(r.suite) { continue }
 		let key = f"{r.suite}\t{r.case}"
 		if !cases.contains(key) {
 			cases.push(key)
@@ -459,6 +524,61 @@ fn table(rows: Vec[Row], newest: String, rustc: String) -> String {
 		}
 		out.push_str(f"1BRC, the whole run of 200 000 rows. {counted} (`benches/brc/brc.nika -- 200000 --tsv`): millions of instructions and of mispredicted branches at 1 and 16 codegen units, the Nikaia programs on one core, the human-written ones on every core; each ratio is the instructions over those of the fastest Rust program at the same setting (the C++ entry `human-lehuyduc` is not one).\n\n")
 		out.push_str(brc)
+	}
+	let solver = solver_table(rows, newest)
+	if solver.len() > 0 {
+		if out.len() > 0 {
+			out.push_str("\n")
+		}
+		let mut against = ""
+		if solvers.len() > 0 {
+			against = f" against {solvers}"
+		}
+		out.push_str(f"Our solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, ours divided by z3's and by cvc5's, and the files each answered wrongly.\n\n")
+		out.push_str(solver)
+	}
+	return out
+}
+
+// The newest day's solver rows: per logic the three medians, ours over z3
+// and over cvc5, and the wrong answers, in bold where there is one; empty
+// when the day holds none.
+fn solver_table(rows: Vec[Row], newest: String) -> String {
+	let mut logics: Vec[String] = []
+	for r in rows {
+		if r.date == newest && is_solver(r.suite) && !logics.contains(r.case) {
+			logics.push(r.case.clone())
+		}
+	}
+	if logics.len() == 0 { return String() }
+	let mut out = "| logic | ours (M) | z3 (M) | cvc5 (M) | ours ÷ z3 | ours ÷ cvc5 | wrong answers |\n"
+	out.push_str("|---|---:|---:|---:|---:|---:|---|\n")
+	for logic in logics {
+		let mut counts = [0, 0, 0]
+		let mut wrong: Vec[String] = []
+		let names = ["ours", "z3", "cvc5"]
+		for k in 0..<3 {
+			for r in rows {
+				if r.date != newest || !is_solver(r.suite) || r.case != logic { continue }
+				if r.variant != names[k] { continue }
+				counts[k] = r.instructions
+				if r.mispredicted > 0 {
+					wrong.push(f"{names[k]} {r.mispredicted}")
+				}
+			}
+		}
+		let mut cells = String()
+		for k in 0..<3 {
+			let shown = if counts[k] > 0 { millions(counts[k]) } else { "none" }
+			cells.push_str(f" {shown} |")
+		}
+		for k in 1..<3 {
+			let both = counts[0] > 0 && counts[k] > 0
+			let shown = if both { ratio(counts[0], counts[k]) } else { "none" }
+			cells.push_str(f" {shown} |")
+		}
+		let shown_wrong = if wrong.len() > 0 { f"**{wrong.join(", ")}**" } else { "none" }
+		out.push_str(f"| {logic} |{cells} {shown_wrong} |\n")
 	}
 	return out
 }
@@ -610,6 +730,7 @@ fn page(words: Vec[String]) throws {
 	let history = needed(words, "--history")
 	let dir = needed(words, "--out")
 	let rustc = flag(words, "--rustc")
+	let solvers = flag(words, "--solvers")
 	let rows = history_rows(fs::read_to_string(history, here()))
 	if rows.len() == 0 {
 		fail(f"{history} holds no row")
@@ -631,7 +752,7 @@ fn page(words: Vec[String]) throws {
 	}
 	let shown = points(window)
 	fs::write(f"{dir}/chart.svg", here(), chart(shown, first, last))
-	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc))
+	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc, solvers))
 }
 
 fn main() throws {
@@ -645,6 +766,6 @@ fn main() throws {
 	} else if command == "page" {
 		page(words)
 	} else {
-		fail("usage: append --history H --run R --date D --commit C --version V | page --history H --out DIR [--rustc TEXT]")
+		fail("usage: append --history H --run R --date D --commit C --version V | page --history H --out DIR [--rustc TEXT] [--solvers TEXT]")
 	}
 }

@@ -26,9 +26,16 @@ The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commi
 | ai2 | 5.5 | 0.0 | 1.00 | 5.5 | 0.0 | 1.00 |
 | human-beowolx | 10.3 | 0.0 | 1.87 | 160.3 | 0.0 | 29.15 |
 | human-lehuyduc | 1.5 | 0.1 | 0.27 | 1.5 | 0.1 | 0.27 |
+
+Our solver against z3 and cvc5. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, ours divided by z3's and by cvc5's, and the files each answered wrongly.
+
+| logic | ours (M) | z3 (M) | cvc5 (M) | ours ÷ z3 | ours ÷ cvc5 | wrong answers |
+|---|---:|---:|---:|---:|---:|---|
+| QF_LIA | 11.0 | 14.0 | 18.9 | 0.79 | 0.58 | none |
+| QF_LRA | 1.4 | 8.7 | 17.6 | 0.16 | 0.08 | **ours 1** |
 chart.svg:
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1300" viewBox="0 0 900 1300" font-family="sans-serif" font-size="12">
-<rect width="900" height="1300" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1620" viewBox="0 0 900 1620" font-family="sans-serif" font-size="12">
+<rect width="900" height="1620" fill="#ffffff"/>
 <text x="60" y="24" font-size="14" font-weight="bold">game: Nikaia's instructions ÷ the Rust entry's, last 30 days</text>
 <line x1="60" y1="280" x2="660" y2="280" stroke="#dddddd"/>
 <text x="52" y="284" text-anchor="end">1/2</text>
@@ -203,4 +210,56 @@ chart.svg:
 <text x="726" y="1040">1brc.nika</text>
 <text x="700" y="1064">dashed: 1 codegen unit</text>
 <text x="700" y="1080">solid: 16 codegen units</text>
+<text x="60" y="1304" font-size="14" font-weight="bold">solver: our solver's instructions ÷ z3's and cvc5's, median per logic, last 30 days</text>
+<line x1="60" y1="1560" x2="660" y2="1560" stroke="#dddddd"/>
+<text x="52" y="1564" text-anchor="end">1/16</text>
+<line x1="60" y1="1520" x2="660" y2="1520" stroke="#dddddd"/>
+<text x="52" y="1524" text-anchor="end">1/8</text>
+<line x1="60" y1="1480" x2="660" y2="1480" stroke="#dddddd"/>
+<text x="52" y="1484" text-anchor="end">1/4</text>
+<line x1="60" y1="1440" x2="660" y2="1440" stroke="#dddddd"/>
+<text x="52" y="1444" text-anchor="end">1/2</text>
+<line x1="60" y1="1400" x2="660" y2="1400" stroke="#000000"/>
+<text x="52" y="1404" text-anchor="end">1</text>
+<line x1="60" y1="1360" x2="660" y2="1360" stroke="#dddddd"/>
+<text x="52" y="1364" text-anchor="end">2</text>
+<line x1="60" y1="1320" x2="660" y2="1320" stroke="#dddddd"/>
+<text x="52" y="1324" text-anchor="end">4</text>
+<text x="664" y="1404">level</text>
+<line x1="80" y1="1560" x2="80" y2="1564" stroke="#000000"/>
+<text x="80" y="1578" text-anchor="middle">11-07</text>
+<line x1="225" y1="1560" x2="225" y2="1564" stroke="#000000"/>
+<text x="225" y="1578" text-anchor="middle">11-14</text>
+<line x1="370" y1="1560" x2="370" y2="1564" stroke="#000000"/>
+<text x="370" y="1578" text-anchor="middle">11-21</text>
+<line x1="515" y1="1560" x2="515" y2="1564" stroke="#000000"/>
+<text x="515" y="1578" text-anchor="middle">11-28</text>
+<line x1="660" y1="1560" x2="660" y2="1564" stroke="#000000"/>
+<text x="660" y="1578" text-anchor="middle">12-05</text>
+<polyline points="411,1459 639,1425 660,1414" fill="none" stroke="#1f77b4" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="411" cy="1459" r="2.5" fill="#1f77b4"/>
+<circle cx="639" cy="1425" r="2.5" fill="#1f77b4"/>
+<circle cx="660" cy="1414" r="2.5" fill="#1f77b4"/>
+<polyline points="411,1477 639,1443 660,1431" fill="none" stroke="#1f77b4" stroke-width="1.5"/>
+<circle cx="411" cy="1477" r="2.5" fill="#1f77b4"/>
+<circle cx="639" cy="1443" r="2.5" fill="#1f77b4"/>
+<circle cx="660" cy="1431" r="2.5" fill="#1f77b4"/>
+<line x1="700" y1="1320" x2="720" y2="1320" stroke="#1f77b4" stroke-width="3"/>
+<text x="726" y="1324">QF_LIA</text>
+<polyline points="411,1505 639,1505 660,1505" fill="none" stroke="#ff7f0e" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="411" cy="1505" r="2.5" fill="#ff7f0e"/>
+<circle cx="639" cy="1505" r="2.5" fill="#ff7f0e"/>
+<circle cx="660" cy="1505" r="2.5" fill="#ff7f0e"/>
+<circle cx="660" cy="1505" r="6" fill="none" stroke="#d62728" stroke-width="2"/>
+<polyline points="411,1546 639,1546 660,1546" fill="none" stroke="#ff7f0e" stroke-width="1.5"/>
+<circle cx="411" cy="1546" r="2.5" fill="#ff7f0e"/>
+<circle cx="639" cy="1546" r="2.5" fill="#ff7f0e"/>
+<circle cx="660" cy="1546" r="2.5" fill="#ff7f0e"/>
+<circle cx="660" cy="1546" r="6" fill="none" stroke="#d62728" stroke-width="2"/>
+<line x1="700" y1="1338" x2="720" y2="1338" stroke="#ff7f0e" stroke-width="3"/>
+<text x="726" y="1342">QF_LRA</text>
+<text x="700" y="1366">dashed: ours ÷ z3</text>
+<text x="700" y="1382">solid: ours ÷ cvc5</text>
+<circle cx="706" cy="1394" r="6" fill="none" stroke="#d62728" stroke-width="2"/>
+<text x="718" y="1398">a wrong answer</text>
 </svg>
