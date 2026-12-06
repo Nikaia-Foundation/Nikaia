@@ -50,7 +50,7 @@ quotes a figure.
   the issue's. Quote only that table, and before recommending a change from an
   attribution, check it was taken on today's code.
 * **Understand a result before publishing it**: if a number moves, find out why
-  (callgrind_annotate) before anything quotes it. `benches/brc/brc.sh` is the
+  (callgrind_annotate) before anything quotes it. `benches/brc/brc.nika` is the
   pattern: it builds, compares the outputs, counts and prints the table.
 * **A loss against another entry is split by a control before it is blamed**
   (#1847): write the Nikaia program's own algorithm in plain Rust (scratch, not
