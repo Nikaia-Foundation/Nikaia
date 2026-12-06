@@ -3,7 +3,8 @@
 // `capacity >= len + k` (ADR-prover-checks-v1 D13). The four pushes of the
 // inner loop are tied to the room made on each turn of the outer one and
 // lose their growth path; the fill loop's `push(7)`, of a length read from
-// the data, keeps it, and so does a third push after `reserve(2)`. The
+// the data, keeps it, and so does a third push after `reserve(2)`; `--bounds`
+// lists both as checked, the room not holding there (#3177). The
 // counts are proved not negative, so their check is dropped.
 fn reserved(chars: Vec[u8]) -> Vec[u8] {
     let n = chars.len()

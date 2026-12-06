@@ -1,12 +1,16 @@
-bounds in tests/an_append_past_the_room_keeps_its_growth_path.nika: 8 indexes, 5 proved; 1 operations, 1 proved
-     8  out.push(x)  proved
+bounds in tests/an_append_past_the_room_keeps_its_growth_path.nika: 12 indexes, 5 proved; 1 operations, 1 proved
      9  out.push(x)  proved
-    15  out.push(1)  proved
-    16  out.push(2)  proved
-    21  out.push(0)  proved
-    32  j += 1       proved
-    40  three[2]     checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    42  four[3]      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    44  grown[3]     checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-  derived  fill: out.len() + 2 <= out.capacity(), proved at the calls on lines 22
-  derived  grown_unproved: 0 <= k, proved at the calls on lines 43
+    10  out.push(x)  proved
+    11  out.push(x)  checked: the room the list had does not hold here
+    16  out.push(1)  proved
+    17  out.push(2)  proved
+    22  out.push(0)  proved
+    24  out.push(3)  checked: the room the list had does not hold here
+    32  out.push(1)  checked: the room the list had does not hold here
+    33  j += 1       proved
+    35  out.push(2)  checked: the room the list had does not hold here
+    41  three[2]     checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    43  four[3]      checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    45  grown[3]     checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+  derived  fill: out.len() + 2 <= out.capacity(), proved at the calls on lines 23
+  derived  grown_unproved: 0 <= k, proved at the calls on lines 44
