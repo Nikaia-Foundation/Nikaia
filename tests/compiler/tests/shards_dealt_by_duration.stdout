@@ -27,6 +27,14 @@ exit 0
 a
 e
 exit 0
+names without a time, dealt by the estimate:
+a
+b
+y
+exit 0
+x
+z
+exit 0
 by architecture, from its own file:
 a
 f
