@@ -184,7 +184,7 @@ impl CheckState {
 			let viewed = self.facts.copied_reads.insert(node)
 			return
 		}
-		if inner.is_a_view() || inner.is_unknown() || read.is_a_view() || read.is_unknown() {
+		if a_view_or_views(inner) || inner.is_unknown() || a_view_or_views(read) || read.is_unknown() {
 			return
 		}
 		if self.copied(world, inner) || !self.takes_away(world, inner) {
@@ -253,7 +253,7 @@ impl CheckState {
 				if !self.jumps(world, fallback)
 					|| !self.flow.map_read_sites.contains(node)
 					|| self.facts.copied_walks.contains(node)
-					|| into.is_a_view()
+					|| a_view_or_views(into)
 					|| into.is_unknown() {
 						return
 					}

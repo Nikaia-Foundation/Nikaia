@@ -67,6 +67,31 @@ fn view_of_type(inner: ref Ty) -> Ty {
 	}
 }
 
+/// **A view of a map's tuple** is the tuple of the views of its parts, as
+/// `let (of, place) = m[k] ?? continue` binds them; a part that has no view
+/// leaves the whole without one.
+fn views_of_parts(parts: ref Array[Ty]) -> Ty {
+	let mut views: Vec[Ty] = []
+	for part in parts {
+		let view = view_of_type(part)
+		if view.is_unknown() {
+			return Ty::Unknown
+		}
+		views.push(view)
+	}
+	return Ty::Tuple(views)
+}
+
+/// **A tuple of views is a view** of the map's tuple it was read from
+/// (#739): its parts are lent, not copied.
+fn a_view_or_views(t: ref Ty) -> bool {
+	return match t {
+		Ty::Tuple(parts) => parts.len() > 0 && parts.iter().all(fn(p) { p.is_a_view() }),
+		Ty::Nullable(inner) => a_view_or_views(inner),
+		else => t.is_a_view(),
+	}
+}
+
 /// **What a view may be a view of**: `str` of `String`, any other view of the
 /// same type held.
 fn viewed_from_type(view: ref Ty) -> Vec[Ty] {
