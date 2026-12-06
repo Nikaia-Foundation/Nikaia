@@ -1,0 +1,16 @@
+// A struct `@meta::Attribute` marks may have no fields: `@Skip` is written
+// and read as any other attribute (ADR-331 D1, ADR-grammar-typed-read-v2 D4).
+@meta::Attribute(field)
+pub struct Skip {}
+struct Point { x: i64, @Skip y: i64, }
+fn skipped(f: meta::Field) -> bool {
+	return f.attribute(Skip) != null
+}
+fn show[T: Struct](_value: T) throws {
+	for f in T::fields {
+		println(f"{f.name} {skipped(f)}")
+	}
+}
+fn main() throws {
+	show(Point { x: 1, y: 2 })
+}

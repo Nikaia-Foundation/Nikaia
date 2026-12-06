@@ -117,10 +117,19 @@ pub struct CheckFacts {
 	pub privates_reached: collections::BTreeMap[i64, String],
 	/// What a task binds and still holds at a pause (ADR-055 D6): seen by the tests.
 	pub held_across_a_pause: collections::BTreeSet[(i64, String)],
+	/// **The streams tasks write whole lines of in any order**
+	/// (ADR-races-v1 D1, D8): `stdout`, `stderr`, each a pair of writes
+	/// `NK2104` let through as lines named. `check --order-free` prints them,
+	/// and `nikaia test` compares the lines of each as a multiset.
+	pub order_free: collections::BTreeSet[String],
 	pub comptime_values: collections::BTreeMap[i64, (String, String)],
 	/// A `comptime` that reads the turn's field (#1087), once per turn: by
 	/// `"<start>:<type>:<field>"`, as `comptime_values` has it.
 	pub turn_comptime_values: collections::BTreeMap[String, (String, String)],
+	/// The wire name of each field a `members[S](..; name: f)` reads, `null`
+	/// for one it leaves unread (ADR-grammar-typed-read-v2 D4): by
+	/// `"<start>:<S>"`, the call's place.
+	pub member_names: collections::BTreeMap[String, Vec[String?]],
 	pub dsl_values: collections::BTreeMap[i64, (String, String)],
 	pub with_types: collections::BTreeMap[i64, String],
 	pub unrolled: collections::BTreeMap[(String, String), Vec[FieldContract]],
@@ -1027,6 +1036,10 @@ pub struct CheckFacts {
 	/// (ADR-text-representation-v2 D32, #1589): `let mut rest = line[m..]` with `rest`
 	/// grown takes `line`'s buffer where `line` owns one, and copies a view.
 	pub given_cuts: collections::BTreeSet[i64],
+	/// **A view a `let mut` changes, copied into text of its own**
+	/// (ADR-text-representation-v2 D32, #3135): `let mut s = w` with `w` a view
+	/// and `s` grown; a view is not ours to give, so it is copied.
+	pub grown_views: collections::BTreeSet[i64],
 	/// The given cuts whose source hands its own buffer over (not a view's
 	/// copy, not a refused loan): a view of the source still read after one
 	/// is refused (`NK2305`, ADR-text-representation-v2 D32, #2243).
@@ -1134,13 +1147,30 @@ pub struct CheckFacts {
 }
 
 impl CheckFacts {
+	/// **What `check --order-free` prints** (ADR-races-v1 D8): each stream
+	/// tasks write whole lines of in any order, `stdout` or `stderr`, on a
+	/// line of its own; where there is none, a line that says so. `nikaia
+	/// test` reads the lines that are a stream's name.
+	pub fn order_free_report(ref self) -> String {
+		if self.order_free.is_empty() {
+			return "no stream is written in any order\n"
+		}
+		let mut out = ""
+		for stream in self.order_free {
+			out.push_str(f"{stream}\n")
+		}
+		return out
+	}
+
 	pub fn empty() -> CheckFacts {
 		return CheckFacts {
 			std_helpers_reached: collections::BTreeSet(),
 			privates_reached: collections::BTreeMap(),
 			held_across_a_pause: collections::BTreeSet(),
+			order_free: collections::BTreeSet(),
 			comptime_values: collections::BTreeMap(),
 			turn_comptime_values: collections::BTreeMap(),
+			member_names: collections::BTreeMap(),
 			dsl_values: collections::BTreeMap(),
 			with_types: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),
@@ -1450,6 +1480,7 @@ impl CheckFacts {
 			fatal_passing: collections::BTreeMap(),
 			text_bytes: collections::BTreeSet(),
 			given_cuts: collections::BTreeSet(),
+			grown_views: collections::BTreeSet(),
 			cut_gives: collections::BTreeSet(),
 			given_names: collections::BTreeSet(),
 			shrunk_leaves: collections::BTreeSet(),

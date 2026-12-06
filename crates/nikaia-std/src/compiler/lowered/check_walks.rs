@@ -479,6 +479,7 @@ pub(crate) fn check_walks_a_lambda_against_itself(state: &mut CheckState, world:
     let mut reaches: Vec<Reached> = vec![];
     for operation in operations.iter() { for reached in operation.reaches.iter() { if reached.kind != "lock" { reaches.push(reached.clone()); } } }
     let own = Operation { binds: None, mentions: collections::BTreeSet::new(), reaches, callee: String::from("") };
+    streams_in_any_order(&own, &own, &mut state.facts.order_free);
     let found = verdict_beside(&own, &own);
     if found.is_overlap() { return; }
     let why = capitalised(&found.why());
@@ -488,15 +489,16 @@ pub(crate) fn check_walks_a_lambda_against_itself(state: &mut CheckState, world:
     state.findings.push(check_refusal("NK2104", &at, String::from("This lambda can't run beside its own other runs."), vec![format!("{}.", why), String::from("`par_iter()` runs the lambda once for every element, and those runs happen at the same time.")], Some(String::from("To run it one element at a time, write `par_iter(limit: 1)`, or walk with `iter()`."))));
 }
 
-pub(crate) fn check_walks_task_clash(earlier: &CheckWalksTask, later: &CheckWalksTask) -> Option<Verdict> {
+pub(crate) fn check_walks_task_clash(earlier: &CheckWalksTask, later: &CheckWalksTask, free: &mut collections::BTreeSet<String>) -> Option<Verdict> {
     let first = match earlier.operations.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let second = match later.operations.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    check_walks_operations_clash(first, second)
+    check_walks_operations_clash(first, second, free)
 }
 
-pub(crate) fn check_walks_operations_clash(first: &[Operation], second: &[Operation]) -> Option<Verdict> {
+pub(crate) fn check_walks_operations_clash(first: &[Operation], second: &[Operation], free: &mut collections::BTreeSet<String>) -> Option<Verdict> {
     for a in first.iter() {
         for b in second.iter() {
+            streams_in_any_order(a, b, free);
             let found = verdict_beside(a, b);
             if !found.is_overlap() { return Some(found); }
         }
@@ -577,14 +579,15 @@ pub(crate) fn check_walks_a_lock(ty: &Ty) -> bool {
     }
 }
 
-pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, walking: &Walking<'_, '_>, block: &Block, group: i64, tasks: &[CheckWalksTask], out: &mut Vec<CheckFinding>) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, walking: &Walking<'_, '_>, block: &Block, group: i64, tasks: &[CheckWalksTask], out: &mut Vec<CheckFinding>, free: &mut collections::BTreeSet<String>) {
     for stmt in block.stmts.iter() {
         let mut holds = false;
         let mut inside = false;
         for task in tasks.iter() { if task.span.start >= stmt.span.start && task.span.end <= stmt.span.end { holds = true; } else if stmt.span.start >= task.span.start && stmt.span.end <= task.span.end { inside = true; } }
         if inside { continue; }
         if holds {
-            if group >= 0 { for nested in check_visit_stmt_blocks(&stmt.node) { check_walks_window(state, world, walking, nested, group, tasks, out); } }
+            if group >= 0 { for nested in check_visit_stmt_blocks(&stmt.node) { check_walks_window(state, world, walking, nested, group, tasks, out, free); } }
             continue;
         }
         if check_walks_starts_a_task(&stmt.node) { continue; }
@@ -617,7 +620,7 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
                 main = match found { Some(__nikaia_value) => __nikaia_value, None => break };
                 read = true;
             }
-            let clash = check_walks_operations_clash(operations, &main);
+            let clash = check_walks_operations_clash(operations, &main, free);
             if clash.is_some() {
                 let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
                 let why = capitalised(&verdict.why());
@@ -714,8 +717,11 @@ impl CheckState {
             }
         }
         let mut beside: Vec<CheckFinding> = vec![];
-        check_walks_window(self, world, &walking, block, group, &tasks, &mut beside);
+        let mut free: collections::BTreeSet<String> = collections::BTreeSet::new();
+        check_walks_window(self, world, &walking, block, group, &tasks, &mut beside, &mut free);
         self.findings.extend(beside.into_iter());
+        for stream in free.iter() { self.facts.order_free.insert(nikaia_std::block::Text::from(stream.to_string())); }
+        free.clear();
         if self.flow.async_one_at_a_time.contains(&group) { return; }
         for j in 0..tasks.len() as i64 {
             for i in 0..tasks.len() as i64 {
@@ -726,7 +732,7 @@ impl CheckState {
                 let inside = later.span.start >= earlier.span.start && later.span.end <= earlier.span.end;
                 let held = earlier.span.start >= later.span.start && earlier.span.end <= later.span.end;
                 if !before || inside || held || (later.span.start as i64) >= earlier.until { continue; }
-                let clash = check_walks_task_clash(earlier, later);
+                let clash = check_walks_task_clash(earlier, later, &mut free);
                 if clash.is_some() {
                     let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
                     let why = capitalised(&verdict.why());
@@ -735,6 +741,7 @@ impl CheckState {
                 }
             }
         }
+        for stream in free.iter() { self.facts.order_free.insert(nikaia_std::block::Text::from(stream.to_string())); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

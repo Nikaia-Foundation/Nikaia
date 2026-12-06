@@ -217,6 +217,7 @@ fn check_function_grows(op: ref BinaryOp?, value: ref Expr) -> bool {
 fn check_function_grown_in(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
+	texts_only: bool,
 	mut out: collections::BTreeSet[String],
 ) {
 	// A set of names: the order the blocks are read in does not matter (#3324).
@@ -239,9 +240,11 @@ fn check_function_grown_in(
 						Expr::MethodCall { receiver, method, .. } => {
 							match receiver {
 								Expr::Variable(name, _) => {
-									if changes_its_text(words.resolve(method)) {
-										out.insert(words.resolve(name).clone())
-									}
+									let called = words.resolve(method)
+									if changes_its_text(called)
+										&& (!texts_only || changes_only_text(called)) {
+											out.insert(words.resolve(name).clone())
+										}
 								},
 								else => {},
 							}
@@ -382,8 +385,28 @@ fn grown_text_of(
 	body: ref Block,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	check_function_grown_in(words, body, out)
+	check_function_grown_in(words, body, false, out)
 	return out
+}
+
+/// **The names a body grows as text only** (#3135): by `+`, an f-string or
+/// a method only text has (`push_str`, ...), never by one a list or a set
+/// has too (`push`, `insert`), so each is text whatever its type.
+fn grown_only_text_of(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	check_function_grown_in(words, body, true, out)
+	return out
+}
+
+/// A method that changes text in place and that no list, set or map has.
+fn changes_only_text(method: ref String) -> bool {
+	return method == "push_str"
+		|| method == "insert_str"
+		|| method == "make_ascii_uppercase"
+		|| method == "make_ascii_lowercase"
 }
 
 /// **Where a given cut's text leaves the function** (ADR-text-representation-v2 D32,
@@ -1659,6 +1682,8 @@ fn check_function_fn[H: CheckHost](
 	state.flow.high_bytes.clear()
 	let outer_grown = state.flow.grown_text.clone()
 	state.flow.grown_text = check_function_grown_text(world.here, body)
+	let outer_grown_only = state.flow.grown_only_text.clone()
+	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
 	let outer_kept = state.flow.kept_names.clone()
 	state.flow.kept_names = check_function_kept_names(world, body)
 	let outer_mixed = state.flow.mixed_text.clone()
@@ -1670,6 +1695,7 @@ fn check_function_fn[H: CheckHost](
 	}
 	let tail = check_core_block(state, world, host, body)
 	state.flow.grown_text = outer_grown
+	state.flow.grown_only_text = outer_grown_only
 	state.flow.kept_names = outer_kept
 	state.flow.mixed_text = outer_mixed
 	let (tail_lent, tail_view) = check_function_handed_back(

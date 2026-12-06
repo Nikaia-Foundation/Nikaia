@@ -25,6 +25,8 @@ fn check_program_body[H: CheckHost](
 	// literal as text of its own too (ADR-text-representation-v2 D31, #2229).
 	let outer_grown = state.flow.grown_text.clone()
 	state.flow.grown_text = check_function_grown_text(world.here, body)
+	let outer_grown_only = state.flow.grown_only_text.clone()
+	state.flow.grown_only_text = grown_only_text_of(world.here.words, body)
 	let outer_kept = state.flow.kept_names.clone()
 	state.flow.kept_names = check_function_kept_names(world, body)
 	let outer_mixed = state.flow.mixed_text.clone()
@@ -33,6 +35,7 @@ fn check_program_body[H: CheckHost](
 	state.flow.lone_texts = lone_texts_of(world.here.words, body)
 	check_core_block(state, world, host, body)
 	state.flow.grown_text = outer_grown
+	state.flow.grown_only_text = outer_grown_only
 	state.flow.kept_names = outer_kept
 	state.flow.mixed_text = outer_mixed
 	state.flow.lone_texts = outer_lone

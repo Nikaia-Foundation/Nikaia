@@ -124,7 +124,7 @@ pub(crate) fn check_function_grows(op: Option<&BinaryOp>, value: &Expr) -> bool 
     }
 }
 
-pub(crate) fn check_function_grown_in(words: &winnow_grammar::InternerContext, block: &Block, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn check_function_grown_in(words: &winnow_grammar::InternerContext, block: &Block, texts_only: bool, out: &mut collections::BTreeSet<String>) {
     for each in check_visit_blocks_within(block) {
         for stmt in each.stmts.iter() {
             match &stmt.node {
@@ -144,7 +144,8 @@ pub(crate) fn check_function_grown_in(words: &winnow_grammar::InternerContext, b
                             match receiver {
                                 Expr::Variable(name, _) => {
                                     let name = *name;
-                                    if changes_its_text(words.resolve(method)) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                                    let called = words.resolve(method);
+                                    if changes_its_text(called) && (!texts_only || changes_only_text(called)) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
                                 },
                                 _ => { },
                             }
@@ -229,9 +230,17 @@ pub(crate) const LONE_READS: [&str; 17] = ["len", "is_empty", "contains", "start
 
 pub(crate) fn grown_text_of(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    check_function_grown_in(words, body, &mut out);
+    check_function_grown_in(words, body, false, &mut out);
     out
 }
+
+pub(crate) fn grown_only_text_of(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    check_function_grown_in(words, body, true, &mut out);
+    out
+}
+
+pub(crate) fn changes_only_text(method: &str) -> bool { method == "push_str" || method == "insert_str" || method == "make_ascii_uppercase" || method == "make_ascii_lowercase" }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1050,6 +1059,8 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.high_bytes.clear();
     let outer_grown = state.flow.grown_text.copy_owned();
     state.flow.grown_text = check_function_grown_text(&world.here, body);
+    let outer_grown_only = state.flow.grown_only_text.copy_owned();
+    state.flow.grown_only_text = grown_only_text_of(world.here.words, body);
     let outer_kept = state.flow.kept_names.copy_owned();
     state.flow.kept_names = check_function_kept_names(world, body);
     let outer_mixed = state.flow.mixed_text.copy_owned();
@@ -1059,6 +1070,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     if expected.is_none() { check_core_stmt_tail_unused(state, body); }
     let tail = check_core_block(state, world, host, body);
     state.flow.grown_text = outer_grown;
+    state.flow.grown_only_text = outer_grown_only;
     state.flow.kept_names = outer_kept;
     state.flow.mixed_text = outer_mixed;
     let (tail_lent, tail_view) = check_function_handed_back(state, world, host, body, (expected).as_ref(), &tail);

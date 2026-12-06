@@ -1913,18 +1913,41 @@ impl EmitState {
 		pattern: ref Spanned[Pattern],
 	) sync throws {
 		match pattern.node {
-			Pattern::Members { ty, key, value, sep, on_null, on_unknown, fields } => {
+			Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
 				let rule = f"__nikaia_members_{at}"
 				let built = host.ty_named(walk, ty)
 				let owner = emit_text(world, ty.name)
+				// **The wire names `name:` worked out** (ADR-grammar-typed-read-v2
+				// D4), by the checker; a field named `null` is never matched.
+				let mut wires: Vec[String?]? = null
+				if on_name != null {
+					wires = self.facts.member_names.get(f"{pattern.span.start}:{owner}")?.clone()
+				}
 				let mut slots: Vec[String] = []
 				let mut names: Vec[String] = []
+				let mut read: Vec[String] = []
+				let mut slot_of: Vec[String] = []
 				let mut nothing: Vec[String] = []
-				for field in fields {
-					slots.push(f"{self.rust_option()}<{self.rust_option()}<{host.ty_named(walk, field.ty)}>>")
-					names.push(rust_string(emit_text(world, field.name)))
+				for i in 0..<fields.len() {
+					slots.push(f"{self.rust_option()}<{self.rust_option()}<{host.ty_named(walk, fields[i].ty)}>>")
+					let mut wire: String? = emit_text(world, fields[i].name)
+					match wires {
+						given => if given.len() == fields.len() {
+							wire = given[i]?.clone()
+						},
+						null => {},
+					}
+					match wire {
+						one => {
+							names.push(rust_string(one))
+							read.push(rust_string(one))
+							slot_of.push(f"{i}")
+						},
+						null => names.push(rust_string(emit_text(world, fields[i].name))),
+					}
 					nothing.push("None")
 				}
+				slot_of.push(f"{fields.len()}")
 				let piece = emit_members_tuple(slots)
 				// **The key's and the separator's values come in from the
 				// call** (#2602): `members[T](SubKey(toml_path(h)), ..)`
@@ -1994,7 +2017,11 @@ impl EmitState {
 				out.push(f"\n        rule {rule}_one{params} -> {piece} =\n")
 				out.push("          k:")
 				self.emit_members_part(world, walk, out, host, key, "__wg_key")
-				out.push(f" => p:{rule}_value(i = ::nikaia_std::grammar::member_index(&k, &[{names.join(", ")}]))\n")
+				let mut index = f"::nikaia_std::grammar::member_index(&k, &[{read.join(", ")}])"
+				if read.len() != fields.len() {
+					index = f"[{slot_of.join("usize, ")}usize][{index}]"
+				}
+				out.push(f" => p:{rule}_value(i = {index})\n")
 				out.push(f"            -> {{ match p {{ Some(p) => p, None => {fail}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n")
 				out.push(f"\n        rule {rule}_value(i: usize) -> {self.rust_option()}<{piece}> =\n")
 				let mut separator = "  "

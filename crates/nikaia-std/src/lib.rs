@@ -398,7 +398,12 @@ pub mod runtime {
 /// **And `if_same_then_else`**: the two `else if` arms of `views.nika`'s
 /// source scan push the same name for different conditions, each with its
 /// own comment (#2478).
+///
+/// **And `unused_unsafe`**: a proven sum whose operand is a proven read
+/// (`start += lines[line].len()` once the walk bounds an inner list's length,
+/// `lsp.nika`, #3285) lowers as an `unsafe` block inside another.
 #[allow(
+    unused_unsafe,
     clippy::if_same_then_else,
     clippy::match_single_binding,
     clippy::blocks_in_conditions,

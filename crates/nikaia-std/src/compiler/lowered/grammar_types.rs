@@ -514,13 +514,13 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
             } else { copy.node = Pattern::Call { name, generics: types, args: values, config: config2 }; }
         },
         Pattern::Choose { .. } => { grammar_types_refuse(work, "NK1310", Some(pattern.span.clone()), String::from("A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern."), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2)."), String::from("Give the `match` a rule of its own, and call that rule here.")); },
-        Pattern::Members { ty, key, value, sep, on_null, on_unknown, fields } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_null = *on_null; let on_unknown = *on_unknown; let value = *value;
+        Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
+            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name; let on_null = *on_null; let on_unknown = *on_unknown; let value = *value;
             let built = grammar_types_put(ty, bound, words);
             let key2 = grammar_types_pattern(key, bound, generic, owner, words, &mut &mut *intern, work);
             let sep2 = grammar_types_pattern(sep, bound, generic, owner, words, &mut &mut *intern, work);
             let members = grammar_types_members(&built, value, &pattern.span, generic, owner, words, &mut &mut *intern, work);
-            copy.node = Pattern::Members { ty: built, key: nikaia_std::block::Boxed::new(key2), value, sep: nikaia_std::block::Boxed::new(sep2), on_null, on_unknown, fields: members };
+            copy.node = Pattern::Members { ty: built, key: nikaia_std::block::Boxed::new(key2), value, sep: nikaia_std::block::Boxed::new(sep2), on_null, on_unknown, on_name, fields: members };
         },
         Pattern::Ref { name, generics, args } => {
             let name = *name;

@@ -101,6 +101,8 @@ pub fn verdict_beside(earlier: &Operation, later: &Operation) -> Verdict {
     Verdict::Overlap
 }
 
+pub fn streams_in_any_order(earlier: &Operation, later: &Operation, into: &mut collections::BTreeSet<String>) { for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && a.in_any_order(b) && a.how == "line" { into.insert(nikaia_std::block::Text::from(a.kind.to_string())); } } } }
+
 pub(crate) fn conflict(a: &Reached, b: &Reached) -> Verdict {
     if a.kind != b.kind { return Verdict::SameDestination { one: nikaia_std::block::Text::from(a.kind.to_string()), other: nikaia_std::block::Text::from(b.kind.to_string()) }; }
     let named = match readable_name(a) { Some(__nikaia_value) => __nikaia_value, None => match readable_name(b) { Some(__nikaia_value) => __nikaia_value, None => return Verdict::SameResource { kind: nikaia_std::block::Text::from(a.kind.to_string()), named: None, unnameable: a.unknown || b.unknown } } };
@@ -625,7 +627,7 @@ pub(crate) fn task_last_line(lines: &[&str], end: i64) -> i64 {
     let mut line = at.0;
     if line < 0 || line >= lines.len() as i64 { return 0; }
     let text = *unsafe { nikaia_std::proven::read(&lines, (line) as usize) };
-    if line > 0 && (text.len() as i64 - text.trim_start().len() as i64) >= end - at.1 {
+    if line > 0 && (unsafe { nikaia_std::proven::sub::<i64>(text.len() as i64, text.trim_start().len() as i64) }) >= end - at.1 {
         line = unsafe { nikaia_std::proven::sub::<i64>(line, 1) };
         while line > 0 && (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).trim().is_empty() { line = unsafe { nikaia_std::proven::sub::<i64>(line, 1) }; }
     }

@@ -1,0 +1,36 @@
+// A view a `let mut` grows is copied into text of its own
+// (ADR-text-representation-v2 D32, #3135): a `for` binding over a list, a
+// piece of a split, a field read past a fallback; grown by `+=`, by `s = s + x` and by an f-string. Before, the checker
+// accepted `+=` on such a `let` and rustc refused the `&str` it became
+// (NK1343), and `s = s + x` was NK1105.
+struct B {
+	a: String?
+}
+
+fn show(b: B?) throws {
+	let mut s = b?.a ?? "-"
+	s += "!"
+	println(s)
+}
+
+fn main() throws {
+	let words = ["a", "b"]
+	for w in words {
+		let mut s = w
+		s += "!"
+		println(s)
+	}
+	let t = "a b"
+	for p in t.split(" ") {
+		let mut s = p
+		s += "?"
+		println(s)
+	}
+	show(B { a: "x" })
+	show(null)
+	for w in words {
+		let mut s = w
+		s = f"{s}="
+		println(s)
+	}
+}

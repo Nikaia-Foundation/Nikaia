@@ -1167,6 +1167,9 @@ struct TierWalk {
 	/// one is given its source's text, so it is text of its own
 	/// (ADR-text-representation-v2 D32, #1589).
 	grown: collections::BTreeSet[String],
+	/// The names it grows as text only (`grown_only_text_of`): any view bound
+	/// `mut` to one is copied into text of its own (ADR-text-representation-v2 D32, #3135).
+	grown_texts: collections::BTreeSet[String],
 }
 
 /// A view a call's result may hold of the caller's text (#702): the word of
@@ -3739,6 +3742,25 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 					local.unkept = false
 					bind_tier_local(name, local, walk)
 					return no_kinds()
+				}
+			// **And any other view it grows is copied** (#3135): text of its own.
+			if mutable
+				&& names.len() == 1
+				&& walk.grown_texts.contains(ask.names.resolve(names[0]))
+				&& !a_literal_text(value) {
+					let name = ask.names.resolve(names[0]).clone()
+					let mut local = tier_local(name, walk) ?? return no_kinds()
+					if local.kinds.view
+						|| local.kinds.lasting
+						|| local.kinds.still
+						|| local.kinds.either {
+							local.kinds = owned_kinds()
+							local.from = null
+							local.through = []
+							local.unkept = false
+							bind_tier_local(name, local, walk)
+							return no_kinds()
+						}
 				}
 			tie_bound(names, value, ask, walk)
 		}
@@ -9736,6 +9758,7 @@ fn walk_function(item: ref Item, target: String?, ask: ref TierAsk, mut walk: Ti
 	}
 	walk.function = own_name(name, ask.names)
 	walk.grown = grown_text_of(ask.names, body)
+	walk.grown_texts = grown_only_text_of(ask.names, body)
 	walk.locals.clear()
 	walk.ties.clear()
 	walk.frames = []
@@ -10653,6 +10676,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		lambda_lists: collections::BTreeMap(),
 		local_walks: false,
 		grown: collections::BTreeSet(),
+		grown_texts: collections::BTreeSet(),
 	}
 	let found = late_arms(program, walk.declared, ask)
 	for cut in found.cuts {

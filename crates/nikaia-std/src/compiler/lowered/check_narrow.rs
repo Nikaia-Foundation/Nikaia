@@ -143,7 +143,7 @@ pub(crate) fn check_narrow_proofs_for(state: &mut CheckState, names: &[String], 
         for marker in markers.iter() { if marker.name == *name { twice = true; } }
         if unknown && !path || twice { continue; }
         let mut at = markers.len() as i64;
-        if frame < state.scope.len() as i64 { at = at + (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64; }
+        if frame < state.scope.len() as i64 { at = unsafe { nikaia_std::proven::add::<i64>(at, (*unsafe { nikaia_std::proven::read(&state.scope, (frame) as usize) }).len() as i64) }; }
         state.narrowing.narrows.insert((frame, at, local.id), CheckNarrow { inner, written_from: state.written_at.len() as i64, frame, root, handed_from: state.narrowing.handed_at.len() as i64 });
         markers.push(local);
     }

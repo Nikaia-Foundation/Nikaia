@@ -8,6 +8,18 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1649] — 2026-12-06
+
+**Builders' changes (#3285)**
+- Bounds proofs: `xs[k].len()`, `self.f[k].len()` and `s.trim().len()` carry the bounds every length has (ADR-prover-walk-v1 D11, D13), so a counter under `i < n` from `let n = xs[k].len()` is proved; 21 counter sites of packages/logic (the SAT watch loop among them) drop their checks.
+- Bounds walk: the bounds of each reading of `xs[k].len()` join only the questions that name it, not every later question of the body (check --bounds of packages/logic: 159 s user with the first fix, 75 s now, 44 s before either).
+
+## [0.0.1648] — 2026-12-06
+
+**Builders' changes (#3372)**
+- Two tasks that print whole lines (println, eprintln), that add to one SharedMut, take its max or min, or insert into its set are no longer refused (NK2104); SharedMut::any_order(v) accepts every update/set pair; print beside println still meets (ADR-races-v1 D1, D3, D4)
+- nikaia test compares the lines that tasks print in any order as a multiset (ADR-races-v1 D8): a program whose tasks write whole lines to stdout or stderr passes with its expected lines in any order, and a mismatch names the missing and extra lines; a program whose order is fixed still fails on swapped lines.
+
 ## [0.0.1647] — 2026-12-06
 
 **std: the map's text hash moves into Nikaia, and keeps FxHasher's value, which a block's text key needs (#3347)**

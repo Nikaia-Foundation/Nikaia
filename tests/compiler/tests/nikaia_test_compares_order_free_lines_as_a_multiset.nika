@@ -1,0 +1,54 @@
+// `nikaia test` compares the lines of a stream that tasks write in any order
+// as a multiset (ADR-races-v1 D8, #3372): the check lists the streams whose
+// whole lines it found written in any order (D1), and the runner passes a
+// program whose stream holds its expectation's lines in another order. A
+// program whose order is fixed is still compared as written, so swapped
+// lines fail; and a stream in any order whose lines differ names the lines
+// it lacks and those it holds beyond them. Both settings agree.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"lines\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, "fn main() {}\n")
+	// The task sleeps, so its line comes last; the expectation has it first.
+	fs::write(
+		"tests/a_task_late.nika",
+		tmp,
+		"use std::time\n\nfn main() throws {\n\tasync fn {\n\t\ttime::sleep(5.millis())\n\t\tprintln(\"late\")\n\t}\n\tprintln(\"early\")\n}\n",
+	)
+	fs::write("tests/a_task_late.stdout", tmp, "late\nearly\n")
+	fs::write(
+		"tests/b_in_order.nika",
+		tmp,
+		"fn main() throws {\n\tprintln(\"one\")\n\tprintln(\"two\")\n}\n",
+	)
+	fs::write("tests/b_in_order.stdout", tmp, "two\none\n")
+	fs::write(
+		"tests/c_tasks_differ.nika",
+		tmp,
+		"fn main() throws {\n\tasync fn { println(\"x\") }\n\tasync fn { println(\"y\") }\n}\n",
+	)
+	fs::write("tests/c_tasks_differ.stdout", tmp, "y\nz\n")
+	let out = process::run(nikaia, ["test", "--both-settings"]; dir: tmp.path().to_text())
+	println(f"exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("program ")
+			|| line.starts_with("test ")
+			|| line.starts_with("stdout:")
+			|| line.starts_with("  missing")
+			|| line.starts_with("  extra") {
+				println(line)
+			}
+	}
+}

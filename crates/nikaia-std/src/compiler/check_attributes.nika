@@ -395,8 +395,10 @@ fn check_attributes_at[H: CheckHost](
 			check_attributes_the_mark(state, world, attribute, here)
 			continue
 		}
+		// **A marked struct with no fields is declared too** (`@Skip`, ADR-grammar-typed-read-v2
+		// D4): `fields_of` knows none of it.
 		let declared = state.fields_of(world, name)
-		if declared == null {
+		if declared == null && !marks.contains_key(name) {
 			check_attributes_nothing_declares(state, name, attribute.span)
 			continue
 		}
@@ -1012,11 +1014,11 @@ fn check_attributes_an_attribute_read(
 		return null
 	}
 	let name = world.here.unaliased(written)
-	if state.fields_of(world, name) == null {
+	let marks = check_attributes_marks(world)
+	if state.fields_of(world, name) == null && !marks.contains_key(name) {
 		check_attributes_nothing_declares(state, name, span)
 		return null
 	}
-	let marks = check_attributes_marks(world)
 	if !marks.contains_key(name) {
 		check_attributes_out_of_place(state, name, "field", null, span)
 		return null

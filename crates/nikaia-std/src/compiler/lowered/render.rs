@@ -137,7 +137,7 @@ pub(crate) fn line_at(lines: &[&str], offset: i64) -> (i64, i64) {
     let mut line: i64 = 0;
     let mut start: i64 = 0;
     while ((unsafe { nikaia_std::proven::add::<i64>(line, 1) }) as usize) < lines.len() && (start + (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).len() as i64) < offset {
-        start += (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).len() as i64 + 1;
+        start += unsafe { nikaia_std::proven::add::<i64>((*nikaia_std::proven::read(&lines, (line) as usize)).len() as i64, 1) };
         line = unsafe { nikaia_std::proven::add::<i64>(line, 1) };
     }
     (line, start)

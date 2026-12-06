@@ -141,7 +141,7 @@ impl SvWalk {
                     { let __nikaia_stored = up; let __nikaia_at = (c) as usize; let __nikaia_stored = *unsafe { nikaia_std::proven::read(&self.scratch, __nikaia_at) } - __nikaia_stored; unsafe { nikaia_std::proven::write(&mut self.scratch, __nikaia_at, __nikaia_stored) }; }
                 }
             }
-            i += 1;
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         let mut change: i64 = 0;
         for c in self.touched.iter() {
@@ -175,7 +175,7 @@ impl SvWalk {
                     if *nikaia_std::index::get(&self.true_count, nikaia_std::index::at(c)) == 0 { self.falsify(c); }
                 }
             }
-            i += 1;
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
     }
 }
@@ -251,7 +251,7 @@ pub(crate) fn sv_walk(query: &SvQuery, carried: &[Vec<u32>], params: &SvWalkPara
             while ((i) as usize) < nikaia_std::index::get(&w.atoms, nikaia_std::index::at(a)).row.cols.len() {
                 let col = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&w.atoms, (a) as usize) }.row.cols, (i) as usize) as i64;
                 let k = *nikaia_std::index::get(&unsafe { nikaia_std::proven::read(&w.atoms, (a) as usize) }.row.ks, (i) as usize);
-                i += 1;
+                i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 let delta = match sv_walk_delta(*nikaia_std::index::get(&w.row_value, nikaia_std::index::at(a)), k, &unsafe { nikaia_std::proven::read(&w.atoms, (a) as usize) }.rel, positive, &mut rng) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if delta == 0 { continue; }
                 let next = match (*nikaia_std::index::get(&w.values, nikaia_std::index::at(col))).checked_add(delta) { Some(__nikaia_value) => __nikaia_value, None => continue };
