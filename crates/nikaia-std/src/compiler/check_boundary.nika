@@ -212,14 +212,9 @@ impl CheckState {
 	/// option is opened where it does. The left side is a `T?` whose `T` is
 	/// taken rather than copied; the fallback is one a view of which exists
 	/// for as long as the answer does: a text literal (a view already), a
-<<<<<<< HEAD
-	/// name, a field of a name, or a variant of an enum this file declares. Anything else is
-	/// taken as before, which is the direction that cannot be wrong below.
-=======
-	/// name, a variant of an enum this file declares, or a jump beside a part
-	/// a `match` arm binds. Anything else is taken as before, which is the
-	/// direction that cannot be wrong below.
->>>>>>> origin/develop
+	/// name, a field of a name, a variant of an enum this file declares, or a
+	/// jump beside a part a `match` arm binds. Anything else is taken as
+	/// before, which is the direction that cannot be wrong below.
 	fn a_coalesce_that_may_lend(
 		ref self,
 		world: ref CheckWorld,

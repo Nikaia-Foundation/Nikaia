@@ -88,8 +88,12 @@ impl EmitNeeds {
 pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], paths: &[String], sources: &[&str], beside: &[String], has_main: bool) -> String {
     let mut out: String = String::from("\n// ADR-300 D9: the generated file and line, the `.nika` line it came from,\n// and the tables of the packages it uses (#1351).\n");
     out.push_str("#[doc(hidden)]\npub const __NIKAIA_PLACES: nikaia_std::abort::Places = nikaia_std::abort::Places {\n");
-    out.push_str("file: file!(),\nsites: &[\n");
-    out.push_str(&emit_needs_abort_rows(rust, rows, paths, sources));
+    let mut files: Vec<String> = vec![];
+    let sites = emit_needs_abort_rows(rust, rows, paths, sources, &mut files);
+    out.push_str("file: file!(),\nfiles: &[");
+    for path in files.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}, ", rust_string(path))); }; }
+    out.push_str("],\nsites: &[\n");
+    out.push_str(&sites);
     out.push_str("],\nbeside: &[");
     for name in beside.iter() {
         let crate_name = nikaia_std::block::Text::from(name.replace('-', "_"));
@@ -100,7 +104,7 @@ pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], paths: &[Str
     out
 }
 
-pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths: &[String], sources: &[&str]) -> String {
+pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths: &[String], sources: &[&str], files: &mut Vec<String>) -> String {
     let starts = emit_needs_line_starts(rust);
     let mut nika: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     nika.reserve(sources.iter().size_hint().0); for source in sources.iter() {
@@ -116,11 +120,17 @@ pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths:
         lines.entry(generated).or_insert((unit, line));
     }
     let mut out: String = String::from("");
+    let mut indices: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (generated, (unit, line)) in lines.iter() {
         let generated = nikaia_std::num::value(generated);let unit = nikaia_std::num::value(unit);let line = nikaia_std::num::value(line);
-        let mut path = rust_string("<unknown>");
-        if unit < paths.len() as i64 { path = rust_string(nikaia_std::index::get(&paths, nikaia_std::index::at(unit))); }
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    ({}, {}, {}),\n", generated, path, line)); };
+        let path = if unit < paths.len() as i64 { nikaia_std::block::Text::from((*nikaia_std::index::get(&paths, nikaia_std::index::at(unit))).to_string()) } else { String::from("<unknown>") };
+        let mut index = nikaia_std::index::or(*nikaia_std::index::get(&indices, &path), || -1);
+        if index < 0 {
+            index = files.len() as i64;
+            indices.insert(nikaia_std::block::Text::from(path.to_string()), index);
+            files.push(path);
+        }
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("    ({}, {}, {}),\n", generated, index, line)); };
     }
     out
 }
