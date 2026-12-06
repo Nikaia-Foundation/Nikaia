@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1659] — 2026-12-06
+
+**Builders' changes (#3293)**
+- Daily benchmark history counts the solver against z3 and cvc5: per logic the median instructions of ours, z3 4.15.4 and cvc5 1.4.2 on tests/solver/sample and the wrong answers, drawn as a solver panel and table on the bench page (#3293)
+- `scripts/solver.nika -- compare --tsv` prints per SMT-LIB logic and solver the median instructions over the files every solver solved and the count of wrong answers, as rows of the benchmark history; `--record FILE` writes each run, `--runs FILE` takes recorded runs instead of running them.
+- The daily benchmark chart gains a solver panel (ours ÷ z3 dashed, ours ÷ cvc5 solid, per SMT-LIB logic, 1/16 to 4, a wrong answer as a red ring) and the table a solver section with the medians, the two ratios and the wrong answers in bold; `page --solvers TEXT` names their versions.
+
 ## [0.0.1658] — 2026-12-06
 
 **Builders' changes (#2969, #3209)**
