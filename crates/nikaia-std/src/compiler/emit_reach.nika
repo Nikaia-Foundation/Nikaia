@@ -268,7 +268,7 @@ fn code_cycle_edges(
 					)
 				}
 			},
-			Item::Impl { trait_name, target, methods } => {
+			Item::Impl { trait_name, target, methods, .. } => {
 				if trait_name != null {
 					continue
 				}

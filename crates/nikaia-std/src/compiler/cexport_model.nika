@@ -975,7 +975,7 @@ pub fn cx_entries_in(
 ) throws {
 	for item in items {
 		match item.node {
-			Item::Impl { trait_name, target, methods } => {
+			Item::Impl { trait_name, target, methods, .. } => {
 				if trait_name == null {
 					for method in methods {
 						cx_take(words, words.resolve(target.name).clone(), method.node, first, out)

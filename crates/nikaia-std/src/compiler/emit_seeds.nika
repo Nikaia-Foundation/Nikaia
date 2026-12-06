@@ -623,7 +623,7 @@ fn emit_seeds_impls_of(units: ref Vec[ParsedView]) -> Vec[EmitSeedsBody] {
 	for unit in units {
 		for item in unit.items {
 			match item.node {
-				Item::Impl { trait_name, target, methods } => {
+				Item::Impl { trait_name, target, methods, .. } => {
 					if trait_name != null {
 						continue
 					}

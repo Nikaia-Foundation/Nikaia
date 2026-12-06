@@ -652,7 +652,7 @@ fn declared_of(
 			// **A trait's method has the trait's signature** (ADR-text-representation-v2 D29):
 			// every type that implements it answers one type, so its
 			// positions are published ones.
-			Item::Impl { trait_name, target, methods } => {
+			Item::Impl { trait_name, target, methods, .. } => {
 				let owner = names.resolve(target.name).clone()
 				for method in methods {
 					declare_function(
@@ -11981,7 +11981,7 @@ fn hb_item(
 ) {
 	match item {
 		Item::Fn { .. } => hb_fn(item, words, plain, private, fields, held, views, true),
-		Item::Impl { trait_name, target, methods } => {
+		Item::Impl { trait_name, target, methods, .. } => {
 			if trait_name == null {
 				for mut method in methods {
 					hb_fn(method.node, words, plain, private, fields, held, views, false)

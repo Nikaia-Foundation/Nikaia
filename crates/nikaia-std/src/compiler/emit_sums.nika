@@ -878,7 +878,7 @@ fn sums_declared_here(world: ref EmitWorld) -> collections::BTreeSet[String] {
 				let held = name ?? continue
 				keys.insert(world.words.resolve(held).clone())
 			},
-			Item::Impl { trait_name, target, methods } => {
+			Item::Impl { trait_name, target, methods, .. } => {
 				let mut owners: Vec[String] = [world.words.resolve(target.name).clone()]
 				match trait_name {
 					null => {},

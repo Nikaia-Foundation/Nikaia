@@ -1101,8 +1101,15 @@ fn compare_language_impls(asking: ref CheckComparable, here: ref ParsedView) -> 
 	let mut refused: Vec[CheckFinding] = []
 	for item in here.items {
 		match item.node {
-			Item::Impl { trait_name, target, .. } => {
-				let found = compare_language_impl(asking, here, trait_name, target, item.span)
+			Item::Impl { trait_name, target, words, .. } => {
+				let found = compare_language_impl(
+					asking,
+					here,
+					trait_name,
+					target,
+					words,
+					item.span,
+				)
 				if found != null {
 					refused.push(found ?? continue)
 				}
@@ -1118,11 +1125,12 @@ fn compare_language_impl(
 	here: ref ParsedView,
 	trait_name: winnow_grammar::Symbol?,
 	target: ref Type,
+	words: ref Vec[String],
 	span: ref Span,
 ) -> CheckFinding? {
 	let symbol = trait_name ?? return null
 	let trait_text = here.text(symbol)
-	if (trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash")
+	if (trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash" && trait_text != "Iterator")
 		|| asking.own.traits.contains_key(trait_text) {
 			return null
 		}
@@ -1140,6 +1148,21 @@ fn compare_language_impl(
 		)
 	}
 	let named = Ty::Named { name: name.clone(), args: [], view: false }
+	// **A sequence that replays is walked as a copy** (ADR-iterator-v1 D4):
+	// each walk takes a clone of the start, so the type has to copy.
+	if trait_text == "Iterator" && words.contains("replays") {
+		let bounds: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+		if !asking.clones(named, bounds) {
+			let note: String = "With `replays` each walk walks a copy of the value and leaves the value itself where it is, so its type has to copy (Part I 4.7); a task's handle or a lock does not."
+			return check_refusal(
+				"NK1249",
+				span,
+				f"`impl Iterator for {name} replays` needs `{name}` to copy.",
+				[note],
+				f"Leave `replays` out, so a walk uses the `{name}` up, or take out the part that does not copy.",
+			)
+		}
+	}
 	if trait_text == "Ord" && !asking.totally(named) {
 		let note: String = "An order that disagrees with equality gives an ordered map no meaning, and a type holding a float is not `Eq`."
 		return check_refusal(

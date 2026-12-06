@@ -131,7 +131,7 @@ fn check_program_program[H: CheckHost](
 			Item::Enum { .. } => {
 				state.an_extern_enum(world, item.node, item.span)
 			},
-			Item::Impl { target, methods, trait_name } => {
+			Item::Impl { target, methods, trait_name, .. } => {
 				for method in methods {
 					state.an_entry_point(world, method.node, method.span, trait_name != null)
 				}
@@ -187,7 +187,7 @@ fn check_program_trait_methods(world: ref CheckWorld) -> collections::BTreeMap[S
 	let mut groups: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for item in world.here.items {
 		match item.node {
-			Item::Impl { target, methods, trait_name } => {
+			Item::Impl { target, methods, trait_name, .. } => {
 				let named = trait_name ?? continue
 				let written = world.here.text(named)
 				let owner = world.here.text(target.name)

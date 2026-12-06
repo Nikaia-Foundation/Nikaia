@@ -1,0 +1,28 @@
+// ADR-iterator-v1 D2: a type with `impl Iterator` takes the chains and the
+// consumers of a sequence, and `ends` allows `rev()` (#3387).
+struct Span {
+	low: i64,
+	high: i64,
+}
+
+impl Iterator for Span ends {
+	fn next(mut self) -> i64? {
+		return null if self.low >= self.high
+		self.low += 1
+		self.low - 1
+	}
+
+	fn next_back(mut self) -> i64? {
+		return null if self.low >= self.high
+		self.high -= 1
+		self.high
+	}
+}
+
+fn main() throws {
+	let doubled: Vec[i64] = Span { low: 0, high: 4 }.map(fn(x) { x * 2 }).collect()
+	println(doubled.iter().join(", "))
+	println(Span { low: 0, high: 5 }.count())
+	let back: Vec[i64] = Span { low: 0, high: 3 }.rev().collect()
+	println(back.iter().join(", "))
+}

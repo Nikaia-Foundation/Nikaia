@@ -1,0 +1,23 @@
+// ADR-iterator-v1 D3: without `replays` a walk uses the value up, and a
+// second walk is refused (#3387).
+struct Once {
+	left: i64,
+}
+
+impl Iterator for Once {
+	fn next(mut self) -> i64? {
+		return null if self.left == 0
+		self.left -= 1
+		self.left
+	}
+}
+
+fn main() throws {
+	let o = Once { left: 2 }
+	for n in o {
+		println(n)
+	}
+	for n in o {
+		println(n)
+	}
+}

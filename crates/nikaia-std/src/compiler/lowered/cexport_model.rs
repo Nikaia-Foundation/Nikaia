@@ -630,7 +630,7 @@ pub enum CxResult {
 pub fn cx_entries_in(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], first: bool, out: &mut Vec<CxEntry>) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
     for item in items.iter() {
         match &item.node {
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
                 if trait_name.is_none() { for method in methods.iter() { cx_take(words, Some(nikaia_std::block::Text::from(words.resolve(target.name).to_string())), &method.node, first, out)?; } }
             },

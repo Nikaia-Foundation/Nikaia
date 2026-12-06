@@ -538,9 +538,9 @@ pub(crate) fn compare_language_impls(asking: &CheckComparable<'_, '_, '_, '_, '_
     let mut refused: Vec<CheckFinding> = vec![];
     for item in here.items.iter() {
         match &item.node {
-            Item::Impl { trait_name, target, .. } => {
+            Item::Impl { trait_name, target, words, .. } => {
                 let trait_name = *trait_name;
-                let found = compare_language_impl(asking, here, trait_name, target, &item.span);
+                let found = compare_language_impl(asking, here, trait_name, target, words, &item.span);
                 if found.is_some() { refused.push(match found { Some(__nikaia_value) => __nikaia_value, None => continue }); }
             },
             _ => { },
@@ -549,14 +549,21 @@ pub(crate) fn compare_language_impls(asking: &CheckComparable<'_, '_, '_, '_, '_
     refused
 }
 
-pub(crate) fn compare_language_impl(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, span: &Span) -> Option<CheckFinding> {
+pub(crate) fn compare_language_impl(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, words: &[String], span: &Span) -> Option<CheckFinding> {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return None };
     let trait_text = here.text(symbol);
-    if trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash" || asking.own.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { return None; }
+    if trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash" && trait_text != "Iterator" || asking.own.traits.contains_key(nikaia_std::index::as_text(&trait_text)) { return None; }
     let name = here.text(target.name);
     let declared = asking.structs.contains_key(nikaia_std::index::as_text(&name)) || asking.enums.contains_key(nikaia_std::index::as_text(&name)) || asking.beside.contains_key(nikaia_std::index::as_text(&name));
     if !declared { return Some(check_refusal("NK1249", span, format!("You can't write `impl {} for {}`: your program doesn't declare it.", trait_text, name), vec![format!("`{}` for a type another package declares is that package's to say, and its ledger does.", trait_text)], Some(format!("Write it for a type you declare, or hold `{}` in a `struct` of your own.", name)))); }
     let named = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false };
+    if trait_text == "Iterator" && nikaia_std::list::contains(&words, &"replays") {
+        let bounds: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+        if !asking.clones(&named, &bounds) {
+            let note: String = String::from("With `replays` each walk walks a copy of the value and leaves the value itself where it is, so its type has to copy (Part I 4.7); a task's handle or a lock does not.");
+            return Some(check_refusal("NK1249", span, format!("`impl Iterator for {} replays` needs `{}` to copy.", name, name), vec![note], Some(format!("Leave `replays` out, so a walk uses the `{}` up, or take out the part that does not copy.", name))));
+        }
+    }
     if trait_text == "Ord" && !asking.totally(&named) {
         let note: String = String::from("An order that disagrees with equality gives an ordered map no meaning, and a type holding a float is not `Eq`.");
         return Some(check_refusal("NK1249", span, format!("`impl Ord for {}` needs `{}` to be `Eq`.", name, name), vec![note], Some(format!("Write `impl Eq for {}`, or take out the part that has no equality.", name))));

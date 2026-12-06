@@ -294,7 +294,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                     computed_defaults(&mut defaults, &entry.key, u, i, None, view, &item.node);
                     ledger.functions.insert(entry.key, entry.contract);
                 },
-                Item::Impl { trait_name, target, methods } => {
+                Item::Impl { trait_name, target, methods, .. } => {
                     let trait_name = *trait_name;
                     let outer: collections::BTreeSet<String> = impl_parameters(view.words, target, &declared).iter().cloned().collect();
                     let itself = written_ty(view.words, view.aliases, target).parameterise(&outer);

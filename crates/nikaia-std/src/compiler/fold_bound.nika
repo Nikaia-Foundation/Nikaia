@@ -698,7 +698,7 @@ impl FbIndex {
 						},
 					)
 				},
-				Item::Impl { trait_name, target, methods } => {
+				Item::Impl { trait_name, target, methods, .. } => {
 					let owner = FbTy::of(words, target)
 					ix.impls.insert(owner.name.clone())
 					for method in methods {
