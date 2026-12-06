@@ -1,6 +1,7 @@
 // A map that drops entries in a loop, given owned text beside views of a
 // parameter, a literal or views of a local buffer, keeps them all
-// (ADR-282 D14, #3066): it compiled to Rust that refused the owned text.
+// (ADR-text-representation-v2 D14, #3066): it compiled to Rust that
+// refused the owned text.
 use std::collections
 
 fn make(s: String) -> String {
