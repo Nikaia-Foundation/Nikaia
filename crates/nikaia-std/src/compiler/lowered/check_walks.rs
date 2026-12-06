@@ -238,7 +238,8 @@ pub(crate) fn check_walks_values_untouched(state: &CheckState, values: &mut Vec<
             },
             CheckWalksDoor::NotADoor => { },
         }
-        match accounted_beside(&Stmt::Expr(value), words, walking) {
+        let typed = check_walks_typed(state, &value, words, walking);
+        match accounted_beside(&Stmt::Expr(value), words, walking, &typed) {
             Accounted::Operation(_) => { },
             Accounted::NotAnOperation => { },
             Accounted::NoTouches(ref name) => { return Some(nikaia_std::block::Text::from(name.to_string())); },
@@ -247,6 +248,23 @@ pub(crate) fn check_walks_values_untouched(state: &CheckState, values: &mut Vec<
         }
     }
     None
+}
+
+#[inline(always)]
+pub(crate) fn check_walks_typed(state: &CheckState, value: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> collections::BTreeMap<String, String> {
+    let mut mentioned: collections::BTreeSet<String> = collections::BTreeSet::new();
+    names_in(value, words, &mut mentioned);
+    let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for name in mentioned.iter() {
+        let held = match state.lookup(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let ty = match held {
+            Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
+            _ => continue,
+        };
+        if state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || walking.own.types.contains_key(nikaia_std::index::as_text(&ty)) || state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { continue; }
+        out.insert(nikaia_std::block::Text::from(name.to_string()), ty);
+    }
+    out
 }
 
 pub(crate) fn check_walks_untouched_warning(span: &Span, call: &str, inside: bool) -> CheckFinding {
@@ -319,7 +337,8 @@ pub(crate) fn check_walks_values_operations(state: &CheckState, stmts: &mut Vec<
             CheckWalksDoor::Unaccounted => { return None; },
             CheckWalksDoor::NotADoor => { },
         }
-        let found = accounted_beside(&Stmt::Expr(value), words, walking);
+        let typed = check_walks_typed(state, &value, words, walking);
+        let found = accounted_beside(&Stmt::Expr(value), words, walking, &typed);
         match found {
             Accounted::Operation(ref operation) => { out.push(operation.clone()); },
             Accounted::NotAnOperation => { },
