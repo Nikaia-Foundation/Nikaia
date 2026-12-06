@@ -1487,7 +1487,7 @@ ends without either leaves the loop too:
 ```nika
 use std::io
 
-fn main() {
+fn main() throws {
     let mut bad = 0
     for line in io::lines() {
         println(line)
