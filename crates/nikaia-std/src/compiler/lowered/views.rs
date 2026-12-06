@@ -1893,12 +1893,15 @@ pub(crate) fn rsrc_struct_fields(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &
         if field.value.is_some() { whole = rsrc_bare_variable(Option::as_ref(&field.value)); }
         let mut owning = false;
         let mut moves_in = false;
+        let mut mixed_field = false;
         for (written, ty) in declared.iter() {
+            if written == named && ty.either && rsrc_text_or_none(asked, ty) { mixed_field = true; }
             if written == named && !ty.is_view && !ty.either && (rsrc_plain_text(asked, ty) || rsrc_scalar(asked, ty)) { owning = true; }
             if written == named && ty.either && rsrc_text_or_none(asked, ty) && whole { moves_in = true; }
             if written == named && !ty.either && whole && !rsrc_type_holds_view(asked, ty) { moves_in = true; }
         }
         if moves_in { more = rsrc_moved_in(&more, &rsrc_bare_name(asked, (field.value).as_ref(), named)); }
+        if !mixed_field { more = rsrc_unmixed_all(&more); }
         if !owning { rsrc_join(&mut out, &rsrc_under(named, &more)); }
     }
     out
@@ -2392,7 +2395,8 @@ pub(crate) fn rsrc_callee(asked: &Asked<'_, '_, '_>, known: &collections::BTreeM
             let mut at: i64 = -1;
             for i in 0..found.params.len() as i64 { if at < 0 && *unsafe { nikaia_std::proven::read(&found.params, (i) as usize) } == borrowed { at = i; } }
             if at < 0 || at >= positional.len() as i64 { return everything.copy_owned(); }
-            let mapped = rsrc_under(&rsrc_path_of(entry), unsafe { nikaia_std::proven::read(&positional, (at) as usize) });
+            let mut mapped = rsrc_under(&rsrc_path_of(entry), unsafe { nikaia_std::proven::read(&positional, (at) as usize) });
+            if !rsrc_path_of(entry).is_empty() { mapped = rsrc_unmixed_all(&mapped); }
             if written.starts_with('~') { rsrc_join(&mut out, &rsrc_all_loose(&mapped)); } else if written.starts_with('+') { rsrc_join(&mut out, &rsrc_whole_all(&mapped)); } else { rsrc_join(&mut out, &rsrc_unwhole_all(&mapped)); }
         }
         return out;
@@ -2596,7 +2600,7 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
                 let owned = nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string());
                 if (*arg.ty.code).is_none() && !arg.mutable && !nikaia_std::list::contains(&sources, &owned) && !rsrc_textless(unit, asked, &arg.ty, &vec![]) {
                     let mut marked = rsrc_none();
-                    if rsrc_either_text(asked, (ret_type).as_ref()) && rsrc_plain_text(asked, &arg.ty) { marked.insert(format!("={}", owned)); } else { marked.insert(format!("!{}", owned)); }
+                    if (rsrc_either_text(asked, (ret_type).as_ref()) || rsrc_holds_either_text(unit, asked, (ret_type).as_ref())) && rsrc_plain_text(asked, &arg.ty) { marked.insert(format!("={}", owned)); } else { marked.insert(format!("!{}", owned)); }
                     flow.env.insert(owned, marked);
                 }
             }
@@ -2696,6 +2700,29 @@ pub(crate) fn rsrc_trait_result(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item
 pub(crate) fn rsrc_either_text(asked: &Asked<'_, '_, '_>, ty: Option<&Type>) -> bool {
     let result = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
     result.either && rsrc_plain_text(asked, result)
+}
+
+pub(crate) fn rsrc_holds_either_text(unit: &Unit, asked: &Asked<'_, '_, '_>, ty: Option<&Type>) -> bool {
+    let result = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if (*result.code).is_some() || result.is_view || result.is_nullable || !result.generics.is_empty() { return false; }
+    let fields = match *nikaia_std::index::get(&unit.fields, asked.names.resolve(result.name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { field.1.either && rsrc_text_or_none(asked, &field.1) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+#[inline(always)]
+pub(crate) fn rsrc_unmixed_all(entries: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    let mut out = rsrc_none();
+    for entry in entries.iter() {
+        let path = rsrc_path_of(entry);
+        let param = rsrc_param_of(entry);
+        let moved = nikaia_std::index::or(param.strip_prefix('='), || nikaia_std::index::or(param.strip_prefix("+="), || "").into());
+        if moved.is_empty() {
+            out.insert(nikaia_std::block::Text::from(entry.to_string()));
+            continue;
+        }
+        if path.is_empty() { out.insert(format!("!{}", moved)); } else { out.insert(format!("{}:!{}", path, moved)); }
+    }
+    out
 }
 
 pub(crate) fn rsrc_text_or_none(asked: &Asked<'_, '_, '_>, ty: &Type) -> bool { (*ty.code).is_none() && ty.generics.is_empty() && asked.names.resolve(ty.name) == "String" }
