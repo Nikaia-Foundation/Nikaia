@@ -1,8 +1,12 @@
-// `limit: 2` lets two tasks run at once, so two that print are still NK2104
-// (ADR-async-v7 D15, D7, #986): only `limit: 1` as the literal exempts them.
+// `limit: 2` lets two tasks run at once, so they are still checked
+// (ADR-async-v7 D15, D7, #986); tasks that write only whole lines meet
+// nothing, so these are not refused (ADR-races-v1 D1, #3359).
+// Each prints the same line, so the output does not depend on the order
+// until `nikaia test` compares order-free lines as a multiset (ADR-races-v1 D8).
 fn main() throws {
 	async(limit: 2) {
 		async fn { println("x") }
-		async fn { println("y") }
+		async fn { println("x") }
+		async fn { println("x") }
 	}
 }

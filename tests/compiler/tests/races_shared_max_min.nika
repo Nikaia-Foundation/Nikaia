@@ -1,0 +1,11 @@
+// A max beside a min on one SharedMut does not commute, so the two tasks
+// still meet: NK2104 (ADR-races-v1 D3, #3359). Nikaia writes `max(v, k)` as
+// `v.max(k)`.
+fn main() throws {
+	let n: SharedMut[i64] = SharedMut(5)
+	async {
+		async n.update fn(mut v) { v = v.max(7) }
+		async n.update fn(mut v) { v = v.min(3) }
+	}
+	println(f"{n.get()}")
+}

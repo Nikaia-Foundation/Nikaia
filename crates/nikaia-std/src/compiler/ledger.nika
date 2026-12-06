@@ -792,7 +792,7 @@ fn provenance_of(value: ref String, n: i64) -> Provenance throws {
 }
 
 /// **A touch read back from its text**: `resource read`, `kind(parameter)
-/// write`, `kind('name') write` for a resource the body named (#1354).
+/// write`, `stdout line` for whole lines only (ADR-races-v1 D1), `kind('name') write` for a resource the body named (#1354).
 pub fn touch_of(written: ref String) -> Touch throws {
 	let whole = written.trim()
 	let c: Vec[scalar] = whole.scalars.collect()
@@ -803,10 +803,12 @@ pub fn touch_of(written: ref String) -> Touch throws {
 	let said = slice(c, space + 1, c.len())
 	let access = said.trim()
 	let mut write = false
-	if access == "write" {
+	// **`line` writes whole lines only** (ADR-races-v1 D1), a write.
+	let line = access == "line"
+	if access == "write" || line {
 		write = true
 	} else if access != "read" {
-		throw Refused::Because(f"a touch is `read` or `write`, not `{access}` (in `{whole}`)")
+		throw Refused::Because(f"a touch is `read`, `write` or `line`, not `{access}` (in `{whole}`)")
 	}
 	let before = slice(c, 0, space)
 	let resource = before.trim()
@@ -833,7 +835,7 @@ pub fn touch_of(written: ref String) -> Touch throws {
 		named = slice(b, 1, b.len() - 1)
 		parameter = null
 	}
-	return Touch { kind: kind, parameter: parameter, named: named, write: write }
+	return Touch { kind: kind, parameter: parameter, named: named, write: write, line: line }
 }
 
 /// `position: borrowed` or `position: tethered`, or nothing.

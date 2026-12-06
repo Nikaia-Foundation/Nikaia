@@ -224,7 +224,7 @@ pub = true
 panics = false
 throws = ["io::IoError"]
 sync = true
-touches = ["stderr write"]
+touches = ["stderr line"]
 locks = true
 signature = "(text: ?)"
 
@@ -606,7 +606,7 @@ pub = true
 panics = false
 throws = ["io::IoError"]
 sync = true
-touches = ["stdout write"]
+touches = ["stdout line"]
 locks = true
 signature = "(text: ?)"
 
@@ -5377,6 +5377,17 @@ sync = true
 touches = []
 keeps = ["build"]
 signature = "[T, P: supervisor::Restart](build: fn() -> T sync; policy: P = supervisor::Backoff()) -> SharedMut[T]"
+
+# **A shared value tasks may update in any order** (ADR-races-v1 D4): the
+# same value as `SharedMut(value)`; only the check differs, which accepts
+# every pair of `update` and `set` on it and still refuses a `get` or
+# `access` beside them (`NK2104`).
+[fn."SharedMut::any_order"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](value: T) -> SharedMut[T]"
 
 [fn."SharedMut::access"]
 pub = true

@@ -141,7 +141,11 @@ fn check_core_stmt_arms_all_reads(state: ref CheckState, value: ref Expr) -> boo
 }
 
 /// A name bound as a view of what a map keeps (#739).
-fn check_core_stmt_a_map_view_name(state: ref CheckState, world: ref CheckWorld, target: ref Expr) -> bool sync {
+fn check_core_stmt_a_map_view_name(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+) -> bool sync {
 	return match target {
 		Expr::Variable(name, _) => check_core_ops_a_map_view(state, world.words.resolve(name)),
 		else => false,
@@ -4343,6 +4347,7 @@ fn check_core_stmt[H: CheckHost](
 			)
 			check_core_stmt_a_stream_let(state, world, names, shape, mutable, ty, value, span)
 			check_core_stmt_a_pending_task(state, world, names, value)
+			check_core_stmt_an_any_order_lock(state, world, names, value)
 			typed
 		},
 		// **`comptime` is a `let` that has to fold** (ADR-287 D4, D5).
@@ -4413,6 +4418,40 @@ fn check_core_stmt_a_pending_task(
 			}
 		},
 		else => {},
+	}
+}
+
+/// **A `let` that holds a `SharedMut::any_order(v)`** (ADR-races-v1 D4): its
+/// binding is kept by id, so its `update` and `set` doors meet nothing beside
+/// each other (`check_walks_door_on`).
+fn check_core_stmt_an_any_order_lock(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	names: ref Vec[winnow_grammar::Symbol],
+	value: ref Expr,
+) sync {
+	if names.len() != 1 {
+		return
+	}
+	let made = match value {
+		Expr::Call { func, args, .. } => match func {
+			Expr::Path(segments, _) => segments.len() == 2
+				&& args.len() == 1
+				&& world.words.resolve(segments[0]) == "SharedMut"
+				&& world.words.resolve(segments[1]) == "any_order",
+			else => false,
+		},
+		else => false,
+	}
+	if !made {
+		return
+	}
+	let name = world.words.resolve(names[0]).clone()
+	match state.binding(name) {
+		bound => {
+			state.flow.any_order_locks.insert(bound.id)
+		},
+		null => {},
 	}
 }
 

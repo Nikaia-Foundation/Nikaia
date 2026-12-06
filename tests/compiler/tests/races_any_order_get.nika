@@ -1,0 +1,10 @@
+// `any_order` accepts updates in any order, but a get beside one still
+// meets it: what it reads depends on the order (ADR-races-v1 D4, #3359).
+fn main() throws {
+	let n = SharedMut::any_order(0)
+	async {
+		async n.update fn(mut v) { v += 1 }
+		let v = n.get()
+		println(f"{v}")
+	}
+}

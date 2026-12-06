@@ -176,6 +176,27 @@ pub fn verdict(earlier: ref Operation, later: ref Operation) -> Verdict {
 	return Verdict::Overlap
 }
 
+/// **Whether two tasks may run at the same time** (ADR-async-v7 D7), and why
+/// not: [`verdict`], but a pair of writes that may come in any order is no
+/// meeting (ADR-races-v1 D1-D4, `Reached::in_any_order`).
+pub fn verdict_beside(earlier: ref Operation, later: ref Operation) -> Verdict {
+	let bound = written_or_nothing(earlier.binds)
+	if earlier.binds != null && later.mentions.contains(bound) {
+		return Verdict::DataDependency(bound.clone())
+	}
+	if earlier.binds != null && later.binds != null && earlier.binds == later.binds {
+		return Verdict::Shadowed(bound.clone())
+	}
+	for a in earlier.reaches {
+		for b in later.reaches {
+			if a.conflicts_with(b) && !a.in_any_order(b) {
+				return conflict(a, b)
+			}
+		}
+	}
+	return Verdict::Overlap
+}
+
 // Two kinds that conflict at all are two names for what may be one thing; one
 // kind is one resource, and the named half is the more useful one to print.
 fn conflict(a: ref Reached, b: ref Reached) -> Verdict {
@@ -488,6 +509,7 @@ fn a_call_reaches(
 			unknown: !lock && touch.parameter != null && named == null,
 			named: named,
 			write: touch.write,
+			how: if touch.line { "line" } else { "" },
 		})
 	}
 	named_by.push(key)

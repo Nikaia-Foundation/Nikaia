@@ -206,6 +206,10 @@ pub struct CheckFlow {
 	/// `catch` around a mention of one does not handle the task's failure,
 	/// and `NK1134`'s help writes the fallback where it does.
 	pub pending_tasks: collections::BTreeMap[i64, String],
+	/// **The bindings `let x = SharedMut::any_order(v)` holds**, by the
+	/// binding's id (ADR-races-v1 D4): every pair of `update` and `set` on
+	/// one of them runs in any order and meets nothing.
+	pub any_order_locks: collections::BTreeSet[i64],
 	/// **The `async e` whose walk met a failure**, by its node (D22): its
 	/// guarded walk said `fallible`.
 	pub fallible_tasks: collections::BTreeSet[i64],
@@ -681,6 +685,7 @@ impl CheckFlow {
 			async_group_frame: 0,
 			async_started: 0,
 			pending_tasks: collections::BTreeMap(),
+			any_order_locks: collections::BTreeSet(),
 			fallible_tasks: collections::BTreeSet(),
 			task_probe: false,
 			tasks_past_the_catch: collections::BTreeMap(),
