@@ -876,8 +876,8 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
             if walked.is_some() {
                 let (of, place) = match walked { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let rest = nikaia_std::block::Text::from(nikaia_std::index::or(path.strip_prefix(&*root), || "").to_string());
-                base = of.clone();
-                path = if place == "" { format!("{}{}", of, rest) } else { format!("{}{}", place, rest) };
+                base = nikaia_std::block::Text::from(of.to_string());
+                path = if AsRef::<str>::as_ref(&(place)) == AsRef::<str>::as_ref(&("")) { format!("{}{}", of, rest) } else { format!("{}{}", place, rest) };
             }
             if base == holder { continue; }
             let (roots, read) = vc_through(&base, path, outer);
