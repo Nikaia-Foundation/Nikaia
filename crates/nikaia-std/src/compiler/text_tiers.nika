@@ -9083,15 +9083,16 @@ fn tier_scalar_type(ask: ref TierAsk, ty: ref Type) -> bool {
 		|| w == "char"
 }
 
+/// **A view of static text is static text, but no literal** (#3190): a cut
+/// of a literal (`" a ".trim()`) lives as long as the program, yet cannot be
+/// built where it is kept as the literal itself is (ADR-text-representation-v2
+/// D4), so beside text of its own its position is mixed (D13), not owned.
 fn viewed(received: ref Kinds) -> Kinds {
 	if (received.lasting || received.still)
 		&& !received.owned
 		&& !received.view
 		&& !received.either {
-			if received.still {
-				return still_kinds()
-			}
-			return lasting_kinds()
+			return still_kinds()
 		}
 	return view_kinds()
 }

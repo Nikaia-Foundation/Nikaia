@@ -5594,10 +5594,7 @@ pub(crate) fn tier_scalar_type(ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, ty: &T
 }
 
 pub(crate) fn viewed(received: &Kinds) -> Kinds {
-    if (received.lasting || received.still) && !received.owned && !received.view && !received.either {
-        if received.still { return still_kinds(); }
-        return lasting_kinds();
-    }
+    if (received.lasting || received.still) && !received.owned && !received.view && !received.either { return still_kinds(); }
     view_kinds()
 }
 
