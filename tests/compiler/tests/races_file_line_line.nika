@@ -1,0 +1,21 @@
+// Two tasks that append whole lines to one file through `File::line` on
+// handles opened with `append: true` meet nothing (ADR-races-v1 D2, #3377):
+// each line lands whole at the file's end, in an order that is open.
+use std::fs
+
+fn main() throws {
+	let root = fs::scratch()
+	async {
+		async fn {
+			let mut f = fs::open("log.txt", root; write: true, append: true, create: true)
+			f.line("a")
+		}
+		async fn {
+			let mut f = fs::open("log.txt", root; write: true, append: true, create: true)
+			f.line("b")
+		}
+	}
+	let text = fs::read_to_string("log.txt", root)
+	println(text.len())
+	println(text.contains("a\n") && text.contains("b\n"))
+}

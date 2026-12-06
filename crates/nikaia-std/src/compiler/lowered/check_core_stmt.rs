@@ -3771,7 +3771,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                     Expr::Async(inner, _, _, _) => {
                         let inner = nikaia_std::boxed::open(inner);
                         pending.push(check_async_binding(state, world, block, at, names, value, group, beside, last, &stmt.span));
-                        check_async_in(state, inner, group, &stmt.span);
+                        check_async_in(state, world.words, inner, group, &stmt.span);
                     },
                     Expr::TryCatch { expr: guarded, .. } => {
                         let guarded = nikaia_std::boxed::open(guarded);
@@ -3780,9 +3780,9 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                             Expr::Async(inner, _, _, _) => {
                                 let inner = nikaia_std::boxed::open(inner);
                                 pending.push(check_async_binding(state, world, block, at, names, guarded, group, beside, last, &stmt.span));
-                                check_async_in(state, inner, group, &stmt.span);
+                                check_async_in(state, world.words, inner, group, &stmt.span);
                             },
-                            _ => { check_async_in(state, value, group, &stmt.span); },
+                            _ => { check_async_in(state, world.words, value, group, &stmt.span); },
                         }
                     },
                     Expr::Tuple(parts, _) => {
@@ -3797,16 +3797,16 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                                 Expr::Async(inner, _, _, _) => {
                                     let inner = nikaia_std::boxed::open(inner);
                                     pending.push(check_async_binding(state, world, block, at, names, task, group, unsafe { nikaia_std::proven::sub::<i64>(beside + computed, 1) }, last, &stmt.span));
-                                    check_async_in(state, inner, group, &stmt.span);
+                                    check_async_in(state, world.words, inner, group, &stmt.span);
                                 },
-                                _ => { check_async_in(state, part, group, &stmt.span); },
+                                _ => { check_async_in(state, world.words, part, group, &stmt.span); },
                             }
                         }
                     },
-                    _ => { check_async_in(state, value, group, &stmt.span); },
+                    _ => { check_async_in(state, world.words, value, group, &stmt.span); },
                 }
             },
-            Stmt::Emit(value) => { check_async_in(state, value, group, &stmt.span); },
+            Stmt::Emit(value) => { check_async_in(state, world.words, value, group, &stmt.span); },
             Stmt::Expr(value) => {
                 match value {
                     Expr::Spawn { child, .. } if { let child = *child; child } => {
@@ -3824,7 +3824,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                         if last && beside == 0 { state.a_task_with_nothing_beside_it(&stmt.span, "it is the last statement of its group, which waits for it at once"); }
                         pending.push(count);
                         match guarded {
-                            Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); check_async_in(state, inner, group, &stmt.span); },
+                            Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); check_async_in(state, world.words, inner, group, &stmt.span); },
                             _ => { },
                         }
                     },
@@ -3833,19 +3833,19 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                         state.facts.async_waits.insert(id_of(value) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::GroupEnd, group });
                         if last && beside == 0 { state.a_task_with_nothing_beside_it(&stmt.span, "it is the last statement of its group, which waits for it at once"); }
                         pending.push(count);
-                        check_async_in(state, inner, group, &stmt.span);
+                        check_async_in(state, world.words, inner, group, &stmt.span);
                     },
-                    _ => { check_async_in(state, value, group, &stmt.span); },
+                    _ => { check_async_in(state, world.words, value, group, &stmt.span); },
                 }
             },
-            Stmt::Comptime { value, .. } => { check_async_in(state, value, group, &stmt.span); },
+            Stmt::Comptime { value, .. } => { check_async_in(state, world.words, value, group, &stmt.span); },
             Stmt::Assign { target, value, .. } => {
-                check_async_in(state, target, group, &stmt.span);
-                check_async_in(state, value, group, &stmt.span);
+                check_async_in(state, world.words, target, group, &stmt.span);
+                check_async_in(state, world.words, value, group, &stmt.span);
             },
-            Stmt::For { iter, .. } => { check_async_in(state, iter, group, &stmt.span); },
-            Stmt::While { cond, .. } => { check_async_in(state, cond, group, &stmt.span); },
-            Stmt::Return(value) => { if value.is_some() { check_async_in(state, match value { Some(__nikaia_value) => __nikaia_value, None => return }, group, &stmt.span); } },
+            Stmt::For { iter, .. } => { check_async_in(state, world.words, iter, group, &stmt.span); },
+            Stmt::While { cond, .. } => { check_async_in(state, world.words, cond, group, &stmt.span); },
+            Stmt::Return(value) => { if value.is_some() { check_async_in(state, world.words, match value { Some(__nikaia_value) => __nikaia_value, None => return }, group, &stmt.span); } },
             Stmt::Break => { },
             Stmt::Continue => { },
         }
@@ -3951,70 +3951,97 @@ pub(crate) fn starts_a_task(stmt: &Stmt) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_async_in(state: &mut CheckState, expr: &Expr, group: i64, span: &Span) {
+pub(crate) fn check_async_in(state: &mut CheckState, words: &winnow_grammar::InternerContext, expr: &Expr, group: i64, span: &Span) {
     match expr {
+        Expr::MethodCall { receiver, .. } if check_async_a_tier_wrap(words, expr) => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            check_async_in(state, words, receiver, group, span);
+        },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let mut parts: Vec<&Expr> = vec![func];
             parts.reserve(args.iter().size_hint().0); for arg in args.iter() { parts.push(arg); }
-            check_async_operands(state, &parts, id_of(expr) as i64, group, span);
+            check_async_operands(state, words, &parts, id_of(expr) as i64, group, span);
         },
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let mut parts: Vec<&Expr> = vec![receiver];
             parts.reserve(args.iter().size_hint().0); for arg in args.iter() { parts.push(arg); }
-            check_async_operands(state, &parts, id_of(expr) as i64, group, span);
+            check_async_operands(state, words, &parts, id_of(expr) as i64, group, span);
         },
         Expr::SafeMethod { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let mut parts: Vec<&Expr> = vec![receiver];
             parts.reserve(args.iter().size_hint().0); for arg in args.iter() { parts.push(arg); }
-            check_async_operands(state, &parts, id_of(expr) as i64, group, span);
+            check_async_operands(state, words, &parts, id_of(expr) as i64, group, span);
         },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             let parts: Vec<&Expr> = vec![lhs, rhs];
-            check_async_operands(state, &parts, id_of(expr) as i64, group, span);
+            check_async_operands(state, words, &parts, id_of(expr) as i64, group, span);
         },
         Expr::Tuple(items, _) => {
             let mut parts: Vec<&Expr> = vec![];
             parts.reserve(items.iter().size_hint().0); for item in items.iter() { parts.push(item); }
-            check_async_operands(state, &parts, id_of(expr) as i64, group, span);
+            check_async_operands(state, words, &parts, id_of(expr) as i64, group, span);
         },
         Expr::Spawn { child, .. } if { let child = *child; child } => { state.facts.async_waits.insert(id_of(expr) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::Handle, group }); },
         Expr::Async(inner, _, _, _) => {
             let inner = nikaia_std::boxed::open(inner);
             state.facts.async_waits.insert(id_of(expr) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::Before(id_of(expr) as i64), group });
             state.a_task_with_nothing_beside_it(span, "where it stands, its value is needed at once");
-            check_async_in(state, inner, group, span);
+            check_async_in(state, words, inner, group, span);
         },
-        _ => { for child in child_exprs_of(expr) { check_async_in(state, child, group, span); } },
+        _ => { for child in child_exprs_of(expr) { check_async_in(state, words, child, group, span); } },
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_async_operands(state: &mut CheckState, parts: &[&Expr], at: i64, group: i64, span: &Span) {
+pub(crate) fn check_async_operands(state: &mut CheckState, words: &winnow_grammar::InternerContext, parts: &[&Expr], at: i64, group: i64, span: &Span) {
     let mut computed = 0;
     for part in parts.iter() {
         let part = *part;
-        if check_async_computes(part) { computed += 1; }
+        if check_async_computes(check_async_past_tier_wrap(words, part)) { computed += 1; }
     }
     for part in parts.iter() {
         let part = *part;
-        let task: &Expr = match part {
+        let bare = check_async_past_tier_wrap(words, part);
+        let task: &Expr = match bare {
             Expr::TryCatch { expr, .. } if { let expr = nikaia_std::boxed::peek(&expr); check_an_async_task(expr) } => { let expr = nikaia_std::boxed::open(expr); expr },
-            _ => part,
+            _ => bare,
         };
         match task {
             Expr::Async(inner, _, _, _) => {
                 let inner = nikaia_std::boxed::open(inner);
                 state.facts.async_waits.insert(id_of(task) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::Before(at), group });
                 if computed < 2 { state.a_task_with_nothing_beside_it(span, "nothing beside it in the same call or operation is computed while it runs"); }
-                check_async_in(state, inner, group, span);
+                check_async_in(state, words, inner, group, span);
             },
-            _ => { check_async_in(state, part, group, span); },
+            _ => { check_async_in(state, words, part, group, span); },
         }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_async_a_tier_wrap(words: &winnow_grammar::InternerContext, expr: &Expr) -> bool {
+    match expr {
+        Expr::MethodCall { method, args, config, .. } => {
+            let method = *method;
+            let called = words.resolve(method);
+            args.is_empty() && config.is_empty() && (called == "into_either" || called == "into_either_maybe" || called == "either_items" || called == "either_keys" || called == "either_values" || called == "either_pairs")
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_async_past_tier_wrap<'r>(words: &winnow_grammar::InternerContext, expr: &'r Expr) -> &'r Expr {
+    match expr {
+        Expr::MethodCall { receiver, .. } if check_async_a_tier_wrap(words, expr) => { let receiver = nikaia_std::boxed::open(receiver); receiver },
+        _ => expr,
     }
 }
 

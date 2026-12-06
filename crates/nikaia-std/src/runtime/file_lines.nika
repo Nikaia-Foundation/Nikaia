@@ -1,0 +1,33 @@
+// crates/nikaia-std/src/runtime/file_lines.nika
+//
+// **A whole line for a file** (ADR-races-v1 D2): what `fs::File::line` writes,
+// decided here in Nikaia. `fs.rs` hands the text it was given to
+// `file_line_text` and writes what comes back in one write of the platform
+// (ADR-platform-layer-v1 D2), so a handle opened with `append: true` puts the
+// line at the file's end whole, and two tasks appending lines to one file
+// never cut each other's.
+
+/// `text` and its newline, the one piece `File::line` writes; `null` where a
+/// newline inside `text` would make two lines of one call, which D2 refuses
+/// when it runs: `fs.rs` then stops the program with
+/// `file_line_refusal`, at the caller's line (ADR-300 D10).
+pub fn file_line_text(text: ref String) -> String? {
+	if text.contains("\n") {
+		return null
+	}
+	return f"{text}\n"
+}
+
+/// What a program stopped by a newline in `File::line`'s text is told.
+pub fn file_line_refusal() -> String {
+	return "`File::line` writes one line, and its text holds a newline"
+}
+
+/// A line comes back with its newline, and one with a newline inside does not.
+test "a line gets its newline" {
+	let line = file_line_text("a line") ?? ""
+	assert(line == "a line\n")
+	let empty = file_line_text("") ?? ""
+	assert(empty == "\n")
+	assert(file_line_text("two\nlines") == null)
+}

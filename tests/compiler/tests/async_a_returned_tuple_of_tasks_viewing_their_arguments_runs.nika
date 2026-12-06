@@ -1,0 +1,49 @@
+// A returned tuple of two tasks whose results view their arguments starts
+// both side by side (ADR-async-v7 D6). The tier pass hands each part over as
+// `value.into_either()`; that wrap is the part itself to the task check, so
+// neither task draws NK2110 (#3139).
+
+enum LoadError {
+	Missing(String),
+}
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		return "missing"
+	}
+}
+
+fn load(which: String) -> String throws {
+	if which == "a" {
+		throw LoadError::Missing(which)
+	}
+	return which
+}
+
+fn view(which: String) -> String {
+	return which
+}
+
+fn returned() -> (String, String) throws {
+	return (async load("b"), async load("c"))
+}
+
+fn failing() -> (String, String) throws {
+	return (async load("a"), async load("c"))
+}
+
+fn mixed() -> (String, i64) {
+	return (async view("d"), 1 + 2)
+}
+
+fn main() throws {
+	let pair = returned()
+	println(f"{pair.0} {pair.1}")
+	let other = mixed()
+	println(f"{other.0} {other.1}")
+	let never = failing() catch {
+		println("failed")
+		return
+	}
+	println(never.0)
+}
