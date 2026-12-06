@@ -1,0 +1,10 @@
+error[NK2104]: These two tasks can't run at the same time.
+   --> tests/async_two_tasks_reaping_children_meet.nika:19:27
+    |
+ 19 | 		(async reap_all([one]), async reap_all([two]))
+    |                           ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Both touch process, and one writes to it.
+    = note: The tasks of a group run at the same time, so they can't depend on each other.
+    = help: If they should run in order, wait for the first before the second starts, or write them without `async`.
+1 branch that cannot run beside the others
