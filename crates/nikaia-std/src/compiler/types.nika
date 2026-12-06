@@ -758,17 +758,12 @@ fn types_text_by_ref(
 	word: String,
 	mut out: Vec[Finding],
 ) {
-	// A parameter written `ref String` was read as `String` right after
-	// parsing (#3230); the `ref` written there is still redundant.
-	let rewritten = views.contains(f"written {key}")
-	if !rewritten {
-		// A position `text_tiers` made a view was written `String`.
-		if views.contains(key) {
-			return
-		}
-		if !ty.is_view || ty.is_mut || ty.is_slice || ty.is_tuple || ty.generics.len() > 0 {
-			return
-		}
+	// A position `text_tiers` made a view was written `String`.
+	if views.contains(key) {
+		return
+	}
+	if !ty.is_view || ty.is_mut || ty.is_slice || ty.is_tuple || ty.generics.len() > 0 {
+		return
 	}
 	if names.resolve(ty.name) != "String" {
 		return

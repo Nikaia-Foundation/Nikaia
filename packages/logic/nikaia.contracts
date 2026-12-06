@@ -82,7 +82,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(ref self, name: String) -> String"
+signature = "(ref self, name: ref String) -> String"
 
 [fn."LgNormal::text"]
 pub = true
@@ -96,14 +96,14 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["term: borrowed"]
-signature = "(ref mut self, term: String) -> String"
+signature = "(ref mut self, term: ref String) -> String"
 
 [fn."LgProof::step"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["body: borrowed"]
-signature = "(ref mut self, body: String) -> String"
+signature = "(ref mut self, body: ref String) -> String"
 
 [fn."LgReader::application"]
 sync = "inferred"
@@ -118,7 +118,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["a: borrowed"]
-signature = "(ref mut self, a: String) -> LgTermRead"
+signature = "(ref mut self, a: ref String) -> LgTermRead"
 
 [fn."LgReader::term"]
 sync = "inferred"
@@ -1831,7 +1831,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["parts: borrowed", "name: borrowed"]
-signature = "(ref self, parts: ref Vec[i64], name: String) -> bool"
+signature = "(ref self, parts: ref Vec[i64], name: ref String) -> bool"
 
 [fn."TermArena::at"]
 pub = true
@@ -1915,7 +1915,7 @@ sync = true
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(ref self, id: i64, name: String) -> bool"
+signature = "(ref self, id: i64, name: ref String) -> bool"
 
 [fn."TermArena::le"]
 pub = true
@@ -1937,7 +1937,7 @@ sync = true
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(ref self, id: i64, name: String) -> bool"
+signature = "(ref self, id: i64, name: ref String) -> bool"
 
 [fn."TermArena::mentions_numbered"]
 pub = true
@@ -1945,7 +1945,7 @@ sync = true
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(ref self, id: i64, n: i64, name: String) -> bool"
+signature = "(ref self, id: i64, n: i64, name: ref String) -> bool"
 
 [fn."TermArena::mul"]
 pub = true
@@ -1980,7 +1980,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(ref mut self, name: String, at: i64) -> i64"
+signature = "(ref mut self, name: ref String, at: i64) -> i64"
 
 [fn."TermArena::or"]
 pub = true
@@ -2074,7 +2074,7 @@ sync = true
 panics = true
 touches = []
 views = ["name: borrowed"]
-signature = "(ref mut self, name: String) -> i64"
+signature = "(ref mut self, name: ref String) -> i64"
 
 [fn."TermArena::variable_count"]
 pub = true
@@ -2089,7 +2089,7 @@ sync = true
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(ref self, name: String) -> i64?"
+signature = "(ref self, name: ref String) -> i64?"
 
 [fn."TermArena::variable_ids"]
 pub = true
@@ -2199,7 +2199,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: String) -> LgParsed?"
+signature = "(text: ref String) -> LgParsed?"
 
 [fn."lg_certificate_of"]
 pub = true
@@ -2207,7 +2207,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: String) -> LgCertificate?"
+signature = "(text: ref String) -> LgCertificate?"
 
 [fn."lg_certificate_text"]
 pub = true
@@ -2368,7 +2368,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["list: borrowed", "text: borrowed"]
-signature = "(list: ref Vec[String], text: String) -> bool"
+signature = "(list: ref Vec[String], text: ref String) -> bool"
 
 [fn."lg_head"]
 sync = "inferred"
@@ -2383,7 +2383,7 @@ panics = true
 places = true
 touches = []
 views = ["arena: borrowed", "parts: borrowed", "first: borrowed"]
-signature = "(arena: ref TermArena, parts: ref Vec[i64], first: String) -> String"
+signature = "(arena: ref TermArena, parts: ref Vec[i64], first: ref String) -> String"
 
 [fn."lg_horn_write"]
 pub = true
@@ -2521,7 +2521,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: String) -> LgModel?"
+signature = "(text: ref String) -> LgModel?"
 
 [fn."lg_model_text"]
 pub = true
@@ -2544,7 +2544,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["literal: borrowed"]
-signature = "(literal: String) -> String"
+signature = "(literal: ref String) -> String"
 
 [fn."lg_normal_of"]
 pub = true
@@ -2557,11 +2557,10 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgNormal"
 
 [fn."lg_number"]
 sync = "inferred"
-mixed = ["word"]
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: String) -> i64?"
+signature = "(word: ref String) -> i64?"
 
 [fn."lg_opened"]
 sync = "inferred"
@@ -2584,7 +2583,7 @@ panics = true
 places = true
 touches = []
 views = ["source: borrowed"]
-signature = "(source: String) -> LgParsedSexps"
+signature = "(source: ref String) -> LgParsedSexps"
 
 [fn."lg_place_before"]
 sync = "inferred"
@@ -2599,7 +2598,7 @@ sync = true
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: String) -> String"
+signature = "(name: ref String) -> String"
 
 [fn."lg_proved"]
 pub = true
@@ -2664,7 +2663,7 @@ panics = true
 places = true
 touches = []
 views = ["arena: borrowed", "clause: borrowed", "rest: borrowed", "tautology: borrowed", "instead: borrowed"]
-signature = "(arena: ref TermArena, mut proof: LgProof, clause: ref LgClause, rest: ref Vec[LgPart], tautology: String, instead: ref Vec[LgPart]) -> LgClause"
+signature = "(arena: ref TermArena, mut proof: LgProof, clause: ref LgClause, rest: ref Vec[LgPart], tautology: ref String, instead: ref Vec[LgPart]) -> LgClause"
 
 [fn."lg_scale"]
 sync = "inferred"
@@ -2695,7 +2694,7 @@ panics = true
 places = true
 touches = []
 views = ["op: borrowed", "arena: borrowed"]
-signature = "(op: String, arena: ref TermArena, a: i64, b: i64) -> String"
+signature = "(op: ref String, arena: ref TermArena, a: i64, b: i64) -> String"
 
 [fn."lg_smt_int"]
 sync = "inferred"
@@ -2709,7 +2708,7 @@ panics = true
 places = true
 touches = []
 views = ["op: borrowed", "arena: borrowed", "parts: borrowed", "empty: borrowed"]
-signature = "(op: String, arena: ref TermArena, parts: ref Vec[i64], empty: String) -> String"
+signature = "(op: ref String, arena: ref TermArena, parts: ref Vec[i64], empty: ref String) -> String"
 
 [fn."lg_smtlib_read"]
 pub = true
@@ -2718,7 +2717,7 @@ panics = true
 places = true
 touches = []
 views = ["source: borrowed"]
-signature = "(source: String) -> LgRead"
+signature = "(source: ref String) -> LgRead"
 
 [fn."lg_smtlib_write"]
 pub = true
@@ -2776,7 +2775,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: String) -> String"
+signature = "(name: ref String) -> String"
 
 [fn."lg_term"]
 sync = "inferred"
@@ -2821,7 +2820,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: String) -> String"
+signature = "(name: ref String) -> String"
 
 [fn."lg_unsplit"]
 sync = "inferred"
@@ -2835,7 +2834,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(name: String) -> LgLin"
+signature = "(name: ref String) -> LgLin"
 
 [fn."lg_verify"]
 pub = true
@@ -2872,7 +2871,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed"]
-signature = "(op: String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String)"
+signature = "(op: ref String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut out: String)"
 
 [fn."lg_write_int"]
 pub = true
@@ -2886,7 +2885,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed", "parts: borrowed"]
-signature = "(op: String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
+signature = "(op: ref String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
 
 [fn."lg_written"]
 sync = "inferred"
@@ -3808,11 +3807,10 @@ signature = "(r: ref SvRow) -> bool"
 
 [fn."sv_i64s_of"]
 sync = "inferred"
-mixed = ["word"]
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: String) -> Vec[i64]?"
+signature = "(word: ref String) -> Vec[i64]?"
 
 [fn."sv_i64s_text"]
 sync = "inferred"
@@ -4023,7 +4021,7 @@ sync = true
 panics = true
 touches = []
 views = ["text: borrowed"]
-signature = "(text: String) -> Vec[SvStep]?"
+signature = "(text: ref String) -> Vec[SvStep]?"
 
 [fn."sv_log_text"]
 pub = true
@@ -4048,7 +4046,7 @@ sync = true
 panics = false
 touches = []
 views = ["text: borrowed"]
-signature = "(text: String) -> bool"
+signature = "(text: ref String) -> bool"
 
 [fn."sv_log_verified"]
 pub = true
@@ -4064,7 +4062,7 @@ sync = true
 panics = false
 touches = []
 views = ["text: borrowed"]
-signature = "(text: String) -> bool"
+signature = "(text: ref String) -> bool"
 
 [fn."sv_luby"]
 sync = "inferred"
@@ -4763,7 +4761,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: String) -> SvRow?"
+signature = "(word: ref String) -> SvRow?"
 
 [fn."sv_row_keys"]
 sync = "inferred"
@@ -5275,7 +5273,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: String) -> Vec[SvSrc]?"
+signature = "(word: ref String) -> Vec[SvSrc]?"
 
 [fn."sv_srcs_text"]
 sync = "inferred"
@@ -5297,7 +5295,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["kind: borrowed", "fields: borrowed"]
-signature = "(kind: String, fields: ref Vec[ref String]) -> SvStep?"
+signature = "(kind: ref String, fields: ref Vec[ref String]) -> SvStep?"
 
 [fn."sv_step_kind"]
 sync = "inferred"
@@ -5634,19 +5632,17 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec
 
 [fn."sv_u32_of"]
 sync = "inferred"
-mixed = ["word"]
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: String) -> u32?"
+signature = "(word: ref String) -> u32?"
 
 [fn."sv_u32s_of"]
 sync = "inferred"
-mixed = ["word"]
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: String) -> Vec[u32]?"
+signature = "(word: ref String) -> Vec[u32]?"
 
 [fn."sv_u32s_text"]
 sync = "inferred"
@@ -5805,7 +5801,7 @@ locks = "?"
 panics = true
 places = true
 views = ["op: borrowed"]
-signature = "(op: String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
+signature = "(op: ref String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
 
 [fn."term_inner"]
 sync = "inferred"
@@ -5820,7 +5816,7 @@ locks = "?"
 panics = true
 places = true
 views = ["op: borrowed", "parts: borrowed"]
-signature = "(op: String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
+signature = "(op: ref String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String"
 
 [fn."term_ledger_text"]
 pub = true

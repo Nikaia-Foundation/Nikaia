@@ -19,10 +19,10 @@ signature = "(ref self) -> i64"
 [fn."GrammarCfg::file"]
 sync = true
 throws = ["ParseError"]
-returns = "ref(input)"
+keeps = ["input"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ?) -> Vec[GrammarSetting]"
+signature = "(keep input: ?) -> Vec[GrammarSetting]"
 
 [fn."GrammarNum::one"]
 sync = true
@@ -33,10 +33,10 @@ signature = "(input: ?) -> f64"
 [fn."GrammarPick::many"]
 sync = true
 throws = ["ParseError"]
-returns = "ref(input)"
+keeps = ["input"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(input: ?) -> Vec[GrammarShade]"
+signature = "(keep input: ?) -> Vec[GrammarShade]"
 
 [fn."build_time_below"]
 sync = "inferred"
@@ -155,14 +155,14 @@ sync = true
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: String; mark: ref String = \"!!!\") -> String"
+signature = "(word: ref String; mark: ref String = \"!!!\") -> String"
 
 [fn."option_defaults_exclaim_owned"]
 sync = true
 panics = true
 touches = []
 views = ["word: borrowed"]
-signature = "(word: String; mark: String = \"!!!\") -> String"
+signature = "(word: ref String; mark: String = \"!!!\") -> String"
 
 [fn."option_defaults_exclaim_twice"]
 sync = "inferred"
@@ -175,7 +175,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["label: borrowed"]
-signature = "(label: String; xs: ref Vec[i64] = [4, 5]) -> String"
+signature = "(label: ref String; xs: ref Vec[i64] = [4, 5]) -> String"
 
 [fn."option_defaults_literal"]
 sync = "inferred"
@@ -194,7 +194,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["label: borrowed"]
-signature = "(label: String; timeout: time::Duration = time::Duration::new(0, 250000000)) -> String"
+signature = "(label: ref String; timeout: time::Duration = time::Duration::new(0, 250000000)) -> String"
 
 [fn."option_defaults_plus"]
 sync = "inferred"
@@ -208,14 +208,14 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["word: borrowed"]
-signature = "(word: String; mark: String = \"!!!\") -> String"
+signature = "(word: ref String; mark: String = \"!!!\") -> String"
 
 [fn."option_defaults_show"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["label: borrowed"]
-signature = "(label: String; at: OptionDefaultsPoint = OptionDefaultsPoint { x: 1, y: 2 }) -> String"
+signature = "(label: ref String; at: OptionDefaultsPoint = OptionDefaultsPoint { x: 1, y: 2 }) -> String"
 
 [fn."option_defaults_three"]
 sync = "inferred"
@@ -228,7 +228,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["label: borrowed"]
-signature = "(label: String; xs: ref Vec[i64] = [1, 2, 3]) -> String"
+signature = "(label: ref String; xs: ref Vec[i64] = [1, 2, 3]) -> String"
 
 [fn."option_defaults_twice"]
 sync = "inferred"
@@ -244,7 +244,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["label: borrowed"]
-signature = "(label: String; timeout: i64 = 30000, tries: i64 = 14, name: ref String = \"ab\") -> String"
+signature = "(label: ref String; timeout: i64 = 30000, tries: i64 = 14, name: ref String = \"ab\") -> String"
 
 [fn."own_methods_known"]
 sync = "inferred"

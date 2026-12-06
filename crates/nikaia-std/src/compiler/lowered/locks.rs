@@ -164,7 +164,7 @@ pub(crate) fn rules_reaches(def: &GrammarDef, names: &winnow_grammar::InternerCo
 }
 
 pub(crate) fn walk_calls(block: &Block, names: &winnow_grammar::InternerContext, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, reaches: &mut Reaches) {
-    for seen in seen_in(block, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false) {
+    for seen in seen_in(block, names, &mut *unaliased, &mut *holes_of, &mut no_root, false) {
         match seen {
             Seen::Call { ref name, .. } => {
                 let called = unaliased(name);
