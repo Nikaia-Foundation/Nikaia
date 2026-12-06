@@ -149,21 +149,22 @@ fn check_visit_preorder(expr: ref Expr) -> Vec[ref Expr] {
 	return out
 }
 
-/// `check_visit_preorder`, pushed to the end of `out`. **A stack and one
-/// scratch list for the children, not two lists per node** (#2382): what is
-/// still to visit waits on the stack, its children pushed last-first so the
-/// first child is visited next, which is the order of the recursive walk.
+/// `check_visit_preorder`, pushed to the end of `out`. **One stack, not two
+/// lists per node** (#2382): what is still to visit waits on the stack, each
+/// node's children pushed onto it and turned last-first, so the first child is
+/// visited next, which is the order of the recursive walk. A leaf allocates
+/// nothing: the stack starts with the root's children, not the root.
 fn check_visit_preorder_into(expr: ref Expr, mut out: Vec[ref Expr]) {
-	let mut waiting: Vec[ref Expr] = [expr]
-	let mut children: Vec[ref Expr] = []
+	out.push(expr)
+	let mut waiting: Vec[ref Expr] = []
+	check_visit_children_into(expr, waiting)
+	waiting.reverse()
 	while waiting.len() > 0 {
 		let next = waiting.pop() ?? return
 		out.push(next)
-		children.clear()
-		check_visit_children_into(next, children)
-		for child in children.iter().rev() {
-			waiting.push(child)
-		}
+		let start = waiting.len()
+		check_visit_children_into(next, waiting)
+		waiting[start..].reverse()
 	}
 }
 
@@ -213,19 +214,21 @@ fn check_visit_expr_blocks(expr: ref Expr) -> Vec[ref Block] {
 	return out
 }
 
-/// `check_visit_expr_blocks`, pushed to the end of `out`: a stack and one
-/// scratch list for the children, as in `check_visit_preorder_into` (#2382).
+/// `check_visit_expr_blocks`, pushed to the end of `out`: one stack, started
+/// with the root's children, as in `check_visit_preorder_into` (#2382).
 fn check_visit_expr_blocks_into(expr: ref Expr, mut out: Vec[ref Block]) {
-	let mut waiting: Vec[ref Expr] = [expr]
-	let mut children: Vec[ref Expr] = []
+	if !check_visit_own_blocks_into(expr, out) {
+		return
+	}
+	let mut waiting: Vec[ref Expr] = []
+	check_visit_children_into(expr, waiting)
+	waiting.reverse()
 	while waiting.len() > 0 {
 		let next = waiting.pop() ?? return
 		if check_visit_own_blocks_into(next, out) {
-			children.clear()
-			check_visit_children_into(next, children)
-			for child in children.iter().rev() {
-				waiting.push(child)
-			}
+			let start = waiting.len()
+			check_visit_children_into(next, waiting)
+			waiting[start..].reverse()
 		}
 	}
 }

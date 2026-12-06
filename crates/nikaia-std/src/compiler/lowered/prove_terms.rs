@@ -279,7 +279,7 @@ pub(crate) fn property_paths(args: &[Expr], from: i64, words: &winnow_grammar::I
 pub(crate) fn property_mark() -> String { String::from("prop@") }
 
 pub(crate) fn property_base(name: &str) -> Option<String> {
-    let at = match nikaia_std::text::find_first(&name, &format!(".{}", property_mark())) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let at = match nikaia_std::text::find_first(&name, &".prop@") { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } }.to_string()))
 }
 

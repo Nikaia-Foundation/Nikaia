@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1635] — 2026-12-06
+
+**Compiler allocates less in the check walks and property names**
+- Performance: the compiler's check walks and property-name lookups allocate less (about 79,000 fewer allocations on a bounds check of scripts/gate.nika, 1.6 % fewer instructions)
+
 ## [0.0.1634] — 2026-12-05
 
 **A list of n copies of an all-zero value is taken from the allocator zeroed (#3317)**

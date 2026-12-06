@@ -464,7 +464,9 @@ fn property_mark() -> String {
 /// **The path a property's name is keyed under** (ADR-381 D1), where `name`
 /// is one: `xs` of `xs.prop@p()`.
 fn property_base(name: ref String) -> String? {
-	let at = name.find(f".{property_mark()}") ?? return null
+	// `.` and `property_mark()` written as one literal: most names asked are
+	// no property, and the miss then allocates nothing (#2382).
+	let at = name.find(".prop@") ?? return null
 	return name.before(at.start).clone()
 }
 
