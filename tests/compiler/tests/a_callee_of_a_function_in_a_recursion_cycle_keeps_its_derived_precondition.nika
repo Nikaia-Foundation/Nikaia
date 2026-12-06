@@ -1,0 +1,61 @@
+/// A callee whose caller sits in a recursion cycle keeps its derived
+/// precondition (ADR-prover-found-facts-v1 D11, D13; #3199): the walk takes
+/// callers before callees, and where only a cycle is left (`block` and
+/// `stmt`) it starts at the first body of the cycle in the file instead of
+/// putting the cycle last, so `outer` and `halves` are still walked before
+/// `division`, and `names[0]` in `division` needs no check.
+enum E {
+	Call { receiver: i64, method: String, args: Vec[i64] },
+	Other,
+}
+
+fn division(mut acc: Vec[i64], names: ref Vec[String], receiver: i64, args: ref Vec[i64]) -> i64? {
+	let first = names[0]
+	let second = names[1]
+	acc.push(args[0] + args[1] + receiver)
+	return first.len() + second.len()
+}
+
+fn halves(mut acc: Vec[i64], names: ref Vec[String], value: ref E) -> i64? {
+	match value {
+		E::Call { receiver, method, args } => {
+			if method == "div" && args.len() == 2 {
+				return division(acc, names, receiver, args)
+			}
+			if args.len() != 1 {
+				return null
+			}
+			let first = names[0]
+			let second = names[1]
+			return first.len() + second.len() + args[0]
+		},
+		else => {},
+	}
+	return null
+}
+
+fn outer(mut acc: Vec[i64], names: ref Vec[String], value: ref E) -> i64 {
+	let mut h: i64? = null
+	if names.len() == 2 {
+		h = halves(acc, names, value)
+	}
+	return h ?? 0
+}
+
+fn block(mut acc: Vec[i64], names: ref Vec[String], value: ref E, depth: i64) -> i64 {
+	return stmt(acc, names, value, depth - 1)
+}
+
+fn stmt(mut acc: Vec[i64], names: ref Vec[String], value: ref E, depth: i64) -> i64 {
+	if depth <= 0 {
+		return outer(acc, names, value)
+	}
+	return block(acc, names, value, depth)
+}
+
+fn main() throws {
+	let mut acc: Vec[i64] = []
+	let names: Vec[String] = ["ab", "cde"]
+	let value = E::Call { receiver: 1, method: "div", args: [4, 5] }
+	println(stmt(acc, names, value, 3))
+}
