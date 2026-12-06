@@ -583,8 +583,8 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
     for row in rules.iter() {
         let parts: Vec<&str> = row.split("\t").collect::<Vec<_>>();
         if parts.len() != 4 { continue; }
-        let paint: String = if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == "found" { String::from("\x1b[32m") } else { String::from("\x1b[33m") };
-        out.push_str(&check_report_rows(&vec![format!("  {}  {}  `{}`: {} - {}", path, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (2) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (3) as usize) })], &paint, colour));
+        let paint = if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == "found" { "\x1b[32m" } else { "\x1b[33m" };
+        out.push_str(&check_report_rows(&vec![format!("  {}  {}  `{}`: {} - {}", path, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (2) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (3) as usize) })], paint, colour));
     }
     out
 }

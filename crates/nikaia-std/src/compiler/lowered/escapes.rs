@@ -102,10 +102,10 @@ pub(crate) fn a_byte(c: &[scalar], from: i64, so_far: &str) -> EscapeRead {
     if end < unsafe { nikaia_std::proven::add::<i64>(from, 2) } { return not_an_escape(&written, "`\\x` takes exactly two hexadecimal digits"); }
     let high = nikaia_std::index::or(hex_digit(*unsafe { nikaia_std::proven::read(&c, (from) as usize) }), || 128);
     let low = nikaia_std::index::or(hex_digit(*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(from, 1)) as usize) }), || 128);
-    let why: String = String::from("`\\x` takes two hexadecimal digits naming a byte below `\\x80`");
+    let why = "`\\x` takes two hexadecimal digits naming a byte below `\\x80`";
     let value = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(high, 16), low) };
-    if value >= 128 { return not_an_escape(&written, &why); }
-    let byte = match escape_scalar(value) { Some(__nikaia_value) => __nikaia_value, None => return not_an_escape(&written, &why) };
+    if value >= 128 { return not_an_escape(&written, why); }
+    let byte = match escape_scalar(value) { Some(__nikaia_value) => __nikaia_value, None => return not_an_escape(&written, why) };
     EscapeRead::Means { value: byte, next: end }
 }
 
@@ -121,9 +121,9 @@ pub(crate) fn a_character(c: &[scalar], from: i64, so_far: &str) -> EscapeRead {
         end = unsafe { nikaia_std::proven::add::<i64>(end, 1) };
     }
     if !closed { return not_an_escape(&written, "`\\u{` is never closed"); }
-    let why: String = String::from("`\\u{…}` takes up to six hexadecimal digits naming a character");
-    let value = match code_point(c, unsafe { nikaia_std::proven::add::<i64>(from, 1) }, unsafe { nikaia_std::proven::sub::<i64>(end, 1) }) { Some(__nikaia_value) => __nikaia_value, None => return not_an_escape(&written, &why) };
-    let named = match escape_scalar(value) { Some(__nikaia_value) => __nikaia_value, None => return not_an_escape(&written, &why) };
+    let why = "`\\u{…}` takes up to six hexadecimal digits naming a character";
+    let value = match code_point(c, unsafe { nikaia_std::proven::add::<i64>(from, 1) }, unsafe { nikaia_std::proven::sub::<i64>(end, 1) }) { Some(__nikaia_value) => __nikaia_value, None => return not_an_escape(&written, why) };
+    let named = match escape_scalar(value) { Some(__nikaia_value) => __nikaia_value, None => return not_an_escape(&written, why) };
     EscapeRead::Means { value: named, next: end }
 }
 

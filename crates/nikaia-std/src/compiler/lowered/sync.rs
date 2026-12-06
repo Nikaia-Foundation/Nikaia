@@ -230,7 +230,7 @@ pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContex
             Item::Fn { name, args, body, is_sync, sync_by, .. } => {
                 let is_sync = *is_sync; let name = *name;
                 let key = key_of_function((name).as_ref(), "", names);
-                let mut node = sync_node(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, &code_of(args, body, names), names, own, library, graph.unit);
+                let mut node = sync_node(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, &code_of(args, body, names), names, own, library, graph.unit);
                 sync_methods(*nikaia_std::index::get(&graph.methods, &key), own, library, &mut node);
                 declared_sync(is_sync, sync_by, &mut node);
                 graph.nodes.insert(key, node);
@@ -243,7 +243,7 @@ pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContex
                         Item::Fn { name, args, body, is_sync, sync_by, .. } => {
                             let is_sync = *is_sync; let name = *name;
                             let key = key_of_function((name).as_ref(), &owner, names);
-                            let mut node = sync_node(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, &code_of(args, body, names), names, own, library, graph.unit);
+                            let mut node = sync_node(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), items, &code_of(args, body, names), names, own, library, graph.unit);
                             sync_methods(*nikaia_std::index::get(&graph.methods, &key), own, library, &mut node);
                             declared_sync(is_sync, sync_by, &mut node);
                             declared_by((trait_name).as_ref(), &key_of_function((name).as_ref(), "", names), names, own, library, &mut node);
@@ -449,7 +449,7 @@ pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &winnow_grammar::I
             Item::Fn { name, args, body, is_sync, sync_by, .. } => {
                 let is_sync = *is_sync; let name = *name;
                 let promise = match promise_of(&key_of_function((name).as_ref(), "", names), args, body, is_sync, sync_by, names) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                violations_in(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), &promise, items, names, own, library, &mut found);
+                violations_in(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), &promise, items, names, own, library, &mut found);
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
@@ -458,7 +458,7 @@ pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &winnow_grammar::I
                         Item::Fn { name, args, body, is_sync, sync_by, .. } => {
                             let is_sync = *is_sync; let name = *name;
                             let promise = match promise_of(&key_of_function((name).as_ref(), &owner, names), args, body, is_sync, sync_by, names) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            violations_in(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), &promise, items, names, own, library, &mut found);
+                            violations_in(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), &promise, items, names, own, library, &mut found);
                         },
                         _ => { },
                     }
@@ -496,7 +496,7 @@ pub fn unit_pausing(program: &Program, names: &winnow_grammar::InternerContext, 
                     if key == *one {
                         let promise = match promise_of(&key, args, body, true, &vec![], names) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         let mut found: Vec<Violation> = vec![];
-                        violations_in(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), &promise, &program.items, names, own, library, &mut found);
+                        violations_in(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut no_root, false), &promise, &program.items, names, own, library, &mut found);
                         pauses = !found.is_empty();
                     }
                 },

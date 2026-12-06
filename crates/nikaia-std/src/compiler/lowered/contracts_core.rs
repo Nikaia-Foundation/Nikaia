@@ -13,13 +13,13 @@ pub fn contracts_headed(version: u32, toolchain: &str, inference: &str) -> Ledge
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn contracts_read_beside(written: &str, derived: Option<&str>) -> Option<Ledger> {
+pub fn contracts_read_beside(written: &str, derived: Option<String>) -> Option<Ledger> {
     let mut ledger = match read(written) {
         Ok(value) => value,
         Err(_error) => { return None; },
     };
     let text = match derived { Some(__nikaia_value) => __nikaia_value, None => return Some(ledger) };
-    let record = match read(text) {
+    let record = match read(&text) {
         Ok(value) => value,
         Err(_error) => { return Some(ledger); },
     };
