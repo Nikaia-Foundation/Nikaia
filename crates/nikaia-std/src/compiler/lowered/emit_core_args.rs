@@ -1425,11 +1425,22 @@ impl EmitState {
         walk.async_hold = String::from("");
         if !::core::convert::identity(match (AsRef::<str>::as_ref(&(body.buf)), AsRef::<str>::as_ref(&(hold)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("let __hold = ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "let __hold = ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix(";")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { hold = String::from(""); }
         let bound = deadline != "" && body.buf.contains(".await");
-        if host.overlaps_user_code() && walk.async_pausing && hold == "" && !body.buf.contains(".await") && !body.buf.contains("__group") && self.emit_async_pools(&walk, id) { body = self.emit_async_on_pool(&walk, &body, id, &own, value_ok); } else if host.overlaps_user_code() && walk.async_pausing && hold == "" && body.buf.contains(".await") && !body.buf.contains("__group") && !body.buf.contains('?') && !body.buf.contains("return") && self.facts.async_pooled.contains(&id) {
-            let inner = body;
+        let site = emit_async_site(scope);
+        let parks = walk.async_pausing && nikaia_std::index::or(self.facts.settle_fns.get(nikaia_std::index::as_text(&scope.function)), || false);
+        let settles = parks && !fallback && own == boxed;
+        let mut settled_inside = false;
+        if host.overlaps_user_code() && walk.async_pausing && hold == "" && !body.buf.contains(".await") && !body.buf.contains("__group") && self.emit_async_pools(&walk, id) { body = self.emit_async_on_pool(&walk, &body, id, &own, value_ok); } else if host.overlaps_user_code() && walk.async_pausing && hold == "" && body.buf.contains(".await") && !body.buf.contains("__group") && !body.buf.contains("__task_") && (settles || !parks || !(body.buf.contains('?') || body.buf.contains("return"))) && self.facts.async_pooled.contains(&id) {
+            let mut inner = body;
+            if settles {
+                let kind = emit_settle_kind(host.overlaps_user_code());
+                let bare = inner;
+                inner = EmitOut::empty();
+                inner.push_around(&format!("nikaia_std::cleanup::branch_after::<{}, _, _, _>(async {{ let __nikaia_value = {}; Ok::<_, {}>(__nikaia_value) }}, {}).await?", kind, mark, own, site), &mark, &bare);
+                settled_inside = true;
+            }
             body = EmitOut::empty();
-            let run = if inner.buf.starts_with('{') { nikaia_std::block::Text::from(mark.to_string()) } else { format!("{{ {} }}", mark) };
-            body.push_around(&format!("nikaia_std::task::moved(async move {}, |f, s| unsafe {{ nikaia_std::moved_task::hand_over(f, s) }}).await", run), &mark, &inner);
+            let ok = if leaves { format!("#[allow(unreachable_code)] let __nikaia_ok = Ok::<_, {}>(__nikaia_value); __nikaia_ok", own) } else { format!("Ok::<_, {}>(__nikaia_value)", own) };
+            body.push_around(&format!("nikaia_std::task::moved(async move {{ let __nikaia_value = {}; {} }}, |f, s| unsafe {{ nikaia_std::moved_task::hand_over(f, s) }}).await?", mark, ok), &mark, &inner);
         }
         if fallback {
             let inner = body;
@@ -1441,8 +1452,7 @@ impl EmitState {
             body = EmitOut::empty();
             body.push_around(&format!("{}.bound(async {{ let __nikaia_value = {}; Ok::<_, {}>(__nikaia_value) }}).await?", deadline, mark, own), &mark, &inner);
         }
-        let site = emit_async_site(scope);
-        if !fallback && walk.async_pausing && own == boxed && nikaia_std::index::or(self.facts.settle_fns.get(nikaia_std::index::as_text(&scope.function)), || false) {
+        if settles && !settled_inside {
             let kind = emit_settle_kind(host.overlaps_user_code());
             let inner = body;
             body = EmitOut::empty();

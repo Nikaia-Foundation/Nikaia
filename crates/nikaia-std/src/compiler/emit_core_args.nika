@@ -2949,6 +2949,12 @@ impl EmitState {
 		// comes back to the group as a crash.
 		// One that borrows from the main line (#3042) runs there for the
 		// stretch up to its first use, where no statement pauses.
+		let site = emit_async_site(scope)
+		// **Each task settles what it parks** (ADR-297 D3, ADR-292 D10): see
+		// below; a moved task settles inside the moved block (#3389).
+		let parks = walk.async_pausing && (self.facts.settle_fns.get(scope.function) ?? false)
+		let settles = parks && !fallback && own == boxed
+		let mut settled_inside = false
 		if host.overlaps_user_code()
 			&& walk.async_pausing
 			&& hold == ""
@@ -2956,18 +2962,56 @@ impl EmitState {
 			&& !body.buf.contains("__group")
 			&& self.emit_async_pools(walk, id) {
 				body = self.emit_async_on_pool(walk, body, id, own, value_ok)
-			} else if host.overlaps_user_code() && walk.async_pausing && hold == "" && body.buf.contains(".await") && !body.buf.contains("__group") && !body.buf.contains("?") && !body.buf.contains("return") && self.facts.async_pooled.contains(id) {
+			} else if host.overlaps_user_code()
+			&& walk.async_pausing
+			&& hold == ""
+			&& body.buf.contains(".await")
+			&& !body.buf.contains("__group")
+			&& !body.buf.contains("__task_")
+			&& (settles || !parks || !(body.buf.contains("?") || body.buf.contains("return")))
+			&& self.facts.async_pooled.contains(id) {
 				// **A pausing task that shares nothing moves as a whole**
 				// (ADR-async-v7 D45, #1232): all it reads from outside is copied
 				// or moved in (`async_pooled`), so it borrows nothing and holds no
 				// plain count with a holder left behind; it pauses and resumes on
 				// any thread of the pool, one at a time. The `unsafe` is that
-				// proof's licence (ADR-218 D5); a body that fails stays in place.
-				let inner = body
+				// proof's licence (ADR-218 D5).
+				// **Also where it fails** (#3389): the moved block ends in the
+				// task's own `Result`, so a `?` or a `return` in the body leaves
+				// it with its error or its value, and `.await?` hands the failure
+				// on to the group where the body would have left (as through the
+				// pool, D20); the error is the task's own, so it crosses with it.
+				// **A task that starts a group of its own stays** (#3389): the
+				// group's `task::Waiting::new` takes the gates of the task being
+				// polled from a thread's current frame (D15, D38), an `Rc` the
+				// group's thread holds too, set where the group polls the task.
+				// **Nor one that joins a sibling** (`__task_`): the sibling's
+				// handle is a local of the group's, which it borrows.
+				// **What it parks it settles inside** (#3389): the queues of
+				// `cleanup::branch_after` are the polling thread's, so they go
+				// with it; one that parks and settles elsewhere (a fallback's,
+				// one with an error of its own) stays where a `?` or a `return`
+				// could leave its body before the block's own settle point.
+				let mut inner = body
+				if settles {
+					let kind = emit_settle_kind(host.overlaps_user_code())
+					let bare = inner
+					inner = EmitOut::empty()
+					inner.push_around(
+						f"nikaia_std::cleanup::branch_after::<{kind}, _, _, _>(async {{ let __nikaia_value = {mark}; Ok::<_, {own}>(__nikaia_value) }}, {site}).await?",
+						mark,
+						bare,
+					)
+					settled_inside = true
+				}
 				body = EmitOut::empty()
-				let run = if inner.buf.starts_with("{") { mark.clone() } else { f"{{ {mark} }}" }
+				let ok = if leaves {
+					f"#[allow(unreachable_code)] let __nikaia_ok = Ok::<_, {own}>(__nikaia_value); __nikaia_ok"
+				} else {
+					f"Ok::<_, {own}>(__nikaia_value)"
+				}
 				body.push_around(
-					f"nikaia_std::task::moved(async move {run}, |f, s| unsafe {{ nikaia_std::moved_task::hand_over(f, s) }}).await",
+					f"nikaia_std::task::moved(async move {{ let __nikaia_value = {mark}; {ok} }}, |f, s| unsafe {{ nikaia_std::moved_task::hand_over(f, s) }}).await?",
 					mark,
 					inner,
 				)
@@ -3006,24 +3050,20 @@ impl EmitState {
 				inner,
 			)
 		}
-		let site = emit_async_site(scope)
 		// **Each task settles what it parks** (ADR-297 D3, ADR-292 D10): the tasks of a group run in one task, so a
 		// pausing one has queues of its own, settled at its end; a cleanup
 		// that fails while it is failing joins **its** error, also where a
 		// `?` left its body before the block's own settle point.
-		if !fallback
-			&& walk.async_pausing
-			&& own == boxed
-			&& (self.facts.settle_fns.get(scope.function) ?? false) {
-				let kind = emit_settle_kind(host.overlaps_user_code())
-				let inner = body
-				body = EmitOut::empty()
-				body.push_around(
-					f"nikaia_std::cleanup::branch_after::<{kind}, _, _, _>(async {{ let __nikaia_value = {mark}; Ok::<_, {own}>(__nikaia_value) }}, {site}).await?",
-					mark,
-					inner,
-				)
-			}
+		if settles && !settled_inside {
+			let kind = emit_settle_kind(host.overlaps_user_code())
+			let inner = body
+			body = EmitOut::empty()
+			body.push_around(
+				f"nikaia_std::cleanup::branch_after::<{kind}, _, _, _>(async {{ let __nikaia_value = {mark}; Ok::<_, {own}>(__nikaia_value) }}, {site}).await?",
+				mark,
+				inner,
+			)
+		}
 		// **Its failure leaves it with where it was started** (D23,
 		// `error::started`): the body's own result, so the success path
 		// costs nothing; a fallback takes the failure inside the task.
