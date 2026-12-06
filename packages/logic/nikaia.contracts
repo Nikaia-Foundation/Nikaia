@@ -385,6 +385,13 @@ panics = true
 touches = []
 signature = "(ref mut self, keep step: SvStep, made: u32) -> u32"
 
+[fn."SvLog::big_farkas"]
+sync = "inferred"
+keeps = ["lits", "multipliers", "sources"]
+panics = true
+touches = []
+signature = "(ref mut self, keep lits: Vec[u32], keep sources: Vec[SvSrc], keep multipliers: Vec[bigint::BigInt], den: i64) -> u32"
+
 [fn."SvLog::combine"]
 sync = "inferred"
 keeps = ["multipliers", "sources"]
@@ -470,6 +477,14 @@ keeps = ["lits"]
 panics = false
 touches = []
 signature = "(ref mut self, keep lits: Vec[u32]) -> String"
+
+[fn."SvReplay::big_farkas"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["log: borrowed", "lits: borrowed", "sources: borrowed", "multipliers: borrowed"]
+signature = "(ref mut self, log: ref Vec[SvStep], lits: ref Vec[u32], sources: ref Vec[SvSrc], multipliers: ref Vec[bigint::BigInt], den: i64) -> String"
 
 [fn."SvReplay::combination"]
 sync = "inferred"
@@ -3182,6 +3197,35 @@ panics = true
 touches = []
 signature = "(keep cols: Vec[i64], keep ks: Vec[bigint::BigInt]) -> SvBigRow"
 
+[fn."sv_big_sum_add"]
+sync = "inferred"
+keeps = ["sum"]
+panics = true
+touches = []
+views = ["sum: borrowed", "m: borrowed", "row: borrowed"]
+signature = "(keep sum: ref SvBigSum, m: ref bigint::BigInt, row: ref SvRow) -> SvBigSum"
+
+[fn."sv_big_sum_zero"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvBigSum"
+
+[fn."sv_bigs_of"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["word: borrowed"]
+signature = "(word: ref String) -> Vec[bigint::BigInt]?"
+
+[fn."sv_bigs_text"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["items: borrowed"]
+signature = "(items: ref Vec[bigint::BigInt]) -> String"
+
 [fn."sv_book"]
 sync = "inferred"
 panics = false
@@ -3233,7 +3277,19 @@ touches = []
 views = ["query: borrowed", "log: borrowed"]
 signature = "(query: ref SvQuery, log: ref Vec[SvStep], inputs: bool) -> SvVerdict"
 
+[fn."sv_check_test_big_log"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(shift: i64, negated: bool) -> SvLog"
+
 [fn."sv_check_test_bounds"]
+sync = "inferred"
+panics = true
+places = true
+signature = "() -> SvQuery"
+
+[fn."sv_check_test_chain"]
 sync = "inferred"
 panics = true
 places = true
@@ -4054,7 +4110,7 @@ signature = "(text: ref String) -> Vec[SvStep]?"
 [fn."sv_log_text"]
 pub = true
 sync = true
-panics = false
+panics = true
 places = true
 touches = []
 views = ["log: borrowed"]
@@ -5341,7 +5397,7 @@ signature = "(word: ref String) -> SvStep?"
 
 [fn."sv_step_text"]
 sync = "inferred"
-panics = false
+panics = true
 places = true
 touches = []
 views = ["step: borrowed"]
@@ -5411,6 +5467,14 @@ panics = true
 places = true
 touches = []
 signature = "(mut held: Vec[SvHeld], lo: i64, hi: i64, x: u32, s: i64, mut book: SvBook) -> bool"
+
+[fn."sv_sx_big_lemma_of"]
+sync = "inferred"
+keeps = ["ms", "sources"]
+panics = true
+places = true
+touches = []
+signature = "(keep sources: Vec[SvSrc], keep ms: Vec[bigint::BigInt], mut book: SvBook) -> SvClause?"
 
 [fn."sv_sx_lemma"]
 sync = "inferred"
@@ -5644,7 +5708,7 @@ signature = "(text: String) -> Vec[SvStep]?"
 [fn."sv_trimmed_text"]
 pub = true
 sync = true
-panics = false
+panics = true
 places = true
 touches = []
 views = ["log: borrowed"]
@@ -6234,6 +6298,13 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvBigSum"]
+pub = true
+fields = ["pub cols: Vec[u32]", "pub ks: Vec[bigint::BigInt]", "pub constant: bigint::BigInt"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvBook"]
 pub = true
 fields = ["pub log: SvLog", "pub atoms: Vec[SvAtom]", "pub bounds: collections::BTreeMap[u32, SvBound]", "pub pre: collections::BTreeMap[u32, u32]", "pub reals: Vec[u32]"]
@@ -6695,7 +6766,7 @@ copies = true
 
 [type."SvStep"]
 pub = true
-variants = ["Input(u32)", "Learn(Vec[u32], Vec[u32])", "Delete(u32)", "Farkas(Vec[u32], Vec[SvSrc], Vec[i64], i64)", "Combine(Vec[SvSrc], Vec[i64])", "Round(u32, i64)", "Split(SvRow, SvRow)", "Extend(SvRow, i64, u32)"]
+variants = ["Input(u32)", "Learn(Vec[u32], Vec[u32])", "Delete(u32)", "Farkas(Vec[u32], Vec[SvSrc], Vec[i64], i64)", "BigFarkas(Vec[u32], Vec[SvSrc], Vec[bigint::BigInt], i64)", "Combine(Vec[SvSrc], Vec[i64])", "Round(u32, i64)", "Split(SvRow, SvRow)", "Extend(SvRow, i64, u32)"]
 compares = true
 equates = true
 hashes = true

@@ -26,6 +26,9 @@
 //   entry - with integer multipliers over the one denominator `den > 0`,
 //   non-negative on an inequality, ending in `c <= 0` with `c > 0`, `c < 0`
 //   with `c >= 0` or `c = 0` with `c != 0`.
+// * `BigFarkas(lits, sources, multipliers, den)`: the same with `BigInt`
+//   multipliers, written only where one of them does not fit `i64` (#2749),
+//   and checked in `BigInt`.
 // * `Combine(sources, multipliers)`: the same combination kept as a bound.
 // * `Round(id, d)`: Chvátal-Gomory: bound `id`, every coefficient divisible
 //   by `d > 0`, divided by `d` and its constant rounded towards the integers;
@@ -40,6 +43,7 @@
 // its theory write steps the checker accepts; the SAT core and the theory
 // share one book (#1283).
 
+use std::bigint
 use std::collections
 
 /// How a row compares to zero.
@@ -117,6 +121,7 @@ pub enum SvStep {
 	Learn(Vec[u32], Vec[u32]),
 	Delete(u32),
 	Farkas(Vec[u32], Vec[SvSrc], Vec[i64], i64),
+	BigFarkas(Vec[u32], Vec[SvSrc], Vec[bigint::BigInt], i64),
 	Combine(Vec[SvSrc], Vec[i64]),
 	Round(u32, i64),
 	Split(SvRow, SvRow),
@@ -307,6 +312,16 @@ impl SvLog {
 		return self.add(SvStep::Farkas(lits, sources, multipliers, den), 1)
 	}
 
+	fn big_farkas(
+		ref mut self,
+		lits: Vec[u32],
+		sources: Vec[SvSrc],
+		multipliers: Vec[bigint::BigInt],
+		den: i64,
+	) -> u32 {
+		return self.add(SvStep::BigFarkas(lits, sources, multipliers, den), 1)
+	}
+
 	fn combine(ref mut self, sources: Vec[SvSrc], multipliers: Vec[i64]) -> u32 {
 		return self.add(SvStep::Combine(sources, multipliers), 1)
 	}
@@ -338,6 +353,7 @@ fn sv_step_kind(step: ref SvStep) -> String {
 		SvStep::Learn(_, _) => "learn",
 		SvStep::Delete(_) => "delete",
 		SvStep::Farkas(_, _, _, _) => "farkas",
+		SvStep::BigFarkas(_, _, _, _) => "farkas",
 		SvStep::Combine(_, _) => "combine",
 		SvStep::Round(_, _) => "round",
 		SvStep::Split(_, _) => "split",

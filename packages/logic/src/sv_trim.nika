@@ -64,6 +64,7 @@ fn sv_trim_scan(query: ref SvQuery, log: ref Vec[SvStep]) -> SvTrimScan? {
 			},
 			SvStep::Learn(lits, _) => lits.len() == 0,
 			SvStep::Farkas(lits, _, _, _) => lits.len() == 0,
+			SvStep::BigFarkas(lits, _, _, _) => lits.len() == 0,
 			SvStep::Split(_, _) => {
 				atoms += 2
 				false
@@ -246,6 +247,12 @@ fn sv_trim_mark(
 			}
 			return sv_trim_mark_srcs(srcs, need, atom_need, made)
 		},
+		SvStep::BigFarkas(lits, srcs, _, _) => {
+			if !sv_trim_mark_lits(lits, atom_need) {
+				return false
+			}
+			return sv_trim_mark_srcs(srcs, need, atom_need, made)
+		},
 		SvStep::Combine(srcs, _) => return sv_trim_mark_srcs(srcs, need, atom_need, made),
 		SvStep::Round(id, _) => {
 			if id as i64 >= made {
@@ -319,6 +326,12 @@ fn sv_trim_renamed(
 			hints.iter().map(fn(h) { entry_of[h as i64] }).collect(),
 		),
 		SvStep::Farkas(lits, srcs, ks, den) => SvStep::Farkas(
+			sv_trim_lits(lits, atom_of),
+			sv_trim_srcs(srcs, entry_of, atom_of),
+			ks.clone(),
+			den,
+		),
+		SvStep::BigFarkas(lits, srcs, ks, den) => SvStep::BigFarkas(
 			sv_trim_lits(lits, atom_of),
 			sv_trim_srcs(srcs, entry_of, atom_of),
 			ks.clone(),

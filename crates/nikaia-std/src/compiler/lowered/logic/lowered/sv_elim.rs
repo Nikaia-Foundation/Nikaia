@@ -534,6 +534,7 @@ pub(crate) fn sv_omega_test_kinds(steps: &[SvStep]) -> String {
             SvStep::Combine(..) => { c += 1; },
             SvStep::Round(..) => { r += 1; },
             SvStep::Farkas(..) => { f += 1; },
+            SvStep::BigFarkas(..) => { f += 1; },
             SvStep::Learn(..) => { l += 1; },
             _ => { },
         }
