@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1650] — 2026-12-06
+
+**File::line, and two tasks appending whole lines to one file meet nothing (ADR-races-v1 D2) (#3377)**
+- `File::line` writes a whole line in one write; two tasks appending lines to one file through handles opened with `append: true` are no longer refused, while every other write to that file through a handle (`write`, a handle without `append`) is now seen and refused (ADR-races-v1 D2).
+
 ## [0.0.1649] — 2026-12-06
 
 **Builders' changes (#3285)**
