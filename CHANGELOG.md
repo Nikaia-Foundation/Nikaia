@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1662] — 2026-12-06
+
+**A map test finds a text key of every length 0-17 and misses one changed at each byte**
+- none (test only)
+
 ## [0.0.1661] — 2026-12-06
 
 **Builders' changes (#3409, #3411)**
