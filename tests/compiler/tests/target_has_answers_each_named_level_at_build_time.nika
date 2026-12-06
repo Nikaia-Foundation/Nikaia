@@ -19,13 +19,13 @@ fn main() throws {
     let tmp = fs::scratch()
     process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
     fs::write("nikaia.toml", tmp, "[package]\nname = \"levels\"\nversion = \"0.1.0\"\n")
-    fs::write("src/main.nika", tmp, "use std::target\n\ncomptime CRC: bool = target::has(target::Instruction::Crc32c)\ncomptime BMI: bool = target::has(target::Instruction::Bmi2)\ncomptime AVX: bool = target::has(target::Instruction::Avx2)\n\nfn main() throws {\n    println(f\"crc32c {CRC}, bmi2 {BMI}, avx2 {AVX}\")\n}\n")
+    fs::write("src/main.nika", tmp, "use std::target\n\ncomptime CRC: bool = target::has(target::Instruction::Crc32c)\ncomptime BMI: bool = target::has(target::Instruction::Bmi2)\ncomptime AVX: bool = target::has(target::Instruction::Avx2)\ncomptime LOOKUP: bool = target::has(target::Instruction::ByteLookup)\n\nfn main() throws {\n    println(f\"crc32c {CRC}, bmi2 {BMI}, avx2 {AVX}, byte lookup {LOOKUP}\")\n}\n")
     let arch = process::run("uname", ["-m"]).stdout.trim().clone()
     let expected = [
-        ("x86-64", "crc32c false, bmi2 false, avx2 false"),
-        ("x86-64-v2", "crc32c true, bmi2 false, avx2 false"),
-        ("x86-64-v3", "crc32c true, bmi2 true, avx2 true"),
-        ("x86-64-v4", "crc32c true, bmi2 true, avx2 true"),
+        ("x86-64", "crc32c false, bmi2 false, avx2 false, byte lookup false"),
+        ("x86-64-v2", "crc32c true, bmi2 false, avx2 false, byte lookup true"),
+        ("x86-64-v3", "crc32c true, bmi2 true, avx2 true, byte lookup true"),
+        ("x86-64-v4", "crc32c true, bmi2 true, avx2 true, byte lookup true"),
     ]
     for (level, line) in expected {
         let out = process::run(nikaia, ["run", f"--cpu={level}"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
