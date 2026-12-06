@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1667] — 2026-12-06
+
+**Builders' changes (#3426, #3432)**
+- Standard input line by line as bytes: `io::byte_lines()` hands out each line of stdin as `Bytes`, text or not, so a program can skip a line that is not UTF-8 and read on (#3426).
+- NK1282 for a `@stream` entry now says that an `io::Stream` is accepted too, and its help names `io::Stream::stdin()` for standard input.
+
 ## [0.0.1666] — 2026-12-06
 
 **Builders' changes (#2853, #3422)**
