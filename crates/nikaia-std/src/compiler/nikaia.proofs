@@ -5237,6 +5237,7 @@ trace .T(j8lh:3?cb(]zL7zImr0xDI680mPnLl%0J=S(d
 .XHuYb7OXf=7JQs]O+EXUV([!k=U.e[z~/j6v6/f proved R(h0,h48,c1:1:0:1)
 .XMM#jIv#R}F#Q#s=mxSzO4(*qhfzbrW(r(aExvH proved R(h0,h4,h11,c0:1:2:1,c3:1:1:1)
 .XUh/W#dTspWBjX-wKMT+ZGB*3eBv4drJyRP]sKt proved S0[R(h16)|R(h5,h17,c1:1:0:1)]
+trace .X`Y{b2Z^`_d-T?m[QqNaHcEwt}q-`tRoiZF:lss
 .X`g(0`0_75@P}[0+1g/8!mp{dfiN*R/N5.Uc~au proved S0[R(h1,h8,c1:1:0:1)|R(h0,h9,c0:1:1:1)]
 .Xg91NoWmZ}s)HMD`34`~[Bw1NnT%HzS#ztLfEm4 proved R(h0,h10,c0:1:1:1)
 .Xm:$4HPjN)]2oudk]n77Hd@4?/~qQRGXrMo~IE1 unknown fourier-motzkin-1+sv-1
@@ -13054,7 +13055,6 @@ trace 8Wa2X~LlOh+BSKmOy?r}h*p:?+?{xc7/FFNls2w9
 8[Ss+vCmlo1YW2=4g0ElzrCwWu6s43P`+juz-LAt proved R(h0,h2,h6,h13,h15,c2:1:0:1,c1:1:4:1,c5:1:6:1,c3:1:7:1)
 8[V-P-2m_Yzw[9McBPP:(c*8hwr1#A72lpV5:9:g proved R(h4,h37,h46,c0:1:1:1,c2:1:3:1)
 8[[TFF3s%)A$zm3P]s`3U/nw#vH5Hlm+p$Yz7cQu proved R(h13,h30,c0:1:1:1)
-8[`D*O}iOYWad=48Rj~_N_+c4B-?_c1t}zpk5yXt refuted b9.200
 8[rMlc?fK/+sE87s-Os_4O~4k]bwd-J8pp.UTab^ proved R(h3,h14,c1:1:0:1)
 8[{~dSe?lU[6S*ju[o4@`*obErTYQKeFd0Q9OYRf proved R(h44,h45,c1:1:0:1)
 8]+c8Fo:0_~Nb^:HI~S2s7MX{9pq[}P=//xZ-(4H proved R(h15,h54,c1:1:0:1)
@@ -27560,7 +27560,6 @@ NH)*Qf:kVn*i^cqnY912)7+8BR5X1+.-4$]/mvq% proved R(h7,h48,c1:1:0:1)
 NH/Y~Aa%18-^FU!3a1g1v{#SLaQVJQe*T:AVybIy unknown fourier-motzkin-1+sv-1
 NH0GYbE]qaIdwr*x*Yk*pq2y[en{QQ]sZmy=0ujW refuted b7.20
 NHJ)uSwg$IH!?X3P~1%-Y1)#iVkZ2US+O+*/%@*r proved S0[R(h6,h19,c1:1:0:1)|R(h0,h20,c0:1:1:1)]
-trace NHLx8YooPwE]~@wza0x=+tygf%3puaar`CkiT=aB
 NHXer!ko%7XQ*iR9zAD(l_mUFF{d!QX/5Ro`C*EF proved R(h9,h24,h36,c1:1:0:1,c2:1:3:1)
 NHbks4]K8H@$=5XV_GaC9LqRN`F3q(+VOI-_(9vs proved R(h3,h10,c1:1:0:1)
 NHm7++q(gd0(Z9Je[!b.8qV685k=9F4Jx=san{Op proved R(h73,h82,c1:1:0:1)
@@ -50140,7 +50139,6 @@ lbam`ZP.ZMt+bcuXCd#VlubA^1(D$22H9=C=jLc6 proved R(h4,h30,c1:1:0:1)
 lbhAC~RrI38C`5#/{nZb-?-Bh`D`({G^SjpC6]AN proved R(h0,h105,c1:1:0:1)
 lc%`]Sec!9/p=HCM!nHBAdjztt(x(.V+^fG:3@I7 proved R(h13,h28,c1:1:0:1)
 trace lc0Qxf.`v22T?JcV4HS#r%}K%y^ZMf:wD-6x.WLG
-lc3:Q9?@#ghTB!aL-f1{=u!=c0PG588hsWz^_hpZ proved S0[R(h11)|R(h10,h12,c1:1:0:1)]
 lc3iz?9YRs=H1bgmvBg$=DD7^Tmk$:WQJdJ7Um^? refuted d0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1,1,0,-1,0,0,0
 lcBzi*7*B@{w(meow/[R}G6W}^@v`DmwFk9BOU?I proved R(h21,h29,c0:1:1:1)
 lcGwf-$Lx7M5:[`l:^(fU++MbNUYr[~H{s`OLg}? proved R(h4,h35,c1:1:0:1)

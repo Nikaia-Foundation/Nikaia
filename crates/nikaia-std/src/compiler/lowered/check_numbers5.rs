@@ -140,7 +140,8 @@ impl CheckState {
         if want.is_none() && !open.is_empty() { return; }
         let here = span.start as i64;
         if self.flow.overflowed.contains(&here) { return; }
-        let named = named_beside(want);
+        let mut named = named_beside(want);
+        if named.is_none() { named = self.a_literal_marked(value); }
         self.unsigned_literals_beside(world, value, want, (named).as_deref(), span);
         if named.is_some() && (shifts_literals(value) || self.an_open_shift_in(world, value)) {
             if shifts_literals(value) { self.a_shift_asked_as(world, value, &match named { Some(__nikaia_value) => __nikaia_value, None => return }, span); }
@@ -225,6 +226,16 @@ impl CheckState {
             Expr::ListLit { items, .. } => { for item in items.iter() { self.literals_are(item, unsigned); } },
             Expr::ListRepeat { value: item, .. } => { let item = nikaia_std::boxed::open(item); self.literals_are(item, unsigned); },
             _ => { },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_literal_marked(&self, value: &Expr) -> Option<String> {
+        let literal = matches!(value, Expr::LitInt { .. });
+        if !literal { return None; }
+        match self.facts.unsigned_literals.get(&(id_of(value) as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
