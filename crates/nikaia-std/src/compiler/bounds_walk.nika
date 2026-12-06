@@ -8834,6 +8834,28 @@ fn bounding_while(
 	for fact in bounding_pair_bounds(walk, facts, pairs, counter) {
 		turn_facts.push(fact)
 	}
+	// **A name that only takes the counter's values follows it** (ADR-361
+	// D13, #3261), as one follows a `for` binding: at each head it holds
+	// its value from before the loop or one the counter had, so it lies at
+	// or above the first and below the counter; past the loop, below the
+	// condition's end where its first value does.
+	let mut followed = String()
+	if !step.is_empty() && step[0].1 == 1 && step[0].2 == 1 {
+		followed = step[0].0.clone()
+	}
+	let followers = bounding_while_followers(walk, body, followed, changed, facts, words, ask)
+	let end = bounding_counter_end(walk, cond, followed, changed, facts, context, program, words)
+	let mut entered: Vec[(String, i64, bool)] = []
+	for x in followers {
+		let mut ends_below = false
+		if end != null {
+			let v = walk.arena.var(x)
+			let below = walk.arena.lt(v, end ?? 0)
+			ends_below = bounding_proves(walk, facts, below, ask)
+		}
+		let e = bounding_rename(walk, facts, x)
+		entered.push((x.clone(), e, ends_below))
+	}
 	let kept = rules_loop_entry(walk, facts, changed, ask)
 	bounding_loop_change(walk, facts, changed, cands)
 	rules_loop_give(walk, facts, kept, changed)
@@ -8843,11 +8865,22 @@ fn bounding_while(
 	for fact in head_facts {
 		bounding_push(walk, facts, fact)
 	}
+	for (x, e, _) in entered {
+		let v = walk.arena.var(x)
+		let above = walk.arena.ge(v, e)
+		bounding_push(walk, facts, above)
+	}
 	bounding_expr(walk, cond, facts, context, program, words, ask)
 	let mut inner = facts.clone()
 	bounding_assume(walk, inner, cond, context, program, words)
 	for fact in turn_facts {
 		bounding_push(walk, inner, fact)
+	}
+	for (x, _, _) in entered {
+		let v = walk.arena.var(x)
+		let n = walk.arena.var(followed)
+		let below = walk.arena.lt(v, n)
+		bounding_push(walk, inner, below)
 	}
 	walk.rule_loops.push(kept)
 	if !bounding_block(walk, body, inner, context, program, words, ask) {
@@ -8861,6 +8894,15 @@ fn bounding_while(
 		bounding_assume_not(walk, facts, cond, context, program, words)
 		for fact in turn_facts {
 			bounding_push(walk, facts, fact)
+		}
+	}
+	// A `break` leaves with a value the counter had below the end, or the
+	// first; a head, with one below the counter, which reached the end.
+	for (x, _, ends_below) in entered {
+		if ends_below {
+			let v = walk.arena.var(x)
+			let below = walk.arena.lt(v, end ?? 0)
+			bounding_push(walk, facts, below)
 		}
 	}
 }
@@ -8933,18 +8975,55 @@ fn bounding_counter_below(
 					ask,
 				)
 			}
-			if op != BinaryOp::Lt
-				|| (path_of(lhs, words) ?? "") != x
-				|| !bounding_unchanged_end(rhs, changed, words) {
-					return null
-				}
-			let end = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
+			let end = bounding_counter_end(walk, cond, x, changed, facts, context, program, words)
+				?? return null
 			let now = walk.arena.var(x)
 			let below = walk.arena.le(now, end)
 			if !bounding_proves(walk, facts, below, ask) {
 				return null
 			}
 			return below
+		},
+		else => return null,
+	}
+}
+
+/// **The end `e` of `while x < e`** (ADR-361 D13): `x < e` the condition
+/// or one conjunct of an `&&` (#1557), `e` a term the loop leaves as it is.
+fn bounding_counter_end(
+	mut walk: BoundsWalk,
+	cond: ref Expr,
+	x: ref String,
+	changed: ref BoundsChanged,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	match cond {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op == BinaryOp::And {
+				let left = bounding_counter_end(
+					walk,
+					lhs,
+					x,
+					changed,
+					facts,
+					context,
+					program,
+					words,
+				)
+				if left != null {
+					return left
+				}
+				return bounding_counter_end(walk, rhs, x, changed, facts, context, program, words)
+			}
+			if op != BinaryOp::Lt
+				|| (path_of(lhs, words) ?? "") != x
+				|| !bounding_unchanged_end(rhs, changed, words) {
+					return null
+				}
+			return bounding_lin(walk, rhs, facts, context, program, words)
 		},
 		else => return null,
 	}
@@ -11720,6 +11799,55 @@ fn bounding_followers(
 		}
 		let v = walk.arena.var(x)
 		let before = walk.arena.lt(v, l)
+		if bounding_proves(walk, facts, before, ask) {
+			found.push(x.clone())
+		}
+	}
+	return found
+}
+
+/// **The names that follow the counter of a `while`** (ADR-361 D13, #3261),
+/// the twin of `bounding_followers`: whole numbers the body changes only by
+/// `x = counter`, below the counter where the loop is reached, where the
+/// counter grows by exactly one each turn (`counter`) and only by the
+/// body's last statement. Each `x = counter` then reads a value the counter
+/// has before it grows, so `x` lies below it at each head.
+fn bounding_while_followers(
+	mut walk: BoundsWalk,
+	body: ref Block,
+	counter: ref String,
+	changed: ref BoundsChanged,
+	facts: ref BoundsFacts,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Vec[String] {
+	let mut found: Vec[String] = []
+	let count = body.stmts.len()
+	if counter.is_empty() || count == 0 {
+		return found
+	}
+	let last = match body.stmts[count - 1].node {
+		Stmt::Assign { target, .. } => variable_text(target, words) ?? "",
+		else => "",
+	}
+	if last != counter {
+		return found
+	}
+	for k in 0..<count - 1 {
+		if assigned_in_statement(body.stmts[k].node, words).contains(counter) {
+			return found
+		}
+	}
+	for x in changed.values {
+		if x == counter || x.contains(".") || !facts.ints.contains(x) || walk.pinned.contains(x) {
+			continue
+		}
+		if !follows_only_counter(body, x, counter, words) {
+			continue
+		}
+		let v = walk.arena.var(x)
+		let n = walk.arena.var(counter)
+		let before = walk.arena.lt(v, n)
 		if bounding_proves(walk, facts, before, ask) {
 			found.push(x.clone())
 		}
