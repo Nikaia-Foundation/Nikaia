@@ -467,6 +467,12 @@ pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckW
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, expected: Vec<Ty>) -> Vec<Ty> {
+    if entry == "send" && expected.len() == 1 {
+        let item: Ty = match check_core_call_on_sender_item(state, world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return expected };
+        let unsaid = matches!(*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }, Ty::Unknown | Ty::Var { .. });
+        if unsaid { return vec![item]; }
+        return expected;
+    }
     let mut map = receiver.clone();
     let mut from: i64 = 0;
     if entry == "insert" && expected.len() == 2 { from = 0; } else if (entry == "or_insert" || entry == "or_insert_with") && expected.len() == 1 {
@@ -501,6 +507,21 @@ pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckW
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_sender_item(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> Option<Ty> {
+    let name: String = match receiver {
+        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(world.words.resolve(n).to_string()) },
+        _ => return None,
+    };
+    let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match local.ty {
+        Ty::Named { ref name, ref args, .. } => { if (name == "channel::Sender" || name == "Sender") && args.len() == 1 && !(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() { return Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()); } },
+        _ => { },
+    }
+    None
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
