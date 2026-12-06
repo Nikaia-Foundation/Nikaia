@@ -1,0 +1,16 @@
+// ADR-iterator-v1 D3: `next_back` comes with `ends` after the type (#3387).
+struct Pair {
+	left: i64,
+}
+
+impl Iterator for Pair {
+	fn next(mut self) -> i64? {
+		null
+	}
+
+	fn next_back(mut self) -> i64? {
+		null
+	}
+}
+
+fn main() {}

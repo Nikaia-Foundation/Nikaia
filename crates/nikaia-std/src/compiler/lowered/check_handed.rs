@@ -37,7 +37,7 @@ pub(crate) fn check_handed_closed_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 if !is_public && !is_extern { closed.insert(check_handed_name(view, name, None)); }
             },
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
                 for method in methods.iter() {
                     match &method.node {

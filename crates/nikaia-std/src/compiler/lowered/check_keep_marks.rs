@@ -8,7 +8,7 @@ pub fn keep_marks_check(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, beside: &
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { .. } => { keep_marks_of_body(view, item, None, own, library, &indexes, resolved, &mut *holes_of, opted, &mut out); },
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
                 let target_name = view.text(target.name);
                 match trait_name {

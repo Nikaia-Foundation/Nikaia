@@ -124,3 +124,20 @@ The comparison (`scripts/solver.nika compare`) runs z3 5.3.3 (the one on
 `PATH`) and cvc5 1.4.2 (the static Linux binary of
 <https://github.com/cvc5/cvc5/releases/tag/cvc5-1.4.2>), named by `$Z3` and
 `$CVC5` or found on `PATH`; the results are in `docs/solver-workload.md`.
+
+## Counted daily against z3 and cvc5 (#3293)
+
+`.github/workflows/bench-history.yml` counts the instructions of ours, z3 and
+cvc5 on `sample/` once a day (`scripts/solver.nika -- compare --instructions
+--tsv --files tests/solver/sample`, callgrind) for the daily benchmark
+history. It installs both solvers pinned, each release asset checked against
+its SHA-256 in the workflow:
+
+| solver | version | release asset | SHA-256 |
+| :--- | :--- | :--- | :--- |
+| z3 | 4.15.4 | `z3-4.15.4-x64-glibc-2.39.zip` of <https://github.com/Z3Prover/z3/releases/tag/z3-4.15.4> (the one of `z3.yml`) | `a41b690e89c343931471506cdc6d957b6044a200fd2d240cc017432afdff7d3e` |
+| cvc5 | 1.4.2 | `cvc5-Linux-x86_64-static.zip` of <https://github.com/cvc5/cvc5/releases/tag/cvc5-1.4.2> | `7eb18f8c814c36a46c5a7d003983e9cfbc4b0a9828d6dd596239291bd4cc61d8` |
+
+z3's and cvc5's runs are kept on the branch `bench-history` as
+`solver-runs.tsv`, keyed by both versions and the sample's content: while
+the key is the same, only ours runs again.

@@ -1455,6 +1455,7 @@ impl EmitState {
         let indexed = self.emit_stmt_for_iter_indexed(world, bindings, body);
         self.emit_stmt_for_iter(world, walk, out, host, iter, lends, indexed, depth, flow, scope)?;
         if timed { out.push(")?"); }
+        if self.facts.replayed_loops.contains(&at) { out.push(".clone()"); }
         if lends && values_only { out.push(".values_mut()"); } else if lends && viewed { out.push(".iter_mut()"); } else if lends {
             out.push(".iter()");
             if self.reads_through_handle(world, &walk, &scope.function, iter) { out.push(".map(|held| held.get())"); }

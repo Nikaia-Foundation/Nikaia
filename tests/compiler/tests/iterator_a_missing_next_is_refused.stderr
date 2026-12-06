@@ -1,0 +1,9 @@
+error[NK1130]: `Empty` is missing `next` from `Iterator`.
+  --> tests/iterator_a_missing_next_is_refused.nika:6:1
+   |
+ 6 | impl Iterator for Empty {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A trait promises that all its methods are there, which is what lets code call them through a bound.
+   = help: Add `next` to this `impl`, or remove it from `Iterator`.
+1 type error

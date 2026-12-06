@@ -9,7 +9,7 @@
 //   nikaia run scripts/solver.nika -- tune [--timeout S] [DIR]
 //   nikaia run scripts/solver.nika -- fetch [DIR]
 //   nikaia run scripts/solver.nika -- sample DIR OUT [N]
-//   nikaia run scripts/solver.nika -- compare [--timeout S] [--instructions] --files DIR|FILE...
+//   nikaia run scripts/solver.nika -- compare [--timeout S] [--instructions] [--tsv] [--runs FILE] [--record FILE] --files DIR|FILE...
 //   nikaia run scripts/solver.nika -- build
 //
 // A target of `run`, `compare` or `oracle` is a whole path: one that does
@@ -55,6 +55,15 @@
 // and median memory (never below the runner's own, which the header names). `--instructions`
 // runs each solver under callgrind and adds the mean instructions per solved
 // file; time is then not the figure, and the limit is a hundred times wider.
+// `--tsv` prints instead, on standard output, the rows of the daily benchmark
+// history (`tools/bench-history.nika`, #3293), every other line going to
+// standard error: per SMT-LIB logic (`QF_LIA`, `QF_LRA`) and solver the
+// median instructions over the files every solver solved, and the files
+// answered wrongly. `--record FILE` writes every run as `solver path answer
+// millis kib instructions`, tab-separated; `--runs FILE` takes the runs such
+// a file holds instead of running them (the daily job keeps z3's and cvc5's
+// so, keyed by their versions), and ours is built only where a file lacks
+// its run.
 //
 // `tune` (ADR-270 D14, #1284 item 5) splits the `.smt2` files of DIR
 // (default `tests/solver/qflia`), sorted by name, into two fixed halves: the
@@ -1792,6 +1801,129 @@ fn solver_median(xs: Vec[i64]) -> i64 {
 	return s[(s.len() - 1) / 2]
 }
 
+// Whether `r` is a wrong answer to a file of `status`: `sat` or `unsat`
+// against the status, or an answer of ours its checker refused.
+fn solver_wrong(r: SolverRun, status: String) -> bool {
+	let answered = r.answer == "sat" || r.answer == "unsat"
+	return (answered && status != "" && r.answer != status) || r.answer == "rejected"
+}
+
+// Whether `r` solves a file of `status`.
+fn solver_solves(r: SolverRun, status: String) -> bool {
+	return (r.answer == "sat" || r.answer == "unsat") && (status == "" || r.answer == status)
+}
+
+// One run of `--runs` and `--record`: a solver's run on a file.
+struct SolverRecorded {
+	solver: String,
+	path: String,
+	run: SolverRun,
+}
+
+fn solver_record_line(solver: String, path: String, r: SolverRun) -> String {
+	return f"{solver}\t{path}\t{r.answer}\t{r.millis}\t{r.kib}\t{r.instructions}\n"
+}
+
+// The runs of a `--runs` file's text; blank lines and those starting with
+// `#` are skipped, a line of another form stops the script.
+fn solver_recorded(body: String) -> Vec[SolverRecorded] throws {
+	let mut out: Vec[SolverRecorded] = []
+	for raw in body.lines() {
+		let line = raw.trim_end()
+		if line.len() == 0 || line.starts_with("#") { continue }
+		let f: Vec[String] = line.split("\t").collect()
+		if f.len() != 6 {
+			eprintln(f"solver.nika: not a recorded run: {line}")
+			process::exit(2)
+		}
+		out.push(SolverRecorded {
+			solver: f[0].clone(),
+			path: f[1].clone(),
+			run: SolverRun {
+				answer: f[2].clone(),
+				millis: text::parse_i64(f[3]) ?? -1,
+				kib: text::parse_i64(f[4]) ?? -1,
+				instructions: text::parse_i64(f[5]) ?? -1,
+			},
+		})
+	}
+	return out
+}
+
+// The run `recorded` holds of `solver` on `path`, else null.
+fn solver_find_recorded(recorded: Vec[SolverRecorded], solver: String, path: String) -> SolverRun? {
+	for r in recorded {
+		if r.solver == solver && r.path == path { return r.run.clone() }
+	}
+	return null
+}
+
+// The SMT-LIB logic of a directory `compare` counts under, as
+// `docs/solver-workload.md` names it: its first part `qf...` written
+// `QF_...` (`sample/qflia/seeds` is `QF_LIA`), else the directory itself.
+fn solver_logic(group: String) -> String {
+	for part in group.split("/") {
+		if part.contains("_") { continue }
+		let rest = part.strip_prefix("qf") ?? continue
+		if rest.len() > 0 { return f"QF_{rest.to_uppercase()}" }
+	}
+	return f"{group}"
+}
+
+// The rows of `compare --tsv` in the form of the benchmark history
+// (`tools/bench-history.nika`, #3293): `solver LOGIC SOLVER MEDIAN WRONG`,
+// tab-separated, per logic (`solver_logic`) in the order of the files, then
+// `all` where there are two or more. MEDIAN is the median instructions over
+// the logic's files every solver solved (0 where none was counted), WRONG the
+// files the solver answered wrongly (`solver_wrong`).
+fn solver_tsv_rows(
+	solvers: Vec[String],
+	runs: Vec[Vec[SolverRun]],
+	statuses: Vec[String],
+	groups: Vec[String],
+) -> Vec[String] {
+	let mut logics: Vec[String] = []
+	let mut of: Vec[String] = []
+	for g in groups {
+		let logic = solver_logic(g)
+		if !logics.contains(logic.clone()) { logics.push(logic.clone()) }
+		of.push(logic)
+	}
+	if logics.len() > 1 { logics.push("all") }
+	let mut out: Vec[String] = []
+	for logic in logics {
+		let mut at: Vec[i64] = []
+		for j in 0..<of.len() {
+			if logic == "all" || of[j] == logic { at.push(j) }
+		}
+		let mut common: Vec[i64] = []
+		for j in at {
+			let mut every = true
+			for k in 0..<solvers.len() {
+				let r = runs[j][k]
+				if !solver_solves(r, statuses[j]) || r.instructions < 0 { every = false }
+			}
+			if every { common.push(j) }
+		}
+		for k in 0..<solvers.len() {
+			let mut counts: Vec[i64] = []
+			for j in common { counts.push(runs[j][k].instructions) }
+			let mut wrong = 0
+			for j in at {
+				if solver_wrong(runs[j][k], statuses[j]) { wrong += 1 }
+			}
+			out.push(f"solver\t{logic}\t{solvers[k]}\t{solver_median(counts)}\t{wrong}")
+		}
+	}
+	return out
+}
+
+// A line of `compare`: on standard error under `--tsv`, whose standard
+// output holds only the rows.
+fn solver_say(tsv: bool, line: String) throws {
+	if tsv { eprintln(line) } else { println(line) }
+}
+
 // One solver's row over the files `at` of `runs`: solved, wrong against the
 // status, the rest by reason (ours' overflow, a timeout, any other unknown;
 // the CLIs never overflow, so their row leaves that count out), PAR-2 in
@@ -1818,8 +1950,7 @@ fn solver_compare_row(
 		let r = runs[i][k]
 		let status = statuses[i]
 		let answered = r.answer == "sat" || r.answer == "unsat"
-		if answered && status != "" && r.answer != status { wrong += 1 }
-		if r.answer == "rejected" { wrong += 1 }
+		if solver_wrong(r, status) { wrong += 1 }
 		if r.answer == "overflow" {
 			overflow += 1
 		} else if r.answer == "timeout" {
@@ -1854,6 +1985,9 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 	let mut timeout = 10
 	let mut instructions = false
 	let mut per_file = false
+	let mut tsv = false
+	let mut runs_from = String()
+	let mut record = String()
 	let mut targets: Vec[String] = []
 	let mut i = 0
 	while i < args.len() {
@@ -1863,28 +1997,58 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 			i += 2
 			continue
 		}
+		if a == "--runs" && i + 1 < args.len() {
+			runs_from = args[i + 1].clone()
+			i += 2
+			continue
+		}
+		if a == "--record" && i + 1 < args.len() {
+			record = args[i + 1].clone()
+			i += 2
+			continue
+		}
 		if a == "--instructions" {
 			instructions = true
 		} else if a == "--files" {
 			per_file = true
+		} else if a == "--tsv" {
+			tsv = true
 		} else {
 			targets.push(a)
 		}
 		i += 1
 	}
+	if record != "" { solver_below(record) }
+	let mut recorded: Vec[SolverRecorded] = []
+	if runs_from != "" {
+		solver_below(runs_from)
+		recorded = solver_recorded(fs::read_to_string(runs_from, fs::Root::Dir(".")))
+	}
 	let files = solver_targets(targets)
 	if files.len() == 0 {
-		println("no .smt2 files")
+		solver_say(tsv, "no .smt2 files")
 		return
 	}
-	let bin = solver_build(repo, nikaia)
-	if bin == "" { process::exit(1) }
+	// Ours is built only where a file lacks its recorded run.
+	let mut bin: String = ""
+	let mut unrecorded = false
+	for (_, path) in files {
+		if solver_find_recorded(recorded, "ours", path) == null { unrecorded = true }
+	}
+	if unrecorded {
+		bin = solver_build(repo, nikaia)
+		if bin == "" { process::exit(1) }
+	}
 	let mut solvers: Vec[String] = ["ours"]
 	let mut exes: Vec[String] = [""]
 	for (name, var, chosen) in [("z3", "Z3", env::var("Z3") ?? "z3"), ("cvc5", "CVC5", env::var("CVC5") ?? "cvc5")] {
 		let exe = solver_exe(chosen)
-		if exe == "" {
-			println(f"{name} is not on the path (nor ${var}): left out")
+		let mut kept = false
+		for r in recorded {
+			if r.solver == name { kept = true }
+		}
+		if exe == "" && !kept {
+			solver_say(tsv, f"{name} is not on the path (nor ${var}): left out")
 		} else {
 			solvers.push(name.clone())
 			exes.push(exe)
@@ -1893,23 +2057,31 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 	// The runner's own high-water mark, below which no child's peak is
 	// reported on Linux (ADR-368 D3): a peak at it means at most it.
 	let floor = process::run("true", []).max_rss_kib ?? -1
-	println(f"limit {timeout} s per file and solver, memory floor {floor / 1024} MiB (the runner's own)")
+	solver_say(
+		tsv,
+		f"limit {timeout} s per file and solver, memory floor {floor / 1024} MiB (the runner's own)",
+	)
 	let mut statuses: Vec[String] = []
 	let mut groups: Vec[String] = []
 	let mut runs: Vec[Vec[SolverRun]] = []
 	let mut disagree: Vec[bool] = []
+	let mut written = String()
 	for (group, path) in files {
 		let status = solver_status(fs::read_to_string(path, fs::Root::Dir(".")))
 		let mut row: Vec[SolverRun] = []
 		for k in 0..<solvers.len() {
-			row.push(solver_one(
-				solvers[k],
-				bin,
-				exes[k],
-				path.clone(),
-				timeout,
-				instructions,
-			))
+			let kept = solver_find_recorded(recorded, solvers[k], path)
+			let r = match kept {
+				null => if exes[k] == "" && solvers[k] != "ours" {
+					// A solver named only by recorded runs, without this file's.
+					SolverRun { answer: "unknown", millis: -1, kib: -1, instructions: -1 }
+				} else {
+					solver_one(solvers[k], bin, exes[k], path.clone(), timeout, instructions)
+				},
+				run => run,
+			}
+			written.push_str(solver_record_line(solvers[k], path, r))
+			row.push(r)
 		}
 		let mut sats = false
 		let mut unsats = false
@@ -1926,13 +2098,14 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 				shown.push(f"{solvers[k]} {r.answer} {r.millis}ms {r.kib}KiB{counted}")
 			}
 			let mark = if sats && unsats { " DISAGREE" } else { "" }
-			println(f"{group}/{file} [{status}] {shown.join(" | ")}{mark}")
+			solver_say(tsv, f"{group}/{file} [{status}] {shown.join(" | ")}{mark}")
 		}
 		statuses.push(status)
 		groups.push(group.clone())
 		runs.push(row)
 		disagree.push(sats && unsats)
 	}
+	if record != "" { fs::write(record, fs::Root::Dir("."), written) }
 	let mut names: Vec[String] = []
 	for g in groups {
 		if !names.contains(g.clone()) { names.push(g.clone()) }
@@ -1951,10 +2124,13 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 				if j < disagree.len() && disagree[j] { split += 1 }
 			}
 		}
-		println(f"{g}: {at.len()} files, disagree {split}")
+		solver_say(tsv, f"{g}: {at.len()} files, disagree {split}")
 		for k in 0..<solvers.len() {
-			println(f"  {solver_compare_row(solvers[k], runs, statuses, at, k, timeout)}")
+			solver_say(tsv, f"  {solver_compare_row(solvers[k], runs, statuses, at, k, timeout)}")
 		}
+	}
+	if tsv {
+		for line in solver_tsv_rows(solvers, runs, statuses, groups) { println(line) }
 	}
 }
 

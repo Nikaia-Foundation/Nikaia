@@ -1,0 +1,24 @@
+// ADR-iterator-v1 D1, D3: a type with `impl Iterator` walks in a `for` as a
+// `Seq` of what `next` hands, and `sized` adds its `len` (#3387).
+struct Countdown {
+	left: i64,
+}
+
+impl Iterator for Countdown sized {
+	fn next(mut self) -> i64? {
+		return null if self.left == 0
+		self.left -= 1
+		self.left
+	}
+
+	fn len(self) -> i64 {
+		self.left
+	}
+}
+
+fn main() throws {
+	let c = Countdown { left: 3 }
+	for n in c {
+		println(n)
+	}
+}

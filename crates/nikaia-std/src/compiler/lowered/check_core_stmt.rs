@@ -2152,12 +2152,76 @@ pub(crate) fn check_core_stmt_a_list_type(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty) -> Option<Ty> {
+    let name: String = match over {
+        Ty::Named { name, args, view } => { let view = *view; if args.is_empty() && !view { nikaia_std::block::Text::from(name.to_string()) } else { return None; } },
+        _ => return None,
+    };
+    if world.own.traits.contains_key("Iterator") { return None; }
+    let types = match *nikaia_std::index::get(&world.own.implementations, "Iterator") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !types.contains(nikaia_std::index::as_text(&name)) { return None; }
+    let contract = match *nikaia_std::index::get(&world.own.functions, &(format!("{}::next", name))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let result = match contract.signature.as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let item = match result {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => return None,
+    };
+    let mut shape = Shape::none();
+    for word in check_core_stmt_walk_words(world, &name) { if word == "ends" { shape.ends = true; } else if word == "sized" { shape.sized = true; } else if word == "replays" { shape.replays = true; } }
+    Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: contract.sync_claim.is_sync(), pauses: false, fails: contract.fails_with.copy_owned(), parallel: false, shape })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_declared_reached(state: &mut CheckState, written: &Ty, walked: &Ty) {
+    let name: String = match written {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return,
+    };
+    check_core_call_on_reached(state, Some(&format!("{}::next", name)));
+    match walked {
+        Ty::Seq { shape, .. } => { if shape.ends { check_core_call_on_reached(state, Some(&format!("{}::next_back", name))); } },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_walk_words(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
+    let mut said: Vec<String> = check_core_stmt_walk_words_in(&world.here, name);
+    for other in world.beside.iter() { said.extend(check_core_stmt_walk_words_in(other, name)); }
+    said
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_stmt_walk_words_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<String> {
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Impl { trait_name, target, words, .. } => {
+                let trait_name = *trait_name;
+                let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if view.text(symbol) == "Iterator" && view.text(target.name) == name { return words.copy_owned(); }
+            },
+            _ => { },
+        }
+    }
+    vec![]
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, span: &Span) -> Ty {
     state.the_caller_writes_no_reference(iter, span, "a `for` lends what it iterates");
     let collected = a_collect_of_a_chain(world, iter).is_some();
     if collected { state.stored_frames.push(CheckStoredCode::empty()); }
-    let over = check_core_expr(state, world, host, iter, span);
+    let written = check_core_expr(state, world, host, iter, span);
+    let declared = check_core_stmt_declared_walk(world, &written);
+    let a_declared_walk = declared.is_some();
+    let over = nikaia_std::index::or(declared, || written.clone().into());
+    if a_declared_walk { check_core_stmt_declared_reached(state, &written, &over); }
     let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     if collected {
         let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
@@ -2230,6 +2294,10 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     };
     let owned = is_a_place(iter) && a_seq;
     if owned { state.facts.owned_loops.insert(span.start as i64); }
+    match over {
+        Ty::Seq { shape, .. } => { if shape.replays && a_declared_walk { state.facts.replayed_loops.insert(span.start as i64); } },
+        _ => { },
+    }
     let streamed = !mutable && bindings.len() == 1 && shape.is_empty() && a_sequence_type(&over) && (grammar_a_stream_call(world, iter) || check_core_stmt_a_stream_let_walked(state, world, iter, span));
     if streamed { state.facts.lent_stream_loops.insert(span.start as i64); }
     let lent = is_a_place(iter) && !owned || streamed;

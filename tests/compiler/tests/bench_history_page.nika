@@ -8,7 +8,10 @@
 // of its own, a line per Nikaia program at 1 codegen unit (dashed) and 16
 // (solid) over the fastest Rust program of the setting, never the C++ entry
 // `human-lehuyduc` though it is the fastest, and a 1BRC section, a program
-// counted at one setting only with the other's cells empty.
+// counted at one setting only with the other's cells empty. The solver
+// (#3293) in a panel of its own, ours over z3 (dashed) and over cvc5 (solid)
+// per logic on a scale of 1/16 to 4, a day with a wrong answer ringed, and a
+// solver section, the wrong answers in bold.
 use std::env
 use std::fs
 use std::process
@@ -55,6 +58,15 @@ fn main() throws {
 			history.push_str(f"{brc}\thuman-beowolx\t{units}0300000\t27000\n")
 			history.push_str(f"{brc}\thuman-lehuyduc\t1500000\t100000\n")
 		}
+		let solver = f"{day[0]}\t123456789\t0.0.1700\tsolver"
+		history.push_str(f"{solver}\tQF_LIA\tours\t{day[2]}00000\t0\n")
+		history.push_str(f"{solver}\tQF_LIA\tz3\t14000000\t0\n")
+		history.push_str(f"{solver}\tQF_LIA\tcvc5\t18900000\t0\n")
+		// Ours answers one QF_LRA file wrongly on the newest day.
+		let wrong = if day[0] == "2026-12-05" { "1" } else { "0" }
+		history.push_str(f"{solver}\tQF_LRA\tours\t1400000\t{wrong}\n")
+		history.push_str(f"{solver}\tQF_LRA\tz3\t8700000\t0\n")
+		history.push_str(f"{solver}\tQF_LRA\tcvc5\t17600000\t0\n")
 	}
 	fs::write("history.tsv", tmp, history)
 	fs::create_dir("out", tmp)
@@ -71,6 +83,8 @@ fn main() throws {
 			"out",
 			"--rustc",
 			"rustc 1.97.0",
+			"--solvers",
+			"z3 4.15.4 and cvc5 1.4.2",
 		]; dir: dir,
 	)
 	if !r.ok { println(f"page failed: {r.stderr}") }

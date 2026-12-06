@@ -2769,7 +2769,7 @@ pub fn keeps_infer[H: KeepsHost](
 					}
 					graph.insert(found.key.clone(), found.uses)
 				},
-				Item::Impl { trait_name, target, methods } => {
+				Item::Impl { trait_name, target, methods, .. } => {
 					let target_name = view.text(target.name)
 					let owner = match trait_name {
 						null => "",

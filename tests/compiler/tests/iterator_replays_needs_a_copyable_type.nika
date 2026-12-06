@@ -1,0 +1,13 @@
+// ADR-iterator-v1 D4: `replays` walks a copy, so the type must copy; a
+// task's handle does not (#3387).
+struct Held {
+	h: TaskHandle[i64],
+}
+
+impl Iterator for Held replays {
+	fn next(mut self) -> i64? {
+		null
+	}
+}
+
+fn main() {}

@@ -416,7 +416,7 @@ pub(crate) fn sums_declared_here(world: &EmitWorld<'_, '_, '_, '_>) -> collectio
                 let held = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 keys.insert(nikaia_std::block::Text::from(world.words.resolve(held).to_string()));
             },
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
                 let mut owners: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(world.words.resolve(target.name).to_string())], nikaia_std::block::Place::Block);
                 match trait_name {

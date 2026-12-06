@@ -118,7 +118,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
             }
             return Item::Struct { name, generics, fields: fields2, is_public, is_extern, rules: rules2 };
         },
-        Item::Impl { trait_name, target, methods } => { return Item::Impl { trait_name, target, methods: numbers_items(methods, st) }; },
+        Item::Impl { trait_name, target, methods, words: said } => { return Item::Impl { trait_name, target, methods: numbers_items(methods, st), words: said }; },
         Item::Trait { name, methods, is_public } => { return Item::Trait { name, methods: numbers_trait_methods(methods, st), is_public }; },
         Item::Extern { abi, library, declarations, opaque } => {
             let declarations2 = numbers_trait_methods(declarations, st);
