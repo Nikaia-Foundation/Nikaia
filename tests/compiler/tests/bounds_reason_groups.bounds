@@ -1,0 +1,13 @@
+bounds in tests/bounds_reason_groups.nika: 9 indexes, 0 proved; 3 operations, 1 proved
+     8  xs[2]                checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    12  n * 3                checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    20  xs[at]               checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    25  xs[at]               checked: a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)
+    34  xs[at]               checked: a name a pattern binds - a `match` arm's or a tuple's part - of which the walk keeps no fact: no decision yet (#3284)
+    45  next[at]             checked: a name the loop on line 43 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    47  xs[at]               checked: a name the loop on line 43 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    52  (…) + 1              checked: a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)
+    53  xs[at]               checked: a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)
+    63  self.items[self.at]  checked: an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would
+    74  ys[ys.len() - 1]     checked: an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would
+    74  ys.len() - 1         proved

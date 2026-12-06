@@ -1,10 +1,10 @@
 bounds in tests/prove_own_length_union_find.nika: 8 indexes, 7 proved; 1 operations, 0 proved
-    16  self.parent[at]        checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    16  self.parent[at]        checked: a name the loop on line 16 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
     17  self.parent[at]        proved
     18  self.parent[at]        proved
     18  self.parent[up]        proved
     19  self.parent[at]        proved
     28  self.parent[one]       proved
-    29  self.rank[other] += 1  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    29  self.rank[other] += 1  checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
     29  self.rank[other]       proved
     49  f.rank[root]           proved

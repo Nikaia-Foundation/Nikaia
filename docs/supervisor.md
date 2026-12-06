@@ -375,8 +375,8 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   `--max N agent runs reached` or a block's end, the main session starts it
   again at once; it stops only for an escalation that needs the supervisor or
   the owner, and starts again once that is handled. A watcher in the
-  background wakes the main session when the driver ends, and the hourly
-  check-in restarts a driver it finds stopped.
+  background wakes the main session when the driver ends or writes a
+  `WAKE` line, and the session restarts a driver it finds stopped.
 * **Woken only for what matters** (owner, 2026-11-15 and 2026-11-16, #1821;
   stdout quiet, #3069). The driver prints every `ESCALATE`, `STOP` and
   `PUSHED` line a second time as one self-contained line `WAKE <KIND>
@@ -436,19 +436,32 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
 
   A fresh container's clone is shallow: there the driver's ancestry checks
   fail (`ESCALATE drive: ci/LANE holds <sha>, which is not in HEAD's
-  history`) for a commit that is on `develop`, hence the `--unshallow`.
-  Then a `Monitor` (timeout 30 minutes, re-armed when it expires) on that
-  log (it holds only the driver's standard output: the lines that need
-  action, #3069; the rest is in `docs/briefs/LANE/drive.log`) greps `^WAKE `
-  and `DRIVER EXIT`, and once a minute checks with
+  history`) for a commit that is on `develop`, hence the  Then a watcher (owner, 2026-12-06: no heartbeat) runs as a Bash
+  `run_in_background` task with a timeout of 7140000 ms (1 h 59 min, under
+  the 2 h such a task lives). It reads only what is appended to that log
+  (it holds only the driver's standard output: the lines that need action,
+  #3069; the rest is in `docs/briefs/LANE/drive.log`), ends on the first
+  `^WAKE `, `DRIVER EXIT` or `panic` line, and once a minute checks with
   `ps -ef | grep "drive.nika -- docs/briefs/LANE"` that the driver still
-  runs (`DRIVER GONE` when not). The two limits are the 2 h a `run_in_background` task lives; a detached
-  driver is not ended then, so they are raised, and it stops only for what
-  needs the supervisor. `DRIVER EXIT 4` is the time limit: start it
-  again. A heartbeat every 45 minutes (`send_later`) checks the driver and
-  re-arms the monitor. Re-arming an expired monitor and a heartbeat that
-  finds the driver running are not reported to the owner (owner,
-  2026-11-21: noise); only what the driver's lines ask for is.
+  runs (`DRIVER GONE` when not):
+
+      L=SCRATCHPAD/drive-LANE.log; s=$(stat -c%s $L); while true; do
+        m=$(tail -c +$((s+1)) $L | grep -m1 -E '^(WAKE |DRIVER EXIT)|panic')
+        [ -n "$m" ] && { echo "$m"; exit 0; }
+        ps -ef | grep -v grep | grep -q "drive.nika -- docs/briefs/LANE" \
+          || { echo "DRIVER GONE"; exit 0; }
+        sleep 60; done
+
+  Its end wakes the session: on a line, the session does what the line
+  asks; on `DRIVER GONE` it reads the last 20 lines of
+  `docs/briefs/LANE/drive.log` and starts the driver again; on the timeout
+  it only starts the watcher again. Every end is followed by a new watcher.
+  The driver's two limits are raised past the 2 h of a `run_in_background`
+  task; a detached driver is not ended then, and it stops only for what
+  needs the supervisor. `DRIVER EXIT 4` is the time limit: start it again.
+  A watcher started again after its timeout is not reported to the owner
+  (owner, 2026-11-21: noise); only what the driver's lines ask for is.
+nes ask for is.
 * **Act only on that final line.** `cycle.nika -- DIR --done N` clears an
   OWNER line; after the owner's answer, start `drive.nika` again. A `RESTART
   drive: ...` line needs nothing: the driver runs the changed script again by

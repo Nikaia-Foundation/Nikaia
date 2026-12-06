@@ -5,4 +5,4 @@ bounds in tests/a_texts_len_and_its_bytes_len_are_one_length.nika: 4 indexes, 3 
     22  at += 1               proved
     29  s.bytes[s.len() - 1]  proved
     29  s.len() - 1           proved
-    36  s.bytes[0]            checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    36  s.bytes[0]            checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

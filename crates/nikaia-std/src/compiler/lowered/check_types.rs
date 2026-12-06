@@ -28,6 +28,24 @@ pub(crate) fn view_of_type(inner: &Ty) -> Ty {
     }
 }
 
+pub(crate) fn views_of_parts(parts: &[Ty]) -> Ty {
+    let mut views: Vec<Ty> = vec![];
+    views.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+        let view = view_of_type(part);
+        if view.is_unknown() { return Ty::Unknown; }
+        views.push(view);
+    }
+    Ty::Tuple(views)
+}
+
+pub(crate) fn a_view_or_views(t: &Ty) -> bool {
+    match t {
+        Ty::Tuple(parts) => !parts.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |p| { p.is_a_view() }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_view_or_views(inner) },
+        _ => t.is_a_view(),
+    }
+}
+
 pub(crate) fn viewed_from_type(view: &Ty) -> Vec<Ty> {
     match view {
         Ty::Named { name, args, view } => { let view = *view; if !view { vec![] } else if args.is_empty() && name == "str" { vec![Ty::Named { name: String::from("String"), args: vec![], view: false }] } else { vec![Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }] } },
