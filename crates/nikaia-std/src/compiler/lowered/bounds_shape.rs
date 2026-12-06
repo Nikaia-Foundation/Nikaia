@@ -11,6 +11,7 @@ pub struct BodyShape {
     pub bound: collections::BTreeSet<String>,
     pub twice: collections::BTreeSet<String>,
     pub fields: collections::BTreeSet<String>,
+    pub returning: collections::BTreeMap<String, bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -21,6 +22,7 @@ pub struct RulesChecked {
     pub selves: collections::BTreeMap<String, String>,
     pub asked: collections::BTreeSet<String>,
     pub looked: collections::BTreeSet<String>,
+    pub returning: collections::BTreeMap<String, bool>,
     pub failed: collections::BTreeSet<i64>,
 }
 
@@ -35,7 +37,6 @@ pub struct Around {
     pub held: collections::BTreeMap<String, Vec<BoundsRule>>,
     pub held_reads: collections::BTreeMap<String, collections::BTreeSet<i64>>,
     pub checked: collections::BTreeMap<String, RulesChecked>,
-    pub checked_returning: collections::BTreeSet<String>,
     pub derived: Derived,
     pub fields: collections::BTreeSet<String>,
     pub field_writers: collections::BTreeSet<i64>,
@@ -60,7 +61,7 @@ pub(crate) struct ShapeSeen {
 }
 
 pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTreeSet<String>, around: &Around, words: &winnow_grammar::InternerContext) -> BodyShape {
-    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: around.fields.copy_owned() }, lost: collections::BTreeSet::new(), returning: around.returning.copy_owned() };
+    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: around.fields.copy_owned(), returning: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: around.returning.copy_owned() };
     for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
     for (name, times) in seen.bound.iter() {
@@ -229,17 +230,20 @@ pub(crate) fn read_let(name: &str, mutable: bool, ty: Option<&Type>, value: &Exp
         let n = literal_count(value);
         if n.is_some() { seen.shape.constants.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(n, || 0)); }
     }
-    if is_list_literal(value) || is_empty_map(value, words) || returning_call(value, &seen.returning, words) { seen.shape.roots.insert(nikaia_std::block::Text::from(name.to_string())); }
+    if is_list_literal(value) || is_empty_map(value, words) || returning_call(value, words, seen) { seen.shape.roots.insert(nikaia_std::block::Text::from(name.to_string())); }
 }
 
-pub(crate) fn returning_call(expr: &Expr, returning: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) -> bool {
-    match expr {
+pub(crate) fn returning_call(expr: &Expr, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) -> bool {
+    let name = match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-            Expr::Variable(name, _) => { let name = *name; returning.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
-            _ => false,
+            Expr::Variable(name, _) => { let name = *name; words.resolve(name) },
+            _ => return false,
         } },
-        _ => false,
-    }
+        _ => return false,
+    };
+    let answer = seen.returning.contains(nikaia_std::index::as_text(&name));
+    seen.shape.returning.insert(nikaia_std::block::Text::from(name.to_string()), answer);
+    answer
 }
 
 pub(crate) fn is_empty_map(expr: &Expr, words: &winnow_grammar::InternerContext) -> bool {

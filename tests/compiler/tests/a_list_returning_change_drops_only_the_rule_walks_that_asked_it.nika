@@ -1,0 +1,94 @@
+// ADR-369 D4, ADR-prover-found-facts-v1 D5 (#3351): a rule walk kept for
+// the bodies after records which free functions it asked whether they
+// return a list, with the answer. When the returns rounds find `digits`
+// list-returning, only the walks that asked about it are dropped: `Pool`'s
+// `fill`, which binds `picks = digits(n)`, is walked again and reads the
+// values `digits` returns (`ten[k]` proved), while `Budget`'s walks, which
+// asked about no such function, stand as a fresh settle finds them:
+// `used <= limit` still proves the raise in `tick`.
+struct Budget {
+	used: i64,
+	limit: i64,
+}
+
+impl Budget {
+	fn tick(mut self) -> bool sync {
+		if self.used == self.limit {
+			return false
+		}
+		self.used += 1
+		return true
+	}
+
+	fn spend(mut self, times: i64) -> i64 {
+		let mut done = 0
+		for _ in 0..<times {
+			if self.tick() {
+				done += 1
+			}
+		}
+		return done
+	}
+}
+
+fn budget(n: i64) -> Budget {
+	if n < 0 {
+		return Budget { used: 0, limit: 0 }
+	}
+	return Budget { used: 0, limit: n }
+}
+
+pub fn digits(n: i64) -> Vec[i64] sync {
+	let mut out: Vec[i64] = []
+	for k in 0..<10 {
+		if k < n {
+			out.push(k)
+		}
+	}
+	return out
+}
+
+struct Pool {
+	taken: i64,
+	most: i64,
+	seen: Vec[i64],
+}
+
+impl Pool {
+	fn take(mut self) -> bool sync {
+		if self.taken == self.most {
+			return false
+		}
+		self.taken += 1
+		return true
+	}
+
+	fn fill(mut self, n: i64) -> i64 {
+		let ten = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+		let picks = digits(n)
+		let mut sum = 0
+		for k in picks {
+			if self.take() {
+				sum = ten[k]
+				self.seen.push(k)
+			}
+		}
+		return sum
+	}
+}
+
+fn pool(n: i64) -> Pool {
+	if n < 0 {
+		return Pool { taken: 0, most: 0, seen: [] }
+	}
+	return Pool { taken: 0, most: n, seen: [] }
+}
+
+fn main() throws {
+	let mut b = budget(2)
+	println(b.spend(3))
+	let mut p = pool(3)
+	println(p.fill(5))
+	println(p.seen.len())
+	println(b.tick())
+}

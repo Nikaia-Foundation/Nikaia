@@ -2358,7 +2358,6 @@ fn rules_round(
 	mut why: RulesWhy,
 ) -> collections::BTreeSet[i64] {
 	let given = rules_given_key(owner, ids)
-	let shared = rules_checked_valid(context)
 	let mut failed: collections::BTreeSet[i64] = collections::BTreeSet()
 	for item in program.items {
 		match item.node {
@@ -2376,7 +2375,6 @@ fn rules_round(
 					let before = failed.clone()
 					rules_check_once(
 						key,
-						shared,
 						held,
 						owner,
 						"",
@@ -2430,7 +2428,6 @@ fn rules_round(
 									let before = failed.clone()
 									rules_check_once(
 										key,
-										shared,
 										held,
 										owner,
 										m,
@@ -2470,7 +2467,6 @@ fn rules_round(
 									let before = failed.clone()
 									rules_check_once(
 										key,
-										shared,
 										held,
 										owner,
 										"",
@@ -2804,18 +2800,18 @@ fn rules_checked_key(
 	return out
 }
 
-/// **Whether `context.around.checked` was found under the list-returning
-/// functions `context` holds**: what a walk reads besides its key, the
-/// returns of its callees and the field bounds each entry keeps.
-fn rules_checked_valid(context: ref BoundsContext) -> bool {
-	return context.around.checked_returning == context.around.returning
-}
-
-/// **Whether the field bounds and the summaries of calls on `self` `got`'s
-/// walk read are those `context` holds** (#2396): each field bound it found
-/// the same, none of those it found absent added, and each `self.m(…)`
-/// finding under `context.owner` the summary it found (or none again).
+/// **Whether the field bounds, the summaries of calls on `self` and the
+/// list-returning functions `got`'s walk read are those `context` holds**
+/// (#2396): each field bound it found the same, none of those it found
+/// absent added, each `self.m(…)` finding under `context.owner` the summary
+/// it found (or none again), and each function it asked about in
+/// `context.around.returning` as it was then (#3351).
 fn rules_checked_fresh(got: ref RulesChecked, context: ref BoundsContext) -> bool {
+	for (name, answer) in got.returning {
+		if context.around.returning.contains(name) != answer {
+			return false
+		}
+	}
 	for (called, found) in got.selves {
 		let asked = f"{context.owner}::{called}"
 		let now = !context.owner.is_empty() && context.ensured.contains_key(asked)
@@ -2838,17 +2834,12 @@ fn rules_checked_fresh(got: ref RulesChecked, context: ref BoundsContext) -> boo
 }
 
 /// **What the walks of a body failed, kept for the bodies after** (#2396):
-/// into `context.around.checked`, emptied first where it was found under
-/// other list-returning functions than `context` holds; of the rest, an
-/// entry whose walk read a field bound that changed since is dropped.
+/// into `context.around.checked`, where an entry whose walk read a field
+/// bound or a list-returning function that changed since is dropped.
 fn rules_checked_keep(
 	mut context: BoundsContext,
 	found: ref collections::BTreeMap[String, RulesChecked],
 ) {
-	if !rules_checked_valid(context) {
-		context.around.checked.clear()
-		context.around.checked_returning = context.around.returning.clone()
-	}
 	let mut stale: Vec[String] = []
 	for (key, got) in context.around.checked {
 		if !rules_checked_fresh(got, context) {
@@ -2917,7 +2908,6 @@ fn rules_held_drop(mut context: BoundsContext, changed: i64) {
 /// whose lines come from the walks (#1495), nor without a key.
 fn rules_check_once(
 	key: ref String?,
-	shared: bool,
 	held: ref Vec[BoundsRule],
 	owner: ref String,
 	method: ref String,
@@ -2951,7 +2941,7 @@ fn rules_check_once(
 		return
 	}
 	let reads = rules_returns_read(body, context, words)
-	if shared && context.around.checked.contains_key(known) {
+	if context.around.checked.contains_key(known) {
 		let got = context.around.checked.get(known) ?? return
 		if rules_reads_kept(reads, got.looked, got.asked) == got.reads
 			&& rules_checked_fresh(got, context) {
@@ -3001,6 +2991,7 @@ fn rules_check_once(
 			selves: read.1.clone(),
 			looked: read.3.clone(),
 			asked: read.2.clone(),
+			returning: read.4.clone(),
 			failed: own,
 		},
 	)
@@ -3088,7 +3079,8 @@ fn rules_check(
 ) -> (collections::BTreeSet[String],
 	collections::BTreeMap[String, String],
 	collections::BTreeSet[String],
-	collections::BTreeSet[String]) {
+	collections::BTreeSet[String],
+	collections::BTreeMap[String, bool]) {
 		let mut walk = bounding_new(args, body, collections::BTreeSet(), context, program, words)
 		let self_owner = if method.is_empty() { "" } else { owner }
 		walk.rule_roots = rules_roots(self_owner, args, walk.shape, held, words)
@@ -3118,6 +3110,7 @@ fn rules_check(
 			walk.self_read.clone(),
 			walk.found_asked.clone(),
 			walk.found_read.clone(),
+			walk.shape.returning.clone(),
 		)
 	}
 
