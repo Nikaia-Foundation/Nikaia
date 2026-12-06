@@ -1301,12 +1301,19 @@ pub(crate) fn bounding_nearest(walk: &BoundsWalk, facts: &BoundsFacts, asked: i6
         } else { near.push(-1); }
         taken.push(false);
     }
+    let goal_names = walk.arena.variable_ids(asked);
+    for k in 0..held {
+        if *unsafe { nikaia_std::proven::read(&starts, (k) as usize) } < *unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) } && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) })).iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |v| { goal_names.contains(&v) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
+            { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
+            bounding_open_push(&mut open, bounding_open_key(0, k));
+        }
+    }
     for v in walk.arena.variable_ids(asked) {
         let v = nikaia_std::num::value(v);
         if v >= count_names || *nikaia_std::index::get(&reached, nikaia_std::index::at(v)) { continue; }
         { let __nikaia_stored = true; nikaia_std::index::set(&mut reached, nikaia_std::index::at(v), __nikaia_stored); }
         let through = (*nikaia_std::index::get(&readers, nikaia_std::index::at(v))).len() as i64;
-        for k in (*unsafe { nikaia_std::proven::read(&readers, (v) as usize) }).iter() {
+        for k in (*nikaia_std::index::get(&readers, nikaia_std::index::at(v))).iter() {
             let k = nikaia_std::num::value(k);
             let step = if k < held && (*unsafe { nikaia_std::proven::read(&lone, (nikaia_std::proven::mul::<i64>(2, k)) as usize) } == v || *unsafe { nikaia_std::proven::read(&lone, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, k), 1)) as usize) } == v) { 0 } else { through };
             if *nikaia_std::index::get(&near, nikaia_std::index::at(k)) < 0 || step < *unsafe { nikaia_std::proven::read(&near, (k) as usize) } {
@@ -1325,9 +1332,9 @@ pub(crate) fn bounding_nearest(walk: &BoundsWalk, facts: &BoundsFacts, asked: i6
         for j in *unsafe { nikaia_std::proven::read(&starts, (best) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(best, 1)) as usize) } {
             let v = *nikaia_std::index::get(&names, nikaia_std::index::at(j));
             if *nikaia_std::index::get(&reached, nikaia_std::index::at(v)) { continue; }
-            { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut reached, (v) as usize, __nikaia_stored) }; }
-            let through = *unsafe { nikaia_std::proven::read(&near, (best) as usize) } + (*unsafe { nikaia_std::proven::read(&readers, (v) as usize) }).len() as i64;
-            for k in (*unsafe { nikaia_std::proven::read(&readers, (v) as usize) }).iter() {
+            { let __nikaia_stored = true; nikaia_std::index::set(&mut reached, nikaia_std::index::at(v), __nikaia_stored); }
+            let through = *unsafe { nikaia_std::proven::read(&near, (best) as usize) } + (*nikaia_std::index::get(&readers, nikaia_std::index::at(v))).len() as i64;
+            for k in (*nikaia_std::index::get(&readers, nikaia_std::index::at(v))).iter() {
                 let k = nikaia_std::num::value(k);
                 if *nikaia_std::index::get(&taken, nikaia_std::index::at(k)) { continue; }
                 let step = if k < held && (*unsafe { nikaia_std::proven::read(&lone, (nikaia_std::proven::mul::<i64>(2, k)) as usize) } == v || *unsafe { nikaia_std::proven::read(&lone, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, k), 1)) as usize) } == v) { *unsafe { nikaia_std::proven::read(&near, (best) as usize) } } else { through };
@@ -2112,18 +2119,24 @@ pub(crate) fn bounding_push(walk: &BoundsWalk, facts: &mut BoundsFacts, fact: i6
         for part in defined.iter() {
             let part = nikaia_std::num::value(part);
             if part != fact && !facts.facts.contains(&part) {
-                bounding_hold(facts, part, &walk.rule_given);
+                bounding_hold(&walk.arena, facts, part, &walk.rule_given);
                 let mut more: collections::BTreeSet<String> = collections::BTreeSet::new();
                 walk.arena.variables(part, &mut more);
                 pending.reserve(more.iter().size_hint().0); for other in more.iter() { pending.push(nikaia_std::block::Text::from(other.to_string())); }
             }
         }
     }
-    bounding_hold(facts, fact, &walk.rule_given);
+    bounding_hold(&walk.arena, facts, fact, &walk.rule_given);
 }
 
 #[inline(always)]
-pub(crate) fn bounding_hold(facts: &mut BoundsFacts, fact: i64, kept: &collections::BTreeSet<i64>) {
+pub(crate) fn bounding_hold(arena: &logic::TermArena, facts: &mut BoundsFacts, fact: i64, kept: &collections::BTreeSet<i64>) {
+    let held = facts.facts.iter().copied().position(|f| { bounding_same(arena, f, fact) }).map(|at| at as i64);
+    if held.is_some() {
+        let old = facts.facts.remove(nikaia_std::count::of(nikaia_std::index::or(held, || 0)));
+        facts.facts.push(if kept.contains(&old) { old } else { fact });
+        return;
+    }
     facts.facts.push(fact);
     if (facts.facts.len() as i64) > most_held() {
         let mut at: i64 = 0;

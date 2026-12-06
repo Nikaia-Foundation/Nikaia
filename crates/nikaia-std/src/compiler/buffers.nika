@@ -243,6 +243,9 @@ struct Local {
 	text: bool,
 	number: bool,
 	parts: Vec[bool],
+	/// The type its value's form shows where none is written: `Vec` for
+	/// `let xs = [" x", "y "]` (#3257).
+	shape: String?,
 }
 
 // A buffer made in the body and the blocks it was made inside.
@@ -438,6 +441,7 @@ fn a_local(
 		text: text,
 		number: false,
 		parts: [],
+		shape: null,
 	}
 }
 
@@ -2165,6 +2169,7 @@ fn walked_body(
 			text: false,
 			number: false,
 			parts: [],
+			shape: null,
 		}
 		bind_local(ask.names.resolve(arg.name).clone(), parameter, walk)
 	}
@@ -2186,6 +2191,7 @@ fn walked_body(
 				text: false,
 				number: false,
 				parts: [],
+				shape: null,
 			},
 			walk,
 		)
@@ -2953,6 +2959,15 @@ fn let_statement(
 			else => {}
 		}
 	}
+	// A list built in place is a `Vec`, though no type is written (#3257).
+	let shape: String? = match names.len() == 1 && ty == null {
+		true => match value {
+			Expr::ListLit { .. } => "Vec",
+			Expr::ListRepeat { .. } => "Vec",
+			else => null,
+		},
+		false => null,
+	}
 	// **A view of a plain view, bound once, is one too** (#2842).
 	let fixed = match stmt {
 		Stmt::Let { mutable, .. } => !mutable,
@@ -2963,6 +2978,7 @@ fn let_statement(
 		let mut local = a_local(at, walk.path, origins.clone(), ty?.clone(), is_buffer, text)
 		local.number = number
 		local.parts = parts.clone()
+		local.shape = shape?.clone()
 		bind_local(ask.names.resolve(bound).clone(), local, walk)
 		if plain {
 			walk.plain.insert((at, ask.names.resolve(bound).clone()))
@@ -3198,12 +3214,45 @@ fn methods_of(index: ref MethodIndex, method: ref String, owner: ref String) -> 
 	return out
 }
 
-// The written type of a method's receiver, when it is a local declared with one.
+// The type of a method's receiver as far as its text shows it: a local
+// declared with one, a list built in place (`let xs = [..]`), or a field of
+// such a local or of `self`, by its struct's declared field (#3257).
 fn receiver_written_type(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
 	return match receiver {
-		Expr::Variable(name, _) => written_type_of(ask.names.resolve(name), ask, walk),
+		Expr::Variable(name, _) => {
+			let named = ask.names.resolve(name)
+			written_type_of(named, ask, walk) ?? local_of(named, walk)?.shape?.clone()
+		},
+		Expr::Field { base, name, .. } => {
+			let owner = match base {
+				Expr::Variable(held, _) => {
+					let named = ask.names.resolve(held)
+					match named == "self" {
+						true => walk.target?.clone(),
+						false => written_type_of(named, ask, walk),
+					}
+				},
+				else => null,
+			}
+			field_type_name(owner ?? return null, ask.names.resolve(name), ask)
+		},
 		else => null,
 	}
+}
+
+// The name of the type a struct of the program's or the library's declares
+// its `field` with: `Vec` for `parts: Vec[String]`.
+fn field_type_name(owner: ref String, field: ref String, ask: ref BufferAsk) -> String? {
+	let found = ask.own.types[owner] ?? ask.library.types[owner] ?? return null
+	for one in found.fields {
+		if one.name == field {
+			return match one.ty {
+				Ty::Named { name, .. } => last_segment(name),
+				else => null,
+			}
+		}
+	}
+	return null
 }
 
 // The struct a call hands back as a value of its own, holding text of its own:
