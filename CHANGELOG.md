@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1655] — 2026-12-06
+
+**A task joining its own child under async(limit: n) gives its place back while it waits (ADR-async-v7 D38) (#3396)**
+- A task under async(limit: n) that joins a child of its own group with `x.join()` gives its place back while it waits, as D38 says, so it no longer hangs under limit: 1 (ADR-async-v7 D38).
+
+## [0.0.1654] — 2026-12-06
+
+**std's map reads a text key's words once for its hash and its compare (#3346)**
+- std's map dispatches on a text key's length class once per lookup and compares with the words its hash read: 2.7-4.7 instructions a row fewer in 1brc.nika at 16 units, 6.7-8.8 at 1 unit.
+
 ## [0.0.1653] — 2026-12-06
 
 **Builders' changes (#2782, #3009)**

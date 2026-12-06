@@ -74,20 +74,119 @@ pub fn hash_bytes(bytes: Bytes) -> u64 sync {
 /// `hash_bytes` of up to 16 bytes, inline: the first and the last word.
 @inline(always)
 pub fn hash_short(bytes: Bytes) -> u64 sync {
+    let (_, first, last) = text_words(bytes)
+    return short_mix(bytes.len(), first, last)
+}
+
+/// **The classes of a text key's length** (#3346), which `text_words` tells
+/// apart: what it read, and so how a stored key is compared with it.
+/// Nothing: the empty key.
+pub comptime TEXT_EMPTY: i64 = 0
+/// One to three bytes: the first; the last and the middle.
+pub comptime TEXT_BYTES: i64 = 1
+/// Four to seven bytes: the first and the last four.
+pub comptime TEXT_HALVES: i64 = 4
+/// Eight to sixteen bytes: the first and the last eight.
+pub comptime TEXT_WORDS: i64 = 8
+/// More than sixteen bytes: nothing read; hashed by `hash_long`, compared in
+/// full by `same_long`.
+pub comptime TEXT_LONG: i64 = 17
+
+/// **A text key's length class and its two words**, the one branch on its
+/// length a map's lookup takes (#3346): `hash_short` mixes the words, and the
+/// map compares each stored key with the same words (`same_text`), so the
+/// lookup neither decides the class twice nor reads the key twice. The words
+/// overlap where the key is shorter than both; a key of one to three bytes
+/// gives its first byte, and its last and middle byte as one word, which
+/// cover all of it.
+@inline(always)
+pub fn text_words(bytes: Bytes) -> (i64, u64, u64) sync {
     let len = bytes.len()
-    let mut s0 = SEED1
-    let mut s1 = SEED2
-    if len >= 8 {
-        s0 ^= bytes.u64_le(0)
-        s1 ^= bytes.u64_le(len - 8)
-    } else if len >= 4 {
-        s0 ^= (bytes.u32_le(0) as u64)
-        s1 ^= (bytes.u32_le(len - 4) as u64)
-    } else if len > 0 {
-        s0 ^= (bytes[0] as u64)
-        s1 ^= (((bytes[len - 1] as u64) << 8) | (bytes[len / 2] as u64))
+    if len > 16 {
+        return (TEXT_LONG, 0, 0)
     }
-    return multiply_mix(s0, s1) ^ (len as u64)
+    if len >= 8 {
+        return (TEXT_WORDS, bytes.u64_le(0), bytes.u64_le(len - 8))
+    }
+    if len >= 4 {
+        return (TEXT_HALVES, bytes.u32_le(0) as u64, bytes.u32_le(len - 4) as u64)
+    }
+    if len > 0 {
+        return (TEXT_BYTES, bytes[0] as u64, ((bytes[len - 1] as u64) << 8) | (bytes[len / 2] as u64))
+    }
+    return (TEXT_EMPTY, 0, 0)
+}
+
+/// `hash_short` of a key of `len` bytes whose words `text_words` gave.
+@inline(always)
+fn short_mix(len: i64, first: u64, last: u64) -> u64 sync {
+    return multiply_mix(SEED1 ^ first, SEED2 ^ last) ^ (len as u64)
+}
+
+/// **`fx_text` of a key of up to 16 bytes, from its words** (`text_words`):
+/// the map's hash of a short text key under the fast hasher, worked out from
+/// what the compare reads too (#3346).
+@inline(always)
+pub fn text_hash(len: i64, first: u64, last: u64) -> u64 sync {
+    return fx_finish(fx_add(fx_add(0, short_mix(len, first, last)), 0xff))
+}
+
+/// **Whether `stored` is the key of `len` bytes whose class and words
+/// `text_words` gave**, for a key of up to 16 bytes: its length, then the
+/// same words read from it. `class` is a constant at each call (the map has
+/// one search per class), so what is left is one compare of the length and
+/// two of words.
+@inline(always)
+pub fn same_text(class: i64, stored: Bytes, len: i64, first: u64, last: u64) -> bool sync {
+    let n = stored.len()
+    if n != len {
+        return false
+    }
+    if class == TEXT_WORDS {
+        if n < 8 {
+            return false
+        }
+        return ((stored.u64_le(0) ^ first) | (stored.u64_le(n - 8) ^ last)) == 0
+    }
+    if class == TEXT_HALVES {
+        if n < 4 {
+            return false
+        }
+        return (((stored.u32_le(0) as u64) ^ first) | ((stored.u32_le(n - 4) as u64) ^ last)) == 0
+    }
+    if class == TEXT_BYTES {
+        if n < 1 {
+            return false
+        }
+        let tail = ((stored[n - 1] as u64) << 8) | (stored[n / 2] as u64)
+        return (((stored[0] as u64) ^ first) | (tail ^ last)) == 0
+    }
+    return n == 0
+}
+
+/// **Whether `stored` is `query`, a key of more than 16 bytes**: the lengths,
+/// then the words.
+@inline(always)
+pub fn same_long(query: Bytes, stored: Bytes) -> bool sync {
+    return stored.len() == query.len() && long_eq(query, stored)
+}
+
+/// More than 16 bytes of equal length, word by word, the last word
+/// overlapping the one before.
+@inline(never)
+fn long_eq(a: Bytes, b: Bytes) -> bool sync {
+    let n = a.len()
+    if b.len() != n || n < 8 {
+        return false
+    }
+    let mut at = 0
+    while at + 8 < n {
+        if a.u64_le(at) != b.u64_le(at) {
+            return false
+        }
+        at += 8
+    }
+    return a.u64_le(n - 8) == b.u64_le(n - 8)
 }
 
 /// `hash_bytes` of more than 16 bytes.
@@ -127,7 +226,8 @@ pub fn hash_long(bytes: Bytes) -> u64 sync {
 @inline(always)
 pub fn fx_text(bytes: Bytes) -> u64 sync {
     if bytes.len() <= 16 {
-        return fx_finish(fx_add(fx_add(0, hash_short(bytes)), 0xff))
+        let (_, first, last) = text_words(bytes)
+        return text_hash(bytes.len(), first, last)
     }
     return fx_finish(fx_add(fx_add(0, hash_long(bytes)), 0xff))
 }
@@ -150,6 +250,55 @@ fn key_of(len: i64, step: i64, plus: i64) -> Bytes sync {
 /// A hash is only useful if the same key hashes the same way every time, in
 /// the same process and the next one: that is what "fixed seed" means, and
 /// the whole difference from the map `std` gives by default.
+/// `key_of(len, 1, 1)` with the byte at `at` changed.
+fn key_changed(len: i64, at: i64) -> Bytes sync {
+    let mut v: Vec[u8] = []
+    for i in 0..<len {
+        let b = (i % 251 + 1) as u8
+        v.push(if i == at { b ^ 0x40 } else { b })
+    }
+    return Bytes(v)
+}
+
+/// **The map's one branch on a text key's length** (#3346) gives what the two
+/// it replaced gave: the hash `fx_text` gives, and a compare that holds for
+/// the key itself and fails for a key one byte different, at every position,
+/// and for a key one byte longer or shorter, in every length class.
+test "a text key's words give its hash and its compare" {
+    for len in 0..<40 {
+        let key = key_of(len, 1, 1)
+        let (class, first, last) = text_words(key)
+        let longer = key_of(len + 1, 1, 1)
+        if len > 16 {
+            assert(class == TEXT_LONG)
+            assert(same_long(key, key_of(len, 1, 1)))
+            assert(!same_long(key, longer))
+            assert(!same_long(longer, key))
+            for at in 0..<len {
+                assert(!same_long(key, key_changed(len, at)))
+            }
+        } else {
+            let hash = fx_finish(fx_add(fx_add(0, hash_short(key)), 0xff))
+            assert(text_hash(len, first, last) == hash)
+            assert(fx_text(key) == hash)
+            assert(same_text(class, key_of(len, 1, 1), len, first, last))
+            assert(!same_text(class, longer, len, first, last))
+            for shorter in 0..<len {
+                assert(!same_text(class, key_of(shorter, 1, 1), len, first, last))
+            }
+            for at in 0..<len {
+                assert(!same_text(class, key_changed(len, at), len, first, last))
+            }
+        }
+    }
+    assert(text_words(key_of(0, 1, 1)).0 == TEXT_EMPTY)
+    assert(text_words(key_of(3, 1, 1)).0 == TEXT_BYTES)
+    assert(text_words(key_of(4, 1, 1)).0 == TEXT_HALVES)
+    assert(text_words(key_of(7, 1, 1)).0 == TEXT_HALVES)
+    assert(text_words(key_of(8, 1, 1)).0 == TEXT_WORDS)
+    assert(text_words(key_of(16, 1, 1)).0 == TEXT_WORDS)
+}
+
 test "the same key hashes the same way" {
     let a = hash_of("Hamburg".bytes)
     let b = hash_of("Hamburg".bytes)

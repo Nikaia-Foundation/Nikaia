@@ -2131,6 +2131,18 @@ fn emit_async_pause(walk: ref EmitWalk) -> String {
 	return f".on_line(&{line}).await"
 }
 
+/// **A child's `join` on a gated group's main line** (D37, D38, #3396): as
+/// a pause, and inside a task's body the task gives its places back while
+/// it waits for the child and takes them again before it goes on, else a
+/// child queued behind its parent's own place never starts.
+fn emit_async_child_wait(walk: ref EmitWalk) -> String {
+	let line = emit_async_line(walk.async_gates)
+	if line == "" {
+		return ".await"
+	}
+	return f".waited_on(&{line}).await"
+}
+
 /// **A wait of the main line under a gate** (D37): the group's tasks run
 /// meanwhile, the waiting ones starting as places free.
 fn emit_async_during(line: ref String, wait: ref String) -> String {

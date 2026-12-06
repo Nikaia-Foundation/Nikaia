@@ -1,0 +1,11 @@
+"": 0
+"a": 1
+"ab": 2
+"abc": 3
+"abcd": 4
+"abcdefg": 5
+"abcdefgh": 6
+"abcdefghijklmnop": 7
+"abcdefghijklmnopq": 8
+"abcdefghijklmnopqrstuvwxyz0123": 9
+10 keys, 31 misses
