@@ -1,0 +1,9 @@
+error[NK1207]: `5 >= 0 && 5 <= v.len()` is false every time it is reached.
+   --> tests/a_false_rule_literal_inside_a_list_literal_is_refused.nika:11:24
+    |
+ 11 | 	let all: Vec[Slot] = [Slot { len: 5, name: v }]
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What is known before it rules the claim out: `v.len()` is 2.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false

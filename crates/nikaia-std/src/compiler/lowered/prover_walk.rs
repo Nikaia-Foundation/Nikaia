@@ -779,6 +779,8 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         Expr::StructLit { fields, .. } => { prover_literal_fields(walk, scope, &name, fields, words); },
         Expr::Call { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
         Expr::MethodCall { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
+        Expr::Index { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
+        Expr::Coalesce { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
         _ => { },
     }
     if !leaned.is_empty() { scope.leaned.insert(nikaia_std::block::Text::from(name.to_string()), leaned); }
@@ -3865,8 +3867,37 @@ pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &Prove
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { prover_blocks_in(walk, &arm.body, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { prover_nested(walk, &arm.body, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
+        Expr::ListLit { .. } | Expr::Tuple(..) | Expr::StructLit { .. } | Expr::With { .. } => { for part in prover_literal_parts(expr) { prover_blocks_in(walk, part, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         _ => { },
     }
+}
+
+pub(crate) fn prover_literal_parts(expr: &Expr) -> Vec<&Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    match expr {
+        Expr::ListLit { items, .. } => { out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push(item); } },
+        Expr::Tuple(parts, _) => { out.reserve(parts.iter().size_hint().0); for part in parts.iter() { out.push(part); } },
+        Expr::StructLit { fields, .. } => {
+            for field in fields.iter() {
+                match &field.value {
+                    Some(value) => { out.push(value); },
+                    None => { },
+                }
+            }
+        },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            out.push(base);
+            for field in fields.iter() {
+                match &field.value {
+                    Some(value) => { out.push(value); },
+                    None => { },
+                }
+            }
+        },
+        _ => { },
+    }
+    out
 }
 
 #[allow(clippy::too_many_arguments)]

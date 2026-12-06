@@ -520,6 +520,17 @@ fn check_core_stmt_a_call(value: ref Expr) -> bool sync {
 	}
 }
 
+/// An element taken from a list, `xs[i]`, or a `??`'s value
+/// (`xs.first() ?? return 0`): a value of a type of fields read through them
+/// as a call's result is (ADR-369 D3, #3063).
+fn check_core_stmt_an_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Index { .. } => true,
+		Expr::Coalesce { .. } => true,
+		else => false,
+	}
+}
+
 /// `x ?? d`.
 fn check_core_stmt_a_choice(value: ref Expr) -> bool sync {
 	return match value {
@@ -1538,7 +1549,8 @@ fn check_core_stmt_let[H: CheckHost](
 				// decision, 2026-11-12, for ADR-prover-refusals-v1 D9): its field paths are
 				// names of the prover, as a parameter's are.
 				let whole = args.is_empty() && !view && is_whole_number(name)
-				let fields = args.is_empty() && check_core_stmt_a_call(value)
+				let fields = args.is_empty()
+					&& (check_core_stmt_a_call(value) || check_core_stmt_an_element(value))
 				// **A `bool` or an `enum` shows as a few words** (#2633): a
 				// raw sink's part of one is proved (ADR-raw-sinks-1 D2), as a
 				// float's, which shows as a number (#2634).
