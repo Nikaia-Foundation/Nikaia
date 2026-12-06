@@ -437,7 +437,7 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 			}
 			return Pattern::Choose { value: value2, arms: arms2 }
 		},
-		Pattern::Members { ty, key, value, sep, on_null, on_unknown, fields } => {
+		Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
 			let key2 = numbers_spanned_pattern(key, st)
 			let sep2 = numbers_spanned_pattern(sep, st)
 			return Pattern::Members {
@@ -447,6 +447,7 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 				sep: sep2,
 				on_null: on_null,
 				on_unknown: on_unknown,
+				on_name: on_name,
 				fields: fields,
 			}
 		},

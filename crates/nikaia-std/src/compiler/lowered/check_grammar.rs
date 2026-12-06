@@ -415,6 +415,64 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn grammar_member_names<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &Spanned<Pattern>) {
+        let (ty, on_name, fields) = match &pattern.node {
+            Pattern::Members { ty, on_name, fields, .. } => { let on_name = *on_name; (ty, on_name, fields) },
+            _ => return,
+        };
+        let function = match on_name { Some(__nikaia_value) => __nikaia_value, None => return };
+        if fields.is_empty() { return; }
+        let owner = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
+        let text = Ty::Named { name: String::from("String"), args: vec![], view: false };
+        let found = Ty::Named { name: String::from("Vec"), args: vec![Ty::Nullable(nikaia_std::block::Boxed::new(text))], view: false };
+        let all = comptime_turn_marked(&owner, "", "__nikaia_field", &Expr::Variable(function, fresh_id()));
+        let bound = format!("{}", world.words.resolve(function));
+        let compiled = self.compiled_build_time_value(world, host, &all, &found, &bound, &pattern.span);
+        let value: BuildValue = match compiled.value { Some(__nikaia_value) => __nikaia_value, None => return };
+        let items = match value {
+            BuildValue::List(items) => items,
+            _ => return,
+        };
+        if (items.len() as i64) != fields.len() as i64 { return; }
+        let mut names: Vec<Option<String>> = vec![];
+        for item in items.iter() {
+            match item {
+                BuildValue::Text(one) => { names.push(Some(nikaia_std::block::Text::from(one.to_string()))); },
+                BuildValue::Variant { variant, payload, .. } if variant == "Some" && payload.len() == 1 => {
+                    match nikaia_std::index::get(&payload, 0) {
+                        BuildValue::Text(one) => { names.push(Some(nikaia_std::block::Text::from(one.to_string()))); },
+                        _ => { return; },
+                    }
+                },
+                _ => { names.push(None); },
+            }
+        }
+        let contracts: Vec<FieldContract> = nikaia_std::index::or(self.fields_of(world, &owner), || vec![].into());
+        let mut seen: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+        for i in 0..fields.len() as i64 {
+            let field = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name).to_string());
+            match nikaia_std::index::get(&names, (i) as usize) {
+                Some(wire) => {
+                    let earlier: Option<String> = match seen.get(nikaia_std::index::as_text(&wire)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    };
+                    if earlier.is_some() {
+                        let first = nikaia_std::index::or(earlier, || "".into());
+                        self.findings.push(check_refusal("NK1311", &pattern.span, format!("The fields `{}` and `{}` of `{}` both read the member `{}`.", first, field, owner, wire), vec![format!("`{}` names both of them `{}`.", bound, wire)], Some(String::from("Give one of them another name, or name one `null` so it is not read."))));
+                    } else { seen.insert(nikaia_std::block::Text::from(wire.to_string()), nikaia_std::block::Text::from(field.to_string())); }
+                },
+                None => {
+                    let mut defaulted = false;
+                    for contract in contracts.iter() { if contract.name == field && contract.default != "" { defaulted = true; } }
+                    if !defaulted && !unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { self.findings.push(check_refusal("NK1312", &pattern.span, format!("The field `{}` of `{}` is never read, and nothing fills it.", field, owner), vec![format!("`{}` names it `null`, so no member is read into it.", bound)], Some(format!("Give `{}` a default, make it a `T?`, or give it a name.", field)))); }
+                },
+            }
+        }
+        self.facts.member_names.insert(format!("{}:{}", pattern.span.start, owner), names);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn grammar_values<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, pattern: &Spanned<Pattern>, rules: &collections::BTreeSet<String>, scope: Vec<CheckLocal>) -> Vec<CheckLocal> {
         match &pattern.node {
             Pattern::Seq(parts) => {
@@ -488,6 +546,7 @@ impl CheckState {
                 let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
                 self.grammar_values(world, host, gram, key, rules, scope.copy_owned());
                 self.grammar_values(world, host, gram, sep, rules, scope.copy_owned());
+                self.grammar_member_names(world, host, pattern);
                 return scope;
             },
             Pattern::Guard { cond, .. } => {

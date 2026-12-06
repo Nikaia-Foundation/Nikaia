@@ -254,7 +254,7 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
             continue;
         }
         let declared = state.fields_of(world, &name);
-        if declared.is_none() {
+        if declared.is_none() && !marks.contains_key(nikaia_std::index::as_text(&name)) {
             check_attributes_nothing_declares(state, &name, &attribute.span);
             continue;
         }
@@ -578,11 +578,11 @@ pub(crate) fn check_attributes_an_attribute_read(state: &mut CheckState, world: 
         return None;
     }
     let name = world.here.unaliased(&written);
-    if state.fields_of(world, &name).is_none() {
+    let marks = check_attributes_marks(world);
+    if state.fields_of(world, &name).is_none() && !marks.contains_key(nikaia_std::index::as_text(&name)) {
         check_attributes_nothing_declares(state, &name, span);
         return None;
     }
-    let marks = check_attributes_marks(world);
     if !marks.contains_key(nikaia_std::index::as_text(&name)) {
         check_attributes_out_of_place(state, &name, "field", None, span);
         return None;

@@ -98,7 +98,9 @@ pub fn comptime_sub_program(
 pub comptime TURN_MARK: ref String = "__nikaia_comptime_turn"
 
 /// The checker's half: `value` read in the turn of `on` at `field`, the turn's
-/// field held by `local`.
+/// field held by `local`. **An empty `field` is every turn** (ADR-grammar-typed-read-v2
+/// D4): `value` is then a function over `meta::Field`, called with each field,
+/// and the run comes to the list of what it gave, in field order.
 fn comptime_turn_marked(
 	on: ref String,
 	field: ref String,
@@ -159,20 +161,34 @@ fn comptime_turn_function(
 	returns: ref Type,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Item sync {
-	let mut element = returns.clone()
-	element.is_view = false
+	let every = turn.field == ""
 	let mut list = comptime_plain("Vec", intern)
-	list.generics = [element]
+	if every {
+		list = returns.clone()
+	} else {
+		let mut element = returns.clone()
+		element.is_view = false
+		list.generics = [element]
+	}
 	let kept = intern("__nikaia_turned")
 	let local = intern(turn.local)
 	let t = intern("T")
 	let nowhere: fn(keep Stmt) -> Spanned[Stmt] sync = fn(node) {
 		Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] }
 	}
+	let mut pushed = turn.value.clone()
+	if every {
+		pushed = Expr::Call {
+			func: turn.value.clone(),
+			args: [Expr::Variable(local, fresh_id())],
+			config: [],
+			id: fresh_id(),
+		}
+	}
 	let push = Expr::MethodCall {
 		receiver: Expr::Variable(kept, fresh_id()),
 		method: intern("push"),
-		args: [turn.value.clone()],
+		args: [pushed],
 		config: [],
 		id: fresh_id(),
 	}
@@ -188,11 +204,14 @@ fn comptime_turn_function(
 		grouped: false,
 		id: fresh_id(),
 	}
-	let pick = Expr::If {
+	let mut pick = Expr::If {
 		cond: at_field,
-		then_branch: Block { stmts: [nowhere(Stmt::Expr(push))] },
+		then_branch: Block { stmts: [nowhere(Stmt::Expr(push.clone()))] },
 		else_branch: null,
 		id: fresh_id(),
+	}
+	if every {
+		pick = push
 	}
 	let each = Stmt::For {
 		bindings: [local],
@@ -235,7 +254,8 @@ fn comptime_turn_function(
 	}
 }
 
-// `__nikaia_comptime_turn[On]().remove(0)`: the one value the turn pushed.
+// `__nikaia_comptime_turn[On]().remove(0)`: the one value the turn pushed;
+// every turn's list, for an empty field.
 fn comptime_turn_call(
 	turn: ref ComptimeTurn,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
@@ -253,6 +273,9 @@ fn comptime_turn_call(
 		id: fresh_id(),
 	}
 	let called = Expr::Call { func: instance, args: [], config: [], id: fresh_id() }
+	if turn.field == "" {
+		return called
+	}
 	return Expr::MethodCall {
 		receiver: called,
 		method: intern("remove"),

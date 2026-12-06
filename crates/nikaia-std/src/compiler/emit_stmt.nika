@@ -1476,6 +1476,16 @@ impl EmitState {
 				return
 			}
 		}
+		// **A view a `let mut` grows is copied** (ADR-text-representation-v2 D32,
+		// #3135): `given_whole` makes text of its own of either kind.
+		if self.facts.grown_views.contains(node_key(value)) {
+			out.push("nikaia_std::index::GivenText::given_whole(")
+			self.emit_core_operand(world, walk, out, host, value, false, depth, flow, inner)
+			out.push(")")
+			out.push(after)
+			out.push(";")
+			return
+		}
 		// **A `let` over a place is a view of it** (ADR-094 D4); `let y = x`
 		// over a whole variable stays a move, and a call or a literal owns what
 		// it is given.
