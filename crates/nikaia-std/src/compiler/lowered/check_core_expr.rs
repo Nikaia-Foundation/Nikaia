@@ -1041,11 +1041,22 @@ pub(crate) fn check_core_task_lends_in(state: &CheckState, world: &CheckWorld<'_
         let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return false };
         if bound > floor { continue; }
         let name = a_root_segment(&read.path);
-        let ty: Ty = match state.binding_type_if(&name, bound) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let ty: Ty = match check_core_task_read_type(state, &name, bound) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if state.a_word_by_its_kind(world, &ty) { continue; }
         if !check_core_shares_freely(state, world, &ty) { return false; }
     }
     true
+}
+
+pub(crate) fn check_core_task_read_type(state: &CheckState, name: &str, bound: i64) -> Option<Ty> {
+    let ty: Ty = match state.binding_type_if(name, bound) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if state.flow.shared_numbers.contains(&bound) {
+        match ty {
+            Ty::Named { name: ref kind, view, .. } => { return Some(Ty::Named { name: nikaia_std::block::Text::from(kind.to_string()), args: vec![check_core_expr_named("i64")], view }); },
+            _ => { },
+        }
+    }
+    Some(ty)
 }
 
 pub(crate) fn check_core_task_shares_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, from: i64, floor: i64) -> Option<(Vec<String>, Vec<String>)> {
@@ -1059,7 +1070,7 @@ pub(crate) fn check_core_task_shares_in(state: &CheckState, world: &CheckWorld<'
         if bound > floor { continue; }
         let name = a_root_segment(&read.path);
         if name == "self" { return None; }
-        let ty: Ty = match state.binding_type_if(&name, bound) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let ty: Ty = match check_core_task_read_type(state, &name, bound) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if state.a_word_by_its_kind(world, &ty) { continue; }
         let handle = match ty {
             Ty::Named { name: ref kind, ref args, view } => !view && (kind == "Shared" || kind == "SharedMut" || kind == "Locked") && args.len() == 1 && check_core_shares_freely(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }),

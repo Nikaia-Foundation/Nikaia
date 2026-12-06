@@ -2490,6 +2490,15 @@ fn check_core_stmt_let[H: CheckHost](
 		&& state.an_element_of_a_made_list(world, value) {
 			state.flow.made_elements.insert(local.id)
 		}
+	// **A shared value made of a number nothing typed holds a number**
+	// (ADR-285, #3090): `SharedMut(0)` is `SharedMut[?]` here, and a pool
+	// task reads it at once all the same (ADR-async-v7 D20).
+	if ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_core_stmt_shares_a_number(state, world, local.ty, value) {
+			state.flow.shared_numbers.insert(local.id)
+		}
 	// **A lambda no use typed is code all the same** (Part III C.1, #2682):
 	// a method called on the name is refused, not left to the language below.
 	if ty == null
@@ -4676,6 +4685,29 @@ fn check_core_stmt_value_uses[H: CheckHost](
 		else => {},
 	}
 	return uses
+}
+
+/// Whether `ty` is a `Shared`, `SharedMut` or `Locked` of a content no
+/// type was given and `value` a call of one number nothing typed
+/// (`SharedMut(0)`, ADR-285, #3090).
+fn check_core_stmt_shares_a_number(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+	value: ref Expr,
+) -> bool sync {
+	let shared = match ty {
+		Ty::Named { name, args, view } => !view
+			&& (name == "Shared" || name == "SharedMut" || name == "Locked")
+			&& args.len() == 1
+			&& args[0].is_unknown(),
+		else => false,
+	}
+	return shared
+		&& match check_peeled(value) {
+			Expr::Call { args, .. } => args.len() == 1 && state.number_shaped(world, args[0]),
+			else => false,
+		}
 }
 
 /// Whether `value` is a lambda, in brackets or not.

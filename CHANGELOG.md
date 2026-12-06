@@ -8,6 +8,15 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1638] — 2026-12-06
+
+**Builders' changes (#3324, #3327)**
+- The compiler makes about 5 % fewer allocations when it checks a program with bounds (1.39 M to 1.32 M on scripts/gate.nika).
+- The bounds prover no longer copies its outside-data sets at each block: about 25,000 fewer allocations and 0.8 % fewer instructions on `check --bounds scripts/gate.nika`.
+- The checker's walk over statements allocates about a third less (79k -> 52k list growths on the gate check); a lent list of views whose elements a function stores is lent for the call alone, so a caller can clear and refill it.
+- The checker's block walkers no longer make a list per call: `check --bounds scripts/gate.nika` grows 23.9k fewer lists (59.8k to 35.9k) and runs 1.1 % fewer instructions.
+- A list filled from a lent list of views now views what the elements view, not the list: the list can be handed on while the filled one is read, and a new value for what the elements view keeps the old one for the filled list.
+
 ## [0.0.1637] — 2026-12-06
 
 **Drop only the held rules whose walks read a changed derived precondition (#3326)**

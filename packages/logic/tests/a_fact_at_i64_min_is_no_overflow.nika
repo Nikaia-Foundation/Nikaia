@@ -1,0 +1,40 @@
+// A fact holding the constant `i64::MIN` is read without overflow where the
+// difference its comparison needs fits in `i64` (#3102): `lg_compare` makes
+// only that difference (`i64::MIN <= a` is `i64::MIN - a <= 0`; `a - i64::MIN`
+// does not fit), and `lg_sub` subtracts term by term instead of negating its
+// right side (`-1 - i64::MIN` fits, `-i64::MIN` does not). The goal is one of
+// the facts, so each query is proved.
+use logic
+
+fn ask(name: String, fact: fn(mut logic::TermArena, i64) -> i64) throws {
+	let mut arena = logic::TermArena::empty()
+	let low = arena.int(-9223372036854775807 - 1)
+	let fa = fact(arena, low)
+	let b = arena.var("b")
+	let z = arena.int(0)
+	let fb = arena.le(z, b)
+	let z2 = arena.int(0)
+	let goal = arena.le(z2, b)
+	match logic::lg_check(arena, [fa, fb], goal, logic::lg_budget()) {
+		logic::LgAnswer::Proved { .. } => println(f"{name}: proved"),
+		logic::LgAnswer::Refuted { .. } => println(f"{name}: refuted"),
+		logic::LgAnswer::Unknown { why } => println(f"{name}: unknown {why:?}"),
+	}
+}
+
+fn main() throws {
+	ask("min <= a", fn(mut arena, low) {
+		let a = arena.var("a")
+		arena.le(low, a)
+	})
+	ask("a >= min", fn(mut arena, low) {
+		let a = arena.var("a")
+		arena.ge(a, low)
+	})
+	ask("-1 <= a + min", fn(mut arena, low) {
+		let a = arena.var("a")
+		let sum = arena.add(a, low)
+		let n = arena.int(-1)
+		arena.le(n, sum)
+	})
+}
