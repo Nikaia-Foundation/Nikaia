@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1652] — 2026-12-06
+
+**A pausing task that may fail moves to the pool too (ADR-async-v7 D45) (#3389)**
+- A pausing task that may fail, by a thrown error or an early return, now also moves to the pool when it shares nothing (ADR-async-v7 D45); one that starts a group of its own stays where it began.
+
 ## [0.0.1651] — 2026-12-06
 
 **winnow-grammar pinned at 61266af: a cut's stash work hands no pointer into the input to a call, so par_fold keeps the parse position in registers (#3349)**
