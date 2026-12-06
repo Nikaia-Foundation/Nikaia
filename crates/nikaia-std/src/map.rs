@@ -30,6 +30,7 @@ use hashbrown::hash_table::{self, HashTable};
 
 use crate::block::Place;
 use crate::hash::{Fast, Keyed};
+use crate::runtime;
 
 /// A table from keys to values, with the hasher `S`.
 ///
@@ -63,61 +64,104 @@ fn hash_of<Q: Hash + ?Sized, S: BuildHasher>(hash_builder: &S, key: &Q) -> u64 {
     hash_builder.hash_one(key)
 }
 
-/// **Binds `$eq` to "this stored entry's key equals `$key`"** and evaluates
-/// `$body` with it. A text key is compared a word at a time, and the query's
-/// words are read once, before the search: the closure handed to the table is
-/// then one compare of the length and two of words. Its length's class is
-/// decided here, once per search, and each class gets a search of its own;
-/// one closure deciding it per stored key made `HashTable::find` too big for
-/// LLVM to inline, and a fold paid a call per row. Every other key is
-/// compared by its own `==`.
-macro_rules! with_key_eq {
-    ($key:expr, |$eq:ident| $body:expr) => {{
+/// **Binds `$hash` to `$key`'s hash and `$eq` to "this stored entry's key
+/// equals `$key`"** and evaluates `$body` with them. A text key's length class
+/// and words come from one call into `runtime::text_words`, before the
+/// search, and serve both (#3346): the hash under the fast hasher is mixed
+/// from them (`runtime::text_hash`, the value `hash_of` gives), and each
+/// stored key is compared with them (`runtime::same_text`), so a lookup
+/// branches on the length once and reads the key once. Each class gets a
+/// search of its own, with the class a constant in its closure; one closure
+/// deciding it per stored key made `HashTable::find` too big for LLVM to
+/// inline, and a fold paid a call per row. Every other key is hashed by
+/// `hash_one` and compared by its own `==`.
+macro_rules! with_key {
+    ($hash_builder:expr, $key:expr, |$hash:ident, $eq:ident| $body:expr) => {{
         let query = $key;
+        let hash_builder = $hash_builder;
         match text_key::bytes(query) {
             None => {
+                let $hash = hash_builder.hash_one(query);
                 let $eq = |(k, _): &(K, V)| query == k.borrow();
                 $body
             }
             Some(q) => {
-                let n = q.len();
-                if n > 16 {
-                    let $eq = |(k, _): &(K, V)| {
-                        let k = stored(k.borrow());
-                        k.len() == n && long_eq(q, k)
-                    };
-                    $body
-                } else if n >= 8 {
-                    let (first, last) = (word(q, 0), word(q, n - 8));
-                    let $eq = |(k, _): &(K, V)| {
-                        let k = stored(k.borrow());
-                        k.len() == n && ((word(k, 0) ^ first) | (word(k, n - 8) ^ last)) == 0
-                    };
-                    $body
-                } else if n >= 4 {
-                    let (first, last) = (half(q, 0), half(q, n - 4));
-                    let $eq = |(k, _): &(K, V)| {
-                        let k = stored(k.borrow());
-                        k.len() == n && ((half(k, 0) ^ first) | (half(k, n - 4) ^ last)) == 0
-                    };
-                    $body
-                } else if n > 0 {
-                    // One to three bytes: the first, the middle and the last
-                    // cover them all.
-                    let (first, middle, last) = (q[0], q[n / 2], q[n - 1]);
-                    let $eq = |(k, _): &(K, V)| {
-                        let k = stored(k.borrow());
-                        k.len() == n
-                            && ((k[0] ^ first) | (k[n / 2] ^ middle) | (k[n - 1] ^ last)) == 0
-                    };
-                    $body
-                } else {
-                    let $eq = |(k, _): &(K, V)| stored(k.borrow()).is_empty();
-                    $body
+                let fast = text_key::same::<S, Fast>();
+                let n = q.len() as i64;
+                let (class, first, last) = runtime::text_words(q);
+                match class {
+                    runtime::TEXT_WORDS => {
+                        let $hash =
+                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                        let $eq = |(k, _): &(K, V)| {
+                            runtime::same_text(
+                                runtime::TEXT_WORDS,
+                                stored(k.borrow()),
+                                n,
+                                first,
+                                last,
+                            )
+                        };
+                        $body
+                    }
+                    runtime::TEXT_HALVES => {
+                        let $hash =
+                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                        let $eq = |(k, _): &(K, V)| {
+                            runtime::same_text(
+                                runtime::TEXT_HALVES,
+                                stored(k.borrow()),
+                                n,
+                                first,
+                                last,
+                            )
+                        };
+                        $body
+                    }
+                    runtime::TEXT_BYTES => {
+                        let $hash =
+                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                        let $eq = |(k, _): &(K, V)| {
+                            runtime::same_text(
+                                runtime::TEXT_BYTES,
+                                stored(k.borrow()),
+                                n,
+                                first,
+                                last,
+                            )
+                        };
+                        $body
+                    }
+                    runtime::TEXT_EMPTY => {
+                        let $hash =
+                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                        let $eq = |(k, _): &(K, V)| stored(k.borrow()).is_empty();
+                        $body
+                    }
+                    _ => {
+                        let $hash = if fast {
+                            runtime::fx_text(q)
+                        } else {
+                            hash_builder.hash_one(query)
+                        };
+                        let $eq = |(k, _): &(K, V)| runtime::same_long(q, stored(k.borrow()));
+                        $body
+                    }
                 }
             }
         }
     }};
+}
+
+/// A short text key's hash: from its words under the fast hasher, else the
+/// hasher's own.
+#[inline(always)]
+fn short_hash(fast: bool, n: i64, first: u64, last: u64, keyed: impl FnOnce() -> u64) -> u64 {
+    if fast {
+        runtime::text_hash(n, first, last)
+    } else {
+        keyed()
+    }
 }
 
 /// A stored key's bytes, where the query's type is text and so is it: `K`
@@ -125,31 +169,6 @@ macro_rules! with_key_eq {
 #[inline(always)]
 fn stored<Q: ?Sized>(key: &Q) -> &[u8] {
     text_key::bytes(key).unwrap_or_default()
-}
-
-#[inline(always)]
-fn word(bytes: &[u8], at: usize) -> u64 {
-    u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight"))
-}
-
-#[inline(always)]
-fn half(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four"))
-}
-
-/// More than 16 bytes of equal length: word by word, the last word
-/// overlapping the one before.
-#[inline(never)]
-fn long_eq(a: &[u8], b: &[u8]) -> bool {
-    let n = a.len();
-    let mut at = 0;
-    while at + 8 < n {
-        if word(a, at) != word(b, at) {
-            return false;
-        }
-        at += 8;
-    }
-    word(a, n - 8) == word(b, n - 8)
 }
 
 // ---------------------------------------------------------------------------
@@ -361,18 +380,21 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
     /// the search.
     #[inline(always)]
     pub fn entry(&mut self, key: K) -> Entry<'_, K, V, S> {
-        let hash = hash_of(&self.hash_builder, &key);
         let hash_builder = &self.hash_builder;
         let table = &mut self.table;
-        with_key_eq!(&key, |eq| match table.find_entry(hash, eq) {
-            Ok(elem) => Entry::Occupied(OccupiedEntry { elem }),
-            Err(absent) => Entry::Vacant(VacantEntry {
-                hash,
-                key,
-                table: absent.into_table(),
-                hash_builder
-            }),
-        })
+        with_key!(
+            hash_builder,
+            &key,
+            |hash, eq| match table.find_entry(hash, eq) {
+                Ok(elem) => Entry::Occupied(OccupiedEntry { elem }),
+                Err(absent) => Entry::Vacant(VacantEntry {
+                    hash,
+                    key,
+                    table: absent.into_table(),
+                    hash_builder
+                }),
+            }
+        )
     }
 
     #[inline]
@@ -384,8 +406,9 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
         if self.table.is_empty() {
             return None;
         }
-        let hash = hash_of(&self.hash_builder, key);
-        with_key_eq!(key, |eq| self.table.find(hash, eq))
+        with_key!(&self.hash_builder, key, |hash, eq| self
+            .table
+            .find(hash, eq))
     }
 
     #[inline]
@@ -397,9 +420,8 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
         if self.table.is_empty() {
             return None;
         }
-        let hash = hash_of(&self.hash_builder, key);
         let table = &mut self.table;
-        with_key_eq!(key, |eq| table.find_mut(hash, eq))
+        with_key!(&self.hash_builder, key, |hash, eq| table.find_mut(hash, eq))
     }
 
     /// The value at `key`.
@@ -446,15 +468,15 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
     #[inline]
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         let hash_builder = &self.hash_builder;
-        let hash = hash_of(hash_builder, &key);
         let table = &mut self.table;
         room(table, 1, |(k, _)| hash_of(hash_builder, k));
-        let place = with_key_eq!(&key, |eq| match table
-            .entry(hash, eq, |(k, _)| hash_of(hash_builder, k))
-        {
-            hash_table::Entry::Occupied(found) => Ok(found),
-            hash_table::Entry::Vacant(empty) => Err(empty),
-        });
+        let place =
+            with_key!(hash_builder, &key, |hash, eq| match table
+                .entry(hash, eq, |(k, _)| hash_of(hash_builder, k))
+            {
+                hash_table::Entry::Occupied(found) => Ok(found),
+                hash_table::Entry::Vacant(empty) => Err(empty),
+            });
         match place {
             Ok(mut found) => Some(std::mem::replace(&mut found.get_mut().1, value)),
             Err(empty) => {
@@ -484,9 +506,8 @@ impl<K: Eq + Hash, V, S: BuildHasher> HashMap<K, V, S> {
         if self.table.is_empty() {
             return None;
         }
-        let hash = hash_of(&self.hash_builder, key);
         let table = &mut self.table;
-        with_key_eq!(key, |eq| table
+        with_key!(&self.hash_builder, key, |hash, eq| table
             .find_entry(hash, eq)
             .ok()
             .map(|found| found.remove().0))
