@@ -20,13 +20,14 @@ bars under each question.
 The [1BRC study](/fast/against-tuned-rust.html) counts Nikaia's programs for
 the One Billion Row Challenge against Rust written by people and by an AI
 assistant, in instructions per row on `x86-64`. Its hand-tuned program
-`fast.nika` needs 143.4 instructions a row with every check kept and no
-`unsafe` in the emitted Rust, and 95.0 with the checks the compiler proved
-written without them. The fastest Rust program by a person in the study needs
-131.3, and the fastest safe one 152.2. These are counts for one program on
-one machine level, and the figures with proved checks removed rest on
-trusting the proofs. The study gives the full table, the method and the open
-items.
+`fast.nika` needs fewer instructions than the fastest Rust a person wrote
+once the checks the compiler proved are written without them, and with every
+check kept it is between the fastest safe Rust and the fastest `unsafe` Rust.
+These are counts for one program on one machine level, and the figures with
+proved checks removed rest on trusting the proofs. The study gives the table,
+the method and the open items, and the
+[README](https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/README.md)
+the newest count of every row; this page does not copy them.
 
 The [Benchmarks Game table](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/game)
 counts seven programs of the Computer Language Benchmarks Game against the
@@ -53,12 +54,11 @@ first written, a solid one the program written for speed.
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 35 % of the estimated whole, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 47%"></span></span><span class="rq-unknown" style="width: 25%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence for a positive answer"><span class="rq-conf-pos" style="width: 20%"></span></div></div>
-<p class="rq-note">The proofs, the setting that writes a proved index or operation without its check, and part of the vector API are built. One program, <code>fast.nika</code>, needs 95.0 instructions a row with proved checks dropped against 131.3 for the fastest Rust by a person, and 143.4 with every check kept, which is still fewer than the 152.2 of the fastest safe Rust.</p>
+<p class="rq-note">The proofs, the setting that writes a proved index or operation without its check, and part of the vector API are built. In the <a href="/fast/against-tuned-rust.html">1BRC study</a> one program, <code>fast.nika</code>, needs fewer instructions a row than the fastest Rust by a person with proved checks dropped, and fewer than the fastest safe Rust with every check kept.</p>
 </div>
 
 The study's programs show where the time goes. In `fast.nika` the checks the
-compiler has proved account for the step from 143.4 to 95.0 instructions a
-row. The rest of the gap to `fast-unsafe.nika`, which believes its claims
+compiler has proved account for about a third of its instructions a row. The rest of the gap to `fast-unsafe.nika`, which believes its claims
 about the input instead of checking them, is what the prover still has to
 learn, among it the sums and counts of every slot proved over the whole fold
 ([#770](https://github.com/Nikaia-Foundation/Nikaia/issues/770)). The question is whether this holds beyond one benchmark,
@@ -71,7 +71,7 @@ from proofs, from the language's other guarantees, and from the backend.
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 20 % of the estimated whole, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 29%"></span></span><span class="rq-unknown" style="width: 30%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence neither way yet"><span class="rq-conf-pos" style="width: 0%"></span></div></div>
-<p class="rq-note">Certificates checked before a proof is used, and a default that keeps every check, are built. There is no evidence yet that would justify dropping proved checks by default.</p>
+<p class="rq-note">Certificates checked before a proof is used, and a default that keeps every check, are built. A second, independent check of the proved facts on the emitted Rust with Kani is decided and tried by hand, not built. There is no evidence yet that would justify dropping proved checks by default.</p>
 </div>
 
 A proof is checked by its certificate before it is used, but the certificate
@@ -84,6 +84,39 @@ is therefore not the same as being willing to remove them.
 
 The question is what it takes to make removing them the safe choice, and how
 that is shown. Several steps would each add trust and can each be measured.
+
+The step decided most recently checks the facts where they are used: on the
+Rust the compiler emits, with the model checker
+[Kani](https://model-checking.github.io/kani/)
+([ADR-proof-kani-v1](/docs/specification/adr/adr-proof-kani-v1.html)). In a
+mode of its own the emitter writes each fact the prover used as a Kani
+contract beside the code it is about, a loop invariant at its loop and a
+precondition and a frame at its function, and Kani checks them. A fact is
+something Kani has to show, not something it may assume, so a wrong
+question, a defect in the lowering or a fact that holds in the prover and not
+in the Rust each shows up as a failed contract, which is counted as a defect
+of the prover. Kani reads the Rust before LLVM, which is the code that ships,
+so the chain runs from the dropped check to the code that lost it. The mode
+holds for every lowering, the compiler's own included. Beside it the whole
+test suite runs once with Rust's debug assertions on, so an overflow or an
+index the prover called safe stops a test. Both run on the tested branch,
+beside the CI and never in front of it, because Kani needs minutes per
+crate. A probe by hand showed that Kani accepts loop contracts on the Rust
+the compiler writes
+([#2720](https://github.com/Nikaia-Foundation/Nikaia/issues/2720)); the
+switch in the emitter
+([#2721](https://github.com/Nikaia-Foundation/Nikaia/issues/2721)), the
+invariants and contracts from the prover
+([#2724](https://github.com/Nikaia-Foundation/Nikaia/issues/2724),
+[#2725](https://github.com/Nikaia-Foundation/Nikaia/issues/2725)), the run
+with debug assertions
+([#2726](https://github.com/Nikaia-Foundation/Nikaia/issues/2726)) and the
+Kani run itself
+([#2727](https://github.com/Nikaia-Foundation/Nikaia/issues/2727)) are not
+built yet. Its limits, such as loops without an invariant that Kani can only
+unroll to a bound, are listed in
+[formal verification](/docs/formal-verification.html), section 7.
+
 The certificate checker itself can be proved free of run-time errors
 ([#1104](https://github.com/Nikaia-Foundation/Nikaia/issues/1104)). Every proof can also be checked by a checker this
 project did not write, through the Alethe export
@@ -100,7 +133,7 @@ no known way for a wrong proof to reach a program.
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 25 % of the estimated whole, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 36%"></span></span><span class="rq-unknown" style="width: 30%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence for a positive answer"><span class="rq-conf-pos" style="width: 10%"></span></div></div>
-<p class="rq-note">Dropping a proved index or overflow check is built. In the 1BRC study the proved checks are worth 48 instructions a row, and in the solver's kernels most of the gap to hand-written Rust was the conversion of an index the prover can show is not negative.</p>
+<p class="rq-note">Dropping a proved index or overflow check is built. In the <a href="/fast/against-tuned-rust.html">1BRC study</a> the proved checks are about a third of <code>fast.nika</code>'s instructions a row, and in the solver's kernels most of the gap to hand-written Rust was the conversion of an index the prover can show is not negative.</p>
 </div>
 
 Several optimisations wait for a fact before they are allowed. A loop with a
@@ -154,6 +187,7 @@ bodies of Nikaia's functions cost.
 | :--- | :--- |
 | A check is dropped only where a proof shows it cannot fail, and dropping is asked for | [ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html) |
 | Every proof is checked by a certificate, and Alethe lets a checker from outside check it too | [ADR-270](/docs/specification/adr/adr-270.html) D5, D6 |
+| Kani checks the proved facts as contracts on the emitted Rust, beside the CI, and a failure is a prover defect | [ADR-proof-kani-v1](/docs/specification/adr/adr-proof-kani-v1.html) |
 | A claim about the input may be believed with `assume`, visibly, and is checked in the default build | [ADR-376](/docs/specification/adr/adr-376.html) |
 | A function declares what it keeps and changes, and a value does not change under a view | [ADR-views-v4](/docs/specification/adr/adr-views-v4.html) |
 | Performance is counted in instructions against tuned Rust and not timed | [measuring](/docs/measuring.html) |
