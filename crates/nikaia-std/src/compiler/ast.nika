@@ -176,6 +176,12 @@ pub enum Item {
 		trait_name: winnow_grammar::Symbol?,
 		target: Type,
 		methods: Vec[Spanned[Item]], // Enthält Item::Fn
+		/// **What a sequence is as a whole**, the words after the type of
+		/// `impl Iterator for Lines replays ends sized`
+		/// ([ADR-iterator-v1](../../../docs/specification/adr/adr-iterator-v1.md)
+		/// D3): `replays`, `ends` and `sized`, as written, in order. Empty
+		/// for every other `impl`.
+		words: Vec[String],
 	},
 
 	// Kap 4.7: trait Summarize { fn summary(&self) -> String }

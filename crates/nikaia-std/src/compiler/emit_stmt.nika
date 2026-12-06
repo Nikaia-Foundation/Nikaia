@@ -3009,6 +3009,10 @@ impl EmitState {
 		if timed {
 			out.push(")?")
 		}
+		// **A walk over a sequence that replays walks a clone** (ADR-iterator-v1 D3).
+		if self.facts.replayed_loops.contains(at) {
+			out.push(".clone()")
+		}
 		if lends && values_only {
 			out.push(".values_mut()")
 		} else if lends && viewed {

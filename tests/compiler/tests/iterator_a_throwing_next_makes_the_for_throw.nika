@@ -1,0 +1,38 @@
+// ADR-iterator-v1 D2: a `next` that throws makes the `for` a place that
+// throws; the failure leaves the function as any other does (#3387).
+struct Bad {
+	why: String,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+struct Steps {
+	at: i64,
+}
+
+impl Iterator for Steps {
+	fn next(mut self) -> i64? throws {
+		self.at += 1
+		if self.at == 3 {
+			throw Bad { why: "three" }
+		}
+		self.at
+	}
+}
+
+fn walk() throws {
+	let s = Steps { at: 0 }
+	for n in s {
+		println(n)
+	}
+}
+
+fn main() throws {
+	walk() catch {
+		println(f"caught: {error.message()}")
+	}
+}

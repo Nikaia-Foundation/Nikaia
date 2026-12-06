@@ -460,7 +460,7 @@ impl<'a> FbIndex<'a, 'a, 'a> {
                     ix.reach(called, at);
                     ix.fns.insert(at, FbFn { args, body, has_receiver: receiver.is_some(), owner: None });
                 },
-                Item::Impl { trait_name, target, methods } => {
+                Item::Impl { trait_name, target, methods, .. } => {
                     let trait_name = *trait_name;
                     let owner = FbTy::of(words, target);
                     ix.impls.insert(nikaia_std::block::Text::from(owner.name.to_string()));

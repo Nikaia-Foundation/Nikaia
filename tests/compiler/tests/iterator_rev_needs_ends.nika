@@ -1,0 +1,16 @@
+// ADR-iterator-v1 D5: `rev()` on a type whose `impl Iterator` does not say
+// `ends` is refused (#3387).
+struct Up {
+	at: i64,
+}
+
+impl Iterator for Up {
+	fn next(mut self) -> i64? {
+		null
+	}
+}
+
+fn main() throws {
+	let back: Vec[i64] = Up { at: 0 }.rev().collect()
+	println(back.iter().join(", "))
+}

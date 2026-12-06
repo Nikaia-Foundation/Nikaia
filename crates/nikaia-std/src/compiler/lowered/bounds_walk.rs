@@ -8256,7 +8256,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
                     keys.push(key);
                 }
             },
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
                 if trait_name.is_some() || !target.generics.is_empty() { continue; }
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());

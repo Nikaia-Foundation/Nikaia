@@ -679,7 +679,7 @@ pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, own: 
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { .. } => { migrate_keeps_of_body(view, item, None, own, library, &indexes, resolved, &mut *holes_of, findings, &plain, &mut out); },
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
                 if trait_name.is_none() {
                     let target_name = view.text(target.name);

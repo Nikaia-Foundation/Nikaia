@@ -72,7 +72,7 @@ pub(crate) fn own_associated(program: &Program, words: &winnow_grammar::Interner
 pub(crate) fn own_impl_function(program: &Program, words: &winnow_grammar::InternerContext, owner: &str, wanted: &str, with_receiver: bool) -> Option<FreeFunction> {
     for item in program.items.iter() {
         match &item.node {
-            Item::Impl { methods, target, trait_name } => {
+            Item::Impl { methods, target, trait_name, .. } => {
                 let trait_name = *trait_name;
                 if trait_name.is_none() && words.resolve(target.name) == owner {
                     for method in methods.iter() {
@@ -1192,7 +1192,7 @@ impl OutsideProof {
             },
             _ => { },
         }
-        let __keep_68363 = nikaia_std::tether::Keep::new();
+        let __keep_68367 = nikaia_std::tether::Keep::new();
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.operand_start(first, outside, words)
     }

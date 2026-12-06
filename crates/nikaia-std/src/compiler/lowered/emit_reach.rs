@@ -164,7 +164,7 @@ pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases:
                 let fn_name = nikaia_std::block::Text::from(words.resolve(held).to_string());
                 if index.keys.contains(nikaia_std::index::as_text(&fn_name)) { graph.insert(fn_name, reach_edges_of(words, aliases, &index.keys, &index.by_last, body)); }
             },
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
                 if trait_name.is_some() { continue; }
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());

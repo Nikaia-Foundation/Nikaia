@@ -366,7 +366,7 @@ pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerCon
                 }
             },
             Item::Fn { .. } => { declare_function(&item.node, None, names, &mut declared, false, beside_calls); },
-            Item::Impl { trait_name, target, methods } => {
+            Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
                 let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
                 for method in methods.iter() { declare_function(&method.node, Some(&nikaia_std::block::Text::from(owner.to_string())), names, &mut declared, trait_name.is_some(), beside_calls); }
@@ -7465,7 +7465,7 @@ pub(crate) fn sv_through_an_index(expr: &Expr) -> bool {
 pub(crate) fn hb_item(item: &mut Item, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, held: &collections::BTreeSet<String>, views: &mut collections::BTreeMap<String, Vec<i64>>, made: &mut collections::BTreeSet<String>) {
     match item {
         Item::Fn { .. } => { hb_fn(item, words, plain, private, fields, held, views, true); },
-        Item::Impl { trait_name, target, methods } => {
+        Item::Impl { trait_name, target, methods, .. } => {
             let trait_name = *trait_name;
             if trait_name.is_none() { for method in methods.iter_mut() { hb_fn(&mut (*method).node, words, plain, private, fields, held, views, false); } } else {
                 let owner = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
