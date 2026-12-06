@@ -1,0 +1,1 @@
+tests/races_file_line_newline.nika:9: a task stopped: `File::line` writes one line, and its text holds a newline

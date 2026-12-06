@@ -255,17 +255,17 @@ impl SvSat {
             while i < n {
                 let name = *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.watch_clause, (fl) as usize) }, (i) as usize);
                 let blocker = *nikaia_std::index::get(nikaia_std::index::get(&self.watch_blocker, nikaia_std::index::at(fl)), (i) as usize);
-                i += 1;
+                i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 if self.lit_value(blocker) > 0 {
                     { let __nikaia_stored = name; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_clause, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
                     { let __nikaia_stored = blocker; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_blocker, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
-                    j += 1;
+                    j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                     continue;
                 }
                 if name >= 2147483648u32 {
                     { let __nikaia_stored = name; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_clause, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
                     { let __nikaia_stored = blocker; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_blocker, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
-                    j += 1;
+                    j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                     let c = (unsafe { nikaia_std::proven::sub::<u32>(name, 2147483648u32) }) as i64;
                     if self.lit_value(blocker) < 0 {
                         conflict = c;
@@ -284,7 +284,7 @@ impl SvSat {
                 if first != blocker && self.lit_value(first) > 0 {
                     { let __nikaia_stored = name; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_clause, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
                     { let __nikaia_stored = first; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_blocker, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
-                    j += 1;
+                    j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                     continue;
                 }
                 let size = *unsafe { nikaia_std::proven::read(&self.arena, (c) as usize) } as i64;
@@ -305,7 +305,7 @@ impl SvSat {
                 if moved { continue; }
                 { let __nikaia_stored = name; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_clause, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
                 { let __nikaia_stored = first; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_blocker, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
-                j += 1;
+                j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                 if self.lit_value(first) < 0 {
                     conflict = c;
                     break;
@@ -315,7 +315,7 @@ impl SvSat {
             while i < n {
                 { let __nikaia_stored = *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.watch_clause, (fl) as usize) }, (i) as usize); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_clause, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
                 { let __nikaia_stored = *nikaia_std::index::get(nikaia_std::index::get(&self.watch_blocker, nikaia_std::index::at(fl)), (i) as usize); nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut self.watch_blocker, (fl) as usize) }), nikaia_std::index::at(j), __nikaia_stored); }
-                i += 1;
+                i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 j += 1;
             }
             (*unsafe { nikaia_std::proven::slot(&mut self.watch_clause, (fl) as usize) }).truncate(nikaia_std::count::of(j));

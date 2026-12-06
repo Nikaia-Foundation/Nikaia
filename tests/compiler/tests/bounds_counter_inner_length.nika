@@ -1,0 +1,38 @@
+// #3285 (ADR-prover-walk-v1 D11, D13): the length of a list read out of
+// another list, `xs[f].len()`, is a length like any other, below 2^60 where
+// its elements take space, so `i < n` from `let n = xs[f].len()` proves
+// `i += 1` in a list of lists held by a local or by a field.
+pub struct Watches {
+	pub lists: Vec[Vec[i64]],
+}
+
+pub fn last_of(xs: ref Vec[Vec[i64]], f: i64) -> i64 sync {
+	if f < 0 || f >= xs.len() {
+		return -1
+	}
+	let n = xs[f].len()
+	let mut i = 0
+	let mut seen = -1
+	while i < n {
+		seen = i
+		i += 1
+	}
+	return seen
+}
+
+pub fn count_of(w: ref Watches, f: i64) -> i64 sync {
+	if f < 0 || f >= w.lists.len() {
+		return 0
+	}
+	let n = w.lists[f].len()
+	let mut i = 0
+	while i < n {
+		i += 1
+	}
+	return i
+}
+
+fn main() throws {
+	let w = Watches { lists: [[1, 2, 3], [4]] }
+	println(f"{last_of(w.lists, 0)} {count_of(w, 1)} {last_of(w.lists, 5)}")
+}

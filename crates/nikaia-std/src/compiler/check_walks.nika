@@ -438,41 +438,79 @@ fn check_walks_untouched_warning(span: ref Span, call: ref String, inside: bool)
 /// What a task performs, one operation per statement of a run lambda or the
 /// one of its expression; `null` where a part cannot be accounted for. Each is
 /// read as an expression statement: what a task binds is its own. A door on a
-/// lock (`check_walks_lock_door`) is read here, before the ledger walk.
+/// lock (`check_walks_lock_door`) is read here, before the ledger walk, and a
+/// file handle the task opens is followed to its writes (ADR-races-v1 D2).
 fn check_walks_task_operations(
 	state: ref CheckState,
 	inner: ref Expr,
 	words: ref winnow_grammar::InternerContext,
 	walking: ref Walking,
 ) -> Vec[Operation]? {
-	let mut values: Vec[Expr] = []
+	let mut stmts: Vec[Stmt] = []
 	match inner {
 		Expr::Closure { body, .. } => {
 			for stmt in body.stmts {
 				match stmt.node {
-					Stmt::Let { value, .. } => values.push(value.clone()),
-					Stmt::Expr(value) => values.push(value.clone()),
-					Stmt::Assign { value, .. } => values.push(value.clone()),
+					Stmt::Let { .. } => stmts.push(stmt.node.clone()),
+					Stmt::Expr(_) => stmts.push(stmt.node.clone()),
+					Stmt::Assign { .. } => stmts.push(stmt.node.clone()),
 					else => return null,
 				}
 			}
 		},
-		else => values.push(inner.clone()),
+		else => stmts.push(Stmt::Expr(inner.clone())),
 	}
-	return check_walks_values_operations(state, values, words, walking)
+	let mut handles: collections::BTreeMap[String, CheckWalksHandle] = collections::BTreeMap()
+	return check_walks_values_operations(state, stmts, handles, words, walking)
 }
 
-/// What the values of some statements perform, each read as an expression
-/// statement after `check_walks_lock_door`; `null` where one cannot be
-/// accounted for.
+/// **A file handle a task or the main line opened** (ADR-races-v1 D2): the
+/// file its `fs::open` reaches, and whether it was opened with `append:
+/// true`, written as the literal.
+struct CheckWalksHandle {
+	file: Reached,
+	append: bool,
+}
+
+/// What a statement that opens a file performs, and the handle it opens.
+struct CheckWalksOpened {
+	operation: Operation,
+	handle: CheckWalksHandle,
+}
+
+/// What some statements perform, each value read as an expression statement
+/// after `check_walks_handle_door` and `check_walks_lock_door`; `null` where
+/// one cannot be accounted for. A `let` of one name bound to `fs::open` adds
+/// its handle to `handles`, any other `let` of that name takes it out.
 fn check_walks_values_operations(
 	state: ref CheckState,
-	mut values: Vec[Expr],
+	mut stmts: Vec[Stmt],
+	mut handles: collections::BTreeMap[String, CheckWalksHandle],
 	words: ref winnow_grammar::InternerContext,
 	walking: ref Walking,
 ) -> Vec[Operation]? {
 	let mut out: Vec[Operation] = []
-	for value in values.drain() {
+	for stmt in stmts.drain() {
+		let value = match stmt {
+			Stmt::Let { value, .. } => value.clone(),
+			Stmt::Expr(value) => value.clone(),
+			Stmt::Assign { value, .. } => value.clone(),
+			else => return null,
+		}
+		let opened = check_walks_note_handle(stmt, handles, words, walking)
+		if opened != null {
+			let found = opened ?? return null
+			out.push(found.operation.clone())
+			continue
+		}
+		match check_walks_handle_door(state, value, handles, words, walking) {
+			CheckWalksDoor::Door(operation) => {
+				out.push(operation.clone())
+				continue
+			},
+			CheckWalksDoor::Unaccounted => return null,
+			CheckWalksDoor::NotADoor => {},
+		}
 		match check_walks_lock_door(state, value, words, walking) {
 			CheckWalksDoor::Door(operation) => {
 				out.push(operation.clone())
@@ -489,6 +527,194 @@ fn check_walks_values_operations(
 		}
 	}
 	return out
+}
+
+/// A `let` of one name: its handle noted in `handles` where its value opens a
+/// file, the name taken out of `handles` where it does not. What the opening
+/// performs comes back. `fs::open` is read here by its shape, since the ledger
+/// walk stops at a call with options: its arguments literals or names, its
+/// file named by the literal path. An opening with `append: true` reaches its
+/// file as a write of whole lines (ADR-races-v1 D2), since it reads nothing
+/// and creates the file only where it is missing, which meets other such
+/// openings in any order; any other reads it, as `fs::open`'s touch set says.
+fn check_walks_note_handle(
+	stmt: ref Stmt,
+	mut handles: collections::BTreeMap[String, CheckWalksHandle],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksOpened? {
+	let (names, value) = match stmt {
+		Stmt::Let { names, value, .. } => (names.clone(), value.clone()),
+		else => return null,
+	}
+	if names.len() != 1 {
+		return null
+	}
+	let name = words.resolve(names[0]).clone()
+	handles.remove(name)
+	let called = match value {
+		Expr::Try(inner, _) => inner.clone(),
+		else => value.clone(),
+	}
+	let (func, args, config) = match called {
+		Expr::Call { func, args, config, .. } => (func.clone(), args.clone(), config.clone()),
+		else => return null,
+	}
+	let key = called_key(func, words) ?? return null
+	if key != "fs::open" || args.is_empty() {
+		return null
+	}
+	let contract = touches_described(key, walking) ?? return null
+	if contract.touches.len() != 1 || contract.touches[0].kind != "file" {
+		return null
+	}
+	for arg in args {
+		match arg {
+			Expr::LitStr { .. } => {},
+			Expr::Variable(_, _) => {},
+			else => return null,
+		}
+	}
+	for option in config {
+		match option.value {
+			Expr::LitBool(_, _) => {},
+			else => return null,
+		}
+	}
+	let named = literal_text(args[0])
+	let file = Reached {
+		kind: "file",
+		named: named?.clone(),
+		unknown: named == null,
+		write: false,
+		how: "",
+	}
+	let append = check_walks_appends(value, words)
+	let reach = if append {
+		Reached {
+			kind: "file",
+			named: named?.clone(),
+			unknown: named == null,
+			write: true,
+			how: "line",
+		}
+	} else {
+		file.clone()
+	}
+	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentions)
+	let handle = CheckWalksHandle { file: file, append: append }
+	handles.insert(name.clone(), handle.clone())
+	return CheckWalksOpened {
+		operation: Operation {
+			binds: null,
+			mentions: mentions,
+			reaches: [reach],
+			callee: key,
+		},
+		handle: handle,
+	}
+}
+
+/// Whether the `fs::open` a value calls, under a `?` or a `catch`, passes
+/// `append: true` as the literal.
+fn check_walks_appends(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match value {
+		Expr::Try(inner, _) => check_walks_appends(inner, words),
+		Expr::TryCatch { expr, .. } => check_walks_appends(expr, words),
+		Expr::Call { config, .. } => {
+			for option in config {
+				if words.resolve(option.name) == "append" {
+					return match option.value {
+						Expr::LitBool(on, _) => on,
+						else => false,
+					}
+				}
+			}
+			false
+		},
+		else => false,
+	}
+}
+
+/// **A method of a file handle `handles` holds** (ADR-races-v1 D2): it
+/// reaches the file the handle's `fs::open` reached, and a `line` through a
+/// handle opened with `append: true` writes whole lines, which meet only other
+/// such lines in any order. A handle the walk did not see opened is not one.
+fn check_walks_handle_door(
+	state: ref CheckState,
+	value: ref Expr,
+	handles: ref collections::BTreeMap[String, CheckWalksHandle],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksDoor {
+	let (receiver, method, args, config) = match value {
+		Expr::Try(inner, _) => return check_walks_handle_door(
+			state,
+			inner,
+			handles,
+			words,
+			walking,
+		),
+		Expr::MethodCall { receiver, method, args, config, .. } => (
+			receiver.clone(),
+			method.clone(),
+			args.clone(),
+			config.clone(),
+		),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	if !config.is_empty() {
+		return CheckWalksDoor::NotADoor
+	}
+	let name = match receiver {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	let handle = handles[name] ?? return CheckWalksDoor::NotADoor
+	let key = f"fs::File::{words.resolve(method)}"
+	let contract = walking.library.functions[key] ?? return CheckWalksDoor::NotADoor
+	if !contract.touches_known {
+		return CheckWalksDoor::NotADoor
+	}
+	let mut reaches: Vec[Reached] = []
+	for touch in contract.touches {
+		if touch.parameter != null {
+			return CheckWalksDoor::NotADoor
+		}
+		if touch.kind == "file" && touch.named == null {
+			reaches.push(Reached {
+				kind: "file",
+				named: handle.file.named?.clone(),
+				unknown: handle.file.unknown,
+				write: touch.write,
+				how: if touch.line && handle.append { "line" } else { "" },
+			})
+		} else {
+			reaches.push(Reached {
+				kind: touch.kind.clone(),
+				named: touch.named?.clone(),
+				unknown: false,
+				write: touch.write,
+				how: if touch.line { "line" } else { "" },
+			})
+		}
+	}
+	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentions)
+	for arg in args {
+		let inside = check_walks_task_operations(state, arg, words, walking)
+			?? return CheckWalksDoor::Unaccounted
+		for operation in inside {
+			reaches.extend(operation.reaches.clone())
+		}
+	}
+	return CheckWalksDoor::Door(Operation {
+		binds: null,
+		mentions: mentions,
+		reaches: reaches,
+		callee: key,
+	})
 }
 
 /// What a task's statement is when read as a **door on a lock** (Part II
@@ -941,16 +1167,17 @@ fn check_walks_starts_a_task(stmt: ref Stmt) -> bool {
 fn check_walks_statement_operations(
 	state: ref CheckState,
 	stmt: ref Stmt,
+	mut handles: collections::BTreeMap[String, CheckWalksHandle],
 	words: ref winnow_grammar::InternerContext,
 	walking: ref Walking,
 ) -> Vec[Operation]? {
-	let value = match stmt {
-		Stmt::Let { value, .. } => value.clone(),
-		Stmt::Expr(value) => value.clone(),
-		Stmt::Assign { value, .. } => value.clone(),
+	match stmt {
+		Stmt::Let { .. } => {},
+		Stmt::Expr(_) => {},
+		Stmt::Assign { .. } => {},
 		else => return null,
 	}
-	return check_walks_values_operations(state, [value], words, walking)
+	return check_walks_values_operations(state, [stmt.clone()], handles, words, walking)
 }
 
 /// [`check_walks_task_untouched`] for a main-line statement, read as
@@ -1051,6 +1278,7 @@ fn check_walks_window(
 	tasks: ref Vec[CheckWalksTask],
 	mut out: Vec[CheckFinding],
 	mut free: collections::BTreeSet[String],
+	mut handles: collections::BTreeMap[String, CheckWalksHandle],
 ) {
 	for stmt in block.stmts {
 		let mut holds = false
@@ -1067,10 +1295,24 @@ fn check_walks_window(
 		if inside {
 			continue
 		}
+		// A file handle the main line opens, before a task or beside one
+		// (ADR-races-v1 D2).
+		check_walks_note_handle(stmt.node, handles, world.words, walking)
 		if holds {
 			if group >= 0 {
 				for nested in check_visit_stmt_blocks(stmt.node) {
-					check_walks_window(state, world, walking, nested, group, tasks, out, free)
+					let mut inner = handles.clone()
+					check_walks_window(
+						state,
+						world,
+						walking,
+						nested,
+						group,
+						tasks,
+						out,
+						free,
+						inner,
+					)
 				}
 			}
 			continue
@@ -1119,7 +1361,14 @@ fn check_walks_window(
 			}
 			let operations = task.operations ?? continue
 			if !read {
-				let found = check_walks_statement_operations(state, stmt.node, world.words, walking)
+				let mut seen = handles.clone()
+				let found = check_walks_statement_operations(
+					state,
+					stmt.node,
+					seen,
+					world.words,
+					walking,
+				)
 				if found == null {
 					let call = check_walks_statement_untouched(
 						state,
@@ -1286,7 +1535,8 @@ impl CheckState {
 		}
 		let mut beside: Vec[CheckFinding] = []
 		let mut free: collections::BTreeSet[String] = collections::BTreeSet()
-		check_walks_window(self, world, walking, block, group, tasks, beside, free)
+		let mut handles: collections::BTreeMap[String, CheckWalksHandle] = collections::BTreeMap()
+		check_walks_window(self, world, walking, block, group, tasks, beside, free, handles)
 		self.findings.extend(beside.drain())
 		for stream in free {
 			self.facts.order_free.insert(stream.clone())

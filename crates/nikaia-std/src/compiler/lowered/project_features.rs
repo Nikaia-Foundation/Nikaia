@@ -734,7 +734,7 @@ pub(crate) fn features_span(toml: &str, feature: &str, entry: &str) -> Span {
             let key = nikaia_std::index::or(trimmed.split('=').next(), || "");
             let key = nikaia_std::block::Text::from(key.trim().replace("\"", ""));
             if key == feature {
-                let indent = line.len() as i64 - line.trim_start().len() as i64;
+                let indent = unsafe { nikaia_std::proven::sub::<i64>(line.len() as i64, line.trim_start().len() as i64) };
                 if !entry.is_empty() {
                     let quoted = format!("\"{}\"", entry);
                     match nikaia_std::text::find_first(&line, &quoted) {

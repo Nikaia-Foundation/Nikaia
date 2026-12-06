@@ -448,10 +448,9 @@ Paths: `nikaia.toml`, `nikaia.lock`, `nikaia.proofs`, `ledgers`, `packages/`, `e
   -- --list` names them, `tests/compiler` among them); only
   `benches/yaml/*`, `examples/foreign-runtime/{crossing,smuggled}` and the
   toolchain's own packages keep theirs ignored.
-  Commit the lock with a change to its package's sources; one you did not
-  touch that changed in the tree comes from the driver's `drive_ledgers` or
-  another run's `ledgers.nika --refresh`, which commits it: leave it
-  unstaged. `nikaia run scripts/ledgers.nika -- --check` says whether your
+  Commit the lock with a change to its package's sources; a lock you did not
+  cause stays out of your commit (the driver regenerates the ledgers from the
+  committed tree). `nikaia run scripts/ledgers.nika -- --check` says whether your
   change made a ledger or a lock stale (issue-1691, #1945). A stale one is often stale on
   `develop` already: one run of `ledgers.nika -- --check --tree HEAD --exe
   $NIKAIA_OLD` (HEAD's ledgers, the before binary) settles it; stale there

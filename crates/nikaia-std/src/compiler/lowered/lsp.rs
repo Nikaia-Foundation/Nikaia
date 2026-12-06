@@ -457,7 +457,7 @@ pub(crate) fn lsp_range(source: &str, span: &Span, word: &str) -> json::Value {
     let mut line: i64 = 0;
     let mut start: i64 = 0;
     while unsafe { nikaia_std::proven::add::<i64>(line, 1) } < lines.len() as i64 && (start + (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).len() as i64) < at {
-        start += (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).len() as i64 + 1;
+        start += unsafe { nikaia_std::proven::add::<i64>((*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).len() as i64, 1) };
         line = unsafe { nikaia_std::proven::add::<i64>(line, 1) };
     }
     let text = *unsafe { nikaia_std::proven::read(&lines, (line) as usize) };

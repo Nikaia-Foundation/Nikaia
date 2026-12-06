@@ -1349,6 +1349,32 @@ impl Opened {
         Ok(i64::try_from(data.len()).unwrap_or(i64::MAX))
     }
 
+    /// **A whole line at the file's end** (ADR-races-v1 D2): the text and its
+    /// newline, made by `runtime/file_lines.nika`, in one write of the
+    /// platform (ADR-platform-layer-v1 D2), so a handle opened with `append`
+    /// puts it at the end whole. A write the system cut short is a failure; a
+    /// text Nikaia refuses (a newline inside it) stops the program at the
+    /// caller's line (ADR-300 D10).
+    #[track_caller]
+    pub fn line(&mut self, text: impl AsRef<str>) -> Result<(), crate::io::IoError> {
+        use std::io::Write;
+        let Some(whole) = crate::runtime::file_line_text(text.as_ref()) else {
+            crate::abort::panic(crate::runtime::file_line_refusal())
+        };
+        let n = self
+            .file
+            .write(whole.as_bytes())
+            .map_err(|e| self.failed(e))?;
+        if n < whole.len() {
+            return Err(crate::io::IoError::Other(format!(
+                "{}: wrote {n} of the line's {} bytes",
+                self.shown,
+                whole.len()
+            )));
+        }
+        Ok(())
+    }
+
     /// What was written, handed to the system.
     pub fn flush(&mut self) -> Result<(), crate::io::IoError> {
         use std::io::Write;

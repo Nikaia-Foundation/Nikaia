@@ -355,7 +355,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
         let mut i: i64 = 0;
         while i < n && !found {
             let pr = unsafe { nikaia_std::proven::read(&rows, (i) as usize) };
-            i += 1;
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             if pr.row.ks != vec![1] { continue; }
             let x = *nikaia_std::index::get(&pr.row.cols, 0) as i64;
             let v = match pr.row.constant.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
