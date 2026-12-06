@@ -42,6 +42,10 @@ fn compiled_with(i: Instruction) -> bool {
                 target_feature = "sse4.1"
             )) || cfg!(all(target_arch = "aarch64", target_feature = "sha2"))
         }
+        Instruction::ByteLookup => {
+            cfg!(all(target_arch = "x86_64", target_feature = "ssse3"))
+                || cfg!(target_arch = "aarch64")
+        }
     }
 }
 
@@ -67,11 +71,13 @@ fn on_this_machine(i: Instruction) -> bool {
                 && std::arch::is_x86_feature_detected!("ssse3")
                 && std::arch::is_x86_feature_detected!("sse4.1")
         }
+        Instruction::ByteLookup => std::arch::is_x86_feature_detected!("ssse3"),
     };
     #[cfg(target_arch = "aarch64")]
     return match i {
         Instruction::Crc32c => std::arch::is_aarch64_feature_detected!("crc"),
         Instruction::Sha256 => std::arch::is_aarch64_feature_detected!("sha2"),
+        Instruction::ByteLookup => true,
         Instruction::Bmi2 | Instruction::Avx2 => false,
     };
     let _ = i;
