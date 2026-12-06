@@ -49,11 +49,12 @@
 10-nikaia-light.md #102 compiles
 10-nikaia-light.md #104 compiles
 10-nikaia-light.md #111 compiles
-10-nikaia-light.md #118 compiles
-10-nikaia-light.md #120 compiles
+10-nikaia-light.md #116 compiles
+10-nikaia-light.md #119 compiles
 10-nikaia-light.md #121 compiles
 10-nikaia-light.md #122 compiles
-10-nikaia-light.md #125 compiles
+10-nikaia-light.md #123 compiles
+10-nikaia-light.md #126 compiles
 20-nikaia-advance.md #5 compiles
 20-nikaia-advance.md #10 refused
 20-nikaia-advance.md #19 compiles
