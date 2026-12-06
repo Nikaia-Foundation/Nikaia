@@ -1,0 +1,52 @@
+// #3358: a one-byte `find` compares the first 16 bytes of the text inline,
+// as two words, and hands only the rest to `memchr`. The position is the
+// same wherever the byte stands: in the first word, in the second, in the
+// overlap of a text shorter than 16, past the head, nowhere, in a text
+// shorter than 8; for a `char` needle as for a text. The texts are made at
+// run time, so the search runs then.
+
+fn row(before: i64, after: i64) -> String {
+	let mut s = String()
+	for _ in 0..<before {
+		s.push_str("a")
+	}
+	s.push_str(";")
+	for _ in 0..<after {
+		s.push_str("b")
+	}
+	return s
+}
+
+fn at(s: String) -> String {
+	match s.find(";") {
+		null => return "none",
+		m => return f"{m.start.bytes()}",
+	}
+}
+
+fn at_char(s: String) -> i64 {
+	return s.find(';')?.start?.bytes() ?? -1
+}
+
+fn main() throws {
+	for before in [0, 3, 7, 8, 9, 14, 15, 16, 17, 40] {
+		println(f"; at {before} of {before + 5}: {at(row(before, 4))}")
+	}
+	for before in [0, 9, 15, 16, 40] {
+		println(f"';' at {before}: {at_char(row(before, 4))}")
+	}
+	for len in [2, 7, 8, 11, 15, 16, 17, 30] {
+		println(f"; last of {len}: {at(row(len - 1, 0))}")
+	}
+	let mut plain = String()
+	for _ in 0..<40 {
+		plain.push_str("x")
+		println(f"none in {plain.len()}: {at(plain)}")
+	}
+	let mut two = row(3, 6)
+	two.push_str(";")
+	println(f"first of two: {at(two)}")
+	let mut wide = String()
+	wide.push_str("Zürich;1")
+	println(f"after a wide scalar: {at(wide)}")
+}
