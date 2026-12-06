@@ -1832,6 +1832,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
+        walk.kept_fold = kind == 0 && name == "fold" && args.len() == 3 && self.facts.kept_failure_ends.contains(&on_node) && self.facts.failing_item_receivers.contains_key(&on_node);
         out.push(through_prefix);
         self.emit_core_args(world, walk, out, host, &name, args, &takes, depth, flow, scope)?;
         out.push(through_suffix);
@@ -2802,6 +2803,7 @@ impl EmitState {
             if name == "skip_while" { return Ok(("", "|__nikaia_item| match __nikaia_item { Ok(__nikaia_kept) => (", ")(__nikaia_kept), Err(_) => false }")); }
             if name == "take" || name == "skip" || name == "step_by" || name == "collect" || name == "rev" || name == "enumerate" || name == "zip" { return Ok(("", "", "")); }
             if self.emit_call_failing_shunt(on_node, name) { return Ok(("", "", "")); }
+            if name == "fold" && self.facts.kept_failure_ends.contains(&on_node) { return Ok(("", "", "")); }
             return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` can't be used yet on a sequence whose elements can fail. Walk it with `for x in … {{ … }}`, or collect it first with `… .collect() catch {{ … }}`.", name), at: Some(flow.statement) }, &"emit_call_failing_through"));
         }
         if through == 2 { return Ok(("filter_map", "|__nikaia_item| match (", ")(&__nikaia_item) { Ok(true) => Some(Ok(__nikaia_item)), Ok(false) => None, Err(__nikaia_error) => Some(Err(__nikaia_error)) }")); }
@@ -3225,8 +3227,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple233216| {
-        let (i, word) = __nikaia_tuple233216;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple233679| {
+        let (i, word) = __nikaia_tuple233679;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

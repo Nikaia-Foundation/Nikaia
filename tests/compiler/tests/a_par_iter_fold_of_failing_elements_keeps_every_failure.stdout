@@ -1,0 +1,16 @@
+paused: 100
+computed: 20
+element 7 failed
+  raised at size
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  element 9 failed
+    raised at size
+paused failed: -1
+element 156 failed
+  raised at work
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  element 396 failed
+    raised at work
+computed failed: -1

@@ -338,6 +338,10 @@ pub struct EmitWalk {
 	/// **The boxes of this variant call are built in the task's block**
 	/// (ADR-327 D16, #2406): set with `boxed_args`, taken by `emit_core_args`.
 	pub boxed_placed: bool,
+	/// **The call being written is a `par_iter` fold of failing elements**
+	/// (ADR-async-v7 D26, D29, #3104): `emit_core_args` wraps its three
+	/// lambdas to carry each element's `Result`; taken there.
+	pub kept_fold: bool,
 	/// The method the call being written resolves to (#842).
 	pub method_callee: String?,
 	/// Which arguments of the call being written are bound before it.
@@ -590,6 +594,7 @@ impl EmitWalk {
 			held_options: collections::BTreeSet(),
 			boxed_args: null,
 			boxed_placed: false,
+			kept_fold: false,
 			method_callee: null,
 			hoisted_args: null,
 			hoisted_lets: null,
