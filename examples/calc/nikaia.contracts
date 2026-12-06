@@ -19,7 +19,7 @@ signature = "(input: ?) -> i64"
 sync = "inferred"
 throws = ["io::IoError"]
 locks = true
-touches = ["args read", "stderr write", "stdout write"]
+touches = ["args read", "stderr line", "stdout line"]
 signature = "()"
 
 [type."Op"]

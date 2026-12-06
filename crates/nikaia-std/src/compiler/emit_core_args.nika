@@ -4778,6 +4778,24 @@ impl EmitState {
 				if segments.len() != 2 || args.len() != 1 {
 					return false
 				}
+				// **`SharedMut::any_order(v)` is `SharedMut(v)`** (ADR-races-v1
+				// D4): only the check differs.
+				if emit_text(world, segments[0]) == "SharedMut"
+					&& emit_text(world, segments[1]) == "any_order"
+					&& config.len() == 0 {
+						return self.emit_call_by_name(
+							world,
+							walk,
+							out,
+							host,
+							"SharedMut",
+							args,
+							config,
+							depth,
+							flow,
+							scope,
+						)
+					}
 				if emit_text(world, segments[0]) != "SharedMut"
 					|| emit_text(world, segments[1]) != "supervised" {
 						return false

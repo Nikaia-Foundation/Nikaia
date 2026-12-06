@@ -544,7 +544,8 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
     let said = slice(&c, unsafe { nikaia_std::proven::add::<i64>(space, 1) }, c.len() as i64);
     let access = said.trim();
     let mut write = false;
-    if access == "write" { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `read` or `write`, not `{}` (in `{}`)", access, whole)), &"touch_of")); }
+    let line = access == "line";
+    if access == "write" || line { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `read`, `write` or `line`, not `{}` (in `{}`)", access, whole)), &"touch_of")); }
     let before = slice(&c, 0, space);
     let resource = before.trim();
     let r: Vec<scalar> = nikaia_std::list::scalars(resource.chars());
@@ -569,7 +570,7 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
         named = Some(slice(&b, 1, unsafe { nikaia_std::proven::sub::<i64>(b.len() as i64, 1) }));
         parameter = None;
     }
-    Ok(Touch { kind, parameter, named, write })
+    Ok(Touch { kind, parameter, named, write, line })
 }
 
 pub(crate) fn held_of(written: &str) -> Option<Held> {

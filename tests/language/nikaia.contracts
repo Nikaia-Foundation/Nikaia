@@ -189,7 +189,7 @@ sync = "inferred"
 throws = ["io::IoError"]
 locks = true
 panics = false
-touches = ["stdout write"]
+touches = ["stdout line"]
 views = ["statement: borrowed"]
 signature = "(ref self, statement: String) -> Self::dsl"
 
@@ -198,7 +198,7 @@ sync = "inferred"
 throws = ["io::IoError"]
 locks = true
 panics = false
-touches = ["stdout write"]
+touches = ["stdout line"]
 views = ["statement: borrowed"]
 signature = "(ref self, statement: String) -> Self::dsl"
 

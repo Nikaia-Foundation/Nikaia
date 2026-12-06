@@ -2908,6 +2908,12 @@ let n = protokoll.access fn(log) { log.len() }
 straight through: no I/O, and no second lock. The compiler checks both
 (Part II, 12.2 and 12.3).
 
+**A value whose updates may come in any order says so where it is made.**
+`SharedMut::any_order(v)` makes the same value as `SharedMut(v)`; only the
+check of tasks differs: two tasks may `update` or `set` it in any order, and a
+`get` or `access` beside them is still refused (8.1.2,
+[ADR-races-v1](adr/adr-races-v1.md) D4).
+
 **A value a crashed task left is never read** ([ADR-327](adr/adr-327.md)). A task
 that panics while it holds a lock poisons the value. An `update` or
 `update_all` whose changed values all copy - numbers, `bool`s, `scalar`s - works on
@@ -4100,8 +4106,8 @@ A bound task is checked against every statement of its window, other tasks'
 starts included; the tasks of one call's arguments and of one operation's
 operands are checked against each other and against what is computed beside
 them on the main line. A pair that meets on a resource is refused with
-`NK2104`, and the message names the resource: two tasks that both write to
-stdout are refused. A binding that the window changes - a `mut` method, an
+`NK2104`, and the message names the resource: two tasks that both write a file
+with `write` are refused. A binding that the window changes - a `mut` method, an
 assignment, a `mut` argument - while a task names it is refused the same way,
 naming the binding. Two reads meet on nothing. A pause touches nothing: a task
 that waits (`time::sleep`, `task::yield`, any call that pauses) is checked like
@@ -4110,6 +4116,45 @@ touch set ([ADR-async-v7](adr/adr-async-v7.md) D46). A task this compiler cannot
 account for is not refused (Part III C.4), and is warned with `NK2127`, naming
 the call whose touches nothing describes. `--overlaps` reports each task, its
 window, its wait point and its group.
+
+**Where the order cannot change the meaning, the pair is accepted, and the
+order is open** ([ADR-races-v1](adr/adr-races-v1.md)):
+
+* **Whole lines.** `println` and `eprintln` write a line as one piece, so two
+  tasks that print lines to the same stream meet on nothing; their lines come
+  in any order. A file written only with `line` on a handle opened with
+  `append: true` is the same. `print`, `eprint`, a file's `write` and any other
+  write meet as before.
+* **Updates that commute.** Two `update` calls on one `SharedMut` whose
+  bodies are each `v += k` or `v -= k`, each `v = max(v, k)`, each
+  `v = min(v, k)`, or each `v.insert(x)` on a set, give the same value in either
+  order; the compiler checks the form, and accepts them. A `get`, an `access`
+  or any other update beside them meets as before.
+* **A resource that says so.** A value made with `SharedMut::any_order(v)`
+  instead of `SharedMut(v)` may be updated from tasks in any order; a read
+  beside the updates still meets.
+
+```nika
+let hits = SharedMut(0)
+async {
+    async fn {
+        println("a started")
+        hits.update fn(mut v) { v += 1 }
+    }
+    async fn {
+        println("b started")
+        hits.update fn(mut v) { v += 1 }
+    }
+}                                 // the lines in either order
+println(f"{hits.get()} hits")     // after the group: always "2 hits"
+```
+
+A program whose order matters writes it: the tasks return their results and
+the main line prints them after their group ends, and `NK2104` proves that nothing
+else writes beside them. `nikaia build --races` lists every place a task and
+its window meet, for every kind of resource, with what was decided there, and
+the manifest's `[races]` table makes the accepted pairs of a kind a warning or
+a refusal again (Part III 13.3, 14.1).
 
 **A pending binding named in another task is waited for in that task.**
 

@@ -875,22 +875,22 @@ pub struct Touch {
     pub parameter: Option<String>,
     pub named: Option<String>,
     pub write: bool,
+    pub line: bool,
 }
 
 impl Touch {
     pub(crate) fn names_a_lock(&self) -> bool { self.kind == "lock" }
     pub fn text(&self) -> String {
+        let access = if self.line { "line" } else if self.write { "write" } else { "read" };
         if self.named.is_some() {
-            let access = if self.write { "write" } else { "read" };
             let named_text = nikaia_std::index::or(self.named.as_deref(), || "");
             return format!("{}('{}') {}", self.kind, named_text, access);
         }
-        touched(&self.kind, (self.parameter).as_deref(), self.write)
+        touched(&self.kind, (self.parameter).as_deref(), access)
     }
 }
 
-pub(crate) fn touched(kind: &str, parameter: Option<&str>, write: bool) -> String {
-    let access = if write { "write" } else { "read" };
+pub(crate) fn touched(kind: &str, parameter: Option<&str>, access: &str) -> String {
     if parameter.is_none() { return format!("{} {}", kind, access); }
     let named_text = nikaia_std::index::or(parameter, || "");
     format!("{}({}) {}", kind, named_text, access)

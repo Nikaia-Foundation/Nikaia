@@ -1,7 +1,9 @@
-// A `par_iter` lambda runs once for every element, beside its other runs, so
-// one that prints is refused against itself as two tasks are: `NK2104`
-// (ADR-async-v7 D26, #2508).
+// A `par_iter` lambda runs once for every element, beside its other runs
+// (ADR-async-v7 D26, #2508); one that writes whole lines meets nothing, so it
+// is not refused against itself (ADR-races-v1 D1 and section 6, #3359).
+// Each prints the same line, so the output does not depend on the order
+// until `nikaia test` compares order-free lines as a multiset (ADR-races-v1 D8).
 fn main() throws {
-	let xs: Vec[i64] = [1, 2, 3]
+	let xs: Vec[i64] = [1, 1, 1]
 	xs.par_iter().for_each(fn(x) { println(f"{x}") catch {} })
 }
