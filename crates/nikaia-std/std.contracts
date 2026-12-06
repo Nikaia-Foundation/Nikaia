@@ -2689,13 +2689,15 @@ signature = "() -> thread::Id"
 
 # An instruction a CPU level may have: `Crc32c` (x86-64 from `x86-64-v2`,
 # AArch64 with `crc`), `Bmi2` and `Avx2` (x86-64 from `x86-64-v3`), `Sha256`
-# (x86-64's SHA extensions, AArch64's `sha2`; no named x86-64 level).
+# (x86-64's SHA extensions, AArch64's `sha2`; no named x86-64 level),
+# `ByteLookup` (16 bytes by run-time indices: SSSE3 `pshufb`, x86-64 from
+# `x86-64-v2`; AArch64's `tbl`, always).
 [type."target::Instruction"]
 pub = true
 crosses = true
 compares = true
 copies = true
-variants = ["Crc32c", "Bmi2", "Avx2", "Sha256"]
+variants = ["Crc32c", "Bmi2", "Avx2", "Sha256", "ByteLookup"]
 
 # Whether the CPU level the program is built for has `i`.
 [fn."target::has"]
