@@ -38,6 +38,12 @@ const CHUNK: usize = 64;
 /// How many bytes of a fresh page are carved into blocks at once: the
 /// system's page, so the memory is touched as it is used.
 const CARVE: usize = 4096;
+/// The first carve of a heap's first page of a class: a class a program
+/// takes a few blocks of carves a few, not a system page of them (#3197:
+/// 19,000 of a small file's instructions went to carving 4 KiB a class).
+/// The page's next carve goes on to the `CARVE` boundary, and every later
+/// page of the class carves `CARVE` at once.
+const FIRST_CARVE: usize = 256;
 /// The number of classes.
 const CLASSES: usize = 24;
 
@@ -408,7 +414,52 @@ unsafe fn refill(heap: *mut Heap, class: usize) -> *mut u8 {
                 .heap
                 .store(ptr::from_ref(heap).cast_mut(), Ordering::Relaxed);
             push(&heap.pages[class], page);
+            // No page of the class with room and none full: the heap's
+            // first page of it, since its first page, once taken, stays on
+            // one of the two lists (`given_back` keeps it). Known without a
+            // mark in the heap, whose size moves the system allocator's later
+            // blocks (#3197: a 24-byte mark cost load large 24,000
+            // instructions of `memcpy` on the blocks it moved).
+            if heap.full[class].get().is_null() {
+                return carve_first(page, class);
+            }
         }
+    }
+}
+
+/// The first block of the heap's first page of a class: the page carves
+/// `FIRST_CARVE` bytes, and its next carve goes on to the `CARVE` boundary
+/// as any carve does. Kept out of `from_page` and the page-full path, so a
+/// carve and a filled page pay nothing for it (#3197: a test of the class on
+/// every carve cost load large 509,000 instructions, a mark on every filled
+/// page 27,000).
+#[cold]
+#[inline(never)]
+unsafe fn carve_first(page: *mut Page, class: usize) -> *mut u8 {
+    // SAFETY: the caller owns the fresh page; its header is written, and
+    // `count` blocks of the class after it lie inside it, as one block of
+    // every class does.
+    unsafe {
+        let page_ref = &*page;
+        let size = SIZES[class] as usize;
+        let count = (FIRST_CARVE / size).max(1);
+        let start = page.cast::<u8>().add(HEADER);
+        for i in 1..count {
+            let next = if i + 1 < count {
+                start.add((i + 1) * size).cast::<Free>()
+            } else {
+                ptr::null_mut()
+            };
+            start.add(i * size).cast::<Free>().write(Free { next });
+        }
+        page_ref.carved.set((HEADER + count * size) as u32);
+        page_ref.free.set(if count > 1 {
+            start.add(size).cast()
+        } else {
+            ptr::null_mut()
+        });
+        page_ref.used.set(1);
+        start
     }
 }
 

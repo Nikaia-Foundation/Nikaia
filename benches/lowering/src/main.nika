@@ -293,10 +293,15 @@ fn one(c: scalar) -> String sync {
 // `n` line breaks.
 fn breaks(n: i64) -> String sync {
 	let mut out = String()
+	push_breaks(out, n)
+	return out
+}
+
+// `n` line breaks onto `out`, with no text made for them.
+fn push_breaks(mut out: String, n: i64) sync {
 	for _ in 0..<n {
 		out.push('\n')
 	}
-	return out
 }
 
 // `c-indicator`: no plain scalar starts with one (`-`, `?`, `:` may, when a
@@ -1830,58 +1835,61 @@ fn handles_once(ds: ref Vec[Dir]) -> bool sync {
 	})
 }
 
-// What a tag, as written, says of a node's kind (D5).
+// What a tag, as written, says of a node's kind (D5). Most nodes carry
+// none: that answer stays a test, and a tag's name is read out of line
+// (`named_kind`). Out of line itself: inlined into the rules that call it,
+// it grew `Key`'s frame, which cost events deep 37,000 instructions on keys
+// without properties, which never call it (callgrind, #3340).
+@inline(never)
 fn tag_kind(ds: ref Vec[Dir], t: String?) -> TagKind sync {
 	let s = match t {
 		null => return TagKind::Untagged
 		x => x
 	}
+	return named_kind(ds, s)
+}
+
+// What a written tag says of a node's kind: the name after
+// `tag:yaml.org,2002:` it resolves to, verbatim (`!<tag:yaml.org,2002:int>`)
+// or by its handle's prefix, which the document's first `%TAG` directive for
+// the handle gives (`!!` is `tag:yaml.org,2002:` where none does). Out of
+// line, so that the untagged node's test in `tag_kind` pays for none of it.
+@inline(never)
+fn named_kind(ds: ref Vec[Dir], s: String) -> TagKind sync {
 	if s == "!" {
 		return TagKind::NonSpecific
 	}
-	if is_core(ds, s, "null") {
-		return TagKind::Null
+	let core = "tag:yaml.org,2002:"
+	if s.starts_with("!<") {
+		return core_kind((s.strip_prefix("!<") ?? "").strip_suffix(">")?.strip_prefix(core))
 	}
-	if is_core(ds, s, "bool") {
-		return TagKind::Bool
-	}
-	if is_core(ds, s, "int") {
-		return TagKind::Int
-	}
-	if is_core(ds, s, "float") {
-		return TagKind::Float
-	}
-	if is_core(ds, s, "str") {
-		return TagKind::Str
-	}
-	if is_core(ds, s, "seq") {
-		return TagKind::Seq
-	}
-	if is_core(ds, s, "map") {
-		return TagKind::Map
-	}
-	return TagKind::Other
-}
-
-// Whether a tag names `tag:yaml.org,2002:name`: verbatim, or by its handle's
-// prefix, which a `%TAG` directive of the document gives (`!!` is
-// `tag:yaml.org,2002:` where none does).
-fn is_core(ds: ref Vec[Dir], s: String, name: String) -> bool sync {
-	let core = f"tag:yaml.org,2002:{name}"
-	if s == f"!<{core}>" {
-		return true
-	}
-	let primary = !s.starts_with("!<") && !(s.strip_prefix("!") ?? "").contains('!')
+	let primary = !(s.strip_prefix("!") ?? "").contains('!')
 	for d in ds {
 		let mut named = primary
 		if d.handle != "!" {
 			named = d.handle.len() > 1 && s.starts_with(d.handle)
 		}
 		if d.name == "TAG" && named {
-			return f"{d.prefix}{s.strip_prefix(d.handle) ?? ""}" == core
+			let full = f"{d.prefix}{s.strip_prefix(d.handle) ?? ""}"
+			return core_kind(full.strip_prefix(core))
 		}
 	}
-	return s == f"!!{name}"
+	return core_kind(s.strip_prefix("!!"))
+}
+
+// The kind a name after `tag:yaml.org,2002:` gives; `Other` for any other
+// tag, null among them.
+fn core_kind(name: String?) -> TagKind sync {
+	return match name ?? "" {
+		"null" => TagKind::Null
+		"bool" => TagKind::Bool
+		"int" => TagKind::Int
+		"float" => TagKind::Float
+		"str" => TagKind::Str
+		"seq" => TagKind::Seq
+		"map" => TagKind::Map
+		else => TagKind::Other
+	}
 }
 
 // Whether a scalar's text has the shape its tag's kind needs (D5): checked
@@ -3377,7 +3385,9 @@ fn block(raw: String, indent: i64, chomp: Chomp, folded: bool) -> String sync {
 	if indent > 0 {
 		skip = indent
 	}
-	let mut out = String()
+	// The text is at most the raw lines' bytes and a break: room for it
+	// once, not grown line by line.
+	let mut out = String(capacity: raw.len() + 1)
 	// The line's index (its row); the previous text line's, -1 before the
 	// first, and whether that one starts with a space or a tab (more
 	// indented).
@@ -3399,15 +3409,15 @@ fn block(raw: String, indent: i64, chomp: Chomp, folded: bool) -> String sync {
 		if skip < size {
 			let more = bs[skip] == 32 || bs[skip] == 9
 			if prev < 0 {
-				out.push_str(breaks(row))
+				push_breaks(out, row)
 			} else if folded && !prev_more && !more {
 				if row - prev == 1 {
 					out.push(' ')
 				} else {
-					out.push_str(breaks(row - prev - 1))
+					push_breaks(out, row - prev - 1)
 				}
 			} else {
-				out.push_str(breaks(row - prev))
+				push_breaks(out, row - prev)
 			}
 			push_between(out, line, skip, size)
 			prev = row
@@ -3431,7 +3441,7 @@ fn block(raw: String, indent: i64, chomp: Chomp, folded: bool) -> String sync {
 	match chomp {
 		Chomp::Strip => {}
 		Chomp::Clip => out.push('\n')
-		Chomp::Keep => out.push_str(breaks(rows - prev))
+		Chomp::Keep => push_breaks(out, rows - prev)
 	}
 	return out
 }
