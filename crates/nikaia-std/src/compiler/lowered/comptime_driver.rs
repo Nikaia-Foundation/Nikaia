@@ -113,7 +113,7 @@ pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &st
     let moved = cr_lines(&main) - cr_lines(&nikaia_std::block::Text::from({ let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(opened.start, close.end); unsafe { nikaia_std::proven::text_cut(&rust, __nikaia_start, __nikaia_end) } }.to_string()));
     for (generated, at, unit) in rows.iter() {
         let generated = nikaia_std::num::value(generated);let at = nikaia_std::num::value(at);let unit = nikaia_std::num::value(unit);
-        if generated >= start && generated < end || at == 0 { continue; }
+        if generated >= start && generated < end || at == 0 || unit < 0 { continue; }
         let mut low: i64 = 0;
         let mut high = starts.len() as i64;
         while low < high {
@@ -124,12 +124,19 @@ pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &st
         if generated >= end { line = line + moved; }
         placed.entry(line).or_insert(CrRow { line, unit, byte: at });
     }
-    let mut table: String = String::from("const __NIKAIA_SITES: &[nikaia_std::abort::Site] = &[\n");
+    let mut units: i64 = 0;
+    for (_, row) in placed.iter() {
+        let row = *row;
+        if row.unit + 1 > units { units = row.unit + 1; }
+    }
+    let mut table: String = String::from("const __NIKAIA_SITES: nikaia_std::abort::Places = nikaia_std::abort::Places {\nfile: \"\",\nfiles: &[");
+    for unit in 0..units { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("\"{}{}\", ", stopped_at, unit)); }; }
+    table.push_str("],\nsites: &[\n");
     for (line, row) in placed.iter() {
         let line = nikaia_std::num::value(line);let row = *row;
-        { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("    ({}, \"{}{}\", {}),\n", line, stopped_at, row.unit, row.byte)); };
+        { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("    ({}, {}, {}),\n", line, row.unit, row.byte)); };
     }
-    table.push_str("];\n");
+    table.push_str("],\nbeside: &[],\n};\n");
     let rest = nikaia_std::block::Text::from({ let __nikaia_at = (close.end).byte(); unsafe { nikaia_std::proven::text_from(&rust, __nikaia_at) } }.to_string());
     let empty = match nikaia_std::text::find_first(&rest, &"const __NIKAIA_SITES") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let shut = match nikaia_std::text::find(&rest, &"];\n", empty.start) { Some(__nikaia_value) => __nikaia_value, None => return None };

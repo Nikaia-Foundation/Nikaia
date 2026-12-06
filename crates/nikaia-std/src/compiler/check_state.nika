@@ -277,6 +277,11 @@ pub struct CheckPendingCoalesce {
 	pub span: Span,
 	/// How the option is opened where it is lent.
 	pub opened: String,
+	/// The fallback, by its id, where it is a field handed over with the
+	/// left side when the `??` is taken (#3197), else -1.
+	pub fallback: i64,
+	/// The fallback's type.
+	pub fallback_ty: Ty,
 }
 
 /// **A name of owned text beside a `+`** (ADR-081, #1324): its buffer is
