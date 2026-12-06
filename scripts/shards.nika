@@ -4,13 +4,18 @@
 //     nikaia run scripts/shards.nika -- record [--arch ARCH] [--to FILE] LOG...
 //
 // `pick` prints, one a line and sorted, the names of the file NAMES (one a
-// line) that shard SHARD of COUNT runs. The names DURATIONS holds a time
-// for are dealt longest first, each onto the shard with the least time so
-// far (the lowest-numbered of equals); the others go round-robin over the
-// sorted names, as the shards were dealt before (#2477): the n-th of them,
-// counted from 1, to shard n mod COUNT.
-// DURATIONS defaults to `durations_file(ARCH)`; a missing file deals every
-// name round-robin. Every file named lies below the working directory.
+// line) that shard SHARD of COUNT runs. Every name is dealt longest first,
+// each onto the shard with the least time so far (the lowest-numbered of
+// equals; of equal times, the name first in order goes first). A name
+// DURATIONS holds a time for has that time; a name it does not know (a
+// program added since the last `record`) has `estimate`'s, the shortest
+// time of the slowest tenth of the recorded ones (#3374): dealt
+// round-robin after the others, as before, 148 new programs left one shard
+// 1067 s against a share of 904 s (run 47627137100).
+// DURATIONS defaults to `durations_file(ARCH)`; a missing or empty file
+// deals every name round-robin over the sorted names (#2477): the n-th,
+// counted from 1, to shard n mod COUNT. Every file named lies below the
+// working directory.
 //
 // **One file per architecture** (#3158): ARCH is the workflow's `arch`
 // input, `x64` (the default) or `arm64`, and names the file
@@ -94,10 +99,33 @@ fn durations_read(file: String) -> collections::BTreeMap[String, i64] throws {
 	return times
 }
 
+// The time `deal` gives a name the durations do not know: the shortest of
+// the slowest tenth of TIMES (at least one), 0 for none. Not the mean (a
+// new program is often a slow one: half the recorded ones take under a
+// tenth of a second) nor the largest (148 new programs at 252 s each would
+// outweigh the whole suite).
+fn estimate(times: collections::BTreeMap[String, i64]) -> i64 {
+	let mut all: Vec[i64] = []
+	for (_, ms) in times.iter() { all.push(ms) }
+	if all.is_empty() { return 0 }
+	all.sort()
+	let slowest = (all.len() + 9) / 10
+	return all[all.len() - slowest]
+}
+
 // The shard each of NAMES (sorted) runs on, by index, as the head of this
 // file says.
 fn deal(names: Vec[String], times: collections::BTreeMap[String, i64], count: i64) -> Vec[i64] {
 	let mut shard_of: Vec[i64] = []
+	if times.is_empty() {
+		let mut n = 0
+		for _ in names {
+			n += 1
+			shard_of.push(n % count)
+		}
+		return shard_of
+	}
+	let guess = estimate(times)
 	let mut timed: Vec[(i64, String, i64)] = []
 	let mut loads: Vec[i64] = []
 	let mut s = 0
@@ -105,19 +133,11 @@ fn deal(names: Vec[String], times: collections::BTreeMap[String, i64], count: i6
 		loads.push(0)
 		s += 1
 	}
-	let mut untimed = 0
 	let mut k = 0
 	for name in names {
-		match times.get(name) {
-			null => {
-				untimed += 1
-				shard_of.push(untimed % count)
-			}
-			ms => {
-				timed.push((-ms, name.clone(), k))
-				shard_of.push(-1)
-			}
-		}
+		let ms = times.get(name) ?? guess
+		timed.push((-ms, name.clone(), k))
+		shard_of.push(-1)
 		k += 1
 	}
 	timed.sort()
