@@ -441,7 +441,12 @@ task that moves to the pool (D45) carries the gates around it (D15), so the
 value given to `admission:` crosses a thread and must be sendable; its
 `Shared` fields keep the atomic count ([ADR-037](adr-037.md) D7). A strategy
 that is not sendable is refused where it is given, as any value that crosses
-(supervisor, 2026-12-06, #3397: it follows from D15, D45 and ADR-037 D7).
+(supervisor, 2026-12-06, #3397: it follows from D15, D45 and ADR-037 D7;
+owner, 2026-12-06). The places a gate counts cross the same way: where the
+compiler moves a task under the gate to the pool (D45), the gate's count is
+atomic, since its places are taken and given back on whichever thread a task
+starts or ends, in an order only the run decides; where no task under it
+moves, the count stays a plain one (owner, 2026-12-06, #3397).
 
 **What this guarantees:** no crash from fan-out, and none from memory a task
 allocates through Nikaia. **What it does not cover:** memory a Rust crate or a
