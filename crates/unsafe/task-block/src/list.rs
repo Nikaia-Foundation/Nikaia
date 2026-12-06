@@ -13,6 +13,7 @@
 //! list in the block is copied out, which D9 lets the emitter never ask for.
 
 use crate::{Place, full};
+use allocator_api2::alloc::{Allocator, Layout};
 use allocator_api2::vec::Vec as PlacedVec;
 use std::borrow::{Borrow, BorrowMut};
 use std::fmt;
@@ -855,7 +856,143 @@ impl<T: Clone> List<T> {
         list.resize(n, item);
         list
     }
+}
 
+/// **All-zero bytes are a value of the type** (#3317): what lets a list of
+/// zeros be taken from the allocator's zeroed path ([`List::zeroed_in`]),
+/// where a large block comes from the system already zero and nothing is
+/// written, as `std`'s `vec![0; n]` does.
+///
+/// # Safety
+///
+/// An implementation vouches that a `Self` whose every byte is zero is a
+/// valid value. Whole numbers, floats (`0.0`), `bool` (`false`), and arrays
+/// and tuples of such are; a reference, a `NonNull` or a `Box` is not.
+pub unsafe trait Zeroed {}
+
+/// `Zeroed` for each scalar named.
+macro_rules! zeroed_scalars {
+    ($($scalar:ty),*) => {
+        $(
+            // SAFETY: every bit pattern of a whole number is one, the
+            // all-zero `f32` and `f64` are `0.0`, and the zero byte is
+            // `false`.
+            unsafe impl Zeroed for $scalar {}
+        )*
+    };
+}
+
+zeroed_scalars!(
+    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, bool
+);
+
+// SAFETY: an array is its elements, each all-zero valid, and no padding.
+unsafe impl<T: Zeroed, const N: usize> Zeroed for [T; N] {}
+
+/// `Zeroed` for the tuples of each length named.
+macro_rules! zeroed_tuples {
+    ($(($($part:ident),+)),*) => {
+        $(
+            // SAFETY: a tuple is its parts, each all-zero valid; its padding
+            // holds no value.
+            unsafe impl<$($part: Zeroed),+> Zeroed for ($($part,)+) {}
+        )*
+    };
+}
+
+zeroed_tuples!(
+    (A),
+    (A, B),
+    (A, B, C),
+    (A, B, C, D),
+    (A, B, C, D, E),
+    (A, B, C, D, E, F),
+    (A, B, C, D, E, F, G),
+    (A, B, C, D, E, F, G, H)
+);
+
+/// **What [`zeroed_list!`](crate::zeroed_list) asks of each field**: that its
+/// type is [`Zeroed`]. Nothing runs; the call only has to type-check.
+#[doc(hidden)]
+#[inline(always)]
+pub fn zeroed_field<T: Zeroed>(_: &T) {}
+
+impl<T: Zeroed> List<T> {
+    /// **`n` copies of `item`, which is all zeros** (#3317), outside every
+    /// block: `vec![item; n]` taken from the allocator's zeroed path, with
+    /// nothing written. `item` is only its type: the caller (the emitter)
+    /// hands only a value whose every part is a literal zero, so the list
+    /// equals `vec![item; n]`.
+    #[inline]
+    pub fn zeroed(item: T, n: usize) -> List<T> {
+        List::zeroed_in(item, n, Place::Outside)
+    }
+
+    /// The same, placed at `place`.
+    #[inline]
+    pub fn zeroed_in(item: T, n: usize, place: Place) -> List<T> {
+        // SAFETY: `T: Zeroed`.
+        unsafe { List::zeroed_unchecked_in(item, n, place) }
+    }
+}
+
+impl<T> List<T> {
+    /// **`n` all-zero elements, placed at `place`** (#3317), for a `T` the
+    /// type system cannot see is [`Zeroed`]: a struct whose fields are,
+    /// which [`zeroed_list!`](crate::zeroed_list) checks. One allocation of
+    /// `n` through [`Allocator::allocate_zeroed`]; a refusal ends the task
+    /// in [`full`], as a list's growth does.
+    ///
+    /// # Safety
+    ///
+    /// All-zero bytes are a valid `T`.
+    #[doc(hidden)]
+    #[inline]
+    pub unsafe fn zeroed_unchecked_in(item: T, n: usize, place: Place) -> List<T> {
+        drop(item);
+        let Ok(layout) = Layout::array::<T>(n) else {
+            full()
+        };
+        if layout.size() == 0 {
+            let mut items = PlacedVec::new_in(place);
+            // SAFETY: no bytes to hold (`n` is 0 or `T` has no size), so the
+            // empty `Vec` has room for `n`, and the caller vouches that the
+            // all-zero `T` is valid.
+            unsafe { items.set_len(n) };
+            return List::of(items);
+        }
+        let Ok(memory) = place.allocate_zeroed(layout) else {
+            full()
+        };
+        // SAFETY: `place` allocated `memory` for exactly `n` elements of `T`
+        // (`layout`), every byte zero, which the caller vouches is a valid
+        // `T`; the `Vec` frees it with that same `place`.
+        List::of(unsafe { PlacedVec::from_raw_parts_in(memory.cast::<T>().as_ptr(), n, n, place) })
+    }
+}
+
+/// **`n` copies of an all-zero struct literal** (#3317): the emitter's form of
+/// `vec![Slot { w0: 0, … }; n]`. The pattern names every field of the
+/// struct (with no `..`, so rustc refuses one left out) and asks each to be
+/// [`Zeroed`]; then all-zero bytes are the struct, and the list is taken
+/// from the allocator's zeroed path. Not for generic structs: the type is a
+/// bare name.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! zeroed_list {
+    ($item:expr, $n:expr, $place:expr, $ty:ident { $($field:ident),* $(,)? }) => {{
+        let item: $ty = $item;
+        let _every_field_zeroed = |whole: &$ty| {
+            let $ty { $($field),* } = whole;
+            $($crate::zeroed_field($field);)*
+        };
+        // SAFETY: the pattern above names every field of `$ty` and each is
+        // `Zeroed`, so all-zero bytes are a `$ty`.
+        unsafe { $crate::List::zeroed_unchecked_in(item, $n, $place) }
+    }};
+}
+
+impl<T: Clone> List<T> {
     /// This list with clones of `run` after its elements.
     #[inline]
     fn with_clones_of(mut self, run: &[T]) -> List<T> {

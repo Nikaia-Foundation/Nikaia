@@ -158,7 +158,9 @@ fn with_no_use_it_is_a_vec() {
                 }\n";
     assert!(findings(kept).is_empty(), "{:#?}", findings(kept));
     assert!(
-        lowered(kept).contains("let v: Vec<i64> = vec![0; nikaia_std::count::of(n)];"),
+        lowered(kept).contains(
+            "let v: Vec<i64> = nikaia_std::block::List::zeroed(0, nikaia_std::count::of(n));"
+        ),
         "{}",
         lowered(kept)
     );

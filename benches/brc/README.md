@@ -117,9 +117,9 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 | **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 209.2 | 0.92 | 208.8 | 0.95 |  |
 | Nikaia optimized, `examples/1brc.nika`, overflow checks off | 210.2 | 0.92 | 208.8 | 1.04 |  |
 | **Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust | 139.9 | 0.23 | 143.4 | 0.14 | 1593 |
-| **Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust | 94.8 | 0.14 | 95.0 | 0.14 |  |
+| **Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust | 94.3¹ | 0.14 | 94.3¹ | 0.14 |  |
 | Nikaia optimized, `fast.nika`, overflow checks off | 90.8 | 0.14 | 91.0 | 0.14 |  |
-| **Nikaia optimized**, `fast-unsafe.nika`: assumes believed, proved checks removed in `unsafe` Rust | 87.0 | 0.14 | 87.2 | 0.15 | 1981 |
+| **Nikaia optimized**, `fast-unsafe.nika`: assumes believed, proved checks removed in `unsafe` Rust | 86.4¹ | 0.14 | 86.4¹ | 0.14 | 1981 |
 | Rust, AI variant 2 (`ai2`), `x86-64-v3` | 132.7 | 0.27 | 132.7 | 0.27 |  |
 | Nikaia safe, `fast.nika`, `x86-64-v3` | 134.8 | 0.24 | 138.4 | 0.14 |  |
 | Nikaia optimized, `fast.nika`, `x86-64-v3` | 89.8 | 0.14 | 89.9 | 0.14 |  |
@@ -145,6 +145,8 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 | C++, human: [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), `g++ -O3`, `x86-64-v3`, 4 threads | 86.6 | 0.48 | 86.6 | 0.48 | 5412 |
 | C++, human: [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), `g++ -O3`, `x86-64-v3`, 1 thread | 81.4 | 0.46 | 81.4 | 0.46 | |
 | C++, human: [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), `g++ -O3`, as its authors build it (`native`) | not countable with callgrind (AVX-512) | | | | |
+
+¹ Counted again at Nikaia 0.0.1634 with the same method (`user-pool = 1`, as `brc.sh` runs a one-core program), after a list of zeros was taken from the allocator zeroed (#3317). The other rows are 0.0.1194's.
 
 **Safe against optimized.** In the safe mode the emitted Rust holds no
 `unsafe`; every check of the row stays, each a compare and a branch: the

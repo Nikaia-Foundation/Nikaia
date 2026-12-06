@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1634] — 2026-12-05
+
+**A list of n copies of an all-zero value is taken from the allocator zeroed (#3317)**
+- A list of zeros is taken zeroed: `[v; n]` and an empty list resized at once, with `v` a literal zero, a tuple of them or a struct literal of zeros, take their memory from the allocator's zeroed path (calloc for a large block) instead of writing every byte; fast-unsafe.nika's table no longer pays glibc's memset (−0.92 instructions a row at 1 000 000 rows).
+
 ## [0.0.1633] — 2026-12-05
 
 **build: the compiler identity names only what the binary holds, not the compiler's .nika (#3288)**
