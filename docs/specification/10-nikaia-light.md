@@ -1478,6 +1478,27 @@ Nothing marks the loop, as nothing marks a call that can fail. The same rule
 applies at the *end* of a block, where a resource's cleanup can fail and the
 function that owns it declares it (6.4).
 
+A program that wants to handle a failed step and read on writes a `catch`
+right after the loop's closing brace ([ADR-loop-failure-v1](adr/adr-loop-failure-v1.md) D8). It
+runs when getting the next element fails, not for a failure in the body.
+`continue` asks for the next element, `break` leaves the loop. A block that
+ends without either leaves the loop too:
+
+```nika
+use std::io
+
+fn main() {
+    let mut bad = 0
+    for line in io::lines() {
+        println(line)
+    } catch e {
+        bad += 1                     // a line that is not UTF-8
+        continue                     // read on after it
+    }
+    println(f"bad: {bad}")
+}
+```
+
 Getting the next element can also **pause**, and nothing marks that either. A
 loop over standard input gives its thread up between lines. The library says
 which sequences are like that; a program writes `for`.
