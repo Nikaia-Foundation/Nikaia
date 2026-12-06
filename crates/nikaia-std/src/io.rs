@@ -278,8 +278,7 @@ fn line_around(input: &[u8], at: usize) -> (usize, usize, i64) {
 /// a step a newline (ADR-not-text-v1 D3).
 fn newlines_in(bytes: &[u8]) -> i64 {
     const LANES: usize = 64;
-    fn add(lanes: &mut [u8; LANES], block: &[u8]) {
-        let block: &[u8; LANES] = block.try_into().expect("a block");
+    fn add(lanes: &mut [u8; LANES], block: &[u8; LANES]) {
         for i in 0..LANES {
             lanes[i] = lanes[i].wrapping_add(u8::from(block[i] == b'\n'));
         }
@@ -288,21 +287,21 @@ fn newlines_in(bytes: &[u8]) -> i64 {
         lanes.iter().map(|&k| i64::from(k)).sum()
     }
     let mut n = 0_i64;
-    let mut runs = bytes.chunks_exact(LANES * 255);
-    for run in &mut runs {
+    let (runs, rest) = bytes.as_chunks::<{ LANES * 255 }>();
+    for run in runs {
         let mut lanes = [0_u8; LANES];
-        for block in run.chunks_exact(LANES) {
+        for block in run.as_chunks::<LANES>().0 {
             add(&mut lanes, block);
         }
         n += total(lanes);
     }
     let mut lanes = [0_u8; LANES];
-    let mut blocks = runs.remainder().chunks_exact(LANES);
-    for block in &mut blocks {
+    let (blocks, tail) = rest.as_chunks::<LANES>();
+    for block in blocks {
         add(&mut lanes, block);
     }
     n += total(lanes);
-    for &b in blocks.remainder() {
+    for &b in tail {
         n += i64::from(b == b'\n');
     }
     n
