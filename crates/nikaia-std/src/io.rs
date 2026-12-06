@@ -1332,3 +1332,97 @@ impl<K: crate::tether::Pooled> Drop for Lines<K> {
         });
     }
 }
+
+/// **A byte stream** (ADR-stream-buffers-v1 D1, #2853): input read in order
+/// and not held whole - standard input ([`Stream::stdin`]) or a file opened
+/// as a stream ([`Stream::file`]). A program reads it a buffer at a time
+/// with [`Stream::read`], or hands it to a `@stream` grammar entry, which
+/// reads it into the pool of its walk (ADR-grammar-typed-read-v2 D7).
+///
+/// It is one platform read (`std::io::Read`) and its error mapping, with no
+/// decision in it (ADR-platform-layer-v1): what is read, and how much is
+/// held, is the program's and the compiler's.
+pub struct Stream {
+    source: Box<dyn std::io::Read + Send>,
+    shown: String,
+}
+
+/// What a struct that holds a [`Stream`] prints for `Debug`: what it reads.
+impl std::fmt::Debug for Stream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "io::Stream({})", self.shown)
+    }
+}
+
+/// **Standard input as a stream**: what the shared buffer of [`lines`],
+/// [`read_line`] and [`read_exact`] still holds comes first, so a header
+/// read with those leaves the rest where the stream starts.
+struct StdinSource;
+
+impl std::io::Read for StdinSource {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        if into.is_empty() {
+            return Ok(0);
+        }
+        let held = with_held(|held| {
+            let rest = &held.held[held.at..];
+            let n = rest.len().min(into.len());
+            into[..n].copy_from_slice(&rest[..n]);
+            held.at += n;
+            (n, held.ended)
+        });
+        match held {
+            (0, true) => Ok(0),
+            (0, false) => {
+                {
+                    use std::io::Write;
+                    let _ = std::io::stdout().flush();
+                }
+                std::io::stdin().read(into)
+            }
+            (n, _) => Ok(n),
+        }
+    }
+}
+
+impl Stream {
+    /// Standard input, read as a stream.
+    pub fn stdin() -> Stream {
+        Stream {
+            source: Box::new(StdinSource),
+            shown: STDIN.to_owned(),
+        }
+    }
+
+    /// A file opened to be read as a stream, from its start.
+    pub fn file(
+        path: impl AsRef<std::path::Path>,
+        root: &crate::fs::Root,
+    ) -> Result<Stream, IoError> {
+        let asked = path.as_ref();
+        let file = crate::fs::open_to_read(asked, root)?;
+        Ok(Stream {
+            source: Box::new(file),
+            shown: asked.display().to_string(),
+        })
+    }
+
+    /// Bytes into `into`, the next the stream has; how many, `0` at its end.
+    pub fn read(&mut self, into: &mut [u8]) -> Result<i64, IoError> {
+        loop {
+            match self.source.read(into) {
+                Ok(n) => return Ok(i64::try_from(n).unwrap_or(i64::MAX)),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(IoError::of(e, &self.shown)),
+            }
+        }
+    }
+}
+
+/// The platform read a `@stream` grammar entry reads a stream through
+/// (ADR-grammar-typed-read-v2 D7).
+impl std::io::Read for Stream {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        self.source.read(into)
+    }
+}

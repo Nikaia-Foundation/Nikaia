@@ -1,8 +1,8 @@
-error[NK2605]: This function can fail, because it throws.
-   --> tests/a_loop_catch_that_rethrows_needs_throws.nika:11:9
+error[NK2605]: This function can fail, because it throws `io::IoError`.
+   --> tests/a_loop_catch_that_rethrows_needs_throws.nika:10:13
     |
- 11 |         throw e
-    |         ^^^^^^^
+ 10 |     } catch {
+    |             ^
     |
     = note: A `throw` fails the function it stands in, as a call that can fail does.
     = help: Add `throws` to `count`, or handle the failure with `… catch { … }` where it is called.

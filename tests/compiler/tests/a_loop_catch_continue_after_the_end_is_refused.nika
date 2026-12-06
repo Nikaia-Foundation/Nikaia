@@ -1,0 +1,13 @@
+// `continue` in an arm of a loop's `catch` for an error after which the
+// sequence has ended is `NK2706` (ADR-loop-failure-v2 D8): only
+// `io::IoError::NotText` lets `io::lines()` read on (#3422).
+use std::io
+
+fn main() throws {
+    for line in io::lines() {
+        println(line)
+    } catch {
+        io::IoError::NotText(_) => println("bad line")
+        else => continue
+    }
+}

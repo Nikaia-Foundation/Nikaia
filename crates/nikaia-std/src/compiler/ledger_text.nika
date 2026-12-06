@@ -312,6 +312,12 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 	if contract.streams {
 		out.push_str("iterates = \"stream\"\n")
 	}
+	if contract.step_throws.len() > 0 {
+		out.push_str(f"step_throws = [{quoted_all(contract.step_throws)}]\n")
+	}
+	if contract.resumes.len() > 0 {
+		out.push_str(f"resumes = [{quoted_all(contract.resumes)}]\n")
+	}
 	if contract.consumers.len() > 0 {
 		out.push_str(f"consumers = [{quoted_all(contract.consumers)}]\n")
 	}

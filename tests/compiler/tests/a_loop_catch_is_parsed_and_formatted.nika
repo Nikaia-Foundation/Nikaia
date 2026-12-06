@@ -1,20 +1,27 @@
 // A `catch` after a loop's closing brace is the loop's (ADR-loop-failure-v2
-// D8), with or without a name for the error; `nikaia fmt` writes it as
-// `} catch e {` (#3409).
+// D8); a block of arms matches the step's error (ADR-catch-1), each arm a
+// value or a block, and `nikaia fmt` keeps both forms as written (#3409,
+// #3422).
 use std::io
 
 fn main() throws {
     let mut n = 0
+    let mut bad = 0
     for line in io::lines() {
         n += line.len()
-    } catch e {
-        println(f"bad: {e}")
-        continue
+    } catch {
+        io::IoError::NotText(_) => bad += 1
+        else => throw error
     }
     for line in io::lines() {
         n += line.len()
     } catch {
-        break
+        io::IoError::NotText(_) => {
+            bad += 1
+        }
+        else => {
+            println(f"stopped: {error}")
+        }
     }
-    println(n)
+    println(n + bad)
 }

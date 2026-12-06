@@ -1454,6 +1454,24 @@ pub fn open(
     }))
 }
 
+/// **A file opened to read only**, from its start: what `io::Stream::file`
+/// reads (#2853).
+pub(crate) fn open_to_read(
+    asked: &FilePath,
+    root: &Root,
+) -> Result<std::fs::File, crate::io::IoError> {
+    Named::under(asked, root)
+        .open(Opening {
+            read: true,
+            write: false,
+            append: false,
+            truncate: false,
+            create: false,
+            nonblock: false,
+        })
+        .map_err(|e| crate::io::IoError::of(e, asked))
+}
+
 /// **Every file under a directory**, as names relative to it, `/` between the
 /// parts, in sorted order ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md)
 /// D4).

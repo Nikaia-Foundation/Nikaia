@@ -97,7 +97,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, intern
     let at_field = Expr::Binary { op: BinaryOp::Eq, lhs: nikaia_std::block::Boxed::new(Expr::Field { base: nikaia_std::block::Boxed::new(Expr::Variable(local, fresh_id())), name: intern("name"), id: fresh_id() }), rhs: nikaia_std::block::Boxed::new(Expr::LitStr { text: nikaia_std::block::Text::from(turn.field.to_string()), id: fresh_id() }), span: Span::nowhere(), grouped: false, id: fresh_id() };
     let mut pick = Expr::If { cond: nikaia_std::block::Boxed::new(at_field), then_branch: Block { stmts: vec![nowhere(Stmt::Expr(push.clone()))] }, else_branch: None, id: fresh_id() };
     if every { pick = push; }
-    let each = Stmt::For { bindings: vec![local], shape: vec![], mutable: false, mut_names: vec![], iter: Expr::Path(vec![t, intern("fields")], fresh_id()), body: Block { stmts: vec![nowhere(Stmt::Expr(pick))] }, handler: None, caught: None };
+    let each = Stmt::For { bindings: vec![local], shape: vec![], mutable: false, mut_names: vec![], iter: Expr::Path(vec![t, intern("fields")], fresh_id()), body: Block { stmts: vec![nowhere(Stmt::Expr(pick))] }, handler: None, caught: None, armed: false };
     let start = Stmt::Let { names: vec![kept], shape: vec![], mutable: true, mut_names: vec![], deep: false, ty: Some(list.clone()), value: Expr::ListLit { items: vec![], id: fresh_id() } };
     let stmts: Vec<Spanned<Stmt>> = vec![nowhere(start), nowhere(each), nowhere(Stmt::Return(Some(Expr::Variable(kept, fresh_id()))))];
     let generics: Vec<GenericParam> = vec![GenericParam { name: t, bounds: vec![intern("Struct")] }];
