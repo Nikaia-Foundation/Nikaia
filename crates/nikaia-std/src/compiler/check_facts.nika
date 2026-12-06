@@ -180,7 +180,7 @@ pub struct CheckFacts {
 	pub pausing_loops: collections::BTreeSet[i64],
 	pub owned_loops: collections::BTreeSet[i64],
 	/// **The `for`s over a value of a type declared `impl Iterator ... replays`**
-	/// (ADR-iterator-v1 D3): each walk walks a clone (`.clone()`), so the
+	/// (ADR-iterator-v2 D3): each walk walks a clone (`.clone()`), so the
 	/// value stays for the next.
 	pub replayed_loops: collections::BTreeSet[i64],
 	/// **The `for`s over a `@stream` call, whose one binding is lent from the

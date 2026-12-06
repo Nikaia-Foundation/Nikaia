@@ -11,7 +11,7 @@ with no copy and no failure at run time; how ADR-grammar-typed-read-v2 D7's
 escapes keeps its buffer alive, by frame or by count; this adds a buffer that
 may not be kept without a bound), D15 there (a held view is checked against the
 buffer the plan names); [ADR-grammar-typed-read-v2](adr-grammar-typed-read-v2.md)
-D7 (a `@stream` entry over a stream); [ADR-loop-failure-v1](adr-loop-failure-v1.md)
+D7 (a `@stream` entry over a stream); [ADR-loop-failure-v2](adr-loop-failure-v2.md)
 D4 (`io::lines()` yields views); [ADR-149](adr-149.md) (a channel is only
 bounded, `send` pauses); [ADR-async-v7](adr-async-v7.md) D2 (what a task takes);
 [ADR-037](adr-037.md) D3 (a count per build); [ADR-views-v4](adr-views-v4.md)
@@ -56,7 +56,7 @@ task empties. **Chosen: D.**
 A stream is input read in order and not held whole: standard input, an open
 file read as a stream, a connection's read side, the input of a `@stream`
 grammar entry over one (ADR-grammar-typed-read-v2 D7), `io::lines()`
-(ADR-loop-failure-v1 D4). It reads into a **stream buffer** taken from a pool
+(ADR-loop-failure-v2 D4). It reads into a **stream buffer** taken from a pool
 of buffers of one size. A view of one is a view like any other: nothing is
 written, its state is in the ledger (ADR-views-v4 D5, ADR-tether-v1 D4).
 
@@ -133,7 +133,7 @@ span buffers (every rule pays for the seam).
 ### D9 — Nothing about the pool fails at run time.
 
 A stream fails at run time only for its input: a read that fails (the loop
-`throws`, ADR-loop-failure-v1 D1), a parse error, a limit of the format
+`throws`, ADR-loop-failure-v2 D1), a parse error, a limit of the format
 (ADR-yaml-1 D8). The pool does not run out (D3), a wait is a full channel's
 (D4), and an item fits a buffer (D6).
 

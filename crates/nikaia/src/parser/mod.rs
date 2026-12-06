@@ -1233,7 +1233,7 @@ grammar! {
         rule impl_for_target -> Type = KW_FOR t:type_ref -> { t }
 
         // **What a sequence is as a whole**, after the type of an `impl`
-        // ([ADR-iterator-v1](../../../../docs/specification/adr/adr-iterator-v1.md)
+        // ([ADR-iterator-v2](../../../../docs/specification/adr/adr-iterator-v2.md)
         // D3): `impl Iterator for Lines replays ends sized { … }`. None of
         // the three is reserved: a word means something only where a rule
         // asks for it, as `opaque`'s words do. Which `impl` may write them,
@@ -3050,7 +3050,7 @@ grammar! {
             }
 
         // **A `catch` at a loop's end handles a failed step**
-        // (ADR-loop-failure-v1 D8): `} catch e { … }`, or `} catch { … }`
+        // (ADR-loop-failure-v2 D8): `} catch e { … }`, or `} catch { … }`
         // where the error is `error`.
         rule loop_catch -> (Option<Symbol>, Block) =
             KW_CATCH caught:NAME? handler:block -> { (caught, handler) }

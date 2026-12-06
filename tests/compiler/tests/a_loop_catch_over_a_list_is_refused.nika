@@ -1,5 +1,5 @@
 // Getting an element of a list cannot fail, so a `catch` at the end of a
-// loop over one has nothing to handle (ADR-loop-failure-v1 D8): `NK1134`,
+// loop over one has nothing to handle (ADR-loop-failure-v2 D8): `NK1134`,
 // as over a call that cannot fail (#3409).
 fn main() throws {
     let names = ["a", "b"]

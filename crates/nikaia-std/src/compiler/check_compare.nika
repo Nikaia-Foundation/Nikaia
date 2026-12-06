@@ -1148,7 +1148,7 @@ fn compare_language_impl(
 		)
 	}
 	let named = Ty::Named { name: name.clone(), args: [], view: false }
-	// **A sequence that replays is walked as a copy** (ADR-iterator-v1 D4):
+	// **A sequence that replays is walked as a copy** (ADR-iterator-v2 D4):
 	// each walk takes a clone of the start, so the type has to copy.
 	if trait_text == "Iterator" && words.contains("replays") {
 		let bounds: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()

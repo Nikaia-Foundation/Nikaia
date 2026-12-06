@@ -178,7 +178,7 @@ pub enum Item {
 		methods: Vec[Spanned[Item]], // Enthält Item::Fn
 		/// **What a sequence is as a whole**, the words after the type of
 		/// `impl Iterator for Lines replays ends sized`
-		/// ([ADR-iterator-v1](../../../docs/specification/adr/adr-iterator-v1.md)
+		/// ([ADR-iterator-v2](../../../docs/specification/adr/adr-iterator-v2.md)
 		/// D3): `replays`, `ends` and `sized`, as written, in order. Empty
 		/// for every other `impl`.
 		words: Vec[String],
@@ -366,7 +366,7 @@ pub enum Stmt {
 		iter: Expr,
 		body: Block,
 		/// **A `catch` at the loop's end handles a failed step**
-		/// (ADR-loop-failure-v1 D8): it runs when getting the next element
+		/// (ADR-loop-failure-v2 D8): it runs when getting the next element
 		/// fails, never for a failure in the body; `continue` reads on.
 		handler: Block?,
 		/// The handler's name for the step's error, `catch e { … }`; `null`

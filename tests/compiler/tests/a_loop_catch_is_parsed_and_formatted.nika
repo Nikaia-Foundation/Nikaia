@@ -1,4 +1,4 @@
-// A `catch` after a loop's closing brace is the loop's (ADR-loop-failure-v1
+// A `catch` after a loop's closing brace is the loop's (ADR-loop-failure-v2
 // D8), with or without a name for the error; `nikaia fmt` writes it as
 // `} catch e {` (#3409).
 use std::io

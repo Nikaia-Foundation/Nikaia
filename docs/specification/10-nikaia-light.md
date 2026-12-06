@@ -1349,7 +1349,7 @@ to the compiler: a range, a list's `iter()`, `scalars` and a `map` over any of
 them can; `io::lines()` cannot, and `rev()` on it is refused. A program's own
 type joins them with `impl Iterator` (4.7): a `for` walks it, once unless its
 `impl` says `replays`, from the back only where it says `ends`
-([ADR-iterator-v1](adr/adr-iterator-v1.md)). A range in a
+([ADR-iterator-v2](adr/adr-iterator-v2.md)). A range in a
 list's brackets reads a **run** of it, a view, whether the range is
 written there or kept in a name.
 
@@ -1479,10 +1479,13 @@ applies at the *end* of a block, where a resource's cleanup can fail and the
 function that owns it declares it (6.4).
 
 A program that wants to handle a failed step and read on writes a `catch`
-right after the loop's closing brace ([ADR-loop-failure-v1](adr/adr-loop-failure-v1.md) D8). It
-runs when getting the next element fails, not for a failure in the body.
-`continue` asks for the next element, `break` leaves the loop. A block that
-ends without either leaves the loop too:
+right after the loop's closing brace ([ADR-loop-failure-v2](adr/adr-loop-failure-v2.md) D8). It
+runs when getting the next element fails, not for a failure in the body, and
+its arms match the step's errors, as a `catch` over a call does (7.1). The
+error's type says how the loop goes on: after an error the sequence names in
+`resumes` (3.3) it is past the bad element, and an arm for it reads on by
+itself; after any other error the sequence has ended, and an arm for it leaves
+the loop, where `continue` is `NK2706`:
 
 ```nika
 use std::io
@@ -1491,13 +1494,17 @@ fn main() throws {
     let mut bad = 0
     for line in io::lines() {
         println(line)
-    } catch e {
-        bad += 1                     // a line that is not UTF-8
-        continue                     // read on after it
+    } catch {
+        io::IoError::NotText(t) => bad += 1    // read on after the line
+        else => throw error                    // the input is gone
     }
     println(f"bad: {bad}")
 }
 ```
+
+A `catch` without arms is allowed where every error of the step resumes, or
+none does; over a step that can throw both it is `NK2707`, and the program
+writes an arm for each.
 
 Getting the next element can also **pause**, and nothing marks that either. A
 loop over standard input gives its thread up between lines. The library says
@@ -2315,7 +2322,7 @@ and a trait is not a type: there is no `dyn` and no `fn f(x: Summarize)`.
 
 **`Eq` and `Ord` are traits of the language**, in scope everywhere (a program that declares a trait or an enum of the same name keeps its own): `Eq` has `eq(self, other: Self) -> bool sync`, `Ord` has `compare(self, other: Self) -> Ordering sync`, and `Ordering` is the enum `Less | Equal | Greater`, with Rust's methods: `x.then(y)` is `y` only where `x` is `Equal`, `x.then_with(f)` runs `f` only there, `x.reverse()` swaps `Less` and `Greater`, and `is_eq`, `is_ne`, `is_lt`, `is_gt`, `is_le` and `is_ge` test it ([ADR-traits-order-v1](adr/adr-traits-order-v1.md) D7-D9); they are the standard library's `Eq`, `Ord` and `std::cmp::Ordering` in the Rust a program lowers to, so a type with an `impl Ord` is an `Ord` type to Rust code. A bound `[T: Eq]` gives the body `==` and `!=` on two `T`; `[T: Ord]` gives `<`, `<=`, `>`, `>=`, `compare`, and also `==` and `!=`, because an ordered type is an `Eq` one. An operator on a type parameter that no bound allows is refused with `NK1248`. A bound is answered by an `impl`, and where there is none by the language: the numbers except the floats, `bool`, `scalar`, `String` and `Bytes` are `Eq` and `Ord`, a float is neither, and a container is when what it holds is, and so is a view of a run: two views of `u8` runs are equal where their bytes are. A `struct` or an `enum` the program declares is `Eq` where its parts are, and `Ord` only where the program writes `impl Ord` for it. `impl Eq` and `impl Ord` are written for a type the program declares, and `impl Ord` only for a type that is `Eq`; any other is `NK1249`. An `impl Eq` replaces the equality the type would have had, and a body of either that can pause is `NK1129`. The laws are the program's: equality is reflexive, symmetric and transitive, the order is total, and `compare` is `Equal` exactly where `eq` is `true`. The compiler does not check them. **`Hash` is a trait of the language too**: `hash(self, mut into: Hasher) sync`, where the body hands the parts that make a value what it is to `into.add(x)`, each of a type that hashes; it is Rust's `Hash`. `impl Hash` is written for a type the program declares and that is `Eq`, any other is `NK1249`; it replaces the hash the type would have had, and a type with an `impl Eq` is a hash map's key only through one. Its law is the program's as well: two values `eq` calls equal feed `add` the same values. **`Hash` is a standard bound** beside `Eq` and `Ord` ([ADR-010](adr/adr-010.md) D13): `[T: Hash]` gives the body `==` and `!=`, as `[T: Eq]` does, and lowers to Rust's `Hash + Eq`; until a program's own type can hash, the language answers it for the types it hashes itself (the numbers except the floats, `bool`, `scalar`, `String`, `Bytes`, and a tuple, list or option of those). A type parameter in a hashed position (a hash map's key, a set's element, or an argument to a parameter bounded by `Hash`) needs `[T: Hash]`, and `[T: Eq]` alone is `NK1248`, whose help writes `[T: Hash]`. **`Clone` is a trait of the language too**: `clone(self) -> Self sync`, Rust's `Clone`. A bound `[T: Clone]` gives the body `.clone()` on a `T`. The language answers it, and an `impl Clone` is not written: a clone is always the copy of the parts. The numbers, `bool`, `scalar`, `String`, `Bytes` and a view copy; a container, a tuple and an option copy where what they hold does, and a `struct` or an `enum` the program declares where its parts do. A task's handle and a lock do not copy, and a call that passes one where `[T: Clone]` is wanted is `NK1164`.
 
-**`Iterator` is a trait of the language too**: `next(mut self) -> T?`, where each call hands the next element and `null` says the sequence is over; `T` is read off the return type ([ADR-iterator-v1](adr/adr-iterator-v1.md) D1). A type with an `impl Iterator` is walked by `for`, by the chains (`map`, `filter`, `take`, …) and by the consumers (`collect`, `count`, `sum`, …) like a sequence `std` produces, as one loop; whether its walk is `sync`, pauses or throws is read off the body of `next`, and a `next` that throws makes the `for` a place that throws (D2). `impl Iterator` is written for a `struct` or an `enum` the program declares, any other is `NK1249`; a missing `next`, or one of another shape, is `NK1130`. What else holds for the sequence the `impl` says with words after the type, which the compiler checks and then relies on (D3): `impl Iterator for Lines replays ends sized { … }`. Without **`replays`** a walk uses the value up and a second walk is `NK2702`; with it each walk walks a copy, so the type has to be `Clone`, otherwise `NK1249` (D4). **`ends`** says the sequence has a back end: the `impl` then also writes `next_back(mut self) -> T?`, `rev()` is allowed, and `rev()` on a type without `ends` is `NK2703`; `next_back` without `ends`, or `ends` without it, is `NK1130` (D5). **`sized`** says the length is known before the walk: the `impl` writes `len(self) -> i64`, which may neither pause nor throw, and the word is three claims the prover checks like asserts: `len` is never negative, a `next` (or `next_back`) that hands an element leaves `len` one less, and `next` hands `null` exactly where `len` was `0`. A claim it cannot prove is `NK1300`, as an assert is (ADR-380 D1), and the help names the `assert` on the type (ADR-369) that would carry it; a proved `len` is what the prover knows about the turns of a `for`, the length of a collected list and `count()` (D6). The standard library writes its own sequences the same way (D7), and each lowers to Rust's `Iterator`, with `DoubleEndedIterator` for `ends` and `ExactSizeIterator` for `sized` (D8).
+**`Iterator` is a trait of the language too**: `next(mut self) -> T?`, where each call hands the next element and `null` says the sequence is over; `T` is read off the return type ([ADR-iterator-v2](adr/adr-iterator-v2.md) D1). A type with an `impl Iterator` is walked by `for`, by the chains (`map`, `filter`, `take`, …) and by the consumers (`collect`, `count`, `sum`, …) like a sequence `std` produces, as one loop; whether its walk is `sync`, pauses or throws is read off the body of `next`, and a `next` that throws makes the `for` a place that throws (D2). `impl Iterator` is written for a `struct` or an `enum` the program declares, any other is `NK1249`; a missing `next`, or one of another shape, is `NK1130`. What else holds for the sequence the `impl` says with words after the type, which the compiler checks and then relies on (D3): `impl Iterator for Lines replays ends sized { … }`. Without **`replays`** a walk uses the value up and a second walk is `NK2702`; with it each walk walks a copy, so the type has to be `Clone`, otherwise `NK1249` (D4). **`ends`** says the sequence has a back end: the `impl` then also writes `next_back(mut self) -> T?`, `rev()` is allowed, and `rev()` on a type without `ends` is `NK2703`; `next_back` without `ends`, or `ends` without it, is `NK1130` (D5). **`sized`** says the length is known before the walk: the `impl` writes `len(self) -> i64`, which may neither pause nor throw, and the word is three claims the prover checks like asserts: `len` is never negative, a `next` (or `next_back`) that hands an element leaves `len` one less, and `next` hands `null` exactly where `len` was `0`. A claim it cannot prove is `NK1300`, as an assert is (ADR-380 D1), and the help names the `assert` on the type (ADR-369) that would carry it; a proved `len` is what the prover knows about the turns of a `for`, the length of a collected list and `count()` (D6). After an error, `next` is asked again only where the `impl` names that error in **`resumes(…)`**: `impl Iterator for Lines resumes(io::IoError::NotText) { … }` lists variants of the error enum `next` throws, or a whole error type, and says the sequence is past the element that failed; the prover proves it, with `sized` as a resumable throw leaves `len` one less, without it as `next` changes a field of `self` before it throws (`NK1300` where it cannot). A name `next` cannot throw is `NK1130`. Only a `catch` at a loop's end reads the word (6.3); a chain and a consumer stop at the first error of any kind (D9). The standard library writes its own sequences the same way (D7), and each lowers to Rust's `Iterator`, with `DoubleEndedIterator` for `ends` and `ExactSizeIterator` for `sized` (D8).
 
 ---
 

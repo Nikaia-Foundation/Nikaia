@@ -1,4 +1,4 @@
-// A `catch` at a loop's end handles a failed step (ADR-loop-failure-v1 D8):
+// A `catch` at a loop's end handles a failed step (ADR-loop-failure-v2 D8):
 // `io::lines()` meets a line that is not UTF-8, the handler counts it, and
 // `continue` reads on from the next line (#3409).
 use std::io

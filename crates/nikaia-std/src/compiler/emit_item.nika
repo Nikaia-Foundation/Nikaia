@@ -807,7 +807,7 @@ impl EmitState {
 				}
 				return
 			}
-		// **`impl Iterator` is the language's** (ADR-iterator-v1 D1, D6): the
+		// **`impl Iterator` is the language's** (ADR-iterator-v2 D1, D6): the
 		// methods are the type's own, and std's traits reach them through a
 		// bridge, `DoubleEndedIterator` where the head says `ends` and
 		// `ExactSizeIterator` where it says `sized`.

@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** December 6, 2026
 **Answers:** should the `NotText` error carry the bad bytes, their line number and their byte offset, and who pays for counting them? ([#3410](https://github.com/Nikaia-Foundation/Nikaia/issues/3410))
-**Supersedes / Related:** [ADR-023](adr-023.md) D4 (the variants of an error type are closed, so a payload is a lasting commitment), D10 (the error stays pointer-sized); [ADR-stream-buffers-v1](adr-stream-buffers-v1.md) (a stream's bytes are counted buffers, so a view into them is not a copy); [ADR-loop-failure-v1](adr-loop-failure-v1.md) D8 (a caught bad line reads on from the next)
+**Supersedes / Related:** [ADR-023](adr-023.md) D4 (the variants of an error type are closed, so a payload is a lasting commitment), D10 (the error stays pointer-sized); [ADR-stream-buffers-v1](adr-stream-buffers-v1.md) (a stream's bytes are counted buffers, so a view into them is not a copy); [ADR-loop-failure-v2](adr-loop-failure-v2.md) D8 (a caught bad line reads on from the next)
 
 ## 1. Question
 
@@ -12,7 +12,7 @@ When bytes that are not UTF-8 reach a place that wants text, what does the
 path pay so that it can?
 
 A program that reads a log line by line and meets one bad line wants to log
-the bytes, say where they were and go on (ADR-loop-failure-v1 D8). With a
+the bytes, say where they were and go on (ADR-loop-failure-v2 D8). With a
 payload of only the source's name it can do neither. Because the variants of
 `io::IoError` are closed (ADR-023 D4), the payload chosen now stays.
 
