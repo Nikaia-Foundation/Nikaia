@@ -1,0 +1,9 @@
+error[NK1311]: The fields `x` and `y` of `Point` both read the member `x`.
+   --> tests/grammar_members_two_wire_names.nika:10:38
+    |
+ 10 | 	entry rule read -> Point = "{" => m:members[Point](Key, Value[_], ","; name: wire_name) "}" eof -> { m }
+    |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `wire_name` names both of them `x`.
+    = help: Give one of them another name, or name one `null` so it is not read.
+1 type error

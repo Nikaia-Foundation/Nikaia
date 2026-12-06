@@ -121,6 +121,10 @@ pub struct CheckFacts {
 	/// A `comptime` that reads the turn's field (#1087), once per turn: by
 	/// `"<start>:<type>:<field>"`, as `comptime_values` has it.
 	pub turn_comptime_values: collections::BTreeMap[String, (String, String)],
+	/// The wire name of each field a `members[S](..; name: f)` reads, `null`
+	/// for one it leaves unread (ADR-grammar-typed-read-v2 D4): by
+	/// `"<start>:<S>"`, the call's place.
+	pub member_names: collections::BTreeMap[String, Vec[String?]],
 	pub dsl_values: collections::BTreeMap[i64, (String, String)],
 	pub with_types: collections::BTreeMap[i64, String],
 	pub unrolled: collections::BTreeMap[(String, String), Vec[FieldContract]],
@@ -1145,6 +1149,7 @@ impl CheckFacts {
 			held_across_a_pause: collections::BTreeSet(),
 			comptime_values: collections::BTreeMap(),
 			turn_comptime_values: collections::BTreeMap(),
+			member_names: collections::BTreeMap(),
 			dsl_values: collections::BTreeMap(),
 			with_types: collections::BTreeMap(),
 			unrolled: collections::BTreeMap(),

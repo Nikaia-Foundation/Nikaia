@@ -944,19 +944,46 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_members_rules<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: i64, pattern: &Spanned<Pattern>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         match &pattern.node {
-            Pattern::Members { ty, key, value, sep, on_null, on_unknown, fields } => {
-                let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_null = *on_null; let on_unknown = *on_unknown;
+            Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
+                let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name; let on_null = *on_null; let on_unknown = *on_unknown;
                 let rule = format!("__nikaia_members_{}", at);
                 let built = host.ty_named(walk, ty)?;
                 let owner = emit_text(world, ty.name);
+                let mut wires: Option<Vec<Option<String>>> = None;
+                if on_name.is_some() {
+                    wires = match self.facts.member_names.get(nikaia_std::index::as_text(&(format!("{}:{}", pattern.span.start, owner)))) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    };
+                }
                 #[allow(unused_mut)] let mut slots: Vec<String> = vec![];
                 #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots;
-                #[allow(unused_mut)] let mut nothing: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-                for field in fields.iter() {
-                    slots.push(format!("{}<{}<{}>>", self.rust_option(), self.rust_option(), host.ty_named(walk, &field.ty)?));
-                    names.push(rust_string(&emit_text(world, field.name)));
+                #[allow(unused_mut)] let mut read: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+                #[allow(unused_mut)] let mut slot_of: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read;
+                #[allow(unused_mut)] let mut nothing: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut slot_of = slot_of;
+                for i in 0..fields.len() as i64 {
+                    slots.push(format!("{}<{}<{}>>", self.rust_option(), self.rust_option(), host.ty_named(walk, &unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty)?));
+                    let mut wire: Option<String> = Some(emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name));
+                    match wires {
+                        Some(ref given) => { if (given.len() as i64) == fields.len() as i64 {
+                            wire = match unsafe { nikaia_std::proven::read(&given, (i) as usize) } {
+                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                None => None,
+                            };
+                        } },
+                        None => { },
+                    }
+                    match wire {
+                        Some(ref one) => {
+                            names.push(rust_string(one));
+                            read.push(rust_string(one));
+                            slot_of.push(format!("{}", i));
+                        },
+                        None => { names.push(rust_string(&emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name))); },
+                    }
                     nothing.push(String::from("None"));
                 }
+                slot_of.push(format!("{}", fields.len() as i64));
                 let piece = emit_members_tuple(&slots);
                 let mut held = self.members_held(world, walk, host, key, "__wg_key")?;
                 held.extend(self.members_held(world, walk, host, sep, "__wg_sep")?);
@@ -968,7 +995,7 @@ impl EmitState {
                 out.push("            -> { ");
                 for i in 0..fields.len() as i64 { out.push(&format!("let mut f{}: {} = None; ", i, *unsafe { nikaia_std::proven::read(&slots, (i) as usize) })); }
                 out.push("for piece in pieces { ");
-                for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}::nikaia_std::grammar::member_error({}, \"is given twice\")))); }} f{} = Some(v); }}; ", i, i, fail, *unsafe { nikaia_std::proven::read(&names, (i) as usize) }, i)); }
+                for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}::nikaia_std::grammar::member_error({}, \"is given twice\")))); }} f{} = Some(v); }}; ", i, i, fail, *nikaia_std::index::get(&names, (i) as usize), i)); }
                 out.push("} ");
                 let defaults = self.field_defaults(world, &owner); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut built_fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(clippy::redundant_locals)] let defaults = defaults;
@@ -976,7 +1003,7 @@ impl EmitState {
                     let field = emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name);
                     let mut default: Option<String> = None;
                     for (named, written, held) in defaults.iter() { if *named == field { default = Some(held_literal(written, held)); } }
-                    let missing = format!("{}::nikaia_std::grammar::member_error({}, \"is missing\"))))", fail, *unsafe { nikaia_std::proven::read(&names, (i) as usize) });
+                    let missing = format!("{}::nikaia_std::grammar::member_error({}, \"is missing\"))))", fail, *nikaia_std::index::get(&names, (i) as usize));
                     let refused = format!("{}::nikaia_std::grammar::member_error({}, \"takes no null\"))))", fail, *unsafe { nikaia_std::proven::read(&names, (i) as usize) });
                     let mut given = match default {
                         Some(ref d) => if unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { format!("match f{} {{ Some(Some(v)) => v, Some(None) => None, None => {} }}", i, d) } else { format!("match f{} {{ Some(Some(v)) => v, _ => {} }}", i, d) },
@@ -999,7 +1026,9 @@ impl EmitState {
                 out.push(&format!("\n        rule {}_one{} -> {} =\n", rule, params, piece));
                 out.push("          k:");
                 self.emit_members_part(world, walk, out, host, key, "__wg_key")?;
-                out.push(&format!(" => p:{}_value(i = ::nikaia_std::grammar::member_index(&k, &[{}]))\n", rule, nikaia_std::block::Text::from(names.join(", "))));
+                let mut index = format!("::nikaia_std::grammar::member_index(&k, &[{}])", nikaia_std::block::Text::from(read.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut slot_of = slot_of;
+                if (read.len() as i64) != fields.len() as i64 { index = format!("[{}usize][{}]", nikaia_std::block::Text::from(slot_of.join("usize, ")), index); }
+                out.push(&format!(" => p:{}_value(i = {})\n", rule, index));
                 out.push(&format!("            -> {{ match p {{ Some(p) => p, None => {}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n", fail));
                 out.push(&format!("\n        rule {}_value(i: usize) -> {}<{}> =\n", rule, self.rust_option(), piece));
                 let mut separator = "  "; #[allow(unused_mut, clippy::redundant_locals)] let mut nothing = nothing;

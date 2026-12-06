@@ -742,6 +742,100 @@ impl CheckState {
 		return out
 	}
 
+	/// **The wire names `members[S](..; name: f)` reads** (ADR-grammar-typed-read-v2
+	/// D4): `f` run at build time over each field of `S`, in one sub-program,
+	/// kept for the emitter by the call's place. Two fields with one name are
+	/// `NK1311`; a field the function names `null` is not read, and one with
+	/// no default that is not a `T?` is `NK1312`.
+	fn grammar_member_names[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		pattern: ref Spanned[Pattern],
+	) sync {
+		let (ty, on_name, fields) = match pattern.node {
+			Pattern::Members { ty, on_name, fields, .. } => (ty, on_name, fields),
+			else => return,
+		}
+		let function = on_name ?? return
+		if fields.len() == 0 {
+			return
+		}
+		let owner = world.words.resolve(ty.name).clone()
+		let text = Ty::Named { name: "String", args: [], view: false }
+		let found = Ty::Named { name: "Vec", args: [Ty::Nullable(text)], view: false }
+		let all = comptime_turn_marked(
+			owner,
+			"",
+			"__nikaia_field",
+			Expr::Variable(function, fresh_id()),
+		)
+		let bound = f"{world.words.resolve(function)}"
+		let compiled = self.compiled_build_time_value(world, host, all, found, bound, pattern.span)
+		let value: BuildValue = compiled.value ?? return
+		let items = match value {
+			BuildValue::List(items) => items,
+			else => return,
+		}
+		if items.len() != fields.len() {
+			return
+		}
+		let mut names: Vec[String?] = []
+		for item in items {
+			match item {
+				BuildValue::Text(one) => names.push(one.clone()),
+				BuildValue::Variant { variant, payload, .. } if variant == "Some"
+					&& payload.len() == 1 => {
+						match payload[0] {
+							BuildValue::Text(one) => names.push(one.clone()),
+							else => return,
+						}
+					},
+				else => names.push(null),
+			}
+		}
+		let contracts: Vec[FieldContract] = self.fields_of(world, owner) ?? []
+		let mut seen: collections::BTreeMap[String, String] = collections::BTreeMap()
+		for i in 0..<fields.len() {
+			let field = world.words.resolve(fields[i].name).clone()
+			match names[i] {
+				wire => {
+					let earlier: String? = seen.get(wire)?.clone()
+					if earlier != null {
+						let first = earlier ?? ""
+						self.findings.push(check_refusal(
+							"NK1311",
+							pattern.span,
+							f"The fields `{first}` and `{field}` of `{owner}` both read the member `{wire}`.",
+							[f"`{bound}` names both of them `{wire}`."],
+							"Give one of them another name, or name one `null` so it is not read.",
+						))
+					} else {
+						seen.insert(wire.clone(), field.clone())
+					}
+				},
+				null => {
+					let mut defaulted = false
+					for contract in contracts {
+						if contract.name == field && contract.default != "" {
+							defaulted = true
+						}
+					}
+					if !defaulted && !fields[i].ty.is_nullable {
+						self.findings.push(check_refusal(
+							"NK1312",
+							pattern.span,
+							f"The field `{field}` of `{owner}` is never read, and nothing fills it.",
+							[f"`{bound}` names it `null`, so no member is read into it."],
+							f"Give `{field}` a default, make it a `T?`, or give it a name.",
+						))
+					}
+				},
+			}
+		}
+		self.facts.member_names.insert(f"{pattern.span.start}:{owner}", names)
+	}
+
 	/// **What a pattern computes, checked where it stands** (ADR-grammar-syntax-v1
 	/// D12-D14): a rule's arguments against its values, a bound as an `i64`, a
 	/// guard as a `bool`, each over what is in scope there - the rule's own
@@ -893,6 +987,7 @@ impl CheckState {
 			Pattern::Members { key, sep, .. } => {
 				self.grammar_values(world, host, gram, key, rules, scope.clone())
 				self.grammar_values(world, host, gram, sep, rules, scope.clone())
+				self.grammar_member_names(world, host, pattern)
 				return scope
 			},
 			Pattern::Guard { cond, .. } => {
