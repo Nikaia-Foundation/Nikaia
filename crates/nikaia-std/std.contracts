@@ -895,6 +895,48 @@ provenance = "untrusted"
 touches = ["stdin write"]
 signature = "(n: i64) -> Bytes"
 
+# **A byte stream** (ADR-stream-buffers-v1 D1, #2853; the name the supervisor
+# confirmed, 2026-12-06): input read in order and not held whole, made from
+# standard input (`io::Stream::stdin()`) or from a file opened as a stream
+# (`io::Stream::file(path, root)`). `read` hands over the next bytes a buffer at
+# a time; a `@stream` grammar entry takes it as it takes a `String`, and its
+# items view the buffers of the walk's pool (ADR-grammar-typed-read-v2 D7). What
+# it reads is from outside the program, so it is **untrusted**
+# (ADR-trust-v1).
+[type."io::Stream"]
+pub = true
+crosses = true
+
+# Standard input, read as a stream. What `io::read_line` and `io::read_exact`
+# read ahead comes first, so a header read with them leaves the rest here.
+[fn."io::Stream::stdin"]
+pub = true
+panics = false
+sync = true
+touches = ["stdin write"]
+signature = "() -> io::Stream"
+
+# A file opened to be read as a stream, from its start. It fails where the file
+# cannot be opened.
+[fn."io::Stream::file"]
+pub = true
+panics = false
+sync = true
+touches = ["file(path) read"]
+throws = ["io::IoError"]
+signature = "(path: ref fs::Path, root: ref fs::Root) -> io::Stream"
+
+# Bytes into `into`, the next the stream has; how many, `0` at its end. It
+# fails where the stream cannot be read.
+[fn."io::Stream::read"]
+pub = true
+panics = false
+sync = true
+touches = ["handle(self) write"]
+throws = ["io::IoError"]
+signature = "(mut self: ref io::Stream, mut into: Vec[u8]) -> i64"
+ensures = ["0 <= result", "result <= into.len()"]
+
 # Each element through a function, as a new list.
 #
 # Whether this pauses is the lambda's answer and not its own.
