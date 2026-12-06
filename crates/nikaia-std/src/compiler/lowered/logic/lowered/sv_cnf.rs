@@ -44,12 +44,8 @@ pub(crate) fn sv_cnf_sorted(arena: &TermArena, facts: &[i64], goal: i64, reals: 
         match t.assert(arena, fact, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     }
     match t.assert(arena, goal, false, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let mut at: i64 = 0;
-    while ((at) as usize) < why.quotients.len() {
-        let formula = match lg_quotient(arena, *unsafe { nikaia_std::proven::read(&why.quotients, (at) as usize) }, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        match t.assert_formula(&formula) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        at += 1;
-    }
+    let defined = match lg_definitions(arena, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for formula in defined.iter() { match t.assert_formula(formula) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
     let columns = match u32::try_from(t.vars.names.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut real_cols: Vec<u32> = vec![];
     let mut c: u32 = 0u32;

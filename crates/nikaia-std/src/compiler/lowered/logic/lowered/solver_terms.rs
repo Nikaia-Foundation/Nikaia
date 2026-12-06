@@ -11,6 +11,7 @@ pub enum SolverTerm {
     Neg(i64),
     Mul(i64, i64),
     Quot(i64, i64),
+    Read(i64, i64),
     Le(i64, i64),
     Lt(i64, i64),
     Ge(i64, i64),

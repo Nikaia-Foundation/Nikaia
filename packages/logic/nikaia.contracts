@@ -2018,6 +2018,13 @@ panics = true
 touches = []
 signature = "(ref mut self, a: i64, k: i64) -> i64"
 
+[fn."TermArena::read"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref mut self, list: i64, index: i64) -> i64"
+
 [fn."TermArena::read_all"]
 sync = "inferred"
 panics = true
@@ -2249,6 +2256,13 @@ touches = []
 views = ["arena: borrowed", "values: borrowed"]
 signature = "(arena: ref TermArena, a: i64, b: i64, op: i64, values: ref collections::BTreeMap[String, i64]) -> bool?"
 
+[fn."lg_congruence"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, a: i64, b: i64, mut why: LgWhy) -> Vec[LgFormula]?"
+
 [fn."lg_consistent"]
 sync = "inferred"
 panics = true
@@ -2298,6 +2312,13 @@ panics = true
 touches = []
 views = ["held: borrowed", "now: borrowed"]
 signature = "(held: ref Vec[LgHeld], now: ref Vec[i64], mut present: Vec[bool], mut ups: Vec[i64], mut downs: Vec[i64])"
+
+[fn."lg_definitions"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, mut why: LgWhy) -> Vec[LgFormula]?"
 
 [fn."lg_eliminate"]
 sync = "inferred"
@@ -2664,6 +2685,13 @@ places = true
 touches = []
 views = ["arena: borrowed", "clause: borrowed", "rest: borrowed", "tautology: borrowed", "instead: borrowed"]
 signature = "(arena: ref TermArena, mut proof: LgProof, clause: ref LgClause, rest: ref Vec[LgPart], tautology: ref String, instead: ref Vec[LgPart]) -> LgClause"
+
+[fn."lg_same_list"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, a: i64, b: i64) -> bool"
 
 [fn."lg_scale"]
 sync = "inferred"
@@ -6130,7 +6158,7 @@ copies = true
 
 [type."LgWhy"]
 pub = true
-fields = ["pub unknown: LgUnknown", "pub quotients: Vec[i64]"]
+fields = ["pub unknown: LgUnknown", "pub quotients: Vec[i64]", "pub reads: Vec[i64]"]
 compares = true
 equates = true
 hashes = true
@@ -6144,7 +6172,7 @@ copies = true
 
 [type."SolverTerm"]
 pub = true
-variants = ["Bool(bool)", "Int(i64)", "Var(String)", "Add(i64, i64)", "Sub(i64, i64)", "Neg(i64)", "Mul(i64, i64)", "Quot(i64, i64)", "Le(i64, i64)", "Lt(i64, i64)", "Ge(i64, i64)", "Gt(i64, i64)", "Eq(i64, i64)", "Ne(i64, i64)", "And(Vec[i64])", "Or(Vec[i64])", "Not(i64)", "Other"]
+variants = ["Bool(bool)", "Int(i64)", "Var(String)", "Add(i64, i64)", "Sub(i64, i64)", "Neg(i64)", "Mul(i64, i64)", "Quot(i64, i64)", "Read(i64, i64)", "Le(i64, i64)", "Lt(i64, i64)", "Ge(i64, i64)", "Gt(i64, i64)", "Eq(i64, i64)", "Ne(i64, i64)", "And(Vec[i64])", "Or(Vec[i64])", "Not(i64)", "Other"]
 compares = true
 equates = true
 hashes = true

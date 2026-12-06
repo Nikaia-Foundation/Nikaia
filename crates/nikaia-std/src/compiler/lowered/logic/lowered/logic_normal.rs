@@ -93,6 +93,7 @@ pub(crate) fn lg_write(arena: &TermArena, id: i64, shape: bool, turn: bool, out:
             lg_write_int(k, out);
             out.push_str(")");
         },
+        SolverTerm::Read(a, b) => { let a = *a; let b = *b; lg_write_binary("select", arena, a, b, shape, out); },
         SolverTerm::Le(a, b) => { let a = *a; let b = *b; lg_write_binary("<=", arena, a, b, shape, out); },
         SolverTerm::Lt(a, b) => { let a = *a; let b = *b; lg_write_binary("<", arena, a, b, shape, out); },
         SolverTerm::Ge(a, b) => { let a = *a; let b = *b; lg_write_binary(">=", arena, a, b, shape, out); },
@@ -256,6 +257,12 @@ pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed:
             let x = lg_copy(normal, from, a, renamed, false);
             let y = lg_copy(normal, from, b, renamed, false);
             normal.arena.gt(x, y)
+        },
+        SolverTerm::Read(a, b) => {
+            let a = *a; let b = *b;
+            let x = lg_copy(normal, from, a, renamed, false);
+            let y = lg_copy(normal, from, b, renamed, false);
+            normal.arena.read(x, y)
         },
         SolverTerm::Eq(a, b) => {
             let a = *a; let b = *b;

@@ -125,6 +125,7 @@ fn lg_write(arena: ref TermArena, id: i64, shape: bool, turn: bool, mut out: Str
             lg_write_int(k, out)
             out.push_str(")")
         },
+        SolverTerm::Read(a, b) => lg_write_binary("select", arena, a, b, shape, out),
         SolverTerm::Le(a, b) => lg_write_binary("<=", arena, a, b, shape, out),
         SolverTerm::Lt(a, b) => lg_write_binary("<", arena, a, b, shape, out),
         SolverTerm::Ge(a, b) => lg_write_binary(">=", arena, a, b, shape, out),
@@ -285,6 +286,11 @@ fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: coll
             let x = lg_copy(normal, from, a, renamed, false)
             let y = lg_copy(normal, from, b, renamed, false)
             normal.arena.gt(x, y)
+        },
+        SolverTerm::Read(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.read(x, y)
         },
         SolverTerm::Eq(a, b) => {
             let x = lg_copy(normal, from, a, renamed, false)

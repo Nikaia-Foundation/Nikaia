@@ -35,6 +35,7 @@ impl TermArena {
             SolverTerm::Neg(a) => { let a = *a; (*nikaia_std::index::get(&self.reads, nikaia_std::index::at(a))).copy_owned() },
             SolverTerm::Not(a) => { let a = *a; (*nikaia_std::index::get(&self.reads, nikaia_std::index::at(a))).copy_owned() },
             SolverTerm::Quot(a, _) => { let a = *a; (*nikaia_std::index::get(&self.reads, nikaia_std::index::at(a))).copy_owned() },
+            SolverTerm::Read(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
             SolverTerm::Add(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
             SolverTerm::Sub(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
             SolverTerm::Mul(a, b) => { let a = *a; let b = *b; merged_ids(nikaia_std::index::get(&self.reads, nikaia_std::index::at(a)), nikaia_std::index::get(&self.reads, nikaia_std::index::at(b))) },
@@ -112,6 +113,9 @@ impl TermArena {
     pub fn quot(&mut self, a: i64, k: i64) -> i64 { self.push(SolverTerm::Quot(a, k)) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn read(&mut self, list: i64, index: i64) -> i64 { self.push(SolverTerm::Read(list, index)) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn le(&mut self, a: i64, b: i64) -> i64 { self.push(SolverTerm::Le(a, b)) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -154,6 +158,7 @@ impl TermArena {
             SolverTerm::Sub(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
             SolverTerm::Mul(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
             SolverTerm::Quot(a, _) => { let a = *a; self.mentions(a, name) },
+            SolverTerm::Read(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
             SolverTerm::Le(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
             SolverTerm::Lt(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
             SolverTerm::Ge(a, b) => { let a = *a; let b = *b; self.mentions(a, name) || self.mentions(b, name) },
@@ -183,6 +188,7 @@ impl TermArena {
             SolverTerm::Sub(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
             SolverTerm::Mul(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
             SolverTerm::Quot(a, _) => { let a = *a; self.variables(a, names); },
+            SolverTerm::Read(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
             SolverTerm::Le(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
             SolverTerm::Lt(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
             SolverTerm::Ge(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names); },
@@ -319,6 +325,11 @@ impl TermArena {
                 let x = self.substitute(a, given);
                 self.push(SolverTerm::Quot(x, k))
             },
+            SolverTerm::Read(a, b) => {
+                let x = self.substitute(a, given);
+                let y = self.substitute(b, given);
+                self.push(SolverTerm::Read(x, y))
+            },
             SolverTerm::Le(a, b) => {
                 let x = self.substitute(a, given);
                 let y = self.substitute(b, given);
@@ -386,6 +397,7 @@ impl TermArena {
             SolverTerm::Ne(a, b) => { let a = *a; let b = *b; self.size(a) + self.size(b) },
             SolverTerm::And(parts) => self.parts_size(parts),
             SolverTerm::Or(parts) => self.parts_size(parts),
+            SolverTerm::Read(a, b) => { let a = *a; let b = *b; self.size(a) + self.size(b) },
             _ => 0,
         }
     }
@@ -419,6 +431,7 @@ impl TermArena {
                 SolverTerm::Ne(a, b) => { let a = *a; let b = *b; SolverTerm::Ne(a + base, b + base) },
                 SolverTerm::And(parts) => SolverTerm::And(moved_by(parts, base)),
                 SolverTerm::Or(parts) => SolverTerm::Or(moved_by(parts, base)),
+                SolverTerm::Read(a, b) => { let a = *a; let b = *b; SolverTerm::Read(a + base, b + base) },
                 SolverTerm::Not(a) => { let a = *a; SolverTerm::Not(a + base) },
                 _ => node.clone(),
             };
@@ -500,6 +513,11 @@ impl TermArena {
                     moved.push(self.copied_into(part, out));
                 }
                 out.push(SolverTerm::And(moved));
+            },
+            SolverTerm::Read(a, b) => {
+                let x = self.copied_into(a, out);
+                let y = self.copied_into(b, out);
+                out.push(SolverTerm::Read(x, y));
             },
             SolverTerm::Or(ref parts) => {
                 let mut moved: Vec<i64> = vec![];

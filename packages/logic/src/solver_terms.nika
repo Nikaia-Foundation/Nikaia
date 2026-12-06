@@ -20,6 +20,11 @@ pub enum SolverTerm {
     /// divisor's value. The solver reads it as a fresh name with ADR-270 D5's
     /// extension.
     Quot(i64, i64),
+    /// **An element of a list** (ADR-prover-array-terms-v1 D1): the place of
+    /// the variable that names the list's version and the place of the
+    /// index. The solver reads it as a fresh name; two reads of one list are
+    /// equal where their indexes are (`lg_definitions`).
+    Read(i64, i64),
     Le(i64, i64),
     Lt(i64, i64),
     Ge(i64, i64),

@@ -15,9 +15,10 @@ pub enum LgUnknown {
 pub struct LgWhy {
     pub unknown: LgUnknown,
     pub quotients: Vec<i64>,
+    pub reads: Vec<i64>,
 }
 
-pub(crate) fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![] } }
+pub(crate) fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![], reads: vec![] } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LgBudget {
@@ -237,6 +238,10 @@ pub(crate) fn lg_linear(arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<L
             if !why.quotients.contains(&id) { why.quotients.push(id); }
             Some(lg_variable(&lg_quotient_name(id)))
         },
+        SolverTerm::Read(_, _) => {
+            if !why.reads.contains(&id) { why.reads.push(id); }
+            Some(lg_variable(&format!("read#{}", id)))
+        },
         _ => {
             why.unknown = LgUnknown::OutsideTheTheory;
             None
@@ -421,15 +426,67 @@ pub(crate) fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut 
         all.push(match lg_formula(arena, fact, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
     }
     all.push(match lg_formula(arena, goal, false, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
-    let mut at: i64 = 0;
-    while ((at) as usize) < why.quotients.len() {
-        all.push(match lg_quotient(arena, *unsafe { nikaia_std::proven::read(&why.quotients, (at) as usize) }, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-    }
+    all.extend(match lg_definitions(arena, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
     let mut indexed = LgIndexed { atoms: vec![], ors: vec![], top: vec![] };
     let whole = LgFormula::And(all);
     indexed.top = indexed.items(&whole);
     Some(indexed)
+}
+
+pub(crate) fn lg_definitions(arena: &TermArena, why: &mut LgWhy) -> Option<Vec<LgFormula>> {
+    let mut all: Vec<LgFormula> = vec![];
+    let mut q: i64 = 0;
+    let mut r: i64 = 0;
+    while ((q) as usize) < why.quotients.len() || ((r) as usize) < why.reads.len() {
+        if ((q) as usize) < why.quotients.len() {
+            all.push(match lg_quotient(arena, *unsafe { nikaia_std::proven::read(&why.quotients, (q) as usize) }, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            q = unsafe { nikaia_std::proven::add::<i64>(q, 1) };
+        } else {
+            let mut earlier: i64 = 0;
+            while earlier < r {
+                let made = match lg_congruence(arena, *nikaia_std::index::get(&why.reads, (earlier) as usize), *nikaia_std::index::get(&why.reads, (r) as usize), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if made.len() == 1 { all.push((*unsafe { nikaia_std::proven::read(&made, (0) as usize) }).clone()); }
+                earlier = unsafe { nikaia_std::proven::add::<i64>(earlier, 1) };
+            }
+            r += 1;
+        }
+    }
+    Some(all)
+}
+
+pub(crate) fn lg_congruence(arena: &TermArena, a: i64, b: i64, why: &mut LgWhy) -> Option<Vec<LgFormula>> {
+    let (la, ia) = match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(a)) {
+        SolverTerm::Read(l, i) => { let i = *i; let l = *l; (l, i) },
+        _ => return Some(vec![]),
+    };
+    let (lb, ib) = match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+        SolverTerm::Read(l, i) => { let i = *i; let l = *l; (l, i) },
+        _ => return Some(vec![]),
+    };
+    if !lg_same_list(arena, la, lb) { return Some(vec![]); }
+    let x = match lg_linear(arena, ia, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let y = match lg_linear(arena, ib, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let x_minus_y = match lg_overflowed(lg_sub(&x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let y_minus_x = match lg_overflowed(lg_scale(&x_minus_y.clone(), -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let below = match lg_overflowed(lg_add_constant_checked(&x_minus_y, 1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let above = match lg_overflowed(lg_add_constant_checked(&y_minus_x, 1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let ra = lg_variable(&format!("read#{}", a));
+    let rb = lg_variable(&format!("read#{}", b));
+    let ra_minus_rb = match lg_overflowed(lg_sub(&ra, &rb), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let rb_minus_ra = match lg_overflowed(lg_scale(&ra_minus_rb.clone(), -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let equal = LgFormula::And(vec![LgFormula::Le(ra_minus_rb), LgFormula::Le(rb_minus_ra)]);
+    Some(vec![LgFormula::Or(vec![LgFormula::Le(below), LgFormula::Le(above), equal])])
+}
+
+pub(crate) fn lg_same_list(arena: &TermArena, a: i64, b: i64) -> bool {
+    if a == b { return true; }
+    match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(a)) {
+        SolverTerm::Var(x) => match nikaia_std::index::get(&arena.nodes, nikaia_std::index::at(b)) {
+            SolverTerm::Var(y) => x == y,
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 pub(crate) fn lg_quotient_name(id: i64) -> String { format!("quot#{}", id) }
