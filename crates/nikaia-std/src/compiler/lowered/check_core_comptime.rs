@@ -297,7 +297,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         at_turn = Some(format!("{}:{}:{}", span.start, here.on, here.field.name));
         let local: Option<String> = check_core_comptime_field_local(&state, world, &read);
         if local.is_some() {
-            read = comptime_turn_marked(here.on, here.field.name, nikaia_std::index::or(local, || "".into()), &read);
+            read = comptime_turn_marked(&here.on, &here.field.name, nikaia_std::index::or(local.as_deref(), || ""), &read);
             marked = true;
         }
     }

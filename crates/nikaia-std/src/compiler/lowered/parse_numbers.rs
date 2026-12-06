@@ -193,8 +193,8 @@ pub fn number_at(text: &str, signed: bool) -> Number {
     }
     let mut magnitude: u64 = 0u64;
     if wrong.is_empty() {
-        let mut limit: String = String::from("18446744073709551615");
-        if signed { limit = String::from("9223372036854775808"); }
+        let mut limit = "18446744073709551615";
+        if signed { limit = "9223372036854775808"; }
         if radix == 10 {
             let digits = without_leading_zeros(&value);
             let mut scale_by: u64 = 1u64;
@@ -204,13 +204,13 @@ pub fn number_at(text: &str, signed: bool) -> Number {
                 scale_by = found.by;
                 scale_len = found.len;
             }
-            let mut widest: String = String::from("170141183460469231731687303715884105727");
-            if signed { widest = String::from("170141183460469231731687303715884105728"); }
-            if past(&digits, &widest) { wrong = too_big(); } else {
+            let mut widest = "170141183460469231731687303715884105727";
+            if signed { widest = "170141183460469231731687303715884105728"; }
+            if past(&digits, widest) { wrong = too_big(); } else {
                 let product = without_leading_zeros(&times(&digits, scale_by));
-                if !past(&product, &limit) { magnitude = magnitude_of(&product); } else if scale.is_some() {
+                if !past(&product, limit) { magnitude = magnitude_of(&product); } else if scale.is_some() {
                     let mut said = nikaia_std::block::Text::from(product.to_string());
-                    if past(&product, &widest) { said = nikaia_std::block::Text::from(widest.to_string()); }
+                    if past(&product, widest) { said = nikaia_std::block::Text::from(widest.to_string()); }
                     let mut sign = "";
                     if signed { sign = "-"; }
                     wrong = format!("`{}{}{}` is {}{}, which is too big: the largest integer types are `u64` and `i64`", sign, value, slice(&c, at, at + scale_len), sign, said);
