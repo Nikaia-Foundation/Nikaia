@@ -852,7 +852,28 @@ fn lower_package_in_book(
         library.absorb(Some(name), ledger.clone());
     }
     let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
-    let (mut own, checked) = crate::contracts::infer_package_parallel(&units, &library);
+    // **A file's `test` blocks** (#1147, #2082): lowered as functions
+    // (`modules_tests_as_functions`) with the list that names them
+    // (`modules_test_wrappers`), from the file parsed again. Parsed once,
+    // here: the ledger proves that parse and keeps the proof for its
+    // lowering (ADR-361 D17).
+    let tested: Vec<Option<Result<TestedParse>>> = paths
+        .iter()
+        .zip(&parsed)
+        .map(|(path, unit)| {
+            let has_tests =
+                nikaia_std::compiler::modules::modules_test_count(&unit.program.items) > 0;
+            has_tests.then(|| with_tests_as_functions(path, &parsed))
+        })
+        .collect();
+    let proved_as: Vec<Option<&crate::parser::Parsed>> = tested
+        .iter()
+        .map(|tests| match tests {
+            Some(Ok((again, _, _))) => Some(again),
+            _ => None,
+        })
+        .collect();
+    let (mut own, checked) = crate::contracts::infer_package_parallel(&units, &proved_as, &library);
     let inferred = own.clone();
     for (name, ledger) in ledgers {
         own.absorb(Some(&name), ledger);
@@ -932,7 +953,6 @@ fn lower_package_in_book(
     ) {
         let started = std::time::Instant::now();
         let (path, unit) = (&paths[at], &parsed[at]);
-        let has_tests = nikaia_std::compiler::modules::modules_test_count(&unit.program.items) > 0;
         let key = file_key(at);
         // **What the file asked of the book, kept beside its lowering**
         // (#2931): taken from the cache it asks nothing, and the book keeps
@@ -991,16 +1011,11 @@ fn lower_package_in_book(
         }
         let checking = started.elapsed();
         let facts = facts_reusable.then_some(checked.facts);
-        // **A file's `test` blocks** (#1147, #2082): lowered as functions
-        // (`modules_tests_as_functions`) with the list that names them
-        // (`modules_test_wrappers`). The file is parsed again for it, and the
-        // facts of the first check belong to the first parse.
-        let (tests, facts) = if has_tests {
-            (Some(with_tests_as_functions(path, &parsed)), None)
-        } else {
-            (None, facts)
-        };
-        if let Some(Err(e)) = &tests {
+        // **A file's `test` blocks**, from the parse made before the ledger:
+        // the facts of the first check belong to the first parse.
+        let tests = tested[at].as_ref();
+        let facts = if tests.is_some() { None } else { facts };
+        if let Some(Err(e)) = tests {
             return (
                 Err(anyhow::anyhow!("{}: {e}", path.display())),
                 started.elapsed(),
@@ -1012,7 +1027,7 @@ fn lower_package_in_book(
         // inferred here, against it and `std`, and the list runs a pausing
         // one through `block_on`.
         let with_tests;
-        let (unit, own, wrappers) = match &tests {
+        let (unit, own, wrappers) = match tests {
             Some(Ok((again, titles, stem))) => {
                 let (ledger, pausing) = with_test_contracts(again, &own, &library, titles.len());
                 with_tests = ledger;
@@ -1101,13 +1116,14 @@ fn lower_package_in_book(
     Ok((Package { files, proofs }, inferred))
 }
 
+/// A file parsed with its `test` blocks as functions, their titles and the
+/// stem of the list that names them.
+type TestedParse = (crate::parser::Parsed, Vec<String>, String);
+
 /// The file at `path` parsed again with its `test` blocks as functions, and
 /// the text of the list that names them, which `nikaia test --std` runs
 /// (#2082): compiled into the compiler, no `#[cfg(test)]`.
-fn with_tests_as_functions(
-    path: &Path,
-    all: &[crate::parser::Parsed],
-) -> Result<(crate::parser::Parsed, Vec<String>, String)> {
+fn with_tests_as_functions(path: &Path, all: &[crate::parser::Parsed]) -> Result<TestedParse> {
     let source = std::fs::read_to_string(path)?;
     let mut again = crate::parser::parse_unrefined(&source).map_err(|e| anyhow::anyhow!("{e}"))?;
     let read: Vec<&crate::parser::Parsed> = all.iter().collect();
@@ -1133,7 +1149,7 @@ fn with_tests_as_functions(
 /// (`modules_tests_as_functions`) that pauses, which is what makes the emitter
 /// write it as an `async fn`, and whether each pauses (#2316): its calls
 /// against `own` and `library`, as a `sync` promise would check them.
-fn with_test_contracts(
+pub(crate) fn with_test_contracts(
     again: &crate::parser::Parsed,
     own: &crate::contracts::Ledger,
     library: &crate::contracts::Ledger,
