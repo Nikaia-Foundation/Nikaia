@@ -1028,9 +1028,7 @@ pub mod io {
     /// [`read_here`], into `bytes`: emptied, grown where the file needs more
     /// room than it has, and handed back filled (#2859).
     fn read_here_into(named: Named<'_>, mut bytes: Vec<u8>) -> Option<Result<Vec<u8>>> {
-        use std::io::Read;
-
-        let mut file = match named.open(READ_AT_ONCE) {
+        let file = match named.open(READ_AT_ONCE) {
             Ok(file) => file,
             Err(e) => return Some(Err(e)),
         };
@@ -1043,7 +1041,17 @@ pub mod io {
         // end costs a turn rather than a reallocation (ADR-263 D3).
         bytes.clear();
         bytes.reserve_exact(size + 1);
-        Some(file.read_to_end(&mut bytes).map(|_| bytes))
+        Some(read_rest(&file, &mut bytes).map(|()| bytes))
+    }
+
+    /// **The file read to its end into `bytes`, whose room the size asked
+    /// above already holds**: `File::read_to_end` would ask the size again
+    /// (a second `statx` and an `lseek` a file, #3197's suite profile) before
+    /// the same reads, and a `Take` has no size to ask, so its reads go
+    /// straight into the spare room.
+    fn read_rest(file: &std::fs::File, bytes: &mut Vec<u8>) -> Result<()> {
+        use std::io::Read;
+        file.take(u64::MAX).read_to_end(bytes).map(|_| ())
     }
 
     /// The same for a write: opened as the ring opens it, and written here if
