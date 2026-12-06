@@ -1,0 +1,85 @@
+// `compare --tsv` (#3293) prints the rows of the daily benchmark history,
+// `solver LOGIC SOLVER MEDIAN WRONG`: per SMT-LIB logic, then `all`, the
+// median instructions over the files every solver solved and the files a
+// solver answered wrongly; every other line goes to standard error. The runs
+// are fixed ones, taken from `--runs`: no solver runs and ours is not built.
+// `--record` writes the runs it scored in the same form.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", tmp.join("files/qflia/seeds").path().to_text()])
+	process::run("mkdir", ["-p", tmp.join("files/qflra").path().to_text()])
+	let sat = "(set-logic QF_LIA)\n(set-info :status sat)\n(check-sat)\n"
+	let unsat = "(set-logic QF_LIA)\n(set-info :status unsat)\n(check-sat)\n"
+	fs::write("files/qflia/seeds/a.smt2", tmp, sat)
+	fs::write("files/qflia/seeds/b.smt2", tmp, unsat)
+	fs::write("files/qflia/c.smt2", tmp, sat)
+	fs::write("files/qflra/d.smt2", tmp, unsat)
+	let mut runs = "# z3 4.15.4 cvc5 1.4.2\n"
+	for line in [
+		"ours\tfiles/qflia/seeds/a.smt2\tsat\t5\t100\t3000000",
+		"z3\tfiles/qflia/seeds/a.smt2\tsat\t5\t100\t14000000",
+		"cvc5\tfiles/qflia/seeds/a.smt2\tsat\t5\t100\t19000000",
+		// Ours answers b wrongly: b leaves every median.
+		"ours\tfiles/qflia/seeds/b.smt2\tsat\t5\t100\t1000000",
+		"z3\tfiles/qflia/seeds/b.smt2\tunsat\t5\t100\t10000000",
+		"cvc5\tfiles/qflia/seeds/b.smt2\tunsat\t5\t100\t20000000",
+		"ours\tfiles/qflia/c.smt2\tsat\t5\t100\t5000000",
+		"z3\tfiles/qflia/c.smt2\tsat\t5\t100\t16000000",
+		"cvc5\tfiles/qflia/c.smt2\tsat\t5\t100\t21000000",
+		// Ours leaves d at `overflow`: d is in no median, and no wrong answer.
+		"ours\tfiles/qflra/d.smt2\toverflow\t5\t100\t-1",
+		"z3\tfiles/qflra/d.smt2\tunsat\t5\t100\t8000000",
+		"cvc5\tfiles/qflra/d.smt2\tunsat\t5\t100\t9000000",
+	] {
+		runs.push_str(f"{line}\n")
+	}
+	fs::write("runs.tsv", tmp, runs)
+	let out = process::run(
+		"env",
+		[
+			"Z3=/nonexistent/z3",
+			"CVC5=/nonexistent/cvc5",
+			nikaia,
+			"run",
+			f"{repo}/scripts/solver.nika",
+			"--",
+			"compare",
+			"--tsv",
+			"--runs",
+			"runs.tsv",
+			"--record",
+			"recorded.tsv",
+			"--files",
+			"files",
+		];
+		dir: tmp.path().to_text(),
+	)
+	println(f"exit {out.code}")
+	println("stdout:")
+	print(out.stdout)
+	println("stderr, the per-file lines:")
+	for line in out.stderr.lines() {
+		if line.contains(".smt2 [") { println(line.trim()) }
+	}
+	println("recorded:")
+	print(fs::read_to_string("recorded.tsv", tmp))
+}
