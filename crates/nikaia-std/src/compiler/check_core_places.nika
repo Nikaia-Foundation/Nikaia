@@ -765,6 +765,11 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	let found_field = declared[at]
 	let want: Ty = found_field.ty.clone()
 	bind(want, given, bound)
+	// **A shorthand over a lambda an untyped `let` bound keeps it** before
+	// it is stored (#3248), as `P { f: g }` does.
+	if value == null {
+		check_core_a_kept_shorthand(state, world, host, want, field, span)
+	}
 	// **A field holds what it is given** (ADR-collections-v4 D39), unless it is declared
 	// a view.
 	if !want.is_a_view() {
