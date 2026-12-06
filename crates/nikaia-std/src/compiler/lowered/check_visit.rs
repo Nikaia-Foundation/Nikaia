@@ -11,6 +11,7 @@ pub(crate) fn check_visit_children(expr: &Expr) -> Vec<&Expr> {
     out
 }
 
+#[inline(always)]
 pub(crate) fn check_visit_children_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
     match expr {
         Expr::Call { func, args, config, .. } => {
@@ -145,21 +146,88 @@ pub(crate) fn check_visit_expr_blocks(expr: &Expr) -> Vec<&Block> {
     out
 }
 
-pub(crate) fn check_visit_expr_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) {
-    if !check_visit_own_blocks_into(expr, out) { return; }
-    let mut waiting: Vec<&Expr> = vec![];
-    check_visit_children_into(expr, &mut waiting);
-    waiting.reverse();
-    while !waiting.is_empty() {
-        let next = match waiting.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
-        if check_visit_own_blocks_into(next, out) {
-            let start = waiting.len() as i64;
-            check_visit_children_into(next, &mut waiting);
-            waiting[nikaia_std::index::part_from(start..)].reverse();
-        }
+pub(crate) fn check_visit_expr_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) { if check_visit_own_blocks_into(expr, out) { check_visit_child_blocks_into(expr, out); } }
+
+pub(crate) fn check_visit_child_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) {
+    match expr {
+        Expr::Call { func, args, config, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            check_visit_expr_blocks_into(func, out);
+            for arg in args.iter() { check_visit_expr_blocks_into(arg, out); }
+            for option in config.iter() { check_visit_expr_blocks_into(&option.value, out); }
+        },
+        Expr::MethodCall { receiver, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            check_visit_expr_blocks_into(receiver, out);
+            for arg in args.iter() { check_visit_expr_blocks_into(arg, out); }
+            for option in config.iter() { check_visit_expr_blocks_into(&option.value, out); }
+        },
+        Expr::SafeMethod { receiver, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            check_visit_expr_blocks_into(receiver, out);
+            for arg in args.iter() { check_visit_expr_blocks_into(arg, out); }
+            for option in config.iter() { check_visit_expr_blocks_into(&option.value, out); }
+        },
+        Expr::Binary { lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            check_visit_expr_blocks_into(lhs, out);
+            check_visit_expr_blocks_into(rhs, out);
+        },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); check_visit_expr_blocks_into(expr, out); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); check_visit_expr_blocks_into(inner, out); },
+        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); check_visit_expr_blocks_into(inner, out); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); check_visit_expr_blocks_into(inner, out); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); check_visit_expr_blocks_into(expr, out); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_visit_expr_blocks_into(base, out); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); check_visit_expr_blocks_into(base, out); },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            check_visit_expr_blocks_into(base, out);
+            check_visit_expr_blocks_into(index, out);
+        },
+        Expr::Range { start, end, .. } => {
+            let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+            check_visit_expr_blocks_into(start, out);
+            check_visit_expr_blocks_into(end, out);
+        },
+        Expr::Tuple(parts, _) => { for part in parts.iter() { check_visit_expr_blocks_into(part, out); } },
+        Expr::Coalesce { value, fallback, .. } => {
+            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            check_visit_expr_blocks_into(value, out);
+            check_visit_expr_blocks_into(fallback, out);
+        },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); check_visit_expr_blocks_into(expr, out); },
+        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); check_visit_expr_blocks_into(cond, out); },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            check_visit_expr_blocks_into(value, out);
+            for arm in arms.iter() {
+                if arm.guard.is_some() { check_visit_expr_blocks_into(match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }, out); }
+                check_visit_expr_blocks_into(&arm.body, out);
+            }
+        },
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { if field.value.is_some() { check_visit_expr_blocks_into(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }, out); } } },
+        Expr::ListRepeat { value, count, .. } => {
+            let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
+            check_visit_expr_blocks_into(value, out);
+            check_visit_expr_blocks_into(count, out);
+        },
+        Expr::ListLit { items, .. } => { for item in items.iter() { check_visit_expr_blocks_into(item, out); } },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            check_visit_expr_blocks_into(base, out);
+            for field in fields.iter() { if field.value.is_some() { check_visit_expr_blocks_into(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }, out); } }
+        },
+        Expr::Return(value, _) => {
+            let value = nikaia_std::boxed::open(value);
+            if value.is_some() { check_visit_expr_blocks_into(match value { Some(__nikaia_value) => __nikaia_value, None => return }, out); }
+        },
+        Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { check_visit_expr_blocks_into(&arm.value, out); } },
+        _ => { },
     }
 }
 
+#[inline(always)]
 pub(crate) fn check_visit_own_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) -> bool {
     match expr {
         Expr::Block(block, _) => {
@@ -192,22 +260,26 @@ pub(crate) fn check_visit_own_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a 
 
 pub(crate) fn check_visit_stmt_blocks(stmt: &Stmt) -> Vec<&Block> {
     let mut out: Vec<&Block> = vec![];
+    check_visit_stmt_blocks_onto(stmt, &mut out);
+    out
+}
+
+pub(crate) fn check_visit_stmt_blocks_onto<'a>(stmt: &'a Stmt, out: &mut Vec<&'a Block>) {
     match stmt {
         Stmt::For { body, .. } => { out.push(body); },
         Stmt::While { body, .. } => { out.push(body); },
-        Stmt::Let { value, .. } => { check_visit_expr_blocks_into(value, &mut out); },
-        Stmt::Comptime { value, .. } => { check_visit_expr_blocks_into(value, &mut out); },
-        Stmt::Expr(value) => { check_visit_expr_blocks_into(value, &mut out); },
-        Stmt::Emit(value) => { check_visit_expr_blocks_into(value, &mut out); },
+        Stmt::Let { value, .. } => { check_visit_expr_blocks_into(value, out); },
+        Stmt::Comptime { value, .. } => { check_visit_expr_blocks_into(value, out); },
+        Stmt::Expr(value) => { check_visit_expr_blocks_into(value, out); },
+        Stmt::Emit(value) => { check_visit_expr_blocks_into(value, out); },
         Stmt::Assign { target, value, .. } => {
-            check_visit_expr_blocks_into(target, &mut out);
-            check_visit_expr_blocks_into(value, &mut out);
+            check_visit_expr_blocks_into(target, out);
+            check_visit_expr_blocks_into(value, out);
         },
-        Stmt::Return(value) => { if value.is_some() { check_visit_expr_blocks_into(match value { Some(__nikaia_value) => __nikaia_value, None => return out }, &mut out); } },
+        Stmt::Return(value) => { if value.is_some() { check_visit_expr_blocks_into(match value { Some(__nikaia_value) => __nikaia_value, None => return }, out); } },
         Stmt::Break => { },
         Stmt::Continue => { },
     }
-    out
 }
 
 #[inline(always)]

@@ -202,6 +202,9 @@ version = \"0.1.0\"
 [dependencies]
 yaml = {{ path = \"{repo}/packages/yaml\" }}
 
+[allow]
+untrusted-paths-read = [\"args\"]
+
 [build.x86_64-linux]
 opt-level = 3
 lto = true

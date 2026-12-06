@@ -493,6 +493,11 @@ pub struct CheckFlow {
 	/// The bindings a `let` bound to an element of a list this body made,
 	/// read whole (`let e = xs[0]`), by their ids (#1368).
 	pub made_elements: collections::BTreeSet[i64],
+	/// The bindings a `let` bound to a `Shared`, `SharedMut` or `Locked`
+	/// made of a number nothing typed (`SharedMut(0)`), by their ids: its
+	/// content is a number whatever its uses make it (ADR-285), which a pool
+	/// task may read at once (ADR-async-v7 D20, #3090).
+	pub shared_numbers: collections::BTreeSet[i64],
 	/// The reads of such an element, `xs[0]` or `e`, by their nodes, found
 	/// while the scope stands: a function's last value is asked after it.
 	pub made_element_reads: collections::BTreeSet[i64],
@@ -769,6 +774,7 @@ impl CheckFlow {
 			let_lambda_use: null,
 			lent_tail_leaves: collections::BTreeSet(),
 			made_elements: collections::BTreeSet(),
+			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
 			untyped_lambdas: collections::BTreeSet(),
