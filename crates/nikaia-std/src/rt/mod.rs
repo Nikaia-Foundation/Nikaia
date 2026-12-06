@@ -1019,29 +1019,31 @@ pub mod io {
     /// would otherwise wait in `open` for one, on this thread, before the
     /// `stat` below could send it to the runtime - and this thread is the one
     /// running the program. On a regular file the flag changes nothing and
-    /// costs no call; a FIFO's descriptor is dropped here, and the runtime
-    /// opens the path again where waiting is allowed.
-    fn read_here(named: Named<'_>) -> Option<Result<Vec<u8>>> {
-        read_here_into(named, Vec::new())
-    }
-
-    /// [`read_here`], into `bytes`: emptied, grown where the file needs more
-    /// room than it has, and handed back filled (#2859).
-    fn read_here_into(named: Named<'_>, mut bytes: Vec<u8>) -> Option<Result<Vec<u8>>> {
+    /// costs no call; a FIFO's descriptor is handed back, and the runtime
+    /// reads it where waiting is allowed (#3398: never closed and opened
+    /// again, see [`worker::Op::ReadOpened`]).
+    fn read_here(named: Named<'_>, mut bytes: Vec<u8>) -> Here {
         let file = match named.open(READ_AT_ONCE) {
             Ok(file) => file,
-            Err(e) => return Some(Err(e)),
+            Err(e) => return Here::Read(Err(e)),
         };
         let size = match file.metadata() {
             Ok(meta) if meta.is_file() => meta.len() as usize,
-            Ok(_) => return None,
-            Err(e) => return Some(Err(e)),
+            Ok(_) => return Here::Elsewhere(file),
+            Err(e) => return Here::Read(Err(e)),
         };
         // One byte past the size, as the ring asks for: the read that finds the
         // end costs a turn rather than a reallocation (ADR-263 D3).
         bytes.clear();
         bytes.reserve_exact(size + 1);
-        Some(read_rest(&file, &mut bytes).map(|()| bytes))
+        Here::Read(read_rest(&file, &mut bytes).map(|()| bytes))
+    }
+
+    /// What [`read_here`] came to: the read, or the descriptor of a file
+    /// that is not a regular one, still open, for the runtime to read.
+    enum Here {
+        Read(Result<Vec<u8>>),
+        Elsewhere(std::fs::File),
     }
 
     /// **The file read to its end into `bytes`, whose room the size asked
@@ -1083,62 +1085,75 @@ pub mod io {
     /// chooses it, and for the same reason: the choice is `std`'s, once, at
     /// startup.
     pub fn begin_read<'a>(named: impl Into<Named<'a>>) -> InFlight {
-        let named = named.into();
-        off_the_io_thread();
-        let runtime = handle();
-        // **ADR-263 D1**: on an idle runtime a regular file is read here.
-        if idle(runtime)
-            && let Some(done) = read_here(named)
-        {
-            return InFlight::Done(Some(done));
-        }
-        #[cfg(all(target_os = "linux", feature = "async-io"))]
-        if runtime.files() == Files::Completion {
-            let file = match named.open(READ_AT_ONCE) {
-                Ok(file) => file,
-                Err(e) => return InFlight::Done(Some(Err(e))),
-            };
-            match runtime
-                .with_ring(|ring| ring.begin_read(file))
-                .expect("`Files::Completion` means there is a ring")
-            {
-                Ok(Some(slot)) => return InFlight::held(slot),
-                // The `open` or the `stat` failed, which is a path walk and
-                // not a transfer: there was never anything on the ring.
-                Err(e) => return InFlight::Done(Some(Err(e))),
-                // Not a regular file (a FIFO, a device): read on a worker,
-                // which may wait in `open` for a writer (#2137).
-                Ok(None) => {}
-            }
-        }
-        #[cfg(not(all(target_os = "linux", feature = "async-io")))]
-        if runtime.files() == Files::Completion {
-            unreachable!("no completion queue off Linux");
-        }
-        let (reply, answer) = std::sync::mpsc::channel();
-        match runtime.workers.send(worker::Op::Read {
-            named: named.to_owned(),
-            reply,
-        }) {
-            true => InFlight::Worker(answer),
-            false => InFlight::Done(Some(Err(Error::other(
-                "the runtime has already been drained",
-            )))),
-        }
+        begin_read_with(named.into(), Vec::new())
     }
 
     /// [`begin_read`], into `bytes` where the file is read on this thread
     /// (#2859): a buffer a loop freed is read into again. Elsewhere `bytes`
     /// is dropped and the read is [`begin_read`]'s.
     pub fn begin_read_into<'a>(named: impl Into<Named<'a>>, bytes: Vec<u8>) -> InFlight {
-        let named = named.into();
+        begin_read_with(named.into(), bytes)
+    }
+
+    /// The two above. **A path is opened once** (#3398): the descriptor that
+    /// found a file is not a regular one goes to the worker as it is, since
+    /// closing it and opening the path again leaves a FIFO without a reader
+    /// for a moment - long enough for a writer to come, write, close and take
+    /// its bytes with it.
+    fn begin_read_with(named: Named<'_>, bytes: Vec<u8>) -> InFlight {
         off_the_io_thread();
-        if idle(handle())
-            && let Some(done) = read_here_into(named, bytes)
-        {
-            return InFlight::Done(Some(done));
+        let runtime = handle();
+        // **ADR-263 D1**: on an idle runtime a regular file is read here.
+        let opened = match idle(runtime) {
+            true => match read_here(named, bytes) {
+                Here::Read(done) => return InFlight::Done(Some(done)),
+                Here::Elsewhere(file) => Some(file),
+            },
+            false => None,
+        };
+        #[cfg(all(target_os = "linux", feature = "async-io"))]
+        let opened = match opened {
+            None if runtime.files() == Files::Completion => {
+                let file = match named.open(READ_AT_ONCE) {
+                    Ok(file) => file,
+                    Err(e) => return InFlight::Done(Some(Err(e))),
+                };
+                match runtime
+                    .with_ring(|ring| ring.begin_read(file))
+                    .expect("`Files::Completion` means there is a ring")
+                {
+                    Ok(Ok(slot)) => return InFlight::held(slot),
+                    // The `open` or the `stat` failed, which is a path walk and
+                    // not a transfer: there was never anything on the ring.
+                    Err(e) => return InFlight::Done(Some(Err(e))),
+                    // Not a regular file (a FIFO, a device): read on a worker,
+                    // which may wait there for a writer (#2137).
+                    Ok(Err(file)) => Some(file),
+                }
+            }
+            opened => opened,
+        };
+        #[cfg(not(all(target_os = "linux", feature = "async-io")))]
+        if runtime.files() == Files::Completion {
+            unreachable!("no completion queue off Linux");
         }
-        begin_read(named)
+        let (reply, answer) = std::sync::mpsc::channel();
+        let op = match opened {
+            #[cfg(target_os = "linux")]
+            Some(file) => worker::Op::ReadOpened { file, reply },
+            // Off Linux a FIFO's `poll` before any writer is not specified to
+            // wait, so the path is opened again there, waiting in `open`.
+            _ => worker::Op::Read {
+                named: named.to_owned(),
+                reply,
+            },
+        };
+        match runtime.workers.send(op) {
+            true => InFlight::Worker(answer),
+            false => InFlight::Done(Some(Err(Error::other(
+                "the runtime has already been drained",
+            )))),
+        }
     }
 
     /// Start writing `bytes` to `path`, and hand back the operation.
