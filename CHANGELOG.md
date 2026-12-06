@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1640] — 2026-12-06
+
+**bounds report: the catch-all "no fact bounds what it reads" split into seven reasons that name what is missing (#3284)**
+- The bounds report names what an open site lacks - a fixed index, a call's result, a value out of `??`, a name a pattern binds, a name a loop sets to other than a step, an index held in a field, an index counted back from the end - where it said "no fact bounds what it reads"; that catch-all keeps 88 of its 851 sites
+
 ## [0.0.1639] — 2026-12-06
 
 **The bounds walk fills one shape list per walk, not one per question (#3332)**
