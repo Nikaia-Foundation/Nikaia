@@ -49,13 +49,16 @@ pub struct HashMap<K, V, S = Keyed> {
 // ---------------------------------------------------------------------------
 
 /// The hash of a key, the one `hash_builder.hash_one(key)` gives, worked out
-/// inline for a text key under the fast hasher.
+/// inline for a text key under the fast hasher (`runtime::fx_text`). The two
+/// must agree, not only for the map's own calls: a key the map cannot read as
+/// bytes (`block::Text`, a program's `String`) is hashed by `hash_one`, and a
+/// `str` looked up among such keys by the inline path (#3347).
 #[inline(always)]
 fn hash_of<Q: Hash + ?Sized, S: BuildHasher>(hash_builder: &S, key: &Q) -> u64 {
     if text_key::same::<S, Fast>()
         && let Some(bytes) = text_key::bytes(key)
     {
-        return crate::hash::fx_text(bytes);
+        return crate::runtime::fx_text(bytes);
     }
     hash_builder.hash_one(key)
 }

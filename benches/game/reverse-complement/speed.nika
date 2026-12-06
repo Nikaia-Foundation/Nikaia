@@ -6,11 +6,19 @@
 // read. Sixteen letters at a time are complemented by two lookups in tables of
 // sixteen (`std::simd`, ADR-377 D10), reversed by a constant shuffle and
 // written back with one store (D14); the rest of a run goes through a table of
-// the 256 bytes.
+// the 256 bytes. A CPU level without a lookup of sixteen bytes (the baseline
+// `x86-64`, no `pshufb`) would look each byte up alone, at twice the cost of
+// the table: there every letter goes through the table (ADR-371 D6).
 //
 //     nikaia run speed.nika < fasta-output.txt
 use std::io
 use std::simd
+use std::target
+
+// Whether the level the program is built for looks up sixteen bytes in one
+// instruction: decided while it is built, so the path not taken is not in
+// the binary.
+comptime BYTE_LOOKUP: bool = target::has(target::Instruction::ByteLookup)
 
 // The complement of one IUB code, upper or lower case, in upper case.
 fn complement(b: u8) -> u8 {
@@ -115,7 +123,7 @@ fn reverse_complement(mut data: Vec[u8], table: Array[u8, 256], start: i64, end:
 				return
 			}
 			let mut k = 0
-			while k + 16 <= n {
+			while BYTE_LOOKUP && k + 16 <= n {
 				let a: simd::Fixed[u8, 16] = simd::load(data, i + k)
 				let b: simd::Fixed[u8, 16] = simd::load(data, j - k - 15)
 				simd::store(data, i + k, reversed_complements(b))

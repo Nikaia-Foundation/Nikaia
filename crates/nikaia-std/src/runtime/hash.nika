@@ -112,6 +112,26 @@ pub fn hash_long(bytes: Bytes) -> u64 sync {
     return multiply_mix(s0, s1) ^ (len as u64)
 }
 
+/// **What `FxHasher` gives a text** (`str`'s `Hash`: the bytes, then the
+/// byte `0xff`), worked out without a hasher: the map's hash of a text key
+/// under the fast hasher (`map.rs`'s `hash_of`). A key of up to 16 bytes is
+/// hashed inline, a longer one by the call.
+///
+/// **It has to be `FxHasher`'s value** (#3347): a program's `String` key is a
+/// block's text (`block::Text`), which the map cannot read as bytes, so the
+/// map hashes it through `FxHasher` and the `str`'s `Hash`, while a `str`
+/// looked up in the same map comes here. Without the `0xff` round the two
+/// differ and the lookup misses (`a_cloned_get_over_either_map_gives_the_value`
+/// and 13 more tests of `tests/compiler`). The round cannot leave `FxHasher`
+/// either: `Hasher::write_str`, the one hook for it, is unstable (ADR-001 D1).
+@inline(always)
+pub fn fx_text(bytes: Bytes) -> u64 sync {
+    if bytes.len() <= 16 {
+        return fx_finish(fx_add(fx_add(0, hash_short(bytes)), 0xff))
+    }
+    return fx_finish(fx_add(fx_add(0, hash_long(bytes)), 0xff))
+}
+
 /// What the fast hasher gives a run of bytes written alone: one step from a
 /// zero state, then the finish.
 fn hash_of(bytes: Bytes) -> u64 sync {
