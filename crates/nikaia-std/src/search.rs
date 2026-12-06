@@ -35,7 +35,7 @@ impl TextNeedle for str {
     #[inline]
     fn first_in(&self, text: &str) -> Option<usize> {
         match one_byte(self) {
-            Some(byte) => memchr::memchr(byte as u8, text.as_bytes()),
+            Some(byte) => first_byte(byte as u8, text.as_bytes()),
             None => text.find(self),
         }
     }
@@ -117,7 +117,7 @@ impl TextNeedle for char {
     #[inline]
     fn first_in(&self, text: &str) -> Option<usize> {
         if self.is_ascii() {
-            return memchr::memchr(*self as u8, text.as_bytes());
+            return first_byte(*self as u8, text.as_bytes());
         }
         text.find(*self)
     }
@@ -178,6 +178,60 @@ pub fn find<N: TextNeedle + ?Sized>(text: &str, needle: &N, from: i64) -> Option
     }
     let at = needle.first_in(&text[start..])?;
     i64::try_from(start + at).ok()
+}
+
+/// **Where `byte` first stands in `hay`** (#3358): `memchr`'s answer, with
+/// the first 16 bytes compared inline. The crate is built for long
+/// haystacks: each call pays its run-time choice of searcher and a prologue
+/// before the first compare, about 55 instructions a row of 1BRC's
+/// `naive.nika`, whose `;` stands within 16 bytes of a line of 15 on average.
+/// So a haystack of 8 bytes or more has its head read as two words, the
+/// second at 8 or, in one shorter than 16, ending at its end (the two
+/// overlap, and a hit in the first decides first); only the rest past 16
+/// bytes, and a haystack below 8, go to `memchr`. The words are safe Rust,
+/// so this crate stays free of `unsafe` (ADR-218).
+#[inline]
+fn first_byte(byte: u8, hay: &[u8]) -> Option<usize> {
+    let len = hay.len();
+    if len < 8 {
+        return memchr::memchr(byte, hay);
+    }
+    let splat = u64::from_ne_bytes([byte; 8]);
+    let first = word_at(hay, 0);
+    if let Some(at) = first_in_word(first, splat) {
+        return Some(at);
+    }
+    let second_at = (len - 8).min(8);
+    if let Some(at) = first_in_word(word_at(hay, second_at), splat) {
+        return Some(second_at + at);
+    }
+    if len <= 16 {
+        return None;
+    }
+    memchr::memchr(byte, &hay[16..]).map(|at| at + 16)
+}
+
+/// The 8 bytes of `hay` from `at`, little-endian, so that the first byte is
+/// the lowest. The caller keeps `at + 8` within `hay`.
+#[inline(always)]
+fn word_at(hay: &[u8], at: usize) -> u64 {
+    let bytes: &[u8; 8] = hay[at..]
+        .first_chunk()
+        .expect("the caller keeps 8 bytes from `at`");
+    u64::from_le_bytes(*bytes)
+}
+
+/// The first byte of `word` (lowest first) equal to the byte `splat` holds
+/// eight times. A byte of `word ^ splat` is zero where they are equal; the
+/// subtraction borrows into the byte above a zero byte only, so the lowest
+/// flagged byte is the first zero exactly.
+#[inline(always)]
+fn first_in_word(word: u64, splat: u64) -> Option<usize> {
+    const LOW: u64 = u64::from_ne_bytes([0x01; 8]);
+    const HIGH: u64 = u64::from_ne_bytes([0x80; 8]);
+    let x = word ^ splat;
+    let zero = x.wrapping_sub(LOW) & !x & HIGH;
+    (zero != 0).then(|| (zero.trailing_zeros() / 8) as usize)
 }
 
 /// The `char` a one-byte needle is. A byte of valid UTF-8 that is a whole

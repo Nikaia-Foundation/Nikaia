@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1643 (Draft)
+**Version:** 0.0.1644 (Draft)
 **Date:** 2026-12-06
 
 ---
@@ -1233,7 +1233,7 @@ let bright_pixels = pixels.par_iter()
 let pages = urls.par_iter(limit: 8).map fn(u) { http::get(u) }.collect()
 ```
 
-**One rule set for every chain, the same as for `async`.** The results come back in input order. Every failure is kept: the first in input order is thrown where the call returns, the others are its `secondary` list in input order (Part I 7.1). A full block fails only its element, with `task::OverBudget`; a panic cancels the other elements, and the call throws `task::Crashed`. A lambda is checked as two of its runs at once would be: one that writes stdout or another resource is refused (`NK2104`), naming it, unless the chain is `limit: 1` written as the literal; one that changes a name bound outside it is `NK2107`, whatever its `limit:`. Where the committed ledger had a chain running in pieces and its lambda can now pause, the build warns (`NK2119`) at the call that made it pause; committing the ledger acknowledges it. What the rules add is paid only where the compiler knows it is needed: a failure slot only for a lambda that can throw, its list allocated on the failure path; a block reset only for a lambda that allocates and keeps memory; every check at compile time.
+**One rule set for every chain, the same as for `async`.** The results come back in input order. Every failure is kept: the first in input order is thrown where the call returns, the others are its `secondary` list in input order (Part I 7.1). A full block fails only its element, with `task::OverBudget`; a panic cancels the other elements, and the call throws `task::Crashed`. A lambda is checked as two of its runs at once would be: one that writes a resource in a way whose order matters is refused (`NK2104`), naming it, unless the chain is `limit: 1` written as the literal; whole lines from `println`, `File::line` on an appending handle, commuting `update`s and a `SharedMut::any_order` value are accepted as they are between tasks ([ADR-races-v1](adr/adr-races-v1.md) D1-D4), and their order is open; one that changes a name bound outside it is `NK2107`, whatever its `limit:`. Where the committed ledger had a chain running in pieces and its lambda can now pause, the build warns (`NK2119`) at the call that made it pause; committing the ledger acknowledges it. What the rules add is paid only where the compiler knows it is needed: a failure slot only for a lambda that can throw, its list allocated on the failure path; a block reset only for a lambda that allocates and keeps memory; every check at compile time.
 
 **A chain beside the code after it** is one task: `let pages = async urls.par_iter().map fn(u) { http::get(u) }.collect()` runs the chain while the next statements run, and is waited for where `pages` is first named (Part I 8.1.2).
 

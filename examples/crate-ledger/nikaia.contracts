@@ -14,5 +14,5 @@ sync = "inferred"
 throws = ["io::IoError"]
 locks = true
 places = true
-touches = ["stdout write"]
+touches = ["stdout line"]
 signature = "()"

@@ -2306,6 +2306,7 @@ impl EmitState {
         Ok(match func {
             Expr::Path(segments, _) => {
                 if segments.len() != 2 || args.len() != 1 { return Ok(false); }
+                if emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "SharedMut" && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "any_order" && config.is_empty() { return Ok(self.emit_call_by_name(world, walk, out, host, "SharedMut", args, config, depth, flow, scope)?); }
                 if emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) != "SharedMut" || emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) != "supervised" { return Ok(false); }
                 let count = self.emit_call_hull_count(host, walk, scope, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
                 let hulls = match self.hull_new(world, host.crossings_are_possible(), walk.trusting, "SharedMut", &count) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };

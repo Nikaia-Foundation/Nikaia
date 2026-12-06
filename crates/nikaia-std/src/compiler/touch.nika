@@ -31,6 +31,11 @@ pub struct Reached {
 	/// Where the argument was not readable, so `named` is not a name.
 	pub unknown: bool,
 	pub write: bool,
+	/// **How it writes, where two such writes may run in any order**
+	/// (ADR-races-v1 D1-D4): `line` for whole lines, `add`, `max`, `min` or
+	/// `insert` for an update of one commuting family, `any_order` for a
+	/// door on a `SharedMut::any_order` value; empty for any other access.
+	pub how: String,
 }
 
 impl Reached {
@@ -56,6 +61,19 @@ impl Reached {
 	/// what the other one sees.
 	fn conflicts_with(ref self, other: ref Reached) -> bool {
 		return (self.write || other.write) && self.might_be_same(other)
+	}
+
+	/// **Whether two writes may run in any order** (ADR-races-v1 D1-D4):
+	/// both write the same kind the same way, a way that keeps every order
+	/// alike - whole lines to one stream, updates of one commuting family,
+	/// doors on a value made with `SharedMut::any_order`. Only tasks ask
+	/// it: two statements of one line keep their order all the same.
+	pub fn in_any_order(ref self, other: ref Reached) -> bool {
+		return self.write
+			&& other.write
+			&& self.how.len() > 0
+			&& self.how == other.how
+			&& self.kind == other.kind
 	}
 }
 
@@ -362,17 +380,36 @@ pub fn touches_infer(
 /// parameter (none first), then the resource a literal named (none first),
 /// then read before write - the order the derive gave while `Touch` was Rust
 /// (ADR-204 §4), so a ledger written before and after reads the same. A touch
-/// twice is kept once.
+/// twice is kept once, and a whole line beside a write of the same resource
+/// goes.
 fn in_ledger_order(touches: ref Vec[Touch]) -> Vec[Touch] {
-	let mut found: collections::BTreeMap[(String, String?, String?, bool), Touch] = collections::BTreeMap()
+	let mut found: collections::BTreeMap[(String, String?, String?, bool, bool), Touch] = collections::BTreeMap()
 	for touch in touches {
 		found.insert(
-			(touch.kind.clone(), touch.parameter?.clone(), touch.named?.clone(), touch.write),
+			(
+				touch.kind.clone(),
+				touch.parameter?.clone(),
+				touch.named?.clone(),
+				touch.write,
+				touch.line,
+			),
 			touch.clone(),
 		)
 	}
+	// A whole line beside a write of the same resource says nothing more: the
+	// write meets what the line would (ADR-races-v1 D1).
 	let mut kept: Vec[Touch] = []
-	for (_, touch) in found {
+	for (_, touch) in found.iter() {
+		if touch.line
+			&& found.contains_key((
+				touch.kind.clone(),
+				touch.parameter?.clone(),
+				touch.named?.clone(),
+				true,
+				false,
+			)) {
+				continue
+			}
 		kept.push(touch.clone())
 	}
 	return kept
@@ -478,7 +515,13 @@ fn lock_unnamed(touch: ref Touch) -> Touch {
 	if touch.parameter == null {
 		return touch.clone()
 	}
-	return Touch { kind: touch.kind.clone(), parameter: null, named: null, write: touch.write }
+	return Touch {
+		kind: touch.kind.clone(),
+		parameter: null,
+		named: null,
+		write: touch.write,
+		line: touch.line,
+	}
 }
 
 /// **What a callee's touch is in its caller's words** (ADR-288 D23, #2953):
@@ -504,6 +547,7 @@ fn passed_on(touch: ref Touch, passes: ref Vec[TouchPass], callee: ref String) -
 				parameter: mine,
 				named: null,
 				write: touch.write,
+				line: touch.line,
 			})
 		}
 	}
@@ -885,6 +929,7 @@ fn methods_reach(
 					parameter: call.param.clone(),
 					named: null,
 					write: touch.write,
+					line: touch.line,
 				}
 				if !holds_touch(reach.outside, mine) {
 					reach.outside.push(mine)
@@ -968,6 +1013,7 @@ fn absorb(
 				parameter: handed[touch.parameter ?? ""]?.clone(),
 				named: null,
 				write: touch.write,
+				line: touch.line,
 			}
 			if !holds_touch(reach.outside, mine) {
 				reach.outside.push(mine)
@@ -983,6 +1029,7 @@ fn absorb(
 				parameter: null,
 				named: named,
 				write: touch.write,
+				line: touch.line,
 			}
 			if !holds_touch(reach.outside, mine) {
 				reach.outside.push(mine)
@@ -1089,7 +1136,13 @@ fn door_at(
 					else => "",
 				}
 				if doors.locks.contains(on) {
-					let touch = Touch { kind: "lock", parameter: on, named: null, write: write }
+					let touch = Touch {
+						kind: "lock",
+						parameter: on,
+						named: null,
+						write: write,
+						line: false,
+					}
 					if !holds_touch(doors.named, touch) {
 						doors.named.push(touch)
 					}
@@ -1165,7 +1218,8 @@ fn holds_touch(touches: ref Vec[Touch], touch: ref Touch) -> bool {
 		if one.kind == touch.kind
 			&& one.parameter == touch.parameter
 			&& one.named == touch.named
-			&& one.write == touch.write {
+			&& one.write == touch.write
+			&& one.line == touch.line {
 				return true
 			}
 	}
@@ -1175,7 +1229,7 @@ fn holds_touch(touches: ref Vec[Touch], touch: ref Touch) -> bool {
 // --- Tests moved from the compiler's `contracts::touch` (ADR-294, #125) ---
 
 fn touch_test_reached(kind: String, named: String?, write: bool) -> Reached {
-	return Reached { kind: kind, named: named, unknown: false, write: write }
+	return Reached { kind: kind, named: named, unknown: false, write: write, how: "" }
 }
 
 test "a touch round trips through its text" {
@@ -1294,7 +1348,13 @@ fn touch_test_node(
 		passes: [],
 	}
 	for kind in outside {
-		reach.outside.push(Touch { kind: kind.clone(), parameter: null, named: null, write: true })
+		reach.outside.push(Touch {
+			kind: kind.clone(),
+			parameter: null,
+			named: null,
+			write: true,
+			line: false,
+		})
 	}
 	for callee in calls {
 		reach.calls.insert(callee.clone())
@@ -1358,7 +1418,10 @@ test "the per-function touches entry gives the whole-package column" {
 	// `p, q` and `x, y` are the recursive groups.
 	assert(pair == 2)
 	let mut stored: collections::BTreeMap[String, Vec[Touch]] = collections::BTreeMap()
-	stored.insert("b", [Touch { kind: "stdout", parameter: null, named: null, write: true }])
+	stored.insert(
+		"b",
+		[Touch { kind: "stdout", parameter: null, named: null, write: true, line: false }],
+	)
 	let alone: Vec[String] = ["a"]
 	let head = touches_of_unit(alone, graph.reaches, stored)
 	assert(touch_test_texts(head["a"]?.clone() ?? []) == touch_test_texts(whole["a"]?.clone() ?? []))
@@ -1367,7 +1430,7 @@ test "the per-function touches entry gives the whole-package column" {
 /// A resource the compiler could not name might be any of them: the
 /// fail-closed half.
 test "an unnameable resource conflicts with its whole kind" {
-	let unknown = Reached { kind: "file", named: null, unknown: true, write: true }
+	let unknown = Reached { kind: "file", named: null, unknown: true, write: true, how: "" }
 	let read = touch_test_reached("file", "a.txt", false)
 	assert(unknown.conflicts_with(read))
 	assert(read.conflicts_with(unknown))
@@ -1383,7 +1446,7 @@ test "a lock parameter is mapped on through a call" {
 		methods: collections::BTreeMap(),
 		reaches: collections::BTreeMap(),
 	}
-	let ran = Touch { kind: "lock", parameter: "ran", named: null, write: true }
+	let ran = Touch { kind: "lock", parameter: "ran", named: null, write: true, line: false }
 	let work = Reach { unknown: false, outside: [ran], calls: collections::BTreeSet(), passes: [] }
 	graph.reaches.insert("work", work)
 	let mut handed: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -1404,7 +1467,7 @@ test "a lock parameter is mapped on through a call" {
 	}
 	main.calls.insert("work")
 	graph.reaches.insert("main", main)
-	let p = Touch { kind: "lock", parameter: "p", named: null, write: false }
+	let p = Touch { kind: "lock", parameter: "p", named: null, write: false, line: false }
 	let mut again = Reach {
 		unknown: false,
 		outside: [p],

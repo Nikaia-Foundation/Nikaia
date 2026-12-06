@@ -313,7 +313,7 @@ program accepts shows up there in review:
 [fn."main"]
 sync = "inferred"
 locks = true
-touches = ["stdout write"]
+touches = ["stdout line"]
 requires = ["total >= 0", "tip <= 30", "people > 0"]
 from = ["assert(total >= 0)", "assert(tip <= 30)", "assert(people > 0)"]
 signature = "(total: i64, people: i64; tip: i64 = 0)"

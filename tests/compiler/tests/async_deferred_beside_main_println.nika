@@ -1,8 +1,8 @@
 // A deferred handle's window begins at its `start()` (ADR-async-v7 D12): a
-// `println` before it runs alone, one after it meets the task's on stdout,
-// NK2104 (#2643).
+// `println` before it runs alone, one after it meets the task's `print`, part
+// of a line, on stdout, NK2104 (#2643, ADR-races-v1 D1).
 fn main() throws {
-	let mut h = async(deferred) fn { println("x") }
+	let mut h = async(deferred) fn { print("x") }
 	println("before")
 	h.start()
 	println("y")

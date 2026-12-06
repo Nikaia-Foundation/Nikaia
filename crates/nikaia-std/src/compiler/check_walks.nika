@@ -588,6 +588,7 @@ fn check_walks_resource_door(
 				named: name.clone(),
 				unknown: false,
 				write: touch.write,
+				how: if touch.line { "line" } else { "" },
 			})
 		} else if touch.parameter == null {
 			reaches.push(Reached {
@@ -595,6 +596,7 @@ fn check_walks_resource_door(
 				named: touch.named?.clone(),
 				unknown: false,
 				write: touch.write,
+				how: if touch.line { "line" } else { "" },
 			})
 		} else {
 			return CheckWalksDoor::NotADoor
@@ -656,11 +658,26 @@ fn check_walks_door_on(
 	}
 	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in(value, words, mentions)
+	// **How it writes** (ADR-races-v1 D3, D4): any door that writes a
+	// `SharedMut::any_order`, else an `update` of a `SharedMut` whose lambda
+	// is one statement of a commuting family.
+	let marked = match state.binding(name) {
+		bound => state.flow.any_order_locks.contains(bound.id),
+		null => false,
+	}
+	let how: String = if lock == "SharedMut" && write && marked {
+		"any_order"
+	} else if lock == "SharedMut" && door == "update" && args.len() == 1 {
+		check_walks_update_family(args[0], held, words)
+	} else {
+		""
+	}
 	let mut reaches: Vec[Reached] = [Reached {
 		kind: "lock",
 		named: name.clone(),
 		unknown: false,
 		write: write,
+		how: how,
 	}]
 	for arg in args {
 		let inside = check_walks_task_operations(state, arg, words, walking)
@@ -675,6 +692,140 @@ fn check_walks_door_on(
 		reaches: reaches,
 		callee: f"{lock}::{door}",
 	})
+}
+
+/// **The commuting family of an `update`'s lambda** (ADR-races-v1 D3):
+/// `add` for `v += k` or `v -= k`, `max` for `v = v.max(k)`, `min` for `v =
+/// v.min(k)` (Nikaia's spelling of `max(v, k)`, either side the value), and
+/// `insert` for `v.insert(x)` on a set, where `k` and `x` do not read the
+/// value; empty for any other lambda. `lock` is the `SharedMut[T]`'s type.
+fn check_walks_update_family(
+	lambda: ref Expr,
+	lock: ref Ty,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	return match lambda {
+		Expr::Closure { params, body, .. } => {
+			if params.len() != 1 || body.stmts.len() != 1 {
+				return ""
+			}
+			let value = words.resolve(params[0]).clone()
+			match body.stmts[0].node {
+				Stmt::Assign { target, op, value: written } => check_walks_assign_family(
+					value,
+					target,
+					op,
+					written,
+					words,
+				),
+				Stmt::Expr(written) => check_walks_insert_family(value, written, lock, words),
+				else => "",
+			}
+		},
+		else => "",
+	}
+}
+
+// `v += k`, `v -= k`, `v = v.max(k)`, `v = k.min(v)`: the family, or empty.
+fn check_walks_assign_family(
+	value: ref String,
+	target: ref Expr,
+	op: ref BinaryOp?,
+	written: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	if !check_walks_is_the_value(target, value, words) {
+		return ""
+	}
+	if op != null {
+		let applied = op ?? return ""
+		let adds = match applied {
+			BinaryOp::Add => true,
+			BinaryOp::Sub => true,
+			else => false,
+		}
+		if !adds || check_walks_reads_the_value(written, value, words) {
+			return ""
+		}
+		return "add"
+	}
+	return match written {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			let named = words.resolve(method).clone()
+			if (named != "max" && named != "min") || args.len() != 1 || config.len() != 0 {
+				return ""
+			}
+			let on_value = check_walks_is_the_value(receiver, value, words)
+				&& !check_walks_reads_the_value(args[0], value, words)
+			let of_value = check_walks_is_the_value(args[0], value, words)
+				&& !check_walks_reads_the_value(receiver, value, words)
+			if !on_value && !of_value {
+				return ""
+			}
+			named
+		},
+		else => "",
+	}
+}
+
+// `v.insert(x)` on a set, `x` not reading `v`: `insert`, or empty.
+fn check_walks_insert_family(
+	value: ref String,
+	written: ref Expr,
+	lock: ref Ty,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	let held = match lock {
+		Ty::Named { args, .. } => if args.len() == 1 { args[0].clone() } else { return "" },
+		else => return "",
+	}
+	let set = match held {
+		Ty::Named { name, .. } => name == "collections::BTreeSet"
+			|| name == "collections::HashSet"
+			|| name == "BTreeSet"
+			|| name == "HashSet"
+			|| name == "Set",
+		else => false,
+	}
+	if !set {
+		return ""
+	}
+	return match written {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if words.resolve(method) != "insert"
+				|| args.len() != 1
+				|| config.len() != 0
+				|| !check_walks_is_the_value(receiver, value, words)
+				|| check_walks_reads_the_value(args[0], value, words) {
+					return ""
+				}
+			"insert"
+		},
+		else => "",
+	}
+}
+
+// Whether `expr` is the bare name `value`.
+fn check_walks_is_the_value(
+	expr: ref Expr,
+	value: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return match expr {
+		Expr::Variable(name, _) => words.resolve(name) == value,
+		else => false,
+	}
+}
+
+// Whether `expr` names `value` anywhere.
+fn check_walks_reads_the_value(
+	expr: ref Expr,
+	value: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(expr, words, named)
+	return named.contains(value)
 }
 
 /// **A `par_iter` lambda meets its own other runs** (ADR-async-v7 D26, Part
@@ -716,7 +867,7 @@ fn check_walks_a_lambda_against_itself(
 		reaches: reaches,
 		callee: "",
 	}
-	let found = verdict(own, own)
+	let found = verdict_beside(own, own)
 	if found.is_overlap() {
 		return
 	}
@@ -750,7 +901,7 @@ fn check_walks_task_clash(earlier: ref CheckWalksTask, later: ref CheckWalksTask
 fn check_walks_operations_clash(first: ref Vec[Operation], second: ref Vec[Operation]) -> Verdict? {
 	for a in first {
 		for b in second {
-			let found = verdict(a, b)
+			let found = verdict_beside(a, b)
 			if !found.is_overlap() {
 				return found
 			}

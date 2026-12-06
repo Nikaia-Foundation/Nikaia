@@ -2490,6 +2490,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
             let typed = check_core_stmt_let(state, world, host, names, shape, mutable, mut_names, deep, (ty).as_ref(), value, span);
             check_core_stmt_a_stream_let(state, world, names, shape, mutable, (ty).as_ref(), value, span);
             check_core_stmt_a_pending_task(state, world, names, value);
+            check_core_stmt_an_any_order_lock(state, world, names, value);
             typed
         },
         Stmt::Comptime { name, ty, value, bounds } => { let name = *name; check_core_comptime_binding(state, world, host, name, (ty).as_ref(), value, bounds, span) },
@@ -2518,6 +2519,25 @@ pub(crate) fn check_core_stmt_a_pending_task(state: &mut CheckState, world: &Che
             }
         },
         _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_any_order_lock(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr) {
+    if names.len() != 1 { return; }
+    let made = match value {
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
+            Expr::Path(segments, _) => segments.len() == 2 && args.len() == 1 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == "SharedMut" && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "any_order",
+            _ => false,
+        } },
+        _ => false,
+    };
+    if !made { return; }
+    let name = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+    match state.binding(&name) {
+        Some(ref bound) => { state.flow.any_order_locks.insert(bound.id); },
+        None => { },
     }
 }
 

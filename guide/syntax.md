@@ -556,10 +556,11 @@ The compiler checks that a task has something to run beside: an `async` whose va
 needed in the very next line is refused, and the message suggests removing the word. It
 refuses a jump such as `return` out of a task, a group that starts no task, and an `async`
 inside a loop's body, where the number of tasks would not stand in the source (use
-`par_iter`). It refuses two tasks that could change the same value at once, or both write
-to standard output, and a line that changes a value a running task reads (`NK2104`), and
-names what they share. Where the compiler cannot tell what a call touches, it does not
-refuse. A task's error reaches the place where the program waits, and the compiler asks
+`par_iter`). It refuses two tasks that could change the same value at once, or where one
+writes part of a line to standard output (`print`) and the other writes there too, and a
+line that changes a value a running task reads (`NK2104`), and names what they share.
+Whole lines (`println`) stay whole and come out in any order, so they are not refused.
+Where the compiler cannot tell what a call touches, it does not refuse. A task's error reaches the place where the program waits, and the compiler asks
 for it to be handled there. Each task gets a memory block of its own, and a task that
 uses it up ends with `task::OverBudget` while the rest of the program runs on; memory a
 Rust crate or a C library allocates for itself is not counted.
@@ -586,7 +587,11 @@ A value that a task changes while the rest of the program goes on is put into a
 also refuses code that would wait for I/O while holding it. Two tasks of one group that
 both write the same `SharedMut` are refused (`NK2104`), and so is a `get` written beside
 a task's `update`: give each task its own value, or read it after the group has ended, as
-above.
+above. Updates that give the same result in any order are not refused: each adds to the
+value (`v += k`), each takes the larger (`v = v.max(k)`) or each the smaller, or each
+inserts into a set. A value made with `SharedMut::any_order(v)` says that any order of
+its updates is fine, so no pair of `update` and `set` on it is refused; a `get` beside
+them still is.
 
 Whether this runs on one core or on all of them is not written here at all. It is one line
 in the runtime configuration, `user-pool`

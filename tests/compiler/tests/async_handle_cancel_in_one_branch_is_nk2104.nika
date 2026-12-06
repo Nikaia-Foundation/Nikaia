@@ -1,9 +1,10 @@
 // A child handle cancelled in one branch of an `if` stays live on the other
 // (ADR-async-v7 D11), so its window goes on past the `if`: the `println`
-// after it meets the task's on stdout, NK2104 (#3143). Before, the window
-// ended at the first statement naming the handle, on any path.
+// after it meets the task's `print`, part of a line, on stdout, NK2104 (#3143,
+// ADR-races-v1 D1). Before, the window ended at the first statement naming
+// the handle, on any path.
 fn work(n: i64) -> i64 throws {
-	println(f"work {n}")
+	print(f"work {n}")
 	return n
 }
 
