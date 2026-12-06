@@ -97,7 +97,7 @@ impl CheckState {
             let viewed = self.facts.copied_reads.insert(node);
             return;
         }
-        if inner.is_a_view() || inner.is_unknown() || read.is_a_view() || read.is_unknown() { return; }
+        if a_view_or_views(&inner) || inner.is_unknown() || a_view_or_views(&read) || read.is_unknown() { return; }
         if self.copied(world, &inner) || !self.takes_away(world, &inner) {
             let added = self.facts.copied_reads.insert(node);
             return;
@@ -129,7 +129,7 @@ impl CheckState {
             Expr::Coalesce { value: read, fallback, .. } => {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
                 let node = id_of(read) as i64;
-                if !self.jumps(world, fallback) || !self.flow.map_read_sites.contains(&node) || self.facts.copied_walks.contains(&node) || into.is_a_view() || into.is_unknown() { return; }
+                if !self.jumps(world, fallback) || !self.flow.map_read_sites.contains(&node) || self.facts.copied_walks.contains(&node) || a_view_or_views(into) || into.is_unknown() { return; }
                 if self.copied(world, into) || !self.takes_away(world, into) {
                     let added = self.facts.copied_reads.insert(node);
                     return;

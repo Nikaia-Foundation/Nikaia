@@ -886,6 +886,8 @@ impl EmitState {
 		walk.boxed_placed = false
 		let method_callee: String? = walk.method_callee?.clone()
 		walk.method_callee = null
+		let kept_fold = walk.kept_fold
+		walk.kept_fold = false
 		let part_counts: Vec[Count] = (walk.variant_counts?.clone() ?? [])
 		walk.variant_counts = null
 		// **An argument bound ahead of the call**: written as it would
@@ -908,6 +910,13 @@ impl EmitState {
 				&& self.emit_arg_library_variant_text(world, callee, i)
 			if rust_text {
 				out.push("::core::convert::Into::into(")
+			}
+			// **A `par_iter` fold of failing elements folds `Result`s**
+			// (ADR-async-v7 D26, D29, #3104): every element runs, the
+			// accumulator is a value until the first failure, and the later
+			// failures are joined to it in input order, merged pieces alike.
+			if kept_fold {
+				out.push(emit_kept_fold_open(i))
 			}
 			if hoisted.contains(i) {
 				let mut one = EmitOut::empty()
@@ -956,6 +965,9 @@ impl EmitState {
 			}
 			if os_text {
 				out.push(")")
+			}
+			if kept_fold {
+				out.push(emit_kept_fold_close(i))
 			}
 			i += 1
 		}
@@ -5148,4 +5160,27 @@ fn emit_call_read_into(world: ref EmitWorld, func: ref Expr, spare: ref String?)
 		},
 		else => null,
 	}
+}
+
+/// **The opening of argument `at` of a `par_iter` fold of failing
+/// elements** (ADR-async-v7 D26, #3104): `init` makes a value, `step` folds a
+/// value into a value and keeps the first failure, joining each later one
+/// to it, and `merge` does the same for two pieces, in input order.
+fn emit_kept_fold_open(at: i64) -> String {
+	if at == 0 {
+		return "|| ::core::result::Result::Ok(("
+	}
+	if at == 1 {
+		return "|__nikaia_acc, __nikaia_item| match (__nikaia_acc, __nikaia_item) { (::core::result::Result::Ok(__nikaia_acc), ::core::result::Result::Ok(__nikaia_item)) => ::core::result::Result::Ok(("
+	}
+	return "|__nikaia_acc, __nikaia_more| match (__nikaia_acc, __nikaia_more) { (::core::result::Result::Ok(__nikaia_acc), ::core::result::Result::Ok(__nikaia_item)) => ::core::result::Result::Ok(("
+}
+
+/// The closing of argument `at` of a `par_iter` fold of failing elements.
+fn emit_kept_fold_close(at: i64) -> String {
+	if at == 0 {
+		return ")())"
+	}
+	let joined = ", (::core::result::Result::Err(__nikaia_error), ::core::result::Result::Ok(_)) | (::core::result::Result::Ok(_), ::core::result::Result::Err(__nikaia_error)) => ::core::result::Result::Err(__nikaia_error), (::core::result::Result::Err(mut __nikaia_error), ::core::result::Result::Err(__nikaia_later)) => { nikaia_std::error::Joined::joined_by(&mut __nikaia_error, __nikaia_later); ::core::result::Result::Err(__nikaia_error) } }"
+	return f")(__nikaia_acc, __nikaia_item)){joined}"
 }

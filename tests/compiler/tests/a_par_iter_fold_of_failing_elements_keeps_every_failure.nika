@@ -1,0 +1,58 @@
+// **A `par_iter` fold over elements that can fail folds them, or throws
+// every failure** (ADR-async-v7 D26, D29, #3104): a fold over values that
+// need a pause is a pausing `map` followed by the `fold` (D29), and the
+// map's lambda may fail; every element runs, and where none failed the
+// fold hands back its value, where some did the first failure in input
+// order is thrown with the later ones as its `secondary` list. The same
+// holds for a map that fails without pausing. Before, both chains were
+// refused at lowering: "`fold` can't be used yet on a sequence whose
+// elements can fail".
+use std::time
+
+enum Bad { Oops(i64) }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return match self {
+			Bad::Oops(n) => f"element {n} failed",
+		}
+	}
+}
+
+fn size(n: i64) -> i64 throws {
+	time::sleep((12 - 2 * n).millis())
+	if n > 5 {
+		throw Bad::Oops(n)
+	}
+	return n * 10
+}
+
+fn work(n: i64) -> i64 throws {
+	if n > 5 {
+		throw Bad::Oops(n)
+	}
+	return n * 2
+}
+
+fn main() throws {
+	let fine = [1, 2, 3, 4]
+	let paused = fine.par_iter().map(fn(n) { size(n) }).fold(fn() { 0 }, fn(sum, n) { sum + n }, fn(a, b) { a + b }) catch { -1 }
+	println(f"paused: {paused}")
+	let computed = fine.par_iter().map(fn(n) { work(n) }).fold(fn() { 0 }, fn(sum, n) { sum + n }, fn(a, b) { a + b }) catch { -1 }
+	println(f"computed: {computed}")
+	let some = [1, 7, 2, 9, 3]
+	let failed = some.par_iter().map(fn(n) { size(n) }).fold(fn() { 0 }, fn(sum, n) { sum + n }, fn(a, b) { a + b }) catch {
+		println(error.full())
+		-1
+	}
+	println(f"paused failed: {failed}")
+	let mut many: Vec[i64] = []
+	for n in 0..<400 {
+		many.push(if n == 150 || n == 390 { 6 + n } else { n % 5 })
+	}
+	let both = many.par_iter().map(fn(n) { work(n) }).fold(fn() { 0 }, fn(sum, n) { sum + n }, fn(a, b) { a + b }) catch {
+		println(error.full())
+		-1
+	}
+	println(f"computed failed: {both}")
+}
