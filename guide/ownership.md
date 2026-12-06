@@ -431,7 +431,7 @@ signature = "(mut team: Vec[Person], p: Person)"
 [fn."greet"]
 sync = "inferred"
 locks = true
-touches = ["stdout write"]
+touches = ["stdout line"]
 signature = "(p: Person)"
 
 [fn."longest"]

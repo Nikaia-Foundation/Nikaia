@@ -1554,6 +1554,10 @@ pub struct Touch {
 	/// resource, whatever it passes. `null` with `parameter`.
 	pub named: String?,
 	pub write: bool,
+	/// **It writes only whole lines** (ADR-races-v1 D1): a write whose
+	/// every piece is a line and its newline, put out at once, as `println`
+	/// does; a ledger says `stdout line`. `write` is true with it.
+	pub line: bool,
 }
 
 impl Touch {
@@ -1564,18 +1568,17 @@ impl Touch {
 	/// `file(path) write`, as a ledger writes it; `file('a.txt') write`
 	/// where the body named the resource with a literal.
 	pub fn text(ref self) -> String {
+		let access = if self.line { "line" } else if self.write { "write" } else { "read" }
 		if self.named != null {
-			let access = if self.write { "write" } else { "read" }
 			let named_text = self.named ?? ""
 			return f"{self.kind}('{named_text}') {access}"
 		}
-		return touched(self.kind, self.parameter, self.write)
+		return touched(self.kind, self.parameter, access)
 	}
 }
 
 /// [`Touch::text`], over a view of the parameter.
-fn touched(kind: ref String, parameter: ref String?, write: bool) -> String {
-	let access = if write { "write" } else { "read" }
+fn touched(kind: ref String, parameter: ref String?, access: ref String) -> String {
 	if parameter == null {
 		return f"{kind} {access}"
 	}

@@ -113,16 +113,17 @@
 10-nikaia-light.md #113 refused (a body) [NK1117]  eprintln(f"{error}")           // the message, and noth…
 10-nikaia-light.md #114 refused (as written) [NK1117]  use std::panic
 10-nikaia-light.md #115 refused (a body) [NK1117,NK1181,NK2127]  let user = async db::load_user(id)
-10-nikaia-light.md #116 refused (a body) [NK1117,NK2127]  let a = async load(id)
-10-nikaia-light.md #117 refused (a body) [NK1117,NK1181,NK2127]  let page = async http::get(url) catch { Page::empty() }…
-10-nikaia-light.md #118 lowered (a body)  async(detached) fn { println("I am running in the backg…
-10-nikaia-light.md #119 refused (a body) [NK1117]  let h = async(detached) fn { fetch(url) }
-10-nikaia-light.md #120 lowered (a body) [about-a-refusal]  let message = "Hello"
-10-nikaia-light.md #121 lowered (a body)  let message = "Hello"
-10-nikaia-light.md #122 lowered (as written)  // file: src/parse.nika      (the same package as src/m…
-10-nikaia-light.md #123 refused (as written) [NK1117,NK1135]  // file: src/main.nika
-10-nikaia-light.md #124 refused (as written) [NK1245]  use http
-10-nikaia-light.md #125 lowered (as written)  // file: network.nika
+10-nikaia-light.md #116 lowered (a body)  let hits = SharedMut(0)
+10-nikaia-light.md #117 refused (a body) [NK1117,NK2127]  let a = async load(id)
+10-nikaia-light.md #118 refused (a body) [NK1117,NK1181,NK2127]  let page = async http::get(url) catch { Page::empty() }…
+10-nikaia-light.md #119 lowered (a body)  async(detached) fn { println("I am running in the backg…
+10-nikaia-light.md #120 refused (a body) [NK1117]  let h = async(detached) fn { fetch(url) }
+10-nikaia-light.md #121 lowered (a body) [about-a-refusal]  let message = "Hello"
+10-nikaia-light.md #122 lowered (a body)  let message = "Hello"
+10-nikaia-light.md #123 lowered (as written)  // file: src/parse.nika      (the same package as src/m…
+10-nikaia-light.md #124 refused (as written) [NK1117,NK1135]  // file: src/main.nika
+10-nikaia-light.md #125 refused (as written) [NK1245]  use http
+10-nikaia-light.md #126 lowered (as written)  // file: network.nika
 20-nikaia-advance.md #1 refused (as written) [NK1117,NK1135,NK1171,NK1181]  grammar Json {
 20-nikaia-advance.md #2 refused (as written) [NK1175,NK1181]  // The compiler runs the Json grammar at build time.
 20-nikaia-advance.md #3 refused (as written) [NK1181]  fn parse_input(input: String) throws {
