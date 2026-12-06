@@ -23,6 +23,15 @@ name: bench-history
 # facade's `Cargo.toml` and `rustc --version` (the input `suite` is counted
 # every day, its cases are the day's). A failed yaml count leaves the day's
 # game rows in.
+#
+# Then `benches/brc/brc.nika -- 200000 --tsv` counts 1BRC (#3292): the four
+# Nikaia programs on one core, the Rust programs and the human-written ones
+# (`human-NAME`, Rust and the C++ `human-lehuyduc`), at 1 and 16 codegen
+# units, the whole run's totals. Every row but the Nikaia programs' is kept
+# as `rust-brc.tsv`, keyed on `Cargo.lock`, the bench's Rust sources, the
+# human programs' pins and patches (`benches/brc/human`), `rustc --version`,
+# `g++ --version` and the row count. A failed 1BRC count leaves the other
+# rows in.
 on:
   schedule:
     - cron: "23 3 * * *"
@@ -125,6 +134,28 @@ jobs:
           { echo "$key"; grep -vP '^[^\t]*\t[^\t]*\tchecks-o(n|ff)\t' target/bench-history/yaml.tsv; } > "$H/rust-yaml.tsv"
           cat target/bench-history/yaml.tsv >> target/bench-history/run.tsv
 
+      - name: Count 1BRC
+        continue-on-error: true
+        run: |
+          set -eu
+          H=target/bench-history/branch
+          sources="$(find Cargo.lock benches/brc/Cargo.toml benches/brc/src benches/brc/human -type f | sort | xargs cat | sha256sum | cut -d' ' -f1)"
+          key="# $sources $(rustc --version) $(g++ --version | head -1) 200000 rows"
+          from=""
+          if [ -f "$H/rust-brc.tsv" ] && [ "$(head -1 "$H/rust-brc.tsv")" = "$key" ]; then
+            cp "$H/rust-brc.tsv" target/bench-history/rust-brc-from.tsv
+            from="--rust-from target/bench-history/rust-brc-from.tsv"
+            echo "the Rust and human rows from rust-brc.tsv ($key)"
+          fi
+          status=0
+          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/brc/brc.nika -- 200000 --tsv $from \
+            > target/bench-history/brc.tsv || status=$?
+          cat target/bench-history/brc.tsv
+          [ "$status" = 0 ]
+          grep -qP '^brc\t16\tfast\.nika\t' target/bench-history/brc.tsv
+          { echo "$key"; grep -vP '^brc\t[^\t]*\t[^\t]*\.nika\t' target/bench-history/brc.tsv; } > "$H/rust-brc.tsv"
+          cat target/bench-history/brc.tsv >> target/bench-history/run.tsv
+
       - name: Append the day and draw the page
         run: |
           set -eu
@@ -143,6 +174,7 @@ jobs:
           cd target/bench-history/branch
           git add history.tsv rust.tsv chart.svg table.md
           if [ -f rust-yaml.tsv ]; then git add rust-yaml.tsv; fi
+          if [ -f rust-brc.tsv ]; then git add rust-brc.tsv; fi
           if git diff --cached --quiet; then
             echo "nothing changed"
           else
