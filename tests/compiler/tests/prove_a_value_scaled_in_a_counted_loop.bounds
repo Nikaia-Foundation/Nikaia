@@ -1,7 +1,7 @@
 bounds in tests/prove_a_value_scaled_in_a_counted_loop.nika: 1 indexes, 1 proved; 16 operations, 15 proved
     13  cap * 2     proved
     14  tries += 1  proved
-    23  cap * 2     checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    23  cap * 2     checked: a name the loop on line 22 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
     24  tries += 1  proved
     33  cap + 1000  proved
     34  tries += 1  proved

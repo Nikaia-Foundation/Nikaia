@@ -3,6 +3,6 @@ bounds in tests/a_found_rule_over_pub_fields.nika: 5 indexes, 2 proved; 2 operat
     25  self.cols[self.n - 1]  proved
     25  self.n - 1             proved
     47  self.rows[s]           proved
-    67  self.rows[s]           checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    79  p.rows[0]              checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    83  m.rows[0]              checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    67  self.rows[s]           checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    79  p.rows[0]              checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    83  m.rows[0]              checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

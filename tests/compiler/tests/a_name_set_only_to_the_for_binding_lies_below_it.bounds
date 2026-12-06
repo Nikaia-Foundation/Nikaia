@@ -7,7 +7,7 @@ bounds in tests/a_name_set_only_to_the_for_binding_lies_below_it.nika: 5 indexes
     27  n - 1             proved
     28  lines[prev]       proved
     32  n - prev          proved
-    39  lines[prev]       checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    44  n - prev          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    53  lines[prev]       checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
-    58  n - prev          checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    39  lines[prev]       checked: a name the loop on line 38 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    44  n - prev          checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    53  lines[prev]       checked: a name the loop on line 52 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    58  n - prev          checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)

@@ -8,7 +8,7 @@ bounds in tests/a_table_filled_in_place_before_a_guarded_sum_keeps_the_guard.nik
     57  i += 5                proved
     62  n - i                 proved
     68  v * 85 + (…)          checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
-    68  v * 85                checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    68  v * 85                checked: a name the loop on line 67 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
     68  chars[i + g]          proved
     68  i + g                 proved
     70  i += 5                proved

@@ -1,2 +1,2 @@
-14  self.cols[self.n - 1]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+14  self.cols[self.n - 1]  checked: an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would
 39  self.rows[self.m - 1]  proved

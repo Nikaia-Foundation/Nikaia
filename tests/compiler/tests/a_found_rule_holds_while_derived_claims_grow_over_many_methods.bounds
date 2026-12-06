@@ -3,7 +3,7 @@ bounds in tests/a_found_rule_holds_while_derived_claims_grow_over_many_methods.n
     21  self.limit - self.used  proved
     25  self.rows[at]           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
     29  self.rows[at]           checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
-    34  value + 1               checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    34  value + 1               checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
     48  xs[k]                   proved
   derived  nth: 0 <= k, k <= xs.len(), k < xs.len(), proved at the calls on lines 56, 64
   derived  tableau: 0 <= n, proved at the calls on lines 69
