@@ -1052,6 +1052,17 @@ group's thread:
 * a holder stored in a global or a thread-local the task does not own;
 * a value the runtime hands to the task that holds a plain count of the group's
   (a waker, a group handle): these are atomic or stay outside the moved future.
+* a group the task's body starts with an `async` of its own (#3389): its tasks
+  take places in the gates around the task (D15) and give them back while it
+  waits for them (D38), through the task's frame, which the group's thread
+  holds and sets as the current one where it polls the task. Such a task stays;
+  its own tasks that share nothing move. A failure needs no exception: a `?`
+  or a `return` in the body ends the moved future with the task's own error or
+  value, which the group receives where the body would have left;
+* a sibling's handle the body joins: it is a local of the group's, so such a
+  task stays;
+* cleanups the task parks (ADR-297 D3) in a queue of the thread that polls it:
+  the moved future settles them itself, inside, at its end, so they go with it.
 
 **How it is tested.** The hand-over is modelled with Loom in every interleaving
 (the group's thread, two workers, a waker; owner's condition, met in
