@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1643] — 2026-12-06
+
+**Keep the cached rule walks whose recorded list-returning answers did not change (#3351)**
+- Bounds proofs: a cached rule walk survives a change of the list-returning functions it did not ask about (check packages/logic -6 %, 315G -> 296G Ir)
+
 ## [0.0.1642] — 2026-12-06
 
 **Builders' changes (#3342)**
