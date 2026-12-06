@@ -952,6 +952,14 @@ pub trait OnLine: std::future::Future + Sized {
     async fn on_line(self, line: &Waiting<'_>) -> Self::Output {
         line.pumping(self).await
     }
+
+    /// **A wait for a child of the group** (D38, #3396): `x.join()` awaited
+    /// as [`Waiting::during`] does, so a task whose body runs the group
+    /// gives its places back while it waits and takes them again after.
+    #[allow(async_fn_in_trait)]
+    async fn waited_on(self, line: &Waiting<'_>) -> Self::Output {
+        line.during(self).await
+    }
 }
 
 impl<F: std::future::Future> OnLine for F {}

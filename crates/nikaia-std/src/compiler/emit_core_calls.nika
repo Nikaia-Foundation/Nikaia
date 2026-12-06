@@ -3908,7 +3908,11 @@ impl EmitState {
 					at: flow.statement,
 				}
 			}
-			out.push(emit_async_pause(walk))
+			if callee.starts_with("task::ChildHandle::join") {
+				out.push(emit_async_child_wait(walk))
+			} else {
+				out.push(emit_async_pause(walk))
+			}
 		}
 		if (kind == 1 || kind == 2) && eager != "" && !fan {
 			out.push(" }")
