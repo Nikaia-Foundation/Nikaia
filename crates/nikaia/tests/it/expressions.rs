@@ -314,7 +314,7 @@ fn a_loop_whose_step_can_fail_unwraps_the_step() {
     // `std` entry since that record's §6 step 3 - and the one on the **step**
     // is ADR-172 D1. Two different claims, and the lowering shows both.
     assert!(
-        rust.contains("let mut __nikaia_sequence = io::lines().await.in_pool(2);"),
+        rust.contains("let mut __nikaia_sequence = io::lines(true).await.in_pool(2);"),
         "the sequence is not bound:\n{rust}"
     );
     assert!(
