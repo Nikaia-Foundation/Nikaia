@@ -217,6 +217,7 @@ fn check_core_places_a_named_field(
 			is_sync: true,
 			pauses: false,
 			fails: [],
+			resumes: [],
 			parallel: false,
 			shape: Shape {
 				ends: true,
@@ -237,6 +238,7 @@ fn check_core_places_a_named_field(
 			is_sync: true,
 			pauses: false,
 			fails: [],
+			resumes: [],
 			parallel: false,
 			shape: Shape {
 				ends: false,
@@ -2842,6 +2844,7 @@ fn check_core_range[H: CheckHost](
 		is_sync: true,
 		pauses: false,
 		fails: [],
+		resumes: [],
 		parallel: false,
 		shape: Shape {
 			ends: true,

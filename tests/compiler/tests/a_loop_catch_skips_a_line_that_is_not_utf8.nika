@@ -1,6 +1,7 @@
-// A `catch` at a loop's end handles a failed step (ADR-loop-failure-v2 D8):
-// `io::lines()` meets a line that is not UTF-8, the handler counts it, and
-// `continue` reads on from the next line (#3409).
+// An arm of a loop's `catch` for an error the sequence resumes after reads on
+// by itself (ADR-loop-failure-v2 D8, ADR-iterator-v2 D9): `io::lines()` meets
+// a line that is not UTF-8, the `NotText` arm counts it, and the good lines
+// after it are read (#3409, #3422).
 use std::io
 
 fn main() throws {
@@ -9,10 +10,12 @@ fn main() throws {
     for line in io::lines() {
         n += 1
         println(f"{n}: {line}")
-    } catch e {
-        bad += 1
-        println(f"skipped: {e}")
-        continue
+    } catch {
+        io::IoError::NotText(_) => {
+            bad += 1
+            println(f"skipped: {error}")
+        }
+        else => throw error
     }
     println(f"lines: {n}, bad: {bad}")
 }

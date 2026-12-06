@@ -841,12 +841,17 @@ signature = "() -> Vec[u8]"
 #
 # A line that is not UTF-8 fails with `NotText`, whose `line` the reader counts
 # a buffer at a time; `numbered: false` counts nothing, and `line` is `null`
-# (ADR-not-text-v1 D4).
+# (ADR-not-text-v1 D4). A step fails with `io::IoError`; after `NotText` the
+# next line is read (the reader passed the bad line), after any other error the
+# walk ends: a loop catch arm on `NotText` falls through to the next step
+# (ADR-loop-failure-v2 D8, ADR-iterator-v2 D9).
 [fn."io::lines"]
 pub = true
 panics = false
 provenance = "untrusted"
 iterates = "stream"
+step_throws = ["io::IoError"]
+resumes = ["io::IoError::NotText"]
 touches = ["stdin write"]
 signature = "(; numbered: bool = true) -> Seq[ref String] pauses throws"
 

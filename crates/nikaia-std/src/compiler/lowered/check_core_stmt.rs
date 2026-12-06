@@ -2168,7 +2168,7 @@ pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '
     };
     let mut shape = Shape::none();
     for word in check_core_stmt_walk_words(world, &name) { if word == "ends" { shape.ends = true; } else if word == "sized" { shape.sized = true; } else if word == "replays" { shape.replays = true; } }
-    Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: contract.sync_claim.is_sync(), pauses: false, fails: contract.fails_with.copy_owned(), parallel: false, shape })
+    Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: contract.sync_claim.is_sync(), pauses: false, fails: contract.fails_with.copy_owned(), resumes: vec![], parallel: false, shape })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2213,7 +2213,7 @@ pub(crate) fn check_core_stmt_walk_words_in(view: &ParsedView<'_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, span: &Span) -> Ty {
+pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, armed: bool, span: &Span) -> Ty {
     state.the_caller_writes_no_reference(iter, span, "a `for` lends what it iterates");
     let collected = a_collect_of_a_chain(world, iter).is_some();
     if collected { state.stored_frames.push(CheckStoredCode::empty()); }
@@ -2482,6 +2482,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         let id = state.a_new_binding();
         state.scope.push(vec![CheckLocal::free(name, check_core_stmt_step_error(&over), id)]);
         state.flow.loops += 1;
+        check_core_stmt_resumes(state, world, &over, block, armed, iter, span);
         check_core_stmt_body_discarded(state, block);
         check_core_block(state, world, host, block);
         state.flow.loops -= 1;
@@ -2491,6 +2492,72 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     state.a_loop_ends();
     state.repeats.pop();
     check_core_stmt_unit()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_resumes(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, block: &Block, armed: bool, iter: &Expr, span: &Span) {
+    let (fails, resumes) = match over {
+        Ty::Seq { fails, resumes, .. } => (fails.copy_owned(), resumes.copy_owned()),
+        _ => return,
+    };
+    if !armed {
+        if resumes.is_empty() { return; }
+        let mut ending: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        for name in fails.iter() { if !nikaia_std::list::contains(&resumes, &name) { ending.push(format!("`{}`", name)); } }
+        if ending.is_empty() {
+            state.facts.resuming_loops.insert(id_of(iter) as i64);
+            return;
+        }
+        let resuming = check_core_stmt_names_listed(&resumes);
+        let ended = nikaia_std::block::Text::from(ending.join(", "));
+        state.findings.push(check_refusal("NK2707", span, String::from("This `catch` can't say whether the loop goes on: some errors of the step let the sequence read on, others end it."), vec![format!("After {} the sequence reads on; after any other error of {} it has ended.", resuming, ended), String::from("A `catch` without arms would mean both, so each kind gets an arm.")], Some(format!("Write an arm for each kind: `{}(…) => …` reads on, `else => …` leaves the loop.", *unsafe { nikaia_std::proven::read(&resumes, (0) as usize) }))));
+        return;
+    }
+    let arms = match block.stmts.len() as i64 {
+        1 => match &nikaia_std::index::get(&block.stmts, 0).node {
+            Stmt::Expr(value) => match value {
+                Expr::Match { arms, .. } => arms.copy_owned(),
+                _ => return,
+            },
+            _ => return,
+        },
+        _ => return,
+    };
+    state.flow.resuming_names = check_core_stmt_names_listed(&resumes);
+    for arm in arms.iter() { if !resumes.is_empty() && check_core_stmt_arm_resumes(world, &arm.pattern, &resumes) { state.facts.resuming_arms.insert(id_of(&arm.body) as i64); } else { state.flow.ending_arms.insert(id_of(&arm.body) as i64); } }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_names_listed(names: &[String]) -> String {
+    let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    quoted.reserve(names.iter().size_hint().0); for name in names.iter() { quoted.push(format!("`{}`", name)); }
+    nikaia_std::block::Text::from(quoted.join(" or "))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_arm_resumes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, resumes: &[String]) -> bool {
+    let path = match pattern {
+        MatchPattern::Path(path) => path.copy_owned(),
+        MatchPattern::Tuple { path, .. } => path.copy_owned(),
+        MatchPattern::Named { path, .. } => path.copy_owned(),
+        MatchPattern::Or(alternatives) => {
+            for one in alternatives.iter() { if !check_core_stmt_arm_resumes(world, one, resumes) { return false; } }
+            return !alternatives.is_empty();
+        },
+        _ => return false,
+    };
+    if path.len() < 2 { return false; }
+    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    words.reserve(path.iter().size_hint().0); for word in path.iter() {
+        let word = *word;
+        words.push(format!("{}", world.words.resolve(word)));
+    }
+    let written = nikaia_std::block::Text::from(words.join("::"));
+    for name in resumes.iter() { if *name == written || ::core::convert::identity(match (AsRef::<str>::as_ref(&(name)), AsRef::<str>::as_ref(&(written)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix("::")).is_some() }) { return true; } }
+    false
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2523,6 +2590,10 @@ pub(crate) fn check_core_stmt_return<H: CheckHost>(state: &mut CheckState, world
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_jump(state: &mut CheckState, word: &str, span: &Span) -> Ty {
     if state.flow.loops == 0 { state.a_jump_with_nowhere_to_go(word, span); }
+    if word == "continue" && state.flow.ended_at > 0 && state.flow.ended_at == state.flow.loops {
+        let reads_on = if !state.flow.resuming_names.is_empty() { format!("only {} lets it read on", state.flow.resuming_names) } else { String::from("no error of its step lets it read on") };
+        state.findings.push(check_refusal("NK2706", span, String::from("`continue` after an error that ends the sequence."), vec![format!("After this error the sequence can't be asked for another element; {}.", reads_on)], Some(String::from("Leave the loop with `break`, or hand the error on with `throw error`."))));
+    }
     state.failing_cleanups_left(span);
     state.a_way_out(word, "", span);
     Ty::Unknown
@@ -2591,7 +2662,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Comptime { name, ty, value, bounds } => { let name = *name; check_core_comptime_binding(state, world, host, name, (ty).as_ref(), value, bounds, span) },
         Stmt::Assign { target, op, value, .. } => check_core_stmt_assign(state, world, host, target, (op).as_ref(), value, span),
         Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
-        Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => { let caught = *caught; let mutable = *mutable; check_core_stmt_for(state, world, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), span) },
+        Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => { let armed = *armed; let caught = *caught; let mutable = *mutable; check_core_stmt_for(state, world, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), armed, span) },
         Stmt::Return(value) => check_core_stmt_return(state, world, host, (value).as_ref(), span),
         Stmt::Break => check_core_stmt_jump(state, "break", span),
         Stmt::Continue => check_core_stmt_jump(state, "continue", span),

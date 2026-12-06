@@ -512,7 +512,7 @@ fn numbers_stmt(stmt: Stmt, mut st: NodeNumbersState) -> Stmt {
 			let value2 = numbers_expr(value, st)
 			return Stmt::Assign { target: target2, op: op, value: value2 }
 		},
-		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => {
+		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
 			let iter2 = numbers_expr(iter, st)
 			let body2 = numbers_block(body, st)
 			let handler2 = numbers_maybe_block(handler, st)
@@ -525,6 +525,7 @@ fn numbers_stmt(stmt: Stmt, mut st: NodeNumbersState) -> Stmt {
 				body: body2,
 				handler: handler2,
 				caught: caught,
+				armed: armed,
 			}
 		},
 		Stmt::While { cond, body } => {

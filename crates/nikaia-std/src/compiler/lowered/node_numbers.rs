@@ -301,11 +301,11 @@ pub(crate) fn numbers_stmt(stmt: Stmt, st: &mut NodeNumbersState) -> Stmt {
             let value2 = numbers_expr(value, st);
             return Stmt::Assign { target: target2, op, value: value2 };
         },
-        Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => {
+        Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
             let iter2 = numbers_expr(iter, st);
             let body2 = numbers_block(body, st);
             let handler2 = numbers_maybe_block(handler, st);
-            return Stmt::For { bindings, shape, mutable, mut_names, iter: iter2, body: body2, handler: handler2, caught };
+            return Stmt::For { bindings, shape, mutable, mut_names, iter: iter2, body: body2, handler: handler2, caught, armed };
         },
         Stmt::While { cond, body } => {
             let cond2 = numbers_expr(cond, st);

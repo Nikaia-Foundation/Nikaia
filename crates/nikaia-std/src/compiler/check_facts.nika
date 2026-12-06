@@ -178,6 +178,13 @@ pub struct CheckFacts {
 	pub fallible_loops: collections::BTreeSet[i64],
 	pub pausing_walks: collections::BTreeSet[i64],
 	pub pausing_loops: collections::BTreeSet[i64],
+	/// **The bodies of the loop catch arms after which the walk goes on**
+	/// (ADR-loop-failure-v2 D8), by their nodes: the lowering calls `next`
+	/// again after them.
+	pub resuming_arms: collections::BTreeSet[i64],
+	/// **The loops whose arm-less catch takes only errors the walk goes on
+	/// after** (ADR-loop-failure-v2 D8), by the node of what they walk.
+	pub resuming_loops: collections::BTreeSet[i64],
 	pub owned_loops: collections::BTreeSet[i64],
 	/// **The `for`s over a value of a type declared `impl Iterator ... replays`**
 	/// (ADR-iterator-v2 D3): each walk walks a clone (`.clone()`), so the
@@ -1195,6 +1202,8 @@ impl CheckFacts {
 			fallible_loops: collections::BTreeSet(),
 			pausing_walks: collections::BTreeSet(),
 			pausing_loops: collections::BTreeSet(),
+			resuming_arms: collections::BTreeSet(),
+			resuming_loops: collections::BTreeSet(),
 			lent_stream_loops: collections::BTreeSet(),
 			stream_lets: collections::BTreeMap(),
 			stream_let_loops: collections::BTreeMap(),

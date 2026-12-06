@@ -3042,18 +3042,32 @@ grammar! {
             -> {
                 let (bindings, shape, marks) = head;
                 let (mutable, mut_names) = marked_names(mutable.is_some(), marks);
-                let (caught, handler) = match handled {
-                    Some((caught, handler)) => (caught, Some(handler)),
-                    None => (None, None),
+                let (caught, handler, armed) = match handled {
+                    Some((caught, handler, armed)) => (caught, Some(handler), armed),
+                    None => (None, None, false),
                 };
-                Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught }
+                Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed }
             }
 
         // **A `catch` at a loop's end handles a failed step**
         // (ADR-loop-failure-v2 D8): `} catch e { … }`, or `} catch { … }`
-        // where the error is `error`.
-        rule loop_catch -> (Option<Symbol>, Block) =
-            KW_CATCH caught:NAME? handler:block -> { (caught, handler) }
+        // where the error is `error`; a block of arms is `match error { … }`
+        // (ADR-catch-1 D1), and each arm says by its error whether the loop
+        // reads on.
+        rule loop_catch -> (Option<Symbol>, Block, bool) =
+            KW_CATCH handler:catch_arms -> { (None, handler, true) }
+          | KW_CATCH caught:NAME? handler:block -> { (caught, handler, false) }
+
+        // **A `catch` block whose first item is an arm is a `match` over
+        // `error`** (ADR-catch-1 D1): no statement begins with `pattern =>`
+        // (D2), so a block of statements falls to the next alternative.
+        rule catch_arms -> Block @=
+            "{" arms:match_arm+ "}" -> {
+                let at = _state.user().cut(_span.clone());
+                let value = ast::spanned(Expr::Variable(_state.intern("error"), NodeId::parsed()), at);
+                let matched = Expr::Match { value: nikaia_std::block::Boxed::new(value), arms, id: NodeId::parsed() };
+                Block { stmts: vec![Spanned::new(Stmt::Expr(ast::spanned(matched, at)), Span::from(_span))] }
+            }
 
         // **A `for` head is a `let`'s pattern** (ADR-356): `for (_, bucket) in
         // order`, `for (name, (line, col)) in places`.
@@ -3138,7 +3152,8 @@ grammar! {
             }
 
         rule catch_tail -> Block =
-            KW_CATCH b:block -> { b }
+            KW_CATCH b:catch_arms -> { b }
+          | KW_CATCH b:block -> { b }
 
         // Kap 3.5: `value ?? fallback`.
         rule coalesce_expr -> Expr @=

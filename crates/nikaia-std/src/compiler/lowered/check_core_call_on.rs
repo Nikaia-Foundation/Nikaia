@@ -1509,7 +1509,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
             thrown = { let __nikaia_value = failures_joined(&thrown, &nikaia_std::index::or(set, || vec![].into())); __nikaia_value };
         }
         shaped = match shaped {
-            Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: failures_joined(fails, &thrown), parallel, shape: Shape { failing_items: true, ..shape } } },
+            Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: failures_joined(fails, &thrown), resumes: resumes.copy_owned(), parallel, shape: Shape { failing_items: true, ..shape } } },
             _ => shaped,
         };
     }
@@ -1520,7 +1520,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         };
         if from_stream {
             shaped = match shaped {
-                Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), parallel, shape: Shape { lends: true, ..shape } } },
+                Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: true, ..shape } } },
                 _ => shaped,
             };
         }

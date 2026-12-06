@@ -3765,6 +3765,7 @@ fn check_core_stmt_declared_walk(world: ref CheckWorld, over: ref Ty) -> Ty? syn
 		is_sync: contract.sync_claim.is_sync(),
 		pauses: false,
 		fails: contract.fails_with.clone(),
+		resumes: [],
 		parallel: false,
 		shape: shape,
 	}
@@ -3825,6 +3826,7 @@ fn check_core_stmt_for[H: CheckHost](
 	body: ref Block,
 	handler: ref Block?,
 	caught: ref winnow_grammar::Symbol?,
+	armed: bool,
 	span: ref Span,
 ) -> Ty sync {
 	state.the_caller_writes_no_reference(iter, span, "a `for` lends what it iterates")
@@ -4390,6 +4392,7 @@ fn check_core_stmt_for[H: CheckHost](
 		let id = state.a_new_binding()
 		state.scope.push([CheckLocal::free(name, check_core_stmt_step_error(over), id)])
 		state.flow.loops += 1
+		check_core_stmt_resumes(state, world, over, block, armed, iter, span)
 		check_core_stmt_body_discarded(state, block)
 		check_core_block(state, world, host, block)
 		state.flow.loops -= 1
@@ -4399,6 +4402,118 @@ fn check_core_stmt_for[H: CheckHost](
 	state.a_loop_ends()
 	state.repeats.pop()
 	return check_core_stmt_unit()
+}
+
+/// **Which arms of a loop's `catch` read on** (ADR-loop-failure-v2 D8,
+/// ADR-iterator-v2 D9): an arm whose every variant `over` names in
+/// `resumes` falls through to the next step; any other arm ends the loop,
+/// and a `continue` in it is `NK2706`. A `catch` without arms over a step
+/// that can throw both kinds is `NK2707`.
+fn check_core_stmt_resumes(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	over: ref Ty,
+	block: ref Block,
+	armed: bool,
+	iter: ref Expr,
+	span: ref Span,
+) sync {
+	let (fails, resumes) = match over {
+		Ty::Seq { fails, resumes, .. } => (fails.clone(), resumes.clone()),
+		else => return,
+	}
+	if !armed {
+		if resumes.len() == 0 {
+			return
+		}
+		let mut ending: Vec[String] = []
+		for name in fails {
+			if !resumes.contains(name) {
+				ending.push(f"`{name}`")
+			}
+		}
+		if ending.len() == 0 {
+			state.facts.resuming_loops.insert(id_of(iter) as i64)
+			return
+		}
+		let resuming = check_core_stmt_names_listed(resumes)
+		let ended = ending.join(", ")
+		state.findings.push(check_refusal(
+			"NK2707",
+			span,
+			"This `catch` can't say whether the loop goes on: some errors of the step let the sequence read on, others end it.",
+			[
+				f"After {resuming} the sequence reads on; after any other error of {ended} it has ended.",
+				"A `catch` without arms would mean both, so each kind gets an arm.",
+			],
+			f"Write an arm for each kind: `{resumes[0]}(…) => …` reads on, `else => …` leaves the loop.",
+		))
+		return
+	}
+	let arms = match block.stmts.len() {
+		1 => match block.stmts[0].node {
+			Stmt::Expr(value) => match value {
+				Expr::Match { arms, .. } => arms.clone(),
+				else => return,
+			},
+			else => return,
+		},
+		else => return,
+	}
+	state.flow.resuming_names = check_core_stmt_names_listed(resumes)
+	for arm in arms {
+		if resumes.len() > 0 && check_core_stmt_arm_resumes(world, arm.pattern, resumes) {
+			state.facts.resuming_arms.insert(id_of(arm.body) as i64)
+		} else {
+			state.flow.ending_arms.insert(id_of(arm.body) as i64)
+		}
+	}
+}
+
+/// `a`, `a` or `b`, as a note lists the errors after which a walk reads on.
+fn check_core_stmt_names_listed(names: ref Vec[String]) -> String sync {
+	let mut quoted: Vec[String] = []
+	for name in names {
+		quoted.push(f"`{name}`")
+	}
+	return quoted.join(" or ")
+}
+
+/// **An arm's every variant is one the walk reads on after**: a path that
+/// is, or ends, a name of `resumes`; a binding or `else` never is.
+fn check_core_stmt_arm_resumes(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	resumes: ref Vec[String],
+) -> bool sync {
+	let path = match pattern {
+		MatchPattern::Path(path) => path.clone(),
+		MatchPattern::Tuple { path, .. } => path.clone(),
+		MatchPattern::Named { path, .. } => path.clone(),
+		MatchPattern::Or(alternatives) => {
+			for one in alternatives {
+				if !check_core_stmt_arm_resumes(world, one, resumes) {
+					return false
+				}
+			}
+			return alternatives.len() > 0
+		},
+		else => return false,
+	}
+	if path.len() < 2 {
+		return false
+	}
+	let mut words: Vec[String] = []
+	for word in path {
+		words.push(f"{world.words.resolve(word)}")
+	}
+	let written = words.join("::")
+	for name in resumes {
+		if name == written || name.ends_with(f"::{written}") {
+			return true
+		}
+	}
+	return false
 }
 
 /// **The error a failed step of `over` hands a loop's `catch`**
@@ -4443,6 +4558,22 @@ fn check_core_stmt_return[H: CheckHost](
 fn check_core_stmt_jump(mut state: CheckState, word: ref String, span: ref Span) -> Ty sync {
 	if state.flow.loops == 0 {
 		state.a_jump_with_nowhere_to_go(word, span)
+	}
+	// **A `continue` after an error that ends the sequence** (ADR-loop-failure-v2
+	// D8, `NK2706`): no next element is there to read.
+	if word == "continue" && state.flow.ended_at > 0 && state.flow.ended_at == state.flow.loops {
+		let reads_on = if state.flow.resuming_names.len() > 0 {
+			f"only {state.flow.resuming_names} lets it read on"
+		} else {
+			"no error of its step lets it read on"
+		}
+		state.findings.push(check_refusal(
+			"NK2706",
+			span,
+			"`continue` after an error that ends the sequence.",
+			[f"After this error the sequence can't be asked for another element; {reads_on}."],
+			"Leave the loop with `break`, or hand the error on with `throw error`.",
+		))
 	}
 	state.failing_cleanups_left(span)
 	// **A jump leaves the views bound inside its loop** (ADR-views-v4 D19).
@@ -4580,7 +4711,7 @@ fn check_core_stmt[H: CheckHost](
 			span,
 		),
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
-		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => check_core_stmt_for(
+		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => check_core_stmt_for(
 			state,
 			world,
 			host,
@@ -4592,6 +4723,7 @@ fn check_core_stmt[H: CheckHost](
 			body,
 			handler,
 			caught,
+			armed,
 			span,
 		),
 		Stmt::Return(value) => check_core_stmt_return(state, world, host, value, span),

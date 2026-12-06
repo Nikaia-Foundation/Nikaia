@@ -372,6 +372,11 @@ pub enum Stmt {
 		/// The handler's name for the step's error, `catch e { … }`; `null`
 		/// for `catch { … }`, where it is `error` (Part I 7.1).
 		caught: winnow_grammar::Symbol?,
+		/// **The handler is a block of arms** (ADR-catch-1 D1,
+		/// ADR-loop-failure-v2 D8): `handler` holds the one `match error { … }`
+		/// they mean, and an arm over an error the sequence `resumes` after
+		/// reads on, any other leaves the loop.
+		armed: bool,
 	},
 
 	/// Kap 3.3: `while count < 5 { … }`.
