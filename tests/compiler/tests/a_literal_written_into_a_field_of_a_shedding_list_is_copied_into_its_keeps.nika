@@ -1,0 +1,33 @@
+// A list that drops entries in a loop holds each element's buffer, and a
+// literal written into a view field of an element is copied into that
+// element's keeps (ADR-tether-v1 D16, D17): the check for #3066 took the
+// literal for a value no buffer holds and kept every buffer to the end.
+struct Record {
+	name: String,
+	size: i64,
+}
+
+fn read(n: i64) -> String {
+	let mut o = String()
+	o.push_str(" entry")
+	o.push_str(f"{n} ")
+	o
+}
+
+fn main() throws {
+	let mut kept: Vec[Record] = Vec()
+	let mut gone = 0
+	for n in [1, 22, 333] {
+		let text = read(n)
+		kept.push(Record { name: text.trim(), size: text.len() as i64 })
+		if kept.len() > 2 {
+			let old = kept.remove(0)
+			gone = gone + old.size
+			println(old.name.len())
+		}
+	}
+	kept[0].size = 7
+	kept[1].size += 1
+	kept[1].name = "renamed"
+	println(f"{gone} {kept[0].size} {kept[1].size} {kept[1].name}")
+}

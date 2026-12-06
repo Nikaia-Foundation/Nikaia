@@ -294,6 +294,10 @@ struct BufferWalk {
 	/// The keepers a view field of an element is written into (#2905), with
 	/// the number of view fields their struct has: a handle each.
 	field_widths: collections::BTreeMap[String, i64],
+	/// A literal written into a field of an element, `xs[i].f = "w"`, by its
+	/// statement and keeper: it is copied into the element's keeps
+	/// (ADR-tether-v1 D17), so a keeper held one buffer at a time holds it.
+	copied_into: collections::BTreeSet[(i64, String)],
 	taken: collections::BTreeMap[String, String],
 	reassigned: collections::BTreeMap[i64, i64],
 	/// An assignment of a whole buffer local to another, by the `let` of the
@@ -2001,6 +2005,7 @@ fn walked_body(
 		puts_into: collections::BTreeMap(),
 		struct_puts: collections::BTreeMap(),
 		field_widths: collections::BTreeMap(),
+		copied_into: collections::BTreeSet(),
 		taken: collections::BTreeMap(),
 		reassigned: collections::BTreeMap(),
 		handed: collections::BTreeMap(),
@@ -2508,6 +2513,12 @@ fn walked_statement(
 			}
 			if overwritten {
 				shed(root, walk)
+				if view_fields > 0 {
+					match value {
+						Expr::LitStr { .. } => walk.copied_into.insert((walk.statement, root.clone())),
+						else => {}
+					}
+				}
 				put_into(root, 0, origins, put_shape(value, origins, ask, walk), walk)
 				note_parts(root, 0, value, ask, holes_of, unaliased, walk)
 				let named = struct_of(value, ask, walk)
@@ -5618,6 +5629,9 @@ fn all_held(
 		}
 	}
 	for (place, puts) in walk.puts_into {
+		if walk.copied_into.contains(place) {
+			continue
+		}
 		for (arg, origins) in puts.by_arg {
 			if !held.contains((place.1.clone(), arg.clone())) {
 				continue
