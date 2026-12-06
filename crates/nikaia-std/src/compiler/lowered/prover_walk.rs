@@ -779,6 +779,8 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         Expr::StructLit { fields, .. } => { prover_literal_fields(walk, scope, &name, fields, words); },
         Expr::Call { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
         Expr::MethodCall { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
+        Expr::Index { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
+        Expr::Coalesce { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
         _ => { },
     }
     if !leaned.is_empty() { scope.leaned.insert(nikaia_std::block::Text::from(name.to_string()), leaned); }

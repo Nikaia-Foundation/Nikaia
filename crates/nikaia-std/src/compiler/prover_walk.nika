@@ -1836,6 +1836,18 @@ fn prover_let(
 			program,
 			words,
 		),
+		// **So is an element taken from a list** (ADR-369 D3, #3063): `u.len`
+		// of `let u = all[i]` or `let u = all.first() ?? return 0`.
+		Expr::Index { .. } => prover_result_fields(walk, scope, name, ty, span, program, words),
+		Expr::Coalesce { .. } => prover_result_fields(
+			walk,
+			scope,
+			name,
+			ty,
+			span,
+			program,
+			words,
+		),
 		else => {},
 	}
 	if !leaned.is_empty() {
