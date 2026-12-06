@@ -400,7 +400,8 @@ fn check_walks_values_untouched(
 			},
 			CheckWalksDoor::NotADoor => {},
 		}
-		match accounted_beside(Stmt::Expr(value), words, walking) {
+		let typed = check_walks_typed(state, value, words, walking)
+		match accounted_beside(Stmt::Expr(value), words, walking, typed) {
 			Accounted::Operation(_) => {},
 			Accounted::NotAnOperation => {},
 			Accounted::NoTouches(name) => return name.clone(),
@@ -409,6 +410,36 @@ fn check_walks_values_untouched(
 		}
 	}
 	return null
+}
+
+/// The `std` type each name `value` mentions holds, by the name: a method
+/// called on one is that type's entry in `std`'s ledger, not every entry of
+/// its name (#3219). A type of the program's own, or a type parameter, is
+/// left out, and its methods are looked up by name as before (D4).
+fn check_walks_typed(
+	state: ref CheckState,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> collections::BTreeMap[String, String] {
+	let mut mentioned: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentioned)
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for name in mentioned {
+		let held = state.lookup(name) ?? continue
+		let ty = match held {
+			Ty::Named { name, .. } => name.clone(),
+			else => continue,
+		}
+		if state.structs.contains_key(ty)
+			|| state.enums.contains_key(ty)
+			|| walking.own.types.contains_key(ty)
+			|| state.type_parameters.contains_key(ty) {
+				continue
+			}
+		out.insert(name.clone(), ty)
+	}
+	return out
 }
 
 /// **`NK2127` (warning): a task `NK2104` does not check** (ADR-async-v7
@@ -519,7 +550,8 @@ fn check_walks_values_operations(
 			CheckWalksDoor::Unaccounted => return null,
 			CheckWalksDoor::NotADoor => {},
 		}
-		let found = accounted_beside(Stmt::Expr(value), words, walking)
+		let typed = check_walks_typed(state, value, words, walking)
+		let found = accounted_beside(Stmt::Expr(value), words, walking, typed)
 		match found {
 			Accounted::Operation(operation) => out.push(operation.clone()),
 			Accounted::NotAnOperation => {},
