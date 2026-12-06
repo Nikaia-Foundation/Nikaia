@@ -2488,6 +2488,20 @@ fn bounding_nearest(
 		}
 		taken.push(false)
 	}
+	// **A fact that reads only what the goal reads is nearest of all**
+	// (#3259): `top >= 0` and `top < self.value.len()` for the goal
+	// `0 <= top < self.value.len()`. Each name of the goal may be read by
+	// many facts (one per list an `index` rule bounds `top` by), and the
+	// equations that join lengths cost nothing (#3161), so the 48 places
+	// filled with what those lengths say before the goal's own bounds.
+	let goal_names = walk.arena.variable_ids(asked)
+	for k in 0..<held {
+		if starts[k] < starts[k + 1]
+			&& names[starts[k]..<starts[k + 1]].iter().all(fn(v) { goal_names.contains(v) }) {
+				near[k] = 0
+				bounding_open_push(open, bounding_open_key(0, k))
+			}
+	}
 	for v in walk.arena.variable_ids(asked) {
 		if v >= count_names || reached[v] {
 			continue
@@ -3793,7 +3807,7 @@ fn bounding_push(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
 		let defined = walk.defining.get(name) ?? continue
 		for part in defined {
 			if part != fact && !facts.facts.contains(part) {
-				bounding_hold(facts, part, walk.rule_given)
+				bounding_hold(walk.arena, facts, part, walk.rule_given)
 				let mut more: collections::BTreeSet[String] = collections::BTreeSet()
 				walk.arena.variables(part, more)
 				for other in more {
@@ -3802,12 +3816,28 @@ fn bounding_push(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
 			}
 		}
 	}
-	bounding_hold(facts, fact, walk.rule_given)
+	bounding_hold(walk.arena, facts, fact, walk.rule_given)
 }
 
 /// `fact` held, the oldest fact not `kept` going past the cap; where every
-/// fact is kept, the oldest (#2786).
-fn bounding_hold(mut facts: BoundsFacts, fact: i64, kept: ref collections::BTreeSet[i64]) {
+/// fact is kept, the oldest (#2786). **A fact held already, node for node,
+/// moves to the newest place** (#3259): held twice it took two of the 48
+/// places a question asks with (ADR-prover-walk-v1 D7). Each `index` rule of
+/// a list says `x >= 0` again of an element `x` read out of it, each a node
+/// of its own, and nine of them pushed every `top >= 0` of `heap_pop` out of
+/// its questions. Of the two, the one `kept` stays.
+fn bounding_hold(
+	arena: ref logic::TermArena,
+	mut facts: BoundsFacts,
+	fact: i64,
+	kept: ref collections::BTreeSet[i64],
+) {
+	let held = facts.facts.iter().position(fn(f) { bounding_same(arena, f, fact) })
+	if held != null {
+		let old = facts.facts.remove(held ?? 0)
+		facts.facts.push(if kept.contains(old) { old } else { fact })
+		return
+	}
 	facts.facts.push(fact)
 	if facts.facts.len() > most_held() {
 		let mut at = 0
