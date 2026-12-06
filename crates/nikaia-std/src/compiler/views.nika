@@ -3442,6 +3442,9 @@ fn rsrc_field(
 	mut flow: ResultSrcFlow,
 ) -> collections::BTreeSet[String] {
 	let inner = rsrc_eval(unit, asked, here, known, own_buffer, base, flow)
+	if rsrc_library_position(unit, asked, here, base, name) {
+		return rsrc_none()
+	}
 	let hidden = rsrc_type(unit, asked, here, flow, base)
 	if hidden == null && rsrc_root_name(asked, base) != null && !is_self(asked, base) {
 		return rsrc_out_of(name, inner)
@@ -3471,6 +3474,32 @@ fn rsrc_field(
 			return out
 		}
 	return rsrc_out_of(name, inner)
+}
+
+// **A position field of a library type points into nothing** (#3166): a
+// `text::Match`'s `start` and `end` are byte offsets (ADR-text-positions-v3
+// D1), so a cut at `m.end` is a view of the text alone, not of `m` (D3, D10).
+fn rsrc_library_position(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	base: ref Expr,
+	name: ref String,
+) -> bool {
+	let ty = type_of(unit, asked, here, base) ?? return false
+	if ty.is_view || ty.generics.len() > 0 {
+		return false
+	}
+	let described = asked.library.types[asked.names.resolve(ty.name)] ?? return false
+	for field in described.fields {
+		if field.name == name {
+			return match field.ty {
+				Ty::Named { name, args, view } => name == "text::Pos" && args.is_empty() && !view,
+				else => false,
+			}
+		}
+	}
+	return false
 }
 
 // The parameter `base` names, where it is one taken by value that holds views.

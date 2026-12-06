@@ -1833,6 +1833,7 @@ pub(crate) fn rsrc_maybe(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rsrc_field(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, base: &Expr, name: &str, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let inner = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, base, flow);
+    if rsrc_library_position(unit, asked, here, base, name) { return rsrc_none(); }
     let hidden = rsrc_type(unit, asked, here, &flow, base);
     if hidden.is_none() && rsrc_root_name(asked, base).is_some() && !is_self(asked, base) { return rsrc_out_of(name, &inner); }
     let declared = match field_type(unit, asked, here, base, name) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_out_of(name, &inner) };
@@ -1845,6 +1846,21 @@ pub(crate) fn rsrc_field(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
         return out;
     }
     rsrc_out_of(name, &inner)
+}
+
+pub(crate) fn rsrc_library_position(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, base: &Expr, name: &str) -> bool {
+    let ty = match type_of(unit, asked, here, base) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if ty.is_view || !ty.generics.is_empty() { return false; }
+    let described = match *nikaia_std::index::get(&asked.library.types, asked.names.resolve(ty.name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for field in described.fields.iter() {
+        if field.name == name {
+            return match &field.ty {
+                Ty::Named { name, args, view } => { let view = *view; name == "text::Pos" && args.is_empty() && !view },
+                _ => false,
+            };
+        }
+    }
+    false
 }
 
 pub(crate) fn rsrc_held_param(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, base: &Expr) -> Option<String> {

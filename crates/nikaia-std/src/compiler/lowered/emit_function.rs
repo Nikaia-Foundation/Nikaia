@@ -401,7 +401,7 @@ impl EmitState {
                 let mut lowered_views = 0;
                 let mut index: i64 = 0;
                 for each in args.iter() {
-                    if self.emit_fn_lowered_as_a_view(world, &key, recv, index, each) { lowered_views += 1; }
+                    if self.emit_fn_lowered_as_a_view(world, &key, recv, index, each) || emit_fn_a_match_by_value(world, &each.ty) { lowered_views += 1; }
                     index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
                 }
                 let mut source_at: Option<i64> = None;
@@ -1333,5 +1333,11 @@ pub(crate) fn emit_fn_code_that_changes(spelled: &str) -> String {
     let before = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&spelled, 0, __nikaia_at) } };
     let after = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&spelled, __nikaia_at) } };
     format!("{}FnMut({}", before, after)
+}
+
+pub(crate) fn emit_fn_a_match_by_value(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type) -> bool {
+    if ty.is_view || (*ty.code).is_some() || !ty.generics.is_empty() { return false; }
+    let name = emit_text(world, ty.name);
+    name == "text::Match" || name == "std::text::Match"
 }
 
