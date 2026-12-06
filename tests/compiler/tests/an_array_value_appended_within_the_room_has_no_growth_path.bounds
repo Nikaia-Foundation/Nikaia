@@ -1,21 +1,22 @@
-bounds in tests/an_array_value_appended_within_the_room_has_no_growth_path.nika: 14 indexes, 10 proved; 6 operations, 6 proved
-     8  4 * n                                 proved
-    11  out.extend(xs[i].to_be_bytes())       proved
-    11  xs[i]                                 proved
-    12  i += 1                                proved
-    19  4 * n                                 proved
-    22  xs[i]                                 proved
-    23  out.extend(b)                         proved
-    24  i += 1                                proved
-    31  4 * n                                 proved
-    34  xs[i]                                 proved
-    35  out.extend([b[0], b[1], b[2], b[3]])  proved
-    35  b[0]                                  proved
-    35  b[1]                                  proved
-    35  b[2]                                  proved
-    35  b[3]                                  proved
-    36  i += 1                                proved
-    53  a[7]                                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
-    53  b[6]                                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
-    53  c[3]                                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
-    53  d[2]                                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+bounds in tests/an_array_value_appended_within_the_room_has_no_growth_path.nika: 15 indexes, 10 proved; 6 operations, 6 proved
+     9  4 * n                                 proved
+    12  out.extend(xs[i].to_be_bytes())       proved
+    12  xs[i]                                 proved
+    13  i += 1                                proved
+    20  4 * n                                 proved
+    23  xs[i]                                 proved
+    24  out.extend(b)                         proved
+    25  i += 1                                proved
+    32  4 * n                                 proved
+    35  xs[i]                                 proved
+    36  out.extend([b[0], b[1], b[2], b[3]])  proved
+    36  b[0]                                  proved
+    36  b[1]                                  proved
+    36  b[2]                                  proved
+    36  b[3]                                  proved
+    37  i += 1                                proved
+    44  out.extend(x.to_be_bytes())           checked: the room the list had does not hold here
+    54  a[7]                                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    54  b[6]                                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    54  c[3]                                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    54  d[2]                                  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

@@ -71,7 +71,7 @@ fn tagged(page: String, text: String) -> Vec[Block] {
     while true {
         let (_, after) = rest.split_once(open) ?? break
         let (inside, tail) = after.split_once("</code>") ?? break
-        let code = unescaped(inside.clone())
+        let code = unescaped(inside)
         rest = tail.clone()
         // `{% include … %}` brings in a program kept and built elsewhere
         // (`benches/`, `examples/`); it is not an example written on the page.
@@ -303,7 +303,7 @@ fn report() -> String throws {
             let mut best = Reached { stage: -1, codes: [] }
             let mut best_name: String = "as written"
             for reading in readings(block.code) {
-                let reached = reach(dir, root.clone(), reading.source)
+                let reached = reach(dir, root, reading.source)
                 if reached.stage > best.stage {
                     best_name = reading.name.clone()
                     best = reached

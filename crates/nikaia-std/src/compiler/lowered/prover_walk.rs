@@ -302,6 +302,9 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                     let length = length_of(&arg_name);
                     let at_entry = walk.arena.var(&length);
                     scope.entry.insert(length, at_entry);
+                } else if has_a_length(ty) && !rebinds(body, &arg_name, words) {
+                    scope.has_length(&mut walk.arena, &arg_name, None);
+                    scope.mutables.insert(length_of(&arg_name));
                 }
                 if !arg.mutable && arg.ty.generics.is_empty() { prover_parameter_fields(walk, &mut scope, &mut params, &arg_name, ty, true, program, words); }
             }
@@ -776,6 +779,8 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
         Expr::StructLit { fields, .. } => { prover_literal_fields(walk, scope, &name, fields, words); },
         Expr::Call { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
         Expr::MethodCall { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
+        Expr::Index { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
+        Expr::Coalesce { .. } => { prover_result_fields(walk, scope, &name, ty, &span, program, words); },
         _ => { },
     }
     if !leaned.is_empty() { scope.leaned.insert(nikaia_std::block::Text::from(name.to_string()), leaned); }
@@ -1656,7 +1661,7 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
     let then_leaves = prover_block(walk, then_branch, &mut then_scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     let mut else_scope = scope.clone();
     let else_leaves = prover_else(walk, else_branch, &mut else_scope, fails, &else_facts, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
-    if !(then_leaves && else_leaves) { prover_join(walk, scope, &then_scope, then_leaves, then_branch, &else_scope, else_leaves, else_branch, &span, words); }
+    if !(then_leaves && else_leaves) { prover_join(walk, scope, then_scope, then_leaves, then_branch, else_scope, else_leaves, else_branch, &span, words); }
     if then_leaves && else_leaves { return true; }
     if then_leaves {
         scope.facts.extend(else_facts.iter().cloned());
@@ -1795,14 +1800,14 @@ pub(crate) fn prover_else(walk: &mut ProverWalk, else_branch: Option<&Block>, el
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_join(walk: &mut ProverWalk, scope: &mut ProverScope, then_scope: &ProverScope, then_leaves: bool, then_branch: &Block, else_scope: &ProverScope, else_leaves: bool, else_branch: Option<&Block>, span: &Span, words: &winnow_grammar::InternerContext) {
+pub(crate) fn prover_join(walk: &mut ProverWalk, scope: &mut ProverScope, then_scope: ProverScope, then_leaves: bool, then_branch: &Block, else_scope: ProverScope, else_leaves: bool, else_branch: Option<&Block>, span: &Span, words: &winnow_grammar::InternerContext) {
     if scope.mutables.is_empty() { return; }
     let mut then_assigns = assigned_in(then_branch, words);
     prover_lengths_changed(&mut then_assigns, then_branch, &scope, &walk.state.readers, words);
     let mut else_assigns = prover_else_assigns(else_branch, words);
     prover_else_lengths_changed(&mut else_assigns, else_branch, &scope, &walk.state.readers, words);
     if !prover_changes_followed(&scope, &then_assigns) && !prover_changes_followed(&scope, &else_assigns) { return; }
-    let sides = vec![ProverArm { scope: then_scope.clone(), leaves: then_leaves, assigns: then_assigns, own: prover_own_names(then_branch, words), tag: format!("{}t", span.start) }, ProverArm { scope: else_scope.clone(), leaves: else_leaves, assigns: else_assigns, own: prover_else_own_names(else_branch, words), tag: format!("{}e", span.start) }];
+    let sides = vec![ProverArm { scope: then_scope, leaves: then_leaves, assigns: then_assigns, own: prover_own_names(then_branch, words), tag: format!("{}t", span.start) }, ProverArm { scope: else_scope, leaves: else_leaves, assigns: else_assigns, own: prover_else_own_names(else_branch, words), tag: format!("{}e", span.start) }];
     prover_join_arms(walk, scope, &sides, &span);
 }
 
@@ -3862,8 +3867,37 @@ pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &Prove
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { prover_blocks_in(walk, &arm.body, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { prover_nested(walk, &arm.body, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
+        Expr::ListLit { .. } | Expr::Tuple(..) | Expr::StructLit { .. } | Expr::With { .. } => { for part in prover_literal_parts(expr) { prover_blocks_in(walk, part, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         _ => { },
     }
+}
+
+pub(crate) fn prover_literal_parts(expr: &Expr) -> Vec<&Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    match expr {
+        Expr::ListLit { items, .. } => { out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push(item); } },
+        Expr::Tuple(parts, _) => { out.reserve(parts.iter().size_hint().0); for part in parts.iter() { out.push(part); } },
+        Expr::StructLit { fields, .. } => {
+            for field in fields.iter() {
+                match &field.value {
+                    Some(value) => { out.push(value); },
+                    None => { },
+                }
+            }
+        },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            out.push(base);
+            for field in fields.iter() {
+                match &field.value {
+                    Some(value) => { out.push(value); },
+                    None => { },
+                }
+            }
+        },
+        _ => { },
+    }
+    out
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4943,12 +4977,13 @@ pub(crate) fn prover_list_length(walk: &mut ProverWalk, n: &str, value: &Expr, s
     match value {
         Expr::ListRepeat { .. } => { },
         Expr::Call { .. } => { },
+        Expr::MethodCall { .. } => { },
         _ => { return false; },
     }
     let term = length_given(&mut walk.arena, words, value, &scope, &walk.state.pinned);
     match value {
-        Expr::Call { .. } => { if term.is_none() { return false; } },
-        _ => { },
+        Expr::ListRepeat { .. } => { },
+        _ => { if term.is_none() { return false; } },
     }
     let length = length_of(n);
     scope.has_length(&mut walk.arena, n, None);

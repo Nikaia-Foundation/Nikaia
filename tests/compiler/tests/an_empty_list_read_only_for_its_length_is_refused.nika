@@ -1,0 +1,32 @@
+// An empty list whose only uses say nothing of its element type is refused
+// by the checker, never handed to the language below (ADR-135 D2, #3005):
+// `len`, `is_empty` and `clear` do not type it, nor does a read of a tuple's
+// other part.
+fn counted() throws {
+    let p = []
+    println(f"{p.len()}")
+}
+
+fn tested() throws {
+    let q = []
+    if q.is_empty() {
+        println("empty")
+    }
+}
+
+fn cleared() {
+    let mut r = []
+    r.clear()
+}
+
+fn paired() throws {
+    let s = ([], 1)
+    println(f"{s.0.len()} {s.1}")
+}
+
+fn main() throws {
+    counted()
+    tested()
+    cleared()
+    paired()
+}

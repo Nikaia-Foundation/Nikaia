@@ -1,26 +1,28 @@
-bounds in tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika: 15 indexes, 14 proved; 10 operations, 10 proved
-    10  n - n / 5                       proved
-    13  out.reserve(4 * ((n - i) / 5))  proved
-    13  4 * ((n - i) / 5)               proved
-    13  n - i                           proved
-    14  i + 5                           proved
-    15  chars[i]                        proved
-    16  out.push(chars[i])              proved
+bounds in tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika: 17 indexes, 14 proved; 10 operations, 10 proved
+    11  n - n / 5                       proved
+    14  out.reserve(4 * ((n - i) / 5))  proved
+    14  4 * ((n - i) / 5)               proved
+    14  n - i                           proved
+    15  i + 5                           proved
     16  chars[i]                        proved
-    17  out.push(chars[i + 1])          proved
-    17  chars[i + 1]                    proved
-    17  i + 1                           proved
-    18  out.push(chars[i + 2])          proved
-    18  chars[i + 2]                    proved
-    18  i + 2                           proved
-    19  out.push(chars[i + 3])          proved
-    19  chars[i + 3]                    proved
-    19  i + 3                           proved
-    20  i += 5                          proved
-    23  (…) + 1                         proved
-    23  chars[i]                        proved
-    27  i += 1                          proved
-    34  out.reserve(2)                  proved
-    35  out.push(k)                     proved
+    17  out.push(chars[i])              proved
+    17  chars[i]                        proved
+    18  out.push(chars[i + 1])          proved
+    18  chars[i + 1]                    proved
+    18  i + 1                           proved
+    19  out.push(chars[i + 2])          proved
+    19  chars[i + 2]                    proved
+    19  i + 2                           proved
+    20  out.push(chars[i + 3])          proved
+    20  chars[i + 3]                    proved
+    20  i + 3                           proved
+    21  i += 5                          proved
+    24  (…) + 1                         proved
+    24  chars[i]                        proved
+    26  out.push(7)                     checked: the room the list had does not hold here
+    28  i += 1                          proved
+    35  out.reserve(2)                  proved
     36  out.push(k)                     proved
-    45  t[2]                            checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    37  out.push(k)                     proved
+    38  out.push(k)                     checked: the room the list had does not hold here
+    46  t[2]                            checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

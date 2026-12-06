@@ -8,6 +8,56 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1638] — 2026-12-06
+
+**Builders' changes (#3324, #3327)**
+- The compiler makes about 5 % fewer allocations when it checks a program with bounds (1.39 M to 1.32 M on scripts/gate.nika).
+- The bounds prover no longer copies its outside-data sets at each block: about 25,000 fewer allocations and 0.8 % fewer instructions on `check --bounds scripts/gate.nika`.
+- The checker's walk over statements allocates about a third less (79k -> 52k list growths on the gate check); a lent list of views whose elements a function stores is lent for the call alone, so a caller can clear and refill it.
+- The checker's block walkers no longer make a list per call: `check --bounds scripts/gate.nika` grows 23.9k fewer lists (59.8k to 35.9k) and runs 1.1 % fewer instructions.
+- A list filled from a lent list of views now views what the elements view, not the list: the list can be handed on while the filled one is read, and a new value for what the elements view keeps the old one for the filled list.
+
+## [0.0.1637] — 2026-12-06
+
+**Drop only the held rules whose walks read a changed derived precondition (#3326)**
+- Settling a type's rules records which derived preconditions its walks read; a new derived precondition now clears only the held rule sets that read it (a set without a read record is cleared, fail-closed), instead of every held set
+
+## [0.0.1636] — 2026-12-06
+
+**lower-std: a file lowered with its tests is proved once, by the ledger, with its tests (ADR-361 D17) (#3303)**
+- lower-std proves a file with test blocks once: the ledger proves it with its tests, the emit takes that proof (ADR-361 D17); a cold lower-std of std plus logic takes 44 % fewer instructions
+
+## [0.0.1635] — 2026-12-06
+
+**Compiler allocates less in the check walks and property names**
+- Performance: the compiler's check walks and property-name lookups allocate less (about 79,000 fewer allocations on a bounds check of scripts/gate.nika, 1.6 % fewer instructions)
+
+## [0.0.1634] — 2026-12-05
+
+**A list of n copies of an all-zero value is taken from the allocator zeroed (#3317)**
+- A list of zeros is taken zeroed: `[v; n]` and an empty list resized at once, with `v` a literal zero, a tuple of them or a struct literal of zeros, take their memory from the allocator's zeroed path (calloc for a large block) instead of writing every byte; fast-unsafe.nika's table no longer pays glibc's memset (−0.92 instructions a row at 1 000 000 rows).
+
+## [0.0.1633] — 2026-12-05
+
+**build: the compiler identity names only what the binary holds, not the compiler's .nika (#3288)**
+- Lowering cache: an edit to a compiler .nika no longer gives the compiler a new identity, so the next lower-std re-lowers only that module instead of all 295 (#3288).
+
+## [0.0.1632] — 2026-12-05
+
+**Builders' changes (#3290)**
+- Compiler: the checker's expression and block walks reuse one scratch list instead of allocating two lists per node (about 2 % fewer instructions on a gate check, #2382)
+- Benchmark history | The website's performance page shows each Benchmarks Game program's instructions against its Rust entry, counted daily by the workflow bench-history, as a 30-day chart and the newest table.
+
+## [0.0.1631] — 2026-12-05
+
+**docs: README, guide, website and benches say what holds after the switch user-parallelism went (one build, user-pool) (#3308)**
+- docs: the README, guide and website show user-pool in the runtime configuration instead of the removed manifest key user-parallelism, and state async(deferred) and a panic ending only its task as built
+
+## [0.0.1630] — 2026-12-05
+
+**task-block: the program's allocator takes blocks up to 1 KiB from size classes of its own (#3298)**
+- Programs allocate small blocks from size classes of their own: the program's allocator (`Counting`) now takes blocks of up to 1 KiB from 64 KiB pages per size class and thread instead of glibc's malloc, so `check --bounds` of gate.nika runs 22 % fewer instructions, drive.nika 24 % fewer, at the same peak memory (#3298)
+
 ## [0.0.1629] — 2026-12-05
 
 **Builders' changes (#3274)**

@@ -144,6 +144,8 @@ fn check_core_stmt_arms_all_reads(state: ref CheckState, value: ref Expr) -> boo
 fn check_core_stmt_a_get(world: ref CheckWorld, read: ref Expr) -> bool sync {
 	return match read {
 		Expr::MethodCall { method, .. } => world.words.resolve(method) == "get",
+		// `o?.get(k)` answers the same `Option` of a reference (#3008).
+		Expr::SafeMethod { method, .. } => world.words.resolve(method) == "get",
 		else => false,
 	}
 }
@@ -514,6 +516,17 @@ fn check_core_stmt_a_call(value: ref Expr) -> bool sync {
 	return match value {
 		Expr::Call { .. } => true,
 		Expr::MethodCall { .. } => true,
+		else => false,
+	}
+}
+
+/// An element taken from a list, `xs[i]`, or a `??`'s value
+/// (`xs.first() ?? return 0`): a value of a type of fields read through them
+/// as a call's result is (ADR-369 D3, #3063).
+fn check_core_stmt_an_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Index { .. } => true,
+		Expr::Coalesce { .. } => true,
 		else => false,
 	}
 }
@@ -1536,7 +1549,8 @@ fn check_core_stmt_let[H: CheckHost](
 				// decision, 2026-11-12, for ADR-prover-refusals-v1 D9): its field paths are
 				// names of the prover, as a parameter's are.
 				let whole = args.is_empty() && !view && is_whole_number(name)
-				let fields = args.is_empty() && check_core_stmt_a_call(value)
+				let fields = args.is_empty()
+					&& (check_core_stmt_a_call(value) || check_core_stmt_an_element(value))
 				// **A `bool` or an `enum` shows as a few words** (#2633): a
 				// raw sink's part of one is proved (ADR-raw-sinks-1 D2), as a
 				// float's, which shows as a number (#2634).
@@ -1593,10 +1607,17 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 	}
 	// **A value with a cleanup, bound here, dies where this block ends**
-	// (ADR-297 D2).
+	// (ADR-297 D2). Its type is the one written on the `let`, where there is
+	// one: `let all: Vec[Res] = []` holds `Res` values though `[]` names
+	// none (#3048).
 	if names.len() == 1 {
 		let single: String = f"{world.words.resolve(names[0])}"
-		check_crossings_a_value_with_a_cleanup_bound(state, world, single, found, span)
+		let mut bound_ty: Ty = found.clone()
+		if ty != null && shape.len() == 0 {
+			let t: ref Type = ty ?? return check_core_stmt_unit()
+			bound_ty = written_ty(world.words, world.here.aliases, t)
+		}
+		check_crossings_a_value_with_a_cleanup_bound(state, world, single, bound_ty, span)
 	}
 	// **`let t = s` is a rename, and a rename moves** (ADR-094 D4, ADR-collections-v4
 	// D39), except `let _ = s`.
@@ -2126,6 +2147,21 @@ fn check_core_stmt_let[H: CheckHost](
 						(name.clone(), Span { start: span.start, end: span.end }),
 					)
 					pending = span.start as i64
+				}
+			},
+			// **An empty list a tuple holds** is asked as one a name holds
+			// (#3005): `let p = ([], 1)` with only `p.0.len()` after it says
+			// nothing of what `p.0` holds. The first such part is asked.
+			Expr::Tuple(parts, _) => {
+				if names.len() == 1 && shape.len() == 0 {
+					let at: i64 = check_core_stmt_an_empty_part(parts)
+					if at >= 0 {
+						state.flow.empty_lists.insert(
+							span.start as i64,
+							(f"{name}.{at}", Span { start: span.start, end: span.end }),
+						)
+						pending = span.start as i64
+					}
 				}
 			},
 			// **A map made without its types** is asked as an empty list is
@@ -2866,6 +2902,24 @@ fn check_core_stmt_an_untyped_map(ty: ref Ty) -> bool sync {
 			&& (args.len() == 0 || (args.len() == 2 && args[0].is_unknown() && args[1].is_unknown())),
 		else => false,
 	}
+}
+
+/// The index of a tuple literal's first part that is an empty list, `-1`
+/// none (#3005).
+fn check_core_stmt_an_empty_part(parts: ref Vec[Expr]) -> i64 sync {
+	let mut i: i64 = 0
+	for part in parts {
+		match part {
+			Expr::ListLit { items, .. } => {
+				if items.len() == 0 {
+					return i
+				}
+			},
+			else => {},
+		}
+		i += 1
+	}
+	return -1
 }
 
 /// **The open number an assignment's target is**, its root.
@@ -4777,6 +4831,7 @@ fn check_core_block[H: CheckHost](
 	}
 	check_crossings_a_bound_handle_is_taken(state, world, block)
 	check_crossings_a_deferred_handle_starts(state, world, block)
+	check_crossings_open_holders_typed(state, world)
 	// **The block's value leaves it** (#1323): `{ let r = ...; r }` hands `r`
 	// on as `return r` does.
 	if count > 0 {

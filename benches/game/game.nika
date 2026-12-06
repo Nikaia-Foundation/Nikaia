@@ -6,6 +6,15 @@
 //     nikaia run benches/game/game.nika              every problem
 //     nikaia run benches/game/game.nika -- n-body    one
 //     nikaia run benches/game/game.nika -- json      json-small, -large, -deep
+//     nikaia run benches/game/game.nika -- --tsv [--rust-from FILE] [--dry-run]
+//
+// `--tsv` prints, instead of the table, the rows of the daily history
+// (`tools/bench-history.nika`, #3290): one per program counted, `game case
+// variant instructions mispredicted`, tab-separated, `variant` being
+// `first`, `speed` or `rust`. `--rust-from FILE` takes the `rust` rows from
+// FILE (rows of that form) instead of counting them; a problem FILE does not
+// hold is counted. `--dry-run` builds and counts nothing and gives every
+// program a fixed count, for the test of the rows.
 //
 // `$NIKAIA` names the compiler; else the `nikaia` on the path, else a release
 // build of the repository's own.
@@ -230,8 +239,12 @@ fn toolchain(repo: String) -> String throws {
 	return f"{repo}/target/release/nikaia"
 }
 
+// The script starts with a word of its own: most begin with a path, which
+// begins with `/`, and an argument that begins with `-` or `/` may be read
+// as an option, so the run-time check of `raw-sinks = "warn"` refused it
+// (ADR-raw-sinks-1).
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", script])
+	return process::run("sh", ["-c", f"set -e\n{script}"])
 }
 
 fn must(script: String, what: String) throws {
@@ -504,15 +517,127 @@ fn measure(
 	return out
 }
 
+// --- the rows of the history (#3290) ---------------------------------------
+
+// One row of `--tsv`: `suite case variant instructions mispredicted`,
+// tab-separated, the counts over the whole process with checks off.
+fn tsv_row(case: String, variant: String, counted: Count) -> String {
+	return f"game\t{case}\t{variant}\t{counted.instructions}\t{counted.mispredicted}\n"
+}
+
+// The `rust` row of `case` in `rows` (the text of `--rust-from`), else
+// empty: that problem's entry is counted.
+fn rust_row(rows: String, case: String) -> String {
+	let head = f"game\t{case}\trust\t"
+	for line in rows.split("\n") {
+		if line.starts_with(head) { return f"{line.trim_end()}\n" }
+	}
+	return String()
+}
+
+// One problem's rows for the history: the Rust entry (from `rows` where it
+// holds it), the Nikaia program as first written and for speed, each at
+// `x86-64-v3` (the least level that holds the entries' `ivybridge`) and with
+// checks off, the comparison column of the table. `dry` builds and counts
+// nothing: every Nikaia program counts as one fixed `Count` and every entry
+// counted as another, which shows which rows a run counts.
+fn measure_tsv(
+	nikaia: String,
+	repo: String,
+	work: String,
+	game: Game,
+	rows: String,
+	dry: bool,
+) -> String throws {
+	let taken = rust_row(rows, game.name)
+	let mut variants: Vec[String] = []
+	let mut programs: Vec[Program] = []
+	if taken.len() == 0 {
+		variants.push("rust")
+		if !dry {
+			programs.push(build_rust(repo, work, game))
+		}
+	}
+	variants.push("first")
+	if !dry {
+		programs.push(build_nikaia(nikaia, repo, work, game, game.nikaia, "", "x86-64-v3"))
+	}
+	if game.speed.len() > 0 {
+		variants.push("speed")
+		if !dry {
+			programs.push(build_nikaia(nikaia, repo, work, game, game.speed, "-speed", "x86-64-v3"))
+		}
+	}
+	let mut out = taken
+	if dry {
+		for variant in variants {
+			let mut counted = Count { instructions: 2000000, mispredicted: 2000 }
+			if variant == "rust" {
+				counted = Count { instructions: 1000000, mispredicted: 1000 }
+			}
+			out.push_str(tsv_row(game.name, variant, counted))
+		}
+		return out
+	}
+	let args = run_args(nikaia, repo, work, game)
+	same_output(work, programs, args)
+	for i in 0..<programs.len() {
+		let p = programs[i]
+		out.push_str(tsv_row(game.name, variants[i], count(work, p.env, p.off, args)))
+	}
+	return out
+}
+
 fn main() throws {
 	let repo = root()
-	let mut args = cli::args()
-	args.nth(0)
-	let only = args.nth(0) ?? ""
-	let nikaia = toolchain(repo.clone())
+	let mut words: Vec[String] = []
+	for a in cli::args() {
+		words.push(a)
+	}
+	let mut only = String()
+	let mut tsv = false
+	let mut dry = false
+	let mut rust_from = String()
+	let mut i = 1
+	while i < words.len() {
+		if words[i] == "--tsv" {
+			tsv = true
+		} else if words[i] == "--dry-run" {
+			dry = true
+		} else if words[i] == "--rust-from" && i + 1 < words.len() {
+			i += 1
+			rust_from = words[i].clone()
+		} else {
+			only = words[i].clone()
+		}
+		i += 1
+	}
+	let mut rows = String()
+	if rust_from.len() > 0 {
+		rows = fs::read_to_string(rust_from, fs::Root::Dir("."))
+	}
 	let work = f"{repo}/target/game-bench"
+	if tsv && dry {
+		for game in games() {
+			if only.len() > 0 && game.name != only && !game.name.starts_with(f"{only}-") {
+				continue
+			}
+			print(measure_tsv("", repo, work, game, rows, true))
+		}
+		return
+	}
+	let nikaia = toolchain(repo.clone())
 	must(f"mkdir -p {work}/bin {work}/out", "mkdir")
 	must("command -v valgrind", "game.nika needs valgrind (callgrind):")
+	if tsv {
+		for game in games() {
+			if only.len() > 0 && game.name != only && !game.name.starts_with(f"{only}-") {
+				continue
+			}
+			print(measure_tsv(nikaia, repo, work, game, rows, false))
+		}
+		return
+	}
 
 	let mut table = String()
 	let mut said = String()

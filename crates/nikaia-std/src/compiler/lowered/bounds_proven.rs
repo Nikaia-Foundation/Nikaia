@@ -11,6 +11,7 @@ pub struct BoundsAllProven {
     pub arithmetic: collections::BTreeSet<i64>,
     pub nonnegative: collections::BTreeSet<i64>,
     pub negations: collections::BTreeSet<i64>,
+    pub appends_open: collections::BTreeSet<i64>,
     pub calls: collections::BTreeMap<i64, String>,
     pub derived: Vec<String>,
     pub gates: collections::BTreeMap<String, String>,
@@ -20,7 +21,7 @@ pub struct BoundsAllProven {
 
 #[allow(clippy::too_many_arguments)]
 pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], facts: &CheckFacts, ledgers: &[&Ledger], nonnegative: &collections::BTreeSet<i64>, through_loops: bool, trace: &[i64], rules_asked: bool, file: &str, read: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, ask_in: &mut impl FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> bool, keep: &mut impl FnMut(&str, i64, &[String], i64) -> bool, counted: &mut impl FnMut(&Block, &[winnow_grammar::Symbol]), folded: &mut impl FnMut() -> collections::BTreeSet<i64>) -> BoundsAllProven {
-    #[allow(unused_mut)] let mut out = BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), trace: vec![], rules: vec![] };
+    #[allow(unused_mut)] let mut out = BoundsAllProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), derived: vec![], gates: collections::BTreeMap::new(), trace: vec![], rules: vec![] };
     let around = bounds_around(program, beside, ledgers, &facts.std_receivers, &facts.simd_loads, words);
     let mut context = BoundsContext { lengths: facts.std_lengths.copy_owned(), sized: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), ensured: bm_ensured(ledgers, &mut *read), required: bm_required(ledgers, &mut *read), each: bm_each(ledgers, &mut *read), collected: bm_collected(ledgers, &mut *read), std_receivers: facts.std_receivers.copy_owned(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), nonnegative: nonnegative.copy_owned(), given: collections::BTreeMap::new(), negations: facts.negations.copy_owned(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), array_lengths: facts.array_lengths.copy_owned(), through_loops, trace: trace.copy_owned(), decided: bp_decided(program, words, &facts.comptime_values), computed: bp_computed(program, words, &facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] };
     bp_summed(&mut context, &facts.summaries);
@@ -66,11 +67,10 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
                 let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { nikaia_std::block::Text::from(function.to_string()) } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(&mut work, &owned, &walked);
                 if !walked.used.is_empty() { used.insert(k, walked.used.copy_owned()); }
-                for (of, holding) in walked.held.iter() { context.around.held.insert(nikaia_std::block::Text::from(of.to_string()), holding.copy_owned()); }
+                rules_held_keep(&mut context, &walked.held, &walked.held_reads);
                 rules_checked_keep(&mut context, &walked.checked);
-                let entries = context.around.derived.entry.len() as i64;
-                derived_note(&mut context.around, &walked);
-                if (context.around.derived.entry.len() as i64) != entries { context.around.held.clear(); }
+                let changed = derived_note(&mut context.around, &walked);
+                if changed.is_some() { rules_held_drop(&mut context, nikaia_std::index::or(changed, || 0)); }
                 bp_add(&mut out, &walked);
             },
             _ => { },
@@ -82,7 +82,7 @@ pub fn bounds_proven(program: &Program, words: &winnow_grammar::InternerContext,
     out.gates = derived_gates(&context.around.derived);
     if rules_asked { out.rules = rules_report(&context, program, words, &mut *ask); }
     let none: Vec<FnArg> = vec![];
-    context.around.held.clear();
+    rules_held_clear(&mut context);
     context.around.checked.clear();
     for item in program.items.iter() {
         match &item.node {
@@ -141,7 +141,7 @@ pub(crate) fn bp_rules_again(context: &mut BoundsContext, program: &Program, wor
                 let walked = bp_walk_adopted(args, body, &bp_names(&counters, words), &context, program, words, &function, at, &mut *ask_in, &mut *keep);
                 let owned = if (*unsafe { nikaia_std::proven::read(&owners, (k) as usize) }).is_empty() { nikaia_std::block::Text::from(function.to_string()) } else { format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (k) as usize) }, function) };
                 bp_work_add(work, &owned, &walked);
-                for (of, holding) in walked.held.iter() { context.around.held.insert(nikaia_std::block::Text::from(of.to_string()), holding.copy_owned()); }
+                rules_held_keep(context, &walked.held, &walked.held_reads);
                 rules_checked_keep(context, &walked.checked);
                 bp_add(out, &walked);
             },
@@ -328,6 +328,10 @@ pub(crate) fn bp_add(out: &mut BoundsAllProven, walked: &BoundsProven) {
     for at in walked.negations.iter() {
         let at = nikaia_std::num::value(at);
         out.negations.insert(at);
+    }
+    for at in walked.appends_open.iter() {
+        let at = nikaia_std::num::value(at);
+        out.appends_open.insert(at);
     }
     for (at, key) in walked.calls.iter() {
         let at = nikaia_std::num::value(at);

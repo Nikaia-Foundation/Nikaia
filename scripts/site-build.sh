@@ -42,6 +42,30 @@ tar -C "$ROOT/website" -cf - \
 # fencing below, since an issue's text may hold braces too.
 python3 "$ROOT/scripts/site-issues.py" "$WORK"
 
+# The benchmark figures against Rust, counted daily by the workflow
+# `bench-history` onto the branch of that name (#3290): its chart of the last
+# 30 days and its newest table take the place of the marker line in the
+# performance page. Unreachable, the marker stays, an HTML comment, and the
+# page keeps its link to the table of `benches/game`.
+PERF="$WORK/research/performance"
+HIST="https://raw.githubusercontent.com/Nikaia-Foundation/Nikaia/bench-history"
+if curl -fsSL "$HIST/chart.svg" -o "$PERF/chart.svg" &&
+  curl -fsSL "$HIST/table.md" -o "$WORK/bench-table.md"; then
+  awk -v table="$WORK/bench-table.md" '
+    $0 == "<!-- bench-history -->" {
+      print "![Each Nikaia program'\''s instructions divided by those of its Rust entry, day by day over the last 30 days](chart.svg)"
+      print ""
+      while ((getline line < table) > 0) print line
+      next
+    }
+    { print }' "$PERF/index.md" >"$WORK/bench-index.md"
+  mv "$WORK/bench-index.md" "$PERF/index.md"
+  rm -f "$WORK/bench-table.md"
+else
+  rm -f "$PERF/chart.svg"
+  echo "site-build: no bench-history figures; the page keeps its link" >&2
+fi
+
 # Literal braces, fenced off from Liquid. Nikaia writes a literal brace as
 # `{{`, so `{{` occurs in the specification, in decision records, the roadmap
 # notes and the changelog. Jekyll hands every Markdown file to Liquid first,

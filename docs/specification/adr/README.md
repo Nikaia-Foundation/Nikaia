@@ -165,7 +165,7 @@ implementation.
 | [358](adr-358.md) | A positional parameter of a function or a lambda may be one irrefutable tuple pattern (ADR-356's), `fn dist((x, y): (f64, f64))`, `fn((name, v))`; it stays one parameter to callers and types; `ref`/`mut` belong to the whole; the ledger names the parts; a variant is `NK1259` | Accepted | no |
 | [356](adr-356.md) | A `let` and a `for` head take a nested tuple of names and `_`, as deep as it is written; a variant there is refused (`NK1259`), naming `match`. | Accepted | yes |
 | [291](adr-291.md) | A `let` takes names or a flat tuple, `_` ignores a value, and a `match` takes nested patterns, ends in `else`, covers every case and lends what an arm only reads; `..` is inclusive and `..<` exclusive. | Accepted | yes |
-| [match-coverage-v1](adr-match-coverage-v1.md) | A `match` is complete when every value of the subject's type reaches an unguarded arm, judged through every level of the patterns, a boxed part like any other part; `NK1151` names a missing value as a pattern; the lowering writes the catch-all `rustc` needs where a box arm became a guard | Open | no |
+| [match-coverage-v1](adr-match-coverage-v1.md) | A `match` is complete when every value of the subject's type reaches an unguarded arm, judged through every level of the patterns, a boxed part like any other part; `NK1151` names a missing value as a pattern; an arm no value reaches is the warning `NK1387`; ranges of integers and characters complete a type they span; a guarded arm covers nothing; the lowering writes the catch-all `rustc` needs where a box arm became a guard; every enum is closed, and an `else` that takes one case is the warning `NK1388`, one that takes none `NK1387` | Accepted | no |
 | [279](adr-279.md) | `??` takes one value as its fallback, has no postfix form, and lends its left side where the answer is read and takes it where it is kept; after a type that is not `T?` it is a warning (`NK1216`), after a list's index refused (`NK1211`); `?.` alike (D13). | Accepted | partly: D12 (#342), D13 not built (#476) |
 | [246](adr-246.md) | A type that holds itself holds itself through a box the compiler writes. | Accepted | partly: `Option<Box<T>>` for a nullable field |
 | [247](adr-247.md) | An output test runs in a directory of its own with `NAME.in/` and `NAME.out/`, its expectations are written by `nikaia test --bless`, and a `test` block gets a scratch root. | Accepted | yes |
@@ -301,6 +301,7 @@ implementation.
 
 | ADR | Decides | Status | Built |
 | :--- | :--- | :--- | :--- |
+| [touch-kinds-v1](adr-touch-kinds-v1.md) | A touch set names standard input (`stdin`, every read a write), the clocks (`clock read`, never `[]`), the environment (`env read`), and a channel, a task handle and a child process by the parameter that holds them (`channel(p)`, `handle(p)`, `process(p)`, as `lock(p)`); the list stays closed; what reaches beyond it (`process::run`, `spawn`, `exit`, `supervisor::run`, `mem::*`, `thread::id`, trait methods) keeps no `touches` line and says why | Accepted | no |
 | [288](adr-288.md) | `sync` means a function never pauses: it is inferred from the body, decided by a lambda where one runs, and promised across packages only where written. | Accepted | yes |
 | [020](adr-020.md) | The ledger records what the compiler knows, and a library brings its own. | Accepted | yes |
 | [100](adr-100.md) | A consumer reads a dependency's ledger and derives it only where its source hashes do not match, and the inference graph is the package. | Accepted | yes |
@@ -390,7 +391,7 @@ one), the new `-v` record's **Supersedes / Related** line names that change
 
 ## Topics in use
 
-`async`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `lambdas`, `loop-failure`, `output-buffering`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-refusals`, `prover-walk`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `traits-order`, `views`, `yaml`.
+`async`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `lambdas`, `loop-failure`, `output-buffering`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-refusals`, `prover-walk`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `touch-kinds`, `traits-order`, `views`, `yaml`.
 
 ## Reserved numbers
 

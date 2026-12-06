@@ -1,0 +1,63 @@
+// A function returning a view, whose `mut` parameter hands a part of itself
+// to a function that takes text out of it, views only what the parameter
+// views, not the parameter itself (ADR-views-v4 D23, #3197): `taken(mut s)`
+// binds `s.value` by a `let` and returns it, a taking, so `event(mut n)`'s
+// result outlives the loan of `n`, and a caller that drops `n` keeps it.
+
+struct Scalar {
+	raw: String,
+	value: String,
+	decoded: bool,
+}
+
+enum Value {
+	Str(Scalar),
+	Empty,
+}
+
+struct Node {
+	start: u32,
+	raw: String,
+	value: Value,
+}
+
+struct Event {
+	start: u32,
+	value: String,
+	text: String?,
+}
+
+grammar G {
+	entry rule events -> Vec[Event] = e:one* -> { e }
+	rule one -> Event = n:node -> { event(n) }
+	rule node -> Node = "'" t:text(alpha1) "'" -> {
+		Node {
+			start: 1,
+			raw: t,
+			value: Value::Str(Scalar { raw: t, value: f"{t}!", decoded: true }),
+		}
+	}
+		| "~" -> { Node { start: 0, raw: "~", value: Value::Empty } }
+}
+
+fn taken(mut s: Scalar) -> String {
+	if s.decoded {
+		let value = s.value
+		s.value = ""
+		return value
+	}
+	return s.raw
+}
+
+fn event(mut n: Node) -> Event {
+	return match n.value {
+		Value::Str(s) => Event { start: n.start, value: n.raw, text: taken(s) },
+		else => Event { start: n.start, value: n.raw, text: null },
+	}
+}
+
+fn main() throws {
+	for e in G::events("'ab' ~ 'c'") {
+		println(f"{e.start} {e.value} {e.text ?? "-"}")
+	}
+}

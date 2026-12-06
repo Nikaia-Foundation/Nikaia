@@ -62,7 +62,7 @@ fn emit_grammar_plain_bytes(world: ref EmitWorld, ty: ref Type) -> bool {
 /// D7): its lifetime is the input's, `'a`, which the backend's head declares.
 fn emit_grammar_input_lifetime(written: ref String) -> String {
 	let mut out = String()
-	let mut rest: ref String = written
+	let mut rest = written
 	while true {
 		let found = rest.find("text::Match") ?? break
 		out.push_str(rest.before(found.end))
@@ -771,6 +771,7 @@ impl EmitState {
 				self.emit_grammar_positions(world, def, bytes),
 				emitting,
 				emitters,
+				grammar_name,
 			)
 			if !bytes {
 				out.record(rule.span, st)
@@ -923,6 +924,7 @@ impl EmitState {
 		positions: bool,
 		emitting: bool,
 		emitters: ref Vec[String],
+		grammar_name: ref String,
 	) sync throws {
 		match rule.frame {
 			frame => out.push(f"        {frame_attribute(frame)}\n"),
@@ -1033,6 +1035,16 @@ impl EmitState {
 					let mut spanned: Vec[String] = []
 					emit_span_bindings(world, walk, alt.pattern.node, as_spans, spanned, false)
 					let mut prelude = ""
+					// **A name the action changes is its own, opened `mut`**
+					// (Part I 3.4, #734, #3197), as a part a `match` arm
+					// took is: a binding has no place to write `mut`.
+					let mut bound_names: Vec[String] = []
+					emit_label_names(world, alt.pattern.node, bound_names)
+					for name in bound_names {
+						if self.facts.changed_rule_bindings.contains(f"{grammar_name}::{own_name}#{i}::{name}") {
+							prelude = f"{prelude}let mut {name} = {name}; "
+						}
+					}
 					let mut as_texts: Vec[String] = []
 					let mut covered: Vec[String] = []
 					emit_text_bindings(world, walk, alt.pattern, as_texts, covered)
@@ -1251,6 +1263,61 @@ impl EmitState {
 				at: rule.span.start as i64,
 			}
 		}
+		// **A label the emitting item reads is handed to the item's rule**
+		// (#3197): the rule folded around the repeated one is a rule of its
+		// own, which sees only what it takes, so `d:Dirs Run(d)*` hands it
+		// `d`.
+		let mut carried_params: Vec[String] = []
+		let mut carried_args: Vec[String] = []
+		if emitting {
+			let mut item: Spanned[Pattern]? = null
+			for i in 0..<parts.len() {
+				if chosen[i] {
+					match stream_fold(world, parts[i].node) {
+						fold => {
+							item = fold.item.clone()
+						},
+						null => {},
+					}
+				}
+			}
+			let repeated = item ?? throw EmitRefused {
+				message: "The compiler can't translate this `@stream` entry: its body has to hold one repetition of a rule.",
+				at: rule.span.start as i64,
+			}
+			for i in 0..<parts.len() {
+				if chosen[i] {
+					continue
+				}
+				let mut labels: Vec[String] = []
+				emit_label_names(world, parts[i].node, labels)
+				for label in labels {
+					if !stream_label_used(world, repeated.node, label) {
+						continue
+					}
+					let ty = stream_label_type(world, walk, parts[i].node, label)
+						?? throw EmitRefused {
+							message: f"The compiler can't hand `{label}` to the repeated rule of this `@stream` entry yet: only a label bound to a rule of the grammar that declares its type.",
+							at: rule.span.start as i64,
+						}
+					// By value: the engine keeps the label between blocks of
+					// input, so a reference to it does not live as long as
+					// the fold's parser, which the engine clones it into.
+					carried_params.push(f"{label}: {ty}")
+					carried_args.push(f"{label} = {label}")
+				}
+			}
+		}
+		let mut item_handed = handed.clone()
+		item_handed.extend(carried_args)
+		let item_passed = if item_handed.is_empty() { "" } else { f"({item_handed.join(", ")})" }
+		let item_taken = if carried_params.is_empty() {
+			taken.clone()
+		} else if taken.is_empty() {
+			f"({carried_params.join(", ")})"
+		} else {
+			f"{taken.strip_suffix(")") ?? taken}, {carried_params.join(", ")})"
+		}
 		let mut wrapped: Spanned[Pattern]? = null
 		out.push("        #[stream(each)]\n")
 		out.push(f"        pub(crate) rule {rule_name}{taken} -> usize{label} =\n          ")
@@ -1274,7 +1341,7 @@ impl EmitState {
 					}
 					out.push("__wg_n:fold(")
 					if emitting {
-						out.push(f"__wg_{rule_name}_item{passed}")
+						out.push(f"__wg_{rule_name}_item{item_passed}")
 						wrapped = fold.item.clone()
 					} else {
 						self.emit_pattern(world, walk, out, host, fold.item)
@@ -1329,12 +1396,82 @@ impl EmitState {
 				// The item rule is a rule of its own, which reads the
 				// input at the grammar's `'a` (#2835): its result names
 				// that lifetime, not the fold closure's `'_`.
-				out.push(f"\n        rule __wg_{rule_name}_item{taken} -> ::std::option::Option<{item}> =\n          ")
+				out.push(f"\n        rule __wg_{rule_name}_item{item_taken} -> ::std::option::Option<{item}> =\n          ")
 				self.emit_pattern(world, walk, out, host, repeated)
 				out.push("\n            -> { ::std::option::Option::None }\n")
 			},
 			null => {},
 		}
+	}
+}
+
+/// **Whether the item of an emitting entry reads a label** (#3197): in a
+/// value handed to a rule, a bound or a guard, through the patterns around.
+fn stream_label_used(world: ref EmitWorld, pattern: ref Pattern, label: ref String) -> bool {
+	return match pattern {
+		Pattern::Call { args, config, .. } => args.iter().any(fn(arg) {
+			emit_mentions(world, arg, label)
+		})
+			|| config.iter().any(fn(option) { emit_mentions(world, option.value, label) }),
+		Pattern::Ref { args, .. } => args.iter().any(fn(arg) {
+			stream_label_used(world, arg.node, label)
+		}),
+		Pattern::Seq(parts) => parts.iter().any(fn(part) {
+			stream_label_used(world, part.node, label)
+		}),
+		Pattern::Choice(parts) => parts.iter().any(fn(part) {
+			stream_label_used(world, part.node, label)
+		}),
+		Pattern::Group(inner) => stream_label_used(world, inner.node, label),
+		Pattern::Bind { pat, .. } => stream_label_used(world, pat.node, label),
+		Pattern::Repeat { pat, .. } => stream_label_used(world, pat.node, label),
+		Pattern::Counted { pat, low, high, .. } => stream_label_used(world, pat.node, label)
+			|| emit_mentions(world, low, label)
+			|| match high {
+				bound => emit_mentions(world, bound, label),
+				null => false,
+			},
+		Pattern::Guard { cond, .. } => emit_mentions(world, cond, label),
+		else => false,
+	}
+}
+
+/// The type of the value `label` binds in `pattern`, where it binds a call
+/// of a rule of the grammar that declares one (#3197).
+fn stream_label_type(
+	world: ref EmitWorld,
+	walk: ref EmitWalk,
+	pattern: ref Pattern,
+	label: ref String,
+) -> String? {
+	match pattern {
+		Pattern::Bind { name, pat } => {
+			if emit_text(world, name) == label {
+				let called = match pat.node {
+					Pattern::Ref { name: r, args, .. } => if args.is_empty() {
+						emit_text(world, r)
+					} else {
+						""
+					},
+					Pattern::Call { name: r, .. } => emit_text(world, r),
+					else => "",
+				}
+				let ty: String = walk.grammar_rule_types.get(called)?.clone() ?? return null
+				return emit_grammar_input_lifetime(ty)
+			}
+			return stream_label_type(world, walk, pat.node, label)
+		},
+		Pattern::Seq(parts) => {
+			for part in parts {
+				let found = stream_label_type(world, walk, part.node, label)
+				if found != null {
+					return found
+				}
+			}
+			return null
+		},
+		Pattern::Group(inner) => return stream_label_type(world, walk, inner.node, label),
+		else => return null,
 	}
 }
 

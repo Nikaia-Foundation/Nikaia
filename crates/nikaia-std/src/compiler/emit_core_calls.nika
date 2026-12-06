@@ -3211,11 +3211,10 @@ impl EmitState {
 				written = "fold_merged"
 			}
 		}
-		let mut length = is_length(name, args)
-		if !length && receiver != null {
-			let on = receiver ?? return
-			length = self.is_counted(on, name, args)
-		}
+		// **A sequence's count is an `i64`**, reached through `?.` too
+		// (#3074): there `receiver` is null and `on_node` names it.
+		let length = is_length(name, args)
+			|| (name == "count" && args.len() == 0 && self.facts.counted.contains(on_node))
 		// **ADR-055 D6, the method half.** A recursive `async fn` is an infinitely
 		// sized future, and a call that closes a cycle of pausing functions puts
 		// it behind a pointer. `pausing_reach` draws an edge to **every** pausing
@@ -3595,7 +3594,20 @@ impl EmitState {
 			if shunt {
 				out.push("::core::convert::identity({ let mut __nikaia_failed = None; let __nikaia_value = ")
 			}
-			self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
+			// **A list's text read is lent to `into_either`** (#3066): the tier
+			// pass's `keys[0].into_either()` moved the element out of the list,
+			// `(*get(&keys, 0)).into_either()`; the read's `&T` is a view of it.
+			let mut lent_read = false
+			if name == "into_either" && args.len() == 0 && receiver != null {
+				let on_read = receiver ?? return
+				lent_read = self.emit_read_nested(world, walk, scope.function, on_read)
+				if lent_read {
+					self.emit_read_inner(world, walk, out, host, on_read, depth, flow, scope)
+				}
+			}
+			if !lent_read {
+				self.emit_core_receiver(world, walk, out, host, receiver, depth, flow, scope, false)
+			}
 			if shunt {
 				if name == "next" || name == "nth" {
 					out.push(".by_ref()")

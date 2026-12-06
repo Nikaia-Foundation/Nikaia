@@ -1193,6 +1193,10 @@ impl EmitState {
 				Expr::Variable(_, _) => {
 					a_name = true
 				},
+				// A field of a name, lent as the name is (#3197).
+				Expr::Field { .. } => {
+					a_name = true
+				},
 				else => {},
 			}
 			if emit_flow_a_lit_str(fallback) {
@@ -1813,8 +1817,13 @@ impl EmitState {
 		} else {
 			// **A call of both kinds of text beside the handler's owned text
 			// is made owned** (#2989), a tuple's such parts each on its own:
-			// the arms agree.
-			let parts = self.either_catch_parts(world, guarded_expr)
+			// the arms agree. A handler that leaves gives no value to agree
+			// with, and `.into()` would have no type to make (#3294).
+			let parts: Vec[bool] = if block_never_a_value(handler) {
+				[]
+			} else {
+				self.either_catch_parts(world, guarded_expr)
+			}
 			if parts.len() == 1 {
 				out.push(f" {{\n{pad}Ok(value) => value.into(),\n")
 			} else if parts.len() > 1 {

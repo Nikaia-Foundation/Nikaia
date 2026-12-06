@@ -581,6 +581,11 @@ impl EmitState {
                 _ => { },
             }
         }
+        if walk.held_options.contains(&node_key(arg)) && walk.held.contains_key(&node_key(arg)) {
+            out.push("&");
+            out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&node_key(arg)), || "").to_string()));
+            return Ok(());
+        }
         let boxed_here = i < boxed_mask.len() as i64 && *nikaia_std::index::get(&boxed_mask, nikaia_std::index::at(i));
         if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
         let node = node_key(arg);

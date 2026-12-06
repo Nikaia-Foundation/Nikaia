@@ -330,6 +330,9 @@ pub struct EmitWalk {
 	pub code_parameter_runs: bool,
 	/// The held values of the statement, by node, and the name each is bound to.
 	pub held: collections::BTreeMap[i64, String],
+	/// The held arguments whose binding is the option made for the call
+	/// (#3013), lent as `&__nikaia_held_N`, never wrapped again.
+	pub held_options: collections::BTreeSet[i64],
 	/// Which arguments of the call being written are boxed.
 	pub boxed_args: Vec[bool]?,
 	/// **The boxes of this variant call are built in the task's block**
@@ -584,6 +587,7 @@ impl EmitWalk {
 			type_names: collections::BTreeMap(),
 			code_parameter_runs: false,
 			held: collections::BTreeMap(),
+			held_options: collections::BTreeSet(),
 			boxed_args: null,
 			boxed_placed: false,
 			method_callee: null,

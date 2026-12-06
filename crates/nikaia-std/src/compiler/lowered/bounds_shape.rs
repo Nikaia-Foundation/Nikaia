@@ -33,6 +33,7 @@ pub struct Around {
     pub rules: Vec<BoundsRule>,
     pub rules_unread: collections::BTreeSet<String>,
     pub held: collections::BTreeMap<String, Vec<BoundsRule>>,
+    pub held_reads: collections::BTreeMap<String, collections::BTreeSet<i64>>,
     pub checked: collections::BTreeMap<String, RulesChecked>,
     pub checked_returning: collections::BTreeSet<String>,
     pub derived: Derived,

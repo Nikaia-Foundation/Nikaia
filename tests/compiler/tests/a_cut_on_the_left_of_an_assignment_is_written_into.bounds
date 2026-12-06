@@ -1,4 +1,4 @@
-bounds in tests/a_cut_on_the_left_of_an_assignment_is_written_into.nika: 26 indexes, 20 proved; 4 operations, 4 proved
+bounds in tests/a_cut_on_the_left_of_an_assignment_is_written_into.nika: 26 indexes, 24 proved; 4 operations, 4 proved
     10  w + 4              proved
     11  out[w..<(w + 4)]   proved
     11  w + 4              proved
@@ -22,10 +22,10 @@ bounds in tests/a_cut_on_the_left_of_an_assignment_is_written_into.nika: 26 inde
     39  xs[1]              proved
     43  out[0]             proved
     43  out[1]             proved
-    47  buf[0]             checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
-    47  buf[3]             checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
-    47  buf[4]             checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
-    47  buf[7]             checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    47  buf[0]             proved
+    47  buf[3]             proved
+    47  buf[4]             proved
+    47  buf[7]             proved
     51  ws[0..<2]          proved
     52  ws[0]              proved
     52  ws[1]              proved

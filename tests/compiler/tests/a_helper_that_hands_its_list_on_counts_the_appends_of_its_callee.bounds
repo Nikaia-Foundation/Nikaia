@@ -8,5 +8,5 @@ bounds in tests/a_helper_that_hands_its_list_on_counts_the_appends_of_its_callee
     47  pos += 4                                  proved
     49  n - pos                                   proved
     50  out.push(0)                               proved
-  derived  push_block: out.len() + 6 <= out.capacity(), proved at the calls on lines 46, 49
+  derived  push_block: out.len() + 6 <= out.capacity(), out.len() + 5 <= out.capacity(), proved at the calls on lines 46, 49
   derived  push_word: out.len() + 5 <= out.capacity(), proved at the calls on lines 17, 21

@@ -125,35 +125,36 @@ pub(crate) fn check_function_grows(op: Option<&BinaryOp>, value: &Expr) -> bool 
 }
 
 pub(crate) fn check_function_grown_in(words: &winnow_grammar::InternerContext, block: &Block, out: &mut collections::BTreeSet<String>) {
-    for stmt in block.stmts.iter() {
-        match &stmt.node {
-            Stmt::Assign { target, op, value } => {
-                match target {
-                    Expr::Variable(name, _) => {
-                        let name = *name;
-                        if check_function_grows((op).as_ref(), value) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
-                    },
-                    _ => { },
-                }
-            },
-            Stmt::Expr(value) => {
-                match value {
-                    Expr::MethodCall { receiver, method, .. } => {
-                        let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                        match receiver {
-                            Expr::Variable(name, _) => {
-                                let name = *name;
-                                if changes_its_text(words.resolve(method)) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
-                            },
-                            _ => { },
-                        }
-                    },
-                    _ => { },
-                }
-            },
-            _ => { },
+    for each in check_visit_blocks_within(block) {
+        for stmt in each.stmts.iter() {
+            match &stmt.node {
+                Stmt::Assign { target, op, value } => {
+                    match target {
+                        Expr::Variable(name, _) => {
+                            let name = *name;
+                            if check_function_grows((op).as_ref(), value) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                        },
+                        _ => { },
+                    }
+                },
+                Stmt::Expr(value) => {
+                    match value {
+                        Expr::MethodCall { receiver, method, .. } => {
+                            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                            match receiver {
+                                Expr::Variable(name, _) => {
+                                    let name = *name;
+                                    if changes_its_text(words.resolve(method)) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+                                },
+                                _ => { },
+                            }
+                        },
+                        _ => { },
+                    }
+                },
+                _ => { },
+            }
         }
-        for inner in check_visit_stmt_blocks(&stmt.node) { check_function_grown_in(words, inner, out); }
     }
 }
 
@@ -558,7 +559,9 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
             state.expect_type(world, &given, &host.type_of(&option.ty), &option.default_span, "argument", &mut |was, wanted| { format!("This default is `{}`, but the option is `{}`.", was, wanted) });
         }
         let mut fails: Vec<bool> = vec![];
+        let mut alt_at = 0;
         for alt in rule.alts.iter() {
+            alt_at += 1;
             let outer_action: Option<String> = match state.inside_an_action.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -566,7 +569,8 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
             state.inside_an_action = Some(nikaia_std::block::Text::from(world.words.resolve(rule.name).to_string()));
             state.grammar_values(world, host, gram, &alt.pattern, &rules, values.copy_owned());
             let mut frame = values.copy_owned();
-            for bound in state.bindings_of(world, &alt.pattern.node, &rules) { frame.push(bound); }
+            let bound_here = state.bindings_of(world, &alt.pattern.node, &rules);
+            frame.reserve(bound_here.iter().size_hint().0); for bound in bound_here.iter() { frame.push(bound.clone()); }
             state.scope.push(frame.copy_owned());
             check_defaults_folds_in(state, world, host, gram, &alt.pattern.node, &alt.pattern.span);
             state.scope.pop();
@@ -577,7 +581,9 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
                         None => None,
                     };
                     state.flow.guarded = Some(CheckGuarded::nothing());
+                    let changed_from = state.changed.len() as i64;
                     check_function_action(state, world, host, action, (expected).as_ref(), frame);
+                    check_function_changed_bindings(state, &bound_here, changed_from, &format!("{}::{}#{}", named, world.words.resolve(rule.name), alt_at - 1));
                     let met: CheckGuarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
@@ -598,6 +604,24 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         state.flow.expected_either = outer_either;
     }
     for refused in grammar_never_tried(world, gram, &rules, &acting) { state.findings.push(refused); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_function_changed_bindings(state: &mut CheckState, bound: &[CheckLocal], changed_from: i64, key: &str) {
+    for local in bound.iter() {
+        let mut changed = false;
+        let mut seen = changed_from;
+        while seen < state.changed.len() as i64 {
+            if *nikaia_std::index::get(&state.changed, nikaia_std::index::at(seen)) == local.name && !state.drained.contains(&seen) { changed = true; }
+            seen = unsafe { nikaia_std::proven::add::<i64>(seen, 1) };
+        }
+        for (_, binding) in state.facts.mut_arg_bindings.iter() {
+            let binding = nikaia_std::num::value(binding);
+            if binding == local.id { changed = true; }
+        }
+        if changed { state.facts.changed_rule_bindings.insert(format!("{}::{}", key, local.name)); }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

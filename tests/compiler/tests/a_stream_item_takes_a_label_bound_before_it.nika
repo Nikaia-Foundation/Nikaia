@@ -1,0 +1,34 @@
+// A label bound before the repeated rule of an emitting `@stream` entry is
+// handed to it (#3197): `d:Dirs Run(d)*` folds a rule of its own around
+// `Run`, which takes `d`, lent where `Run` lends it and by value where `Run`
+// takes it; it was a name the folded rule did not know.
+
+struct Dirs {
+	n: i64,
+}
+
+struct Ev {
+	n: i64,
+}
+
+grammar G {
+	@stream entry rule all -> Ev = d:Dirs Run(d)* eof
+	@stream entry rule both -> Ev = d:Dirs k:Count Twice(d, k)* eof
+	rule Dirs -> Dirs = "%"+ -> { Dirs { n: 1 } }
+	rule Count -> i64 = "#" -> { 10 }
+	rule Run(d: Dirs) = "x" -> {
+		emit Ev { n: d.n }
+	}
+	rule Twice(d: Dirs, k: i64) = "y" -> {
+		emit Ev { n: d.n + k }
+	}
+}
+
+fn main() throws {
+	for e in G::all("%xx") {
+		println(e.n)
+	}
+	for e in G::both("%#yyy") {
+		println(e.n)
+	}
+}

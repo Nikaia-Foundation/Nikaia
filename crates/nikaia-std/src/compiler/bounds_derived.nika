@@ -210,6 +210,7 @@ fn derived_of(
 		}
 	}
 	let counts = derived_counts(program, called, gated, words)
+	let none: Vec[DerivedClaim] = []
 	let mut position = 0
 	for item in program.items {
 		match item.node {
@@ -223,6 +224,7 @@ fn derived_of(
 					everywhere,
 					steps,
 					counts,
+					none,
 					words,
 				)
 				position += 1
@@ -240,6 +242,7 @@ fn derived_of(
 							everywhere,
 							steps,
 							counts,
+							none,
 							words,
 						)
 					}
@@ -247,6 +250,54 @@ fn derived_of(
 				}
 			},
 			else => {},
+		}
+	}
+	// **A callee's claim handed straight on** (ADR-269 D5 and D15, #3199):
+	// proposed again until no caller's carried claims change, at most once
+	// per body and once more.
+	let mut handed: Vec[Vec[(String, Vec[String])]] = []
+	for item in program.items {
+		match item.node {
+			Item::Fn { .. } => handed.push(derived_handed(item.node, defined, words)),
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					handed.push(derived_handed(method.node, defined, words))
+				}
+			},
+			else => {},
+		}
+	}
+	let mut was: Vec[String] = []
+	for _ in handed {
+		was.push("")
+	}
+	let mut round = 0
+	while round <= handed.len() {
+		round += 1
+		let mut changed = false
+		let mut at = 0
+		for item in program.items {
+			match item.node {
+				Item::Fn { .. } => {
+					if derived_again(derived, item.node, at, false, handed[at], was, defined, everywhere, steps, counts, words) {
+						changed = true
+					}
+					at += 1
+				},
+				Item::Impl { trait_name, methods, .. } => {
+					for method in methods {
+						if trait_name == null
+							&& derived_again(derived, method.node, at, true, handed[at], was, defined, everywhere, steps, counts, words) {
+								changed = true
+							}
+						at += 1
+					}
+				},
+				else => {},
+			}
+		}
+		if !changed {
+			break
 		}
 	}
 	// **A name only another file meets is a call there** (#1863): its gate
@@ -282,6 +333,7 @@ fn derived_candidate(
 	everywhere: ref DerivedScan,
 	steps: ref collections::BTreeMap[String, (i64, DerivedStep)],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
+	passed: ref Vec[DerivedClaim],
 	words: ref winnow_grammar::InternerContext,
 ) {
 	match item {
@@ -297,7 +349,17 @@ fn derived_candidate(
 			// **What the body appends to each list it takes `mut`** (#3126):
 			// counted callees first, or here where a cycle leaves it uncounted.
 			let counted = counts[text]?.clone() ?? derived_counted_of(args, body, counts, words)
-			let claims = derived_claims(args, body, method, steps, counted, words)
+			let mut claims = derived_claims(args, body, method, steps, counted, words)
+			// **A callee's claim handed straight on** (ADR-269 D5, #3199).
+			for claim in passed {
+				if claims.len() >= most_claims() + most_widened() {
+					break
+				}
+				let written = derived_written(claim)
+				if !claims.iter().any(fn(was) { derived_written(was) == written }) {
+					claims.push(claim.clone())
+				}
+			}
 			if claims.is_empty() {
 				derived.gates.insert(
 					text.clone(),
@@ -335,6 +397,152 @@ fn derived_candidate(
 		},
 		else => {},
 	}
+}
+
+/// **`item` proposed again with its callees' claims carried back** (#3199),
+/// where they changed since the last round and it is no candidate only for
+/// a gate other than having no claim; whether it was.
+fn derived_again(
+	mut derived: Derived,
+	item: ref Item,
+	position: i64,
+	method: bool,
+	handed: ref Vec[(String, Vec[String])],
+	mut was: Vec[String],
+	defined: ref collections::BTreeMap[String, i64],
+	everywhere: ref DerivedScan,
+	steps: ref collections::BTreeMap[String, (i64, DerivedStep)],
+	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	if handed.is_empty() {
+		return false
+	}
+	let passed = derived_passed(handed, derived)
+	let mut written: Vec[String] = []
+	for claim in passed {
+		written.push(derived_written(claim))
+	}
+	let now = written.join(", ")
+	if now == was[position] {
+		return false
+	}
+	was[position] = now
+	let text = match item {
+		Item::Fn { name, .. } => words.resolve(name ?? return false).clone(),
+		else => return false,
+	}
+	let gate = derived.gates[text]?.clone() ?? ""
+	if gate != ""
+		&& gate != "a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)" {
+			return false
+		}
+	derived.functions.remove(text)
+	derived.gates.remove(text)
+	derived_candidate(derived, item, position, method, defined, everywhere, steps, counts, passed, words)
+	return true
+}
+
+/// **What `item` hands its own parameters on as** (ADR-269 D5, #3199): of
+/// each call to a function of this file, the callee and, per argument, the
+/// path of a parameter the body never binds again, empty for any other
+/// argument.
+fn derived_handed(
+	item: ref Item,
+	defined: ref collections::BTreeMap[String, i64],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[(String, Vec[String])] {
+	let mut out: Vec[(String, Vec[String])] = []
+	match item {
+		Item::Fn { args, body, .. } => {
+			let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+			for arg in args {
+				let name = words.resolve(arg.name).clone()
+				if !rebinds(body, name, words) {
+					kept.insert(name)
+				}
+			}
+			if kept.is_empty() {
+				return out
+			}
+			for e in visited_in_block(body) {
+				match e {
+					Expr::Call { func, args, .. } => {
+						let callee = match func {
+							Expr::Variable(n, _) => words.resolve(n).clone(),
+							else => continue,
+						}
+						if !defined.contains_key(callee) {
+							continue
+						}
+						let mut paths: Vec[String] = []
+						for arg in args {
+							let path = path_of(arg, words) ?? ""
+							paths.push(if path != "" && kept.contains(path_root(path)) { path } else { "" })
+						}
+						out.push((callee, paths))
+					},
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+/// **`side` of a callee's claim with the arguments put in** (#3199): the
+/// path its parameter was handed, with the fields after it; nothing where
+/// that argument is no parameter of the caller.
+fn derived_put(side: ref String, params: ref Vec[String], paths: ref Vec[String]) -> String? {
+	if side == "" {
+		return ""
+	}
+	let root = path_root(side)
+	for k in 0..<params.len() {
+		if params[k] == root {
+			if k >= paths.len() || paths[k] == "" {
+				return null
+			}
+			let rest = side.strip_prefix(root) ?? ""
+			return f"{paths[k]}{rest}"
+		}
+	}
+	return null
+}
+
+/// **The callees' claims carried back to the caller's entry** (ADR-269 D5
+/// and D15, ADR-prover-checks-v1 D13, #3199): each claim of a candidate
+/// the caller calls, its sides put in from the call's arguments, where
+/// both name only the caller's parameters.
+fn derived_passed(handed: ref Vec[(String, Vec[String])], derived: ref Derived) -> Vec[DerivedClaim] {
+	let mut out: Vec[DerivedClaim] = []
+	for (callee, paths) in handed {
+		let function = derived.functions[callee] ?? continue
+		for claim in function.claims {
+			let left = derived_put(claim.left, function.params, paths) ?? continue
+			let right = if claim.fixed != null { claim.right.clone() } else {
+				derived_put(claim.right, function.params, paths) ?? continue
+			}
+			let next = DerivedClaim {
+				left: left,
+				strict: claim.strict,
+				right: right,
+				length: claim.length,
+				each: claim.each,
+				fixed: claim.fixed,
+				scale: claim.scale,
+				offset: claim.offset,
+				apart: claim.apart,
+				room: claim.room,
+			}
+			let written = derived_written(next)
+			if !out.iter().any(fn(was) { derived_written(was) == written }) {
+				out.push(next)
+			}
+		}
+	}
+	return out
 }
 
 /// **The first gate that stops `item` as a candidate**, empty where none
@@ -421,8 +629,10 @@ fn derived_body(
 }
 
 /// **Callers before callees**: a body whose callers are all placed comes
-/// next, the first such in the file; what a cycle holds comes last, in the
-/// file's order, and derives nothing.
+/// next, the first such in the file. Where none is left, the first body in
+/// the file that a cycle holds comes next (#3199): a call of a body not yet
+/// walked answers nothing, so what the cycle holds derives nothing, and a
+/// callee outside it still comes after all of its callers.
 fn derived_callers_first(
 	derived: ref Derived,
 	called: ref Vec[collections::BTreeSet[String]],
@@ -445,7 +655,10 @@ fn derived_callers_first(
 	}
 	let mut placed: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut order: Vec[i64] = []
-	while !ready.is_empty() {
+	while order.len() < called.len() {
+		if ready.is_empty() {
+			ready.insert(derived_in_cycle(derived, called, placed) ?? break)
+		}
 		let mut next = 0
 		for k in ready {
 			next = k
@@ -468,6 +681,36 @@ fn derived_callers_first(
 		}
 	}
 	return order
+}
+
+/// **The first body in the file a cycle holds** among those not `placed`:
+/// one that calls itself again through bodies not placed (#3199).
+fn derived_in_cycle(
+	derived: ref Derived,
+	called: ref Vec[collections::BTreeSet[String]],
+	placed: ref collections::BTreeSet[i64],
+) -> i64? {
+	for k in 0..<called.len() {
+		if placed.contains(k) {
+			continue
+		}
+		let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+		let mut todo: Vec[i64] = [k]
+		while !todo.is_empty() {
+			let at = todo.pop() ?? break
+			for name in called[at] {
+				let callee = derived.functions[name] ?? continue
+				if callee.position == k {
+					return k
+				}
+				if !placed.contains(callee.position) && !seen.contains(callee.position) {
+					seen.insert(callee.position)
+					todo.push(callee.position)
+				}
+			}
+		}
+	}
+	return null
 }
 
 /// **The claims a body could use**, from the shapes it is written in: each
@@ -2281,7 +2524,10 @@ fn derived_order(around: ref Around, starts: ref Vec[i64]) -> Vec[i64] {
 /// **What one walk proved at its call sites**, kept for the callees walked
 /// after it; and where the next body is a function every call of which is
 /// answered, the claims all of them proved are the facts at its entry.
-fn derived_note(mut around: Around, walked: ref BoundsProven) {
+/// Hands back the `derived_key` of the entry it wrote, the one derived
+/// precondition a walk reads that it changes (#3326); none where it wrote
+/// none.
+fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 	for (node, proved) in walked.derived {
 		if around.derived.answers.contains_key(node) {
 			let was = around.derived.answers[node]?.clone() ?? collections::BTreeSet()
@@ -2298,7 +2544,7 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) {
 	}
 	around.derived.walked += 1
 	if around.derived.walked >= around.derived.order.len() {
-		return
+		return null
 	}
 	let next = around.derived.order[around.derived.walked]
 	for (_, function) in around.derived.functions {
@@ -2319,11 +2565,13 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) {
 				held.push(function.claims[k].clone())
 			}
 		}
-		if !held.is_empty() {
-			around.derived.entry.insert(function.key, held)
+		if held.is_empty() {
+			return null
 		}
-		return
+		around.derived.entry.insert(function.key, held)
+		return function.key
 	}
+	return null
 }
 
 /// A claim as `--bounds` writes it.

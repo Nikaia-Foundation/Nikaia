@@ -3,3 +3,5 @@ bounds in tests/a_list_started_from_a_literal_is_not_empty_at_the_call.nika: 4 i
     45  s[0]     proved
     50  s[0]     proved
     55  s[0]     checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+  derived  first_maybe: 0 <= a, proved at the calls on lines 62
+  derived  maybe: 0 <= a, proved at the calls on lines 54

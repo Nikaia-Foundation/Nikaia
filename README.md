@@ -153,21 +153,20 @@ shows, without collector pauses, and can spread their work over every core.
   Rust entry published there (for k-nucleotide the fastest without an unmaintained crate),
   are in [benches/game](benches/game/README.md), with the rows where Nikaia loses, what is
   known of their causes and the commit whose lock the Rust was built with.
-- Whether your code may run on several cores is one line in
-  `nikaia.toml`, and the code does not change:
+- How many threads run your code is set when the program starts, one included, and the
+  code does not change. One build serves every number, set in `nikaia-runtime.toml`:
 
   ```toml
-  [build]
-  user-parallelism = "no"    # or "yes"
+  user-pool = 1    # 0, the default, uses every core the process may run on
   ```
 - Memory is released without `free` and without lifetimes written by hand: the
   compiler works out when memory can be released, and the release is a point you can see.
-- A build setting tells the compiler to leave out the index
-  and overflow checks it has proved cannot fail:
+- An index or overflow check the compiler has proved cannot fail is left
+  out of every build. A build setting keeps them:
 
   ```toml
   [build]
-  optimization = "remove-bounds-checks:on,remove-overflow-checks:on"
+  optimization = "remove-bounds-checks:off,remove-overflow-checks:off"
   ```
 
 ---

@@ -239,10 +239,11 @@ pub struct CheckPendingCleanup {
 	/// Where a `break` or `continue` of the loop around it leaves the block.
 	pub leaves: Vec[i64],
 	pub finding: CheckFinding,
-	/// Whether any taking of the value on every path leaves nothing held,
-	/// not only a `close()`: a value handed on dies elsewhere, so a `sync`
-	/// function's `NK2202` for its cleanup is not said (#1323).
-	pub handed_on: bool,
+	/// **Where a `let` whose type was still open stands** (`let mut all =
+	/// Vec()`, #3048): its cleanup is asked again with the type its block's
+	/// end knows (`check_crossings_open_holders_typed`), and `finding` is a
+	/// stand-in until then. `null` for a value whose cleanup was known.
+	pub open: Span?,
 }
 
 /// **A way out of the function, or a call that can fail**, where it stands:
@@ -276,6 +277,11 @@ pub struct CheckPendingCoalesce {
 	pub span: Span,
 	/// How the option is opened where it is lent.
 	pub opened: String,
+	/// The fallback, by its id, where it is a field handed over with the
+	/// left side when the `??` is taken (#3197), else -1.
+	pub fallback: i64,
+	/// The fallback's type.
+	pub fallback_ty: Ty,
 }
 
 /// **A name of owned text beside a `+`** (ADR-081, #1324): its buffer is

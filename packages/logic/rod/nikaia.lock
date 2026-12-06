@@ -50,7 +50,7 @@ linux-raw-sys = ["0.12.1"]
 lock_api = ["0.4.14"]
 logic = ["0.1.0"]
 low-bits = ["0.1.0"]
-memchr = ["2.8.3"]
+memchr = ["2.8.4"]
 memmap2 = ["0.9.12"]
 moved-task = ["0.1.0"]
 nikaia-std = ["0.1.0"]
@@ -137,4 +137,4 @@ zerocopy-derive = ["0.8.66"]
 zeroize = ["1.9.2"]
 
 [units."src/main.nika"]
-source = "0312b30608df22af2cf0d13177ef75794771dfdcbcb86a8755084a2782b40371"
+source = "42a9a2beed07fed42874d52037110d0dac33813d6e7c399c7247b1d90d371b91"

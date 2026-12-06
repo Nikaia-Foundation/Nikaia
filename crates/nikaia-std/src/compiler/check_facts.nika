@@ -859,6 +859,11 @@ pub struct CheckFacts {
 	/// and not a word. The rule takes it as a reference and a call hands it
 	/// one, so nothing is cloned per call.
 	pub lent_rule_values: collections::BTreeSet[String],
+	/// **A name an alternative's pattern binds that its action changes**
+	/// (Part I 3.4, #734), by `Grammar::rule#alternative::name`: the
+	/// binding is the action's own, as a part a `match` arm took is, and
+	/// the lowering opens it `mut` (#3197).
+	pub changed_rule_bindings: collections::BTreeSet[String],
 	/// **A `@stream` entry whose items are handed over by `emit`**
 	/// (ADR-grammar-typed-read-v2 D7, amended 2026-11-18, #2061), by `Grammar::rule`: its
 	/// engine items are `Option<Item>`, the repetition's own values `None` and
@@ -1377,6 +1382,7 @@ impl CheckFacts {
 			method_options: collections::BTreeMap(),
 			lent_args: collections::BTreeSet(),
 			lent_rule_values: collections::BTreeSet(),
+			changed_rule_bindings: collections::BTreeSet(),
 			emitting_entries: collections::BTreeSet(),
 			emitting_rules: collections::BTreeSet(),
 			lent_fields: collections::BTreeSet(),

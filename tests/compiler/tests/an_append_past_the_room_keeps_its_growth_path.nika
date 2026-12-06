@@ -1,8 +1,9 @@
 // An append the bounds walk cannot prove within the list's room keeps its
 // growth path (ADR-prover-checks-v1 D13, #3119): a third `push` onto
 // `Vec(capacity: 2)` grows the list, and so does every append after a
-// call the list is handed to `mut`, which may have used the room. Neither
-// is listed by `--bounds`; the proved appends before them are.
+// call the list is handed to `mut`, which may have used the room. `--bounds`
+// lists each of them as checked, the room the list had not holding there
+// (#3177); the proved appends before them are listed as proved.
 fn past_the_room(x: u8) -> Vec[u8] {
     let mut out: Vec[u8] = Vec(capacity: 2)
     out.push(x)

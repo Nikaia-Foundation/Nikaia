@@ -258,8 +258,14 @@ pub fn emit_needs_abort_table(
 ) -> String {
 	let mut out: String = "\n// ADR-300 D9: the generated file and line, the `.nika` line it came from,\n// and the tables of the packages it uses (#1351).\n"
 	out.push_str("#[doc(hidden)]\npub const __NIKAIA_PLACES: nikaia_std::abort::Places = nikaia_std::abort::Places {\n")
-	out.push_str("file: file!(),\nsites: &[\n")
-	out.push_str(emit_needs_abort_rows(rust, rows, paths, sources))
+	let mut files: Vec[String] = []
+	let sites = emit_needs_abort_rows(rust, rows, paths, sources, files)
+	out.push_str("file: file!(),\nfiles: &[")
+	for path in files {
+		out.push_str(f"{rust_string(path)}, ")
+	}
+	out.push_str("],\nsites: &[\n")
+	out.push_str(sites)
 	out.push_str("],\nbeside: &[")
 	for name in beside {
 		let crate_name = name.replace("-", "_")
@@ -272,12 +278,16 @@ pub fn emit_needs_abort_table(
 	return out
 }
 
-/// The rows of a table, one generated line each.
+/// The rows of a table, one generated line each. **A row holds no pointer**
+/// (ADR-300 D9, amended 2026-12-05): its `.nika` file is an index into
+/// `files`, which names each file once, so a position-independent program
+/// relocates one pointer per file at its start, not one per row.
 fn emit_needs_abort_rows(
 	rust: ref String,
 	rows: ref Vec[(i64, i64, i64)],
 	paths: ref Vec[String],
 	sources: ref Vec[ref String],
+	mut files: Vec[String],
 ) -> String {
 	let starts = emit_needs_line_starts(rust)
 	let mut nika: Vec[Vec[i64]] = []
@@ -294,12 +304,16 @@ fn emit_needs_abort_rows(
 		lines.entry(generated).or_insert((unit, line))
 	}
 	let mut out: String = ""
+	let mut indices: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for (generated, (unit, line)) in lines {
-		let mut path = rust_string("<unknown>")
-		if unit < paths.len() {
-			path = rust_string(paths[unit])
+		let path = if unit < paths.len() { paths[unit].clone() } else { "<unknown>" }
+		let mut index = indices[path] ?? -1
+		if index < 0 {
+			index = files.len()
+			indices.insert(path.clone(), index)
+			files.push(path)
 		}
-		out.push_str(f"    ({generated}, {path}, {line}),\n")
+		out.push_str(f"    ({generated}, {index}, {line}),\n")
 	}
 	return out
 }
