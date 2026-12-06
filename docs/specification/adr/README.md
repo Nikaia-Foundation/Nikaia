@@ -301,6 +301,7 @@ implementation.
 
 | ADR | Decides | Status | Built |
 | :--- | :--- | :--- | :--- |
+| [touch-kinds-v1](adr-touch-kinds-v1.md) | A touch set names standard input (`stdin`, every read a write), the clocks (`clock read`, never `[]`), the environment (`env read`), and a channel, a task handle and a child process by the parameter that holds them (`channel(p)`, `handle(p)`, `process(p)`, as `lock(p)`); the list stays closed; what reaches beyond it (`process::run`, `spawn`, `exit`, `supervisor::run`, `mem::*`, `thread::id`, trait methods) keeps no `touches` line and says why | Accepted | no |
 | [288](adr-288.md) | `sync` means a function never pauses: it is inferred from the body, decided by a lambda where one runs, and promised across packages only where written. | Accepted | yes |
 | [020](adr-020.md) | The ledger records what the compiler knows, and a library brings its own. | Accepted | yes |
 | [100](adr-100.md) | A consumer reads a dependency's ledger and derives it only where its source hashes do not match, and the inference graph is the package. | Accepted | yes |
@@ -390,7 +391,7 @@ one), the new `-v` record's **Supersedes / Related** line names that change
 
 ## Topics in use
 
-`async`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `lambdas`, `loop-failure`, `output-buffering`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-refusals`, `prover-walk`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `traits-order`, `views`, `yaml`.
+`async`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `lambdas`, `loop-failure`, `output-buffering`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-refusals`, `prover-walk`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `touch-kinds`, `traits-order`, `views`, `yaml`.
 
 ## Reserved numbers
 
