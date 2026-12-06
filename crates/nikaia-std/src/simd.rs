@@ -51,6 +51,10 @@ pub trait Lane: Copy + Default + PartialEq + PartialOrd + std::fmt::Debug + 'sta
     fn most(self, other: Self) -> Self;
     /// The lane read from `Self::SIZE` bytes, least significant first.
     fn from_le(bytes: &[u8]) -> Self;
+    /// The lane written into `Self::SIZE` bytes, least significant first.
+    fn to_le(self, out: &mut [u8]);
+    /// The lane written into `Self::SIZE` bytes, most significant first.
+    fn to_be(self, out: &mut [u8]);
     /// The lane's least significant byte.
     fn low_byte(self) -> u8;
 }
@@ -121,6 +125,14 @@ macro_rules! lane {
                 let mut word = [0u8; $size];
                 word.copy_from_slice(bytes);
                 <$t>::from_le_bytes(word)
+            }
+            #[inline(always)]
+            fn to_le(self, out: &mut [u8]) {
+                out.copy_from_slice(&self.to_le_bytes());
+            }
+            #[inline(always)]
+            fn to_be(self, out: &mut [u8]) {
+                out.copy_from_slice(&self.to_be_bytes());
             }
         }
         impl IntLane for $t {
@@ -201,6 +213,14 @@ macro_rules! float_lane {
                 word.copy_from_slice(bytes);
                 <$t>::from_bits(<$bits>::from_le_bytes(word))
             }
+            #[inline(always)]
+            fn to_le(self, out: &mut [u8]) {
+                out.copy_from_slice(&self.to_bits().to_le_bytes());
+            }
+            #[inline(always)]
+            fn to_be(self, out: &mut [u8]) {
+                out.copy_from_slice(&self.to_bits().to_be_bytes());
+            }
         }
         impl FloatLane for $t {
             #[inline(always)]
@@ -265,6 +285,11 @@ pub trait Vector: Copy {
     fn splat(x: Self::Item) -> Self;
     /// The lanes read from `bytes`, which hold exactly as many as fit.
     fn from_bytes(bytes: &[u8]) -> Self;
+    /// The lanes written into `bytes`, which hold exactly as many as fit,
+    /// each least significant byte first.
+    fn to_bytes(self, bytes: &mut [u8]);
+    /// The lanes written into `bytes`, each most significant byte first.
+    fn to_bytes_be(self, bytes: &mut [u8]);
     /// The bytes it reads.
     const BYTES: usize;
 }
@@ -281,6 +306,18 @@ impl<T: Lane, const N: usize> Vector for Fixed<T, N> {
         Fixed(std::array::from_fn(|i| {
             T::from_le(&bytes[i * T::SIZE..(i + 1) * T::SIZE])
         }))
+    }
+    #[inline(always)]
+    fn to_bytes(self, bytes: &mut [u8]) {
+        for (lane, out) in self.0.iter().zip(bytes.chunks_exact_mut(T::SIZE)) {
+            lane.to_le(out);
+        }
+    }
+    #[inline(always)]
+    fn to_bytes_be(self, bytes: &mut [u8]) {
+        for (lane, out) in self.0.iter().zip(bytes.chunks_exact_mut(T::SIZE)) {
+            lane.to_be(out);
+        }
     }
 }
 
@@ -302,6 +339,38 @@ pub fn load<V: Vector>(bytes: &[u8], at: i64) -> V {
 #[inline(always)]
 pub fn load_proven<V: Vector, const B: usize>(bytes: &[u8; B]) -> V {
     V::from_bytes(bytes)
+}
+
+/// **`simd::store(b, at, v)`** (D14): `v`'s lanes written into
+/// `b[at..<at + count * size]`, least significant byte first. It writes what
+/// that cut holds and stops the program where that cut would.
+#[inline(always)]
+#[track_caller]
+pub fn store<V: Vector>(bytes: &mut [u8], at: i64, v: V) {
+    let cut = &mut bytes[crate::index::at(at..at.wrapping_add(V::BYTES as i64))];
+    v.to_bytes(cut);
+}
+
+/// **`simd::store_be(b, at, v)`** (D14): as [`store`], each lane most
+/// significant byte first.
+#[inline(always)]
+#[track_caller]
+pub fn store_be<V: Vector>(bytes: &mut [u8], at: i64, v: V) {
+    let cut = &mut bytes[crate::index::at(at..at.wrapping_add(V::BYTES as i64))];
+    v.to_bytes_be(cut);
+}
+
+/// **A store the bounds walk proved inside** (ADR-prover-checks-v1 D4): the
+/// bytes it writes, handed over by `proven::array_mut`.
+#[inline(always)]
+pub fn store_proven<V: Vector, const B: usize>(bytes: &mut [u8; B], v: V) {
+    v.to_bytes(bytes);
+}
+
+/// **A `store_be` the bounds walk proved inside**.
+#[inline(always)]
+pub fn store_be_proven<V: Vector, const B: usize>(bytes: &mut [u8; B], v: V) {
+    v.to_bytes_be(bytes);
 }
 
 /// **`simd::splat(x)`**: every lane `x`.

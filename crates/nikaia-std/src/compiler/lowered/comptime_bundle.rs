@@ -240,7 +240,7 @@ pub async fn comptime_bundle_run_bundle<H: ComptimeBundleHost>(host: &H) -> Resu
 }
 
 pub(crate) async fn comptime_bundle_recorded<H: ComptimeBundleHost>(flavour: &ComptimeBundleFlavour, host: &H) -> Result<ComptimeBundle, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
-    let (manifest, source, _) = comptime_bundle_bundle_text(&flavour, host);
+    let (manifest, source, _) = comptime_bundle_bundle_text(&flavour, host).await;
     let at = comptime_bundle_bundle_dir(&flavour, &manifest, &source, host);
     host.use_entry(&at);
     let record = nikaia_std::fs::path::join(&(at), std::path::Path::new(&("built")));
@@ -362,8 +362,8 @@ pub(crate) fn comptime_bundle_path(text: nikaia_std::either_text::EitherText<'_>
     path
 }
 
-pub(crate) fn comptime_bundle_bundle_text<H: ComptimeBundleHost>(flavour: &ComptimeBundleFlavour, host: &H) -> (String, String, String) {
-    let dependencies = host.runtime_dependencies(&nikaia_std::block::Text::from(comptime_bundle_named().join(" ")));
+pub(crate) async fn comptime_bundle_bundle_text<H: ComptimeBundleHost>(flavour: &ComptimeBundleFlavour, host: &H) -> (String, String, String) {
+    let dependencies = comptime_bundle_pinned_by_std(host.runtime_dependencies(&nikaia_std::block::Text::from(comptime_bundle_named().join(" "))), &host.std_dir()).await;
     let name = comptime_bundle_library(&flavour, &dependencies);
     let mut manifest = cr_bundle_manifest(&name, &dependencies);
     let source = match flavour {
@@ -374,6 +374,58 @@ pub(crate) fn comptime_bundle_bundle_text<H: ComptimeBundleHost>(flavour: &Compt
         ComptimeBundleFlavour::Run => nikaia_std::block::Text::from(COMPTIME_BUNDLE_RUN_SOURCE.to_string()),
     };
     (manifest, source, name)
+}
+
+pub(crate) async fn comptime_bundle_pinned_by_std(dependencies: Vec<(String, String)>, std_dir: &fs::Path) -> Vec<(String, String)> {
+    let manifest = match fs::read_to_string(&nikaia_std::fs::path::join(&(std_dir), std::path::Path::new(&("Cargo.toml"))), &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { return dependencies; },
+    };
+    let mut pinned: Vec<(String, String)> = vec![];
+    for (named, value) in dependencies.iter() {
+        let bare = named.trim_start_matches("\"").trim_end_matches("\"");
+        let declared = comptime_bundle_pin_of(&manifest, bare, &std_dir).await;
+        match declared {
+            None => { pinned.push((nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::Text::from(value.to_string()))); },
+            Some(text) => { pinned.push((nikaia_std::block::Text::from(named.to_string()), text)); },
+        }
+    }
+    pinned
+}
+
+pub(crate) async fn comptime_bundle_pin_of(manifest: &str, named: &str, dir: &std::path::Path) -> Option<String> {
+    let value = match comptime_bundle_declared(manifest, "[dependencies]", named) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !value.contains("workspace") { return None; }
+    let mut above = nikaia_std::fs::path::parent(&(dir));
+    loop {
+        let at = match above { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let text = match fs::read_to_string(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("Cargo.toml"))), &fs::Root::Anywhere).await {
+            Ok(value) => value,
+            Err(_error) => { String::from("") },
+        };
+        if text.lines().any(|line| { line.trim() == "[workspace]" || line.trim() == "[workspace.dependencies]" }) { return comptime_bundle_declared(&text, "[workspace.dependencies]", named); }
+        above = nikaia_std::fs::path::parent(&(at));
+    }
+    None
+}
+
+#[inline(always)]
+pub(crate) fn comptime_bundle_declared(manifest: &str, table: &str, named: &str) -> Option<String> {
+    let mut inside = false;
+    for line in manifest.lines() {
+        let text = line.trim();
+        if text.starts_with('[') {
+            inside = text == table;
+            continue;
+        }
+        if !inside || text.starts_with('#') { continue; }
+        let (key, value) = match text.split_once("=") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if key.trim().trim_start_matches("\"").trim_end_matches("\"") != named { continue; }
+        let value = value.trim();
+        if value.starts_with('{') && !value.ends_with('}') { return None; }
+        return Some(nikaia_std::block::Text::from(value.to_string()));
+    }
+    None
 }
 
 pub(crate) fn comptime_bundle_library(flavour: &ComptimeBundleFlavour, dependencies: &[(String, String)]) -> String {
@@ -418,8 +470,34 @@ pub(crate) fn comptime_bundle_stamp_of(dylib: &std::path::Path, rlibs: &[(String
     Ok(nikaia_std::block::Text::from(lines.join("\n")))
 }
 
+pub(crate) fn comptime_bundle_cargo_said(messages: &str, stderr: &str) -> String {
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for line in cargo_json_lines(messages) {
+        if nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&line), "reason")).as_ref()), || "".into()) != "compiler-message" { continue; }
+        let message = cargo_json_member(Some(&line), "message");
+        if nikaia_std::index::or(cargo_json_text((cargo_json_member((message).as_ref(), "level")).as_ref()), || "".into()) != "error" { continue; }
+        match cargo_json_text((cargo_json_member((message).as_ref(), "rendered")).as_ref()) {
+            None => { },
+            Some(ref rendered) => { said.push(nikaia_std::block::Text::from(rendered.trim().to_string())); },
+        }
+    }
+    said.push(nikaia_std::block::Text::from(stderr.trim().to_string()));
+    nikaia_std::block::Text::from(said.join("\n"))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn comptime_bundle_short_of(rlibs: &[(String, fs::Path)]) -> String {
+    let mut found: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for (name, rlib) in rlibs.iter() { found.push(format!("{}={}", name, nikaia_std::fs::path::display(&(rlib)))); }
+    #[allow(unused_mut)] let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for name in COMPTIME_BUNDLE_NAMED.iter() { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rlibs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { AsRef::<str>::as_ref(&(each.0)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
+    let named = if found.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(found.join(", ")) }; #[allow(unused_mut, clippy::redundant_locals)] let mut missing = missing;
+    format!("cargo built the bundle with {} of the {} libraries it names: {}; missing: {}", rlibs.len() as i64, COMPTIME_BUNDLE_NAMED.len() as i64, named, nikaia_std::block::Text::from(missing.join(", ")))
+}
+
 pub(crate) async fn comptime_bundle_bundle_of<H: ComptimeBundleHost>(flavour: &ComptimeBundleFlavour, host: &H) -> Result<ComptimeBundle, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
-    let (manifest, bundle_source, library) = comptime_bundle_bundle_text(&flavour, host);
+    let (manifest, bundle_source, library) = comptime_bundle_bundle_text(&flavour, host).await;
     let at = comptime_bundle_bundle_dir(&flavour, &manifest, &bundle_source, host);
     host.use_entry(&at);
     let dir = nikaia_std::fs::path::join(&(at), std::path::Path::new(&("bundle")));
@@ -444,10 +522,10 @@ pub(crate) async fn comptime_bundle_bundle_of<H: ComptimeBundleHost>(flavour: &C
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("running cargo: {}", error)), &"comptime_bundle_bundle_of")) },
     };
-    if !built.ok { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(built.stderr), &"comptime_bundle_bundle_of")); }
+    if !built.ok { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(comptime_bundle_cargo_said(&built.stdout, &built.stderr)), &"comptime_bundle_bundle_of")); }
     let found = comptime_bundle_artifacts(&built.stdout, &comptime_bundle_named(), &library);
-    if (found.rlibs.len() as i64) != COMPTIME_BUNDLE_NAMED.len() as i64 { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(String::from("cargo built the bundle and named no library")), &"comptime_bundle_bundle_of")); }
-    let dylib = match found.dylib { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(String::from("cargo built the bundle and named no library")), &"comptime_bundle_bundle_of")) };
+    if (found.rlibs.len() as i64) != COMPTIME_BUNDLE_NAMED.len() as i64 { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(comptime_bundle_short_of(&found.rlibs)), &"comptime_bundle_bundle_of")); }
+    let dylib = match found.dylib { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("cargo built the bundle and named no library `{}`", library)), &"comptime_bundle_bundle_of")) };
     let std_dir = match nikaia_std::fs::path::parent(&(unsafe { nikaia_std::proven::read(&found.rlibs, (0) as usize) }.1)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(String::from("no directory for std")), &"comptime_bundle_bundle_of")) };
     let mut deps: Vec<fs::Path> = vec![nikaia_std::fs::path::clone(&(std_dir))];
     for dir in found.dirs.iter() { if !nikaia_std::fs::path::same(&(dir), &(std_dir)) { deps.push(nikaia_std::fs::path::clone(&(dir))); } }

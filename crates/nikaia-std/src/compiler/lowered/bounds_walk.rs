@@ -7138,17 +7138,18 @@ pub(crate) fn bounding_expr(walk: &mut BoundsWalk, expr: &Expr, facts: &mut Boun
             for arg in args.iter() { bounding_expr(walk, arg, facts, context, program, words, &mut &mut *ask); }
             for c in config.iter() { bounding_expr(walk, &c.value, facts, context, program, words, &mut &mut *ask); }
             let loaded = nikaia_std::index::or(*nikaia_std::index::get(&context.simd_loads, &(node_key(func))), || 0);
-            if loaded != 0 && args.len() == 2 {
-                let list = path_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words);
+            let stored = loaded != 0 && args.len() == 3;
+            if loaded != 0 && (args.len() == 2 || stored) {
+                let list = path_of(nikaia_std::index::get(&args, 0), words);
                 let read = if loaded < 0 { -loaded } else { loaded };
-                if list.is_some() && bounding_word_inside(walk, nikaia_std::index::or(list.as_deref(), || ""), node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), unsafe { nikaia_std::proven::read(&args, (1) as usize) }, read, &facts, context, program, words, &mut &mut *ask) { walk.proven.indices.insert(node_key(func)); } else { walk.open += 1; }
+                if list.is_some() && bounding_word_inside(walk, nikaia_std::index::or(list.as_deref(), || ""), node_key(nikaia_std::index::get(&args, 0)), nikaia_std::index::get(&args, 1), read, &facts, context, program, words, &mut &mut *ask) { walk.proven.indices.insert(node_key(func)); } else { walk.open += 1; }
             }
             let claimed = nikaia_std::index::or(bounding_variable(func, words), || "".into());
             if args.len() == 1 && (claimed == "assert" || claimed == "assume") { bounding_assume(walk, facts, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, context, program, words); }
             let frame = called_function_frame(func, context, words);
             let callee = callee_params(func, &context.around, words);
             let handing = !context.wide_calls.contains_key(&node_key(func));
-            if walk.checking && loaded == 0 {
+            if walk.checking && (loaded == 0 || stored) {
                 let mut handed: Vec<String> = vec![];
                 for at in 0..args.len() as i64 { if hands_on((callee).as_ref(), at) && handing { handed.push(match path_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => continue }); } }
                 let changed = rules_changed_by((frame).as_ref(), None, &frame_handed(args, words), &handed);
@@ -8009,9 +8010,14 @@ pub(crate) fn changed_by(expr: &Expr, context: &BoundsContext, words: &winnow_gr
                 return;
             }
             let callee = callee_params(func, &context.around, words);
+            let simd = context.simd_loads.contains_key(&node_key(func));
             for at in 0..args.len() as i64 {
                 let handed = match path_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if hands_on((callee).as_ref(), at) && !context.simd_loads.contains_key(&node_key(func)) {
+                if simd && args.len() == 3 && at == 0 {
+                    out.elements.insert(format!("{}|*|", handed));
+                    continue;
+                }
+                if hands_on((callee).as_ref(), at) && !simd {
                     out.lengths.insert(nikaia_std::block::Text::from(handed.to_string()));
                     changed_falls(out, &handed);
                     out.jumps.insert(nikaia_std::block::Text::from(handed.to_string()));

@@ -1,0 +1,11 @@
+error[NK1139]: You're changing `b`, but it wasn't declared as mutable.
+  --> tests/simd_store_refused.nika:8:14
+   |
+ 6 | 	let b: Vec[u8] = [0; 32]
+   |      - declared here without `mut`
+   ...
+ 8 | 	simd::store(b, 8, v)
+   |              ^ handed to a `mut` parameter here
+   |
+   = help: Add `mut` where it's declared: `let mut b`.
+1 type error

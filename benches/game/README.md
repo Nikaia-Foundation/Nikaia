@@ -25,7 +25,7 @@ nikaia run benches/game/game.nika -- json     # json-small, -large, -deep
 | binary-trees | many short-lived small objects | [`main.nika`](binary-trees/main.nika): a recursive enum | none: the faster form is an arena, which Nikaia does not offer | [Rust #5](binary-trees/rust-5.rs), bumpalo arena, threads |
 | fasta | generated text, a random generator, output | [`main.nika`](fasta/main.nika): a `String` a line | [`speed.nika`](fasta/speed.nika): a letter table, `Bytes` written a block at a time | [Rust #7](fasta/rust-7.rs), held to one core |
 | k-nucleotide | hash maps keyed by short text | [`main.nika`](k-nucleotide/main.nika) | [`speed.nika`](k-nucleotide/speed.nika): two-bit codes as `u64` keys | [Rust #3](k-nucleotide/rust-3.rs), threads: the fastest entry without an unmaintained crate |
-| reverse-complement | large byte buffers, table lookup | [`main.nika`](reverse-complement/main.nika): text split and rebuilt | [`speed.nika`](reverse-complement/speed.nika): in place, an `Array[u8, 256]` table | [Rust #1](reverse-complement/rust-1.rs), threads |
+| reverse-complement | large byte buffers, table lookup | [`main.nika`](reverse-complement/main.nika): text split and rebuilt | [`speed.nika`](reverse-complement/speed.nika): in place, `std::simd` load, lookup and store | [Rust #1](reverse-complement/rust-1.rs), threads |
 | json | reading and writing JSON | [`json/tree/src/main.nika`](json/tree/src/main.nika) | none | [`serde_json`](json/rust-tree.rs), [its own README](json/README.md) |
 
 Not here yet: mandelbrot, whose binary image output waits for its program
@@ -122,8 +122,8 @@ those of the Rust entry. Tokens are given once per program.
 | reverse-complement | Rust entry 1, one thread, `target-cpu=ivybridge` | 1.9 | 0.000 | 1.9 | 0.000 | 1.00 |  |
 | reverse-complement | Nikaia, `--cpu=x86-64` | 46.0 | 0.069 | 40.9 | 0.069 | 21.11 | 385 |
 | reverse-complement | Nikaia, `--cpu=x86-64-v3` | 46.0 | 0.069 | 40.9 | 0.069 | 21.12 |  |
-| reverse-complement | Nikaia for speed, `--cpu=x86-64` | 10.7 | 0.020 | 10.6 | 0.020 | 5.48 | 571 |
-| reverse-complement | Nikaia for speed, `--cpu=x86-64-v3` | 10.2 | 0.022 | 10.1 | 0.020 | 5.21 |  |
+| reverse-complement | Nikaia for speed, `--cpu=x86-64` | 20.8 | 0.586 | 20.7 | 0.583 | 10.67 | 886 |
+| reverse-complement | Nikaia for speed, `--cpu=x86-64-v3` | 8.3 | 0.006 | 8.1 | 0.006 | 4.20 |  |
 | json-small | serde_json 1 (`preserve_order`, `arbitrary_precision`), `target-cpu=x86-64` | 495.2 | 8.698 | 492.8 | 8.750 | 1.00 | 148 |
 | json-small | Nikaia, `--cpu=x86-64` | 594.5 | 10.847 | 591.2 | 10.827 | 1.20 | 55 |
 | json-small | Nikaia, `--cpu=x86-64-v3` | 595.3 | 10.918 | 590.0 | 10.967 | 1.20 |  |
@@ -189,13 +189,19 @@ figure has moved since, the paragraph says so.
   fell from 1.12x to 0.94x when `count` refused `k < 1` as well: only then is
   `k - 1` a valid index, and the compiler drops the bounds check on each
   letter's read.
-* **reverse-complement**, 21.1x and 5.5x. The same two algorithms in plain
-  Rust count 39.2 and 15.3 a letter. The entry's algorithm makes the gap: it
-  uses SSSE3 `pshufb` as a run-time complement table on 16 bytes at a time,
-  stores them back with vector stores and finds headers with `memchr`.
-  `std::simd` has neither a run-time shuffle nor a store into a buffer
-  (ADR-377, section 4, undecided). The speed program also looks for `>` a
-  byte at a time, since a `Vec[u8]` has no `find`.
+* **reverse-complement**, 21.1x, and 4.2x for the program for speed at
+  `x86-64-v3` (counted 2026-12-06 on 94192f6ec, Nikaia 0.0.1639, #3342).
+  The same two algorithms in plain Rust count 39.2 and 15.3 a letter. The
+  program for speed now works like the entry: it loads sixteen letters
+  with `simd::load`, complements them by two `lookup_or_zero` in tables of
+  sixteen, reverses them with a constant `shuffle` and writes them back with
+  `simd::store` (ADR-377 D10, D14), each cut proved, so no check is left in
+  the loop. At `x86-64` the lookup has no `pshufb` (SSSE3) and runs a lane
+  at a time, with a branch for each lane past the table: 20.7 a letter and
+  0.58 mispredicted, against 10.6 for the table of 256 bytes it replaced.
+  What is left of the gap: the entry finds headers with `memchr`, while the
+  speed program looks for `>` a byte at a time, since a `Vec[u8]` has no
+  `find`.
 * **json**, 1.20x serde_json on the small input, 0.89x and 0.83x on the
   large and deep ones. The two causes the first count found, the path text
   of every value built while reading and text copied a character at a time,
