@@ -214,6 +214,10 @@ pub struct BoundsProven {
 	/// Of the context's `negations`, those proved not to negate the type's
 	/// least value.
 	pub negations: collections::BTreeSet[i64],
+	/// **Each append whose room was known and did not suffice** (#3177),
+	/// by its receiver: `--bounds` lists it checked, with why, where no walk
+	/// proved it (ADR-prover-checks-v1 D13).
+	pub appends_open: collections::BTreeSet[i64],
 	/// **The method calls whose callee's precondition holds where they
 	/// stand** (ADR-269 D5, D20, #776), by the receiver's node, with the
 	/// callee's ledger key: each reaches the entry that does not check it.
@@ -642,6 +646,7 @@ fn no_proofs() -> BoundsProven {
 		arithmetic: collections::BTreeSet(),
 		nonnegative: collections::BTreeSet(),
 		negations: collections::BTreeSet(),
+		appends_open: collections::BTreeSet(),
 		calls: collections::BTreeMap(),
 		loops: collections::BTreeMap(),
 		derived: collections::BTreeMap(),
@@ -12246,6 +12251,11 @@ fn bounding_if_leaves(
 /// `found <= 0 || fact`, and the other way round, so `if !found { … }` later
 /// reads what held where `found` was set. Both forms hold past the `if`,
 /// whatever the flag's type: each is true in either branch.
+///
+/// **Where a block changes only lengths** (ADR-prover-checks-v1 D13, #3177),
+/// only the room of those lists is kept so: past `if first { a.push(x) }` the
+/// room `reserve` made is known under `first <= 0` only, and a later `if !first
+/// { a.push(x) }` reads it there.
 fn bounding_flag_join(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
@@ -12254,8 +12264,18 @@ fn bounding_flag_join(
 	else_facts: ref BoundsFacts,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
-	if changed.values.is_empty() {
+	if changed.values.is_empty() && changed.lengths.is_empty() {
 		return
+	}
+	let mut rooms: Vec[String] = []
+	if changed.values.is_empty() {
+		for list in changed.lengths {
+			rooms.push(capacity_of(list))
+		}
+		if !bounding_branch_reads_room(walk, facts, then_facts, rooms)
+			&& !bounding_branch_reads_room(walk, facts, else_facts, rooms) {
+				return
+			}
 	}
 	let mut flags: collections::BTreeSet[String] = collections::BTreeSet()
 	bounding_flag_names(walk, then_facts, flags)
@@ -12268,8 +12288,8 @@ fn bounding_flag_join(
 		let down = walk.arena.le(n, zero)
 		if bounding_proves(walk, then_facts, up, ask)
 			&& bounding_proves(walk, else_facts, down, ask) {
-				bounding_flag_kept(walk, facts, then_facts, flag, down)
-				bounding_flag_kept(walk, facts, else_facts, flag, up)
+				bounding_flag_kept(walk, facts, then_facts, flag, down, rooms)
+				bounding_flag_kept(walk, facts, else_facts, flag, up, rooms)
 			} else if bounding_proves(walk,
 				then_facts,
 				down,
@@ -12277,8 +12297,8 @@ fn bounding_flag_join(
 					else_facts,
 					up,
 					ask) {
-						bounding_flag_kept(walk, facts, then_facts, flag, up)
-						bounding_flag_kept(walk, facts, else_facts, flag, down)
+						bounding_flag_kept(walk, facts, then_facts, flag, up, rooms)
+						bounding_flag_kept(walk, facts, else_facts, flag, down, rooms)
 					}
 	}
 }
@@ -12316,19 +12336,23 @@ fn bounding_flag_names(
 }
 
 /// Each fact of `branch` that does not hold past the `if` already, and does
-/// not read `flag`, kept as `other || fact`: the newest few.
+/// not read `flag`, kept as `other || fact`: the newest few. Where `rooms`
+/// names any, only a fact that reads one of them.
 fn bounding_flag_kept(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
 	branch: ref BoundsFacts,
 	flag: ref String,
 	other: i64,
+	rooms: ref Vec[String],
 ) {
 	let mut own: Vec[i64] = []
 	for fact in branch.facts {
-		if !facts.facts.contains(fact) && !bounding_touches(walk, fact, flag) {
-			own.push(fact)
-		}
+		if !facts.facts.contains(fact)
+			&& !bounding_touches(walk, fact, flag)
+			&& bounding_reads_room(walk, fact, rooms) {
+				own.push(fact)
+			}
 	}
 	while own.len() > most_flagged() {
 		own.remove(0)
@@ -12339,6 +12363,36 @@ fn bounding_flag_kept(
 			bounding_push(walk, facts, kept)
 		}
 	}
+}
+
+/// Whether `branch` holds a fact of its own, not past the `if` already, that
+/// reads one of `rooms`: else no flag join can keep a room, and the solver is
+/// not asked.
+fn bounding_branch_reads_room(
+	walk: ref BoundsWalk,
+	facts: ref BoundsFacts,
+	branch: ref BoundsFacts,
+	rooms: ref Vec[String],
+) -> bool {
+	for fact in branch.facts {
+		if !facts.facts.contains(fact) && bounding_reads_room(walk, fact, rooms) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `fact` reads one of `rooms`, or `rooms` names none.
+fn bounding_reads_room(walk: ref BoundsWalk, fact: i64, rooms: ref Vec[String]) -> bool {
+	if rooms.is_empty() {
+		return true
+	}
+	for room in rooms {
+		if walk.arena.mentions(fact, room) {
+			return true
+		}
+	}
+	return false
 }
 
 /// Walk an expression: prove the indices in it with what holds, and keep
@@ -13312,6 +13366,7 @@ fn bounding_append_room(
 			return
 		}
 		walk.open += 1
+		walk.proven.appends_open.insert(node_key(receiver))
 		if bounding_tracing(walk) {
 			bounding_trace_row(walk, f"  append {name}: checked")
 		}

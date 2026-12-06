@@ -81,6 +81,7 @@ pub struct BoundsProven {
     pub arithmetic: collections::BTreeSet<i64>,
     pub nonnegative: collections::BTreeSet<i64>,
     pub negations: collections::BTreeSet<i64>,
+    pub appends_open: collections::BTreeSet<i64>,
     pub calls: collections::BTreeMap<i64, String>,
     pub loops: collections::BTreeMap<i64, String>,
     pub derived: collections::BTreeMap<i64, collections::BTreeSet<i64>>,
@@ -235,7 +236,7 @@ pub(crate) fn most_held() -> i64 { 256 }
 
 pub(crate) fn call_depth() -> i64 { 4 }
 
-pub(crate) fn no_proofs() -> BoundsProven { BoundsProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), loops: collections::BTreeMap::new(), derived: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), fields_lost: collections::BTreeSet::new(), returned: None, trace: vec![], held: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), used: collections::BTreeMap::new(), walks: 0, asks: 0, questions: vec![] } }
+pub(crate) fn no_proofs() -> BoundsProven { BoundsProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), loops: collections::BTreeMap::new(), derived: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), fields_lost: collections::BTreeSet::new(), returned: None, trace: vec![], held: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), used: collections::BTreeMap::new(), walks: 0, asks: 0, questions: vec![] } }
 
 pub(crate) fn nothing_changed() -> BoundsChanged { BoundsChanged { values: collections::BTreeSet::new(), lengths: collections::BTreeSet::new(), parts: collections::BTreeSet::new(), jumps: collections::BTreeSet::new(), drops: collections::BTreeSet::new(), falls: collections::BTreeSet::new(), bare_falls: collections::BTreeSet::new(), elements: collections::BTreeSet::new() } }
 
@@ -6968,8 +6969,13 @@ pub(crate) fn bounding_if_leaves(walk: &mut BoundsWalk, cond: &Expr, then_branch
 }
 
 pub(crate) fn bounding_flag_join(walk: &mut BoundsWalk, facts: &mut BoundsFacts, changed: &BoundsChanged, then_facts: &BoundsFacts, else_facts: &BoundsFacts, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
-    if changed.values.is_empty() { return; }
-    let mut flags: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if changed.values.is_empty() && changed.lengths.is_empty() { return; }
+    #[allow(unused_mut)] let mut rooms: Vec<String> = vec![];
+    if changed.values.is_empty() {
+        rooms.reserve(changed.lengths.iter().size_hint().0); for list in changed.lengths.iter() { rooms.push(capacity_of(list)); }
+        if !bounding_branch_reads_room(&walk, &facts, then_facts, &rooms) && !bounding_branch_reads_room(&walk, &facts, else_facts, &rooms) { return; }
+    }
+    let mut flags: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut rooms = rooms;
     bounding_flag_names(&walk, then_facts, &mut flags);
     bounding_flag_names(&walk, else_facts, &mut flags);
     for flag in flags.iter() {
@@ -6979,11 +6985,11 @@ pub(crate) fn bounding_flag_join(walk: &mut BoundsWalk, facts: &mut BoundsFacts,
         let up = walk.arena.ge(n, one);
         let down = walk.arena.le(n, zero);
         if bounding_proves(walk, then_facts, up, &mut *ask) && bounding_proves(walk, else_facts, down, &mut *ask) {
-            bounding_flag_kept(walk, facts, then_facts, flag, down);
-            bounding_flag_kept(walk, facts, else_facts, flag, up);
+            bounding_flag_kept(walk, facts, then_facts, flag, down, &rooms);
+            bounding_flag_kept(walk, facts, else_facts, flag, up, &rooms);
         } else if bounding_proves(walk, then_facts, down, &mut *ask) && bounding_proves(walk, else_facts, up, &mut *ask) {
-            bounding_flag_kept(walk, facts, then_facts, flag, up);
-            bounding_flag_kept(walk, facts, else_facts, flag, down);
+            bounding_flag_kept(walk, facts, then_facts, flag, up, &rooms);
+            bounding_flag_kept(walk, facts, else_facts, flag, down, &rooms);
         }
     }
 }
@@ -7001,11 +7007,11 @@ pub(crate) fn bounding_flag_names(walk: &BoundsWalk, branch: &BoundsFacts, flags
     }
 }
 
-pub(crate) fn bounding_flag_kept(walk: &mut BoundsWalk, facts: &mut BoundsFacts, branch: &BoundsFacts, flag: &str, other: i64) {
+pub(crate) fn bounding_flag_kept(walk: &mut BoundsWalk, facts: &mut BoundsFacts, branch: &BoundsFacts, flag: &str, other: i64, rooms: &[String]) {
     let mut own: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for fact in branch.facts.iter() {
         let fact = nikaia_std::num::value(fact);
-        if !facts.facts.contains(&fact) && !bounding_touches(&walk, fact, flag) { own.push(fact); }
+        if !facts.facts.contains(&fact) && !bounding_touches(&walk, fact, flag) && bounding_reads_room(&walk, fact, rooms) { own.push(fact); }
     }
     while (own.len() as i64) > most_flagged() { own.remove(0); }
     for fact in own.iter() {
@@ -7013,6 +7019,21 @@ pub(crate) fn bounding_flag_kept(walk: &mut BoundsWalk, facts: &mut BoundsFacts,
         let kept = walk.arena.or(vec![other, fact]);
         if !facts.facts.contains(&kept) { bounding_push(&walk, facts, kept); }
     }
+}
+
+pub(crate) fn bounding_branch_reads_room(walk: &BoundsWalk, facts: &BoundsFacts, branch: &BoundsFacts, rooms: &[String]) -> bool {
+    for fact in branch.facts.iter() {
+        let fact = nikaia_std::num::value(fact);
+        if !facts.facts.contains(&fact) && bounding_reads_room(walk, fact, rooms) { return true; }
+    }
+    false
+}
+
+#[inline(always)]
+pub(crate) fn bounding_reads_room(walk: &BoundsWalk, fact: i64, rooms: &[String]) -> bool {
+    if rooms.is_empty() { return true; }
+    for room in rooms.iter() { if walk.arena.mentions(fact, room) { return true; } }
+    false
 }
 
 pub(crate) fn bounding_expr(walk: &mut BoundsWalk, expr: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) {
@@ -7461,6 +7482,7 @@ pub(crate) fn bounding_append_room(walk: &mut BoundsWalk, facts: &mut BoundsFact
             return;
         }
         walk.open += 1;
+        walk.proven.appends_open.insert(node_key(receiver));
         if bounding_tracing(&walk) { bounding_trace_row(walk, format!("  append {}: checked", name)); }
     }
     bounding_forget_room(&walk, facts, name);

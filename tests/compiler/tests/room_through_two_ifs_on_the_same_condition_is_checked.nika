@@ -1,0 +1,27 @@
+// Where both `if`s test the same condition, both can run, and the room
+// `reserve` made does not hold for the second (ADR-prover-checks-v1 D13,
+// #3177): its first append is checked, and the report says why: the room the
+// list had does not hold here.
+
+pub fn tail(mut out: Vec[u8], zeros: i64, first: bool, a: u8, b: u8) {
+    if zeros < 0 || zeros > 32 { return }
+    out.reserve(zeros + 2)
+    if first {
+        out.push(a)
+        out.push(b)
+    }
+    for z in 0..<zeros {
+        out.push(0)
+    }
+    if first {
+        out.push(a)
+        out.push(b)
+    }
+}
+
+fn main() throws {
+    let mut out: Vec[u8] = Vec(capacity: 4)
+    tail(out, 3, true, 7, 8)
+    tail(out, 2, false, 9, 6)
+    println(f"{out.len()}")
+}
