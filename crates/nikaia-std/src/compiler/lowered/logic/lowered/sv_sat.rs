@@ -219,7 +219,7 @@ impl SvSat {
             let size = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(reason)) as i64;
             let mut k: i64 = 0;
             while k < size {
-                let q = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(reason + 3 + k));
+                let q = *nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(reason, 3), k) }));
                 if q != l { hints.push(u32::try_from(*nikaia_std::index::get(&self.unit, nikaia_std::index::at(sv_sat_var(q)))).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             }

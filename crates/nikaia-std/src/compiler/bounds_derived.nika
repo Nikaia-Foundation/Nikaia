@@ -2025,7 +2025,8 @@ fn most_widened() -> i64 {
 /// * a whole-number parameter a number is added to or taken from (`p + k`,
 ///   `p - k`) asks `0 <= p` where it is signed, and where a number is added
 ///   `p < xs.len() - (k - 1)` of each list parameter and each list path the
-///   body indexes, which proves `p + k` fits.
+///   body indexes, which proves `p + k` fits, and `p < 2^60` (the most a
+///   length is), which a position of a list the callee never sees proves.
 ///
 /// A path is one of a parameter that is not `mut` and that the body never
 /// binds again, so the callee's frame never writes it; `self` stays with
@@ -2216,6 +2217,24 @@ fn derived_widened(
 				room: false,
 			})
 		}
+	}
+	// A constant end (D11's own shape, #3209), after the lengths so that it
+	// pushes none of them out: `p < 2^60`, the most a length is
+	// (ADR-prover-walk-v1 D13), which a caller proves where `p` is a position
+	// of a list the callee never sees.
+	for (p, _) in added {
+		out.push(DerivedClaim {
+			left: p.clone(),
+			strict: true,
+			right: "",
+			length: false,
+			each: false,
+			fixed: length_below(),
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+		})
 	}
 	return out
 }

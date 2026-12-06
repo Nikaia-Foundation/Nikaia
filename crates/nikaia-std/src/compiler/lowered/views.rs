@@ -1080,7 +1080,7 @@ pub(crate) fn kept_by_callee(unit: &Unit, asked: &Asked<'_, '_, '_>, callee: &st
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return true };
-    let position = if signature.takes_a_receiver() { at + 1 } else { at };
+    let position = if signature.takes_a_receiver() { unsafe { nikaia_std::proven::add::<i64>(at, 1) } } else { at };
     if position >= signature.params.len() as i64 { return true; }
     nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&signature.params, (position) as usize) }.0)
 }
