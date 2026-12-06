@@ -39,10 +39,12 @@ pub fn task_facts(facts: Option<&crate::check::CheckFacts>) -> PanicFacts {
     }
 }
 
-/// Give every function of this package its `panics`.
+/// Give every function of this package its `panics`; a unit `proved_as`
+/// names is proved as that parse (ADR-361 D17).
 pub fn infer(
     ledger: &mut Ledger,
     units: &[&Parsed],
+    proved_as: &[Option<&Parsed>],
     library: &Ledger,
     resolved: &BTreeMap<String, MethodCalls>,
     checked: &[Checked],
@@ -113,6 +115,32 @@ pub fn infer(
             .filter(|(other, _)| *other != at)
             .map(|(_, other)| *other)
             .collect();
+        // **A file lowered with its tests is proved with them** (ADR-361
+        // D17), as its lowering asks: checked as the ledger checks, against
+        // the ledger with the tests' entries the lowering adds. The parse is
+        // the file's own read again, so its nodes have the same ids and the
+        // walk below reads the proof as the unit's.
+        if let Some(tested) = proved_as.get(at).copied().flatten() {
+            let tests = nikaia_std::compiler::modules::modules_test_count(&units[at].program.items);
+            let (with_tests, _) =
+                crate::sysroot::with_test_contracts(tested, own, library, tests as usize);
+            return crate::proofs::in_unit(at, || {
+                let facts = crate::check::check_for_the_ledger(
+                    tested,
+                    &beside,
+                    &with_tests,
+                    library,
+                    &crate::assets::Reads::none(),
+                )
+                .facts;
+                let published = nikaia_std::compiler::prove_run::prove_with_published(
+                    &with_tests,
+                    &facts.published,
+                );
+                let summed = with_summaries(tested, &facts, &with_tests, library);
+                crate::bounds::proven_for_lowering(tested, &beside, &summed, &[&published, library])
+            });
+        }
         let empty = crate::check::CheckFacts::empty();
         let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
         // **Through loops, with the unit's published contracts, as its

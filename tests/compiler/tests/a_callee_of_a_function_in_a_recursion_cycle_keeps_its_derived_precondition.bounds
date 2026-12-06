@@ -1,0 +1,16 @@
+bounds in tests/a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_precondition.nika: 7 indexes, 4 proved; 6 operations, 2 proved
+    13  names[0]                              proved
+    14  names[1]                              checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    15  args[0] + args[1] + receiver          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    15  args[0] + args[1]                     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    15  args[0]                               proved
+    15  args[1]                               checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    16  first.len() + second.len()            proved
+    28  names[0]                              proved
+    29  names[1]                              checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    30  first.len() + second.len() + args[0]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    30  first.len() + second.len()            proved
+    30  args[0]                               proved
+    46  depth - 1                             checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+  derived  division: 0 < names.len(), 0 < args.len(), proved at the calls on lines 23
+  derived  halves: 0 < names.len(), proved at the calls on lines 40

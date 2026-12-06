@@ -1,0 +1,17 @@
+error[NK2605]: This function can fail, because cleaning up `all` can fail.
+   --> tests/a_failing_cleanup_pushed_into_a_list_left_to_the_block_end_is_nk2605.nika:28:5
+    |
+ 28 |     let mut all: Vec[Flaky] = []
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all` holds a `Flaky`. Its cleanup runs at the end of this block and can fail, so the function can fail with it.
+    = help: Declare the function with `throws`, or close the `Flaky` it holds yourself, with `close() catch { … }`.
+error[NK2605]: This function can fail, because cleaning up `all` can fail.
+   --> tests/a_failing_cleanup_pushed_into_a_list_left_to_the_block_end_is_nk2605.nika:35:5
+    |
+ 35 |     let mut all = Vec()
+    |     ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `all` holds a `Flaky`. Its cleanup runs at the end of this block and can fail, so the function can fail with it.
+    = help: Declare the function with `throws`, or close the `Flaky` it holds yourself, with `close() catch { … }`.
+2 places that can fail without saying so

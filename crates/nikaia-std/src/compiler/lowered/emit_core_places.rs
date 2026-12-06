@@ -230,14 +230,25 @@ impl EmitState {
             out.push("; _]");
             return Ok(());
         }
-        out.push("vec![");
-        self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-        out.push("; ");
-        if only_literals(count) { self.emit_expr(world, walk, out, host, count, depth, flow.inferred(), scope)?; } else {
-            out.push("nikaia_std::count::of(");
-            self.emit_expr(world, walk, out, host, count, depth, flow, scope)?;
-            out.push(")");
+        let mut item = EmitOut::empty();
+        item.unsafe_depth = out.unsafe_depth;
+        self.emit_expr(world, walk, &mut item, host, value, depth, flow, scope)?;
+        let mut times = EmitOut::empty();
+        times.unsafe_depth = out.unsafe_depth;
+        if only_literals(count) { self.emit_expr(world, walk, &mut times, host, count, depth, flow.inferred(), scope)?; } else {
+            times.push("nikaia_std::count::of(");
+            self.emit_expr(world, walk, &mut times, host, count, depth, flow, scope)?;
+            times.push(")");
         }
+        let zeroed = emit_zeroed_list(world, &item.buf, &times.buf, "");
+        if zeroed.is_some() {
+            out.push(nikaia_std::index::or(zeroed.as_deref(), || ""));
+            return Ok(());
+        }
+        out.push("vec![");
+        out.append(&item);
+        out.push("; ");
+        out.append(&times);
         out.push("]");
         Ok(())
     }
@@ -343,6 +354,15 @@ impl EmitState {
             if emit_place_already_lent(world, base) { lent_text = ""; }
             self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
             out.push(&format!("{}.map(|__nikaia_it| __nikaia_it.as_bytes())", lent_text));
+            return Ok(());
+        }
+        let mut text_walk = "";
+        if self.facts.text_scalars.contains(&node_key(node)) { text_walk = "chars"; } else if self.facts.text_graphemes.contains(&node_key(node)) { text_walk = "graphemes"; }
+        if text_walk != "" {
+            let mut lent_text = ".as_ref()";
+            if emit_place_already_lent(world, base) { lent_text = ""; }
+            self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
+            out.push(&format!("{}.map(|__nikaia_it| __nikaia_it.{}())", lent_text, text_walk));
             return Ok(());
         }
         let flattens = self.facts.flattened_reaches.contains(&node_key(base));

@@ -717,8 +717,8 @@ pub(crate) fn fmt_sealed(toks: &[FmtToken], open: i64, close: i64) -> bool {
     if unsafe { nikaia_std::proven::read(&toks, (open) as usize) }.text == "[" && open > 0 && unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::sub::<i64>(open, 1)) as usize) }.kind == FmtKind::Word { return true; }
     if unsafe { nikaia_std::proven::read(&toks, (open) as usize) }.text == "(" && open > 0 && (unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::sub::<i64>(open, 1)) as usize) }.text == "->" || unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::sub::<i64>(open, 1)) as usize) }.text == ":") { return true; }
     if unsafe { nikaia_std::proven::read(&toks, (open) as usize) }.text == "(" && fmt_in_closure_params(toks, open) { return true; }
-    if close + 1 >= toks.len() as i64 { return false; }
-    let after = &nikaia_std::index::get(&toks, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(close, 1) })).text;
+    if unsafe { nikaia_std::proven::add::<i64>(close, 1) } >= toks.len() as i64 { return false; }
+    let after = &unsafe { nikaia_std::proven::read(&toks, (nikaia_std::proven::add::<i64>(close, 1)) as usize) }.text;
     after == "=>" || after == "|" || after == "=" || after == "in"
 }
 
@@ -747,7 +747,7 @@ pub(crate) fn fmt_in_closure_params(toks: &[FmtToken], open: i64) -> bool {
 pub(crate) fn fmt_breakable(toks: &[FmtToken], shape: &FmtShape, open: i64, close: i64) -> bool {
     if fmt_sealed(toks, open, close) { return false; }
     if unsafe { nikaia_std::proven::read(&toks, (open) as usize) }.text == "{" { return true; }
-    for k in unsafe { nikaia_std::proven::add::<i64>(open, 1) }..close { if nikaia_std::index::get(&toks, nikaia_std::index::at(k)).kind == FmtKind::Punct && unsafe { nikaia_std::proven::read(&toks, (k) as usize) }.text == "," && *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == *unsafe { nikaia_std::proven::read(&shape.depth, (open) as usize) } + 1 { return true; } }
+    for k in unsafe { nikaia_std::proven::add::<i64>(open, 1) }..close { if unsafe { nikaia_std::proven::read(&toks, (k) as usize) }.kind == FmtKind::Punct && unsafe { nikaia_std::proven::read(&toks, (k) as usize) }.text == "," && *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == *unsafe { nikaia_std::proven::read(&shape.depth, (open) as usize) } + 1 { return true; } }
     false
 }
 

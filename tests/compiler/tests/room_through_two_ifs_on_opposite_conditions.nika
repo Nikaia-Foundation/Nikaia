@@ -1,0 +1,27 @@
+// The room `reserve` made holds through two `if`s on opposite conditions
+// (ADR-prover-checks-v1 D13, ADR-prover-walk-v1 D10, #3177): the walk keeps
+// the room in each branch and joins it where they meet, so the two appends
+// of the second `if` are proved, since at most one of the two `if`s runs.
+
+pub fn tail(mut out: Vec[u8], zeros: i64, first: bool, a: u8, b: u8) {
+    if zeros < 0 || zeros > 32 { return }
+    out.reserve(zeros + 2)
+    if first {
+        out.push(a)
+        out.push(b)
+    }
+    for z in 0..<zeros {
+        out.push(0)
+    }
+    if !first {
+        out.push(a)
+        out.push(b)
+    }
+}
+
+fn main() throws {
+    let mut out: Vec[u8] = Vec(capacity: 4)
+    tail(out, 3, true, 7, 8)
+    tail(out, 2, false, 9, 6)
+    println(f"{out.len()}")
+}

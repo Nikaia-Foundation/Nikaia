@@ -296,6 +296,222 @@ fn emit_resize_args(next: ref Stmt) -> Vec[ref Expr] {
 	return out
 }
 
+/// **`vec![value; count]` taken from the allocator's zeroed path** (#3317), or
+/// `null`: where `value`, as Rust, is a literal zero (`0`, `0.0`, `false`,
+/// with or without a type suffix), a tuple or an array of such, or a literal
+/// of a struct of this file without parameters whose every field is one, a
+/// large list comes from the system already zero and nothing is written.
+/// The list is `place`'s, outside where it is empty. That all-zero bytes are
+/// the type is the type system's check (`task_block::Zeroed`), not this
+/// one's; this one only says the value is the zero one.
+fn emit_zeroed_list(
+	world: ref EmitWorld,
+	value: ref String,
+	count: ref String,
+	place: ref String,
+) -> String? {
+	let bs = zero_bytes(value)
+	let placed = if place == "" { "nikaia_std::block::Place::Outside" } else { place }
+	let pattern = zero_struct(world, value, bs)
+	if pattern != null {
+		return f"nikaia_std::block::zeroed_list!({value}, {count}, {placed}, {pattern ?? ""})"
+	}
+	if zero_space(bs, zero_part(value, bs, 0)) != bs.len() {
+		return null
+	}
+	if place == "" {
+		return f"nikaia_std::block::List::zeroed({value}, {count})"
+	}
+	return f"nikaia_std::block::List::zeroed_in({value}, {count}, {place})"
+}
+
+/// The bytes of `text`, each as a number.
+fn zero_bytes(text: ref String) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	for b in text.bytes() {
+		out.push(b as i64)
+	}
+	return out
+}
+
+/// The byte at `at`, or -1 past either end.
+fn zero_at(bs: ref Vec[i64], at: i64) -> i64 {
+	if at < 0 || at >= bs.len() {
+		return -1
+	}
+	return bs[at]
+}
+
+/// Where the spaces from `at` end.
+fn zero_space(bs: ref Vec[i64], at: i64) -> i64 {
+	if at < 0 {
+		return -1
+	}
+	let mut i = at
+	while zero_at(bs, i) == 32 {
+		i += 1
+	}
+	return i
+}
+
+/// Whether `b` is a byte of a Rust word: a letter, a digit or `_`.
+fn zero_word_byte(b: i64) -> bool {
+	return (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95
+}
+
+/// Where the word from `at` ends, with the `.` of a float where `dots`.
+fn zero_word_end(bs: ref Vec[i64], at: i64, dots: bool) -> i64 {
+	let mut i = at
+	while zero_word_byte(zero_at(bs, i)) || (dots && zero_at(bs, i) == 46) {
+		i += 1
+	}
+	return i
+}
+
+/// **Where the zero from `at` ends, or -1** where none starts there: a literal
+/// zero or `false`, or a tuple or an array of zeros (`[0; 4]`, `[0, 0]`).
+fn zero_part(text: ref String, bs: ref Vec[i64], at: i64) -> i64 {
+	let i = zero_space(bs, at)
+	let b = zero_at(bs, i)
+	if b == 40 {
+		return zero_parts_until(text, bs, i + 1, 41)
+	}
+	if b == 91 {
+		let first = zero_part(text, bs, i + 1)
+		let semi = zero_space(bs, first)
+		if first >= 0 && zero_at(bs, semi) == 59 {
+			let k = zero_space(bs, semi + 1)
+			let e = zero_word_end(bs, k, false)
+			let close = zero_space(bs, e)
+			if e > k && zero_at(bs, close) == 93 {
+				return close + 1
+			}
+			return -1
+		}
+		return zero_parts_until(text, bs, i + 1, 93)
+	}
+	if b < 0 || !zero_word_byte(b) {
+		return -1
+	}
+	let e = zero_word_end(bs, i, b >= 48 && b <= 57)
+	let word = text.bytes[i..<e].text() catch { return -1 }
+	if word == "false" || zero_literal(word) {
+		return e
+	}
+	return -1
+}
+
+/// Where the zeros from `at`, split by commas, end at the byte `close`.
+fn zero_parts_until(text: ref String, bs: ref Vec[i64], at: i64, close: i64) -> i64 {
+	let mut i = at
+	let mut parts = 0
+	while i >= 0 {
+		let next = zero_space(bs, i)
+		if parts > 0 && zero_at(bs, next) == close {
+			return next + 1
+		}
+		let end = zero_space(bs, zero_part(text, bs, next))
+		if end < 0 {
+			return -1
+		}
+		parts += 1
+		if zero_at(bs, end) == 44 {
+			i = end + 1
+		} else if zero_at(bs, end) == close {
+			return end + 1
+		} else {
+			return -1
+		}
+	}
+	return -1
+}
+
+/// Whether `word` is Rust's literal zero: `0`, `0_i64`, `0.0`, `0.0f64`, `0x00`.
+fn zero_literal(word: ref String) -> bool {
+	let mut core = word.clone()
+	let radix = word.strip_prefix("0x") ?? word.strip_prefix("0o") ?? word.strip_prefix("0b")
+	if radix != null {
+		core = f"0{radix ?? ""}"
+	} else {
+		for suffix in [
+			"i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128",
+			"usize", "f32", "f64",
+		] {
+			let bare = word.strip_suffix(suffix)
+			if bare != null {
+				core = f"{bare ?? ""}"
+				break
+			}
+		}
+	}
+	if !core.starts_with("0") {
+		return false
+	}
+	for c in core.bytes() {
+		let b = c as i64
+		if b != 48 && b != 95 && !(b == 46 && radix == null) {
+			return false
+		}
+	}
+	return true
+}
+
+/// **The pattern of a zero struct literal** (`Slot { w0, len }`): where `value`
+/// is a literal of a struct this file declares without parameters, every
+/// field written with a zero; `null` for anything else.
+fn zero_struct(world: ref EmitWorld, value: ref String, bs: ref Vec[i64]) -> String? {
+	let e = zero_word_end(bs, 0, false)
+	let name = value.bytes[0..<e].text() catch { return null }
+	if e == 0 || !zero_declared_plain(world, name) {
+		return null
+	}
+	let open = zero_space(bs, e)
+	if zero_at(bs, open) != 123 {
+		return null
+	}
+	let mut fields: Vec[String] = []
+	let mut i = zero_space(bs, open + 1)
+	while zero_at(bs, i) != 125 {
+		let fe = zero_word_end(bs, i, false)
+		let field = value.bytes[i..<fe].text() catch { return null }
+		let colon = zero_space(bs, fe)
+		if fe == i || zero_at(bs, colon) != 58 {
+			return null
+		}
+		let end = zero_space(bs, zero_part(value, bs, colon + 1))
+		if end < 0 {
+			return null
+		}
+		fields.push(field)
+		if zero_at(bs, end) == 44 {
+			i = zero_space(bs, end + 1)
+		} else if zero_at(bs, end) == 125 {
+			i = end
+		} else {
+			return null
+		}
+	}
+	if i + 1 != bs.len() {
+		return null
+	}
+	return f"{name} {{ {fields.join(", ")} }}"
+}
+
+/// Whether this file declares a struct `name` without parameters.
+fn zero_declared_plain(world: ref EmitWorld, name: ref String) -> bool {
+	for item in world.items {
+		match item.node {
+			Item::Struct { name: declared, generics, .. } => {
+				if generics.len() == 0 && emit_text(world, declared) == name {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
 /// The expressions a `select`'s arms start.
 fn emit_arm_values(arms: ref Vec[SelectArm]) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []

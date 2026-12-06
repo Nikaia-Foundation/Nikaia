@@ -185,6 +185,14 @@ fn check_core_ops_place(value: ref Expr) -> bool sync {
 	}
 }
 
+/// A field.
+fn check_core_ops_a_field(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Field { .. } => true,
+		else => false,
+	}
+}
+
 /// An index.
 fn check_core_ops_index(value: ref Expr) -> bool sync {
 	return match value {
@@ -1308,7 +1316,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// **A name on the left of `??` is taken where the answer is kept and lent
 	// where it is only read** (ADR-279 D5).
 	if place {
-		let opened: String? = state.a_coalesce_that_may_lend(world, left, fallback, other)
+		let opened: String? = state.a_coalesce_that_may_lend(world, value, left, fallback, other)
 		if opened != null {
 			state.flow.pending_coalesces.push(CheckPendingCoalesce {
 				key: id_of(expr) as i64,
@@ -1316,6 +1324,12 @@ fn check_core_ops_coalesce[H: CheckHost](
 				ty: left.clone(),
 				span: Span { start: span.start, end: span.end },
 				opened: (opened ?? "").clone(),
+				fallback: if check_core_ops_a_field(fallback) {
+					id_of(fallback) as i64
+				} else {
+					-1
+				},
+				fallback_ty: other.clone(),
 			})
 		} else {
 			state.hands_over(world, value, left, "given to `??`", span)
@@ -1618,7 +1632,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// here, never rustc's. A view of it, made above, moves nothing; nor does
 	// a `??` over a name that is lent where it is only read (ADR-279 D5), which
 	// lends its fallback as well.
-	let lends = place && state.a_coalesce_that_may_lend(world, left, fallback, other) != null
+	let lends = place && state.a_coalesce_that_may_lend(world, value, left, fallback, other) != null
 	if nullable
 		&& !lends
 		&& !other.is_a_view()

@@ -976,6 +976,9 @@ impl EmitState {
 							if source_mixed || each.either {
 								let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
 								callers.insert(f"S|{own_name}#{at}")
+								if args[at].mutable && !args[at].keep {
+									callers.insert("|mut")
+								}
 								lends_own = emit_lends_own_text(
 									world,
 									body,
@@ -1279,6 +1282,13 @@ impl EmitState {
 						walk.trusting = fast
 						spelled = self.emit_fn_ty(world, walk, host, ty, position, key, pname)
 						walk.trusting = outer
+						// **A lent list whose elements alone are stored**
+						// (#3324) is lent for the call: `&Vec<&'a T>`.
+						if reference == ""
+							&& spelled.starts_with("&'a Vec<")
+							&& emit_stores_its_elements(world, args, stores, each) {
+								spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
+							}
 						if on_a_cycle
 							&& runs
 							&& reference.starts_with("&")
@@ -2034,6 +2044,44 @@ fn emit_split_root(group: ref Vec[i64], at: i64) -> i64 {
 	return here
 }
 
+/// **A lent list of views whose elements, not the list, are stored**
+/// (#3324): `fn kids(nodes: ref Vec[ref Node], mut out: Vec[ref Node])`
+/// pushes what the elements view, so the list is lent for the call alone,
+/// `nodes: &Vec<&'a Node>`; tying its loan to `'a` kept a reused list
+/// borrowed while the place lived.
+fn emit_stores_its_elements(
+	world: ref EmitWorld,
+	args: ref Vec[FnArg],
+	stores: ref Vec[EmitPair],
+	source: ref FnArg,
+) -> bool {
+	if source.mutable || !source.ty.is_view || source.ty.generics.len() != 1 {
+		return false
+	}
+	if emit_text(world, source.ty.name) != "Vec" || !source.ty.generics[0].is_view {
+		return false
+	}
+	let name = emit_text(world, source.name)
+	if emit_store_place(stores, name) {
+		return false
+	}
+	for pair in stores {
+		if pair.second != name {
+			continue
+		}
+		let place = args.iter().find(fn(a) { emit_text(world, a.name) == pair.first })
+			?? return false
+		if place.ty.generics.len() != 1 || emit_text(world, place.ty.name) != "Vec" {
+			return false
+		}
+		let held = place.ty.generics[0].clone()
+		if held.name == source.ty.name || !held.is_view {
+			return false
+		}
+	}
+	return true
+}
+
 /// Whether a type holds a `ref` of anything but text (`ref Node`,
 /// `Vec[ref Node]`): a view of a value, which points into the list it is
 /// read out of rather than into what the value views (#1000).
@@ -2189,6 +2237,16 @@ fn emit_lends_own_text(
 ) -> bool {
 	let all = visited_in_block(body)
 	let mut fine: collections::BTreeSet[u32] = collections::BTreeSet()
+	// **A part of a `mut` parameter bound by a `let` or assigned is no
+	// loan of the result** (ADR-views-v4 D23, #3197): the `let` is a view
+	// only while its name is read and a taking where it is kept, and an
+	// assignment changes the part. `taken_text(mut s: Scalar)` handing back
+	// `let value = s.value` views only what `s` views.
+	if callers.contains("|mut") {
+		for id in emit_bound_or_assigned(body) {
+			fine.insert(id)
+		}
+	}
 	for each in all {
 		match each {
 			// The longer chain is judged on its own.
@@ -2323,6 +2381,42 @@ fn emit_lends_own_text(
 	return false
 }
 
+/// **The values of the `let`s and the targets of the assignments in a
+/// body**, in nested blocks too, by node (#3197, `emit_lends_own_text`).
+fn emit_bound_or_assigned(body: ref Block) -> Vec[u32] {
+	let mut out: Vec[u32] = emit_bound_or_assigned_here(body)
+	for each in visited_in_block(body) {
+		match each {
+			Expr::Block(inner, _) => out.extend(emit_bound_or_assigned_here(inner)),
+			Expr::Unsafe(inner, _) => out.extend(emit_bound_or_assigned_here(inner)),
+			Expr::If { then_branch, else_branch, .. } => {
+				out.extend(emit_bound_or_assigned_here(then_branch))
+				match else_branch {
+					inner => out.extend(emit_bound_or_assigned_here(inner)),
+					null => {},
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The same among a block's statements and in the bodies of its loops.
+fn emit_bound_or_assigned_here(block: ref Block) -> Vec[u32] {
+	let mut out: Vec[u32] = []
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { value, .. } => out.push(id_of(value)),
+			Stmt::Assign { target, .. } => out.push(id_of(target)),
+			Stmt::For { body, .. } => out.extend(emit_bound_or_assigned_here(body)),
+			Stmt::While { body, .. } => out.extend(emit_bound_or_assigned_here(body)),
+			else => {},
+		}
+	}
+	return out
+}
+
 /// Whether a variant's pattern `E::V(a, b)` over an enum of this file binds a
 /// part whose uses in `body` lend text it holds itself (#2417).
 fn emit_arm_lends_own_text(
@@ -2437,7 +2531,7 @@ fn emit_callee_lends_own_text(
 					// judged by the walk of the body below, which reads every
 					// use of this one, a push onto that list among them.
 					let arg = args[at].clone()
-					if arg.mutable || arg.keep || world.words.resolve(arg.name) == "" {
+					if arg.keep || world.words.resolve(arg.name) == "" {
 						return true
 					}
 					let mut reaches = match ret_type {
@@ -2459,6 +2553,14 @@ fn emit_callee_lends_own_text(
 					let cut_before = callers.contains("|cut")
 					callers.remove("|cut")
 					callers.insert(f"S|{key}")
+					// A `mut` parameter is judged by its body as well (#3197),
+					// with its parts bound or assigned no loan (D23).
+					let was_mut = callers.contains("|mut")
+					if arg.mutable {
+						callers.insert("|mut")
+					} else {
+						callers.remove("|mut")
+					}
 					let lends = emit_lends_own_text(
 						world,
 						body,
@@ -2466,6 +2568,11 @@ fn emit_callee_lends_own_text(
 						args[at].ty,
 						callers,
 					)
+					if was_mut {
+						callers.insert("|mut")
+					} else {
+						callers.remove("|mut")
+					}
 					callers.remove(f"S|{key}")
 					let cut = callers.contains("|cut")
 					if lends {

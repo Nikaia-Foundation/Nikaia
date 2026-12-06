@@ -1,0 +1,42 @@
+// #3048: a value whose cleanup can fail, pushed into a list that is left to
+// its block's end, dies there with the list: the function cannot fail, so
+// the list is NK2605, whether its `let` names its type or binds `Vec()`.
+enum FlushError {
+    Refused(String),
+}
+
+impl Error for FlushError {
+    fn message(ref self) -> String {
+        match self {
+            FlushError::Refused(name) => f"{name} would not flush"
+        }
+    }
+}
+
+struct Flaky {
+    name: String,
+}
+
+impl Cleanup for Flaky {
+    fn cleanup(ref mut self) throws {
+        throw FlushError::Refused(f"{self.name}")
+    }
+}
+
+fn declared(name: String) -> i64 {
+    let f = Flaky { name: name }
+    let mut all: Vec[Flaky] = []
+    all.push(f)
+    all.len() as i64
+}
+
+fn open(name: String) -> i64 {
+    let f = Flaky { name: name }
+    let mut all = Vec()
+    all.push(f)
+    all.len() as i64
+}
+
+fn main() {
+    let n = declared("a") + open("b")
+}

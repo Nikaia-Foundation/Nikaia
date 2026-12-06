@@ -1,9 +1,11 @@
 //! What an always-`Mutex` floor for `Locked[T]` costs, and what it changes.
 //!
-//! Part II 12.2 expands `Locked[T]` from `user_parallelism`: at `no` it is
-//! "similar to a `RefCell` with a reentrancy check", at `yes` "a real OS-level
-//! **Mutex**". Whether the floor could be a `Mutex` at both settings is open,
-//! and it has two halves — a cost, and a difference a program can see. This
+//! When this was written, Part II 12.2 expanded `Locked[T]` from the build switch
+//! `user_parallelism`, since removed by ADR-threads-v1: at `no` it was "similar
+//! to a `RefCell` with a reentrancy check", at `yes` "a real OS-level
+//! **Mutex**". Today a lock is `Local` or `Crossing` per value, by the crossing
+//! analysis (ADR-threads-v1 D3). Whether the floor could be a `Mutex` for every
+//! value is the question, and it has two halves — a cost, and a difference a program can see. This
 //! binary measures the first and asserts the second, which is the shape
 //! [`docs/history/rc-or-arc.md`](../../../../docs/history/rc-or-arc.md) used for `Rc` against
 //! `Arc`.
@@ -16,8 +18,8 @@
 //! | `access` | Part II 12.2's `counter.access fn { a += 1 }` with no reference count in it: `RefCell<i32>` against `Mutex<i32>` |
 //! | `access` twice over | the *same* half run twice. **The control**: it must tie, and it bounds every other difference from below |
 //! | `access` + `k` work | the same acquisition with `k` multiply-adds inside the guard — the lock as a share of a `sync` body that does something |
-//! | reentrancy-checked | a `Mutex` that keeps 12.2's `no` diagnostic (an owner check before the acquisition) against a plain one — what recovering the panic would cost on a `Mutex` floor |
-//! | N threads | one `Mutex` each against one `Mutex` between them — what the floor costs at `yes` when it is not contended, and when it is |
+//! | reentrancy-checked | a `Mutex` that keeps the `RefCell` half's reentrancy diagnostic (an owner check before the acquisition) against a plain one — what recovering the panic would cost on a `Mutex` floor |
+//! | N threads | one `Mutex` each against one `Mutex` between them — what the floor costs on several threads when it is not contended, and when it is |
 //!
 //! The `RefCell` half of the threaded shape does not exist, and that is the
 //! point: `RefCell` is not `Sync`, so it cannot be reached from two threads at
@@ -74,9 +76,9 @@ fn work(k: usize, seed: usize) -> usize {
     acc
 }
 
-/// A `Mutex` that keeps Part II 12.2's `no` diagnostic.
+/// A `Mutex` that keeps the `RefCell` half's reentrancy diagnostic.
 ///
-/// The floor's one lost guarantee at `user_parallelism = no` is the reentrancy
+/// The floor's one lost guarantee for a value that stays on one thread is the reentrancy
 /// *panic*: a `RefCell` says "already borrowed" where a `Mutex` deadlocks. An
 /// owner field restores the panic — this is what it costs, not a proposal that
 /// it be built.
@@ -298,7 +300,7 @@ fn main() {
     });
     compare(&plain, &guarded);
 
-    // ---- what the floor costs at `yes`. ----------------------------------
+    // ---- what the floor costs on several threads. ------------------------
     // `RefCell` has no row here, and that is the finding rather than an
     // omission: it is not `Sync`, so two threads cannot reach one.
     println!("access on {threads} threads — ns per operation per thread");

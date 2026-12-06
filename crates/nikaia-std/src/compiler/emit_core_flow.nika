@@ -1193,6 +1193,10 @@ impl EmitState {
 				Expr::Variable(_, _) => {
 					a_name = true
 				},
+				// A field of a name, lent as the name is (#3197).
+				Expr::Field { .. } => {
+					a_name = true
+				},
 				else => {},
 			}
 			if emit_flow_a_lit_str(fallback) {

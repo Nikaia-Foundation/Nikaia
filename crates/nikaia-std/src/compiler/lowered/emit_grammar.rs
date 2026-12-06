@@ -31,7 +31,7 @@ pub(crate) fn emit_grammar_plain_bytes(world: &EmitWorld<'_, '_, '_, '_>, ty: &T
 
 pub(crate) fn emit_grammar_input_lifetime(written: &str) -> String {
     let mut out = String::new();
-    let mut rest: &str = written;
+    let mut rest = written;
     loop {
         let found = match nikaia_std::text::find_first(&rest, &"text::Match") { Some(__nikaia_value) => __nikaia_value, None => break };
         out.push_str({ let __nikaia_at = (found.end).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } });
@@ -578,7 +578,7 @@ impl EmitState {
             Some(ty) => host.ty_named(walk, ty)?,
             None => return Err(nikaia_std::error::raise(EmitRefused { message: String::from("A `@stream` entry names the type of its items: `@stream entry rule items -> Item = item*`."), at: Some(rule.span.start as i64) }, &"emit_stream_rule")),
         };
-        let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut handed: Vec<String> = vec![];
         handed.reserve(rule.args.iter().size_hint().0); for arg in rule.args.iter() {
             let name = emit_text(world, arg.name);
             handed.push(format!("{} = {}", name, name));
@@ -604,6 +604,35 @@ impl EmitState {
             if fold { folds += 1; }
         }
         if folds != 1 { return Err(nikaia_std::error::raise(EmitRefused { message: String::from("The compiler can't translate this `@stream` entry: its body has to hold one repetition of a rule, `item*`, `item+`, `item{2,5}` or `list(item, sep)`."), at: Some(rule.span.start as i64) }, &"emit_stream_rule")); }
+        #[allow(unused_mut)] let mut carried_params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut carried_args: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut carried_params = carried_params;
+        if emitting {
+            let mut item: Option<Spanned<Pattern>> = None;
+            for i in 0..parts.len() as i64 {
+                if *unsafe { nikaia_std::proven::read(&chosen, (i) as usize) } {
+                    match stream_fold(world, &unsafe { nikaia_std::proven::read(&parts, (i) as usize) }.node) {
+                        Some(ref fold) => { item = Some(fold.item.clone()); },
+                        None => { },
+                    }
+                }
+            }
+            let repeated = match item { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(EmitRefused { message: String::from("The compiler can't translate this `@stream` entry: its body has to hold one repetition of a rule."), at: Some(rule.span.start as i64) }, &"emit_stream_rule")) };
+            for i in 0..parts.len() as i64 {
+                if *unsafe { nikaia_std::proven::read(&chosen, (i) as usize) } { continue; }
+                let mut labels: Vec<String> = vec![];
+                emit_label_names(world, &unsafe { nikaia_std::proven::read(&parts, (i) as usize) }.node, &mut labels);
+                for label in labels.iter() {
+                    if !stream_label_used(world, &repeated.node, label) { continue; }
+                    let ty = match stream_label_type(world, &walk, &unsafe { nikaia_std::proven::read(&parts, (i) as usize) }.node, label) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(EmitRefused { message: format!("The compiler can't hand `{}` to the repeated rule of this `@stream` entry yet: only a label bound to a rule of the grammar that declares its type.", label), at: Some(rule.span.start as i64) }, &"emit_stream_rule")) };
+                    carried_params.push(format!("{}: {}", label, ty));
+                    carried_args.push(format!("{} = {}", label, label));
+                }
+            }
+        }
+        let mut item_handed = handed.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut carried_args = carried_args;
+        item_handed.extend(carried_args);
+        let item_passed = if item_handed.is_empty() { String::from("") } else { format!("({})", nikaia_std::block::Text::from(item_handed.join(", "))) };
+        let item_taken = if carried_params.is_empty() { nikaia_std::block::Text::from(taken.to_string()) } else if taken.is_empty() { format!("({})", nikaia_std::block::Text::from(carried_params.join(", "))) } else { format!("{}, {})", nikaia_std::index::or(taken.strip_suffix(')'), || std::convert::AsRef::<str>::as_ref(taken)), nikaia_std::block::Text::from(carried_params.join(", "))) };
         let mut wrapped: Option<Spanned<Pattern>> = None;
         out.push("        #[stream(each)]\n");
         out.push(&format!("        pub(crate) rule {}{} -> usize{} =\n          ", rule_name, taken, label));
@@ -618,7 +647,7 @@ impl EmitState {
                     }
                     out.push("__wg_n:fold(");
                     if emitting {
-                        out.push(&format!("__wg_{}_item{}", rule_name, passed));
+                        out.push(&format!("__wg_{}_item{}", rule_name, item_passed));
                         wrapped = Some(fold.item.clone());
                     } else { self.emit_pattern(world, walk, out, host, &fold.item)?; }
                     out.push(&format!(", || 0usize, |n: usize, _item: {}| n + 1", folded));
@@ -658,13 +687,61 @@ impl EmitState {
         out.push("\n            -> { __wg_n }\n");
         match wrapped {
             Some(ref repeated) => {
-                out.push(&format!("\n        rule __wg_{}_item{} -> ::std::option::Option<{}> =\n          ", rule_name, taken, item));
+                out.push(&format!("\n        rule __wg_{}_item{} -> ::std::option::Option<{}> =\n          ", rule_name, item_taken, item));
                 self.emit_pattern(world, walk, out, host, repeated)?;
                 out.push("\n            -> { ::std::option::Option::None }\n");
             },
             None => { },
         }
         Ok(())
+    }
+}
+
+pub(crate) fn stream_label_used(world: &EmitWorld<'_, '_, '_, '_>, pattern: &Pattern, label: &str) -> bool {
+    match pattern {
+        Pattern::Call { args, config, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_mentions(world, arg, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |option| { emit_mentions(world, &option.value, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Pattern::Ref { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { stream_label_used(world, &arg.node, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { stream_label_used(world, &part.node, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { stream_label_used(world, &part.node, label) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); stream_label_used(world, &inner.node, label) },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); stream_label_used(world, &pat.node, label) },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); stream_label_used(world, &pat.node, label) },
+        Pattern::Counted { pat, low, high, .. } => { let pat = nikaia_std::boxed::open(pat); stream_label_used(world, &pat.node, label) || emit_mentions(world, low, label) || match high {
+            Some(bound) => emit_mentions(world, bound, label),
+            None => false,
+        } },
+        Pattern::Guard { cond, .. } => emit_mentions(world, cond, label),
+        _ => false,
+    }
+}
+
+pub(crate) fn stream_label_type(world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern, label: &str) -> Option<String> {
+    match pattern {
+        Pattern::Bind { name, pat } => {
+            let pat = nikaia_std::boxed::open(pat); let name = *name;
+            if emit_text(world, name) == label {
+                let called = match &pat.node {
+                    Pattern::Ref { name: r, args, .. } => { let r = *r; if args.is_empty() { emit_text(world, r) } else { String::from("") } },
+                    Pattern::Call { name: r, .. } => { let r = *r; emit_text(world, r) },
+                    _ => String::from(""),
+                };
+                let ty: String = match match walk.grammar_rule_types.get(nikaia_std::index::as_text(&called)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None };
+                return Some(emit_grammar_input_lifetime(&ty));
+            }
+            return stream_label_type(world, walk, &pat.node, label);
+        },
+        Pattern::Seq(parts) => {
+            for part in parts.iter() {
+                let found = stream_label_type(world, walk, &part.node, label);
+                if found.is_some() { return std::convert::identity(found); }
+            }
+            return None;
+        },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); return stream_label_type(world, walk, &inner.node, label) },
+        _ => return None,
     }
 }
 

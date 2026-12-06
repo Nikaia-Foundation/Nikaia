@@ -103,7 +103,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["html: borrowed"]
-signature = "(html: String) -> String"
+signature = "(html: ref String) -> String"
 
 [fn."word"]
 sync = "inferred"

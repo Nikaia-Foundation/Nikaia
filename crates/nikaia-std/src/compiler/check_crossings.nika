@@ -640,7 +640,14 @@ fn check_crossings_a_value_with_a_cleanup_bound(
 	ty: ref Ty,
 	span: ref Span,
 ) sync {
-	let held = state.cleanup_of(world, ty) ?? return
+	let known: CheckCleanup? = state.cleanup_of(world, ty)
+	if known == null {
+		if check_crossings_an_open_type(ty) {
+			state.an_open_holder_held(name, span)
+		}
+		return
+	}
+	let held = known ?? return
 	check_crossings_settle(state, held.fails, held.pauses)
 	if held.pauses {
 		state.a_cleanup_that_may_pause(name, span)
@@ -653,6 +660,52 @@ fn check_crossings_a_value_with_a_cleanup_bound(
 	let refused: CheckFinding? = state.a_failing_cleanup_refusal(name, ty, held.owner, span)
 	let finding = refused ?? return
 	state.a_failing_cleanup_held(name, finding, span)
+}
+
+/// **A type with a part not known yet**: `Vec[?]` of `Vec()` or `[]`, whose
+/// elements a later `push` names.
+fn check_crossings_an_open_type(ty: ref Ty) -> bool sync {
+	return match ty.unseen() {
+		Ty::Unknown => true,
+		Ty::Named { args, .. } => args.iter().any(fn(arg) { check_crossings_an_open_type(arg) }),
+		Ty::Nullable(inner) => check_crossings_an_open_type(inner),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { check_crossings_an_open_type(part) }),
+		else => false,
+	}
+}
+
+/// **A `let` whose type was open is asked again where its block ends**
+/// (#3048, ADR-297 D2): `let mut all = Vec()` holds `Res` values once
+/// `all.push(r)` took one, so `all` is what dies here with their cleanup,
+/// as `let all: Vec[Res] = []` does; `r`, handed on, is no longer held. One
+/// whose type is still open, or whose name a later `let` took, holds
+/// nothing this check can name.
+fn check_crossings_open_holders_typed(mut state: CheckState, world: ref CheckWorld) sync {
+	let depth = state.scope.len()
+	let pending = state.cleanups_pending.clone()
+	let mut kept: Vec[CheckPendingCleanup] = []
+	let mut open: Vec[CheckPendingCleanup] = []
+	for held in pending {
+		if held.depth == depth && held.open != null {
+			open.push(held.clone())
+		} else {
+			kept.push(held.clone())
+		}
+	}
+	if open.is_empty() {
+		return
+	}
+	state.cleanups_pending = kept
+	for held in open {
+		let span: Span = held.open?.clone() ?? continue
+		let bound: i64 = held.binding ?? continue
+		let local = state.binding(held.name) ?? continue
+		if local.id != bound || check_crossings_an_open_type(local.ty) {
+			continue
+		}
+		check_crossings_a_value_with_a_cleanup_bound(state, world, held.name, local.ty, span)
+	}
+	state.failing_cleanups_bound()
 }
 
 /// `NK1188`'s question, asked of what the state collected (a free function:

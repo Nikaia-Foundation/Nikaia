@@ -175,6 +175,9 @@ pub struct BoundsReturns {
 	/// The measures found not empty, `len() >= 1`, at every return (#2826):
 	/// a list started from a literal and only pushed to.
 	pub filled: collections::BTreeSet[String],
+	/// The measures found the same constant length at every return
+	/// (#3008): a list literal, `[v; n]` with `n` a literal.
+	pub fixed: collections::BTreeMap[String, i64],
 	/// The whole-number parameters, by position, the lengths were proved
 	/// with at zero or more: a list a counted loop builds is as long as the
 	/// count only where it is not below zero (ADR-prover-found-facts-v1 D11's `0 <= n` is
@@ -211,6 +214,10 @@ pub struct BoundsProven {
 	/// Of the context's `negations`, those proved not to negate the type's
 	/// least value.
 	pub negations: collections::BTreeSet[i64],
+	/// **Each append whose room was known and did not suffice** (#3177),
+	/// by its receiver: `--bounds` lists it checked, with why, where no walk
+	/// proved it (ADR-prover-checks-v1 D13).
+	pub appends_open: collections::BTreeSet[i64],
 	/// **The method calls whose callee's precondition holds where they
 	/// stand** (ADR-269 D5, D20, #776), by the receiver's node, with the
 	/// callee's ledger key: each reaches the entry that does not check it.
@@ -529,6 +536,7 @@ struct BoundsWalk {
 	return_reaches: collections::BTreeMap[String, collections::BTreeSet[i64]]?,
 	return_alike: collections::BTreeSet[String]?,
 	return_filled: collections::BTreeSet[String]?,
+	return_fixed: collections::BTreeMap[String, i64]?,
 	return_measured: collections::BTreeSet[i64],
 	/// The parameters a walk of found lengths takes at zero or more
 	/// (`BoundsReturns.guards`).
@@ -638,6 +646,7 @@ fn no_proofs() -> BoundsProven {
 		arithmetic: collections::BTreeSet(),
 		nonnegative: collections::BTreeSet(),
 		negations: collections::BTreeSet(),
+		appends_open: collections::BTreeSet(),
 		calls: collections::BTreeMap(),
 		loops: collections::BTreeMap(),
 		derived: collections::BTreeMap(),
@@ -1086,6 +1095,7 @@ fn bounding_new(
 		return_reaches: null,
 		return_alike: null,
 		return_filled: null,
+		return_fixed: null,
 		return_measured: collections::BTreeSet(),
 		return_assumed: [],
 		return_field: "",
@@ -1176,6 +1186,7 @@ fn bounding_pass(
 	walk.return_reaches = null
 	walk.return_alike = null
 	walk.return_filled = null
+	walk.return_fixed = null
 	walk.return_measured.clear()
 	let mut facts = BoundsFacts { ints: collections::BTreeSet(), facts: [], evicted: 0 }
 	for arg in args {
@@ -7565,6 +7576,7 @@ struct BoundsJoined {
 	reaches: collections::BTreeMap[String, collections::BTreeSet[i64]]?,
 	alike: collections::BTreeSet[String]?,
 	filled: collections::BTreeSet[String]?,
+	fixed: collections::BTreeMap[String, i64]?,
 	measured: collections::BTreeSet[i64],
 }
 
@@ -7583,6 +7595,7 @@ fn bounding_joined(walk: ref BoundsWalk) -> BoundsJoined {
 		reaches: walk.return_reaches?.clone(),
 		alike: walk.return_alike?.clone(),
 		filled: walk.return_filled?.clone(),
+		fixed: walk.return_fixed?.clone(),
 		measured: walk.return_measured.clone(),
 	}
 }
@@ -7601,6 +7614,7 @@ fn bounding_joined_back(mut walk: BoundsWalk, joined: ref BoundsJoined) {
 	walk.return_reaches = joined.reaches?.clone()
 	walk.return_alike = joined.alike?.clone()
 	walk.return_filled = joined.filled?.clone()
+	walk.return_fixed = joined.fixed?.clone()
 	walk.return_measured = joined.measured.clone()
 }
 
@@ -11971,6 +11985,17 @@ fn bounding_built(
 			let fact = walk.arena.equal(len, n)
 			bounding_push(walk, facts, fact)
 		},
+		// **`n` copies** (ADR-362, #3008): `[v; 64]` is 64 long.
+		Expr::ListRepeat { count, .. } => {
+			let copies = bounding_step_literal(count) ?? return
+			if copies < 0 {
+				return
+			}
+			let len = walk.arena.var(length_of(name))
+			let n = walk.arena.int(copies)
+			let fact = walk.arena.equal(len, n)
+			bounding_push(walk, facts, fact)
+		},
 		// **A copy is as long as what it copies** (ADR-prover-walk-v1 D1).
 		Expr::MethodCall { receiver, method, args, .. } => {
 			if !args.is_empty() {
@@ -12226,6 +12251,11 @@ fn bounding_if_leaves(
 /// `found <= 0 || fact`, and the other way round, so `if !found { … }` later
 /// reads what held where `found` was set. Both forms hold past the `if`,
 /// whatever the flag's type: each is true in either branch.
+///
+/// **Where a block changes only lengths** (ADR-prover-checks-v1 D13, #3177),
+/// only the room of those lists is kept so: past `if first { a.push(x) }` the
+/// room `reserve` made is known under `first <= 0` only, and a later `if !first
+/// { a.push(x) }` reads it there.
 fn bounding_flag_join(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
@@ -12234,8 +12264,18 @@ fn bounding_flag_join(
 	else_facts: ref BoundsFacts,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
-	if changed.values.is_empty() {
+	if changed.values.is_empty() && changed.lengths.is_empty() {
 		return
+	}
+	let mut rooms: Vec[String] = []
+	if changed.values.is_empty() {
+		for list in changed.lengths {
+			rooms.push(capacity_of(list))
+		}
+		if !bounding_branch_reads_room(walk, facts, then_facts, rooms)
+			&& !bounding_branch_reads_room(walk, facts, else_facts, rooms) {
+				return
+			}
 	}
 	let mut flags: collections::BTreeSet[String] = collections::BTreeSet()
 	bounding_flag_names(walk, then_facts, flags)
@@ -12248,8 +12288,8 @@ fn bounding_flag_join(
 		let down = walk.arena.le(n, zero)
 		if bounding_proves(walk, then_facts, up, ask)
 			&& bounding_proves(walk, else_facts, down, ask) {
-				bounding_flag_kept(walk, facts, then_facts, flag, down)
-				bounding_flag_kept(walk, facts, else_facts, flag, up)
+				bounding_flag_kept(walk, facts, then_facts, flag, down, rooms)
+				bounding_flag_kept(walk, facts, else_facts, flag, up, rooms)
 			} else if bounding_proves(walk,
 				then_facts,
 				down,
@@ -12257,8 +12297,8 @@ fn bounding_flag_join(
 					else_facts,
 					up,
 					ask) {
-						bounding_flag_kept(walk, facts, then_facts, flag, up)
-						bounding_flag_kept(walk, facts, else_facts, flag, down)
+						bounding_flag_kept(walk, facts, then_facts, flag, up, rooms)
+						bounding_flag_kept(walk, facts, else_facts, flag, down, rooms)
 					}
 	}
 }
@@ -12296,19 +12336,23 @@ fn bounding_flag_names(
 }
 
 /// Each fact of `branch` that does not hold past the `if` already, and does
-/// not read `flag`, kept as `other || fact`: the newest few.
+/// not read `flag`, kept as `other || fact`: the newest few. Where `rooms`
+/// names any, only a fact that reads one of them.
 fn bounding_flag_kept(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
 	branch: ref BoundsFacts,
 	flag: ref String,
 	other: i64,
+	rooms: ref Vec[String],
 ) {
 	let mut own: Vec[i64] = []
 	for fact in branch.facts {
-		if !facts.facts.contains(fact) && !bounding_touches(walk, fact, flag) {
-			own.push(fact)
-		}
+		if !facts.facts.contains(fact)
+			&& !bounding_touches(walk, fact, flag)
+			&& bounding_reads_room(walk, fact, rooms) {
+				own.push(fact)
+			}
 	}
 	while own.len() > most_flagged() {
 		own.remove(0)
@@ -12319,6 +12363,36 @@ fn bounding_flag_kept(
 			bounding_push(walk, facts, kept)
 		}
 	}
+}
+
+/// Whether `branch` holds a fact of its own, not past the `if` already, that
+/// reads one of `rooms`: else no flag join can keep a room, and the solver is
+/// not asked.
+fn bounding_branch_reads_room(
+	walk: ref BoundsWalk,
+	facts: ref BoundsFacts,
+	branch: ref BoundsFacts,
+	rooms: ref Vec[String],
+) -> bool {
+	for fact in branch.facts {
+		if !facts.facts.contains(fact) && bounding_reads_room(walk, fact, rooms) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `fact` reads one of `rooms`, or `rooms` names none.
+fn bounding_reads_room(walk: ref BoundsWalk, fact: i64, rooms: ref Vec[String]) -> bool {
+	if rooms.is_empty() {
+		return true
+	}
+	for room in rooms {
+		if walk.arena.mentions(fact, room) {
+			return true
+		}
+	}
+	return false
 }
 
 /// Walk an expression: prove the indices in it with what holds, and keep
@@ -13292,6 +13366,7 @@ fn bounding_append_room(
 			return
 		}
 		walk.open += 1
+		walk.proven.appends_open.insert(node_key(receiver))
 		if bounding_tracing(walk) {
 			bounding_trace_row(walk, f"  append {name}: checked")
 		}
@@ -14413,6 +14488,7 @@ fn bounds_returns(
 						listed: collections::BTreeSet(),
 						alike: collections::BTreeSet(),
 						filled: collections::BTreeSet(),
+						fixed: collections::BTreeMap(),
 						guards: collections::BTreeSet(),
 						projected: "",
 					}
@@ -14448,6 +14524,7 @@ fn bounds_returns(
 						listed: collections::BTreeSet(),
 						alike: collections::BTreeSet(),
 						filled: collections::BTreeSet(),
+						fixed: collections::BTreeMap(),
 						guards: collections::BTreeSet(),
 						projected: projected.clone(),
 					})
@@ -14528,6 +14605,7 @@ fn bounds_returns(
 									listed: collections::BTreeSet(),
 									alike: collections::BTreeSet(),
 									filled: collections::BTreeSet(),
+									fixed: collections::BTreeMap(),
 									guards: collections::BTreeSet(),
 									projected: "",
 								}
@@ -14566,6 +14644,7 @@ fn bounds_returns(
 									listed: collections::BTreeSet(),
 									alike: collections::BTreeSet(),
 									filled: collections::BTreeSet(),
+									fixed: collections::BTreeMap(),
 									guards: collections::BTreeSet(),
 									projected: projected.clone(),
 								})
@@ -14722,6 +14801,7 @@ struct ReturnsMeasured {
 	reaches: collections::BTreeMap[String, collections::BTreeSet[i64]],
 	alike: collections::BTreeSet[String],
 	filled: collections::BTreeSet[String],
+	fixed: collections::BTreeMap[String, i64],
 	guards: collections::BTreeSet[i64],
 }
 
@@ -14740,6 +14820,7 @@ fn bounding_returns_asked(wanted: ref BoundsReturns) -> BoundsReturns {
 	asked.listed = collections::BTreeSet()
 	asked.alike = collections::BTreeSet()
 	asked.filled = collections::BTreeSet()
+	asked.fixed = collections::BTreeMap()
 	asked.guards = collections::BTreeSet()
 	return asked
 }
@@ -14950,6 +15031,7 @@ fn bounding_returns_round(
 				let mut reaches: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
 				let mut alike: collections::BTreeSet[String] = collections::BTreeSet()
 				let mut filled: collections::BTreeSet[String] = collections::BTreeSet()
+				let mut fixed: collections::BTreeMap[String, i64] = collections::BTreeMap()
 				let mut guards: collections::BTreeSet[i64] = collections::BTreeSet()
 				if !wanted.lengths.is_empty()
 					|| !wanted.alike.is_empty()
@@ -15011,6 +15093,7 @@ fn bounding_returns_round(
 								reaches: collections::BTreeMap(),
 								alike: collections::BTreeSet(),
 								filled: collections::BTreeSet(),
+								fixed: collections::BTreeMap(),
 								guards: guards_seen,
 							}
 							if !seek_block(
@@ -15024,32 +15107,50 @@ fn bounding_returns_round(
 									?? collections::BTreeSet()
 								made.filled = measuring.return_filled?.clone()
 									?? collections::BTreeSet()
+								made.fixed = measuring.return_fixed?.clone()
+									?? collections::BTreeMap()
 							}
-							// **Not empty holds unguarded** (#2826): a call states it
-							// whatever its arguments, so where the walk above took
-							// a parameter at zero or more, it is proved again
-							// without that.
-							if !made.filled.is_empty() && !made.guards.is_empty() {
-								let mut plain = bounding_new(
-									args,
-									body,
-									bp_names(nonnegative_locals(body), words),
-									context,
-									program,
-									words,
-								)
-								plain.return_wanted_filled = made.filled.clone()
-								bounds_rounds(plain, args, body, context, program, words, ask)
-								made.filled = collections::BTreeSet()
-								if !seek_block(
-									body,
-									Seek::Unvisited(plain.return_measured.clone()),
-									words,
-								) {
-									made.filled = plain.return_filled?.clone()
-										?? collections::BTreeSet()
+							// **Not empty and a constant length hold unguarded**
+							// (#2826, #3008): a call states them whatever its
+							// arguments, so where the walk above took a parameter
+							// at zero or more, they are proved again without that.
+							if (!made.filled.is_empty() || !made.fixed.is_empty())
+								&& !made.guards.is_empty() {
+									let mut plain = bounding_new(
+										args,
+										body,
+										bp_names(nonnegative_locals(body), words),
+										context,
+										program,
+										words,
+									)
+									plain.return_wanted_filled = made.filled.clone()
+									for (m, _n) in made.fixed {
+										plain.return_wanted_filled.insert(m.clone())
+									}
+									bounds_rounds(plain, args, body, context, program, words, ask)
+									let was_filled = made.filled.clone()
+									let was_fixed = made.fixed.clone()
+									made.filled = collections::BTreeSet()
+									made.fixed = collections::BTreeMap()
+									if !seek_block(
+										body,
+										Seek::Unvisited(plain.return_measured.clone()),
+										words,
+									) {
+										made.filled = bounding_kept_names(
+											was_filled,
+											plain.return_filled ?? collections::BTreeSet(),
+										)
+										for (m, n) in plain.return_fixed
+											?? collections::BTreeMap() {
+												let had = was_fixed.get(m) ?? continue
+												if had == n {
+													made.fixed.insert(m.clone(), n)
+												}
+											}
+									}
 								}
-							}
 							if fresh {
 								measured.insert(key.clone(), made.clone())
 							}
@@ -15060,13 +15161,15 @@ fn bounding_returns_round(
 						reaches = got.reaches.clone()
 						alike = got.alike.clone()
 						filled = got.filled.clone()
+						fixed = got.fixed.clone()
 						guards = got.guards.clone()
 					}
 				if !held.is_empty() || range != null || !at_least.is_empty() || !within.is_empty()
 					|| !lengths.is_empty()
 					|| !reaches.is_empty()
 					|| !alike.is_empty()
-					|| !filled.is_empty() {
+					|| !filled.is_empty()
+					|| !fixed.is_empty() {
 						found.insert(key.clone(), BoundsReturns {
 							each: wanted.each,
 							below: held,
@@ -15084,6 +15187,7 @@ fn bounding_returns_round(
 							listed: wanted.listed.clone(),
 							alike: alike,
 							filled: filled,
+							fixed: fixed,
 							guards: guards,
 							projected: wanted.projected.clone(),
 						})
@@ -15178,6 +15282,7 @@ fn bounding_returns_count(returns: ref collections::BTreeMap[String, BoundsRetur
 			+ found.under.len()
 			+ found.alike.len()
 			+ found.filled.len()
+			+ found.fixed.len()
 		for (_m, positions) in found.lengths {
 			out += positions.len()
 		}
@@ -15417,11 +15522,13 @@ fn bounding_return_lengths(
 	let mut reaches: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
 	let mut alike: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut filled: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut fixed: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	let value = returned ?? {
 		walk.return_lengths = lengths
 		walk.return_reaches = reaches
 		walk.return_alike = alike
 		walk.return_filled = filled
+		walk.return_fixed = fixed
 		return
 	}
 	walk.return_measured.insert(node_key(value))
@@ -15503,6 +15610,26 @@ fn bounding_return_lengths(
 			filled.insert(m.clone())
 		}
 	}
+	// **A constant length** (#3008): the length a literal written at this
+	// return has, or the one every return before had, proved of this one.
+	for m in walk.return_wanted_filled.clone() {
+		let mut size = bounding_fixed_size(value, m, words)
+		if walk.return_fixed != null {
+			let was = walk.return_fixed?.get(m) ?? continue
+			if size != null && size != was {
+				continue
+			}
+			size = was
+		}
+		let n = size ?? continue
+		let path = if m.is_empty() { base.clone() } else { f"{base}.{m}" }
+		let len = bounding_length_named(walk, path, false)
+		let c = walk.arena.int(n)
+		let goal = walk.arena.equal(len, c)
+		if bounding_proves(walk, given, goal, ask) {
+			fixed.insert(m.clone(), n)
+		}
+	}
 	// A position proved equal at one return and at least at another is at
 	// least over both.
 	if walk.return_lengths != null {
@@ -15540,6 +15667,41 @@ fn bounding_return_lengths(
 	walk.return_reaches = reaches
 	walk.return_alike = alike
 	walk.return_filled = filled
+	walk.return_fixed = fixed
+}
+
+/// **The length a returned literal has** (#3008): of a list literal, of
+/// `[v; n]` with `n` a literal, or of such a field `m` of a struct literal.
+fn bounding_fixed_size(
+	value: ref Expr,
+	m: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	if !m.is_empty() {
+		match value {
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					if words.resolve(field.name) == m {
+						let given = field.value ?? return null
+						return bounding_fixed_size(given, "", words)
+					}
+				}
+				return null
+			},
+			else => return null,
+		}
+	}
+	return match value {
+		Expr::ListLit { items, .. } => items.len() as i64,
+		Expr::ListRepeat { count, .. } => {
+			let copies = bounding_step_literal(count) ?? return null
+			if copies < 0 {
+				return null
+			}
+			copies
+		},
+		else => null,
+	}
 }
 
 /// The names both sets hold.
@@ -15647,6 +15809,13 @@ fn bounding_measured(
 		let len = bounding_length_named(walk, path, false)
 		let one = walk.arena.int(1)
 		out.push(walk.arena.ge(len, one))
+	}
+	// So does a constant length (#3008).
+	for (m, n) in found.fixed {
+		let path = if m.is_empty() { name.clone() } else { f"{name}.{m}" }
+		let len = bounding_length_named(walk, path, false)
+		let c = walk.arena.int(n)
+		out.push(walk.arena.equal(len, c))
 	}
 	for pair in found.alike {
 		let parts: Vec[ref String] = pair.split("|").collect()
