@@ -1,4 +1,4 @@
--- the library: 1 reads by the rules
+-- the library: 2 reads by the rules
 -- kept: exit 0
 -- a write shown false: exit 1
 error[NK1207]: This write breaks `lib::Slot`'s rule `0 <= at && at <= 4` every time it is reached.

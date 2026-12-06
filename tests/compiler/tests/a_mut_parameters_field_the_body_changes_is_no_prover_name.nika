@@ -1,0 +1,19 @@
+// A path of fields from a `mut` parameter the body changes stays no name
+// of the prover (ADR-prover-walk-v1 D3, #2816): after `p.n = p.n - 1` the
+// guard read before it says nothing of `p.n`, so the claim is not proved.
+struct P {
+	n: i64,
+}
+
+fn g(mut p: P) {
+	if p.n > 0 {
+		p.n = p.n - 1
+		assert(p.n > 0)
+	}
+}
+
+fn main() throws {
+	let mut p = P { n: 1 }
+	g(p)
+	println(p.n)
+}

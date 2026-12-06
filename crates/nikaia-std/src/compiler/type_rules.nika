@@ -75,9 +75,10 @@ pub struct TrDeclared {
 	/// Each rule as written, `assert(...)`, to be read again in the file that
 	/// builds a literal of the type.
 	pub rules: Vec[String],
-	/// A rule reads a `pub` field that is no whole number (a list's
-	/// length): another package can hand that field to a `mut` parameter,
-	/// which no check of its follows yet (#714), so the rule is no fact.
+	/// A rule reads a `pub` field that is neither a whole number nor a
+	/// list read by its length (its items, a float): another package can
+	/// change it where no check of its follows (#714, #2816), so the rule is
+	/// no fact.
 	pub open: bool,
 }
 
@@ -1008,12 +1009,18 @@ pub fn tr_declared_rules(
 				}
 				let mut all: collections::BTreeSet[String] = collections::BTreeSet()
 				let mut handed: collections::BTreeSet[String] = collections::BTreeSet()
+				let mut measured: collections::BTreeSet[String] = collections::BTreeSet()
 				for f in fields {
 					all.insert(words.resolve(f.name).clone())
-					if f.is_public
-						&& !(f.ty.generics.is_empty() && is_whole_number(words.resolve(f.ty.name))) {
-							handed.insert(words.resolve(f.name).clone())
-						}
+					let ty = words.resolve(f.ty.name)
+					if !f.is_public || (f.ty.generics.is_empty() && is_whole_number(ty)) {
+						continue
+					}
+					if has_a_length(ty) {
+						measured.insert(words.resolve(f.name).clone())
+					} else {
+						handed.insert(words.resolve(f.name).clone())
+					}
 				}
 				let mut written: Vec[String] = []
 				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1022,7 +1029,11 @@ pub fn tr_declared_rules(
 					written.push(written_at(rule.span))
 					tr_rule_reads(words, rule.node, all, read, full)
 				}
+				// A `pub` list read by its length only is kept by the consumer
+				// too: a method that may change the length, and the list
+				// handed to a `mut` parameter, are checked there (#2816).
 				let open = read.iter().any(fn(field) { handed.contains(field) })
+					|| full.iter().any(fn(field) { measured.contains(field) })
 				out.insert(
 					words.resolve(name).clone(),
 					TrDeclared { fields: all, rules: written, open: open },

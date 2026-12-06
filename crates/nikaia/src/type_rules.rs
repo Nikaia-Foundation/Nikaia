@@ -78,8 +78,8 @@ fn renew(e: &Expr) -> Expr {
 /// write to a `pub` field, a literal and a `with` copy of the type to the
 /// rule its ledger publishes, proved or checked there
 /// (`prover_walk.nika`, `prover_rule_kept`), so an open type's rule stays a
-/// fact in its own package - unless it reads a `pub` list, which a consumer
-/// may hand to a `mut` parameter unchecked (`TrDeclared::open`).
+/// fact in its own package - unless it reads a `pub` field beyond what the
+/// consumer checks: a list's items, a float (`TrDeclared::open`).
 pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
     let declared: Vec<BTreeMap<String, TrDeclared>> = files
         .iter()

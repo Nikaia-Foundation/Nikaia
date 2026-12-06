@@ -599,6 +599,7 @@ fn prover_function(
 						"self",
 						owner ?? "",
 						true,
+						null,
 						program,
 						words,
 					)
@@ -672,7 +673,33 @@ fn prover_function(
 				// **A path of fields from a borrowed parameter is a name of
 				// its own** (ADR-prover-walk-v1 D3, ADR-269 D9): `p.end` of `p: Piece`.
 				if !arg.mutable && arg.ty.generics.is_empty() {
-					prover_parameter_fields(walk, scope, params, arg_name, ty, true, program, words)
+					prover_parameter_fields(
+						walk,
+						scope,
+						params,
+						arg_name,
+						ty,
+						true,
+						null,
+						program,
+						words,
+					)
+				} else if arg.ty.generics.is_empty() {
+					// **So is one from a `mut` parameter the body never
+					// changes** (ADR-prover-walk-v1 D3, #2816): `p.n` of `mut p:
+					// P` where nothing writes `p.n` or `p`, hands either on or
+					// calls a method on them holds its entry value throughout.
+					prover_parameter_fields(
+						walk,
+						scope,
+						params,
+						arg_name,
+						ty,
+						true,
+						body,
+						program,
+						words,
+					)
 				}
 			}
 			let mut unchanged: collections::BTreeSet[String] = collections::BTreeSet()
@@ -945,6 +972,7 @@ fn prover_stmt(
 		own,
 		library,
 		escape,
+		unaliased,
 		condition,
 	)
 	return match stmt.node {
@@ -1437,6 +1465,7 @@ fn prover_parameter_fields(
 	name: ref String,
 	ty: ref String,
 	entered: bool,
+	stays: ref Block?,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) {
@@ -1446,6 +1475,10 @@ fn prover_parameter_fields(
 				if words.resolve(declared) == ty && generics.is_empty() {
 					for field in fields {
 						let path = f"{name}.{words.resolve(field.name)}"
+						// Only a field `stays` cannot change, where it is given.
+						if stays != null && !elements_stay(stays ?? continue, path, words) {
+							continue
+						}
 						let field_ty = words.resolve(field.ty.name)
 						if field.ty.generics.is_empty() && is_whole_number(field_ty) {
 							scope.ints.insert(path.clone())
@@ -1955,7 +1988,7 @@ fn prover_result_fields(
 		declared = walk.state.whole_lets.get(span.start as i64)?.clone() ?? return
 	}
 	let mut not_params: collections::BTreeSet[String] = collections::BTreeSet()
-	prover_parameter_fields(walk, scope, not_params, name, declared, false, program, words)
+	prover_parameter_fields(walk, scope, not_params, name, declared, false, null, program, words)
 }
 
 /// **What the ledger ensures of an optional result, where `??` takes it**
@@ -3303,6 +3336,7 @@ fn prover_for(
 						words.resolve(bindings[0]),
 						kind,
 						false,
+						null,
 						program,
 						words,
 					)
@@ -11574,12 +11608,15 @@ fn prover_rule_kept(
 	}
 }
 
-/// **A `pub` list of another package's type a method may grow or shrink is
-/// checked after the statement** (ADR-369 D2, #714): `r.slots.pop()` writes
-/// the field as `r.slots = …` does, but with a length the prover does not
-/// follow, so each rule that reads the length is a claim held when the
-/// program runs - refused (`NK1300`) unless the build checks it, and then
-/// checked over the value's path after the statement.
+/// **A `pub` field of another package's type a statement changes past what
+/// the prover follows is checked after the statement** (ADR-369 D2, #714,
+/// #2816): `r.slots.pop()` writes the field as `r.slots = …` does, but with
+/// a length the prover does not follow, and `bump(s.at)` to `bump(mut x:
+/// i64)` hands the field to a `mut` parameter, which may write anything
+/// into it (Part I 4.1: the rule holds once the call returns). Each rule
+/// that reads what changed is a claim held when the program runs - refused
+/// (`NK1300`) unless the build checks it, and then checked over the value's
+/// path after the statement.
 fn prover_rule_changed_lists(
 	mut walk: ProverWalk,
 	stmt: ref Stmt,
@@ -11589,6 +11626,7 @@ fn prover_rule_changed_lists(
 	own: ref Ledger,
 	library: ref Ledger,
 	escape: fn(ref String) -> String sync,
+	unaliased: fn(ref String) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
 	let simple = match stmt {
@@ -11602,93 +11640,331 @@ fn prover_rule_changed_lists(
 	}
 	let mut checks: Vec[PreconditionCheck] = []
 	for expr in tr_in_stmt(stmt, false) {
-		let (receiver, method) = match expr {
-			Expr::MethodCall { receiver, method, .. } => (receiver, method),
-			Expr::SafeMethod { receiver, method, .. } => (receiver, method),
-			else => continue,
-		}
-		if keeps_length(words.resolve(method)) {
-			continue
-		}
-		let (base, name) = match receiver {
-			Expr::Field { base, name, .. } => (base, name),
-			else => continue,
-		}
-		let owner: String = walk.state.field_owners.get(id_of(base) as i64)?.clone() ?? continue
-		let contract = prover_ruled_type(owner, program, words, own, library) ?? continue
-		let field = words.resolve(name).clone()
-		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-		let mut on_path: collections::BTreeMap[String, i64] = collections::BTreeMap()
-		let path: String? = path_of(base, words)
-		for one in contract.fields {
-			match one.ty {
-				Ty::Named { name: ty, args: held, view } => {
-					if held.is_empty() && !view && is_whole_number(ty) {
-						names.insert(one.name.clone())
-						on_path.insert(one.name.clone(), walk.arena.var(f"{path ?? ""}.{one.name}"))
-					}
-					if has_a_length(ty) {
-						names.insert(length_of(one.name))
-						on_path.insert(
-							length_of(one.name),
-							walk.arena.var(length_of(f"{path ?? ""}.{one.name}")),
-						)
-					}
-				},
-				else => {},
-			}
-		}
-		let mut conditions: Vec[String] = []
-		let mut unread = false
-		for rule in contract.rules {
-			let (claim, message) = prover_rule_parts(rule)
-			let term = prover_condition_term(walk.arena, claim, names, condition)
-			if term < 0 {
-				unread = true
-				conditions.push(claim.clone())
-				continue
-			}
-			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-			walk.arena.variables(term, read)
-			if !read.contains(length_of(field)) {
-				continue
-			}
-			conditions.push(claim.clone())
-			if path != null {
-				let mut check = prover_rule_check(
+		match expr {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				prover_rule_changed_by_method(
 					walk,
-					owner,
-					claim,
-					message,
-					term,
-					on_path,
+					expr,
+					receiver,
+					method,
+					span,
+					program,
+					words,
+					own,
+					library,
 					escape,
+					condition,
+					checks,
 				)
-				let mut operands: Vec[(String, String)] = []
-				for (shown, value) in check.operands {
-					operands.push((
-						(shown.strip_prefix(f"{path ?? ""}.") ?? shown).clone(),
-						value.clone(),
-					))
+				// Only a field of another package's type is asked about.
+				let handed = args.iter().any(fn(arg) {
+					match arg {
+						Expr::Field { base, .. } => walk.state.field_owners
+							.get(id_of(base) as i64)
+							?.contains("::")
+							?? false,
+						else => false,
+					}
+				})
+				if !handed {
+					continue
 				}
-				check.operands = operands
-				checks.push(check)
-			}
+				let callee = walk.state.method_callees.get(id_of(receiver) as i64)?.clone()
+					?? continue
+				prover_rule_changed_args(
+					walk,
+					callee,
+					args,
+					span,
+					program,
+					words,
+					own,
+					library,
+					escape,
+					unaliased,
+					condition,
+					checks,
+				)
+			},
+			Expr::SafeMethod { receiver, method, .. } => prover_rule_changed_by_method(
+				walk,
+				expr,
+				receiver,
+				method,
+				span,
+				program,
+				words,
+				own,
+				library,
+				escape,
+				condition,
+				checks,
+			),
+			Expr::Call { func, args, .. } => {
+				let callee = called_name(words, func) ?? continue
+				prover_rule_changed_args(
+					walk,
+					callee,
+					args,
+					span,
+					program,
+					words,
+					own,
+					library,
+					escape,
+					unaliased,
+					condition,
+					checks,
+				)
+			},
+			else => {},
 		}
-		if conditions.is_empty() {
-			continue
-		}
-		let key = (span.start as i64, id_of(expr) as i64)
-		walk.std_claims.insert(key, f"{owner}'s rule {conditions.join(" && ")}")
-		let mut why = f"`{words.resolve(method)}` may change the length of `{field}`"
-		if path == null || unread {
-			why = f"{why}, and the value cannot be read again to check it"
-		}
-		walk.held.insert(key, ClaimHeld::AtRunTime(why))
 	}
 	if !checks.is_empty() {
 		walk.reaches.insert(prover_rule_after_key(span.start as i64), CallReach::Checked(checks))
 	}
+}
+
+/// A method on a `pub` list of another package's type that may grow or
+/// shrink it (`prover_rule_changed_lists`).
+fn prover_rule_changed_by_method(
+	mut walk: ProverWalk,
+	call: ref Expr,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	span: Span,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	escape: fn(ref String) -> String sync,
+	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+	mut checks: Vec[PreconditionCheck],
+) {
+	if keeps_length(words.resolve(method)) {
+		return
+	}
+	let (base, name) = match receiver {
+		Expr::Field { base, name, .. } => (base, name),
+		else => return,
+	}
+	let field = words.resolve(name).clone()
+	prover_rule_changed_field(
+		walk,
+		id_of(call) as i64,
+		base,
+		field.clone(),
+		f"`{words.resolve(method)}` may change the length of `{field}`",
+		true,
+		span,
+		program,
+		words,
+		own,
+		library,
+		escape,
+		condition,
+		checks,
+	)
+}
+
+/// Each `pub` field of another package's type a call hands to a `mut`
+/// parameter of `callee` (`prover_rule_changed_lists`).
+fn prover_rule_changed_args(
+	mut walk: ProverWalk,
+	callee: ref String,
+	args: ref Vec[Expr],
+	span: Span,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	escape: fn(ref String) -> String sync,
+	unaliased: fn(ref String) -> String sync,
+	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+	mut checks: Vec[PreconditionCheck],
+) {
+	let flags = prover_mut_flags(walk, callee, program, words, own, library, unaliased)
+	for (i, arg) in args.iter().enumerate() {
+		if i >= flags.len() || !flags[i] {
+			continue
+		}
+		let (base, name) = match arg {
+			Expr::Field { base, name, .. } => (base, name),
+			else => continue,
+		}
+		let field = words.resolve(name).clone()
+		prover_rule_changed_field(
+			walk,
+			id_of(arg) as i64,
+			base,
+			field.clone(),
+			f"`{callee}` takes `{field}` as `mut` and may change it",
+			false,
+			span,
+			program,
+			words,
+			own,
+			library,
+			escape,
+			condition,
+			checks,
+		)
+	}
+}
+
+/// Each position of the method `T::m` of the program's own `impl` that
+/// takes `mut` (#2816): the key `method_callees` gives a method of this
+/// program; `null` where the program has no such method.
+fn prover_impl_mut_flags(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	callee: ref String,
+) -> Vec[bool]? {
+	let cut = callee.rfind("::") ?? return null
+	let owner = callee.before(cut.start)
+	let wanted = callee.after(cut.end)
+	for item in program.items {
+		match item.node {
+			Item::Impl { methods, target, .. } => {
+				if words.resolve(target.name) != owner {
+					continue
+				}
+				for one in methods {
+					match one.node {
+						Item::Fn { name, args, .. } => {
+							if named_as(name, words, wanted) {
+								let mut flags: Vec[bool] = []
+								for arg in args {
+									flags.push(arg.mutable)
+								}
+								return flags
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// Which parameters of the function a call by `callee` reaches take `mut`:
+/// a free function of the program (`prover_mut_params`), else one a ledger
+/// states with its signature; none where neither knows it.
+fn prover_mut_flags(
+	mut walk: ProverWalk,
+	callee: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	unaliased: fn(ref String) -> String sync,
+) -> Vec[bool] {
+	prover_mut_params_ready(walk, program, words)
+	let mine = walk.state.mut_params.get(callee)
+	if mine != null {
+		return mine?.clone() ?? []
+	}
+	let name = unaliased(callee)
+	let contract = own.functions.get(name)
+		?? library.functions.get(name)
+		?? return prover_impl_mut_flags(program, words, callee) ?? []
+	let signature = contract.signature ?? return prover_impl_mut_flags(program, words, callee) ?? []
+	let mut flags: Vec[bool] = []
+	for (param, _) in signature.params {
+		// A method's signature names its receiver too, which no argument
+		// of `x.m(…)` stands for.
+		if param != "self" {
+			flags.push(signature.mutable.contains(param))
+		}
+	}
+	return flags
+}
+
+/// The rules of the type of `base` that read `field` (only its length, where
+/// `by_length`), held when the program runs after the statement at `span`,
+/// with `why` they are not proved; each one the value's path reads again
+/// goes into `checks`.
+fn prover_rule_changed_field(
+	mut walk: ProverWalk,
+	key: i64,
+	base: ref Expr,
+	field: String,
+	why: String,
+	by_length: bool,
+	span: Span,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	escape: fn(ref String) -> String sync,
+	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
+	mut checks: Vec[PreconditionCheck],
+) {
+	let owner: String = walk.state.field_owners.get(id_of(base) as i64)?.clone() ?? return
+	let contract = prover_ruled_type(owner, program, words, own, library) ?? return
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut on_path: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let path: String? = path_of(base, words)
+	for one in contract.fields {
+		match one.ty {
+			Ty::Named { name: ty, args: held, view } => {
+				if held.is_empty() && !view && is_whole_number(ty) {
+					names.insert(one.name.clone())
+					on_path.insert(one.name.clone(), walk.arena.var(f"{path ?? ""}.{one.name}"))
+				}
+				if has_a_length(ty) {
+					names.insert(length_of(one.name))
+					on_path.insert(
+						length_of(one.name),
+						walk.arena.var(length_of(f"{path ?? ""}.{one.name}")),
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	let mut conditions: Vec[String] = []
+	let mut unread = false
+	for rule in contract.rules {
+		let (claim, message) = prover_rule_parts(rule)
+		let term = prover_condition_term(walk.arena, claim, names, condition)
+		if term < 0 {
+			unread = true
+			conditions.push(claim.clone())
+			continue
+		}
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		walk.arena.variables(term, read)
+		if !read.contains(length_of(field)) && (by_length || !read.contains(field)) {
+			continue
+		}
+		conditions.push(claim.clone())
+		if path != null {
+			let mut check = prover_rule_check(walk, owner, claim, message, term, on_path, escape)
+			let mut operands: Vec[(String, String)] = []
+			for (shown, value) in check.operands {
+				operands.push((
+					(shown.strip_prefix(f"{path ?? ""}.") ?? shown).clone(),
+					value.clone(),
+				))
+			}
+			check.operands = operands
+			checks.push(check)
+		}
+	}
+	if conditions.is_empty() {
+		return
+	}
+	let at_key = (span.start as i64, key)
+	walk.std_claims.insert(at_key, f"{owner}'s rule {conditions.join(" && ")}")
+	let mut said = why
+	if path == null || unread {
+		said = f"{said}, and the value cannot be read again to check it"
+	}
+	walk.held.insert(at_key, ClaimHeld::AtRunTime(said))
 }
 
 /// Where the lowering finds the checks of the types' rules after the
