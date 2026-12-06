@@ -78,6 +78,14 @@ pub fn hash_long(bytes: &[u8]) -> u64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn fx_text(bytes: &[u8]) -> u64 {
+    if bytes.len() <= 16 { return fx_finish(fx_add(fx_add(0u64, hash_short(&bytes)), 255u64)); }
+    fx_finish(fx_add(fx_add(0u64, hash_long(&bytes)), 255u64))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn hash_of(bytes: &[u8]) -> u64 { fx_finish(fx_add(0u64, hash_bytes(&bytes))) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
