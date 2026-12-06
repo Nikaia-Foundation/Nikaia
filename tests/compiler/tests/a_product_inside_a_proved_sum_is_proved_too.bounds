@@ -1,0 +1,8 @@
+bounds in tests/a_product_inside_a_proved_sum_is_proved_too.nika: 1 indexes, 0 proved; 6 operations, 5 proved
+    12  n - i              proved
+    13  t += …             checked: a counter the loop on line 12 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    13  chars[10 * k + 4]  checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    13  10 * k + 4         proved
+    13  10 * k             proved
+    14  5 * k + 5          proved
+    14  5 * k              proved

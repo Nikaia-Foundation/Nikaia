@@ -880,7 +880,11 @@ fn lg_contradictory_at(atoms: ref Vec[LgLin], places: ref Vec[i64], budget: ref 
         // a quotient's name last (ADR-359 D5), so that what is left of it is
         // a bound of its own, tightened to the integers: `2·q = -7` has no
         // integer `q`.
-        let chosen = lg_fewest_made(present, quotients, ups, downs)
+        let mut tried: Vec[bool] = Vec(capacity: quotients.len())
+        for _ in quotients {
+            tried.push(false)
+        }
+        let chosen = lg_fewest_made(present, quotients, ups, downs, tried)
         let have = chosen >= 0
         if !have {
             let mut round_bounds: Vec[Vec[LgLin]] = []
@@ -893,11 +897,36 @@ fn lg_contradictory_at(atoms: ref Vec[LgLin], places: ref Vec[i64], budget: ref 
             }
             return lg_consistent(round_names, round_bounds)
         }
-        let mut stop: Vec[LgClosed] = []
-        round_names.push(rank_names[chosen].clone())
-        alive = lg_eliminate(held, now, chosen, budget, steps, round_places, stop)
-        if stop.len() > 0 {
-            return stop[0].clone()
+        // A name whose elimination leaves i64 may still fall to another:
+        // `15k + 4 < L` against `k >= 2^60 / 5` overflows on `k`, and on `L`
+        // first divides down to a bound on `k` that refutes (#3184). The
+        // round is undone and the next name with the fewest made is tried;
+        // only when every name overflows is the answer an overflow.
+        let mut trying = chosen
+        let mark = steps.len()
+        while true {
+            let mut stop: Vec[LgClosed] = []
+            round_names.push(rank_names[trying].clone())
+            alive = lg_eliminate(held, now, trying, budget, steps, round_places, stop)
+            if stop.len() == 0 {
+                break
+            }
+            let overflowed = match stop[0] {
+                LgClosed::Unknown(LgUnknown::Overflow) => true,
+                else => false,
+            }
+            if !overflowed {
+                return stop[0].clone()
+            }
+            tried[trying] = true
+            let next = lg_fewest_made(present, quotients, ups, downs, tried)
+            if next < 0 {
+                return stop[0].clone()
+            }
+            steps.truncate(mark)
+            round_places.pop()
+            round_names.pop()
+            trying = next
         }
     }
 }
@@ -932,21 +961,21 @@ fn lg_count_ranks(held: ref Vec[LgHeld], now: ref Vec[i64], mut present: Vec[boo
 
 /// The rank of the name whose elimination makes the fewest new bounds, a
 /// quotient's last; -1 where no name is left.
-fn lg_fewest_made(present: ref Vec[bool], quotients: ref Vec[bool], ups: ref Vec[i64], downs: ref Vec[i64]) -> i64 {
+fn lg_fewest_made(present: ref Vec[bool], quotients: ref Vec[bool], ups: ref Vec[i64], downs: ref Vec[i64], tried: ref Vec[bool]) -> i64 {
     let mut chosen = -1
     let mut have = false
     let mut fewest = 0
     let mut others = false
     let mut rank = 0
     while rank < quotients.len() {
-        if present[rank] && !quotients[rank] {
+        if present[rank] && !tried[rank] && !quotients[rank] {
             others = true
         }
         rank += 1
     }
     rank = 0
     while rank < quotients.len() {
-        if present[rank] && !(others && quotients[rank]) {
+        if present[rank] && !tried[rank] && !(others && quotients[rank]) {
             let made = ups[rank] * downs[rank]
             if !have || made < fewest {
                 have = true
@@ -987,9 +1016,15 @@ fn lg_eliminate(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, budget: ref
         let u = held[up_at]
         for down_at in down {
             let d = held[down_at]
-            let a = lg_form_coefficient(u.form, rank)
-            let b = -lg_form_coefficient(d.form, rank)
-            // b·u + a·d cancels the name; both are `<= 0`, so is the sum.
+            let ka = lg_form_coefficient(u.form, rank)
+            let kb = -lg_form_coefficient(d.form, rank)
+            // b·u + a·d cancels the name; both are `<= 0`, so is the sum. The
+            // least multipliers that cancel it are the coefficients over their
+            // common factor: `15x` against `-5x` takes `u` once and `d` three
+            // times, not five and fifteen, which leaves i64 sooner (#3184).
+            let g = lg_gcd(ka, kb)
+            let a = ka / g
+            let b = kb / g
             let form = lg_form_combine(u.form, b, d.form, a) ?? return lg_stopped(stop, LgUnknown::Overflow)
             let left = u.constant.checked_mul(b) ?? return lg_stopped(stop, LgUnknown::Overflow)
             let right = d.constant.checked_mul(a) ?? return lg_stopped(stop, LgUnknown::Overflow)
