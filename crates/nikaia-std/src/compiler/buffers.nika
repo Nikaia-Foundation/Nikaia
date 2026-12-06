@@ -5457,6 +5457,9 @@ fn decide_source(
 		))
 		return
 	}
+	let per_buffer = shedding.len() > 0
+		&& shedding.len() == outer.len()
+		&& all_held(id.clone(), shedding, walk)
 	let mut keep = KeepAt::Frame
 	if task {
 		keep = KeepAt::Task
@@ -5464,7 +5467,7 @@ fn decide_source(
 	} else if leaves {
 		keep = KeepAt::Param
 		plan.takes_keep = true
-	} else if shedding.len() > 0 && shedding.len() == outer.len() {
+	} else if per_buffer {
 		keep = KeepAt::Element(source_at(source))
 		// **Every keeper of its views holds them, not only the one that drops
 		// entries**: the keep is one per buffer now, so a list that only pushes
@@ -5591,6 +5594,45 @@ fn held_one_per_buffer(
 			}
 		}
 	}
+}
+
+// **Every value put where this source's views go is a view of a buffer**
+// (#3066): a keeper held one buffer at a time holds each of its elements, so
+// a literal, a view of a parameter or a value of no buffer put in the same
+// place beside them would be an element it cannot hold. Such a keeper keeps
+// its views in the frame's keep, as one that does not drop entries.
+fn all_held(
+	id: (i64, String),
+	shedding: ref Vec[String],
+	walk: ref BufferWalk,
+) -> bool {
+	let mut held: collections::BTreeSet[(String, i64)] = collections::BTreeSet()
+	for (place, puts) in walk.puts_into {
+		if !a_name_among(place.1, shedding) {
+			continue
+		}
+		for (arg, origins) in puts.by_arg {
+			if origins.contains(id) {
+				held.insert((place.1.clone(), arg.clone()))
+			}
+		}
+	}
+	for (place, puts) in walk.puts_into {
+		for (arg, origins) in puts.by_arg {
+			if !held.contains((place.1.clone(), arg.clone())) {
+				continue
+			}
+			if origins.len() == 0 {
+				return false
+			}
+			for origin in origins {
+				if !walk.sources.contains_key(origin) {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 fn hold(place: (i64, String), arg: i64, statement: i64, mut plan: BufferPlan) {

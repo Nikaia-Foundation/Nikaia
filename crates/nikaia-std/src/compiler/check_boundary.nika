@@ -212,11 +212,13 @@ impl CheckState {
 	/// option is opened where it does. The left side is a `T?` whose `T` is
 	/// taken rather than copied; the fallback is one a view of which exists
 	/// for as long as the answer does: a text literal (a view already), a
-	/// name, or a variant of an enum this file declares. Anything else is
-	/// taken as before, which is the direction that cannot be wrong below.
+	/// name, a variant of an enum this file declares, or a jump beside a part
+	/// a `match` arm binds. Anything else is taken as before, which is the
+	/// direction that cannot be wrong below.
 	fn a_coalesce_that_may_lend(
 		ref self,
 		world: ref CheckWorld,
+		value: ref Expr,
 		left: ref Ty,
 		fallback: ref Expr,
 		other: ref Ty,
@@ -246,13 +248,35 @@ impl CheckState {
 				),
 			else => false,
 		}
-		if !viewable {
+		if !viewable && !self.a_jump_beside_an_arm_part(world, value, held, fallback) {
 			return null
 		}
 		if text {
 			return ".as_deref()"
 		}
 		return ".as_ref()"
+	}
+
+	/// **A jump leaves no value at all** (D7, #3065): beside one, the answer
+	/// of a `??` over a part a `match` arm binds is a view of that part alone,
+	/// so a read lends it and the arm binds `ref ty` (`take(ty ?? continue)`),
+	/// leaving the matched value whole. Not where the part holds a view already.
+	fn a_jump_beside_an_arm_part(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		held: ref Ty,
+		fallback: ref Expr,
+	) -> bool sync {
+		if held.is_a_view() || !self.jumps(world, fallback) {
+			return false
+		}
+		let name = match value {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			else => return false,
+		}
+		let bound = self.binding(name) ?? return false
+		return self.arm_bound.contains_key(bound.id)
 	}
 
 	/// The name a place is **rooted** at: `out` for `out`, `out.f` and

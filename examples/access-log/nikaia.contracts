@@ -31,10 +31,10 @@ signature = "(bytes: i64) -> Counts"
 [fn."Log::file"]
 sync = true
 throws = ["ParseError"]
-keeps = ["input"]
+returns = "ref(input)"
 views = ["input: borrowed", "<result>: borrowed"]
 pieces = true
-signature = "(keep input: ?) -> Report"
+signature = "(input: ?) -> Report"
 
 [fn."Report::merge"]
 sync = true

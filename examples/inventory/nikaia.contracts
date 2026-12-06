@@ -12,10 +12,10 @@ version = 4
 [fn."Stock::file"]
 sync = true
 throws = ["ParseError"]
-keeps = ["input"]
+returns = "ref(input)"
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(keep input: ?) -> Vec[Entry]"
+signature = "(input: ?) -> Vec[Entry]"
 
 [fn."main"]
 throws = ["io::IoError"]

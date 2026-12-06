@@ -178,19 +178,21 @@ signature = "(ref mut self, t: String)"
 pub = true
 sync = true
 throws = ["ParseError"]
-keeps = ["input", "limits"]
+returns = "ref(input)"
+keeps = ["limits"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(keep input: ?; limits: Limits =) -> Seq[Event] sync throws"
+signature = "(input: ?; limits: Limits =) -> Seq[Event] sync throws"
 
 [fn."Yaml::stream"]
 pub = true
 sync = true
 throws = ["ParseError"]
-keeps = ["input", "lim"]
+returns = "ref(input)"
+keeps = ["lim"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(keep input: ?, keep lim: Limits) -> Vec[Document]"
+signature = "(input: ?, keep lim: Limits) -> Vec[Document]"
 
 [fn."allowed"]
 sync = true
@@ -320,11 +322,11 @@ pub = true
 sync = true
 throws = ["Error"]
 returns = "ref(input)"
-keeps = ["input", "limits"]
+keeps = ["limits"]
 panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
-signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Document]"
+signature = "(input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Document]"
 
 [fn."empty_fits"]
 sync = true
