@@ -1,4 +1,4 @@
 1: GET /a
-skipped: not valid UTF-8: standard input
+skipped: not valid UTF-8: standard input:2 (byte 7)
 2: GET /c
 lines: 2, bad: 1

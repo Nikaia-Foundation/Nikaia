@@ -1,16 +1,20 @@
 // A block's text handed to a variant of `io::IoError` that holds a `String`
 // crosses into Rust's `String` (ADR-327 D8): an f-string, a literal and a
 // variable, each thrown and caught. A variant whose text part is the block's
-// own (`process::Input::Text`) takes the same f-string unconverted.
+// own (`process::Input::Text`) takes the same f-string unconverted. `NotText`
+// carries an `io::BadText`, whose `what` is a `String` read back
+// (ADR-not-text-v1 D1).
 use std::io
 use std::process
+use std::text
 
 fn refuse(word: String) -> String throws {
 	if word == "" {
 		throw io::IoError::Other(f"refused: {word.len()} bytes")
 	}
 	if word == "x" {
-		throw io::IoError::NotText("not text")
+		let bad: Vec[u8] = [255]
+		return text::from_utf8(bad)
 	}
 	if word == "y" {
 		let said = f"named {word}"
@@ -24,7 +28,7 @@ fn main() throws {
 		let got = refuse(word) catch {
 			match error {
 				io::IoError::Other(message) => println(f"other: {message}"),
-				io::IoError::NotText(message) => println(f"not text: {message}"),
+				io::IoError::NotText(t) => println(f"not text: {t.what}"),
 				else => println("else"),
 			}
 			continue

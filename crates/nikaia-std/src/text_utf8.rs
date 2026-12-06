@@ -8,10 +8,11 @@
 /// the text and nothing is copied (ADR-373 D5). `NotText` at the earliest
 /// byte that is not UTF-8, as `b.text()` throws it.
 pub fn from_utf8(bytes: crate::block::List<u8>) -> Result<crate::block::Text, crate::io::IoError> {
-    crate::block::Text::from_utf8(bytes).map_err(|at| {
-        crate::io::IoError::NotText(format!(
-            "bytes that are not UTF-8 from byte {}",
-            at.valid_up_to()
-        ))
+    crate::block::Text::try_from_utf8(bytes).map_err(|(bytes, at)| {
+        crate::io::BadText::in_whole(
+            "bytes",
+            &crate::bytes::Bytes::from(Vec::from(bytes)),
+            at.valid_up_to(),
+        )
     })
 }

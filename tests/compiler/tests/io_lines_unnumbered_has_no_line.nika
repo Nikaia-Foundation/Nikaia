@@ -1,0 +1,31 @@
+// `io::lines(numbered: false)` counts no line (ADR-not-text-v1 D4): a line
+// that is not UTF-8 still says its source, its offset and its bytes, and its
+// `line` is `null`.
+use std::io
+
+fn walk() -> i64 throws {
+	let mut n = 0
+	for line in io::lines(numbered: false) {
+		n += 1
+		println(f"read: {line}")
+	}
+	return n
+}
+
+fn main() throws {
+	let mut done = false
+	while !done {
+		let got = walk() catch {
+			match error {
+				io::IoError::NotText(t) => {
+					println(f"{t.what}: line {t.line ?? -1}, byte {t.offset}, {t.bytes.len()} bytes")
+				}
+				else => println("another failure"),
+			}
+			println(error.message())
+			continue
+		}
+		println(f"the last walk read {got}")
+		done = true
+	}
+}

@@ -91,7 +91,8 @@ impl Bytes {
     /// as the borrow does. `NotText` where the bytes are not UTF-8, the
     /// failure `fs::read_to_string` reports for the same bytes.
     pub fn text(&self) -> Result<&str, crate::io::IoError> {
-        ByteReads::text(self.as_slice())
+        std::str::from_utf8(self.as_slice())
+            .map_err(|at| crate::io::BadText::in_whole("bytes", self, at.valid_up_to()))
     }
 
     /// The bytes as text, each run that is not UTF-8 replaced by U+FFFD
@@ -196,12 +197,8 @@ impl ByteReads for [u8] {
     }
 
     fn text(&self) -> Result<&str, crate::io::IoError> {
-        std::str::from_utf8(self).map_err(|at| {
-            crate::io::IoError::NotText(format!(
-                "bytes that are not UTF-8 from byte {}",
-                at.valid_up_to()
-            ))
-        })
+        std::str::from_utf8(self)
+            .map_err(|at| crate::io::BadText::in_slice("bytes", self, at.valid_up_to()))
     }
 
     #[inline]
