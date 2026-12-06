@@ -26,7 +26,10 @@ pub(crate) fn leaves_stmt_at(stmt: &Stmt, throwing: &mut dyn FnMut(&Expr) -> boo
     };
     if found { return true; }
     match stmt {
-        Stmt::For { body, .. } => leaves_block_at(body, &mut &mut *throwing, &mut &mut *holes_of, with_continue, true),
+        Stmt::For { body, handler, .. } => leaves_block_at(body, &mut &mut *throwing, &mut &mut *holes_of, with_continue, true) || match handler {
+            None => false,
+            Some(caught) => leaves_block_at(caught, &mut &mut *throwing, &mut &mut *holes_of, with_continue, true),
+        },
         Stmt::While { body, .. } => leaves_block_at(body, &mut &mut *throwing, &mut &mut *holes_of, with_continue, true),
         Stmt::Let { value, .. } => blocks_leave(value, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop),
         Stmt::Comptime { value, .. } => blocks_leave(value, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop),

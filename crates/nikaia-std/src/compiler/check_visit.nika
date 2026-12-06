@@ -395,7 +395,13 @@ fn check_visit_stmt_blocks(stmt: ref Stmt) -> Vec[ref Block] {
 /// that keeps its blocks in one list takes them off again (#3327).
 fn check_visit_stmt_blocks_onto(stmt: ref Stmt, mut out: Vec[ref Block]) {
 	match stmt {
-		Stmt::For { body, .. } => out.push(body),
+		Stmt::For { body, handler, .. } => {
+			out.push(body)
+			match handler {
+				null => {},
+				caught => out.push(caught),
+			}
+		},
 		Stmt::While { body, .. } => out.push(body),
 		Stmt::Let { value, .. } => check_visit_expr_blocks_into(value, out),
 		Stmt::Comptime { value, .. } => check_visit_expr_blocks_into(value, out),
@@ -422,7 +428,13 @@ fn check_visit_stmt_blocks_onto(stmt: ref Stmt, mut out: Vec[ref Block]) {
 /// holds its body only: the blocks of its iterator or condition are not its.
 fn check_visit_stmt_blocks_of(stmt: ref Stmt, nodes: ref Vec[ref Expr], mut out: Vec[ref Block]) {
 	match stmt {
-		Stmt::For { body, .. } => out.push(body),
+		Stmt::For { body, handler, .. } => {
+			out.push(body)
+			match handler {
+				null => {},
+				caught => out.push(caught),
+			}
+		},
 		Stmt::While { body, .. } => out.push(body),
 		else => {
 			for node in nodes {

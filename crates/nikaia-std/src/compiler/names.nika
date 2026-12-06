@@ -361,9 +361,13 @@ pub fn names_in_statement(
 			names_in(target, words, out)
 			names_in(value, words, out)
 		}
-		Stmt::For { iter, body, .. } => {
+		Stmt::For { iter, body, handler, .. } => {
 			names_in(iter, words, out)
 			names_in_block(body, words, out)
+			match handler {
+				null => {},
+				caught => names_in_block(caught, words, out),
+			}
 		}
 		Stmt::While { cond, body } => {
 			names_in(cond, words, out)

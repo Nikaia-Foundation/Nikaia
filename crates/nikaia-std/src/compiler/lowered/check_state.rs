@@ -270,7 +270,13 @@ pub(crate) fn a_jump_leaves(block: &Block, loops: i64) -> bool {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Break => { if loops == 0 { return true; } },
-            Stmt::For { body, .. } => { if a_jump_leaves(body, loops + 1) { return true; } },
+            Stmt::For { body, handler, .. } => {
+                if a_jump_leaves(body, loops + 1) { return true; }
+                match handler {
+                    None => { },
+                    Some(caught) => { if a_jump_leaves(caught, loops + 1) { return true; } },
+                }
+            },
             Stmt::While { body, .. } => { if a_jump_leaves(body, loops + 1) { return true; } },
             _ => { for inner in blocks_of_stmt(&stmt.node) { if a_jump_leaves(inner, loops) { return true; } } },
         }

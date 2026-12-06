@@ -1,0 +1,10 @@
+error[NK1134]: Nothing here can fail, so the `catch` has nothing to handle.
+  --> tests/a_loop_catch_over_a_list_is_refused.nika:6:5
+   |
+ 6 |     for name in names {
+   |     ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A loop's `catch` runs when getting the next element fails, and getting an element of this sequence cannot fail.
+   = note: A failure in the loop's body is not the `catch`'s.
+   = help: Remove the `catch` and its handler.
+1 type error

@@ -3736,6 +3736,8 @@ fn check_core_stmt_for[H: CheckHost](
 	mut_names: ref Vec[bool],
 	iter: ref Expr,
 	body: ref Block,
+	handler: ref Block?,
+	caught: ref winnow_grammar::Symbol?,
 	span: ref Span,
 ) -> Ty sync {
 	state.the_caller_writes_no_reference(iter, span, "a `for` lends what it iterates")
@@ -3767,9 +3769,25 @@ fn check_core_stmt_for[H: CheckHost](
 		width = shape[0]
 	}
 	let before = state.findings.len()
-	state.fallible_step(world, over, width, span)
+	state.fallible_step(world, over, width, handler != null, span)
 	// A fallible walk bound to several names is `NK2701` already.
 	let stepped_fallibly = state.findings.len() > before
+	// **A `catch` on a loop whose step cannot fail** (ADR-loop-failure-v1
+	// D8): `NK1134`, as over an expression that cannot fail.
+	if handler != null
+		&& !stepped_fallibly
+		&& !state.facts.fallible_loops.contains(span.start as i64) {
+			state.findings.push(check_refusal(
+				"NK1134",
+				span,
+				"Nothing here can fail, so the `catch` has nothing to handle.",
+				[
+					"A loop's `catch` runs when getting the next element fails, and getting an element of this sequence cannot fail.",
+					"A failure in the loop's body is not the `catch`'s.",
+				],
+				"Remove the `catch` and its handler.",
+			))
+		}
 	// **A `for` over a walk with `within:` ends it** (ADR-async-v7 D27): the
 	// walk is listed first, and throws `task::TimedOut` there.
 	if shape_timed(over) {
@@ -4259,10 +4277,46 @@ fn check_core_stmt_for[H: CheckHost](
 		}
 	}
 	state.scope.pop()
+	// **The handler runs in place of a turn** (ADR-loop-failure-v1 D8):
+	// the loop's names are not bound in it, its error is, and `continue`
+	// and `break` there are this loop's.
+	if handler != null {
+		let block = handler ?? return check_core_stmt_unit()
+		let name: String = match caught {
+			null => "error",
+			word => f"{world.words.resolve(word)}",
+		}
+		let id = state.a_new_binding()
+		state.scope.push([CheckLocal::free(name, check_core_stmt_step_error(over), id)])
+		state.flow.loops += 1
+		check_core_stmt_body_discarded(state, block)
+		check_core_block(state, world, host, block)
+		state.flow.loops -= 1
+		state.scope.pop()
+	}
 	check_narrow_turn_ends(state)
 	state.a_loop_ends()
 	state.repeats.pop()
 	return check_core_stmt_unit()
+}
+
+/// **The error a failed step of `over` hands a loop's `catch`**
+/// (ADR-loop-failure-v1 D8): the one type a `Seq` names, else unknown, as a
+/// call's `catch` types its `error` (Part I 7.1).
+fn check_core_stmt_step_error(over: ref Ty) -> Ty sync {
+	let mut guarded = CheckGuarded::nothing()
+	guarded.fallible = true
+	match over {
+		Ty::Seq { fails, .. } => {
+			for name in fails {
+				guarded.thrown.insert(name.clone())
+			}
+		},
+		else => {
+			guarded.unanswered = true
+		},
+	}
+	return check_core_flow_caught_type(guarded)
 }
 
 /// **`return`**: `Ty::Unknown`, a statement that jumps is not a value.
@@ -4425,7 +4479,7 @@ fn check_core_stmt[H: CheckHost](
 			span,
 		),
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
-		Stmt::For { bindings, shape, mutable, mut_names, iter, body } => check_core_stmt_for(
+		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => check_core_stmt_for(
 			state,
 			world,
 			host,
@@ -4435,6 +4489,8 @@ fn check_core_stmt[H: CheckHost](
 			mut_names,
 			iter,
 			body,
+			handler,
+			caught,
 			span,
 		),
 		Stmt::Return(value) => check_core_stmt_return(state, world, host, value, span),

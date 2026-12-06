@@ -220,6 +220,8 @@ fn comptime_turn_function(
 		mut_names: [],
 		iter: Expr::Path([t, intern("fields")], fresh_id()),
 		body: Block { stmts: [nowhere(Stmt::Expr(pick))] },
+		handler: null,
+		caught: null,
 	}
 	let start = Stmt::Let {
 		names: [kept],

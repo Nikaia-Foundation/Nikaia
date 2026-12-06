@@ -522,9 +522,17 @@ fn a_jump_leaves(block: ref Block, loops: i64) -> bool {
 					return true
 				}
 			}
-			Stmt::For { body, .. } => {
+			Stmt::For { body, handler, .. } => {
 				if a_jump_leaves(body, loops + 1) {
 					return true
+				}
+				match handler {
+					null => {},
+					caught => {
+						if a_jump_leaves(caught, loops + 1) {
+							return true
+						}
+					},
 				}
 			}
 			Stmt::While { body, .. } => {

@@ -266,7 +266,13 @@ pub(crate) fn check_visit_stmt_blocks(stmt: &Stmt) -> Vec<&Block> {
 
 pub(crate) fn check_visit_stmt_blocks_onto<'a>(stmt: &'a Stmt, out: &mut Vec<&'a Block>) {
     match stmt {
-        Stmt::For { body, .. } => { out.push(body); },
+        Stmt::For { body, handler, .. } => {
+            out.push(body);
+            match handler {
+                None => { },
+                Some(caught) => { out.push(caught); },
+            }
+        },
         Stmt::While { body, .. } => { out.push(body); },
         Stmt::Let { value, .. } => { check_visit_expr_blocks_into(value, out); },
         Stmt::Comptime { value, .. } => { check_visit_expr_blocks_into(value, out); },
@@ -285,7 +291,13 @@ pub(crate) fn check_visit_stmt_blocks_onto<'a>(stmt: &'a Stmt, out: &mut Vec<&'a
 #[inline(always)]
 pub(crate) fn check_visit_stmt_blocks_of<'a>(stmt: &'a Stmt, nodes: &[&'a Expr], out: &mut Vec<&'a Block>) {
     match stmt {
-        Stmt::For { body, .. } => { out.push(body); },
+        Stmt::For { body, handler, .. } => {
+            out.push(body);
+            match handler {
+                None => { },
+                Some(caught) => { out.push(caught); },
+            }
+        },
         Stmt::While { body, .. } => { out.push(body); },
         _ => {
             for node in nodes.iter() {

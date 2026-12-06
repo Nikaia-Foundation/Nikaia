@@ -193,6 +193,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		over: ref Ty,
 		bindings: i64,
+		handled: bool,
 		span: ref Span,
 	) sync {
 		// **Two spellings of one claim**: `iterates = "throws"` on a named
@@ -231,7 +232,9 @@ impl CheckState {
 			return
 		}
 		let added = self.facts.fallible_loops.insert(span.start as i64)
-		if self.flow.throwing {
+		// **A `catch` at the loop's end handles the step** (ADR-loop-failure-v1
+		// D8): what its block lets out is reported where it is.
+		if self.flow.throwing || handled {
 			return
 		}
 		self.findings.push(check_refusal(
