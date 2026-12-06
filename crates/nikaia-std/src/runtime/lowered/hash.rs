@@ -39,20 +39,81 @@ pub fn hash_bytes(bytes: &[u8]) -> u64 {
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub fn hash_short(bytes: &[u8]) -> u64 {
+    let (_, first, last) = text_words(&bytes);
+    short_mix(bytes.len() as i64, first, last)
+}
+
+pub const TEXT_EMPTY: i64 = 0;
+
+pub const TEXT_BYTES: i64 = 1;
+
+pub const TEXT_HALVES: i64 = 4;
+
+pub const TEXT_WORDS: i64 = 8;
+
+pub const TEXT_LONG: i64 = 17;
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn text_words(bytes: &[u8]) -> (i64, u64, u64) {
     let len = bytes.len() as i64;
-    let mut s0 = SEED1;
-    let mut s1 = SEED2;
-    if len >= 8 {
-        s0 ^= u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (0) as usize) });
-        s1 ^= u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (nikaia_std::proven::sub::<i64>(len, 8)) as usize) });
-    } else if len >= 4 {
-        s0 ^= u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&bytes, (0) as usize) }) as u64;
-        s1 ^= u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&bytes, (nikaia_std::proven::sub::<i64>(len, 4)) as usize) }) as u64;
-    } else if len > 0 {
-        s0 ^= *unsafe { nikaia_std::proven::read(&bytes, (0) as usize) } as u64;
-        s1 ^= (*unsafe { nikaia_std::proven::read(&bytes, (nikaia_std::proven::sub::<i64>(len, 1)) as usize) } as u64) << 8 | *unsafe { nikaia_std::proven::read(&bytes, (len / 2) as usize) } as u64;
+    if len > 16 { return (TEXT_LONG, 0, 0); }
+    if len >= 8 { return (TEXT_WORDS, u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (0) as usize) }), u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (nikaia_std::proven::sub::<i64>(len, 8)) as usize) })); }
+    if len >= 4 { return (TEXT_HALVES, u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&bytes, (0) as usize) }) as u64, u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&bytes, (nikaia_std::proven::sub::<i64>(len, 4)) as usize) }) as u64); }
+    if len > 0 { return (TEXT_BYTES, *unsafe { nikaia_std::proven::read(&bytes, (0) as usize) } as u64, (*unsafe { nikaia_std::proven::read(&bytes, (nikaia_std::proven::sub::<i64>(len, 1)) as usize) } as u64) << 8 | *unsafe { nikaia_std::proven::read(&bytes, (len / 2) as usize) } as u64); }
+    (TEXT_EMPTY, 0, 0)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn short_mix(len: i64, first: u64, last: u64) -> u64 { multiply_mix(SEED1 ^ first, SEED2 ^ last) ^ u64::try_from(len).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn text_hash(len: i64, first: u64, last: u64) -> u64 { fx_finish(fx_add(fx_add(0u64, short_mix(len, first, last)), 255u64)) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn same_text(class: i64, stored: &[u8], len: i64, first: u64, last: u64) -> bool {
+    let n = stored.len() as i64;
+    if n != len { return false; }
+    if class == TEXT_WORDS {
+        if n < 8 { return false; }
+        return u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&stored, (0) as usize) }) ^ first | u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&stored, (nikaia_std::proven::sub::<i64>(n, 8)) as usize) }) ^ last == 0u64;
     }
-    multiply_mix(s0, s1) ^ u64::try_from(len).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))
+    if class == TEXT_HALVES {
+        if n < 4 { return false; }
+        return u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&stored, (0) as usize) }) as u64 ^ first | u32::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 4>(&stored, (nikaia_std::proven::sub::<i64>(n, 4)) as usize) }) as u64 ^ last == 0u64;
+    }
+    if class == TEXT_BYTES {
+        if n < 1 { return false; }
+        let tail = (*unsafe { nikaia_std::proven::read(&stored, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) } as u64) << 8 | *unsafe { nikaia_std::proven::read(&stored, (n / 2) as usize) } as u64;
+        return *unsafe { nikaia_std::proven::read(&stored, (0) as usize) } as u64 ^ first | tail ^ last == 0u64;
+    }
+    n == 0
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn same_long(query: &[u8], stored: &[u8]) -> bool { (stored.len() as i64) == query.len() as i64 && long_eq(&query, &stored) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(never)]
+pub(crate) fn long_eq(a: &[u8], b: &[u8]) -> bool {
+    let n = a.len() as i64;
+    if (b.len() as i64) != n || n < 8 { return false; }
+    let mut at: i64 = 0;
+    while unsafe { nikaia_std::proven::add::<i64>(at, 8) } < n {
+        if u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&a, (at) as usize) }) != u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&b, (at) as usize) }) { return false; }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 8) };
+    }
+    u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&a, (nikaia_std::proven::sub::<i64>(n, 8)) as usize) }) == u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&b, (nikaia_std::proven::sub::<i64>(n, 8)) as usize) })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -80,7 +141,10 @@ pub fn hash_long(bytes: &[u8]) -> u64 {
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub fn fx_text(bytes: &[u8]) -> u64 {
-    if bytes.len() <= 16 { return fx_finish(fx_add(fx_add(0u64, hash_short(&bytes)), 255u64)); }
+    if bytes.len() <= 16 {
+        let (_, first, last) = text_words(&bytes);
+        return text_hash(bytes.len() as i64, first, last);
+    }
     fx_finish(fx_add(fx_add(0u64, hash_long(&bytes)), 255u64))
 }
 
@@ -96,7 +160,49 @@ pub(crate) fn key_of(len: i64, step: i64, plus: i64) -> Bytes {
     Bytes(v)
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn key_changed(len: i64, at: i64) -> Bytes {
+    let mut v: Vec<u8> = vec![];
+    for i in 0..len {
+        let b = u8::try_from(unsafe { nikaia_std::proven::add::<i64>(i % 251, 1) }).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"));
+        v.push(if i == at { b ^ 64 } else { b });
+    }
+    Bytes(v)
+}
+
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    for len in 0..40 {
+        let key = key_of(len, 1, 1);
+        let (class, first, last) = text_words(&key);
+        let longer = key_of(unsafe { nikaia_std::proven::add::<i64>(len, 1) }, 1, 1);
+        if len > 16 {
+            if !(class == TEXT_LONG) { nikaia_std::abort::assertion_failed("assert(class == TEXT_LONG)", None, &[("class", (&&nikaia_std::abort::Operand(&(class))).shown()), ("TEXT_LONG", (&&nikaia_std::abort::Operand(&(TEXT_LONG))).shown()), ]) };
+            if !(same_long(&key, &key_of(len, 1, 1))) { nikaia_std::abort::assertion_failed("assert(same_long(key, key_of(len, 1, 1)))", None, &[]) };
+            if !(!same_long(&key, &longer)) { nikaia_std::abort::assertion_failed("assert(!same_long(key, longer))", None, &[]) };
+            if !(!same_long(&longer, &key)) { nikaia_std::abort::assertion_failed("assert(!same_long(longer, key))", None, &[]) };
+            for at in 0..len { if !(!same_long(&key, &key_changed(len, at))) { nikaia_std::abort::assertion_failed("assert(!same_long(key, key_changed(len, at)))", None, &[]) }; }
+        } else {
+            let hash = fx_finish(fx_add(fx_add(0u64, hash_short(&key)), 255u64));
+            if !(text_hash(len, first, last) == hash) { nikaia_std::abort::assertion_failed("assert(text_hash(len, first, last) == hash)", None, &[("text_hash(len, first, last)", (&&nikaia_std::abort::Operand(&(text_hash(len, first, last)))).shown()), ("hash", (&&nikaia_std::abort::Operand(&(hash))).shown()), ]) };
+            if !(fx_text(&key) == hash) { nikaia_std::abort::assertion_failed("assert(fx_text(key) == hash)", None, &[("fx_text(key)", (&&nikaia_std::abort::Operand(&(fx_text(&key)))).shown()), ("hash", (&&nikaia_std::abort::Operand(&(hash))).shown()), ]) };
+            if !(same_text(class, &key_of(len, 1, 1), len, first, last)) { nikaia_std::abort::assertion_failed("assert(same_text(class, key_of(len, 1, 1), len, first, last))", None, &[]) };
+            if !(!same_text(class, &longer, len, first, last)) { nikaia_std::abort::assertion_failed("assert(!same_text(class, longer, len, first, last))", None, &[]) };
+            for shorter in 0..len { if !(!same_text(class, &key_of(shorter, 1, 1), len, first, last)) { nikaia_std::abort::assertion_failed("assert(!same_text(class, key_of(shorter, 1, 1), len, first, last))", None, &[]) }; }
+            for at in 0..len { if !(!same_text(class, &key_changed(len, at), len, first, last)) { nikaia_std::abort::assertion_failed("assert(!same_text(class, key_changed(len, at), len, first, last))", None, &[]) }; }
+        }
+    }
+    if !(text_words(&key_of(0, 1, 1)).0 == TEXT_EMPTY) { nikaia_std::abort::assertion_failed("assert(text_words(key_of(0, 1, 1)).0 == TEXT_EMPTY)", None, &[("text_words(key_of(0, 1, 1)).0", (&&nikaia_std::abort::Operand(&(text_words(&key_of(0, 1, 1)).0))).shown()), ("TEXT_EMPTY", (&&nikaia_std::abort::Operand(&(TEXT_EMPTY))).shown()), ]) };
+    if !(text_words(&key_of(3, 1, 1)).0 == TEXT_BYTES) { nikaia_std::abort::assertion_failed("assert(text_words(key_of(3, 1, 1)).0 == TEXT_BYTES)", None, &[("text_words(key_of(3, 1, 1)).0", (&&nikaia_std::abort::Operand(&(text_words(&key_of(3, 1, 1)).0))).shown()), ("TEXT_BYTES", (&&nikaia_std::abort::Operand(&(TEXT_BYTES))).shown()), ]) };
+    if !(text_words(&key_of(4, 1, 1)).0 == TEXT_HALVES) { nikaia_std::abort::assertion_failed("assert(text_words(key_of(4, 1, 1)).0 == TEXT_HALVES)", None, &[("text_words(key_of(4, 1, 1)).0", (&&nikaia_std::abort::Operand(&(text_words(&key_of(4, 1, 1)).0))).shown()), ("TEXT_HALVES", (&&nikaia_std::abort::Operand(&(TEXT_HALVES))).shown()), ]) };
+    if !(text_words(&key_of(7, 1, 1)).0 == TEXT_HALVES) { nikaia_std::abort::assertion_failed("assert(text_words(key_of(7, 1, 1)).0 == TEXT_HALVES)", None, &[("text_words(key_of(7, 1, 1)).0", (&&nikaia_std::abort::Operand(&(text_words(&key_of(7, 1, 1)).0))).shown()), ("TEXT_HALVES", (&&nikaia_std::abort::Operand(&(TEXT_HALVES))).shown()), ]) };
+    if !(text_words(&key_of(8, 1, 1)).0 == TEXT_WORDS) { nikaia_std::abort::assertion_failed("assert(text_words(key_of(8, 1, 1)).0 == TEXT_WORDS)", None, &[("text_words(key_of(8, 1, 1)).0", (&&nikaia_std::abort::Operand(&(text_words(&key_of(8, 1, 1)).0))).shown()), ("TEXT_WORDS", (&&nikaia_std::abort::Operand(&(TEXT_WORDS))).shown()), ]) };
+    if !(text_words(&key_of(16, 1, 1)).0 == TEXT_WORDS) { nikaia_std::abort::assertion_failed("assert(text_words(key_of(16, 1, 1)).0 == TEXT_WORDS)", None, &[("text_words(key_of(16, 1, 1)).0", (&&nikaia_std::abort::Operand(&(text_words(&key_of(16, 1, 1)).0))).shown()), ("TEXT_WORDS", (&&nikaia_std::abort::Operand(&(TEXT_WORDS))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let a = hash_of(&"Hamburg".as_bytes());
     let b = hash_of(&"Hamburg".as_bytes());
     let c = hash_of(&"Bulawayo".as_bytes());
@@ -105,7 +211,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let ab = hash_of(&"ab".as_bytes());
     let ba = hash_of(&"ba".as_bytes());
     if !(ab != ba) { nikaia_std::abort::assertion_failed("assert(ab != ba)", None, &[("ab", (&&nikaia_std::abort::Operand(&(ab))).shown()), ("ba", (&&nikaia_std::abort::Operand(&(ba))).shown()), ]) };
@@ -115,7 +221,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut seen: collections::HashSet<u64> = collections::HashSet::new();
     for len in 0..80 {
         let h = hash_of(&key_of(len, 1, 1));
@@ -128,7 +234,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut seen: collections::HashSet<u64> = collections::HashSet::new();
     for len in 0..40 {
         let h = hash_of(&key_of(len, 0, 97));
@@ -138,7 +244,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let lengths: Vec<i32> = nikaia_std::block::List::from_array_in([0, 1, 3, 4, 7, 8, 15, 16, 17, 32, 79], nikaia_std::block::Place::Block);
     let words: Vec<u64> = nikaia_std::block::List::from_array_in([13552182361643986041u64, 13552182361643986040u64, 8720980428560979891u64, 15943463919513189350u64, 3602169621868155024u64, 8051753181644104093u64, 1133336279549358043u64, 1054198507191646062u64, 425125224765751966u64, 11958934662458840459u64, 11951584621460047258u64], nikaia_std::block::Place::Block);
     for k in 0..lengths.len() as i64 {
@@ -150,7 +256,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut times: collections::HashSet<u64> = collections::HashSet::new();
     let mut shifted: collections::HashSet<u64> = collections::HashSet::new();
     for i in 0..4096 {
@@ -167,7 +273,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut counts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for _ in 0..1024 { counts.push(0); }
     for i in 0..413 {
@@ -501,12 +607,13 @@ pub(crate) fn sha256_compress(h: &mut Vec<u32>, data: &[u8], off: i64, hardware:
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn hash_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
-        ("hash::the_same_key_hashes_the_same_way", __nikaia_test_0),
-        ("hash::the_order_of_the_bytes_matters", __nikaia_test_1),
-        ("hash::every_length_is_covered", __nikaia_test_2),
-        ("hash::a_repeated_byte_at_every_length_differs", __nikaia_test_3),
-        ("hash::hash_bytes_is_the_one_copied", __nikaia_test_4),
-        ("hash::strided_integers_spread_over_the_low_bits", __nikaia_test_5),
-        ("hash::it_spreads_the_keys_of_an_aggregation", __nikaia_test_6),
+        ("hash::a_text_key_s_words_give_its_hash_and_its_compare", __nikaia_test_0),
+        ("hash::the_same_key_hashes_the_same_way", __nikaia_test_1),
+        ("hash::the_order_of_the_bytes_matters", __nikaia_test_2),
+        ("hash::every_length_is_covered", __nikaia_test_3),
+        ("hash::a_repeated_byte_at_every_length_differs", __nikaia_test_4),
+        ("hash::hash_bytes_is_the_one_copied", __nikaia_test_5),
+        ("hash::strided_integers_spread_over_the_low_bits", __nikaia_test_6),
+        ("hash::it_spreads_the_keys_of_an_aggregation", __nikaia_test_7),
     ]
 }

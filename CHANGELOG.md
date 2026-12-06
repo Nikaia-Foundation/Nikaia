@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1654] — 2026-12-06
+
+**std's map reads a text key's words once for its hash and its compare (#3346)**
+- std's map dispatches on a text key's length class once per lookup and compares with the words its hash read: 2.7-4.7 instructions a row fewer in 1brc.nika at 16 units, 6.7-8.8 at 1 unit.
+
 ## [0.0.1653] — 2026-12-06
 
 **Builders' changes (#2782, #3009)**
