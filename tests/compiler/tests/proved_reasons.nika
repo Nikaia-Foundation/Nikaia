@@ -1,0 +1,41 @@
+// scripts/proved.nika sums a `lower-std --bounds --asserts` report. A site
+// the walk gives no reason for is counted under `(no reason)`; a claim's line
+// (`checked when the test runs`, `checked at run time: ...`) is counted on
+// the claims line only, not again as a site without a reason (#2776).
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test; if the test was started otherwise, the
+// first built one in the checkout.
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain(repo)
+    // The script reads the report below the directory it runs in, and the
+    // compiler's sources from the checkout's root: the fixture goes under
+    // the checkout's `target/`, which git ignores.
+    let name = "target/proved-reasons-fixture.txt"
+    let report = "bounds in a.nika: 2 indexes, 1 proved; 1 operations, 0 proved - written without their check: indexes no, operations no\n     3  xs[i]  checked\n     4  a + b  checked: no bound on b\n     5  xs[0]  proved\nasserts in a.nika: 2 - not proved 2 (refused 0); proved 0 (proved 0, through a loop 0, preconditions proved at every call 0)\n  a.nika:7  i < n  checked when the test runs\n  a.nika:8  j < n  checked at run time: no fact about j\n"
+    fs::write(name, fs::Root::Dir(repo.clone()), report)
+    let out = process::run(nikaia, ["run", "scripts/proved.nika", "--", name.clone()]; dir: repo.clone())
+    fs::remove(name, fs::Root::Dir(repo))
+    println(f"exit {out.code}")
+    let mut shown = false
+    for line in out.stdout.lines() {
+        if line == "unproved sites by reason:" { shown = true }
+        if shown && line.len() == 0 { break }
+        if shown { println(line) }
+    }
+}
