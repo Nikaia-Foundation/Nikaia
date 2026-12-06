@@ -1,0 +1,48 @@
+// A view cut from a mixed field read through a `ref` parameter borrows the
+// parameter itself, also where the result holds a plain view, not mixed text
+// (ADR-text-representation-v2 D21, #3215): `fn over<'r>(d: &'r Doc<'r>)`.
+struct Doc {
+	tag: String?,
+}
+
+struct Ev {
+	tag: String?,
+}
+
+fn made(w: String) -> String sync {
+	return f"<{w}>"
+}
+
+fn cut(t: String?) -> String? sync {
+	let s = t ?? return null
+	return s.strip_prefix("!")
+}
+
+fn over(d: ref Doc) -> Vec[Ev] sync {
+	let mut out: Vec[Ev] = []
+	out.push(Ev { tag: cut(d.tag) })
+	return out
+}
+
+fn one(d: ref Doc) -> Ev sync {
+	return Ev { tag: cut(d.tag) }
+}
+
+fn bare(d: ref Doc) -> String? sync {
+	return cut(d.tag)
+}
+
+fn doc(w: String) -> Doc {
+	return Doc { tag: if w.len() > 2 { made(w) } else { w } }
+}
+
+fn main() throws {
+	for w in "!a;!bbb;c".split(";") {
+		let d = doc(w)
+		for ev in over(d) {
+			println(ev.tag ?? "none")
+		}
+		println(one(d).tag ?? "none")
+		println(bare(d) ?? "none")
+	}
+}
