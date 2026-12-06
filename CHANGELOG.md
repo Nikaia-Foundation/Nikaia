@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1641] — 2026-12-06
+
+**Touch sets for io, env, time, channels, handles and child processes (ADR-touch-kinds-v1) (#3211)**
+- Touch sets for standard input, the clock, the environment, channels, task handles and child processes: a task that reads stdin beside another is refused (NK2104), tasks that call time::now or env::var are checked instead of warned (NK2127), and sends on two channels, joins of two handles and reads of a child's id run beside each other (ADR-touch-kinds-v1).
+
 ## [0.0.1640] — 2026-12-06
 
 **bounds report: the catch-all "no fact bounds what it reads" split into seven reasons that name what is missing (#3284)**

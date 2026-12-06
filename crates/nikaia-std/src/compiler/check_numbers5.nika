@@ -226,7 +226,13 @@ impl CheckState {
 		if self.flow.overflowed.contains(here) {
 			return
 		}
-		let named = named_beside(want)
+		let mut named = named_beside(want)
+		// **A literal marked as a type is measured as it** (#3176): a
+		// `simd::splat(0x8080808080808080)` for `u64` lanes, whose parameter
+		// says nothing.
+		if named == null {
+			named = self.a_literal_marked(value)
+		}
 		self.unsigned_literals_beside(world, value, want, named, span)
 		// **A type a use asks for is the shift's** (ADR-285 D40): a shift of
 		// literals loses there the bits it moves out, so its exact value is
@@ -370,6 +376,16 @@ impl CheckState {
 			Expr::ListRepeat { value: item, .. } => self.literals_are(item, unsigned),
 			else => {},
 		}
+	}
+
+	/// The type a whole number written out was marked as, where it was.
+	fn a_literal_marked(ref self, value: ref Expr) -> String? sync {
+		let literal = match value {
+			Expr::LitInt { .. } => true,
+			else => false,
+		}
+		return null if !literal
+		return self.facts.unsigned_literals.get(id_of(value) as i64)?.clone()
 	}
 
 	/// The type a folded number answers to: what stands beside it if that is an

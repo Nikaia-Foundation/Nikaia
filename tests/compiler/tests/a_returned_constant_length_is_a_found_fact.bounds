@@ -5,9 +5,9 @@ bounds in tests/a_returned_constant_length_is_a_found_fact.nika: 6 indexes, 6 pr
     44  s + o[n - 1]   proved
     44  o[n - 1]       proved
     44  n - 1          proved
-    47  s + p[2]       checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    47  s + p[2]       checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
     47  p[2]           proved
-    49  s + w[7]       checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    49  s + w[7]       checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
     49  w[7]           proved
-    52  s + t[2]       checked: no fact bounds what it reads - a counter, a loop, a length, or one list as long as another (#432, #383, #388)
+    52  s + t[2]       checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
     52  t[2]           proved

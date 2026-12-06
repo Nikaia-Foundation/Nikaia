@@ -70,14 +70,17 @@
 # program wrong rather than merely slow. Only the entries below say it; every
 # other function in this file keeps the order it was written in.
 #
-# The resources it may name are a **closed list** - `file(path)`, `stdin`,
-# `stdout`, `stderr`, `args` - kept in `contracts::touch`. It is closed because
+# The resources it may name are a **closed list** (ADR-touch-kinds-v1 D1) -
+# `file(path)`, `stdin` (every read writes it), `stdout`, `stderr`, `args`,
+# `lock(p)`, `socket`, `clock` and `env` (only read), and `channel(p)`,
+# `handle(p)` and `process(p)`, named by the parameter that holds the value -
+# kept in `KNOWN_KINDS` of `compiler/order.nika`. It is closed because
 # two touches of different kinds never conflict, so a kind the compiler did not
 # know would be disjoint from every kind there is: a typo here would buy an
 # overlap rather than fail to buy one. A word from outside the list is answered
 # the way ADR-292 D3 answers everything it cannot read - the function reaches
-# everything and keeps its place - and the list grows when a function needs it
-# (ADR-288 D11), never before.
+# everything and keeps its place - and the list grows by a new version of
+# ADR-touch-kinds-v1 when a function needs it (ADR-288 D11), never by a word here.
 #
 # **`touches = []` is a claim about resources and not about memory.** A function
 # that changes something it was handed - `Vec::push`, `String::push_str`,
@@ -803,6 +806,7 @@ pub = true
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
+touches = ["stdin write"]
 signature = "() -> Vec[u8]"
 
 # **A produced sequence, and its step can fail**
@@ -839,6 +843,7 @@ pub = true
 panics = false
 provenance = "untrusted"
 iterates = "stream"
+touches = ["stdin write"]
 signature = "() -> Seq[ref String] pauses throws"
 
 # The whole of standard input, as text.
@@ -851,6 +856,7 @@ pub = true
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
+touches = ["stdin write"]
 signature = "() -> String"
 
 # One line of standard input, without its line ending; `null` at the end of
@@ -864,6 +870,7 @@ signature = "() -> String"
 pub = true
 throws = ["io::IoError"]
 provenance = "untrusted"
+touches = ["stdin write"]
 signature = "() -> String?"
 
 # Exactly `n` bytes of standard input (Part III 17.1): a body whose length a
@@ -876,6 +883,7 @@ signature = "() -> String?"
 pub = true
 throws = ["io::IoError"]
 provenance = "untrusted"
+touches = ["stdin write"]
 signature = "(n: i64) -> Bytes"
 
 # Each element through a function, as a new list.
@@ -2557,6 +2565,7 @@ panics = false
 sync = true
 provenance = "untrusted"
 provenance_by = "name"
+touches = ["env read"]
 signature = "(name: ref String) -> String?"
 
 # The directory for temporary files, as the system names it.
@@ -2564,6 +2573,7 @@ signature = "(name: ref String) -> String?"
 pub = true
 panics = false
 sync = true
+touches = ["env read"]
 signature = "() -> fs::Path"
 
 # The program that was started (ADR-program-path-1 D1): the `nikaia` that runs
@@ -2573,6 +2583,7 @@ signature = "() -> fs::Path"
 pub = true
 panics = false
 sync = true
+touches = ["env read"]
 signature = "() -> fs::Path?"
 
 # The file the program stands in as started (ADR-program-path-1 D2): the
@@ -2583,6 +2594,7 @@ signature = "() -> fs::Path?"
 pub = true
 panics = false
 sync = true
+touches = ["env read"]
 signature = "() -> fs::Path?"
 
 # The variables whose name starts with `prefix`, as (name, value) pairs sorted
@@ -2600,6 +2612,7 @@ panics = false
 sync = true
 provenance = "untrusted"
 provenance_by = "prefix"
+touches = ["env read"]
 signature = "(prefix: ref String) -> Vec[(String, String)]"
 
 # The operating system's list of the environment, raw: every name and value as
@@ -2611,6 +2624,7 @@ pub = false
 panics = false
 sync = true
 provenance = "untrusted"
+touches = ["env read"]
 signature = "() -> Vec[(Bytes, Bytes)]"
 
 # ## The calling thread's memory (ADR-400)
@@ -2628,6 +2642,7 @@ signature = "() -> Vec[(Bytes, Bytes)]"
 pub = true
 panics = false
 sync = true
+# No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 
 # The calling thread's bytes in use: allocated less freed, negative where it freed more.
@@ -2635,6 +2650,7 @@ signature = "() -> i64"
 pub = true
 panics = false
 sync = true
+# No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 
 # ## The name of the calling thread (ADR-401)
@@ -2662,6 +2678,7 @@ copies = true
 pub = true
 panics = false
 sync = true
+# No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which a move to another thread changes.
 signature = "() -> thread::Id"
 
 # ## The CPU level a program is built for (ADR-371 D6)
@@ -3532,6 +3549,7 @@ signature = "[K, V](mut self: ref collections::HashMap[K, V], key: ?) -> V?"
 pub = true
 panics = false
 sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "[K, V](mut self: ref collections::HashMap[K, V], f: fn(ref K, ref V) -> bool)"
 
 # Whether the map holds this key.
@@ -3798,6 +3816,7 @@ signature = "[K, V](mut self: ref collections::BTreeMap[K, V])"
 pub = true
 panics = false
 sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "[K, V](mut self: ref collections::BTreeMap[K, V], f: fn(ref K, ref V) -> bool)"
 
 # Whether the map holds this key.
@@ -3961,6 +3980,7 @@ signature = "[K, V](self: ref collections::HashMap[K, V]) -> Seq[(ref K, ref V)]
 pub = true
 panics = false
 sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "[V](self: Entry[V], f: fn(ref V)) -> Entry[V]"
 
 # The value that is there, putting this one in first where there is none.
@@ -3982,6 +4002,7 @@ signature = "[V](self: Entry[V], value: ?) -> ref V"
 pub = true
 panics = false
 sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "[V](self: Entry[V], f: fn() -> V) -> ref V"
 
 # The same as `or_insert_with(fn { V() })`: the value that is there, putting in
@@ -4203,6 +4224,7 @@ signature = "(self, other: Ordering) -> Ordering"
 pub = true
 panics = false
 sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "(self, f: fn() -> Ordering) -> Ordering"
 
 # `Less` and `Greater` swapped, `Equal` kept: the order turned round.
@@ -4395,6 +4417,7 @@ signature = "[T: Ord](mut self: ref Array[T, ?])"
 pub = true
 panics = false
 sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "[T, K](mut self: ref Array[T, ?], f: fn(ref T) -> K)"
 
 # Put the elements in the order the comparator says, in place: `f(a, b)` is
@@ -4404,6 +4427,7 @@ signature = "[T, K](mut self: ref Array[T, ?], f: fn(ref T) -> K)"
 pub = true
 panics = false
 sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "[T](mut self: ref Array[T, ?], f: fn(ref T, ref T) -> Ordering)"
 
 # Exchange the elements at two positions, in place. A position past the end
@@ -5122,6 +5146,7 @@ signature = "[T: Ord](mut self: ref Vec[T])"
 pub = true
 panics = false
 sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "[T](mut self: ref Vec[T], f: fn(ref T) -> bool)"
 
 # Exchange the elements at two positions, in place.
@@ -5428,6 +5453,7 @@ pub = true
 panics = false
 sync = "sync(f)"
 ensures = ["self.is_sorted_by_key(f)"]
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "[T, K](mut self: ref Vec[T], f: fn(ref T) -> K)"
 
 # Whether every element is at most the next in their natural order (Part I
@@ -5482,6 +5508,7 @@ signature = "[T, K: Ord](self: ref Vec[T], key: ref K, f: fn(ref T) -> K) -> i64
 pub = true
 panics = false
 sync = "sync(f)"
+# No `touches` line: it runs a lambda, and a set here would be a claim about somebody else's code (the header's note; ADR-288 D15; ADR-touch-kinds-v1 §6).
 signature = "[T](mut self: ref Vec[T], f: fn(ref T, ref T) -> Ordering)"
 
 # The text's UTF-8, one byte at a time ([ADR-285](../../docs/specification/adr/adr-285.md) D4).
@@ -6605,6 +6632,7 @@ pub = true
 # panicked makes this throw `task::Crashed`.
 [fn."TaskHandle::join"]
 pub = true
+touches = ["handle(self) write"]
 signature = "[T](self: TaskHandle[T]) -> T"
 throws = ["task::Crashed"]
 
@@ -6618,6 +6646,7 @@ throws = ["task::Crashed"]
 # running, and the handle can be joined again, cancelled or detached.
 [fn."TaskHandle::join(within)"]
 pub = true
+touches = ["handle(self) write"]
 signature = "[T](self: TaskHandle[T], within: time::Duration) -> T"
 throws = ["task::Crashed", "task::TimedOut"]
 
@@ -6632,6 +6661,7 @@ throws = ["task::Crashed", "task::TimedOut"]
 [fn."TaskHandle::join(within, on_timeout)"]
 pub = true
 panics = false
+touches = ["handle(self) write"]
 signature = "[T](self: TaskHandle[T], within: time::Duration, on_timeout: task::OnTimeout) -> T"
 throws = ["task::Crashed", "task::TimedOut"]
 
@@ -6676,6 +6706,7 @@ fields = ["pub start: i64", "pub budget: i64"]
 [fn."task::Admission::decide"]
 pub = true
 sync = true
+# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
 signature = "(mut self, load: task::Load) -> task::Decision"
 
 # **`std`'s strategy** (ADR-async-v7 D18, ADR-327 D15): tasks start while
@@ -6917,6 +6948,7 @@ signature = "()"
 pub = true
 panics = false
 sync = true
+touches = ["handle(self) write"]
 signature = "[T](self: TaskHandle[T])"
 
 # **Nobody waits for this task** (ADR-346 D2): it runs on, and an error it ends
@@ -6926,6 +6958,7 @@ signature = "[T](self: TaskHandle[T])"
 pub = true
 panics = false
 sync = true
+touches = ["handle(self) write"]
 signature = "[T](self: TaskHandle[T])"
 
 # **A deferred free task's start** (ADR-async-v7 D12, D13): the handle of
@@ -6936,6 +6969,7 @@ signature = "[T](self: TaskHandle[T])"
 pub = true
 panics = false
 sync = true
+touches = ["handle(self) write"]
 signature = "[T](mut self: ref TaskHandle[T])"
 
 # **The handle of a child task** (ADR-async-v7 D11): bound to its group, which
@@ -6952,6 +6986,7 @@ pub = true
 # Joining takes the handle. A task that panicked makes this throw `task::Crashed`.
 [fn."task::ChildHandle::join"]
 pub = true
+touches = ["handle(self) write"]
 signature = "[T](self: task::ChildHandle[T]) -> T"
 throws = ["task::Crashed"]
 
@@ -6966,6 +7001,7 @@ throws = ["task::Crashed"]
 # running, and the handle can be joined again or cancelled.
 [fn."task::ChildHandle::join(within)"]
 pub = true
+touches = ["handle(self) write"]
 signature = "[T](self: task::ChildHandle[T], within: time::Duration) -> T"
 throws = ["task::Crashed", "task::TimedOut"]
 
@@ -6980,6 +7016,7 @@ throws = ["task::Crashed", "task::TimedOut"]
 [fn."task::ChildHandle::join(within, on_timeout)"]
 pub = true
 panics = false
+touches = ["handle(self) write"]
 signature = "[T](self: task::ChildHandle[T], within: time::Duration, on_timeout: task::OnTimeout) -> T"
 throws = ["task::Crashed", "task::TimedOut"]
 
@@ -6991,6 +7028,7 @@ throws = ["task::Crashed", "task::TimedOut"]
 pub = true
 panics = false
 sync = true
+touches = ["handle(self) write"]
 signature = "[T](self: task::ChildHandle[T])"
 
 # **A deferred handle's start** (ADR-async-v7 D12): the task runs only from here.
@@ -7000,6 +7038,7 @@ signature = "[T](self: task::ChildHandle[T])"
 pub = true
 panics = false
 sync = true
+touches = ["handle(self) write"]
 signature = "[T](mut self: ref task::ChildHandle[T])"
 
 # A value several parts of a program own at once.
@@ -7275,6 +7314,7 @@ copies = true
 pub = true
 panics = false
 sync = true
+touches = ["clock read"]
 signature = "() -> time::Instant"
 
 # **No `touches`**, as `time::now`. Read the wall clock: the span since the
@@ -7284,6 +7324,7 @@ signature = "() -> time::Instant"
 pub = true
 panics = false
 sync = true
+touches = ["clock read"]
 signature = "() -> time::Duration"
 
 # How long ago the reading was: the span from it to now.
@@ -7291,6 +7332,7 @@ signature = "() -> time::Duration"
 pub = true
 panics = false
 sync = true
+touches = ["clock read"]
 signature = "(self) -> time::Duration"
 
 # The span from `earlier` to this reading, or zero where this one is earlier.
@@ -7396,6 +7438,7 @@ pub = true
 pub = true
 panics = false
 keeps = ["value"]
+touches = ["channel(self) write"]
 signature = "[T](self: ref channel::Sender[T], value: ?)"
 
 # **`-> T?`**, and the `?` is D3: a closed channel is the ordinary **end** of a
@@ -7412,6 +7455,7 @@ signature = "[T](self: ref channel::Sender[T], value: ?)"
 [fn."channel::Receiver::recv"]
 pub = true
 panics = true
+touches = ["channel(self) write"]
 signature = "[T](self: ref channel::Receiver[T]) -> T?"
 
 # --- The collections outside the prelude (ADR-313 D3) ------------------------
@@ -7544,6 +7588,7 @@ panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
 keeps = ["args", "env", "env_remove", "stdin", "stdout", "stderr"]
+# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything and inherits the streams, so it reaches everything.
 signature = "(program: ref String, args: Vec[String]; dir: ref String = \".\", env: Vec[(String, String)] = [], env_remove: Vec[String] = [], env_clear: bool = false, within: time::Duration? = null, stdin: process::Input = process::Input::Closed, stdout: process::Stream = process::Stream::Captured, stderr: process::Stream = process::Stream::Captured) -> process::Output"
 
 # A program started and not yet waited for (#1177): what `process::spawn`
@@ -7575,6 +7620,7 @@ sync = true
 throws = ["io::IoError"]
 provenance = "untrusted"
 keeps = ["args", "env", "env_remove", "stdin", "stdout", "stderr"]
+# No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything and inherits the streams, so it reaches everything.
 signature = "(program: ref String, args: Vec[String]; dir: ref String = \".\", env: Vec[(String, String)] = [], env_remove: Vec[String] = [], env_clear: bool = false, stdin: process::Input = process::Input::Closed, stdout: process::Stream = process::Stream::Captured, stderr: process::Stream = process::Stream::Captured) -> process::Child"
 
 # The operating system's process id of the program (ADR-243 D11).
@@ -7582,6 +7628,7 @@ signature = "(program: ref String, args: Vec[String]; dir: ref String = \".\", e
 pub = true
 panics = false
 sync = true
+touches = ["process(self) read"]
 signature = "(self: ref process::Child) -> i64"
 
 # The exit code where the program has ended, `-1` where a signal ended it;
@@ -7591,6 +7638,7 @@ pub = true
 panics = false
 sync = true
 throws = ["io::IoError"]
+touches = ["process(self) write"]
 signature = "(mut self: ref process::Child) -> i32?"
 
 # End the program (SIGKILL on Unix). One that has ended already is no failure.
@@ -7599,6 +7647,7 @@ pub = true
 panics = false
 sync = true
 throws = ["io::IoError"]
+touches = ["process(self) write"]
 signature = "(mut self: ref process::Child)"
 
 # Wait for the program to end and hand back what it said: `stdout` and
@@ -7613,6 +7662,7 @@ pub = true
 panics = false
 throws = ["io::IoError"]
 provenance = "untrusted"
+touches = ["process(self) write"]
 signature = "(mut self: ref process::Child) -> process::Output"
 
 # Throw `process::Exit::Code(code)`, with `code` from 0 to 255: a fatal error
@@ -7624,6 +7674,7 @@ pub = true
 panics = false
 sync = true
 throws = ["process::Exit"]
+# No `touches` line (ADR-touch-kinds-v1 D6): it ends everything, so it orders against everything.
 signature = "(code: i64)"
 
 # What `process::exit` throws.
@@ -7915,6 +7966,7 @@ signature = "[P: supervisor::Restart](body: fn() throws; restart: supervisor::Ki
 [fn."supervisor::run"]
 pub = true
 throws = ["supervisor::Escalated", "supervisor::Handed"]
+# No `touches` line (ADR-touch-kinds-v1 D6): it runs children whose bodies are the program's, so it reaches what they do.
 signature = "(children: Vec[supervisor::Child]; strategy: supervisor::Strategy = supervisor::Strategy::OneForOne)"
 
 # Close it now rather than when it is dropped.
@@ -8415,6 +8467,7 @@ fields = ["pub last_uptime: time::Duration", "pub consecutive: i64", "pub since_
 [fn."supervisor::Restart::decide"]
 pub = true
 sync = true
+# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
 signature = "(ref self, history: supervisor::Failures) -> supervisor::Next"
 keeps = ["history"]
 
@@ -8435,6 +8488,7 @@ fields = ["pub first_delay: time::Duration", "pub ceiling: time::Duration", "pub
 pub = true
 panics = false
 sync = true
+touches = ["clock read"]
 signature = "() -> supervisor::Backoff"
 
 # One failure, from the supervisor's history of the child.

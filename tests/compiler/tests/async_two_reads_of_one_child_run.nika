@@ -1,0 +1,22 @@
+// Two tasks that read one child's id meet on nothing (ADR-touch-kinds-v1
+// D5, #3211): `id` reads `process(self)`, and two reads do not conflict.
+// A child that is waited for (`process(self) write`) cannot be changed in a
+// task that shares its binding (NK2107), so the write's pair is the unnamed
+// one of `async_two_tasks_reaping_children_meet`.
+use std::process
+
+fn pid(c: ref process::Child) -> bool {
+	return c.id() > 0
+}
+
+fn main() throws {
+	let one = process::spawn("true", [])
+	let two = process::spawn("true", [])
+	let (a, b) = async {
+		(async pid(one), async pid(one))
+	}
+	let (c, d) = async {
+		(async pid(one), async pid(two))
+	}
+	println(f"{a} {b} {c} {d}")
+}

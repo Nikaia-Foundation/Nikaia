@@ -154,8 +154,9 @@ truth:
 * `task::Admission::decide`, `supervisor::Restart::decide`: trait methods,
   whose implementations answer for themselves (ADR-288 D25).
 
-A function that reaches no resource at all, such as `supervisor::Backoff::new`,
-touches `[]` and needs no kind.
+A function that reaches no resource at all touches `[]` and needs no kind.
+`supervisor::Backoff::new` is not one: it seeds its jitter from
+`time::since_epoch` (#2467), so it touches `clock read`.
 
 ## 5. Consequences
 
