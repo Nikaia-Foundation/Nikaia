@@ -8488,7 +8488,7 @@ fields = ["pub first_delay: time::Duration", "pub ceiling: time::Duration", "pub
 pub = true
 panics = false
 sync = true
-touches = []
+touches = ["clock read"]
 signature = "() -> supervisor::Backoff"
 
 # One failure, from the supervisor's history of the child.
