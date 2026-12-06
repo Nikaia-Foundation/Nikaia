@@ -3225,10 +3225,14 @@ pub struct MethodIndex {
 pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 	let mut keys: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (key, _) in ledger.functions {
-		let last = (key.rsplit("::").next() ?? "").clone()
-		let mut held = keys.remove(last) ?? []
-		held.push(key.clone())
-		keys.insert(last, held)
+		// A bucket already made grows in place: no text for its name again.
+		let last = key.rsplit("::").next() ?? ""
+		if keys.contains_key(last) {
+			let mut held = keys.get(last) ?? continue
+			held.push(key.clone())
+		} else {
+			keys.insert(last.clone(), [key.clone()])
+		}
 	}
 	return MethodIndex { keys: keys }
 }

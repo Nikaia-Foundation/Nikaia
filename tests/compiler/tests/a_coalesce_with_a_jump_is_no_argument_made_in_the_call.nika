@@ -1,0 +1,41 @@
+// #2382: `x ?? return out` handed to a function that keeps it in `out` is
+// `x` itself, a view of what the caller gave, not a value made in the call:
+// the function that builds `out` so takes no keep, and its result may go
+// into a list of the caller's views.
+
+struct E {
+	pub n: i64,
+	pub next: E?,
+}
+
+fn put(e: ref E, mut out: Vec[ref E]) {
+	out.push(e)
+}
+
+fn listed(e: ref E) -> Vec[ref E] {
+	let mut out: Vec[ref E] = []
+	put(e, out)
+	put(e.next ?? return out, out)
+	return out
+}
+
+struct B {
+	pub items: Vec[E],
+}
+
+fn gather(b: ref B, mut out: Vec[ref E]) {
+	for item in b.items {
+		for each in listed(item) {
+			out.push(each)
+		}
+	}
+}
+
+fn main() throws {
+	let b = B { items: [E { n: 1, next: E { n: 2, next: null } }, E { n: 3, next: null }] }
+	let mut out: Vec[ref E] = []
+	gather(b, out)
+	for each in out {
+		println(f"{each.n}")
+	}
+}
