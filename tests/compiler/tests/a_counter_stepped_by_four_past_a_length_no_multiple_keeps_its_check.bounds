@@ -1,0 +1,5 @@
+bounds in tests/a_counter_stepped_by_four_past_a_length_no_multiple_keeps_its_check.nika: 2 indexes, 1 proved; 2 operations, 2 proved
+    12  k[t]      proved
+    12  k[t + 3]  checked: a counter the loop on line 11 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    12  t + 3     proved
+    13  t += 4    proved
