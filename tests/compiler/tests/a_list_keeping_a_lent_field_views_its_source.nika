@@ -1,5 +1,5 @@
 // A local that keeps a literal's part lent into a `ref` field views what the
-// part was read from (ADR-views-v4 D9, #3019): changing that list while
+// part was read from (ADR-views-v4 D5, D9, #3019): changing that list while
 // the local is still used is refused, as for a `let` view of the place,
 // where it was a rustc error before. A loop's binding is an element of the
 // list it walks.
