@@ -221,6 +221,15 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub bounds: bool,
 
+    /// Print the streams, `stdout` and `stderr`, that tasks write whole lines
+    /// of in any order: `nikaia test` compares the lines of each as a
+    /// multiset ([ADR-races-v1](../../../docs/specification/adr/adr-races-v1.md) D8).
+    ///
+    /// **Hidden: the test runner's hand-through**, the check's list as it is
+    /// (ADR-platform-layer-v1); what a person asks is D6's `--races`.
+    #[arg(long, global = true, hide = true)]
+    pub order_free: bool,
+
     /// With `lower-std`, print every warning the checker gives each file of
     /// the tools package, one line each with its code (#1625):
     /// `nikaia run scripts/analysis_scale.nika` sums them. Like `--bounds`,
@@ -591,6 +600,7 @@ fn explanations(args: &Cli) -> project::Explain {
         comptime: args.comptime,
         asserts: args.asserts,
         bounds: args.bounds,
+        order_free: args.order_free,
     }
 }
 
@@ -916,6 +926,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
         comptime: args.comptime,
         asserts: args.asserts,
         bounds: args.bounds,
+        order_free: args.order_free,
     }
 }
 

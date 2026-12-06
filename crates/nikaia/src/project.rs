@@ -3018,6 +3018,9 @@ pub struct Explain {
     /// #389's report: every index and operation whose check the optimizations
     /// may drop, and whether it was.
     pub bounds: bool,
+    /// ADR-races-v1 D8's list: the streams tasks write whole lines of in any
+    /// order, which `nikaia test` compares as a multiset of lines.
+    pub order_free: bool,
 }
 
 impl Explain {
@@ -3035,6 +3038,7 @@ impl Explain {
             self.asserts,
             self.bounds,
             self.trust,
+            self.order_free,
         )
     }
 }
@@ -3211,6 +3215,9 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),
+            // What the check's walk recorded, handed through as it is
+            // (ADR-races-v1 D8, ADR-platform-layer-v1).
+            "order-free" => self.propagation(at as usize).order_free_report(),
             "asserts" => crate::check::claims_report(
                 &unit.parsed,
                 &unit.source,
