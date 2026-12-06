@@ -1,0 +1,18 @@
+// Part I, 10-nikaia-light.md: an arm body may be an assignment
+// (`Kind::A => count += 1`), as in the loop catch example #41.
+enum Kind {
+    A,
+    B,
+}
+
+fn main() throws {
+    let mut count = 0
+    let mut last = 0
+    for kind in [Kind::A, Kind::B, Kind::A] {
+        match kind {
+            Kind::A => count += 1,
+            Kind::B => last = 2,
+        }
+    }
+    println(f"{count} {last}")
+}

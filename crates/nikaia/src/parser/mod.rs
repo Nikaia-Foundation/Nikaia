@@ -4374,7 +4374,16 @@ grammar! {
 
         rule match_arm_body -> Expr =
             b:block -> { Expr::Block(b, NodeId::parsed()) }
+          | a:assigned_arm -> { a }
           | e:expr -> { e }
+
+        // **An arm's body may be an assignment** (Part I 6.4's loop `catch`,
+        // `io::IoError::NotText(t) => bad += 1`): a block of that one
+        // statement, as `=> { bad += 1 }` is.
+        rule assigned_arm -> Expr @=
+            a:assign_stmt -> {
+                Expr::Block(Block { stmts: vec![Spanned::new(a, Span::from(_span))] }, NodeId::parsed())
+            }
 
         // **The catch-all arm is `else`**
         // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D16), and a
