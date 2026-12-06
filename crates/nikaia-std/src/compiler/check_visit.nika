@@ -186,6 +186,14 @@ fn check_visit_has_holes(expr: ref Expr) -> bool {
 /// The expressions a statement holds, without the blocks inside it.
 fn check_visit_stmt(stmt: ref Stmt) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
+	check_visit_stmt_into(stmt, out)
+	return out
+}
+
+/// `check_visit_stmt`, pushed to the end of `out` (#3324): a walk over a
+/// block's statements empties one list for each (`clear`) instead of making
+/// a new one, and hands the same list to `check_visit_stmt_blocks_of`.
+fn check_visit_stmt_into(stmt: ref Stmt, mut out: Vec[ref Expr]) {
 	match stmt {
 		Stmt::Let { value, .. } => check_visit_preorder_into(value, out),
 		Stmt::Comptime { value, .. } => check_visit_preorder_into(value, out),
@@ -197,7 +205,7 @@ fn check_visit_stmt(stmt: ref Stmt) -> Vec[ref Expr] {
 		Stmt::While { cond, .. } => check_visit_preorder_into(cond, out),
 		Stmt::Return(value) => {
 			if value != null {
-				check_visit_preorder_into(value ?? return out, out)
+				check_visit_preorder_into(value ?? return, out)
 			}
 		},
 		Stmt::Break => {},
@@ -205,7 +213,6 @@ fn check_visit_stmt(stmt: ref Stmt) -> Vec[ref Expr] {
 		Stmt::Expr(inner) => check_visit_preorder_into(inner, out),
 		Stmt::Emit(inner) => check_visit_preorder_into(inner, out),
 	}
-	return out
 }
 
 /// Every block an expression holds, including the body of a lambda passed as
@@ -298,6 +305,42 @@ fn check_visit_stmt_blocks(stmt: ref Stmt) -> Vec[ref Block] {
 		},
 		Stmt::Break => {},
 		Stmt::Continue => {},
+	}
+	return out
+}
+
+/// `check_visit_stmt_blocks`, read off `nodes`, which `check_visit_stmt_into`
+/// gave for `stmt` (#3324): no list of its own. The blocks an expression holds
+/// are those its nodes hold themselves, in the walk's order, since a node whose
+/// own blocks end the walk (a block, a lambda, `spawn`) has no children. A loop
+/// holds its body only: the blocks of its iterator or condition are not its.
+fn check_visit_stmt_blocks_of(stmt: ref Stmt, nodes: ref Vec[ref Expr], mut out: Vec[ref Block]) {
+	match stmt {
+		Stmt::For { body, .. } => out.push(body),
+		Stmt::While { body, .. } => out.push(body),
+		else => {
+			for node in nodes {
+				check_visit_own_blocks_into(node, out)
+			}
+		},
+	}
+}
+
+/// Every block inside `block`, `block` first, then those it holds, breadth
+/// first: for a walk whose answer does not depend on the order, two lists in
+/// all instead of two for each statement (#3324).
+fn check_visit_blocks_within(block: ref Block) -> Vec[ref Block] {
+	let mut out: Vec[ref Block] = [block]
+	let mut nodes: Vec[ref Expr] = []
+	let mut at = 0
+	while at < out.len() {
+		let next = out[at]
+		at = at + 1
+		for stmt in next.stmts {
+			nodes.clear()
+			check_visit_stmt_into(stmt.node, nodes)
+			check_visit_stmt_blocks_of(stmt.node, nodes, out)
+		}
 	}
 	return out
 }

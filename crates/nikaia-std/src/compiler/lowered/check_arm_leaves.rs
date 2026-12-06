@@ -448,7 +448,7 @@ impl CheckState {
         let mut form = FactKeyForm::Lent;
         if writing {
             if self.text_literal(world, keys, index, true).is_none() {
-                self.expect_kept_asked(world, found, keys, Some(index), "a map keeps its keys", span, "assign", &mut |__nikaia_a0, __nikaia_a1| map_key_message(__nikaia_a0, __nikaia_a1));
+                self.expect_kept_asked(world, found, keys, Some(index), "a map keeps its keys", span, "assign", &mut map_key_message);
                 self.hands_over(world, index, found, "used as a map key", span);
             }
             form = FactKeyForm::Handed;

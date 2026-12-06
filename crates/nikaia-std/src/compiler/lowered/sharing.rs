@@ -1542,7 +1542,7 @@ pub(crate) fn a_lambda_handed_on(described: Option<&Described>, at: i64, arg: &E
     }
 }
 
-pub(crate) fn a_kept_position(known: &Described, at: i64) -> bool { at < known.params.len() as i64 && known.keeps.contains(&nikaia_std::index::get(&known.params, nikaia_std::index::at(at)).0) }
+pub(crate) fn a_kept_position(known: &Described, at: i64) -> bool { at < known.params.len() as i64 && known.keeps.contains(&unsafe { nikaia_std::proven::read(&known.params, (at) as usize) }.0) }
 
 #[inline(always)]
 pub(crate) fn an_argument_that_is_not_a_handle(called: &SharingCall, described: Option<&Described>, at: i64, arg: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) {

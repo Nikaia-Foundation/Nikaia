@@ -117,22 +117,26 @@ pub(crate) fn check_visit_has_holes(expr: &Expr) -> bool { matches!(expr, Expr::
 
 pub(crate) fn check_visit_stmt(stmt: &Stmt) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
+    check_visit_stmt_into(stmt, &mut out);
+    out
+}
+
+pub(crate) fn check_visit_stmt_into<'a>(stmt: &'a Stmt, out: &mut Vec<&'a Expr>) {
     match stmt {
-        Stmt::Let { value, .. } => { check_visit_preorder_into(value, &mut out); },
-        Stmt::Comptime { value, .. } => { check_visit_preorder_into(value, &mut out); },
+        Stmt::Let { value, .. } => { check_visit_preorder_into(value, out); },
+        Stmt::Comptime { value, .. } => { check_visit_preorder_into(value, out); },
         Stmt::Assign { target, value, .. } => {
-            check_visit_preorder_into(target, &mut out);
-            check_visit_preorder_into(value, &mut out);
+            check_visit_preorder_into(target, out);
+            check_visit_preorder_into(value, out);
         },
-        Stmt::For { iter, .. } => { check_visit_preorder_into(iter, &mut out); },
-        Stmt::While { cond, .. } => { check_visit_preorder_into(cond, &mut out); },
-        Stmt::Return(value) => { if value.is_some() { check_visit_preorder_into(match value { Some(__nikaia_value) => __nikaia_value, None => return out }, &mut out); } },
+        Stmt::For { iter, .. } => { check_visit_preorder_into(iter, out); },
+        Stmt::While { cond, .. } => { check_visit_preorder_into(cond, out); },
+        Stmt::Return(value) => { if value.is_some() { check_visit_preorder_into(match value { Some(__nikaia_value) => __nikaia_value, None => return }, out); } },
         Stmt::Break => { },
         Stmt::Continue => { },
-        Stmt::Expr(inner) => { check_visit_preorder_into(inner, &mut out); },
-        Stmt::Emit(inner) => { check_visit_preorder_into(inner, &mut out); },
+        Stmt::Expr(inner) => { check_visit_preorder_into(inner, out); },
+        Stmt::Emit(inner) => { check_visit_preorder_into(inner, out); },
     }
-    out
 }
 
 pub(crate) fn check_visit_expr_blocks(expr: &Expr) -> Vec<&Block> {
@@ -156,7 +160,6 @@ pub(crate) fn check_visit_expr_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a
     }
 }
 
-#[inline(always)]
 pub(crate) fn check_visit_own_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) -> bool {
     match expr {
         Expr::Block(block, _) => {
@@ -203,6 +206,36 @@ pub(crate) fn check_visit_stmt_blocks(stmt: &Stmt) -> Vec<&Block> {
         Stmt::Return(value) => { if value.is_some() { check_visit_expr_blocks_into(match value { Some(__nikaia_value) => __nikaia_value, None => return out }, &mut out); } },
         Stmt::Break => { },
         Stmt::Continue => { },
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn check_visit_stmt_blocks_of<'a>(stmt: &'a Stmt, nodes: &[&'a Expr], out: &mut Vec<&'a Block>) {
+    match stmt {
+        Stmt::For { body, .. } => { out.push(body); },
+        Stmt::While { body, .. } => { out.push(body); },
+        _ => {
+            for node in nodes.iter() {
+                let node = *node;
+                check_visit_own_blocks_into(node, out);
+            }
+        },
+    }
+}
+
+pub(crate) fn check_visit_blocks_within(block: &Block) -> Vec<&Block> {
+    let mut out: Vec<&Block> = vec![block];
+    let mut nodes: Vec<&Expr> = vec![];
+    let mut at: i64 = 0;
+    while at < out.len() as i64 {
+        let next = *unsafe { nikaia_std::proven::read(&out, (at) as usize) };
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        for stmt in next.stmts.iter() {
+            nodes.clear();
+            check_visit_stmt_into(&stmt.node, &mut nodes);
+            check_visit_stmt_blocks_of(&stmt.node, &nodes, &mut out);
+        }
     }
     out
 }
