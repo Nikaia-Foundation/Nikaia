@@ -1659,7 +1659,7 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
     let then_leaves = prover_block(walk, then_branch, &mut then_scope, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
     let mut else_scope = scope.clone();
     let else_leaves = prover_else(walk, else_branch, &mut else_scope, fails, &else_facts, nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
-    if !(then_leaves && else_leaves) { prover_join(walk, scope, &then_scope, then_leaves, then_branch, &else_scope, else_leaves, else_branch, &span, words); }
+    if !(then_leaves && else_leaves) { prover_join(walk, scope, then_scope, then_leaves, then_branch, else_scope, else_leaves, else_branch, &span, words); }
     if then_leaves && else_leaves { return true; }
     if then_leaves {
         scope.facts.extend(else_facts.iter().cloned());
@@ -1798,14 +1798,14 @@ pub(crate) fn prover_else(walk: &mut ProverWalk, else_branch: Option<&Block>, el
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_join(walk: &mut ProverWalk, scope: &mut ProverScope, then_scope: &ProverScope, then_leaves: bool, then_branch: &Block, else_scope: &ProverScope, else_leaves: bool, else_branch: Option<&Block>, span: &Span, words: &winnow_grammar::InternerContext) {
+pub(crate) fn prover_join(walk: &mut ProverWalk, scope: &mut ProverScope, then_scope: ProverScope, then_leaves: bool, then_branch: &Block, else_scope: ProverScope, else_leaves: bool, else_branch: Option<&Block>, span: &Span, words: &winnow_grammar::InternerContext) {
     if scope.mutables.is_empty() { return; }
     let mut then_assigns = assigned_in(then_branch, words);
     prover_lengths_changed(&mut then_assigns, then_branch, &scope, &walk.state.readers, words);
     let mut else_assigns = prover_else_assigns(else_branch, words);
     prover_else_lengths_changed(&mut else_assigns, else_branch, &scope, &walk.state.readers, words);
     if !prover_changes_followed(&scope, &then_assigns) && !prover_changes_followed(&scope, &else_assigns) { return; }
-    let sides = vec![ProverArm { scope: then_scope.clone(), leaves: then_leaves, assigns: then_assigns, own: prover_own_names(then_branch, words), tag: format!("{}t", span.start) }, ProverArm { scope: else_scope.clone(), leaves: else_leaves, assigns: else_assigns, own: prover_else_own_names(else_branch, words), tag: format!("{}e", span.start) }];
+    let sides = vec![ProverArm { scope: then_scope, leaves: then_leaves, assigns: then_assigns, own: prover_own_names(then_branch, words), tag: format!("{}t", span.start) }, ProverArm { scope: else_scope, leaves: else_leaves, assigns: else_assigns, own: prover_else_own_names(else_branch, words), tag: format!("{}e", span.start) }];
     prover_join_arms(walk, scope, &sides, &span);
 }
 

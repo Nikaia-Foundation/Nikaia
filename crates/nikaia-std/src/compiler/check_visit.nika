@@ -149,22 +149,27 @@ fn check_visit_preorder(expr: ref Expr) -> Vec[ref Expr] {
 	return out
 }
 
-/// `check_visit_preorder`, pushed to the end of `out`. **One stack, not two
-/// lists per node** (#2382): what is still to visit waits on the stack, each
-/// node's children pushed onto it and turned last-first, so the first child is
-/// visited next, which is the order of the recursive walk. A leaf allocates
-/// nothing: the stack starts with the root's children, not the root.
+/// `check_visit_preorder`, pushed to the end of `out`. **No list but `out`**
+/// (#2382): what is still to visit waits in `out` behind the node being
+/// visited, at `at`; each node's children, pushed to the end, are turned to
+/// stand right behind it, before what waited already, so the first child is
+/// visited next, which is the order of the recursive walk. Everything before
+/// `at` is visited.
 fn check_visit_preorder_into(expr: ref Expr, mut out: Vec[ref Expr]) {
+	let mut at = out.len()
 	out.push(expr)
-	let mut waiting: Vec[ref Expr] = []
-	check_visit_children_into(expr, waiting)
-	waiting.reverse()
-	while waiting.len() > 0 {
-		let next = waiting.pop() ?? return
-		out.push(next)
-		let start = waiting.len()
-		check_visit_children_into(next, waiting)
-		waiting[start..].reverse()
+	while at < out.len() {
+		let next = out[at]
+		let end = out.len()
+		check_visit_children_into(next, out)
+		let added = out.len() - end
+		at = at + 1
+		if added > 0 && end > at {
+			// `waiting ++ children` becomes `children ++ waiting`.
+			out[at..].reverse()
+			out[at..<at + added].reverse()
+			out[at + added..].reverse()
+		}
 	}
 }
 
@@ -182,23 +187,23 @@ fn check_visit_has_holes(expr: ref Expr) -> bool {
 fn check_visit_stmt(stmt: ref Stmt) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
 	match stmt {
-		Stmt::Let { value, .. } => out.extend(check_visit_preorder(value)),
-		Stmt::Comptime { value, .. } => out.extend(check_visit_preorder(value)),
+		Stmt::Let { value, .. } => check_visit_preorder_into(value, out),
+		Stmt::Comptime { value, .. } => check_visit_preorder_into(value, out),
 		Stmt::Assign { target, value, .. } => {
-			out.extend(check_visit_preorder(target))
-			out.extend(check_visit_preorder(value))
+			check_visit_preorder_into(target, out)
+			check_visit_preorder_into(value, out)
 		},
-		Stmt::For { iter, .. } => out.extend(check_visit_preorder(iter)),
-		Stmt::While { cond, .. } => out.extend(check_visit_preorder(cond)),
+		Stmt::For { iter, .. } => check_visit_preorder_into(iter, out),
+		Stmt::While { cond, .. } => check_visit_preorder_into(cond, out),
 		Stmt::Return(value) => {
 			if value != null {
-				out.extend(check_visit_preorder(value ?? return out))
+				check_visit_preorder_into(value ?? return out, out)
 			}
 		},
 		Stmt::Break => {},
 		Stmt::Continue => {},
-		Stmt::Expr(inner) => out.extend(check_visit_preorder(inner)),
-		Stmt::Emit(inner) => out.extend(check_visit_preorder(inner)),
+		Stmt::Expr(inner) => check_visit_preorder_into(inner, out),
+		Stmt::Emit(inner) => check_visit_preorder_into(inner, out),
 	}
 	return out
 }
@@ -278,17 +283,17 @@ fn check_visit_stmt_blocks(stmt: ref Stmt) -> Vec[ref Block] {
 	match stmt {
 		Stmt::For { body, .. } => out.push(body),
 		Stmt::While { body, .. } => out.push(body),
-		Stmt::Let { value, .. } => out.extend(check_visit_expr_blocks(value)),
-		Stmt::Comptime { value, .. } => out.extend(check_visit_expr_blocks(value)),
-		Stmt::Expr(value) => out.extend(check_visit_expr_blocks(value)),
-		Stmt::Emit(value) => out.extend(check_visit_expr_blocks(value)),
+		Stmt::Let { value, .. } => check_visit_expr_blocks_into(value, out),
+		Stmt::Comptime { value, .. } => check_visit_expr_blocks_into(value, out),
+		Stmt::Expr(value) => check_visit_expr_blocks_into(value, out),
+		Stmt::Emit(value) => check_visit_expr_blocks_into(value, out),
 		Stmt::Assign { target, value, .. } => {
-			out.extend(check_visit_expr_blocks(target))
-			out.extend(check_visit_expr_blocks(value))
+			check_visit_expr_blocks_into(target, out)
+			check_visit_expr_blocks_into(value, out)
 		},
 		Stmt::Return(value) => {
 			if value != null {
-				out.extend(check_visit_expr_blocks(value ?? return out))
+				check_visit_expr_blocks_into(value ?? return out, out)
 			}
 		},
 		Stmt::Break => {},
