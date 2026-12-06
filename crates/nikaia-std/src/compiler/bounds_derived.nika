@@ -279,7 +279,19 @@ fn derived_of(
 		for item in program.items {
 			match item.node {
 				Item::Fn { .. } => {
-					if derived_again(derived, item.node, at, false, handed[at], was, defined, everywhere, steps, counts, words) {
+					if derived_again(
+						derived,
+						item.node,
+						at,
+						false,
+						handed[at],
+						was,
+						defined,
+						everywhere,
+						steps,
+						counts,
+						words,
+					) {
 						changed = true
 					}
 					at += 1
@@ -287,7 +299,19 @@ fn derived_of(
 				Item::Impl { trait_name, methods, .. } => {
 					for method in methods {
 						if trait_name == null
-							&& derived_again(derived, method.node, at, true, handed[at], was, defined, everywhere, steps, counts, words) {
+							&& derived_again(
+								derived,
+								method.node,
+								at,
+								true,
+								handed[at],
+								was,
+								defined,
+								everywhere,
+								steps,
+								counts,
+								words,
+							) {
 								changed = true
 							}
 						at += 1
@@ -434,12 +458,24 @@ fn derived_again(
 	}
 	let gate = derived.gates[text]?.clone() ?? ""
 	if gate != ""
-		&& gate != "a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)" {
+		&& gate
+		!= "a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)" {
 			return false
 		}
 	derived.functions.remove(text)
 	derived.gates.remove(text)
-	derived_candidate(derived, item, position, method, defined, everywhere, steps, counts, passed, words)
+	derived_candidate(
+		derived,
+		item,
+		position,
+		method,
+		defined,
+		everywhere,
+		steps,
+		counts,
+		passed,
+		words,
+	)
 	return true
 }
 
@@ -478,7 +514,11 @@ fn derived_handed(
 						let mut paths: Vec[String] = []
 						for arg in args {
 							let path = path_of(arg, words) ?? ""
-							paths.push(if path != "" && kept.contains(path_root(path)) { path } else { "" })
+							paths.push(if path != "" && kept.contains(path_root(path)) {
+								path
+							} else {
+								""
+							})
 						}
 						out.push((callee, paths))
 					},
@@ -515,7 +555,10 @@ fn derived_put(side: ref String, params: ref Vec[String], paths: ref Vec[String]
 /// and D15, ADR-prover-checks-v1 D13, #3199): each claim of a candidate
 /// the caller calls, its sides put in from the call's arguments, where
 /// both name only the caller's parameters.
-fn derived_passed(handed: ref Vec[(String, Vec[String])], derived: ref Derived) -> Vec[DerivedClaim] {
+fn derived_passed(
+	handed: ref Vec[(String, Vec[String])],
+	derived: ref Derived,
+) -> Vec[DerivedClaim] {
 	let mut out: Vec[DerivedClaim] = []
 	for (callee, paths) in handed {
 		let function = derived.functions[callee] ?? continue
