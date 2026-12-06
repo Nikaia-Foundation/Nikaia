@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" viewBox="0 0 900 340" font-family="sans-serif" font-size="12">
+<rect width="900" height="340" fill="#ffffff"/>
+<text x="60" y="24" font-size="14" font-weight="bold">game: Nikaia's instructions ÷ the Rust entry's, last 30 days</text>
+<line x1="60" y1="280" x2="660" y2="280" stroke="#dddddd"/>
+<text x="52" y="284" text-anchor="end">1/2</text>
+<line x1="60" y1="240" x2="660" y2="240" stroke="#000000"/>
+<text x="52" y="244" text-anchor="end">1</text>
+<line x1="60" y1="200" x2="660" y2="200" stroke="#dddddd"/>
+<text x="52" y="204" text-anchor="end">2</text>
+<line x1="60" y1="160" x2="660" y2="160" stroke="#dddddd"/>
+<text x="52" y="164" text-anchor="end">4</text>
+<line x1="60" y1="120" x2="660" y2="120" stroke="#dddddd"/>
+<text x="52" y="124" text-anchor="end">8</text>
+<line x1="60" y1="80" x2="660" y2="80" stroke="#dddddd"/>
+<text x="52" y="84" text-anchor="end">16</text>
+<line x1="60" y1="40" x2="660" y2="40" stroke="#dddddd"/>
+<text x="52" y="44" text-anchor="end">32</text>
+<text x="664" y="244">Rust</text>
+<line x1="80" y1="280" x2="80" y2="284" stroke="#000000"/>
+<text x="80" y="298" text-anchor="middle">11-08</text>
+<line x1="225" y1="280" x2="225" y2="284" stroke="#000000"/>
+<text x="225" y="298" text-anchor="middle">11-15</text>
+<line x1="370" y1="280" x2="370" y2="284" stroke="#000000"/>
+<text x="370" y="298" text-anchor="middle">11-22</text>
+<line x1="515" y1="280" x2="515" y2="284" stroke="#000000"/>
+<text x="515" y="298" text-anchor="middle">11-29</text>
+<line x1="660" y1="280" x2="660" y2="284" stroke="#000000"/>
+<text x="660" y="298" text-anchor="middle">12-06</text>
+<polyline points="391,211 660,219" fill="none" stroke="#1f77b4" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="211" r="2.5" fill="#1f77b4"/>
+<circle cx="660" cy="219" r="2.5" fill="#1f77b4"/>
+<polyline points="391,226 660,227" fill="none" stroke="#1f77b4" stroke-width="1.5"/>
+<circle cx="391" cy="226" r="2.5" fill="#1f77b4"/>
+<circle cx="660" cy="227" r="2.5" fill="#1f77b4"/>
+<line x1="700" y1="40" x2="720" y2="40" stroke="#1f77b4" stroke-width="3"/>
+<text x="726" y="44">n-body</text>
+<polyline points="391,219 660,220" fill="none" stroke="#ff7f0e" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="219" r="2.5" fill="#ff7f0e"/>
+<circle cx="660" cy="220" r="2.5" fill="#ff7f0e"/>
+<polyline points="391,253 660,252" fill="none" stroke="#ff7f0e" stroke-width="1.5"/>
+<circle cx="391" cy="253" r="2.5" fill="#ff7f0e"/>
+<circle cx="660" cy="252" r="2.5" fill="#ff7f0e"/>
+<line x1="700" y1="58" x2="720" y2="58" stroke="#ff7f0e" stroke-width="3"/>
+<text x="726" y="62">spectral-norm</text>
+<polyline points="391,130 660,137" fill="none" stroke="#2ca02c" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="130" r="2.5" fill="#2ca02c"/>
+<circle cx="660" cy="137" r="2.5" fill="#2ca02c"/>
+<polyline points="391,222 660,221" fill="none" stroke="#2ca02c" stroke-width="1.5"/>
+<circle cx="391" cy="222" r="2.5" fill="#2ca02c"/>
+<circle cx="660" cy="221" r="2.5" fill="#2ca02c"/>
+<line x1="700" y1="76" x2="720" y2="76" stroke="#2ca02c" stroke-width="3"/>
+<text x="726" y="80">fannkuch-redux</text>
+<polyline points="391,170 660,170" fill="none" stroke="#d62728" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="170" r="2.5" fill="#d62728"/>
+<circle cx="660" cy="170" r="2.5" fill="#d62728"/>
+<line x1="700" y1="94" x2="720" y2="94" stroke="#d62728" stroke-width="3"/>
+<text x="726" y="98">binary-trees</text>
+<polyline points="391,174 660,182" fill="none" stroke="#9467bd" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="174" r="2.5" fill="#9467bd"/>
+<circle cx="660" cy="182" r="2.5" fill="#9467bd"/>
+<polyline points="391,254 660,255" fill="none" stroke="#9467bd" stroke-width="1.5"/>
+<circle cx="391" cy="254" r="2.5" fill="#9467bd"/>
+<circle cx="660" cy="255" r="2.5" fill="#9467bd"/>
+<line x1="700" y1="112" x2="720" y2="112" stroke="#9467bd" stroke-width="3"/>
+<text x="726" y="116">fasta</text>
+<polyline points="391,183 660,180" fill="none" stroke="#8c564b" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="183" r="2.5" fill="#8c564b"/>
+<circle cx="660" cy="180" r="2.5" fill="#8c564b"/>
+<polyline points="391,245 660,241" fill="none" stroke="#8c564b" stroke-width="1.5"/>
+<circle cx="391" cy="245" r="2.5" fill="#8c564b"/>
+<circle cx="660" cy="241" r="2.5" fill="#8c564b"/>
+<line x1="700" y1="130" x2="720" y2="130" stroke="#8c564b" stroke-width="3"/>
+<text x="726" y="134">k-nucleotide</text>
+<polyline points="391,63 660,65" fill="none" stroke="#e377c2" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="63" r="2.5" fill="#e377c2"/>
+<circle cx="660" cy="65" r="2.5" fill="#e377c2"/>
+<polyline points="391,144 660,158" fill="none" stroke="#e377c2" stroke-width="1.5"/>
+<circle cx="391" cy="144" r="2.5" fill="#e377c2"/>
+<circle cx="660" cy="158" r="2.5" fill="#e377c2"/>
+<line x1="700" y1="148" x2="720" y2="148" stroke="#e377c2" stroke-width="3"/>
+<text x="726" y="152">reverse-complement</text>
+<polyline points="391,230 660,230" fill="none" stroke="#7f7f7f" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="230" r="2.5" fill="#7f7f7f"/>
+<circle cx="660" cy="230" r="2.5" fill="#7f7f7f"/>
+<line x1="700" y1="166" x2="720" y2="166" stroke="#7f7f7f" stroke-width="3"/>
+<text x="726" y="170">json-small</text>
+<polyline points="391,247 660,268" fill="none" stroke="#bcbd22" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="247" r="2.5" fill="#bcbd22"/>
+<circle cx="660" cy="268" r="2.5" fill="#bcbd22"/>
+<line x1="700" y1="184" x2="720" y2="184" stroke="#bcbd22" stroke-width="3"/>
+<text x="726" y="188">json-large</text>
+<polyline points="391,251 660,280" fill="none" stroke="#17becf" stroke-width="1.5" stroke-dasharray="6 4"/>
+<circle cx="391" cy="251" r="2.5" fill="#17becf"/>
+<circle cx="660" cy="280" r="2.5" fill="#17becf"/>
+<line x1="700" y1="202" x2="720" y2="202" stroke="#17becf" stroke-width="3"/>
+<text x="726" y="206">json-deep</text>
+<text x="700" y="230">dashed: as first written</text>
+<text x="700" y="246">solid: written for speed</text>
+</svg>
