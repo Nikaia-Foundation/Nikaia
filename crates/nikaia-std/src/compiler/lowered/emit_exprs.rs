@@ -154,7 +154,7 @@ impl EmitState {
         let range = matches!(index, Expr::Range { .. });
         range || self.facts.slice_indices.contains(&node_key(index))
     }
-    pub(crate) fn walked_parameter<'r>(&self, world: &EmitWorld<'r, 'r, 'r, 'r>, item: &Item) -> &'r str {
+    pub(crate) fn walked_parameter<'r>(&self, world: &'r EmitWorld<'r, 'r, 'r, 'r>, item: &Item) -> &'r str {
         match item {
             Item::Fn { generics, .. } => self.first_generic(world.words, generics),
             _ => "",

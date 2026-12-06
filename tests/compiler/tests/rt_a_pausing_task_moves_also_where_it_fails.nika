@@ -1,0 +1,45 @@
+// A pausing task that shares nothing moves to the pool also where it may
+// fail (ADR-async-v7 D45, #3389): on a pool above one thread, a task whose
+// body throws (`throws`), and one that leaves early with `return`, resume on
+// a thread of the pool after their pauses (`thread::id()` differs from the
+// main line's), and their value, their error and their early value come back
+// where they are joined. A task that starts a group of its own (`own group`)
+// stays on its group's thread, since that group takes its gates from the
+// task's frame there (D15, D38); its own tasks, which share nothing, move.
+// The lowered Rust names `task::moved` for each of the five that move.
+// Before, a body holding a `?` or a `return` stayed in place.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+	fs::write("pool-2.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::thread\nuse std::time\n\nstruct Boom { code: i64 }\n\nimpl Error for Boom {\n\tfn message(ref self) -> String {\n\t\treturn f\"boom {self.code}\"\n\t}\n}\n\nfn away(main: thread::Id) -> bool {\n\tlet mut round = 0\n\twhile round < 3 {\n\t\ttime::sleep(1.millis())\n\t\tround += 1\n\t}\n\treturn thread::id() != main\n}\n\nfn step(n: i64, main: thread::Id) -> String throws {\n\tlet moved = away(main)\n\tif n < 0 {\n\t\tthrow Boom { code: n }\n\t}\n\treturn f\"{moved} {n * 2}\"\n}\n\nfn throws_ok() -> String throws {\n\tlet main = thread::id()\n\tlet a = async(handle) fn { step(1, main) }\n\treturn a.join()\n}\n\nfn throws_failing() -> String throws {\n\tlet main = thread::id()\n\tlet a = async(handle) fn { step(-3, main) }\n\treturn a.join()\n}\n\nfn returns_early(n: i64) -> String {\n\tlet main = thread::id()\n\tlet a = async(handle) fn {\n\t\tlet moved = away(main)\n\t\tif n > 2 {\n\t\t\treturn f\"{moved} early {n}\"\n\t\t}\n\t\tf\"{moved} late {n}\"\n\t}\n\treturn a.join()\n}\n\nfn own_group() -> String {\n\tlet main = thread::id()\n\tlet a = async(handle) fn {\n\t\tlet x = async(handle) fn { away(main) }\n\t\tlet y = async(handle) fn { away(main) }\n\t\tlet moved = away(main)\n\t\tf\"{moved} {x.join()} {y.join()}\"\n\t}\n\treturn a.join()\n}\n\nfn main() throws {\n\tprintln(f\"throws, ok: {throws_ok()}\")\n\tlet failed = throws_failing() catch { f\"caught {error.message()}\" }\n\tprintln(f\"throws, failing: {failed}\")\n\tprintln(f\"returns early: {returns_early(5)}\")\n\tprintln(f\"returns late: {returns_early(1)}\")\n\tprintln(f\"own group: {own_group()}\")\n}\n",
+	)
+	let lowered = process::run(toolchain(), ["lower", "child.nika"]; dir: tmp.path().to_text())
+	let count = process::run("grep", ["-c", "nikaia_std::task::moved(", "child.rs"]; dir: tmp.path().to_text())
+	println(f"lowered, exit {lowered.code}: {count.stdout.trim()} moved")
+	for setting in ["1", "2"] {
+		let out = process::run(
+			toolchain(),
+			["run", "child.nika"]; dir: tmp.path().to_text(),
+			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
+		)
+		println(f"user-pool {setting}, exit {out.code}:")
+		println(out.stdout.trim())
+		if out.code != 0 {
+			println(out.stderr.trim())
+		}
+	}
+}

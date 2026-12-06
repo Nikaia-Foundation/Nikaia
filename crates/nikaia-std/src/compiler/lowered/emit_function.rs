@@ -328,7 +328,13 @@ impl EmitState {
                                     let one = *unsafe { nikaia_std::proven::read(&carrying, (0) as usize) };
                                     let lent = self.emit_fn_lends(world, &key, one) && !self.emit_fn_written_as_view(&key, one);
                                     let changed = self.emit_fn_changes(&key, &emit_text(world, nikaia_std::index::get(&args, nikaia_std::index::at(one)).name));
-                                    if !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && (lent || changed) { inner_views.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name); }
+                                    let mut own_text = false;
+                                    if lent && !changed && emit_text(world, ty.name) == "String" && ty.generics.is_empty() && !ty.is_nullable {
+                                        let mut callers: collections::BTreeSet<String> = collections::BTreeSet::new();
+                                        callers.insert(format!("S|{}#{}", own_name, one));
+                                        own_text = emit_lends_own_text(world, body, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty, &mut callers);
+                                    }
+                                    if !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && !own_text && (lent || changed) { inner_views.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name); }
                                 } else if carrying.len() > 1 {
                                     let mut all: Vec<winnow_grammar::Symbol> = vec![];
                                     let mut names: Vec<String> = vec![];
@@ -456,19 +462,20 @@ impl EmitState {
                     let mut lends_own = true;
                     match ret_type {
                         Some(each) => {
-                            if source_mixed || each.either {
+                            let text_result = emit_text(world, each.name) == "String" && each.generics.is_empty() && !each.is_nullable;
+                            if source_mixed || each.either || text_result {
                                 let mut callers: collections::BTreeSet<String> = collections::BTreeSet::new();
                                 callers.insert(format!("S|{}#{}", own_name, at));
                                 if unsafe { nikaia_std::proven::read(&args, (at) as usize) }.mutable && !unsafe { nikaia_std::proven::read(&args, (at) as usize) }.keep { callers.insert(String::from("|mut")); }
                                 lends_own = emit_lends_own_text(world, body, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty, &mut callers);
-                            }
+                            } else { lends_own = false; }
                         },
                         None => { },
                     }
                     source_mixed = source_mixed && lends_own;
                     if self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && self.borrows(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name) && unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.is_empty() {
                         match ret_type {
-                            Some(each) => { source_nested = (!each.either || !lends_own) && !source_mixed && (each.name != unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name || !emit_holds_a_ref_of_a_type(world, each)); },
+                            Some(each) => { source_nested = !lends_own && !source_mixed && (each.name != unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name || !emit_holds_a_ref_of_a_type(world, each)); },
                             None => { },
                         }
                     }

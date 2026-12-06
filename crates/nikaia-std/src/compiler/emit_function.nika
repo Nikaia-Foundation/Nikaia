@@ -674,8 +674,28 @@ impl EmitState {
 										key,
 										emit_text(world, args[one].name),
 									)
+									// **Text the parameter itself holds is a borrow
+									// of it** (#3183): `n.tag.trim()` of an owned
+									// `tag` views `n`, not what `n` views.
+									let mut own_text = false
+									if lent
+										&& !changed
+										&& emit_text(world, ty.name) == "String"
+										&& ty.generics.is_empty()
+										&& !ty.is_nullable {
+											let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
+											callers.insert(f"S|{own_name}#{one}")
+											own_text = emit_lends_own_text(
+												world,
+												body,
+												emit_text(world, args[one].name),
+												args[one].ty,
+												callers,
+											)
+										}
 									if !args[one].ty.is_view
 										&& !args[one].ty.either
+										&& !own_text
 										&& (lent || changed) {
 											inner_views.push(args[one].name)
 										}
@@ -974,7 +994,14 @@ impl EmitState {
 					let mut lends_own = true
 					match ret_type {
 						each => {
-							if source_mixed || each.either {
+							// A text result too (#3183): `again(n: ref Node) ->
+							// String` handing back `n.tag`, an owned field, is a
+							// borrow of `n`, `fn again<'r>(n: &'r Node<'_>) ->
+							// &'r str`, not of what `n` views.
+							let text_result = emit_text(world, each.name) == "String"
+								&& each.generics.is_empty()
+								&& !each.is_nullable
+							if source_mixed || each.either || text_result {
 								let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
 								callers.insert(f"S|{own_name}#{at}")
 								if args[at].mutable && !args[at].keep {
@@ -987,6 +1014,9 @@ impl EmitState {
 									args[at].ty,
 									callers,
 								)
+							} else {
+								// Not judged: what the parameter views.
+								lends_own = false
 							}
 						},
 						null => {},
@@ -1000,7 +1030,7 @@ impl EmitState {
 									// A result both kinds flow into may hand back
 									// the parameter's own text, so it is a borrow
 									// of the parameter (#1341).
-									source_nested = (!each.either || !lends_own)
+									source_nested = !lends_own
 										&& !source_mixed
 										&& (each.name != args[at].ty.name || !emit_holds_a_ref_of_a_type(
 											world,
