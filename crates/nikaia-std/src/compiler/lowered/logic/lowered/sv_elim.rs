@@ -661,7 +661,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let names: Vec<String> = vec![String::from("a"), String::from("b"), String::from("c"), String::from("d"), String::from("e")];
     let mut out: String = String::from("70241a + 76389b + 66512c + 11267d + 9158e = 82, 55644a + 74117b - 29262c - 76416d - 75644e = -175, -5 <= a..e <= 5\n"); #[allow(clippy::redundant_locals)] let names = names;
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names, &sv_omega_test_big(), "")));
-    let expected = vec!["70241a + 76389b + 66512c + 11267d + 9158e = 82, 55644a + 74117b - 29262c - 76416d - 75644e = -175, -5 <= a..e <= 5", "  exact: conflict; 31 extend, 360 combine, 18 round, 1 farkas, 1 learn; checked"];
+    let expected = vec!["70241a + 76389b + 66512c + 11267d + 9158e = 82, 55644a + 74117b - 29262c - 76416d - 75644e = -175, -5 <= a..e <= 5", "  exact: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; checked"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
@@ -694,7 +694,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut out: String = String::from("broken: the first extension's divisor one too large, the first rounding by 1 (none)\n"); #[allow(clippy::redundant_locals)] let names = names;
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names.copy_owned(), &sv_omega_test_big(), "divisor")));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names, &sv_omega_test_big(), "round")));
-    let expected = vec!["broken: the first extension's divisor one too large, the first rounding by 1 (none)", "  exact, divisor: conflict; 31 extend, 360 combine, 18 round, 1 farkas, 1 learn; rejected at 17: round: the coefficient -9160 of x5 is not divisible by 9159", "  exact, round: conflict; 31 extend, 360 combine, 18 round, 1 farkas, 1 learn; rejected at 39: round: the coefficient -707520802296 of x0 is not divisible by 298"];
+    let expected = vec!["broken: the first extension's divisor one too large, the first rounding by 1 (none)", "  exact, divisor: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; rejected at 17: round: the coefficient -9160 of x5 is not divisible by 9159", "  exact, round: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; rejected at 39: round: the coefficient -707520802296 of x0 is not divisible by 298"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

@@ -931,7 +931,7 @@ test "two equalities with five-digit coefficients are refuted without overflow" 
 	out = out + sv_omega_test_run("exact", names, sv_omega_test_big(), "")
 	let expected = [
 		"70241a + 76389b + 66512c + 11267d + 9158e = 82, 55644a + 74117b - 29262c - 76416d - 75644e = -175, -5 <= a..e <= 5",
-		"  exact: conflict; 31 extend, 360 combine, 18 round, 1 farkas, 1 learn; checked",
+		"  exact: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; checked",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -970,8 +970,8 @@ test "the elimination's log broken twice is rejected each time" {
 	out = out + sv_omega_test_run("exact", names, sv_omega_test_big(), "round")
 	let expected = [
 		"broken: the first extension's divisor one too large, the first rounding by 1 (none)",
-		"  exact, divisor: conflict; 31 extend, 360 combine, 18 round, 1 farkas, 1 learn; rejected at 17: round: the coefficient -9160 of x5 is not divisible by 9159",
-		"  exact, round: conflict; 31 extend, 360 combine, 18 round, 1 farkas, 1 learn; rejected at 39: round: the coefficient -707520802296 of x0 is not divisible by 298",
+		"  exact, divisor: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; rejected at 17: round: the coefficient -9160 of x5 is not divisible by 9159",
+		"  exact, round: conflict; 31 extend, 359 combine, 18 round, 1 farkas, 1 learn; rejected at 39: round: the coefficient -707520802296 of x0 is not divisible by 298",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

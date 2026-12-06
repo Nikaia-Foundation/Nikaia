@@ -2311,8 +2311,8 @@ signature = "(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, budget: ref L
 sync = "inferred"
 panics = true
 touches = []
-views = ["present: borrowed", "quotients: borrowed", "ups: borrowed", "downs: borrowed"]
-signature = "(present: ref Vec[bool], quotients: ref Vec[bool], ups: ref Vec[i64], downs: ref Vec[i64]) -> i64"
+views = ["present: borrowed", "quotients: borrowed", "ups: borrowed", "downs: borrowed", "tried: borrowed"]
+signature = "(present: ref Vec[bool], quotients: ref Vec[bool], ups: ref Vec[i64], downs: ref Vec[i64], tried: ref Vec[bool]) -> i64"
 
 [fn."lg_follow"]
 sync = "inferred"
