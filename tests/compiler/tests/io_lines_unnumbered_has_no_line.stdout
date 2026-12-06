@@ -1,0 +1,6 @@
+read: one
+read: two
+standard input: line -1, byte 10, 6 bytes
+not valid UTF-8: standard input (byte 10)
+read: four
+the last walk read 1

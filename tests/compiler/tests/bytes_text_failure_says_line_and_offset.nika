@@ -1,0 +1,22 @@
+// `b.text()` over bytes whose second line holds a byte that is not UTF-8
+// throws `NotText`, and its `io::BadText` is found on the failure path: the
+// line, counted from 1, the first bad byte's offset, counted from 0, and the
+// bad line as a view, without its newline (ADR-not-text-v1 D1, D2).
+use std::io
+
+fn main() throws {
+	let b = Bytes([104, 105, 10, 104, 255, 33, 10, 120])
+	let text = b.text() catch {
+		match error {
+			io::IoError::NotText(t) => {
+				println(f"{t.what}: line {t.line ?? 0}, byte {t.offset}, {t.bytes.len()} bytes: {t.bytes[0]} {t.bytes[1]} {t.bytes[2]}")
+			}
+			else => println("another failure"),
+		}
+		println(error.message())
+		"refused"
+	}
+	println(text)
+	let good = Bytes([111, 107])
+	println(good.text())
+}

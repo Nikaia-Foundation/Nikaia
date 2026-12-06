@@ -12,12 +12,12 @@
 [10, 20]
 held
 == then: exit 1
-Error: not valid UTF-8: standard input
+Error: not valid UTF-8: standard input:3 (byte 4)
 == past: exit 0
 [5]
 held
 == count: exit 1
-Error: not valid UTF-8: standard input
+Error: not valid UTF-8: standard input:3 (byte 4)
 == nth: exit 0
 4
 held

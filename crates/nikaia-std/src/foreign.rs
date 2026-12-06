@@ -83,8 +83,15 @@ impl CStr {
         self.0
             .to_string()
             .map(crate::block::Text::from)
-            .map_err(|_| {
-                crate::io::IoError::NotText("a C string this program was handed".to_string())
+            .map_err(|e| {
+                // The C string's bytes are not reached outside `c-text`: the
+                // offset is said, the bytes and the line are not.
+                crate::io::IoError::NotText(Box::new(crate::io::BadText {
+                    what: "a C string this program was handed".to_string(),
+                    bytes: crate::bytes::Bytes::new(),
+                    offset: e.valid_up_to() as i64,
+                    line: None,
+                }))
             })
     }
 }

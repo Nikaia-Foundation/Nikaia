@@ -122,7 +122,17 @@ pub mod path {
     pub fn to_text(p: &FilePath) -> Result<crate::block::Text, crate::io::IoError> {
         match p.to_str() {
             Some(text) => Ok(crate::block::Text::from(text)),
-            None => Err(crate::io::IoError::NotText(p.display().to_string())),
+            None => {
+                let name = p.as_os_str().as_encoded_bytes();
+                let at = std::str::from_utf8(name)
+                    .err()
+                    .map_or(0, |e| e.valid_up_to());
+                Err(crate::io::BadText::in_slice(
+                    p.display().to_string(),
+                    name,
+                    at,
+                ))
+            }
         }
     }
 
@@ -864,9 +874,8 @@ impl Pages {
     /// The mapping as text: `NotText` naming the file and the earliest bad
     /// byte, the failure `fs::read_to_string` reports for the same file.
     pub fn text(&self) -> Result<&str, crate::io::IoError> {
-        self.checked().map_err(|at| {
-            crate::io::IoError::NotText(format!("{} (at byte {at})", self.asked.display()))
-        })
+        self.checked()
+            .map_err(|at| crate::io::BadText::in_slice(self.asked.display().to_string(), self, at))
     }
 }
 
@@ -940,7 +949,11 @@ impl Mapped {
     /// first call checks the whole mapping, in chunks across the pool, and
     /// every later one hands back the same view without checking again.
     pub fn text(&self) -> Result<&str, crate::io::IoError> {
-        self.pages.text()
+        // The bad line is a view of the mapping, found on the failure path
+        // (ADR-not-text-v1 D1, D2).
+        self.pages.checked().map_err(|at| {
+            crate::io::BadText::in_whole(self.pages.asked.display().to_string(), &self.bytes(), at)
+        })
     }
 }
 
@@ -1082,14 +1095,12 @@ pub async fn read_to_string_into(
 /// not, with the name asked for only when the bytes are not text.
 fn text_named(bytes: Vec<u8>, what: impl FnOnce() -> String) -> Result<String, crate::io::IoError> {
     // The same check a mapping's `text()` makes, and the same reason: a parser handed bytes
-    // that are not text would find that out one view at a time.
-    match checked_text::CheckedText::check(bytes) {
-        Ok(text) => Ok(text.into_string()),
-        Err(at) => Err(crate::io::IoError::NotText(format!(
-            "{} (at byte {at})",
-            what()
-        ))),
-    }
+    // that are not text would find that out one view at a time. The bytes come back with
+    // the failure, so the bad line is a view of them (ADR-not-text-v1 D1, D2).
+    String::from_utf8(bytes).map_err(|e| {
+        let at = e.utf8_error().valid_up_to();
+        crate::io::BadText::in_whole(what(), &crate::bytes::Bytes::from(e.into_bytes()), at)
+    })
 }
 
 /// Two files, **both in flight at once**, answered in the order they were

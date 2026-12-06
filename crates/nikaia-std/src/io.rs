@@ -85,8 +85,13 @@ pub enum IoError {
     NotFound(crate::fs::Path),
     /// It is there and this program may not have it.
     PermissionDenied(crate::fs::Path),
-    /// The bytes are not text, and text in this language is UTF-8.
-    NotText(String),
+    /// The bytes are not text, and text in this language is UTF-8: where they
+    /// came from, the bad line, its first bad byte and its line
+    /// ([ADR-not-text-v1](../../../docs/specification/adr/adr-not-text-v1.md) D1).
+    /// Boxed, so that the error stays pointer-sized (D1, ADR-023 D10): every
+    /// step that may fail with it carries its size, the boxed payload costs
+    /// only the failure path.
+    NotText(Box<BadText>),
     /// **The name would leave the root it was given**
     /// ([ADR-108](../../../docs/specification/adr/adr-108.md) D3), and this is
     /// a refusal rather than a rewritten name: a program that quietly serves a
@@ -136,7 +141,9 @@ impl IoError {
         match error.kind() {
             std::io::ErrorKind::NotFound => IoError::NotFound(what.to_path_buf()),
             std::io::ErrorKind::PermissionDenied => IoError::PermissionDenied(what.to_path_buf()),
-            std::io::ErrorKind::InvalidData => IoError::NotText(what.display().to_string()),
+            std::io::ErrorKind::InvalidData => {
+                BadText::in_slice(what.display().to_string(), &[], 0)
+            }
             _ => IoError::Other(format!("{}: {error}", what.display())),
         }
     }
@@ -147,7 +154,8 @@ impl IoError {
             IoError::NotFound(name) | IoError::PermissionDenied(name) | IoError::Outside(name) => {
                 name.to_string_lossy()
             }
-            IoError::NotText(what) | IoError::Other(what) => what.into(),
+            IoError::NotText(bad) => bad.what.as_str().into(),
+            IoError::Other(what) => what.into(),
         }
     }
 }
@@ -159,7 +167,14 @@ impl std::fmt::Display for IoError {
                 write!(f, "no such file or directory: {}", name.display())
             }
             IoError::PermissionDenied(name) => write!(f, "permission denied: {}", name.display()),
-            IoError::NotText(what) => write!(f, "not valid UTF-8: {what}"),
+            IoError::NotText(bad) => match bad.line {
+                Some(line) => write!(
+                    f,
+                    "not valid UTF-8: {}:{line} (byte {})",
+                    bad.what, bad.offset
+                ),
+                None => write!(f, "not valid UTF-8: {} (byte {})", bad.what, bad.offset),
+            },
             IoError::Outside(name) => {
                 write!(
                     f,
@@ -173,6 +188,125 @@ impl std::fmt::Display for IoError {
 }
 
 impl std::error::Error for IoError {}
+
+/// **Where bytes that are not text were, and what they were**
+/// ([ADR-not-text-v1](../../../docs/specification/adr/adr-not-text-v1.md) D1):
+/// `NotText`'s payload.
+///
+/// `what` is where the bytes came from (a file's name, `standard input`),
+/// `bytes` the line that holds the first bad byte, from after the previous
+/// `\n` up to and without its own, `offset` that byte's position from the
+/// start of the input, counted from 0, and `line` its line, counted from 1,
+/// `None` where a stream was read with `numbered: false` (D4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BadText {
+    pub what: String,
+    pub bytes: crate::bytes::Bytes,
+    pub offset: i64,
+    pub line: Option<i64>,
+}
+
+impl BadText {
+    /// **In an input held whole as a `Bytes`**, its first bad byte at `at`:
+    /// the line around it as a view of the input, and its line counted now,
+    /// on the failure path (D2), so the success path counts nothing: the
+    /// `NotText` failure.
+    #[cold]
+    pub fn in_whole(what: impl Into<String>, input: &crate::bytes::Bytes, at: usize) -> IoError {
+        let (from, to, line) = line_around(input.as_slice(), at);
+        IoError::NotText(Box::new(BadText {
+            what: what.into(),
+            bytes: input.cut(from..to),
+            offset: at.min(input.len()) as i64,
+            line: Some(line),
+        }))
+    }
+
+    /// **In bytes held whole that are no shared buffer** (a slice, a name):
+    /// as [`BadText::in_whole`], the line copied, on the failure path only.
+    #[cold]
+    pub fn in_slice(what: impl Into<String>, input: &[u8], at: usize) -> IoError {
+        let (from, to, line) = line_around(input, at);
+        IoError::NotText(Box::new(BadText {
+            what: what.into(),
+            bytes: crate::bytes::Bytes::from(&input[from..to]),
+            offset: at.min(input.len()) as i64,
+            line: Some(line),
+        }))
+    }
+
+    /// **A line of a stream that is not text**: the line `buffer[from..to]`
+    /// (without its line ending), where the stream's input starts the buffer
+    /// (`start`), and the lines that ended before the buffer where they were
+    /// counted (D3, D4). The line is copied: the stream's buffer is read into
+    /// again. Out of line, so the step that reads a line carries none of it.
+    #[cold]
+    #[inline(never)]
+    fn in_stream(
+        buffer: &[u8],
+        from: usize,
+        to: usize,
+        start: u64,
+        before: Option<i64>,
+    ) -> IoError {
+        let line = &buffer[from..to];
+        let bad = std::str::from_utf8(line)
+            .err()
+            .map_or(0, |e| e.valid_up_to());
+        IoError::NotText(Box::new(BadText {
+            what: STDIN.to_string(),
+            bytes: crate::bytes::Bytes::from(line),
+            offset: (start + (from + bad) as u64) as i64,
+            line: before.map(|n| n + newlines_in(&buffer[..from]) + 1),
+        }))
+    }
+}
+
+/// The line of `input` that holds byte `at`, as the range of its bytes
+/// without its `\n`, and its line, counted from 1.
+fn line_around(input: &[u8], at: usize) -> (usize, usize, i64) {
+    let at = at.min(input.len());
+    let from = memchr::memrchr(b'\n', &input[..at]).map_or(0, |n| n + 1);
+    let to = memchr::memchr(b'\n', &input[at..]).map_or(input.len(), |n| at + n);
+    let line = memchr::memchr_iter(b'\n', &input[..from]).count() as i64 + 1;
+    (from, to, line)
+}
+
+/// How many lines `bytes` ends: its `\n`s, counted in 64 byte lanes that
+/// the build vectorizes (a compare and an add a vector, at every CPU level),
+/// the lanes summed once every 255 blocks, before one can overflow, and never
+/// a step a newline (ADR-not-text-v1 D3).
+fn newlines_in(bytes: &[u8]) -> i64 {
+    const LANES: usize = 64;
+    fn add(lanes: &mut [u8; LANES], block: &[u8]) {
+        let block: &[u8; LANES] = block.try_into().expect("a block");
+        for i in 0..LANES {
+            lanes[i] = lanes[i].wrapping_add(u8::from(block[i] == b'\n'));
+        }
+    }
+    fn total(lanes: [u8; LANES]) -> i64 {
+        lanes.iter().map(|&k| i64::from(k)).sum()
+    }
+    let mut n = 0_i64;
+    let mut runs = bytes.chunks_exact(LANES * 255);
+    for run in &mut runs {
+        let mut lanes = [0_u8; LANES];
+        for block in run.chunks_exact(LANES) {
+            add(&mut lanes, block);
+        }
+        n += total(lanes);
+    }
+    let mut lanes = [0_u8; LANES];
+    let mut blocks = runs.remainder().chunks_exact(LANES);
+    for block in &mut blocks {
+        add(&mut lanes, block);
+    }
+    n += total(lanes);
+    for &b in blocks.remainder() {
+        n += i64::from(b == b'\n');
+    }
+    n
+}
 
 /// **`println`, `print`, `eprintln` and `eprint`**
 /// ([ADR-392](../../../docs/specification/adr/adr-392.md)): a failed write to
@@ -266,7 +400,10 @@ pub async fn read_to_string() -> Result<crate::block::Text, IoError> {
     // lossy string. The checked text is a block's, the same memory (#490).
     String::from_utf8(bytes)
         .map(crate::block::Text::from)
-        .map_err(|_| IoError::NotText(STDIN.to_string()))
+        .map_err(|e| {
+            let at = e.utf8_error().valid_up_to();
+            BadText::in_whole(STDIN, &crate::bytes::Bytes::from(e.into_bytes()), at)
+        })
 }
 
 /// All of standard input, as bytes.
@@ -324,7 +461,17 @@ pub async fn read() -> Result<crate::block::List<u8>, IoError> {
 /// stream that neither this language nor the one below has decided.
 /// [`read_to_string`] is the entry that does, for an input a program is willing
 /// to hold whole.
-pub async fn lines() -> Lines {
+///
+/// **`numbered: false` counts no line** ([ADR-not-text-v1](../../../docs/specification/adr/adr-not-text-v1.md)
+/// D4): the lines of standard input are counted a buffer at a time, when the
+/// next read drops what was handed out, so that a line that is not text says
+/// its line; a program that does not want that pays nothing for it, and its
+/// `NotText`'s `line` is `None` from then on, for [`read_line`] too, since
+/// lines not counted cannot be counted again.
+pub async fn lines(numbered: bool) -> Lines {
+    if !numbered {
+        with_held(|held| held.lines = None);
+    }
     Lines {
         _shared: (),
         pool: None,
@@ -398,6 +545,8 @@ static HELD: std::sync::Mutex<Held> = std::sync::Mutex::new(Held {
     at: 0,
     ended: false,
     newlines: Newlines::NONE,
+    start: 0,
+    lines: Some(0),
 });
 
 /// `step` on the process's buffer. The lock is never held across an `await`.
@@ -503,6 +652,12 @@ struct Pool<K: crate::tether::Pooled> {
     /// none.
     reply: std::sync::mpsc::SyncSender<(Vec<u8>, std::io::Result<usize>)>,
     answer: std::sync::mpsc::Receiver<(Vec<u8>, std::io::Result<usize>)>,
+    /// Where the current chunk starts in the input, a byte offset
+    /// (ADR-not-text-v1 D3): one add a read.
+    start: u64,
+    /// The lines that ended before the current chunk starts, counted when a
+    /// read drops them; `None` where the program asked for none (D4).
+    lines: Option<i64>,
 }
 
 /// A checked stretch no line lies in, not even an empty one: nothing of the
@@ -594,6 +749,11 @@ struct Held {
     /// The newlines of `held` found ahead of `at`; forgotten wherever `held`
     /// changes.
     newlines: Newlines,
+    /// Where `held` starts in the input, a byte offset (ADR-not-text-v1 D3).
+    start: u64,
+    /// The lines that ended before `held` starts, `None` once a program asked
+    /// for none to be counted (D4).
+    lines: Option<i64>,
 }
 
 /// **The newlines of a buffer, found a block of 64 bytes at a time**
@@ -746,12 +906,16 @@ impl Lines {
     /// The lines read into a pool whose keeps are `K`.
     fn pooled<K: crate::tether::Pooled>(self, size: i64) -> Lines<K> {
         let size = usize::try_from(size).unwrap_or(2).max(2);
-        let (held, ended) = with_held(|held| {
+        let (held, ended, start, lines) = with_held(|held| {
+            let start = held.start + held.at as u64;
+            let lines = held.lines.map(|n| n + newlines_in(&held.held[..held.at]));
             let rest = held.held.split_off(held.at);
             held.held.clear();
             held.at = 0;
+            held.start = start;
+            held.lines = lines;
             held.newlines.forget();
-            (rest, held.ended)
+            (rest, held.ended, start, lines)
         });
         let (reply, answer) = std::sync::mpsc::sync_channel(1);
         let mut pool = Pool {
@@ -767,6 +931,8 @@ impl Lines {
             over: false,
             reply,
             answer,
+            start,
+            lines,
         };
         let mut first = Pool::<K>::buffer();
         first.extend_from_slice(&held);
@@ -826,7 +992,13 @@ impl<K: crate::tether::Pooled> Lines<K> {
             })),
             // `cut` has already moved past this line and its newline, so the
             // next step reads the line after it, as in [`Lines::next`].
-            None => Some(Err(IoError::NotText(STDIN.to_string()))),
+            None => Some(Err(BadText::in_stream(
+                chunk.bytes.bytes(),
+                from,
+                to,
+                pool.start,
+                pool.lines,
+            ))),
         }
     }
 
@@ -921,6 +1093,12 @@ impl Held {
             self.ended = true;
             return;
         }
+        // What is dropped is counted first, once a buffer, never a line
+        // (ADR-not-text-v1 D3, D4).
+        self.start += self.at as u64;
+        if let Some(lines) = &mut self.lines {
+            *lines += newlines_in(&self.held[..self.at]);
+        }
         self.held.drain(..self.at);
         self.at = 0;
         self.held.extend_from_slice(chunk);
@@ -955,17 +1133,21 @@ impl Held {
             Some(shorter) => shorter,
             None => line,
         };
-        let line = crate::block::Text::from_utf8(crate::block::List::from(line));
+        let text = crate::block::Text::from_utf8(crate::block::List::from(line));
+        let text = text.map_err(|_| {
+            BadText::in_stream(
+                &self.held,
+                self.at,
+                self.at + line.len(),
+                self.start,
+                self.lines,
+            )
+        });
         // Past the line whether it is text or not: a bad line is consumed
         // before its `NotText` goes out, so the next step starts at the next
         // line (Part III 17.1; `\n` is never inside a UTF-8 character).
         self.at += step;
-        Some(line.map_err(|e| {
-            IoError::of(
-                std::io::Error::new(std::io::ErrorKind::InvalidData, e),
-                STDIN,
-            )
-        }))
+        Some(text)
     }
 }
 
@@ -1048,6 +1230,13 @@ impl<K: crate::tether::Pooled> Pool<K> {
     async fn refill(&mut self) -> Result<(), IoError> {
         // The read changes the bytes, and the chunk forgets its stretch.
         self.checked = UNCHECKED;
+        // What the read drops is counted now, once a buffer and never a line
+        // (ADR-not-text-v1 D3, D4), and kept once the read is in.
+        let dropped = self.at;
+        let ended_lines = match self.lines {
+            Some(_) => newlines_in(&self.chunks[self.current].bytes.bytes()[..dropped]),
+            None => 0,
+        };
         {
             use std::io::Write;
             let _ = std::io::stdout().flush();
@@ -1110,6 +1299,10 @@ impl<K: crate::tether::Pooled> Pool<K> {
         chunk.place = place;
         self.current = into;
         self.at = 0;
+        self.start += dropped as u64;
+        if let Some(lines) = &mut self.lines {
+            *lines += ended_lines;
+        }
         self.newlines.none_before(unfinished);
         Ok(())
     }
@@ -1123,9 +1316,14 @@ impl<K: crate::tether::Pooled> Drop for Lines<K> {
         let Some(pool) = self.pool.take() else {
             return;
         };
-        let rest = &pool.chunks[pool.current].bytes.bytes()[pool.at..];
+        let chunk = pool.chunks[pool.current].bytes.bytes();
+        let rest = &chunk[pool.at..];
         let ended = pool.ended;
+        let start = pool.start + pool.at as u64;
+        let lines = pool.lines.map(|n| n + newlines_in(&chunk[..pool.at]));
         with_held(|held| {
+            held.start = start;
+            held.lines = lines;
             let mut back = rest.to_vec();
             back.extend_from_slice(&held.held[held.at..]);
             held.held = back;

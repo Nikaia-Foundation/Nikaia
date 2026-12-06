@@ -15,12 +15,12 @@ end
 end
 == lines, bytes that are not text
 [fine]
-failed: not valid UTF-8: standard input
+failed: not valid UTF-8: standard input:2 (byte 5)
 [last]
 end
 == each, bytes that are not text
 [fine]
-failed: not valid UTF-8: standard input
+failed: not valid UTF-8: standard input:2 (byte 5)
 == whole, written late
 READ[eins
 zwei
