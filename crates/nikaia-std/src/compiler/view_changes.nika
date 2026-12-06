@@ -391,20 +391,10 @@ fn vc_any_watches(views: ref Vec[VcView], root: ref String, path: ref String) ->
 	return false
 }
 
-/// The calls among a statement's own expressions, a literal's holes right
+/// The calls among a statement's own expressions, read off `nodes`, which
+/// `check_visit_stmt_into` gave for `stmt` (#3324): a literal's holes right
 /// after it, in the order they are written; nested blocks are walked apart.
-fn vc_calls(
-	stmt: ref Stmt,
-	ask: ref VcAsk,
-	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-) -> Vec[VcCall] {
-	let mut nodes: Vec[ref Expr] = []
-	check_visit_stmt_into(stmt, nodes)
-	return vc_calls_of(stmt, nodes, ask, holes_of)
-}
-
-/// `vc_calls`, read off `nodes`, which `check_visit_stmt_into` gave for
-/// `stmt` (#3324). An `emit` hands no call here.
+/// An `emit` hands no call here.
 fn vc_calls_of(
 	stmt: ref Stmt,
 	nodes: ref Vec[ref Expr],
@@ -703,6 +693,8 @@ fn vc_changes(
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	walk: ref VcWalk,
+	mut nodes: Vec[ref Expr],
+	mut blocks: Vec[ref Block],
 ) -> bool {
 	match stmt {
 		Stmt::Assign { target, .. } => {
@@ -712,8 +704,12 @@ fn vc_changes(
 		}
 		else => {}
 	}
-	// One list of the statement's nodes gives its calls and its blocks (#3324).
-	let mut nodes: Vec[ref Expr] = []
+	// One list of the statement's nodes gives its calls and its blocks
+	// (#3324); both lists are the walk's, handed down (#3327): `nodes` is
+	// emptied for each statement, done with before the blocks are walked, and
+	// the blocks wait in `blocks` behind those of the statements around, taken
+	// off again before the answer.
+	nodes.clear()
 	check_visit_stmt_into(stmt, nodes)
 	for call in vc_calls_of(stmt, nodes, ask, holes_of) {
 		if call.method {
@@ -731,16 +727,24 @@ fn vc_changes(
 			}
 		}
 	}
-	let mut blocks: Vec[ref Block] = []
+	let start = blocks.len()
 	check_visit_stmt_blocks_of(stmt, nodes, blocks)
-	for inner in blocks {
+	let end = blocks.len()
+	let mut changes = false
+	for at in start..<end {
+		let inner = blocks[at]
 		for each in inner.stmts {
-			if vc_changes(each.node, name, ask, holes_of, walk) {
-				return true
+			if vc_changes(each.node, name, ask, holes_of, walk, nodes, blocks) {
+				changes = true
+				break
 			}
 		}
+		if changes {
+			break
+		}
 	}
-	return false
+	blocks.truncate(start)
+	return changes
 }
 
 /// Whether a call may change its argument `index`: the callee declares
@@ -903,9 +907,12 @@ fn vc_changes_in(
 	views: ref Vec[VcView],
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut nodes: Vec[ref Expr],
 	mut walk: VcWalk,
 ) {
-	let calls = vc_calls(stmt, ask, holes_of)
+	nodes.clear()
+	check_visit_stmt_into(stmt, nodes)
+	let calls = vc_calls_of(stmt, nodes, ask, holes_of)
 	// **A place lent `mut` is not read by the same call** (ADR-views-v4
 	// D11, Part I 2.x): while `put` changes `v` or a part of it, a later
 	// argument does not read `v`.
@@ -1684,6 +1691,9 @@ fn vc_block_from(
 	views.extend(seeds.clone())
 	// The `let`s of this block, by name: the statement and `mut`.
 	let mut declared: collections::BTreeMap[String, (i64, bool)] = collections::BTreeMap()
+	// The lists every statement's walk reuses, one pair per block (#3327).
+	let mut nodes: Vec[ref Expr] = []
+	let mut blocks: Vec[ref Block] = []
 	for j in 0..<block.stmts.len() {
 		let stmt = block.stmts[j]
 		for v in own_from..<views.len() {
@@ -1699,7 +1709,7 @@ fn vc_block_from(
 		}
 		let at = stmt.span.clone()
 		let refused_before = walk.findings.len()
-		vc_changes_in(stmt.node, at, views, ask, holes_of, walk)
+		vc_changes_in(stmt.node, at, views, ask, holes_of, nodes, walk)
 		if walk.findings.len() == refused_before {
 			vc_reads_in(stmt.node, at, views, ask, holes_of, walk)
 		}
@@ -1775,7 +1785,7 @@ fn vc_block_from(
 			}
 			if walk.give_ups.rebound.contains_key(start) && vc_assigns_to(stmt.node, name, ask) {
 				rebound = true
-			} else if vc_changes(stmt.node, name, ask, holes_of, walk) {
+			} else if vc_changes(stmt.node, name, ask, holes_of, walk, nodes, blocks) {
 				other = true
 			}
 		}
@@ -1931,8 +1941,10 @@ fn vc_assign(
 			// Given up (D3): the old data lives on under the old binding, the
 			// new value is a binding of its own.
 			let mut changed = false
+			let mut nodes: Vec[ref Expr] = []
+			let mut blocks: Vec[ref Block] = []
 			for k in j + 1..<block.stmts.len() {
-				if vc_changes(block.stmts[k].node, root, ask, holes_of, walk) {
+				if vc_changes(block.stmts[k].node, root, ask, holes_of, walk, nodes, blocks) {
 					changed = true
 					break
 				}
