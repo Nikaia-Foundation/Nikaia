@@ -730,7 +730,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         }
     }
     if place {
-        let opened: Option<String> = state.a_coalesce_that_may_lend(world, &left, fallback, &other);
+        let opened: Option<String> = state.a_coalesce_that_may_lend(world, value, &left, fallback, &other);
         if opened.is_some() { state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()) }); } else { state.hands_over(world, value, &left, "given to `??`", span); }
     }
     if nullable && check_core_ops_lit_str(fallback) {
@@ -821,7 +821,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
             } else if written == "" && !inner.is_a_view() && !other.is_a_view() { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { format!("The fallback of this `??` is `{}`, but the left side holds `{}`.", found, wanted) }); }
         }
     }
-    let lends = place && state.a_coalesce_that_may_lend(world, &left, fallback, &other).is_some();
+    let lends = place && state.a_coalesce_that_may_lend(world, value, &left, fallback, &other).is_some();
     if nullable && !lends && !other.is_a_view() && !state.jumps(world, fallback) && a_name_or_a_field(fallback) && !state.facts.view_fallbacks.contains(&(id_of(fallback) as i64)) { state.hands_over(world, fallback, &other, "given to `??` as its fallback", span); }
     if nullable && !check_core_ops_nullable(&other) && !state.jumps(world, fallback) { check_overflow_list_into_nullables(state, fallback, &other, &inner); }
     if nullable && check_core_ops_nullable(&other) {
