@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1661] — 2026-12-06
+
+**Builders' changes (#3409, #3411)**
+- A loop takes a `catch` at its end (ADR-loop-failure-v1 D8): `for line in io::lines() { … } catch e { …; continue }` handles a failed step, `continue` reads on, a handler without a jump leaves the loop; over a list or range it is NK1134.
+- Docs: Part III 17.1 states that a caught `NotText` from `io::lines()` reads on from the next line (the bad line is consumed first; UTF-8 resynchronises at `
+`), with a test.
+
 ## [0.0.1660] — 2026-12-06
 
 **Builders' changes (#2812, #3025)**
