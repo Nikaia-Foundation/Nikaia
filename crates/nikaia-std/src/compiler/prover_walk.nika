@@ -733,6 +733,7 @@ fn prover_function(
 			walk.state.summing = []
 			walk.state.unsummed = was_a_test || of_a_trait || key == null || !prover_summable(body)
 			walk.state.option_lists.clear()
+			walk.state.option_carried.clear()
 			raw_sink_mut_starts(walk, key ?? "", body, args, config, program, words, written_of)
 			let leaves = prover_block(
 				walk,
@@ -7741,27 +7742,48 @@ fn raw_sink_options(
 ) {
 	match list {
 		Expr::ListLit { items, .. } => {
-			let sink = ParamSink {
-				index: -1,
-				kind: "option",
-				sink: "the start of an argument of `process::run`, which the program may read as an option",
-				operation: "",
-				root_part: false,
-				guard: "process::is_operand",
-			}
-			let shown = f"{sink.sink}{through}"
-			for item in items {
-				let first = raw_sink_option_judged(walk, item, scope, words, ask, written_of)
-					?? continue
-				raw_sink_checked_part(
+			raw_sink_option_items(
+				walk,
+				items,
+				through,
+				span,
+				scope,
+				at,
+				program,
+				words,
+				library,
+				holes_of,
+				ask,
+				written_of,
+			)
+		},
+		else => {
+			let name = raw_sink_name(list, words) ?? ""
+			let state = walk.state.option_lists[name] ?? 2
+			if state == 0 {
+				// A followed list's values that start with a parameter are
+				// judged as a literal's items are, so the parameter carries
+				// the sink (D18 item 3, #3131).
+				let mut carried: Vec[Expr] = []
+				for item in walk.state.option_carried[name]?.clone() ?? [] {
+					if raw_sink_text_param_item(
+						walk,
+						item,
+						scope,
+						at,
+						program,
+						words,
+						library,
+						holes_of,
+						written_of,
+					) {
+						carried.push(item.clone())
+					}
+				}
+				raw_sink_option_items(
 					walk,
-					sink,
-					shown,
-					first,
-					item,
-					raw_check_option(),
-					raw_sink_option_checked(walk, at),
-					raw_sink_unchecked_option_note(),
+					carried,
+					through,
 					span,
 					scope,
 					at,
@@ -7772,12 +7794,9 @@ fn raw_sink_options(
 					ask,
 					written_of,
 				)
+				return
 			}
-		},
-		else => {
-			let name = raw_sink_name(list, words) ?? ""
-			let state = walk.state.option_lists[name] ?? 2
-			if state == 0 || raw_sink_operand_call(walk, list, words) {
+			if raw_sink_operand_call(walk, list, words) {
 				return
 			}
 			let sink = ParamSink {
@@ -7812,6 +7831,84 @@ fn raw_sink_options(
 			)
 		},
 	}
+}
+
+/// **The items of a list that fills the arguments of `process::run`, each
+/// judged by the part it starts with** (ADR-raw-sinks-1 D18 item 1,
+/// `raw_sink_options`): the items of a list literal there, or the values
+/// put into a followed list that start with a parameter (#3131).
+fn raw_sink_option_items(
+	mut walk: ProverWalk,
+	items: ref Vec[Expr],
+	through: ref String,
+	span: Span,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	written_of: fn(ref Expr) -> String sync,
+) {
+	let sink = ParamSink {
+		index: -1,
+		kind: "option",
+		sink: "the start of an argument of `process::run`, which the program may read as an option",
+		operation: "",
+		root_part: false,
+		guard: "process::is_operand",
+	}
+	let shown = f"{sink.sink}{through}"
+	for item in items {
+		let first = raw_sink_option_judged(walk, item, scope, words, ask, written_of) ?? continue
+		raw_sink_checked_part(
+			walk,
+			sink,
+			shown,
+			first,
+			item,
+			raw_check_option(),
+			raw_sink_option_checked(walk, at),
+			raw_sink_unchecked_option_note(),
+			span,
+			scope,
+			at,
+			program,
+			words,
+			library,
+			holes_of,
+			ask,
+			written_of,
+		)
+	}
+}
+
+/// **A value put into a followed list that starts with a text parameter**
+/// of the function walked (#3131): one that starts with an element of a
+/// list parameter would be checked at the call as that whole list, the
+/// elements it never puts in too (`FreeFunction::texts`), so it is left out.
+fn raw_sink_text_param_item(
+	walk: ref ProverWalk,
+	item: ref Expr,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	written_of: fn(ref Expr) -> String sync,
+) -> bool {
+	let first = raw_sink_first_part(item, written_of) ?? return false
+	let from = carried_param(first, scope, words, library, walk.state, holes_of) ?? return false
+	let owner = carrying_function(at.function) ?? return false
+	let function = free_function(program, words, owner) ?? return false
+	for (k, name) in function.params.iter().enumerate() {
+		if name == from {
+			return function.texts.get(k) ?? false
+		}
+	}
+	return false
 }
 
 /// **The part an argument starts with** (ADR-raw-sinks-1 D18 item 1): the
@@ -8626,6 +8723,7 @@ fn raw_sink_option_list(
 		Stmt::Let { names, value, .. } => {
 			for name in names {
 				walk.state.option_lists.remove(words.resolve(name))
+				walk.state.option_carried.remove(words.resolve(name))
 			}
 			if names.len() != 1 {
 				return
@@ -8637,6 +8735,7 @@ fn raw_sink_option_list(
 						if state == 0 {
 							state = raw_sink_option_pushed(
 								walk,
+								words.resolve(names[0]),
 								item,
 								scope,
 								words,
@@ -8665,19 +8764,18 @@ fn raw_sink_option_list(
 					let name = raw_sink_name(base, words) ?? return
 					let state = walk.state.option_lists[name] ?? return
 					if state == 0 {
-						walk.state.option_lists.insert(
+						let pushed = raw_sink_option_pushed(
+							walk,
 							name,
-							raw_sink_option_pushed(
-								walk,
-								value,
-								scope,
-								words,
-								library,
-								holes_of,
-								ask,
-								written_of,
-							),
+							value,
+							scope,
+							words,
+							library,
+							holes_of,
+							ask,
+							written_of,
 						)
+						walk.state.option_lists.insert(name, pushed)
 					}
 					return
 				},
@@ -8686,6 +8784,7 @@ fn raw_sink_option_list(
 			if op == null {
 				let name = raw_sink_name(target, words) ?? return
 				walk.state.option_lists.remove(name)
+				walk.state.option_carried.remove(name)
 				if raw_sink_operand_call(walk, value, words) {
 					walk.state.option_lists.insert(name, 0)
 				}
@@ -8707,19 +8806,18 @@ fn raw_sink_option_list(
 						return
 					}
 					if words.resolve(method) == "push" && args.len() == 1 {
-						walk.state.option_lists.insert(
+						let pushed = raw_sink_option_pushed(
+							walk,
 							name,
-							raw_sink_option_pushed(
-								walk,
-								args[0],
-								scope,
-								words,
-								library,
-								holes_of,
-								ask,
-								written_of,
-							),
+							args[0],
+							scope,
+							words,
+							library,
+							holes_of,
+							ask,
+							written_of,
 						)
+						walk.state.option_lists.insert(name, pushed)
 					} else if any_from_outside(args,
 						scope.tainted,
 						words,
@@ -8738,9 +8836,12 @@ fn raw_sink_option_list(
 
 /// What a value put into a followed list makes of it (`raw_sink_option_list`):
 /// 2 for a value from outside whose start is not proved
-/// `process::is_operand`, else 0.
+/// `process::is_operand`, else 0. One that starts with a parameter of the
+/// function walked is kept in `option_carried` under the list's name, to be
+/// judged at `process::run` (D18 item 3, #3131).
 fn raw_sink_option_pushed(
 	mut walk: ProverWalk,
+	list: ref String,
 	item: ref Expr,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -8754,6 +8855,11 @@ fn raw_sink_option_pushed(
 		&& !raw_sink_passes(walk, "process::is_operand", first, scope, words, ask) {
 			return 2
 		}
+	if carried_param(first, scope, words, library, walk.state, holes_of) != null {
+		let mut kept = walk.state.option_carried.remove(list) ?? []
+		kept.push(item.clone())
+		walk.state.option_carried.insert(list.clone(), kept)
+	}
 	return 0
 }
 

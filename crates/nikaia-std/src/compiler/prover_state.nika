@@ -114,6 +114,11 @@ pub struct ProverState {
 	/// was pushed (a literal `"--"` before it proves nothing, D18 item 6). A
 	/// list bound otherwise is not here, and is judged as a whole.
 	pub option_lists: collections::BTreeMap[String, i64],
+	/// **The values put into a followed list that start with a parameter
+	/// of the function walked** (ADR-raw-sinks-1 D18 item 3, #3131), by the
+	/// list's name: judged at `process::run` as the items of a list literal
+	/// there are, so the parameter carries the sink to the callers.
+	pub option_carried: collections::BTreeMap[String, Vec[Expr]],
 	/// **How many `catch`es guard the expression walked**
 	/// (ADR-raw-sinks-1 D7, D18): an argument of `process::run` checked
 	/// where it runs fails with the call's own error, which the `catch`
@@ -238,6 +243,7 @@ impl ProverState {
 			map_indices: collections::BTreeSet(),
 			method_callees: collections::BTreeMap(),
 			option_lists: collections::BTreeMap(),
+			option_carried: collections::BTreeMap(),
 			caught: 0,
 			mut_starts: collections::BTreeMap(),
 			mut_proved: collections::BTreeSet(),

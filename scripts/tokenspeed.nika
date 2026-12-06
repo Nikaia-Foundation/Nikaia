@@ -492,7 +492,7 @@ fn ts_day(end_ms: i64) -> String throws {
     return process::run("date", ["-d", f"@{end_ms / 1000}", "+%F"]).stdout.trim().clone()
 }
 
-fn ts_short(at: fs::Root, location: String, root: String) throws {
+fn ts_short(at: fs::Root, location: String, root: String, top: String) throws {
     let agents = ts_agents(at, location, root)
     if agents.len() == 0 {
         println("no transcript with a timestamp")
@@ -507,7 +507,7 @@ fn ts_short(at: fs::Root, location: String, root: String) throws {
         return
     }
     let a = agents[best]
-    let gone = ts_gone_in(a, root)
+    let gone = ts_gone_in(a, top)
     println(ts_row(ts_day(a.end), a.id.clone(), a.module.clone(), a.turns, a.ctx, gone))
 }
 
@@ -538,11 +538,14 @@ fn main() throws {
         process::exit(2)
     }
     let root = process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+    // `git -C` gets the top as a path relative to here, which starts with
+    // text the program wrote (ADR-raw-sinks-1 D18 item 6, #3131).
+    let top = "./" + process::run("git", ["rev-parse", "--show-cdup"]).stdout.trim().clone()
     let named = if args[1] == "--short" || args[1] == "--usage" { if args.len() > 2 { args[2].clone() } else { "" } } else { args[1].clone() }
     let at = if named.starts_with(ts_projects() + "/") { fs::Root::Dir(ts_projects()) } else { fs::Root::Dir(".") }
     let location = ts_below(named)
     if args[1] == "--short" && args.len() > 2 {
-        ts_short(at, location, root)
+        ts_short(at, location, root, top)
         return
     }
     if args[1] == "--usage" && args.len() > 2 {
@@ -554,7 +557,7 @@ fn main() throws {
     println("### Progress per commit (code lines, `scripts/self_hosting.py` rule)\n")
     println("| commit | version | module | Rust | Nikaia | share | moved (Rust gone) |")
     println("| :--- | :--- | :--- | ---: | ---: | ---: | ---: |")
-    for row in ts_progress(root, since.clone()) { println(row.clone()) }
+    for row in ts_progress(top, since.clone()) { println(row.clone()) }
     println("\n### Agents\n")
     println(ts_attribution() + "\n")
     println("| agent | module | turns | context tokens read (M) | written (k) | active min | Rust lines moved (attributed) | tokens per moved line | read after 150k | read after 300k |")
@@ -563,7 +566,7 @@ fn main() throws {
     let mut tot = 0
     let mut over = 0
     for a in agents {
-        let gone = ts_gone_in(a, root)
+        let gone = ts_gone_in(a, top)
         println(f"| {a.id} | {a.module} | {a.turns} | {ts_tenths(ts_div(a.ctx, 100000))} | {ts_tenths(ts_div(a.out, 100))} | {ts_div(a.ms, 60000)} | {gone} | {ts_per(a.ctx, gone)} | {ts_percent(a.late150, a.ctx)} | {ts_percent(a.late300, a.ctx)} |")
         tot += a.ctx
         if a.turns > 120 { over += a.ctx }

@@ -316,7 +316,7 @@ fn release_bump(title: String, entries: Vec[String]) -> String throws {
             return f"NO BUMP: {f} has changes no release made"
         }
     }
-    let mut args: Vec[String] = ["scripts/bump.py", "new", "--title", title.clone()]
+    let mut args: Vec[String] = ["scripts/bump.py", "new", "--title=" + title]
     for e in entries {
         args.push("--entry")
         args.push(e.clone())

@@ -1,0 +1,48 @@
+// A parameter put into a list that fills the arguments of `process::run`
+// carries the sink to the callers, as one written in a list literal at the
+// call does (ADR-raw-sinks-1 D18 item 3, #3131; here warnings,
+// `raw-sinks = "warn"`, the default): `pushed` pushes it, `bound` binds a
+// literal holding it, `indexed` assigns it to an item, and `handed` hands
+// the list to `run_all`. Each call with a word from outside draws NK1308;
+// the call with a word the program wrote draws nothing.
+use std::cli
+use std::process
+
+fn pushed(name: String) throws {
+	let mut args: Vec[String] = ["plain"]
+	args.push(name)
+	print(process::run("echo", args).stdout)
+}
+
+fn bound(name: String) throws {
+	let args: Vec[String] = ["plain", name]
+	print(process::run("echo", args).stdout)
+}
+
+fn indexed(name: String) throws {
+	let mut args: Vec[String] = ["plain", "x"]
+	args[1] = name
+	print(process::run("echo", args).stdout)
+}
+
+fn run_all(args: Vec[String]) throws {
+	print(process::run("echo", args).stdout)
+}
+
+fn handed(name: String) throws {
+	let mut args: Vec[String] = ["plain"]
+	args.push(name)
+	run_all(args)
+}
+
+fn main() throws {
+	let word = cli::args().nth(1) ?? "abc"
+	if cli::args().nth(5) != null {
+		pushed(word.clone())
+		bound(word.clone())
+		indexed(word.clone())
+		handed(word.clone())
+		pushed("./" + word)
+	}
+	println("built")
+}
