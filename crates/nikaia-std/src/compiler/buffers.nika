@@ -868,6 +868,7 @@ fn stream_plan(
 		let mut counted: Vec[String] = []
 		let mut channels: Vec[StreamChannel] = []
 		let mut refused: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut channel_at: Span? = null
 		for keep in walk.stream_keeps {
 			if keep.loop_at != at {
 				continue
@@ -902,6 +903,9 @@ fn stream_plan(
 					known = known || one.sender == found.sender
 				}
 				if !known {
+					if channel_at == null {
+						channel_at = keep.span.clone()
+					}
 					channels.push(found)
 				}
 				continue
@@ -921,10 +925,16 @@ fn stream_plan(
 			refused.insert(said)
 			plan.refusals.push(stream_refusal(keep, binding, callee))
 		}
-		let mut pool = counted.len() as i64 + 2
-		for channel in channels {
-			pool += channel.capacity + channel.held
+		let counted_pool = stream_pool(counted.len(), channels)
+		if counted_pool == null {
+			plan.refusals.push(channel_refusal(
+				"its capacity and what its receiver holds come to more buffers than a pool can count.",
+				channel_at ?? Span { start: 0, end: 0 },
+				binding,
+				callee,
+			))
 		}
+		let pool = counted_pool ?? 0
 		// **Each send is held by the chunk's keep** (D2, D5): the item handed
 		// over takes a count on the buffer it views, as a name that holds one
 		// across turns does.
@@ -1144,44 +1154,44 @@ fn assigned_from(stmt: ref Stmt, ask: ref BufferAsk) -> String {
 	}
 }
 
-// How often `block` and the blocks in it assign `name`.
+// How often `block` and the blocks in it assign `name`: the number of
+// places `assignments_into` finds, so the count is a list's length and
+// takes no addition the prover cannot bound (#3025).
 fn assignments_to(block: ref Block, name: ref String, ask: ref BufferAsk) -> i64 {
-	let mut n = 0
-	for stmt in block.stmts {
-		if (assigned_name(stmt.node, ask) ?? "") == name {
-			n += 1
-		}
-		match stmt.node {
-			Stmt::For { body, .. } => {
-				n += assignments_to(body, name, ask)
-			}
-			Stmt::While { body, .. } => {
-				n += assignments_to(body, name, ask)
-			}
-			Stmt::Expr(value) => {
-				n += assignments_in(value, name, ask)
-			}
-			else => {}
-		}
-	}
-	return n
+	let mut places: Vec[Span] = []
+	assignments_into(block, name, ask, places)
+	return places.len()
 }
 
-fn assignments_in(value: ref Expr, name: ref String, ask: ref BufferAsk) -> i64 {
+// The plain assignments of `name` in `block` and the blocks in it, by the
+// statement's place, into `out`.
+fn assignments_into(block: ref Block, name: ref String, ask: ref BufferAsk, mut out: Vec[Span]) {
+	for stmt in block.stmts {
+		if (assigned_name(stmt.node, ask) ?? "") == name {
+			out.push(stmt.span.clone())
+		}
+		match stmt.node {
+			Stmt::For { body, .. } => assignments_into(body, name, ask, out),
+			Stmt::While { body, .. } => assignments_into(body, name, ask, out),
+			Stmt::Expr(value) => assignments_in(value, name, ask, out),
+			else => {},
+		}
+	}
+}
+
+fn assignments_in(value: ref Expr, name: ref String, ask: ref BufferAsk, mut out: Vec[Span]) {
 	match value {
-		Expr::Block(inner, _) => return assignments_to(inner, name, ask),
+		Expr::Block(inner, _) => assignments_into(inner, name, ask, out),
 		Expr::If { then_branch, else_branch, .. } => {
-			let first = assignments_to(then_branch, name, ask)
-			return first + assignments_to(else_branch ?? return first, name, ask)
+			assignments_into(then_branch, name, ask, out)
+			assignments_into(else_branch ?? return, name, ask, out)
 		}
 		Expr::Match { arms, .. } => {
-			let mut n = 0
 			for arm in arms {
-				n += assignments_in(arm.body, name, ask)
+				assignments_in(arm.body, name, ask, out)
 			}
-			return n
 		}
-		else => return 0,
+		else => {},
 	}
 }
 
@@ -1223,7 +1233,7 @@ fn received_in_order(
 	for stmt in task_body.stmts {
 		match stmt.node {
 			Stmt::While { body, .. } => {
-				if receives_in(receiver, body, ask) > 0 {
+				if receives_in(receiver, body, ask).len() > 0 {
 					if receiving != null {
 						return false
 					}
@@ -1231,14 +1241,19 @@ fn received_in_order(
 				}
 			}
 			else => {
-				if receives_in_statement(receiver, stmt.node, ask) > 0 {
+				let mut here: Vec[bool] = []
+				receives_in_statement(receiver, stmt.node, ask, here)
+				if here.len() > 0 {
 					return false
 				}
 			}
 		}
 	}
 	let looped = receiving ?? return false
-	if receives_in(receiver, looped, ask) != 1 || looped.stmts.len() == 0 {
+	// One receive, a `let`'s value: the count was 1 for a `let` and 2 for
+	// a receive anywhere else.
+	let receives = receives_in(receiver, looped, ask)
+	if receives.len() != 1 || !receives[0] || looped.stmts.len() == 0 {
 		return false
 	}
 	let item = match looped.stmts[0].node {
@@ -1276,37 +1291,55 @@ fn received_in_order(
 	return false
 }
 
-// How many `let`s in `block` and the blocks in it receive on `receiver`,
-// a receive anywhere else counted twice.
-fn receives_in(receiver: ref String, block: ref Block, ask: ref BufferAsk) -> i64 {
-	let mut n = 0
-	for stmt in block.stmts {
-		n += receives_in_statement(receiver, stmt.node, ask)
-	}
-	return n
+// The receives on `receiver` in `block` and the blocks in it, one entry
+// each: `true` for a `let`'s value, `false` for a receive anywhere else.
+// A list, so that counting them takes no addition the prover cannot
+// bound (#3025).
+fn receives_in(receiver: ref String, block: ref Block, ask: ref BufferAsk) -> Vec[bool] {
+	let mut out: Vec[bool] = []
+	receives_into(receiver, block, ask, out)
+	return out
 }
 
-fn receives_in_statement(receiver: ref String, stmt: ref Stmt, ask: ref BufferAsk) -> i64 {
+fn receives_into(receiver: ref String, block: ref Block, ask: ref BufferAsk, mut out: Vec[bool]) {
+	for stmt in block.stmts {
+		receives_in_statement(receiver, stmt.node, ask, out)
+	}
+}
+
+fn receives_in_statement(
+	receiver: ref String,
+	stmt: ref Stmt,
+	ask: ref BufferAsk,
+	mut out: Vec[bool],
+) {
 	match stmt {
-		Stmt::Let { value, .. } => return if receives_on(receiver, value, ask) { 1 } else { 0 },
-		Stmt::Assign { value, .. } => return if receives_on(receiver, value, ask) { 2 } else { 0 },
-		Stmt::For { body, .. } => return receives_in(receiver, body, ask),
-		Stmt::While { body, .. } => return receives_in(receiver, body, ask),
-		Stmt::Expr(value) => {
-			let mut n = if receives_on(receiver, value, ask) { 2 } else { 0 }
-			match value {
-				Expr::Block(inner, _) => {
-					n += receives_in(receiver, inner, ask)
-				}
-				Expr::If { then_branch, else_branch, .. } => {
-					n += receives_in(receiver, then_branch, ask)
-					n += receives_in(receiver, else_branch ?? return n, ask)
-				}
-				else => {}
+		Stmt::Let { value, .. } => {
+			if receives_on(receiver, value, ask) {
+				out.push(true)
 			}
-			return n
 		}
-		else => return 0,
+		Stmt::Assign { value, .. } => {
+			if receives_on(receiver, value, ask) {
+				out.push(false)
+			}
+		}
+		Stmt::For { body, .. } => receives_into(receiver, body, ask, out),
+		Stmt::While { body, .. } => receives_into(receiver, body, ask, out),
+		Stmt::Expr(value) => {
+			if receives_on(receiver, value, ask) {
+				out.push(false)
+			}
+			match value {
+				Expr::Block(inner, _) => receives_into(receiver, inner, ask, out),
+				Expr::If { then_branch, else_branch, .. } => {
+					receives_into(receiver, then_branch, ask, out)
+					receives_into(receiver, else_branch ?? return, ask, out)
+				}
+				else => {},
+			}
+		}
+		else => {},
 	}
 }
 
@@ -1769,6 +1802,19 @@ fn channel_refusal(
 		["A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a bounded channel counts by its capacity and what the task that receives holds, which the compiler must see."],
 		help,
 	)
+}
+
+// **A stream loop's pool** (D2, D3): its counted names, each channel's
+// capacity and what its receiver holds, and two more; null where the sum
+// passes what an `i64` holds, as a capacity written `channel::bounded(N)`
+// near 2^63 makes it, which a pool cannot count (#3025).
+fn stream_pool(counted: i64, channels: ref Vec[StreamChannel]) -> i64? {
+	let mut pool = counted.checked_add(2) ?? return null
+	for channel in channels {
+		pool = pool.checked_add(channel.capacity) ?? return null
+		pool = pool.checked_add(channel.held) ?? return null
+	}
+	return pool
 }
 
 // The place a keep counts - `prev`, `s.last` - or nothing where it grows.
@@ -2515,8 +2561,11 @@ fn walked_statement(
 				shed(root, walk)
 				if view_fields > 0 {
 					match value {
-						Expr::LitStr { .. } => walk.copied_into.insert((walk.statement, root.clone())),
-						else => {}
+						Expr::LitStr { .. } => walk.copied_into.insert((
+							walk.statement,
+							root.clone(),
+						)),
+						else => {},
 					}
 				}
 				put_into(root, 0, origins, put_shape(value, origins, ask, walk), walk)

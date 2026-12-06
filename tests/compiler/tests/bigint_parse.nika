@@ -1,0 +1,48 @@
+// `bigint::BigInt::parse` reads back the decimal text `to_text` writes
+// (Part I 2.2, #2812): one optional `-` or `+`, then at least one ASCII
+// digit and nothing else, with no limit on their number; `null` otherwise.
+use std::bigint
+
+fn round(n: ref bigint::BigInt) throws {
+    let text = n.to_text()
+    let back = bigint::BigInt::parse(text) ?? bigint::BigInt::of(42)
+    println(f"{text} -> {back.to_text()} same {back == n}")
+}
+
+fn read(text: String) throws {
+    let shown = match bigint::BigInt::parse(text) {
+        null => "null",
+        else => (bigint::BigInt::parse(text) ?? bigint::BigInt::of(0)).to_text(),
+    }
+    println(f"\"{text}\" -> {shown}")
+}
+
+fn main() throws {
+    let least: i64 = -9223372036854775807 - 1
+    let most: i64 = 9223372036854775807
+    round(bigint::BigInt::of(0))
+    round(bigint::BigInt::of(0).neg())
+    round(bigint::BigInt::of(1))
+    round(bigint::BigInt::of(-1))
+    round(bigint::BigInt::of(least))
+    round(bigint::BigInt::of(most))
+    let ten19 = bigint::BigInt::of(1000000000000000000).mul(bigint::BigInt::of(10))
+    round(ten19)
+    round(ten19.sub(bigint::BigInt::of(1)))
+    let big = ten19.mul(ten19).mul(bigint::BigInt::of(123456789)).add(bigint::BigInt::of(987654321))
+    round(big)
+    round(big.neg())
+    read("-0")
+    read("+5")
+    read("007")
+    read("123456789012345678901234567890")
+    read("-0000000000000000000000000000001")
+    read("")
+    read("-")
+    read("+")
+    read("1 2")
+    read("12a")
+    read("--1")
+    read(" 1")
+    read("+-1")
+}

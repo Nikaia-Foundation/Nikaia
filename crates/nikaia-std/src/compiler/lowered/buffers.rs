@@ -534,6 +534,7 @@ pub(crate) fn stream_plan(walk: &BufferWalk, plan: &mut BufferPlan, body: &Block
         #[allow(unused_mut)] let mut counted: Vec<String> = vec![];
         let mut channels: Vec<StreamChannel> = vec![];
         let mut refused: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut counted = counted;
+        let mut channel_at: Option<Span> = None;
         for keep in walk.stream_keeps.iter() {
             if keep.loop_at != at { continue; }
             if keep.how == "copy" { continue; }
@@ -551,7 +552,10 @@ pub(crate) fn stream_plan(walk: &BufferWalk, plan: &mut BufferPlan, body: &Block
                 let found = match channel { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let mut known = false;
                 for one in channels.iter() { known = known || one.sender == found.sender; }
-                if !known { channels.push(found); }
+                if !known {
+                    if channel_at.is_none() { channel_at = Some(keep.span.clone()); }
+                    channels.push(found);
+                }
                 continue;
             }
             let held = counted_place(keep);
@@ -565,8 +569,9 @@ pub(crate) fn stream_plan(walk: &BufferWalk, plan: &mut BufferPlan, body: &Block
             refused.insert(said);
             plan.refusals.push(stream_refusal(keep, binding, callee));
         }
-        let mut pool = unsafe { nikaia_std::proven::add::<i64>(counted.len() as i64, 2) };
-        for channel in channels.iter() { pool += channel.capacity + channel.held; }
+        let counted_pool = stream_pool(counted.len() as i64, &channels);
+        if counted_pool.is_none() { plan.refusals.push(channel_refusal("its capacity and what its receiver holds come to more buffers than a pool can count.", nikaia_std::index::or(channel_at, || Span { start: 0, end: 0 }), binding, callee)); }
+        let pool = nikaia_std::index::or(counted_pool, || 0);
         for (loop_at, sender, statement, _) in walk.stream_sends.iter() {
             let loop_at = nikaia_std::num::value(loop_at);let statement = nikaia_std::num::value(statement);
             if loop_at != at { continue; }
@@ -689,32 +694,32 @@ pub(crate) fn assigned_from(stmt: &Stmt, ask: &BufferAsk<'_, '_, '_, '_, '_, '_,
 }
 
 pub(crate) fn assignments_to(block: &Block, name: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> i64 {
-    let mut n: i64 = 0;
+    let mut places: Vec<Span> = vec![];
+    assignments_into(block, name, ask, &mut places);
+    places.len() as i64
+}
+
+pub(crate) fn assignments_into(block: &Block, name: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Span>) {
     for stmt in block.stmts.iter() {
-        if nikaia_std::index::or(assigned_name(&stmt.node, ask), || "".into()) == name { n += 1; }
+        if nikaia_std::index::or(assigned_name(&stmt.node, ask), || "".into()) == name { out.push(stmt.span.clone()); }
         match &stmt.node {
-            Stmt::For { body, .. } => { n += assignments_to(body, name, ask); },
-            Stmt::While { body, .. } => { n += assignments_to(body, name, ask); },
-            Stmt::Expr(value) => { n += assignments_in(value, name, ask); },
+            Stmt::For { body, .. } => { assignments_into(body, name, ask, out); },
+            Stmt::While { body, .. } => { assignments_into(body, name, ask, out); },
+            Stmt::Expr(value) => { assignments_in(value, name, ask, out); },
             _ => { },
         }
     }
-    n
 }
 
-pub(crate) fn assignments_in(value: &Expr, name: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> i64 {
+pub(crate) fn assignments_in(value: &Expr, name: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Span>) {
     match value {
-        Expr::Block(inner, _) => return assignments_to(inner, name, ask),
+        Expr::Block(inner, _) => { assignments_into(inner, name, ask, out); },
         Expr::If { then_branch, else_branch, .. } => {
-            let first = assignments_to(then_branch, name, ask);
-            return first + assignments_to(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return first }, name, ask);
+            assignments_into(then_branch, name, ask, out);
+            assignments_into(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return }, name, ask, out);
         },
-        Expr::Match { arms, .. } => {
-            let mut n: i64 = 0;
-            for arm in arms.iter() { n += assignments_in(&arm.body, name, ask); }
-            return n;
-        },
-        _ => return 0,
+        Expr::Match { arms, .. } => { for arm in arms.iter() { assignments_in(&arm.body, name, ask, out); } },
+        _ => { },
     }
 }
 
@@ -735,16 +740,21 @@ pub(crate) fn received_in_order(receiver: &str, task_body: &Block, kept: &collec
     for stmt in task_body.stmts.iter() {
         match &stmt.node {
             Stmt::While { body, .. } => {
-                if receives_in(receiver, body, ask) > 0 {
+                if !receives_in(receiver, body, ask).is_empty() {
                     if receiving.is_some() { return false; }
                     receiving = Some(body.clone());
                 }
             },
-            _ => { if receives_in_statement(receiver, &stmt.node, ask) > 0 { return false; } },
+            _ => {
+                let mut here: Vec<bool> = vec![];
+                receives_in_statement(receiver, &stmt.node, ask, &mut here);
+                if !here.is_empty() { return false; }
+            },
         }
     }
     let looped = match receiving { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if receives_in(receiver, &looped, ask) != 1 || looped.stmts.is_empty() { return false; }
+    let receives = receives_in(receiver, &looped, ask);
+    if receives.len() != 1 || !*unsafe { nikaia_std::proven::read(&receives, (0) as usize) } || looped.stmts.is_empty() { return false; }
     let item = match &unsafe { nikaia_std::proven::read(&looped.stmts, (0) as usize) }.node {
         Stmt::Let { names, value, .. } => {
             if names.len() != 1 || !receives_on(receiver, value, ask) { return false; }
@@ -766,31 +776,32 @@ pub(crate) fn received_in_order(receiver: &str, task_body: &Block, kept: &collec
     false
 }
 
-pub(crate) fn receives_in(receiver: &str, block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> i64 {
-    let mut n: i64 = 0;
-    for stmt in block.stmts.iter() { n += receives_in_statement(receiver, &stmt.node, ask); }
-    n
+pub(crate) fn receives_in(receiver: &str, block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<bool> {
+    let mut out: Vec<bool> = vec![];
+    receives_into(receiver, block, ask, &mut out);
+    out
 }
 
-pub(crate) fn receives_in_statement(receiver: &str, stmt: &Stmt, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> i64 {
+pub(crate) fn receives_into(receiver: &str, block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<bool>) { for stmt in block.stmts.iter() { receives_in_statement(receiver, &stmt.node, ask, out); } }
+
+pub(crate) fn receives_in_statement(receiver: &str, stmt: &Stmt, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<bool>) {
     match stmt {
-        Stmt::Let { value, .. } => return if receives_on(receiver, value, ask) { 1 } else { 0 },
-        Stmt::Assign { value, .. } => return if receives_on(receiver, value, ask) { 2 } else { 0 },
-        Stmt::For { body, .. } => return receives_in(receiver, body, ask),
-        Stmt::While { body, .. } => return receives_in(receiver, body, ask),
+        Stmt::Let { value, .. } => { if receives_on(receiver, value, ask) { out.push(true); } },
+        Stmt::Assign { value, .. } => { if receives_on(receiver, value, ask) { out.push(false); } },
+        Stmt::For { body, .. } => { receives_into(receiver, body, ask, out); },
+        Stmt::While { body, .. } => { receives_into(receiver, body, ask, out); },
         Stmt::Expr(value) => {
-            let mut n: i64 = if receives_on(receiver, value, ask) { 2 } else { 0 };
+            if receives_on(receiver, value, ask) { out.push(false); }
             match value {
-                Expr::Block(inner, _) => { n += receives_in(receiver, inner, ask); },
+                Expr::Block(inner, _) => { receives_into(receiver, inner, ask, out); },
                 Expr::If { then_branch, else_branch, .. } => {
-                    n += receives_in(receiver, then_branch, ask);
-                    n += receives_in(receiver, match else_branch { Some(__nikaia_value) => __nikaia_value, None => return n }, ask);
+                    receives_into(receiver, then_branch, ask, out);
+                    receives_into(receiver, match else_branch { Some(__nikaia_value) => __nikaia_value, None => return }, ask, out);
                 },
                 _ => { },
             }
-            return n;
         },
-        _ => return 0,
+        _ => { },
     }
 }
 
@@ -1046,6 +1057,16 @@ pub(crate) fn received_kept_by(value: &Expr, span: &Span, items: &mut collection
 pub(crate) fn channel_refusal(message: &str, span: Span, binding: &str, callee: &str) -> Finding {
     let help = format!("Send a copy with `{}.clone()`, receive in a task of its own that keeps what it receives in a fixed number of names, or make the channel here with `channel::bounded(N)`.", binding);
     refusal("NK2308", span, format!("`{}`, a view of a buffer `{}()` reads into, is sent on a channel the compiler cannot count: {}", binding, callee, message), vec![String::from("A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a bounded channel counts by its capacity and what the task that receives holds, which the compiler must see.")], help)
+}
+
+#[inline(always)]
+pub(crate) fn stream_pool(counted: i64, channels: &[StreamChannel]) -> Option<i64> {
+    let mut pool = match counted.checked_add(2) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for channel in channels.iter() {
+        pool = match pool.checked_add(channel.capacity) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        pool = match pool.checked_add(channel.held) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    }
+    Some(pool)
 }
 
 pub(crate) fn counted_place(keep: &StreamKeep) -> Option<String> {
