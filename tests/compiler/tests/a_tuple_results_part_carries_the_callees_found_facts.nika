@@ -1,0 +1,49 @@
+// #2969 (ADR-prover-found-facts-v1 D10): a whole-number part of a call's
+// tuple result carries what the callee is found to return in it at every
+// return that builds the tuple by a literal, as a struct's field does:
+// read off the call (`cursor(steps).2`), through a name bound to the call
+// (`c.2`); a tuple taken apart is #3284's. The chain loop the
+// compiler writes reads `steps[at - 1]` under `at > first`, of a `first`
+// read this way. A part a return hands back otherwise gives nothing.
+
+fn cursor(steps: ref Vec[String]) -> (String?, i64) sync {
+	let mut first = 0
+	if steps.len() > first && steps[first] == "skip" {
+		first += 1
+	}
+	return (null, first)
+}
+
+fn lost(steps: ref Vec[String]) -> (String?, i64) sync {
+	let made = (null, steps.len() - 5)
+	return made
+}
+
+pub fn last_kept(steps: ref Vec[String]) -> i64 sync {
+	let first = cursor(steps).1
+	let mut at = steps.len()
+	while at > first && steps[at - 1] == "skip" {
+		at -= 1
+	}
+	if at > first && steps[at - 1] == "filter" {
+		return at - 1
+	}
+	return -1
+}
+
+pub fn named(steps: ref Vec[String]) -> i64 sync {
+	let c = cursor(steps)
+	return c.1 - 1
+}
+
+pub fn other(steps: ref Vec[String]) -> i64 sync {
+	let first = lost(steps).1
+	return first - 1
+}
+
+fn main() throws {
+	let steps = ["map", "filter", "skip"]
+	println(last_kept(steps))
+	println(named(steps))
+	println(other(steps))
+}

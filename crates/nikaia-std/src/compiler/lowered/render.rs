@@ -154,7 +154,7 @@ pub(crate) fn line_column(lines: &[&str], offset: u32) -> (i64, i64) {
         bytes += utf8_width(c);
         column += 1;
     }
-    (at.0 + 1, column)
+    (unsafe { nikaia_std::proven::add::<i64>(at.0, 1) }, column)
 }
 
 #[inline(always)]
