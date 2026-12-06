@@ -180,6 +180,7 @@ pub(crate) struct BufferWalk {
     pub(crate) field_puts: collections::BTreeMap<i64, collections::BTreeMap<String, FieldPut>>,
     pub(crate) streams: bool,
     pub(crate) stream_loops: Vec<(i64, String, String)>,
+    pub(crate) stream_lets: collections::BTreeSet<i64>,
     pub(crate) stream_how: String,
     pub(crate) stream_span: Span,
     pub(crate) stream_keeps: Vec<StreamKeep>,
@@ -1106,6 +1107,46 @@ pub(crate) fn stream_walked(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_,
     }
 }
 
+pub(crate) fn stream_entry_read(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String, walk: &BufferWalk) -> Option<String> {
+    let (func, args) = match iter {
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        _ => return None,
+    };
+    if args.is_empty() { return None; }
+    let named = match written_callee(ask.names, func, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    if contract.fails_with.len() != 1 || *unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) } != "ParseError" { return None; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if signature.params.is_empty() || unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 != "input" { return None; }
+    if !items_of_views(iter, ask, &mut *unaliased) { return None; }
+    let input = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
+    if a_stream_made(input, ask, &mut *unaliased) { return Some(named); }
+    let local = match input {
+        Expr::Variable(name, _) => { let name = *name; match local_of(ask.names.resolve(name), walk) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+        _ => return None,
+    };
+    if walk.stream_lets.contains(&local.at) { return Some(named); }
+    let written = match local.ty { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let shown = ask.names.resolve(written.name);
+    if (shown == "io::Stream" || shown == "Stream") && written.generics.is_empty() { return Some(named); }
+    None
+}
+
+pub(crate) fn a_stream_made(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String) -> bool {
+    let func = match expr {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+        _ => return false,
+    };
+    let named = match written_callee(ask.names, func, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match *nikaia_std::index::get(&ask.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match result {
+        Ty::Named { name, args, .. } => (name == "io::Stream" || name == "Stream") && args.is_empty(),
+        _ => false,
+    }
+}
+
 pub(crate) fn note_stream_gather(gathered: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl FnMut(&str) -> String, walk: &mut BufferWalk) {
     let callee = match stream_items_of(gathered, ask, &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return };
     for (_, span) in walk.stream_gathers.iter() {
@@ -1179,7 +1220,7 @@ pub(crate) fn walked(item: &Item, target: Option<String>, carries: bool, streams
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Block, target: Option<String>, carries: bool, streams: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String) -> Option<BufferWalk> {
-    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), copied_into: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, held_bases: collections::BTreeSet::new(), result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), mutated: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_how: String::from(""), stream_span: Span { start: 0, end: 0 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new() };
+    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), copied_into: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, held_bases: collections::BTreeSet::new(), result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), mutated: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_lets: collections::BTreeSet::new(), stream_how: String::from(""), stream_span: Span { start: 0, end: 0 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new() };
     open_scope(&mut walk);
     for arg in args.iter() {
         let parameter = Local { at: 0, path: vec![], origins: collections::BTreeSet::new(), ty: Some(arg.ty.clone()), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, &arg.ty), buffer: false, text: false, number: false, parts: vec![] };
@@ -1504,7 +1545,7 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             let mut origins = origins_of(iter, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             walk.path.push((at, true));
             open_scope(walk);
-            let streamed = if bindings.len() == 1 { stream_walked(iter, ask, &mut &mut *unaliased) } else { None };
+            let streamed = if bindings.len() == 1 { nikaia_std::index::or_maybe(stream_walked(iter, ask, &mut &mut *unaliased), || stream_entry_read(iter, ask, &mut &mut *unaliased, &walk)) } else { None };
             let a_stream = streamed.is_some();
             if a_stream {
                 let binding = nikaia_std::block::Text::from(ask.names.resolve(*nikaia_std::index::get(&bindings, 0)).to_string());
@@ -1604,6 +1645,7 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
         _ => return,
     };
     let at = span.start as i64;
+    if names.len() == 1 && a_stream_made(value, ask, &mut *unaliased) { walk.stream_lets.insert(at); }
     match value {
         Expr::Variable(moved, _) => {
             let moved = *moved;

@@ -2299,8 +2299,12 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         _ => { },
     }
     let streamed = !mutable && bindings.len() == 1 && shape.is_empty() && a_sequence_type(&over) && (grammar_a_stream_call(world, iter) || check_core_stmt_a_stream_let_walked(state, world, iter, span));
-    if streamed { state.facts.lent_stream_loops.insert(span.start as i64); }
-    let lent = is_a_place(iter) && !owned || streamed;
+    let read = streamed && match iter {
+        Expr::Call { args, .. } => !args.is_empty() && state.facts.stream_entries.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64)),
+        _ => false,
+    };
+    if read { state.facts.stream_read_loops.insert(span.start as i64); } else if streamed { state.facts.lent_stream_loops.insert(span.start as i64); }
+    let lent = is_a_place(iter) && !owned || streamed && !read;
     let mut mut_view = false;
     let mut walked_list: String = String::from("");
     if !mutable && lent && check_core_stmt_a_list_type(&over) { walked_list = nikaia_std::index::or(dotted_path(world, iter), || "".into()); }

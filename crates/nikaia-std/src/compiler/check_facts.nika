@@ -194,6 +194,12 @@ pub struct CheckFacts {
 	/// input** (ADR-grammar-typed-read-v2 D7, #2708), by the `for`'s start:
 	/// the emitter binds the item by reference, never a copy of it.
 	pub lent_stream_loops: collections::BTreeSet[i64],
+	/// **A `for` over a `@stream` entry that reads an `io::Stream`** (#2853,
+	/// ADR-stream-buffers-v1 D2, D10), by the loop: its item views a buffer
+	/// of the stream's pool, followed as `io::lines()`'s lines are, where a
+	/// place that keeps it past its turn is `NK2308`. Lowered lent, as
+	/// `lent_stream_loops`.
+	pub stream_read_loops: collections::BTreeSet[i64],
 	/// **A `let` bound to a `@stream` call that one `for` walks** (#2708):
 	/// the binding's id to the `let`'s start (`check_core_stmt_a_stream_let`),
 	/// and the `for`'s start to the `let`'s it walks. The emitter writes the
@@ -866,6 +872,10 @@ pub struct CheckFacts {
 	/// the engine as text (`parse_<rule>_str_each`), which is not checked as
 	/// UTF-8 again.
 	pub text_entries: collections::BTreeSet[i64],
+	/// **An argument of a `@stream` entry that is an `io::Stream`** (#2853,
+	/// ADR-stream-buffers-v1 D1), by the argument: the walk reads it through
+	/// the engine's `parse_<rule>_reader_each`, into the pool's buffers.
+	pub stream_entries: collections::BTreeSet[i64],
 	/// **A grammar of this file entered with a `Bytes`**, by its name: it is
 	/// lowered a second time, with `input bytes;`.
 	pub bytes_grammars: collections::BTreeSet[String],
@@ -1205,6 +1215,7 @@ impl CheckFacts {
 			resuming_arms: collections::BTreeSet(),
 			resuming_loops: collections::BTreeSet(),
 			lent_stream_loops: collections::BTreeSet(),
+			stream_read_loops: collections::BTreeSet(),
 			stream_lets: collections::BTreeMap(),
 			stream_let_loops: collections::BTreeMap(),
 			walked_stream_lets: collections::BTreeSet(),
@@ -1422,6 +1433,7 @@ impl CheckFacts {
 			task_handles: collections::BTreeSet(),
 			bytes_entries: collections::BTreeSet(),
 			text_entries: collections::BTreeSet(),
+			stream_entries: collections::BTreeSet(),
 			bytes_grammars: collections::BTreeSet(),
 			text_grammars: collections::BTreeSet(),
 			method_options: collections::BTreeMap(),

@@ -1586,7 +1586,7 @@ impl EmitState {
         let mut allowed = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
         if mutable && names.len() > 1 { allowed = "#[allow(unused_mut)] "; }
         let bound = emit_stmt_tuple_pattern(&names, shape);
-        let lent = self.facts.lent_stream_loops.contains(&at);
+        let lent = self.facts.lent_stream_loops.contains(&at) || self.facts.stream_read_loops.contains(&at);
         let one = if lent { "__wg_one" } else { "__wg_one.clone()" };
         let mut inner = EmitOut::empty();
         inner.push(&format!("let mut __nikaia_went_on = false; let __nikaia_ran: ::core::result::Result<::std::option::Option<_>, {}> = (|| {{ ", scope.channel));

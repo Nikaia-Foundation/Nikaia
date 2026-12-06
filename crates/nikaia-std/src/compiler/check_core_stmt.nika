@@ -4010,11 +4010,20 @@ fn check_core_stmt_for[H: CheckHost](
 			iter,
 			span,
 		))
-	if streamed {
+	// **Over an `io::Stream`, the item views the pool** (#2853,
+	// ADR-stream-buffers-v1 D2, D10): checked as `io::lines()`'s line is,
+	// the buffers' walk refusing a place that keeps it past its turn.
+	let read = streamed && match iter {
+		Expr::Call { args, .. } => args.len() > 0 && state.facts.stream_entries.contains(id_of(args[0]) as i64),
+		else => false,
+	}
+	if read {
+		state.facts.stream_read_loops.insert(span.start as i64)
+	} else if streamed {
 		state.facts.lent_stream_loops.insert(span.start as i64)
 	}
 	// **A `for` over a place lends** (ADR-094 D4).
-	let lent = (is_a_place(iter) && !owned) || streamed
+	let lent = (is_a_place(iter) && !owned) || streamed && !read
 	// **`mut` in front of the head** (ADR-views-v4 D24-D26): over elements the loop
 	// owns (a range, `drain()`, a produced sequence) every name is a `let mut`
 	// of the turn. Over a place, the element is a view of it (D2, step 2).

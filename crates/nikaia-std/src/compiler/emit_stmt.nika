@@ -3322,7 +3322,7 @@ impl EmitState {
 		// **The item is lent from the input** (ADR-grammar-typed-read-v2 D7,
 		// #2708): bound to the engine's reference, never a copy, where the
 		// checker lends it; a `mut` head owns a copy of it.
-		let lent = self.facts.lent_stream_loops.contains(at)
+		let lent = self.facts.lent_stream_loops.contains(at) || self.facts.stream_read_loops.contains(at)
 		let one = if lent { "__wg_one" } else { "__wg_one.clone()" }
 		let mut inner = EmitOut::empty()
 		inner.push(f"let mut __nikaia_went_on = false; let __nikaia_ran: ::core::result::Result<::std::option::Option<_>, {scope.channel}> = (|| {{ ")

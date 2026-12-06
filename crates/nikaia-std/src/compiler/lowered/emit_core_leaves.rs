@@ -360,10 +360,18 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_grammar_each<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, rule: &GrammarRule, name: &str, lowered: &str, rule_name: &str, input: &Expr, values: &[Expr], config: &[ConfigArg], table: Option<&Expr>, body: &EmitOut, question: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let (seen_as, entry) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
-        out.push(&format!("match ::std::convert::AsRef::<{}>::as_ref(&*", seen_as));
-        self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
-        out.push(") { __wg_source => { ");
+        let read = self.facts.stream_entries.contains(&node_key(input));
+        if read {
+            out.push("match &mut ");
+            self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+            out.push(" { __wg_stream => { ");
+        } else {
+            let (seen_as, _) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
+            out.push(&format!("match ::std::convert::AsRef::<{}>::as_ref(&*", seen_as));
+            self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+            out.push(") { __wg_source => { ");
+        }
+        let (_, entry) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
         let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
         for i in 0..rule.args.len() as i64 {
             let lent = self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)))));
@@ -402,7 +410,15 @@ impl EmitState {
         let mark = "__NIKAIA_EACH_BODY__";
         let mut each = format!("|__wg_one| {{ {} }}", mark);
         if self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, rule_name)))) { each = format!("|__wg_item: &::std::option::Option<_>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => {{ {} }}, ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}", mark); }
-        out.push_around(&format!("let mut __wg_context = {}; match {}::parse_{}_{}(__wg_source, &mut __wg_context, {}{}) {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of(__wg_error.render(__wg_source))) }} }} }}{}", context, lowered, rule_name, entry, handed, each, question), mark, body);
+        let mut called = nikaia_std::block::Text::from(entry.to_string());
+        let mut source: &'static str = "__wg_source, &mut __wg_context";
+        let mut rendered: &'static str = "__wg_error.render(__wg_source)";
+        if read {
+            called = String::from("reader_each");
+            source = "&mut *__wg_stream, &mut __wg_context, winnow_grammar::rt::Reading::default()";
+            rendered = "__wg_error.render_excerpt()";
+        }
+        out.push_around(&format!("let mut __wg_context = {}; match {}::parse_{}_{}({}, {}{}) {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of({})) }} }} }}{}", context, lowered, rule_name, called, source, handed, each, rendered, question), mark, body);
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -480,9 +496,16 @@ impl EmitState {
             };
             if self.emit_stream_item_views(&item_name) { self.emit_stream_thread_refused(&walk, &format!("{}::{}", name, rule_name), &item_name, Some(flow.statement))?; }
             let (seen_as, entry) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
-            out.push(&format!("Ok::<_, nikaia_std::grammar::ParseError>({{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{}>::as_ref(&*", seen_as));
-            self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
-            out.push(")); ");
+            let read = self.facts.stream_entries.contains(&node_key(input));
+            if read {
+                out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ");
+                self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+                out.push("; ");
+            } else {
+                out.push(&format!("Ok::<_, nikaia_std::grammar::ParseError>({{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{}>::as_ref(&*", seen_as));
+                self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+                out.push(")); ");
+            }
             let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
             for i in 0..rule.args.len() as i64 {
                 out.push(&format!("let __wg_value{} = ", i));
@@ -523,8 +546,13 @@ impl EmitState {
             }
             out.push(&emit_stream_batched_start());
             let each = emit_stream_each("_", self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, rule_name)))), true);
-            out.push(&format!("let __wg_parsed = {}::parse_{}_{}(&__wg_source[..], &mut {}, {}{}); ", lowered, rule_name, entry, context, handed, each));
-            out.push(&emit_stream_batched_end("__wg_error.render(&__wg_source[..])"));
+            if read {
+                out.push(&format!("let __wg_parsed = {}::parse_{}_reader_each(__wg_source, &mut {}, winnow_grammar::rt::Reading::default(), {}{}); ", lowered, rule_name, context, handed, each));
+                out.push(&emit_stream_batched_end("__wg_error.render_excerpt()"));
+            } else {
+                out.push(&format!("let __wg_parsed = {}::parse_{}_{}(&__wg_source[..], &mut {}, {}{}); ", lowered, rule_name, entry, context, handed, each));
+                out.push(&emit_stream_batched_end("__wg_error.render(&__wg_source[..])"));
+            }
             out.push(" })");
             out.push(&format!("{}", question));
             return Ok(());
