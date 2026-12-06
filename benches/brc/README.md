@@ -110,20 +110,20 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 | | instructions, 1 unit | mispredictions, 1 unit | instructions, 16 units | mispredictions, 16 units | tokens |
 | Rust, `naive` | 841.0 | 9.24 | 859.0 | 8.61 | 556 |
-| Nikaia, `naive.nika` | 408.6 | 7.05 | 395.5 | 7.15 | 372 |
+| Nikaia, `naive.nika` | 412.8³ | 7.82 | 401.4³ | 7.82 | 375³ |
 | Rust, AI variant 1 (`ai1`) | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
 | Rust, AI variant 2 (`ai2`) | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
 | **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 200.0² | 1.13 | 202.8² | 1.13 | 641² |
 | **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 193.8² | 1.91 | 199.9² | 1.13 |  |
 | Nikaia optimized, `examples/1brc.nika`, overflow checks off | 194.7² | 1.91 | 199.9² | 1.13 |  |
-| **Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust | 139.9 | 0.23 | 143.4 | 0.14 | 1593 |
+| **Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust | 141.4³ | 0.14 | 145.0³ | 0.14 | 1603³ |
 | **Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust | 94.3¹ | 0.14 | 94.3¹ | 0.14 |  |
-| Nikaia optimized, `fast.nika`, overflow checks off | 90.8 | 0.14 | 91.0 | 0.14 |  |
+| Nikaia optimized, `fast.nika`, overflow checks off | 91.3³ | 0.14 | 91.3³ | 0.14 |  |
 | **Nikaia optimized**, `fast-unsafe.nika`: assumes believed, proved checks removed in `unsafe` Rust | 86.4¹ | 0.14 | 86.4¹ | 0.14 | 1981 |
 | Rust, AI variant 2 (`ai2`), `x86-64-v3` | 132.7 | 0.27 | 132.7 | 0.27 |  |
-| Nikaia safe, `fast.nika`, `x86-64-v3` | 134.8 | 0.24 | 138.4 | 0.14 |  |
-| Nikaia optimized, `fast.nika`, `x86-64-v3` | 89.8 | 0.14 | 89.9 | 0.14 |  |
-| Nikaia optimized, `fast-unsafe.nika`, `x86-64-v3` | 79.0 | 0.14 | 79.1 | 0.14 |  |
+| Nikaia safe, `fast.nika`, `x86-64-v3` | 136.4³ | 0.13 | 138.0³ | 0.14 |  |
+| Nikaia optimized, `fast.nika`, `x86-64-v3` | 88.2³ | 0.14 | 88.3³ | 0.14 |  |
+| Nikaia optimized, `fast-unsafe.nika`, `x86-64-v3` | 78.4³ | 0.14 | 78.4³ | 0.14 |  |
 | Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), 4 threads | 133.7 | 0.47 | 131.3 | 0.47 | 12907 |
 | Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), 1 thread | 133.1 | 0.47 | 130.8 | 0.48 | |
 | Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), `x86-64-v3`, 4 threads | 93.4 | 0.69 | 91.5 | 0.30 | |
@@ -150,13 +150,15 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 ² Counted again at Nikaia 0.0.1637 by `brc.sh`, after the grammar runtime searches the first 16 bytes of a field for `;` and the line end inline (winnow-grammar #60, #3200); the file is one token shorter than at 0.0.1194.
 
+³ Counted again at Nikaia 0.0.1637 by `brc.sh`. `fast.nika` merges the stations' tables through `par::pieces` now, so `merge` is a second caller of `slot_of` and the emitter marks it `#[inline(always)]` (#3208); inlined that early, the safe row loop spills more than when LLVM inlined it on its own, about 1.5 instructions a row more. Without the mark it is 156.7; `#[inline]`, a wrapper or `#[cold]` on the claim path do not get below 145. `naive.nika` compares bytes now (byte literals) and is three tokens longer.
+
 **Safe against optimized.** In the safe mode the emitted Rust holds no
 `unsafe`; every check of the row stays, each a compare and a branch: the
 word and vector loads from the input, the table's indexes, and each `+` and
-`-`. `fast.nika` then runs 143.4 instructions a row at 16 units against 95.0
-optimized, 3 % fewer than AI variant 2 (147.4, `unsafe` Rust) and 6 % fewer
-than sheplu's `v12_pairs` (152.2, no `unsafe` on x86-64), 9 % more than
-beowolx (131.3, `unsafe` Rust); at `x86-64-v3` 138.4 against 89.9. The
+`-`. `fast.nika` then runs 145.0 instructions a row at 16 units against 94.3
+optimized, 2 % fewer than AI variant 2 (147.4, `unsafe` Rust) and 5 % fewer
+than sheplu's `v12_pairs` (152.2, no `unsafe` on x86-64), 10 % more than
+beowolx (131.3, `unsafe` Rust); at `x86-64-v3` 138.0 against 88.3. The
 mispredictions stay at 0.14 at 16 units: the checks are never taken.
 `1brc.nika` is the same in both modes within 3 instructions at 16 units
 (202.8 safe, 199.9 optimized) and 6 at 1 unit (200.0, 193.8): the checks
