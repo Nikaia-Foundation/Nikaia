@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1660] — 2026-12-06
+
+**Builders' changes (#2812, #3025)**
+- std::bigint: `BigInt::parse(text) -> BigInt?` reads back the decimal text `to_text` writes, as `text::parse_i64` reads it but with any number of digits, and gives `null` where the text writes no number (#2812).
+- Stream buffers: the pool of a stream loop that sends on a channel is summed with checked additions, and a channel whose capacity makes it pass an i64 is refused (NK2308) instead of counted as a negative pool; the counts behind ADR-stream-buffers-v1 D5's in-order step are list lengths, which the prover proves.
+
 ## [0.0.1659] — 2026-12-06
 
 **Builders' changes (#3293)**

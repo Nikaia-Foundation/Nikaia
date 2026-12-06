@@ -430,6 +430,43 @@ impl BigInt {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn parse(text: &str) -> Option<BigInt> {
+        let mut negative = false;
+        let mut first = true;
+        let mut digits = 0;
+        let mut magnitude: Vec<u64> = vec![];
+        let mut chunk: u64 = 0u64;
+        let mut scale: u64 = 1u64;
+        for c in text.chars() {
+            let signed = first && (c == '-' || c == '+');
+            first = false;
+            if signed {
+                negative = c == '-';
+                continue;
+            }
+            let d: u64 = match c {
+                '0'..='9' => c as u64 - 48u64,
+                _ => return None,
+            };
+            chunk = chunk * 10u64 + d;
+            scale = scale * 10u64;
+            digits += 1;
+            if scale == 10000000000000000000u64 {
+                magnitude = magnitude_mul_digit(&magnitude, scale);
+                magnitude_add_digit_in(&mut magnitude, chunk);
+                chunk = 0;
+                scale = 1;
+            }
+        }
+        if digits == 0 { return None; }
+        if scale > 1u64 {
+            magnitude = magnitude_mul_digit(&magnitude, scale);
+            magnitude_add_digit_in(&mut magnitude, chunk);
+        }
+        Some(made(if negative { -1 } else { 1 }, magnitude))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn narrow(&self) -> Option<i64> {
         if self.sign == 0 { return Some(0); }
         if !self.digits.is_empty() { return None; }
