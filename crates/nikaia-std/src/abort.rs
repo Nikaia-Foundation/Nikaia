@@ -18,13 +18,15 @@
 //! D6 requires it to be `sync`): a binary search in a slice reads no file and
 //! takes no lock.
 
-/// One row: a line of the generated file, and the `.nika` file and line it came
-/// from.
+/// One row: a line of the generated file, the `.nika` file it came from as an
+/// index into its table's `files`, and the `.nika` line.
 ///
 /// Sorted by the generated line, because the lookup is a binary search and the
 /// emitter can sort once at compile time instead of the program sorting at every
-/// start.
-pub type Site = (u32, &'static str, u32);
+/// start. **No pointer in a row** (ADR-300 D9): a position-independent program
+/// relocates every pointer of a table at its start, so the file is named once
+/// in `files`, and a row costs nothing until a stop reads it.
+pub type Site = (u32, u32, u32);
 
 /// **A package's table, and the tables of the packages it uses** (ADR-300 D9,
 /// #1351).
@@ -33,6 +35,7 @@ pub type Site = (u32, &'static str, u32);
 /// lines are lines of *its* generated file, and a line number alone would be
 /// looked up in the wrong table. Each library publishes this as
 /// `__NIKAIA_PLACES`, `file` being its generated file as `file!()` names it,
+/// `files` the `.nika` files its rows name by index,
 /// which is how a panic's location names it too; `beside` holds the tables of
 /// the packages it uses, so a program reaches every package through the ones
 /// it names. An empty `file` is the program's own table in its first form,
@@ -40,6 +43,7 @@ pub type Site = (u32, &'static str, u32);
 #[derive(Clone, Copy)]
 pub struct Places {
     pub file: &'static str,
+    pub files: &'static [&'static str],
     pub sites: &'static [Site],
     pub beside: &'static [&'static Places],
 }
@@ -48,6 +52,7 @@ impl From<&'static [Site]> for Places {
     fn from(sites: &'static [Site]) -> Places {
         Places {
             file: "",
+            files: &[],
             sites,
             beside: &[],
         }
@@ -210,7 +215,7 @@ fn find(places: &Places, file: &str, generated: u32) -> Option<(&'static str, u3
             i64::from(site.0)
         })?;
         let (_, file, line) = places.sites[usize::try_from(at).ok()?];
-        return Some((file, line));
+        return Some((places.files.get(usize::try_from(file).ok()?)?, line));
     }
     None
 }
