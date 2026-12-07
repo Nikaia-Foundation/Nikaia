@@ -235,7 +235,7 @@ pub(crate) fn length_below() -> i64 { 1152921504606846976i64 }
 
 pub(crate) fn solvable() -> i64 { 4611686018427387904i64 }
 
-pub(crate) fn most_facts() -> i64 { 48 }
+pub(crate) fn most_facts() -> i64 { 32 }
 
 pub(crate) fn most_held() -> i64 { 256 }
 

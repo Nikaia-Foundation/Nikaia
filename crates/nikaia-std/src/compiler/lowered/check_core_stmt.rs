@@ -3097,15 +3097,15 @@ pub(crate) fn check_core_view_lists_end(state: &mut CheckState, world: &CheckWor
                             later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
                         }
                         let mut needed = false;
-                        later = last + 1;
+                        later = unsafe { nikaia_std::proven::add::<i64>(last, 1) };
                         while later < count {
                             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
                             names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, world.words, &mut read);
                             for source in sources.iter() { if read.contains(nikaia_std::index::as_text(&source)) { needed = true; } }
                             later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
                         }
-                        if views && needed && !check_core_stmt_is_a_jump(&nikaia_std::index::get(&block.stmts, nikaia_std::index::at(last)).node) && !check_core_stmt_hands_on(&state, world, &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(last)).node, &name) {
-                            let key = nikaia_std::index::get(&block.stmts, nikaia_std::index::at(last)).span.start as i64;
+                        if views && needed && !check_core_stmt_is_a_jump(&unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node) && !check_core_stmt_hands_on(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node, &name) {
+                            let key = unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.span.start as i64;
                             let mut ended = nikaia_std::index::or(match state.facts.view_list_drops.get(&key) {
                                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                 None => None,

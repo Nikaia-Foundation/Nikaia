@@ -392,6 +392,8 @@ pub(crate) fn sv_big_rat_floor(a: &SvBigRat) -> bigint::BigInt {
 
 pub(crate) fn sv_big_delta_of(a: &SvDelta) -> SvBigDelta { SvBigDelta { c: sv_big_rat_of(&a.c), k: sv_big_rat_of(&a.k) } }
 
+pub(crate) fn sv_big_delta_narrow(a: &SvBigDelta) -> Option<SvDelta> { Some(SvDelta { c: match sv_big_rat_narrow(&a.c) { Some(__nikaia_value) => __nikaia_value, None => return None }, k: match sv_big_rat_narrow(&a.k) { Some(__nikaia_value) => __nikaia_value, None => return None } }) }
+
 pub(crate) fn sv_big_delta_zero() -> SvBigDelta { SvBigDelta { c: sv_big_rat_int(sv_big(0)), k: sv_big_rat_int(sv_big(0)) } }
 
 pub(crate) fn sv_big_delta_add(a: &SvBigDelta, b: &SvBigDelta) -> SvBigDelta { SvBigDelta { c: sv_big_rat_add(&a.c, &b.c), k: sv_big_rat_add(&a.k, &b.k) } }
