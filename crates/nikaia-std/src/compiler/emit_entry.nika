@@ -107,14 +107,16 @@ impl EmitState {
 		// ADR-345 D4: where `process::Exit` may leave `main`, the process ends
 		// with its code after the drain.
 		let exits = main_exits(self.own_contracts)
+		// ADR-output-buffering-v1 D3.5: the body runs in `rt::main_body`, so
+		// what a panic's unwind prints is written before the process ends.
 		// ADR-327 D14, D15: `main` is the root task, in a block of its own
 		// while it runs, with the budget of the first decision, taken before
 		// `main` runs (`nikaia_std::rt::Started::root`).
 		let enter: String = "let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); "
 		if call_pauses(self.own_contracts, "main") {
-			text = f"{text}    let outcome = {{ {enter}nikaia_std::rt::exec::block_on({body}({passed})) }};\n"
+			text = f"{text}    let outcome = nikaia_std::rt::main_body(|| {{ {enter}nikaia_std::rt::exec::block_on({body}({passed})) }});\n"
 		} else {
-			text = f"{text}    let outcome = {{ {enter}{body}({passed}) }};\n"
+			text = f"{text}    let outcome = nikaia_std::rt::main_body(|| {{ {enter}{body}({passed}) }});\n"
 		}
 		if exits {
 			text = f"{text}    nikaia_runtime.finish();\n    nikaia_std::process::ended(outcome)\n}}\n"
