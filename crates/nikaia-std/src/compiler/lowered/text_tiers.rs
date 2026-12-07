@@ -6777,7 +6777,7 @@ pub(crate) fn tw_mark(ty: &mut Type, path: &[i64], from: i64, tier: &Tier) {
         }
         return;
     }
-    let arg = match ty.generics.get_mut(nikaia_std::count::of(*nikaia_std::index::get(&path, nikaia_std::index::at(from)))) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let arg = match ty.generics.get_mut(nikaia_std::count::of(*unsafe { nikaia_std::proven::read(&path, (from) as usize) })) { Some(__nikaia_value) => __nikaia_value, None => return };
     tw_mark(&mut *arg, path, unsafe { nikaia_std::proven::add::<i64>(from, 1) }, &tier);
 }
 

@@ -1,0 +1,52 @@
+// A caller walked before its type's rule settles is walked again, and its
+// answers reach its callee (ADR-prover-found-facts-v1 D11, widened on #3386,
+// #3454). `touch` is walked before `put`: `put` keeps "every element of
+// `items` is below `marks.len()`" only with its derived precondition, so
+// `touch`'s first walk does not hold the rule and cannot bound `mark`'s
+// `m`. Walked again once the rule holds, `touch` proves `m < marks.len()`,
+// and the next round gives `mark` that entry: `self.marks[m]` is proved.
+// The same type with `touch` after `put` in the file proves the same
+// (`..._in_either_order`).
+
+struct Marks {
+	items: Vec[i64],
+	marks: Vec[i64],
+}
+
+impl Marks {
+	pub fn grow(ref mut self) {
+		self.marks.push(0)
+	}
+
+	pub fn touch(ref mut self, i: i64) {
+		if i >= 0 && i < self.items.len() {
+			self.mark(self.items[i])
+		}
+	}
+
+	pub fn add(ref mut self, v: i64) {
+		if v >= 0 && v < self.marks.len() {
+			self.put(v)
+		}
+	}
+
+	fn put(ref mut self, v: i64) {
+		self.items.push(v)
+		if self.items.len() > 100 {
+			self.marks[v] = 0
+		}
+	}
+
+	fn mark(ref mut self, m: i64) {
+		self.marks[m] = 1
+	}
+}
+
+fn main() throws {
+	let mut s = Marks { items: [], marks: [] }
+	s.grow()
+	s.grow()
+	s.add(1)
+	s.touch(0)
+	println(f"{s.marks[1]}")
+}

@@ -1,6 +1,6 @@
 asserts in tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika: 0 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0); derived from the callers 3; type rules 21 (written 0, found 5, not found 16)
   tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  above: 0 <= a, 0 <= b, proved at the calls on lines 63, 84, 90
-  tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), proved at the calls on lines 42
+  tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), start < self.place.len(), proved at the calls on lines 42
   tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  insert: 0 <= v, v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 20
   tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  not found  `Heap`: heap ascends: heap[i] <= heap[i + 1] - `pop` does not keep it, so what it would prove is checked
   tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  not found  `Heap`: every element of heap is in 0..<heap.len() - `pop` does not keep it, so what it would prove is checked

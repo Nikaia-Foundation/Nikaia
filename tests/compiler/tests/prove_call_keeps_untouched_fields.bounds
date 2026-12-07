@@ -11,3 +11,4 @@ bounds in tests/prove_call_keeps_untouched_fields.nika: 4 indexes, 4 proved; 8 o
     71  self.rows[r]    proved
     72  r += 1          proved
     79  b.hits += 1     checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+  derived  count: 0 <= n, proved at the calls on lines 21, 48

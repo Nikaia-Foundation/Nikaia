@@ -40,5 +40,5 @@ bounds in tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika:
    137  self.heap[i]         proved
    138  self.place[v]        proved
   derived  above: 0 <= a, 0 <= b, proved at the calls on lines 63, 84, 90
-  derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), proved at the calls on lines 42
+  derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), start < self.place.len(), proved at the calls on lines 42
   derived  insert: 0 <= v, v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 20
