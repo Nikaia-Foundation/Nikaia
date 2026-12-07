@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1681] — 2026-12-07
+
+**build: nikaia-std compiled at opt-level 3 in every build, whatever the project's opt-level (ADR-002 D7) (#3490)**
+- nikaia-std is compiled at opt-level 3 in every build: a program built with no `opt-level` no longer runs std's own code (output buffer, locks, indexing) unoptimized; the issue's 100000-line println probe went from 134.1M to 54.6M instructions (ADR-002 D7).
+
+## [0.0.1680] — 2026-12-07
+
+**winnow-grammar pinned at 8fdaf9c: a run that stops at an ASCII class is one word scan (#3468)**
+- Grammar runs that stop at a digit are scanned a word at a time: `(not(digit) any)+`, `until(hex_digit)` and `digit+` in a lexical rule cost a third of the byte-at-a-time loop (an IP scrubber's item step 323.6M -> 104.0M instructions), same matches.
+
 ## [0.0.1679] — 2026-12-07
 
 **bounds: a fact on an element the goal reads is as near as the goal's own names (ADR-prover-array-terms-v1 D1, D7) (#3386)**

@@ -187,6 +187,10 @@ pub struct Workspace {
     pub profile: Profile,
 }
 
+/// The package name a member depends on `std` by, and the one its profile
+/// entry names (ADR-002 D7).
+const STD_PACKAGE: &str = "nikaia-std";
+
 impl Workspace {
     /// The root manifest's text.
     pub fn render(&self) -> String {
@@ -258,6 +262,25 @@ impl Workspace {
         }
         if let Some(panic) = &self.profile.panic {
             out.push_str(&format!("panic = {}\n", string(panic)));
+        }
+
+        // **`std` is compiled optimized in every build** (ADR-002 D7). Its own
+        // Rust (the output buffer, a lock, a slice's index) is what the Rust
+        // standard library it replaces would have been, and that came compiled
+        // optimized: left at `dev`'s opt-level 0, a buffered `println` cost
+        // more than an unbuffered one. The project's `opt-level` still chooses
+        // for its own crates, and for `std`'s generic code instantiated there.
+        // Written only where a member uses `std`, since Cargo warns about a
+        // package spec that matches nothing.
+        if self
+            .members
+            .iter()
+            .any(|(_, member)| member.dependencies.contains_key(STD_PACKAGE))
+        {
+            out.push_str(&format!(
+                "\n[profile.{}.package.{STD_PACKAGE}]\nopt-level = 3\n",
+                self.profile_name
+            ));
         }
 
         // **ADR-285 D5 reaches every crate of this language** (ADR-286 D22). A

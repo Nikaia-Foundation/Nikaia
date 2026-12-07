@@ -1,0 +1,10 @@
+[12]| at the start
+at the end |[34]
+no digits in this run at all
+a run of twelve digits |[123456789012]| and more than eight letters
+Grüße 東京|[7]|ü
+
+from |[139]|.|[139]|.|[149]|.|[231]| port |[42039]
+<Dec  ><[7]>< ><[12]><:><[00]><:><[00]>< host GET login from ><[139]><.><[139]><.><[149]><.><[231]>< port ><[42039]><
+longlonglonglong><[123456789012345678]><end
+>

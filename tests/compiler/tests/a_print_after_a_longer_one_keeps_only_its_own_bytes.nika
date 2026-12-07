@@ -1,0 +1,22 @@
+// Each print's text is formatted into memory the thread keeps between prints
+// (#3056): a print after a longer one writes its own bytes only, and a line
+// longer than any before it is written whole.
+fn line(n: i64) -> String {
+    let mut s = ""
+    for i in 0..<n {
+        s = s + f"{i % 10}"
+    }
+    return s
+}
+
+fn main() throws {
+    let long = line(300)
+    println(f"{long.len()} {long}")
+    println(f"short {1}")
+    print(f"{line(12)}")
+    print(f"|{line(3)}")
+    println("")
+    let longer = line(1000)
+    println(f"{longer.len()} {longer.len() == 1000}")
+    println(f"after {2}")
+}

@@ -64,3 +64,5 @@ together with the specification section and an example test.
 * builders can push claude/* branches to keywan-ghadami/winnow-grammar through the proxy. (issue-3436)
 * winnow-grammar's `--all-features` turns on `trace`, so its suite runs past 10 minutes; test it with `cargo test --workspace --features rayon`. (issue-3436)
 * moving the winnow-grammar rev in only the root `Cargo.toml` builds two engine copies, and nikaia-std then fails with E0277 `List<_>: Collect<_>`. (issue-3436)
+* A winnow-grammar change is a separate repo commit plus a pin bump in Cargo.toml and crates/unsafe/task-block/Cargo.toml. (issue-3468)
+* Once the checkout's winnow-grammar pin moves, a saved old binary under `target/bins/` cannot build grammar tests (NK1343 `Collect`), so record the old-engine output before moving the pin. (issue-3468)

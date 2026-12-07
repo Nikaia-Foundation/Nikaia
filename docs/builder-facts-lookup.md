@@ -399,6 +399,8 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * A `Seq` whose items are Rust `Result`s needs `shape.failing_items`; without it, `collect` and `map` ignore the `Result` and rustc refuses the generated code (NK1343). (issue-3460)
 * the engine requires every @stream entry to end in exactly one fold, and a stream fold never tries an item at the end of the input, so a fold with min = 1 fails on empty input. (issue-3452)
 * A Python or text-splice insert of a new method just above an existing `fn` takes over that fn's `///` doc comment, so insert above the doc block. (issue-3452)
+* a new std.contracts entry used by a runtime .nika needs a two-phase bootstrap, because the contracts are embedded in the compiler binary. (issue-3056)
+* A grammar `@stream` over stdin runs the grammar's bytes copy (`<Name>OverBytes`), so an engine speed-up must cover `rt/bytes.rs` too. (issue-3468)
 
 ### Grammar
 
