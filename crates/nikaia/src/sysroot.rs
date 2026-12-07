@@ -494,6 +494,13 @@ fn dependency_ledgers(
 /// manifest and every file of each dependency.
 fn tools_inputs(dir: &Path, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
     let mut inputs = Vec::from(paths);
+    // **And its book, where it has one** (#3444): what a file lowers to
+    // depends on the answers `nikaia.proofs` holds, so a book changed alone
+    // (a `--search-unproved` run committed) lowers the package again.
+    let book = dir.join(crate::proofs::FILE);
+    if book.is_file() {
+        inputs.push(book);
+    }
     let manifest = ToolsManifest::of(dir)?;
     inputs.extend(manifest.path.clone());
     inputs.extend(manifest.described.clone());
@@ -1483,6 +1490,9 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
                     package.display(),
                     paths.len()
                 );
+                // Under the key of the book as written, which the next run
+                // reads.
+                let whole = cache.key("tools-modules", &tools_inputs(&package, &paths)?);
                 cache.put(whole.as_deref(), &rust.pack());
                 rust
             }

@@ -1,0 +1,24 @@
+// #3444: `lsp_uri_path` (crates/nikaia-std/src/compiler/lsp.nika) decodes
+// `%XX` as `high * 16 + low`, both `lsp_hex` results in 0..15, which the
+// `--bounds` report proves. A trace in `nikaia.proofs` written while a search
+// did not prove the addition (ADR-270 D19 as amended on 2026-11-30) had every
+// later `lower-std` adopt that walk without the solver, so the committed
+// lowered file wrote the addition checked while the report said proved;
+// `lower-std --search-unproved` wrote the entry back. The committed lowered
+// file must write both operations proved, as the report shows them.
+use std::env
+use std::process
+
+// The checkout: under `nikaia test`, which runs a test in a directory of its
+// own, the one `nikaia` was started in.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let lowered = f"{repo}/crates/nikaia-std/src/compiler/lowered/lsp.rs"
+	let line = process::run("grep", ["-F", "high, 16", lowered]).stdout.trim().clone()
+	let proved = line.contains("proven::add::<i64>(nikaia_std::proven::mul::<i64>(high, 16), low)")
+	println(f"high * 16 + low proved in lowered/lsp.rs: {proved}")
+}

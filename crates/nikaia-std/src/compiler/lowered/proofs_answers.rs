@@ -46,9 +46,10 @@ pub struct ProofsBook {
     pub traces: collections::BTreeSet<String>,
     pub traced: collections::BTreeSet<String>,
     pub search_unproved: bool,
+    pub missed: collections::BTreeSet<String>,
 }
 
-pub fn proofs_book_empty() -> ProofsBook { ProofsBook { entries: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), searched: 0, searched_at: collections::BTreeSet::new(), invariants: collections::BTreeMap::new(), used: collections::BTreeSet::new(), root: None, locked: false, traces: collections::BTreeSet::new(), traced: collections::BTreeSet::new(), search_unproved: false } }
+pub fn proofs_book_empty() -> ProofsBook { ProofsBook { entries: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), searched: 0, searched_at: collections::BTreeSet::new(), invariants: collections::BTreeMap::new(), used: collections::BTreeSet::new(), root: None, locked: false, traces: collections::BTreeSet::new(), traced: collections::BTreeSet::new(), search_unproved: false, missed: collections::BTreeSet::new() } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProofsSoFar {
@@ -448,6 +449,10 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
         }
     }
     if walk { t.missing += 1; }
+    if t.book.is_some() {
+        let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return ProofsAsked::Unknown };
+        book.missed.insert(nikaia_std::block::Text::from(key.to_string()));
+    }
     if locked || !search {
         if locked && !walk {
             let place = proofs_here(&t);
@@ -818,7 +823,9 @@ pub fn proofs_ask_again_from(t: &mut ProofsThread, before: &ProofsSoFar) {
 pub fn proofs_recorded(t: &ProofsThread) -> String {
     let mut out: String = String::from("");
     let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
+    out.push_str("r 2\n");
     for key in book.asked.iter() { if book.entries.contains_key(nikaia_std::index::as_text(&key)) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("a {}\n", key)); }; } }
+    for key in book.missed.iter() { if !book.entries.contains_key(nikaia_std::index::as_text(&key)) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("m {}\n", key)); }; } }
     for place in book.used.iter() { if book.invariants.contains_key(nikaia_std::index::as_text(&place)) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("u {}\n", place)); }; } }
     for trace in book.traced.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("t {}\n", trace)); }; }
     out
@@ -829,7 +836,17 @@ pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
     #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     #[allow(unused_mut)] let mut used: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked;
     let mut traced: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked; #[allow(unused_mut, clippy::redundant_locals)] let mut used = used;
+    let mut named = false;
     for line in recorded.lines() {
+        if AsRef::<str>::as_ref(&(line)) == AsRef::<str>::as_ref(&("r 2")) {
+            named = true;
+            continue;
+        }
+        let missed = line.strip_prefix("m ");
+        if missed.is_some() {
+            if book.entries.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(missed, || "")))) { return false; }
+            continue;
+        }
         let trace = line.strip_prefix("t ");
         if trace.is_some() {
             let held = nikaia_std::index::or(trace, || "");
@@ -848,6 +865,7 @@ pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
         if !book.invariants.contains_key(nikaia_std::index::as_text(&place)) { return false; }
         used.push(nikaia_std::block::Text::from(place.to_string()));
     }
+    if !named { return false; }
     for key in asked.iter() { book.asked.insert(nikaia_std::block::Text::from(key.to_string())); }
     for place in used.iter() { book.used.insert(nikaia_std::block::Text::from(place.to_string())); }
     for trace in traced.iter() { book.traced.insert(nikaia_std::block::Text::from(trace.to_string())); }
@@ -858,7 +876,7 @@ pub fn proofs_book_for_worker(book: &ProofsBook) -> ProofsBook {
     ProofsBook { entries: book.entries.copy_owned(), asked: collections::BTreeSet::new(), searched: 0, searched_at: collections::BTreeSet::new(), invariants: book.invariants.copy_owned(), used: collections::BTreeSet::new(), root: match book.root.as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
         None => None,
-    }, locked: book.locked, traces: book.traces.copy_owned(), traced: collections::BTreeSet::new(), search_unproved: book.search_unproved }
+    }, locked: book.locked, traces: book.traces.copy_owned(), traced: collections::BTreeSet::new(), search_unproved: book.search_unproved, missed: collections::BTreeSet::new() }
 }
 
 pub fn proofs_book_found(part: &mut ProofsBook, from: &ProofsBook) {
@@ -978,8 +996,16 @@ pub async fn proofs_book_read(root: &std::path::Path) -> ProofsBook {
             book.entries.insert(nikaia_std::block::Text::from(line.key.to_string()), entry);
         }
     }
-    if untrimmed { book.traces = collections::BTreeSet::new(); }
+    if untrimmed || proofs_long_lost(&text, &long) { book.traces = collections::BTreeSet::new(); }
     book
+}
+
+pub(crate) fn proofs_long_lost(text: &str, long: &collections::BTreeMap<String, String>) -> bool {
+    for line in text.lines() {
+        let key = match line.strip_suffix(" proved @") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !long.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or((hash::base85n_hex(key)).map(|x0| nikaia_std::block::Text::from(x0)), || "".into())))) { return true; }
+    }
+    false
 }
 
 pub fn proofs_book_render(book: &ProofsBook) -> PbRendered {
