@@ -488,56 +488,44 @@ impl Out {
 }
 
 /// One print to standard output: the text formatted first, outside the lock,
-/// into a piece on the stack (a `Display` that prints then prints before it,
+/// into the thread's staging memory (a `Display` that prints then prints before it,
 /// and the lock is held only for the copy), then appended to the buffer.
 fn out_written(args: std::fmt::Arguments<'_>, newline: bool) -> Result<(), IoError> {
-    let mut text = Staged {
-        small: [0; STAGED],
-        len: 0,
-        spill: Vec::new(),
-    };
-    if std::fmt::Write::write_fmt(&mut text, args).is_err() {
-        return Err(print_error(
+    // The thread's staging memory is taken out for this print, so a Display
+    // that prints itself takes an empty one, and put back after, emptied: no
+    // memory is cleared or asked for per print once the first has grown it.
+    let mut text = STAGE.try_with(std::cell::Cell::take).unwrap_or_default();
+    text.clear();
+    let formatted = std::fmt::Write::write_fmt(&mut Staged(&mut text), args);
+    let result = match formatted {
+        Ok(()) => out_append(&text, newline),
+        Err(_) => Err(print_error(
             std::io::Error::other("formatter error"),
             STDOUT,
-        ));
+        )),
+    };
+    if text.capacity() <= STAGE_KEPT {
+        let _ = STAGE.try_with(|stage| stage.set(text));
     }
-    out_append(text.bytes(), newline)
+    result
 }
 
-/// How much of a print's text stays on the stack before it moves to the heap.
-const STAGED: usize = 256;
+/// The most staging memory a thread keeps between prints; a longer print's is
+/// given back.
+const STAGE_KEPT: usize = 64 * 1024;
 
-/// A print's text, formatted before the buffer's lock is taken.
-struct Staged {
-    small: [u8; STAGED],
-    len: usize,
-    /// The text once it outgrew `small`; empty until then.
-    spill: Vec<u8>,
+thread_local! {
+    /// A print's text, formatted before the buffer's lock is taken; the memory
+    /// stays with the thread between prints.
+    static STAGE: std::cell::Cell<Vec<u8>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
-impl Staged {
-    fn bytes(&self) -> &[u8] {
-        match self.spill.is_empty() {
-            true => &self.small[..self.len],
-            false => &self.spill,
-        }
-    }
-}
+/// The staging memory as the formatter's target.
+struct Staged<'a>(&'a mut Vec<u8>);
 
-impl std::fmt::Write for Staged {
+impl std::fmt::Write for Staged<'_> {
     fn write_str(&mut self, text: &str) -> std::fmt::Result {
-        let data = text.as_bytes();
-        let end = self.len + data.len();
-        if self.spill.is_empty() && end <= STAGED {
-            self.small[self.len..end].copy_from_slice(data);
-            self.len = end;
-            return Ok(());
-        }
-        if self.spill.is_empty() {
-            self.spill.extend_from_slice(&self.small[..self.len]);
-        }
-        self.spill.extend_from_slice(data);
+        self.0.extend_from_slice(text.as_bytes());
         Ok(())
     }
 }
