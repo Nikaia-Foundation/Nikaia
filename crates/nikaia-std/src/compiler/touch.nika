@@ -658,7 +658,7 @@ fn touch_connect(
 /// | kind | the resource | who asked |
 /// | :--- | :--- | :--- |
 /// | `file(path)` | the file that parameter names | `fs::read`, `fs::write`, `fs::map` |
-/// | `stdin` | the program's standard input, **write** | `io::read`, `io::lines`, `io::byte_lines`, `io::read_line`, `io::read_exact`, `io::read_to_string` |
+/// | `stdin` | the program's standard input, **write** | `io::read`, `io::lines`, `io::byte_lines`, `io::bytes`, `io::read_line`, `io::read_exact`, `io::read_to_string` |
 /// | `stdout` | the program's standard output | `print`, `println` |
 /// | `stderr` | the program's standard error | `eprint`, `eprintln` |
 /// | `args` | the arguments the program was started with | `cli::args` |

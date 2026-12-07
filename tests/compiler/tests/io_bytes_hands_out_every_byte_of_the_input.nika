@@ -1,0 +1,25 @@
+// **`io::bytes()` hands out standard input in chunks, text or not** (Part III
+// 17.1, ADR-019 D1, #3457): every byte comes out once, in order, a byte that
+// is not UTF-8 and a last line without a newline included, and the walk ends
+// at the end of the input.
+use std::io
+
+fn main() throws {
+	let mut total = 0
+	let mut newlines = 0
+	let mut high = 0
+	for chunk in io::bytes() {
+		total += chunk.len()
+		for b in chunk.iter() {
+			if b == 10 {
+				newlines += 1
+			}
+			if b >= 128 {
+				high += 1
+			}
+		}
+	}
+	println(f"bytes: {total}")
+	println(f"newlines: {newlines}")
+	println(f"not ascii: {high}")
+}

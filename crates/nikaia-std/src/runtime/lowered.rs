@@ -37,6 +37,8 @@ use nikaia_std::hash;
 #[allow(unused_imports)]
 use nikaia_std::html;
 #[allow(unused_imports)]
+use nikaia_std::io;
+#[allow(unused_imports)]
 use nikaia_std::mem;
 #[allow(unused_imports)]
 use nikaia_std::process;
@@ -83,6 +85,17 @@ mod byte_lines_lowered {
 }
 #[allow(unused_imports)]
 pub use byte_lines_lowered::*;
+
+#[allow(unsafe_code)]
+mod bytes_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/bytes.rs");
+}
+#[allow(unused_imports)]
+pub use bytes_lowered::*;
 
 #[allow(unsafe_code)]
 mod cli_lowered {
@@ -294,6 +307,10 @@ pub mod byte_lines {
     #[allow(unused_imports)]
     pub use super::{byte_line_cut};
 }
+pub mod bytes {
+    #[allow(unused_imports)]
+    pub use super::{BYTES_CHUNK, ByteStream, bytes};
+}
 pub mod cli {
     #[allow(unused_imports)]
     pub use super::{an};
@@ -405,4 +422,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "1ed04870194801c51b025312f91643b6762bcedbb79c836742230aa702c5a0ba";
+pub const LOWERED_DIGEST: &str = "92671a4d690227489a556a466fb9a4ff286a3bed3b348e0d6a345de301406731";
