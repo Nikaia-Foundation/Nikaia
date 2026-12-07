@@ -493,7 +493,7 @@ impl SvSmtReader {
             SvGot::Failed(_) => { return got; },
         };
         let mut at: i64 = 2;
-        while at + 1 < items.len() as i64 {
+        while unsafe { nikaia_std::proven::add::<i64>(at, 1) } < items.len() as i64 {
             if lg_atom_at(items, at) == ":named" && lg_is_atom(items, unsafe { nikaia_std::proven::add::<i64>(at, 1) }) { self.defined.insert(lg_unquoted(&lg_atom_at(items, unsafe { nikaia_std::proven::add::<i64>(at, 1) })), value.clone()); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
         }

@@ -1,0 +1,43 @@
+// A function's result summary covers a list argument and an exit whose value
+// it cannot read: `kind(t)` is non-zero only when `t.len() == 1`, so
+// `need(t.len())` after it is proved, private or `pub` (#1816).
+// The caller's list has a length the compiler cannot know, so no fact
+// derived from the callers proves the call.
+use std::cli
+
+fn need(n: i64) -> i64 {
+	assert(n >= 1)
+	return n
+}
+
+fn kind(t: ref Vec[i64]) -> i64 {
+	if t.len() != 1 {
+		return 0
+	}
+	return t[0] + 1
+}
+
+fn f(t: ref Vec[i64]) -> i64 {
+	let k = kind(t)
+	if k == 0 {
+		return 0
+	}
+	return need(t.len() as i64)
+}
+
+pub fn g(t: ref Vec[i64]) -> i64 {
+	let k = kind(t)
+	if k == 0 {
+		return 0
+	}
+	return need(t.len() as i64)
+}
+
+fn main() throws {
+	let mut one: Vec[i64] = []
+	for a in cli::args() {
+		one.push(a.len() as i64)
+	}
+	println(f(one))
+	println(g(one))
+}

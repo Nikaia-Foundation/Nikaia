@@ -1,0 +1,49 @@
+// **A `@stream` grammar over an `io::Stream` reads bytes** (#3465,
+// ADR-stream-buffers-v1, ADR-grammar-input-v1 D2-D4): its entry walks the
+// grammar's copy over bytes, so a byte that is not UTF-8 is checked only
+// where a rule makes text of it. Rules that read only `bytes(...)` walk an
+// access log with `0xff 0xfe` in its second line; a rule that makes text of
+// that line fails there, at the byte's offset from the stream's start.
+
+use std::fs
+use std::io
+
+struct Entry {
+	ip: String,
+	rest: String,
+}
+
+grammar Lines {
+	@stream entry rule all -> i64 = L*
+	rule L -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+}
+
+grammar Entries {
+	@stream entry rule all -> Entry = E*
+	rule E -> Entry = ip:until(" ") " " rest:until("\n") "\n" -> { Entry { ip, rest } }
+}
+
+fn main() throws {
+	for n in Lines::all(io::Stream::stdin()) {
+		println(f"line of {n} bytes")
+	}
+	let tmp = fs::scratch()
+	let mut raw: Vec[u8] = "203.0.113.7 - - \"GET / HTTP/1.1\" 200\n198.51.100.23 - - \"GET /"
+		.bytes()
+		.collect()
+	raw.push(255)
+	raw.push(254)
+	for b in " HTTP/1.1\" 400\n".bytes() {
+		raw.push(b)
+	}
+	fs::write("log.txt", tmp, Bytes(raw))
+	entries(f"{tmp.path().to_text()}/log.txt") catch {
+		println(f"refused: {error}")
+	}
+}
+
+fn entries(path: String) throws {
+	for e in Entries::all(io::Stream::file(path, fs::Root::Anywhere)) {
+		println(f"{e.ip}: {e.rest.len()} bytes")
+	}
+}

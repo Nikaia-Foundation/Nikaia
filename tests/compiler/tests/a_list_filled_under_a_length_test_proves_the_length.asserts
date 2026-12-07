@@ -1,0 +1,4 @@
+asserts in tests/a_list_filled_under_a_length_test_proves_the_length.nika: 1 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 1 (proved 0, preconditions proved at every call 1); derived from the callers 2
+  tests/a_list_filled_under_a_length_test_proves_the_length.nika:9  assert(n >= 1)  precondition of `need`: proved at every call the compiler sees; any other reaches the entry that checks it
+  tests/a_list_filled_under_a_length_test_proves_the_length.nika  derived  f: 0 <= m, proved at the calls on lines 48
+  tests/a_list_filled_under_a_length_test_proves_the_length.nika  derived  need: 0 <= n, proved at the calls on lines 25, 40

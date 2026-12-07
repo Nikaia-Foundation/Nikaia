@@ -1,0 +1,29 @@
+// A `catch` around a handle's `join` takes the task's failure, so a function
+// without `throws` may start a task that fails and join it there (#2791,
+// Part I 8.1.2, ADR-async-v7 D40).
+struct TooBig {
+	n: i64,
+}
+
+impl Error for TooBig {
+	fn message(ref self) -> String {
+		return f"too big: {self.n}"
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	if n > 1 {
+		throw TooBig { n: n }
+	}
+	return n
+}
+
+fn run() -> i64 {
+	let h = async(handle) fn { fails(2) }
+	let b = 1
+	return (h.join() catch { 9 }) + b
+}
+
+fn main() throws {
+	println(run())
+}

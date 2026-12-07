@@ -1,0 +1,68 @@
+// **An item that ends where the input read so far ends reaches the body
+// before the next read** (#3436, ADR-stream-buffers-v1 D4): the engine takes
+// an item whose last part is a literal once that literal matched, and does
+// not wait for more input to parse it again. Like
+// `a_stream_walk_hands_an_item_over_before_the_input_waits`, the input is a
+// FIFO written by a shell that writes `[two];` only once the body took
+// `one` (or after five seconds), but here the first piece is `[one];`
+// exactly, with plain and with lexical rules. Each body says whether `one`
+// reached it while the writer still waited.
+use std::channel
+use std::fs
+use std::io
+use std::process
+
+struct Event {
+	word: String,
+}
+
+grammar Plain {
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" w:until("]") "]" ";" -> { Event { word: w.clone() } }
+}
+
+grammar Lexical {
+	@stream entry rule EVENTS -> Event = EVENT*
+	rule EVENT -> Event = "[" w:until("]") "]" ";" -> { Event { word: w.clone() } }
+}
+
+fn fifo(dir: String) throws {
+	process::run("mkfifo", [f"{dir}/fifo"])
+	let writer = "( exec > fifo; printf '[one];'; i=0; while [ ! -e took ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; touch second; printf '[two];' ) </dev/null >/dev/null 2>&1 &"
+	process::run("sh", ["-c", writer]; dir: dir)
+}
+
+fn main() throws {
+	let (tx, rx) = channel::bounded(4)
+	async(detached) fn {
+		while true {
+			rx.recv() ?? break
+		}
+	}
+	let plain = fs::scratch()
+	let dir = plain.path().to_text()
+	fifo(dir)
+	for ev in Plain::events(io::Stream::file(f"{dir}/fifo", fs::Root::Anywhere)) {
+		if ev.word == "one" {
+			let early = !fs::exists("second", plain)
+			fs::write("took", plain, "")
+			println(f"plain: one reached the body before two was written: {early}")
+		} else {
+			println(f"plain: then {ev.word}")
+		}
+		tx.send(ev.word)
+	}
+	let lexical = fs::scratch()
+	let dir = lexical.path().to_text()
+	fifo(dir)
+	for ev in Lexical::EVENTS(io::Stream::file(f"{dir}/fifo", fs::Root::Anywhere)) {
+		if ev.word == "one" {
+			let early = !fs::exists("second", lexical)
+			fs::write("took", lexical, "")
+			println(f"lexical: one reached the body before two was written: {early}")
+		} else {
+			println(f"lexical: then {ev.word}")
+		}
+		tx.send(ev.word)
+	}
+}

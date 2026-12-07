@@ -1,0 +1,19 @@
+// The unit of a text's length is written out (ADR-320 D3): `s.bytes.len()`
+// counts bytes, `s.is_empty()` asks for empty text. The form the reply to
+// an outside project shows, in place of `s.len()` (#1608).
+fn describe(s: String) -> String {
+	if s.is_empty() {
+		return "empty"
+	}
+	return f"{s.bytes.len()} bytes"
+}
+
+fn main() throws {
+	println(describe(""))
+	println(describe("192.0.2.1"))
+	println(describe("Grüße"))
+	let o: String? = null
+	println(o?.is_empty() ?? true)
+	let p: String? = "2001:db8::1"
+	println(p?.is_empty() ?? true)
+}
