@@ -10143,6 +10143,7 @@ fn prover_blocks_in(
 			)
 		},
 		Expr::Call { func, args, config, .. } => {
+			prover_typed_lambda_args(walk, called_name(words, func), args, program, words)
 			prover_blocks_in(
 				walk,
 				func,
@@ -10200,6 +10201,8 @@ fn prover_blocks_in(
 			}
 		},
 		Expr::MethodCall { receiver, args, config, .. } => {
+			let callee = walk.state.method_callees.get(id_of(receiver) as i64)?.clone()
+			prover_typed_lambda_args(walk, callee, args, program, words)
 			prover_blocks_in(
 				walk,
 				receiver,
@@ -13990,6 +13993,77 @@ fn prover_typed_lambda(
 		types.push(if whole { words.resolve(param.name).clone() } else { "" })
 	}
 	walk.state.typed_lambdas.insert(id_of(value) as i64, types)
+}
+
+/// **A lambda handed to a function of the program takes its parameters'
+/// types from the function type of the parameter it is handed to** (ADR-269
+/// D4, #3266), as one bound by a `let` that writes it does: `apply(fn(x) {
+/// … }, 3)` with `fn apply(f: fn(i64) -> i64, v: i64)` binds `x` as an `i64`.
+/// `callee` is a free function's name or a method's `T::m`; one the program
+/// does not declare gives nothing.
+fn prover_typed_lambda_args(
+	mut walk: ProverWalk,
+	callee: ref String?,
+	args: ref Vec[Expr],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let mut lambda = false
+	for arg in args {
+		match arg {
+			Expr::Closure { .. } => {
+				lambda = true
+			},
+			else => {},
+		}
+	}
+	if !lambda {
+		return
+	}
+	let named = callee ?? return
+	let params = prover_declared_params(program, words, named) ?? return
+	for (i, arg) in args.iter().enumerate() {
+		if i < params.len() {
+			prover_typed_lambda(walk, params[i].ty, arg, words)
+		}
+	}
+}
+
+/// The parameters of the free function `callee`, or of the method `T::m` of
+/// the program's own `impl`; `null` where the program declares neither.
+fn prover_declared_params(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	callee: ref String,
+) -> Vec[FnArg]? {
+	let cut = callee.rfind("::")
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, args, .. } => {
+				if cut == null && receiver == null && named_as(name, words, callee) {
+					return args.clone()
+				}
+			},
+			Item::Impl { methods, target, .. } => {
+				let at = cut ?? continue
+				if words.resolve(target.name) != callee.before(at.start) {
+					continue
+				}
+				for one in methods {
+					match one.node {
+						Item::Fn { name, args, .. } => {
+							if named_as(name, words, callee.after(at.end)) {
+								return args.clone()
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 /// `prover_typed` of a `let`'s type, where a `let` written without one has

@@ -29,7 +29,7 @@ mod group;
 mod moved;
 
 pub use gate::{
-    Adaptive, Admission, Decision, Gate, Line, Load, OnLine, Placed, Pollable, Waiting,
+    Adaptive, Admission, Decision, Gate, Line, Load, OnLine, Placed, Pollable, SettledOn, Waiting,
     admission_first, admitted, admitted_sent, asked, limit,
 };
 pub use group::{

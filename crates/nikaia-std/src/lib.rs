@@ -630,6 +630,9 @@ pub mod prelude {
     // emitter writes `.on_line(&line)` on the future it awaits.
     pub use crate::bytes::Bytes;
     pub use crate::task::OnLine as _;
+    // **Its failure waits for the group's tasks** (ADR-async-v7 D21): the
+    // emitter writes `.settled_on(&line)` on what a paused call hands back.
+    pub use crate::task::SettledOn as _;
     // `bytes::ByteSet` and its searches (ADR-375).
     pub use crate::bytes;
     // The reads of a `Bytes` on a `&[u8]` (ADR-320 D11).

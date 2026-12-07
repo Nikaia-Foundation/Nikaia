@@ -1061,6 +1061,12 @@ pub(crate) fn emit_async_pause(walk: &EmitWalk) -> String {
     format!(".on_line(&{}).await", line)
 }
 
+pub(crate) fn emit_async_settle(walk: &EmitWalk) -> String {
+    let line = emit_async_line(&walk.async_gates);
+    if line == "" { return String::from(""); }
+    format!(".settled_on(&{}).await", line)
+}
+
 pub(crate) fn emit_async_child_wait(walk: &EmitWalk) -> String {
     let line = emit_async_line(&walk.async_gates);
     if line == "" { return String::from(".await"); }
