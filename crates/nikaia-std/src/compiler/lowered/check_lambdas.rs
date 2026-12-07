@@ -267,7 +267,7 @@ impl CheckState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn a_lambda_result_of_its_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, wanted: &str, own: &collections::BTreeSet<String>, body: &Block, value: &Expr, ty: &Ty, at: &Span) {
         if lambda_a_text_view(ty) && self.text_literal(world, &a_string_type(), value, true).is_none() {
-            self.findings.push(check_refusal("NK1104", at, spoken_in(&format!("This lambda returns `{}`, but `{}` returns text of its own.", ty.text(), wanted), ty, None), vec![String::from("`.to_string()` of text is a view of it, not a copy, and a function type whose result is `String` without `from` hands back text it owns.")], Some(String::from("Hand back a copy with `.clone()`."))));
+            self.findings.push(check_refusal("NK1104", at, spoken_in(&format!("This lambda returns `{}`, but `{}` returns text of its own.", ty.text(), wanted), ty, None), vec![String::from("A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.")], Some(String::from("Hand back a copy with `.clone()`."))));
             return;
         }
         let name: String = match value {

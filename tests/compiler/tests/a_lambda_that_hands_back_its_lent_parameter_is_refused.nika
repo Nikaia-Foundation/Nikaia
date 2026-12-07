@@ -1,0 +1,12 @@
+// A lambda that hands back its lent parameter where the function type's
+// result owns its text is NK1104 with the help `.clone()`, never a rustc
+// error (#1353, ADR-views-v4 D12, D14).
+
+fn apply(f: fn(s: String) -> String, g: String) -> String {
+	return f(g)
+}
+
+fn main() throws {
+	let g: String = " hi "
+	println(apply(fn(s) { s }, g))
+}

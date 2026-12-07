@@ -4,7 +4,7 @@ error[NK1104]: This lambda returns a view of a `String`, but `fn(s: String) -> S
  18 | 	println(apply(fn(s) { s.trim() }, g))
     |                        ^^^^^^^^
     |
-    = note: `.to_string()` of text is a view of it, not a copy, and a function type whose result is `String` without `from` hands back text it owns.
+    = note: A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.
     = help: Hand back a copy with `.clone()`.
 error[NK1104]: This lambda returns a view of a `String`, but `fn(String) -> String` returns text of its own.
    --> tests/a_lambda_that_returns_a_view_where_text_is_owned_is_refused.nika:19:23
@@ -12,7 +12,7 @@ error[NK1104]: This lambda returns a view of a `String`, but `fn(String) -> Stri
  19 | 	println(lend(fn(s) { s.trim() }, g))
     |                       ^^^^^^^^
     |
-    = note: `.to_string()` of text is a view of it, not a copy, and a function type whose result is `String` without `from` hands back text it owns.
+    = note: A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.
     = help: Hand back a copy with `.clone()`.
 error[NK1104]: This lambda returns a view of a `String`, but `fn(s: String) -> String` returns text of its own.
    --> tests/a_lambda_that_returns_a_view_where_text_is_owned_is_refused.nika:22:4
@@ -20,7 +20,7 @@ error[NK1104]: This lambda returns a view of a `String`, but `fn(s: String) -> S
  22 | 			return s.trim()
     |    ^^^^^^^^^^^^^^^
     |
-    = note: `.to_string()` of text is a view of it, not a copy, and a function type whose result is `String` without `from` hands back text it owns.
+    = note: A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.
     = help: Hand back a copy with `.clone()`.
 error[NK1104]: This lambda returns a view of a `String`, but `fn(s: String) -> String` returns text of its own.
    --> tests/a_lambda_that_returns_a_view_where_text_is_owned_is_refused.nika:26:43
@@ -28,6 +28,6 @@ error[NK1104]: This lambda returns a view of a `String`, but `fn(s: String) -> S
  26 | 	let f: fn(s: String) -> String = fn(s) { s.trim() }
     |                                           ^^^^^^^^
     |
-    = note: `.to_string()` of text is a view of it, not a copy, and a function type whose result is `String` without `from` hands back text it owns.
+    = note: A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.
     = help: Hand back a copy with `.clone()`.
 4 type errors

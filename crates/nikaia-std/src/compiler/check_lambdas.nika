@@ -461,7 +461,7 @@ impl CheckState {
 						ty,
 						null,
 					),
-					["`.to_string()` of text is a view of it, not a copy, and a function type whose result is `String` without `from` hands back text it owns."],
+					["A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns."],
 					"Hand back a copy with `.clone()`.",
 				))
 				return
