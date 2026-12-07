@@ -230,7 +230,37 @@ pub fn bounds_proven(
 			else => {},
 		}
 	}
-	bp_rules_again(context, program, words, bodies, owners, used, work, out, ask_in, keep, counted)
+	// **In rounds, until no derived precondition grows**
+	// (ADR-prover-found-facts-v1 D11, widened on #3386, #3454): a body walked
+	// before its type's rules or its own entry settled is walked again, its
+	// answers at its calls added, and the entries settled once more; at most
+	// once per function in the call graph.
+	let mut grown: collections::BTreeSet[i64] = collections::BTreeSet()
+	for _round in 0..<context.around.derived.functions.len() + 1 {
+		bp_rules_again(
+			context,
+			program,
+			words,
+			bodies,
+			owners,
+			order,
+			grown,
+			used,
+			work,
+			out,
+			ask_in,
+			keep,
+			counted,
+		)
+		grown = collections::BTreeSet()
+		for (key, position) in derived_settle(context.around) {
+			rules_held_drop(context, key)
+			grown.insert(position)
+		}
+		if grown.is_empty() {
+			break
+		}
+	}
 	context.owner = ""
 	out.derived = derived_rows(context.around)
 	out.gates = derived_gates(context.around.derived)
@@ -304,23 +334,29 @@ pub fn bounds_proven(
 /// so what `context.around.held` holds now was found as with all of them:
 /// a body that used fewer rules of a type is walked again, as is one whose
 /// type's rules it does not hold (that walk finds them, for the bodies
-/// after). What either walk proves is proved:
-/// each starts from rules that hold.
+/// after). So is each body at a place in `grown`, whose derived
+/// precondition grew in the round before (#3454). Bodies go callers first
+/// (`order`); each walk's answers at its calls are added to the earlier
+/// ones (`derived_renote`). What either walk proves is proved:
+/// each starts from rules and entries that hold.
 fn bp_rules_again(
 	mut context: BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	bodies: ref Vec[ref Spanned[Item]],
 	owners: ref Vec[String],
-	used: ref collections::BTreeMap[i64, collections::BTreeMap[String, collections::BTreeSet[String]]],
+	order: ref Vec[i64],
+	grown: ref collections::BTreeSet[i64],
+	mut used: collections::BTreeMap[i64, collections::BTreeMap[String, collections::BTreeSet[String]]],
 	mut work: BpWork,
 	mut out: BoundsAllProven,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
 ) {
-	for (k, started) in used {
-		let mut again = false
+	for k in order {
+		let mut again = grown.contains(k)
+		let started = used.get(k)?.clone() ?? collections::BTreeMap()
 		for (of, keys) in started {
 			let held = context.around.held.get(of) ?? {
 				again = true
@@ -359,8 +395,12 @@ fn bp_rules_again(
 					f"{owners[k]}.{function}"
 				}
 				bp_work_add(work, owned, walked)
+				if !walked.used.is_empty() {
+					used.insert(k, walked.used.clone())
+				}
 				rules_held_keep(context, walked.held, walked.held_reads)
 				rules_checked_keep(context, walked.checked)
+				derived_renote(context.around, walked)
 				bp_add(out, walked)
 			},
 			else => {},

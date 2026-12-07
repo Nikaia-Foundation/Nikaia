@@ -4,8 +4,10 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
+)BrS_GRf-M(L49E*U/$@^[^D7xZ@#3C!r][H$)S1 proved R(h1,h2,c1:1:0:1)
 trace *sZ[}tzoWkjXWUugum3{_A@.7g[Sp?v]w~9-7Ol*
 +Cd`g4RUB_YM6bvZU=rdUT[r.]F1joh.y2_9T)gl proved R(h0)
++uJ@g(.4FT6WVH=9CE{dLyy(biTuS1iQ6c#!L.$m proved R(h1,h2,c1:1:0:1)
 +v%JGuU.8mq%d@6x:.g_vhP%Wf3QR#{DJcdV?[?t unknown fourier-motzkin-2+sv-1
 .m?WQ2sGI7{My#P?JA{0:ftIN2]Z=HDiydnM^qMY refuted b1.0
 13%c?]W@gdfG)(E*8^6eT5J/yr6Q92azh8ViXo_P unknown fourier-motzkin-2+sv-1
@@ -44,13 +46,16 @@ trace VP[top5{Rh.emc:4$hEoWG59.[{DDrWFV!Q^A?-u
 W25/!h[..}eUDA(RDPQssW$BuNvFfVuIvF`Pws@B unknown fourier-motzkin-2+sv-1
 W]iD-8k:P-tTOZBIr-XkKodqgx+mvh.f[2ay6yMP proved R(h0,h1,c1:1:0:1)
 trace Z[dlEWU=EDapN~`qXdS@mf^!%0bp5![YUyXuix/m
+trace ]RC2Zv2M/@YfB#oWZB`_pX8-Q@[431]AAq9on)ov
 ]{zeY^.`%*icB}mxaB%Czv+]ZfTGBR]8O=uY:_G0 refuted -
 _duR1rr=`^MUdl0CoYJ6sscADKNEYA_KGd7_G6Pi refuted -
 _lW)~X%ZzB-$.sWh!]4~QuH.Upe/V`)#kvn_9!^S refuted d0,0,0,-4611686018427387905
 `riy!aWCPqKk(EGN2}ku4u_55)bPag+S!d.BN}ST refuted b1.0
 b%]m1-Z}L9@j75(O-FN`yUoi0[$P#0FHjc?(7akG proved R(h1,h3,c0:1:1:1)
 dfzn.g0/qlX?lZsb~61k6unNO]oacxpQhuK:%YCu proved R(h0)
+gytj{t8RrU]!XmQXODs#X$0ePLvNOugphBXMF^PA proved R(h1,h2,c1:1:0:1)
 jn$UD{=O}[Np*jRL72zlPdL*RLjGf5c8FGnA-FIW refuted d4611686018427387905,0
+kTSk!-q21rayo(YEGWYRE{.XU5KL18YQ4#XdmZaz refuted ndef#0=0,def#1=0,v0=4611686018427387907,v1=4611686018427387905,v2=0
 mx5S]@#WlE72f7K]RNBNGZ:r5jZ7tR/LRe)@N4SZ refuted d0,0,-4611686018427387905
 trace oh~hq*jzVqWhNMQ6YzP6iQfZuJV3V}Z-eDOypoL8
 ojl@`z_E6JaUN]OnX^g4[@samqTI_9ULiPkaBR58 refuted d0,0,0,-4611686018427387905
@@ -60,6 +65,7 @@ sidk1uze./@%]#/9AhYE^pmP)=bBRgr7AlSUdAxm refuted d-4611686019
 ujNjUs4EJeYl9TnU[3jUuVBr`GV^$Og=^3TBCY)? proved R(h0,h1,c1:1:0:1)
 ujvAe3R+JKhK-Oh{ofK`glMtB-+zD}}=O27]SHX1 refuted b1.0
 v9oyd!*ikCp+^@TZ_wGv4bZZ]O1)Z*P~T{@vDUfn unknown fourier-motzkin-2+sv-1
+vz[zNOKOQyqOS=u_VxsdR5g]vu)H?JgVsLtuka]7 proved R(h1,h2,c1:1:0:1)
 wtoiqo2Q5cK`8R42Bmb57:@m2?A9!qk7(g*mlCh( proved S0[R(h0)|R(h1)]
 z*glVZb4WHSbCu(]P5}Mz5jPv1cOJ9VCbXU5JcB? refuted d2
 trace {cSuxv2GqF:Vx}eLK:QcoJ+}lvzXdv2LCaS]A1.T

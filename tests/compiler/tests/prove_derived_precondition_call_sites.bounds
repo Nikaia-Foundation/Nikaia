@@ -1,4 +1,4 @@
-bounds in tests/prove_derived_precondition_call_sites.nika: 4 indexes, 1 proved; 7 operations, 5 proved
+bounds in tests/prove_derived_precondition_call_sites.nika: 4 indexes, 2 proved; 7 operations, 5 proved
     11  sum += xs[k]                   checked: a counter the loop on line 10 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
     11  xs[k]                          proved
     12  k += 1                         proved
@@ -7,7 +7,8 @@ bounds in tests/prove_derived_precondition_call_sites.nika: 4 indexes, 1 proved;
     31  xs[k]                          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
     32  k += 1                         proved
     41  xs[at - 1] + down(xs, at - 1)  checked: a call's result, which the walk knows nothing of (#382)
-    41  xs[at - 1]                     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    41  xs[at - 1]                     proved
     41  at - 1                         proved
     41  at - 1                         proved
+  derived  down: 0 <= at, at <= xs.len(), proved at the calls on lines 41, 58
   derived  sum_to: 0 <= at, at <= xs.len(), proved at the calls on lines 50, 51, 52

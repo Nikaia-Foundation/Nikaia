@@ -439,7 +439,7 @@ pub(crate) fn lg_below(search: &mut LgSearch, depth: i64, chosen: &mut Vec<LgPar
     let refuted = lg_choice(&mut search.arena, &mut search.proof, &chosen);
     if refuted.is_some() { return std::convert::identity(refuted); }
     if depth >= search.clauses.len() as i64 { return None; }
-    let clause = LgClause { step: nikaia_std::block::Text::from(nikaia_std::index::get(&search.clauses, nikaia_std::index::at(depth)).step.to_string()), parts: unsafe { nikaia_std::proven::read(&search.clauses, (depth) as usize) }.parts.copy_owned() };
+    let clause = LgClause { step: nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&search.clauses, (depth) as usize) }.step.to_string()), parts: unsafe { nikaia_std::proven::read(&search.clauses, (depth) as usize) }.parts.copy_owned() };
     #[allow(unused_mut)] let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut all_lits: Vec<Vec<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps;
     for part in clause.parts.iter() {

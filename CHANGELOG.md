@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1676] — 2026-12-07
+
+**bounds: derived preconditions settle in rounds, a caller walked again adds its answers (ADR-prover-found-facts-v1 D11) (#3454)**
+- Derived preconditions settle in rounds: a caller walked again with better facts hands them to its callees, and a call inside a recursion settles too (ADR-prover-found-facts-v1 D11)
+
 ## [0.0.1675] — 2026-12-07
 
 **bounds: two lists that hold each other's positions are a found pair rule, followed through a body as the rule with a hole (ADR-prover-array-terms-v1 D3, D4, D5, D8)**

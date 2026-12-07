@@ -445,7 +445,7 @@ pub(crate) fn sv_cnf_test_extends(cnf: &SvCnf, values: &mut Vec<i64>, free: &[i6
     }
     let mut v: i64 = -3;
     while v <= 3 {
-        { let __nikaia_stored = v; nikaia_std::index::set(&mut *values, nikaia_std::index::at(*nikaia_std::index::get(&free, nikaia_std::index::at(at))), __nikaia_stored); }
+        { let __nikaia_stored = v; nikaia_std::index::set(&mut *values, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&free, (at) as usize) }), __nikaia_stored); }
         if sv_cnf_test_extends(cnf, values, free, unsafe { nikaia_std::proven::add::<i64>(at, 1) }) { return true; }
         v = unsafe { nikaia_std::proven::add::<i64>(v, 1) };
     }

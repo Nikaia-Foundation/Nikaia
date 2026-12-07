@@ -5,7 +5,10 @@
 // about the arguments is a fact at the callee's entry. The compiler walks
 // the bodies in the order `derived_order` gives, hands each walk's answers
 // at its call sites to `derived_note`, and reads the derived preconditions
-// back for `--bounds` with `derived_rows`. Never published, never checked
+// back for `--bounds` with `derived_rows`. A caller walked again later
+// (its type's rules found anew, or its own entry grown) adds its answers
+// with `derived_renote`, and `derived_settle` settles the entries again, in
+// rounds until none grows (widened on #3386, #3454). Never published, never checked
 // when the program runs (D4).
 //
 // **Sound only where every call is seen**: a function derives anything only
@@ -13,9 +16,11 @@
 // the callee of a call in a body this file's walk visits - not as a value,
 // not in a path, not in a test, a grammar, a default, a `dsl` or `asm` text,
 // nor anywhere in the package's other files. And only where every call site
-// was answered by a finished walk before the callee's own: a call inside a
-// lambda or a task, which the walk does not enter, or one in a recursive
-// group, leaves a site unanswered and the function derives nothing.
+// was answered by a finished walk: a call inside a lambda or a task, which
+// the walk does not enter, leaves a site unanswered and the function
+// derives nothing. A call in a recursive group is answered by a walk of the
+// group, and settles in the next round (#3454): what it proves there it
+// proves from an entry that held at the activation before.
 
 use std::collections
 use std::text
@@ -2702,6 +2707,56 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 		return function.key
 	}
 	return null
+}
+
+/// **What a walk of a later round proved at its call sites**
+/// (ADR-prover-found-facts-v1 D11, widened on #3386, #3454): added to what
+/// the walks before proved there. Every walk starts from facts that hold,
+/// so each claim one of them proved at a site holds there; a walk started
+/// from more facts only adds to them, and the answers never shrink.
+fn derived_renote(mut around: Around, walked: ref BoundsProven) {
+	for (node, proved) in walked.derived {
+		let mut kept = around.derived.answers.get(node)?.clone() ?? collections::BTreeSet()
+		for claim in proved {
+			kept.insert(claim)
+		}
+		around.derived.answers.insert(node, kept)
+	}
+}
+
+/// **The derived preconditions settled again** (ADR-prover-found-facts-v1
+/// D11, widened on #3386, #3454): of each function, the claims every call
+/// site proved by now, from the answers of all the walks so far. Hands back
+/// the `derived_key` and the place of each function whose entry grew: its
+/// body is walked again in the next round, with the facts this round
+/// settled.
+fn derived_settle(mut around: Around) -> Vec[(i64, i64)] {
+	let mut grew: Vec[(i64, i64)] = []
+	for (_, function) in around.derived.functions {
+		let had = around.derived.entry.get(function.key)?.len() ?? 0
+		let mut held: Vec[DerivedClaim] = []
+		for k in 0..<function.claims.len() {
+			let mut everywhere = !function.sites.is_empty()
+			for site in function.sites {
+				let answer = around.derived.answers.get(site.0) ?? {
+					everywhere = false
+					break
+				}
+				if !answer.contains(k) {
+					everywhere = false
+					break
+				}
+			}
+			if everywhere {
+				held.push(function.claims[k].clone())
+			}
+		}
+		if held.len() > had {
+			around.derived.entry.insert(function.key, held)
+			grew.push((function.key, function.position))
+		}
+	}
+	return grew
 }
 
 /// A claim as `--bounds` writes it.

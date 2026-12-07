@@ -1433,6 +1433,52 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) -> Option
     None
 }
 
+pub(crate) fn derived_renote(around: &mut Around, walked: &BoundsProven) {
+    for (node, proved) in walked.derived.iter() {
+        let node = nikaia_std::num::value(node);
+        let mut kept = nikaia_std::index::or(match around.derived.answers.get(&node) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        for claim in proved.iter() {
+            let claim = nikaia_std::num::value(claim);
+            kept.insert(claim);
+        }
+        around.derived.answers.insert(node, kept);
+    }
+}
+
+pub(crate) fn derived_settle(around: &mut Around) -> Vec<(i64, i64)> {
+    let mut grew: Vec<(i64, i64)> = vec![];
+    for (_, function) in around.derived.functions.iter() {
+        let had = nikaia_std::index::or(match around.derived.entry.get(&function.key) {
+            Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+            None => None,
+        }, || 0);
+        let mut held: Vec<DerivedClaim> = vec![];
+        for k in 0..function.claims.len() as i64 {
+            let mut everywhere = !function.sites.is_empty();
+            for site in function.sites.iter() {
+                let site = *site;
+                let answer = match around.derived.answers.get(&site.0) { Some(__nikaia_value) => __nikaia_value, None => {
+                    everywhere = false;
+                    break;
+                } };
+                if !answer.contains(&k) {
+                    everywhere = false;
+                    break;
+                }
+            }
+            if everywhere { held.push((*unsafe { nikaia_std::proven::read(&function.claims, (k) as usize) }).clone()); }
+        }
+        if (held.len() as i64) > had {
+            around.derived.entry.insert(function.key, held);
+            grew.push((function.key, function.position));
+        }
+    }
+    grew
+}
+
 pub(crate) fn derived_written(claim: &DerivedClaim) -> String {
     if claim.room {
         let mut grown = format!("{}.len()", claim.right);
