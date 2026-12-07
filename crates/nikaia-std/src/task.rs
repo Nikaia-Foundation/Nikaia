@@ -2104,7 +2104,11 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
         if queued {
             return ChildHandle::held_queued(self, body);
         }
-        ChildHandle::held(self, body).await
+        let handle = ChildHandle::held(self, body).await;
+        // The places `line` found free went to the task's frame on its first
+        // poll; a task its group cancelled before it ran gives them back.
+        gate::release_reserved();
+        handle
     }
 
     /// [`Scope::start_kept`] under a gate, as [`Scope::start_paused_gated`].
@@ -2124,7 +2128,11 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
         if queued {
             return ChildHandle::kept_queued(self, rest, body);
         }
-        ChildHandle::kept(self, rest, body).await
+        let handle = ChildHandle::kept(self, rest, body).await;
+        // The places `line` found free went to the task's frame on its first
+        // poll; a task its group cancelled before it ran gives them back.
+        gate::release_reserved();
+        handle
     }
 
     /// **`async(admission: s) e` whose task pauses, under the gates of
@@ -2148,7 +2156,11 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
         if queued {
             return ChildHandle::held_queued(self, body);
         }
-        ChildHandle::held(self, body).await
+        let handle = ChildHandle::held(self, body).await;
+        // The places `line` found free went to the task's frame on its first
+        // poll; a task its group cancelled before it ran gives them back.
+        gate::release_reserved();
+        handle
     }
 
     /// [`Scope::start_kept_gated`] with a strategy of its own, as
@@ -2170,7 +2182,11 @@ impl<'scope, E: From<Crashed>> Scope<'scope, '_, E> {
         if queued {
             return ChildHandle::kept_queued(self, rest, body);
         }
-        ChildHandle::kept(self, rest, body).await
+        let handle = ChildHandle::kept(self, rest, body).await;
+        // The places `line` found free went to the task's frame on its first
+        // poll; a task its group cancelled before it ran gives them back.
+        gate::release_reserved();
+        handle
     }
 
     /// **`async(deferred) fn { … }` bound to a handle named later**

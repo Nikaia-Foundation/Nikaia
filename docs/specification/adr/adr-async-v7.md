@@ -441,7 +441,12 @@ task that moves to the pool (D45) carries the gates around it (D15), so the
 value given to `admission:` crosses a thread and must be sendable; its
 `Shared` fields keep the atomic count ([ADR-037](adr-037.md) D7). A strategy
 that is not sendable is refused where it is given, as any value that crosses
-(supervisor, 2026-12-06, #3397: it follows from D15, D45 and ADR-037 D7).
+(supervisor, 2026-12-06, #3397: it follows from D15, D45 and ADR-037 D7;
+owner, 2026-12-06). The places a gate counts cross the same way: where the
+compiler moves a task under the gate to the pool (D45), the gate's count is
+atomic, since its places are taken and given back on whichever thread a task
+starts or ends, in an order only the run decides; where no task under it
+moves, the count stays a plain one (owner, 2026-12-06, #3397).
 
 **What this guarantees:** no crash from fan-out, and none from memory a task
 allocates through Nikaia. **What it does not cover:** memory a Rust crate or a
@@ -1068,6 +1073,14 @@ group's thread:
   value, which the group receives where the body would have left;
 * a sibling's handle the body joins: it is a local of the group's, so such a
   task stays;
+* a group a callee of the task starts (#3395): not seen at the task's site,
+  so the moved task carries its frame of gates (D15) and sets it as the
+  current one on whichever worker polls it; the callee's tasks take their
+  places in those gates there. A gate a task under it moves with counts
+  atomically (D18), so its places are taken and given back from any thread,
+  and a place found free is taken in the same step, under the gate's lock;
+  a frame that holds a plain gate - its group moved none of its own tasks -
+  never leaves its thread, so a task started under it stays as well;
 * cleanups the task parks (ADR-297 D3) in a queue of the thread that polls it:
   the moved future settles them itself, inside, at its end, so they go with it.
 

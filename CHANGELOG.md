@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1669] — 2026-12-07
+
+**async: a moved task carries its gates, so a callee's group stays under limit (ADR-async-v7 D15, D18, D45) (#3395)**
+- A task moved to the pool keeps the gates around it: a group a called function starts there stays under the caller's `limit:` and `admission:`; a gate counts atomically only where a task under it moves.
+
 ## [0.0.1668] — 2026-12-06
 
 **A @stream walk over an io::Stream hands its items over before each read (#3433)**
