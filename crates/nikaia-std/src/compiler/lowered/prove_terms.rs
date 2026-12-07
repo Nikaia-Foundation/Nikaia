@@ -213,6 +213,11 @@ pub(crate) fn element_name(expr: &Expr, words: &winnow_grammar::InternerContext)
 pub(crate) fn element_index(index: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
     match index {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Cast { expr, ty, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { return None; }
+            return element_index(expr, words);
+        },
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
             if negative { return None; }

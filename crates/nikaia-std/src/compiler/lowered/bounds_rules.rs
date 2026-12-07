@@ -2895,8 +2895,19 @@ pub(crate) fn rules_pair_built(walk: &mut BoundsWalk, facts: &mut BoundsFacts, n
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rules_pair_read(walk: &mut BoundsWalk, read: &Expr, base: &Expr, index: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) {
-    if walk.rules.is_empty() || walk.collecting { return; }
-    let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if walk.collecting { return; }
+    let instances = rules_pair_instances(walk, read, base, index, &facts, context, program, words);
+    for fact in instances.iter() {
+        let fact = nikaia_std::num::value(fact);
+        bounding_push(&walk, facts, fact);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rules_pair_instances(walk: &mut BoundsWalk, read: &Expr, base: &Expr, index: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<i64> {
+    let mut found: Vec<i64> = vec![];
+    if walk.rules.is_empty() { return found; }
+    let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return found };
     for (root, owner) in walk.rule_roots.copy_owned() {
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
@@ -2904,9 +2915,9 @@ pub(crate) fn rules_pair_read(walk: &mut BoundsWalk, read: &Expr, base: &Expr, i
             let xs = format!("{}.{}", root, rule.a);
             let ys = format!("{}.{}", root, rule.b);
             if list != xs && list != ys { continue; }
-            let (h, w) = match rules_pair_hole(&walk, &facts, &root, rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let p = match bounding_lin(walk, index, &facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let t = match bounding_lin(walk, read, &facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let (h, w) = match rules_pair_hole(&walk, facts, &root, rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let p = match bounding_lin(walk, index, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let t = match bounding_lin(walk, read, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let x_version = walk.arena.var(&bounding_version_of(&xs));
             let y_version = walk.arena.var(&bounding_version_of(&ys));
             let len_x = walk.arena.var(&length_of(&xs));
@@ -2930,9 +2941,10 @@ pub(crate) fn rules_pair_read(walk: &mut BoundsWalk, read: &Expr, base: &Expr, i
                 let none = walk.arena.lt(t, zero);
                 walk.arena.or(vec![hole, none, held])
             };
-            bounding_push(&walk, facts, fact);
+            found.push(fact);
         } } } }
     }
+    found
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -1,0 +1,145 @@
+// A conversion to a whole number keeps its value or stops the program (Part
+// III A.2), so an element read at `v as i64` is the element `v` names, and a
+// call handed `v as u32` hands `v` (#3386): the heap below, sv_sat's, holds
+// `u32`s, `insert` gets its callers' `self.place[v] < 0` (ADR-prover-array-
+// terms-v1 D7), the pair rule of `heap` and `place` is found (D3), and
+// `heap_up`'s first read `self.heap[start]` is proved.
+
+struct Sat {
+	activity: Vec[i64],
+	bump: i64,
+	heap: Vec[u32],
+	place: Vec[i64],
+}
+
+pub fn sat_book(vars: i64) -> Sat {
+	let mut s = Sat { activity: [], bump: 1, heap: [], place: [] }
+	let mut v = 0
+	while v < vars {
+		s.activity.push(0)
+		s.place.push(-1)
+		v += 1
+	}
+	return s
+}
+
+impl Sat {
+	pub fn fill(ref mut self) {
+		let mut v = 0
+		while v < self.place.len() {
+			if self.place[v] < 0 {
+				self.heap_insert(v as u32)
+			}
+			v += 1
+		}
+	}
+
+	pub fn hit(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() && v < self.activity.len() {
+			self.bump_var(v)
+		}
+	}
+
+	pub fn take(ref mut self) -> i64 {
+		if self.heap.len() > 0 {
+			return self.heap_pop() as i64
+		}
+		return -1
+	}
+
+	fn bump_var(ref mut self, v: i64) {
+		self.activity[v] += self.bump
+		if self.activity[v] > 1152921504606846976 {
+			self.rescale()
+		}
+		if self.place[v] >= 0 {
+			self.heap_up(self.place[v])
+		}
+	}
+
+	fn rescale(ref mut self) {
+		let mut v = 0
+		while v < self.activity.len() {
+			self.activity[v] = self.activity[v] / 1073741824
+			v += 1
+		}
+		self.bump = self.bump / 1073741824 + 1
+	}
+
+	fn above(ref self, a: u32, b: u32) -> bool {
+		let x = self.activity[a as i64]
+		let y = self.activity[b as i64]
+		return x > y || (x == y && a < b)
+	}
+
+	fn heap_insert(ref mut self, v: u32) {
+		self.place[v as i64] = self.heap.len()
+		self.heap.push(v)
+		self.heap_up(self.heap.len() - 1)
+	}
+
+	fn heap_pop(ref mut self) -> u32 {
+		let top = self.heap[0]
+		let last = self.heap.len() - 1
+		let moved = self.heap[last]
+		self.heap[0] = moved
+		self.place[moved as i64] = 0
+		self.heap.truncate(last)
+		self.place[top as i64] = -1
+		if last > 0 {
+			self.heap_down(0)
+		}
+		return top
+	}
+
+	fn heap_up(ref mut self, start: i64) {
+		let mut i = start
+		let v = self.heap[i]
+		while i > 0 {
+			let parent = (i - 1) / 2
+			let u = self.heap[parent]
+			if !self.above(v, u) {
+				break
+			}
+			self.heap[i] = u
+			self.place[u as i64] = i
+			i = parent
+		}
+		self.heap[i] = v
+		self.place[v as i64] = i
+	}
+
+	fn heap_down(ref mut self, start: i64) {
+		let mut i = start
+		let v = self.heap[i]
+		let n = self.heap.len()
+		while true {
+			let left = 2 * i + 1
+			if left >= n {
+				break
+			}
+			let right = left + 1
+			let child = if right < n && self.above(self.heap[right], self.heap[left]) {
+				right
+			} else {
+				left
+			}
+			let u = self.heap[child]
+			if !self.above(u, v) {
+				break
+			}
+			self.heap[i] = u
+			self.place[u as i64] = i
+			i = child
+		}
+		self.heap[i] = v
+		self.place[v as i64] = i
+	}
+}
+
+fn main() throws {
+	let mut s = sat_book(3)
+	s.fill()
+	s.hit(1)
+	println(f"{s.take()}")
+}
