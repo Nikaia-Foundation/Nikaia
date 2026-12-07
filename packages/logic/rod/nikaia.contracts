@@ -680,7 +680,7 @@ signature = "(ref mut self, v: u32)"
 
 [fn."logic::SvSat::heap_pop"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self) -> u32"
 
@@ -731,7 +731,7 @@ signature = "(ref self) -> Vec[bool]"
 
 [fn."logic::SvSat::pick"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self) -> u32?"
 

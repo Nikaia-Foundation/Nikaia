@@ -1,0 +1,13 @@
+// A grammar entry without `@stream` handed a `Vec[u8]` is `NK1282`
+// (ADR-grammar-input-v1 D1), and the refusal names only `String` and `Bytes`:
+// an `io::Stream` is for a `@stream` entry alone (ADR-stream-buffers-v1 D1, #3432).
+
+grammar Num {
+	entry rule num -> i64 = n:i64 -> { n }
+}
+
+fn main() throws {
+	let raw: Vec[u8] = [49]
+	let n = Num::num(raw) catch { 0 }
+	println(n)
+}

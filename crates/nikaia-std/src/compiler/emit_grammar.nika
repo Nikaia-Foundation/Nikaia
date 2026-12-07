@@ -1509,6 +1509,21 @@ fn emit_stream_each(item: ref String, emitting: bool, batched: bool) -> String {
 	if batched {
 		send = "{ __wg_batch.push(Ok(__wg_one.clone())); if __wg_batch.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut __wg_batch, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"
 	}
+	return emit_stream_each_sending(item, emitting, send)
+}
+
+/// **The `each` of a walk that reads an `io::Stream`** (#3433): as the
+/// batched one of `emit_stream_each`, over the batch the reader shares
+/// (`emit_stream_refilled_start`), which sends what it holds before each
+/// read.
+fn emit_stream_each_refilled(item: ref String, emitting: bool) -> String {
+	let send = "{ let mut __wg_held = __wg_batch.borrow_mut(); __wg_held.push(Ok(__wg_one.clone())); if __wg_held.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"
+	return emit_stream_each_sending(item, emitting, send)
+}
+
+/// The closure around `send`, which hands `__wg_one` on: an entry whose items
+/// are emitted shows it `Option<Item>`, and only a `Some` is an item.
+fn emit_stream_each_sending(item: ref String, emitting: bool, send: ref String) -> String {
 	if emitting {
 		return f"|__wg_item: &::std::option::Option<{item}>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => {send}, ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}"
 	}
@@ -1545,6 +1560,26 @@ fn emit_stream_batched_start() -> String {
 /// iterator. `rendered` is the failure rendered against the input.
 fn emit_stream_batched_end(rendered: ref String) -> String {
 	return f"if let Err(__wg_error) = __wg_parsed {{ __wg_batch.push(Err(nikaia_std::grammar::ParseError::of({rendered}))); }} if !__wg_batch.is_empty() {{ let _ = __wg_tx.send(__wg_batch); }} }}); __wg_rx.into_iter().flatten()"
+}
+
+/// **A walk over an `io::Stream` hands its items over before each read**
+/// (#3433, ADR-stream-buffers-v1 D4): its batch, as a `String`'s
+/// (`emit_stream_batched_start`), is shared with the reader the engine reads
+/// through, which sends what the batch holds each time the parse is about to
+/// read more input. So on input that pauses, a terminal or a slow pipe, an
+/// item reaches the body when the parse waits for the next one, not once 255
+/// more arrived; input that arrives faster than the body takes it still goes
+/// in batches of up to 256. A send that fails, the walk having stopped, fails
+/// the read, and the parse ends there. `__wg_source` is the stream; the
+/// opening of the parser's thread:
+fn emit_stream_refilled_start() -> String {
+	return "let (__wg_tx, __wg_rx) = ::std::sync::mpsc::sync_channel(1); ::std::thread::spawn(move || { struct __WgRefill<'a, R, T> { reader: R, batch: &'a ::std::cell::RefCell<::std::vec::Vec<T>>, tx: &'a ::std::sync::mpsc::SyncSender<::std::vec::Vec<T>> } impl<R: ::std::io::Read, T> ::std::io::Read for __WgRefill<'_, R, T> { fn read(&mut self, buf: &mut [u8]) -> ::std::io::Result<usize> { let mut __wg_held = self.batch.borrow_mut(); if !__wg_held.is_empty() { let __wg_ready = ::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256)); drop(__wg_held); if self.tx.send(__wg_ready).is_err() { return Err(::std::io::Error::other(\"the walk ended\")); } } else { drop(__wg_held); } self.reader.read(buf) } } let __wg_batch = ::std::cell::RefCell::new(::std::vec::Vec::with_capacity(256)); let __wg_source = __WgRefill { reader: __wg_source, batch: &__wg_batch, tx: &__wg_tx }; "
+}
+
+/// **The end of a walk over an `io::Stream`** (`emit_stream_refilled_start`):
+/// the batch taken back from the reader, then the end of a batched walk.
+fn emit_stream_refilled_end(rendered: ref String) -> String {
+	return f"let mut __wg_batch = __wg_batch.into_inner(); {emit_stream_batched_end(rendered)}"
 }
 
 /// **The `@stream` entries a Rust user reads with a reader** (ADR-grammar-typed-read-v2

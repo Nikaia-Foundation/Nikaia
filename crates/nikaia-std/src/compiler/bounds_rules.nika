@@ -2558,9 +2558,24 @@ fn rules_holding_why(
 			let batch = batches.pop() ?? break
 			let mut rules: Vec[BoundsRule] = []
 			let mut rule_ids: Vec[i64] = []
+			let mut own: collections::BTreeSet[String] = collections::BTreeSet()
 			for at in batch {
 				rules.push(held[at].clone())
 				rule_ids.push(ids[at])
+				own.insert(rules_key(held[at]))
+			}
+			// **Every `index` and `inner` rule held is given to each batch**
+			// (#3259): they stand beside the facts (`rule_facts`) and take
+			// none of the places the cap counts, and a rule of another batch
+			// reads them: `result heap_pop value` holds only where `top =
+			// self.heap[0]` is a position of `value` by `index heap value`.
+			// What fails of them here is not counted (only a place below
+			// `batch.len()` is); their own batch checks them.
+			for at in 0..<held.len() {
+				if (held[at].kind == "index" || held[at].kind == "inner") && !batch.contains(at) {
+					rules.push(held[at].clone())
+					rule_ids.push(ids[at])
+				}
 			}
 			let mut noted = rules_why_none()
 			let got = rules_round(
@@ -2606,6 +2621,9 @@ fn rules_holding_why(
 				continue
 			}
 			for (key, by) in noted.broken {
+				if !own.contains(key) {
+					continue
+				}
 				let mut all = why.broken.get(key)?.clone() ?? []
 				for body in by {
 					if !all.contains(body) {

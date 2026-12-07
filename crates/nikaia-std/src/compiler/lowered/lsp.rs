@@ -242,7 +242,7 @@ pub(crate) fn lsp_uri_path(uri: &str) -> Option<String> {
             let high = lsp_hex(*unsafe { nikaia_std::proven::read(&given, (nikaia_std::proven::add::<i64>(i, 1)) as usize) });
             let low = lsp_hex(*unsafe { nikaia_std::proven::read(&given, (nikaia_std::proven::add::<i64>(i, 2)) as usize) });
             if high >= 0 && low >= 0 {
-                decoded.push(u8::try_from(unsafe { nikaia_std::proven::mul::<i64>(high, 16) } + low).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")));
+                decoded.push(u8::try_from(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(high, 16), low) }).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")));
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 3) };
                 continue;
             }
