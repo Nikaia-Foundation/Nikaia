@@ -1,0 +1,2 @@
+exit 1
+error[NK1207]: This call breaks `need`'s precondition `n >= 1` every time it is reached.

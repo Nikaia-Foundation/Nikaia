@@ -465,7 +465,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         state.no_such_field(name, field, declared, span);
         return false;
     }
-    let found_field = nikaia_std::index::get(&declared, nikaia_std::index::at(at));
+    let found_field = unsafe { nikaia_std::proven::read(&declared, (at) as usize) };
     let want: Ty = found_field.ty.clone();
     bind(&want, &given, bound);
     if value.is_none() { check_core_a_kept_shorthand(state, world, host, &want, field, span); }
@@ -712,7 +712,7 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
         state.no_such_field(name, &field, declared, span);
         return;
     }
-    let held = nikaia_std::index::get(&declared, nikaia_std::index::at(at));
+    let held = unsafe { nikaia_std::proven::read(&declared, (at) as usize) };
     state.field_is_reachable(name, held, span);
     let want: Ty = held.ty.clone();
     let mut said: Span = span.clone();

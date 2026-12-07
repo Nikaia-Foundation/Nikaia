@@ -216,14 +216,14 @@ impl CheckState {
             if taken.until.is_some() { before_the_end = read.at < nikaia_std::index::or(taken.until, || 0); }
             if a_path_overlaps(&read.path, &taken.path) && read.binding == taken.binding && !choices_apart(&taken.choices, &read.choices) && before_the_end && (read.at >= taken.at || read.at == taken.from && read.seq > taken.seq) {
                 if best < 0 { best = at; } else {
-                    let held = (*nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(best))).clone();
+                    let held = (*unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }).clone();
                     if read.at < held.at || read.at == held.at && read.seq < held.seq { best = at; }
                 }
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         if best < 0 { return None; }
-        let used = nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(best)).at;
+        let used = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.at;
         for written in self.written_at.iter() { if a_path_revives(&written.0, &taken.path) && written.1 >= taken.from && written.1 <= used { return None; } }
         Some(CheckUse { at: used, path: nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.path.to_string()) })
     }

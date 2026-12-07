@@ -478,7 +478,7 @@ pub(crate) fn check_attributes_arguments<H: CheckHost>(state: &mut CheckState, w
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
         }
         if found >= 0 {
-            check_attributes_argument(state, world, host, name, nikaia_std::index::get(&options, nikaia_std::index::at(found)), &option.value, &attribute.span);
+            check_attributes_argument(state, world, host, name, unsafe { nikaia_std::proven::read(&options, (found) as usize) }, &option.value, &attribute.span);
             continue;
         }
         let mut known: String = String::from("");

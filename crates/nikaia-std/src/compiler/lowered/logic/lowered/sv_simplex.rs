@@ -1114,13 +1114,13 @@ impl SvSimplex {
             let mut p: i64 = -1;
             let mut t: i64 = 0;
             while t < n {
-                if !*unsafe { nikaia_std::proven::read(&used, (t) as usize) } && sv_big_find(unsafe { nikaia_std::proven::read(&rows, (t) as usize) }, b) >= 0 && (p < 0 || (unsafe { nikaia_std::proven::read(&rows, (t) as usize) }.cols.len() as i64) < nikaia_std::index::get(&rows, nikaia_std::index::at(p)).cols.len() as i64) { p = t; }
+                if !*unsafe { nikaia_std::proven::read(&used, (t) as usize) } && sv_big_find(unsafe { nikaia_std::proven::read(&rows, (t) as usize) }, b) >= 0 && (p < 0 || (unsafe { nikaia_std::proven::read(&rows, (t) as usize) }.cols.len() as i64) < unsafe { nikaia_std::proven::read(&rows, (p) as usize) }.cols.len() as i64) { p = t; }
                 t = unsafe { nikaia_std::proven::add::<i64>(t, 1) };
             }
             if p < 0 { return false; }
-            { let __nikaia_stored = true; nikaia_std::index::set(&mut used, nikaia_std::index::at(p), __nikaia_stored); }
+            { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut used, (p) as usize, __nikaia_stored) }; }
             slot.push(p);
-            let pb = sv_big_coef(nikaia_std::index::get(&rows, nikaia_std::index::at(p)), b);
+            let pb = sv_big_coef(unsafe { nikaia_std::proven::read(&rows, (p) as usize) }, b);
             t = 0;
             while t < n {
                 if t != p {
@@ -1138,7 +1138,7 @@ impl SvSimplex {
         let mut out: Vec<SvBigRow> = Vec::with_capacity(nikaia_std::count::of(n));
         r = 0;
         while r < n {
-            let row = nikaia_std::index::get(&rows, nikaia_std::index::at(*nikaia_std::index::get(&slot, nikaia_std::index::at(r))));
+            let row = unsafe { nikaia_std::proven::read(&rows, (*nikaia_std::index::get(&slot, nikaia_std::index::at(r))) as usize) };
             if sv_big_coef(row, *unsafe { nikaia_std::proven::read(&self.basic, (r) as usize) }).sign() < 0 { out.push(row.clone()); } else { out.push(sv_big_negated(row)); }
             r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
         }
