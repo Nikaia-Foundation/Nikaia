@@ -695,6 +695,27 @@ fn rules_candidates(
 							plus: 0,
 						})
 					}
+				// `pair`: `a` and `b` hold each other's positions, where a
+				// method writes the paired shape and every literal builds
+				// both empty (ADR-prover-array-terms-v1 D3).
+				let elements_b = built.get(f"{owner}.{b}")?.clone() ?? []
+				if a != b
+					&& whole.contains(f"{owner}.{a}")
+					&& whole.contains(f"{owner}.{b}")
+					&& !dropped.contains(f"{owner}.{a}[]")
+					&& !dropped.contains(f"{owner}.{b}[]")
+					&& elements_a.iter().all(fn(s) { s == "n:0" })
+					&& elements_b.iter().all(fn(s) { s == "n:0" })
+					&& rules_pair_shape(program, owner, a, b, words) {
+						out.push(BoundsRule {
+							owner: owner.clone(),
+							kind: "pair",
+							a: a.clone(),
+							b: b.clone(),
+							times: 1,
+							plus: 0,
+						})
+					}
 			}
 		}
 	}
@@ -2811,6 +2832,7 @@ fn rules_claim(rule: ref BoundsRule) -> String {
 		"ascending" => f"{rule.a} ascends: {rule.a}[i] <= {rule.a}[i + 1]",
 		"capped" => f"every element of {rule.a} is in 0..{rule.b}.len()",
 		"inner" => f"every value of every inner list of {rule.a} is in 0..<{rule.b}.len()",
+		"pair" => f"{rule.b}[{rule.a}[p]] == p, and {rule.b}[v] >= 0 gives {rule.a}[{rule.b}[v]] == v",
 		else => f"{rule.kind} of {rule.a} and {rule.b}",
 	}
 }
@@ -2828,6 +2850,7 @@ fn rules_found_by(rule: ref BoundsRule) -> String {
 		"ascending" => f"every literal builds `{rule.a}` of at most one item",
 		"capped" => f"a statement of its methods names `{rule.a}` beside `{rule.b}`, and every literal builds `{rule.a}` empty",
 		"inner" => f"every literal builds `{rule.a}` of empty inner lists",
+		"pair" => f"a method writes `{rule.a}[i] = u` beside `{rule.b}[u] = i`, and every literal builds both empty",
 		else => "the walk",
 	}
 }
@@ -3274,6 +3297,7 @@ fn rules_given(
 			}
 		rules_give(walk, facts, root, owner, true, true, nothing_changed(), [])
 	}
+	rules_pair_given(walk, facts, args, words)
 }
 
 /// The rules of `owner`, given of the value `root`.
@@ -3864,7 +3888,13 @@ fn rules_exit(
 	}
 	let self_owner = walk.rule_roots.get("self")?.clone() ?? ""
 	for (at, rule) in walk.rules.clone().iter().enumerate() {
-		if rule.kind == "length" {
+		if rule.kind == "pair" {
+			if rule.owner == self_owner
+				&& !walk.rule_failed.contains(at)
+				&& !rules_pair_holds(walk, facts, "self", rule, ask) {
+					walk.rule_failed.insert(at)
+				}
+		} else if rule.kind == "length" {
 			if !walk.rule_failed.contains(at)
 				&& !rules_same_length(walk, facts, rule, "self", ask) {
 					walk.rule_failed.insert(at)
@@ -3933,6 +3963,12 @@ fn rules_lengths_hold(
 			&& rule.owner == owner
 			&& !walk.rule_failed.contains(at)
 			&& !rules_capped_holds(walk, facts, rule, root, ask) {
+				walk.rule_failed.insert(at)
+			}
+		if rule.kind == "pair"
+			&& rule.owner == owner
+			&& !walk.rule_failed.contains(at)
+			&& !rules_pair_holds(walk, facts, root, rule, ask) {
 				walk.rule_failed.insert(at)
 			}
 	}
@@ -4465,6 +4501,7 @@ fn rules_loop_entry(
 	if !walk.checking {
 		return kept
 	}
+	kept.extend(rules_pair_entry(walk, facts, changed, ask))
 	for root in rules_loop_roots(walk) {
 		let owner = walk.rule_roots.get(root)?.clone() ?? continue
 		for (at, rule) in walk.rules.clone().iter().enumerate() {
@@ -4508,6 +4545,7 @@ fn rules_loop_give(
 	kept: ref Vec[(String, i64)],
 	changed: ref BoundsChanged,
 ) {
+	rules_pair_give(walk, facts, kept)
 	for root in rules_loop_roots(walk) {
 		let mut only: Vec[i64] = []
 		for (of, at) in kept {
@@ -4536,6 +4574,12 @@ fn rules_turn_end(
 	let kept = walk.rule_loops[walk.rule_loops.len() - 1].clone()
 	for (root, at) in kept {
 		let rule = walk.rules[at].clone()
+		if rule.kind == "pair" {
+			if !walk.rule_failed.contains(at) && !rules_pair_turn(walk, facts, root, rule, ask) {
+				walk.rule_failed.insert(at)
+			}
+			continue
+		}
 		if !walk.rule_failed.contains(at) && !rules_holds_here(walk, facts, rule, root, ask) {
 			walk.rule_failed.insert(at)
 		}
@@ -4923,10 +4967,1065 @@ fn rules_after_call(
 	every: bool,
 	written: ref BoundsChanged,
 ) {
+	rules_pair_flush(walk, facts)
 	let on = receiver ?? return
 	let owner = walk.rule_roots.get(on)?.clone() ?? return
 	if (context.std_receivers.get(node_key(call)) ?? "") != owner {
 		return
 	}
 	rules_give(walk, facts, on, owner, false, every, written, [])
+}
+
+// --- The pair rule: two lists that hold each other's positions -------------
+//
+// **A `pair` rule of `owner`** (ADR-prover-array-terms-v1 D3, #3386) over the
+// list of positions `a` (X) and the list of places `b` (Y): for every `p` in
+// `0..X.len()`, `Y[X[p]] == p`, and for every `v`, `Y[v] >= 0` gives
+// `Y[v] < X.len()` and `X[Y[v]] == v`. Inside a body the walk follows it as
+// the rule with a hole `(h, w)`: it holds at every position but `h` and of
+// every value but `w`, no value but `w` points at `h`, and no position but `h`
+// holds `w`; `-1` is no hole, so `(-1, -1)` is the rule itself. The hole is
+// one fact of the value (`rules_pair_fact`), which reads both lists, so that
+// whatever changes either list without the walk following it here (a branch,
+// a loop's head, a call) takes the hole with it, and the rule is lost there.
+// It is used only at the reads a body makes (D4, `rules_pair_read`), and a
+// loop that moves one element through the pair keeps the hole at its moving
+// index as its invariant (D5, `rules_pair_entry`).
+
+/// **Whether a method of `owner` writes the paired shape** (D3): `self.a[i] =
+/// u` and `self.b[u] = i` one right after the other, in either order, a cast
+/// around `u` or `i` aside.
+fn rules_pair_shape(
+	program: ref Program,
+	owner: ref String,
+	a: ref String,
+	b: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for item in program.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				if words.resolve(target.name) != owner {
+					continue
+				}
+				for method in methods {
+					match method.node {
+						Item::Fn { body, .. } => {
+							if rules_pair_block(body, a, b, words) {
+								return true
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+fn rules_pair_block(
+	block: ref Block,
+	a: ref String,
+	b: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let mut last: Vec[String] = []
+	for stmt in block.stmts {
+		let now = rules_pair_written(stmt.node, words)
+		if now.len() == 3 && last.len() == 3 {
+			let fields = (last[0] == a && now[0] == b) || (last[0] == b && now[0] == a)
+			if fields && now[1] == last[2] && now[2] == last[1] {
+				return true
+			}
+		}
+		last = now
+		for e in check_visit_stmt(stmt.node) {
+			for inner in check_visit_expr_blocks(e) {
+				if rules_pair_block(inner, a, b, words) {
+					return true
+				}
+			}
+		}
+		let inner = match stmt.node {
+			Stmt::For { body, .. } => rules_pair_block(body, a, b, words),
+			Stmt::While { body, .. } => rules_pair_block(body, a, b, words),
+			else => false,
+		}
+		if inner {
+			return true
+		}
+	}
+	return false
+}
+
+/// `[field, index, value]` of `self.field[index] = value`, each written
+/// without a cast; empty for any other statement.
+fn rules_pair_written(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+	let mut out: Vec[String] = []
+	match stmt {
+		Stmt::Assign { target, op, value } => {
+			if op != null {
+				return out
+			}
+			match target {
+				Expr::Index { base, index, .. } => match base {
+					Expr::Field { base: inner, name, .. } => {
+						if rules_is_self(inner, words) {
+							out.push(words.resolve(name).clone())
+							out.push(written_expression(words, rules_uncast(index)))
+							out.push(written_expression(words, rules_uncast(value)))
+						}
+					},
+					else => {},
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+/// `e` without the casts around it.
+fn rules_uncast(e: ref Expr) -> ref Expr {
+	return match e {
+		Expr::Cast { expr, .. } => rules_uncast(expr),
+		else => e,
+	}
+}
+
+/// **Whether the method `method` of `owner` cannot lean on a pair rule over
+/// `a` and `b`**: it names neither field and calls no method on `self`, so
+/// the rule need not hold where it is called (D3's obligation is for what
+/// the callee assumes).
+fn rules_pair_free(
+	program: ref Program,
+	owner: ref String,
+	method: ref String,
+	a: ref String,
+	b: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for item in program.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				if words.resolve(target.name) != owner {
+					continue
+				}
+				for m in methods {
+					match m.node {
+						Item::Fn { name, body, .. } => {
+							let written = name ?? continue
+							if words.resolve(written) == method {
+								return rules_pair_untouched(body, a, b, words)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+fn rules_pair_untouched(
+	block: ref Block,
+	a: ref String,
+	b: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		for e in check_visit_stmt(stmt.node) {
+			match e {
+				Expr::Field { base, name, .. } => {
+					let field = words.resolve(name)
+					if rules_is_self(base, words) && (field == a || field == b) {
+						return false
+					}
+				},
+				Expr::MethodCall { receiver, .. } => {
+					if rules_is_self(receiver, words) {
+						return false
+					}
+				},
+				else => {},
+			}
+			for inner in check_visit_expr_blocks(e) {
+				if !rules_pair_untouched(inner, a, b, words) {
+					return false
+				}
+			}
+		}
+		let inner = match stmt.node {
+			Stmt::For { body, .. } => rules_pair_untouched(body, a, b, words),
+			Stmt::While { body, .. } => rules_pair_untouched(body, a, b, words),
+			else => true,
+		}
+		if !inner {
+			return false
+		}
+	}
+	return true
+}
+
+/// The name of a part of the hole of `root`'s pair rule.
+fn rules_pair_name(root: ref String, rule: ref BoundsRule, part: ref String) -> String {
+	return f"#pair:{root}.{rule.a}:{part}"
+}
+
+/// **The hole `(h, w)` of `root`'s pair rule, as one fact**: `h` and `w`
+/// named, beside a read of each list, so that what forgets either list
+/// forgets the hole (the reads are definitions of names nothing else reads).
+/// One disjunct, so that it is held as one fact (`bounding_push`).
+fn rules_pair_fact(
+	mut walk: BoundsWalk,
+	root: ref String,
+	rule: ref BoundsRule,
+	h: i64,
+	w: i64,
+) -> i64 {
+	let hv = walk.arena.var(rules_pair_name(root, rule, "h"))
+	let wv = walk.arena.var(rules_pair_name(root, rule, "w"))
+	let kx = walk.arena.var(rules_pair_name(root, rule, "kx"))
+	let ax = walk.arena.var(rules_pair_name(root, rule, "ax"))
+	let ky = walk.arena.var(rules_pair_name(root, rule, "ky"))
+	let ay = walk.arena.var(rules_pair_name(root, rule, "ay"))
+	let xs = walk.arena.var(bounding_version_of(f"{root}.{rule.a}"))
+	let ys = walk.arena.var(bounding_version_of(f"{root}.{rule.b}"))
+	let read_x = walk.arena.read(xs, ax)
+	let read_y = walk.arena.read(ys, ay)
+	let at_h = walk.arena.equal(hv, h)
+	let at_w = walk.arena.equal(wv, w)
+	let on_x = walk.arena.equal(kx, read_x)
+	let on_y = walk.arena.equal(ky, read_y)
+	let all = walk.arena.and([at_h, at_w, on_x, on_y])
+	return walk.arena.or([all])
+}
+
+/// **The hole of `root`'s pair rule here**, where the facts hold it.
+fn rules_pair_hole(
+	walk: ref BoundsWalk,
+	facts: ref BoundsFacts,
+	root: ref String,
+	rule: ref BoundsRule,
+) -> (i64, i64)? {
+	let hn = rules_pair_name(root, rule, "h")
+	let wn = rules_pair_name(root, rule, "w")
+	for fact in facts.facts {
+		let parts = match walk.arena.at(fact) {
+			logic::SolverTerm::Or(parts) => parts,
+			else => continue,
+		}
+		if parts.len() != 1 {
+			continue
+		}
+		let inner = match walk.arena.at(parts[0]) {
+			logic::SolverTerm::And(inner) => inner,
+			else => continue,
+		}
+		if inner.len() != 4 {
+			continue
+		}
+		let h = rules_pair_side(walk, inner[0], hn) ?? continue
+		let w = rules_pair_side(walk, inner[1], wn) ?? continue
+		return (h, w)
+	}
+	return null
+}
+
+/// `t` of `name == t`.
+fn rules_pair_side(walk: ref BoundsWalk, eq: i64, name: ref String) -> i64? {
+	let (x, y) = match walk.arena.at(eq) {
+		logic::SolverTerm::Eq(x, y) => (x, y),
+		else => return null,
+	}
+	return match walk.arena.at(x) {
+		logic::SolverTerm::Var(n) => if n == name { y } else { null },
+		else => null,
+	}
+}
+
+/// The facts without the hole of `root`'s pair rule.
+fn rules_pair_drop(
+	walk: ref BoundsWalk,
+	mut facts: BoundsFacts,
+	root: ref String,
+	rule: ref BoundsRule,
+) {
+	let hn = rules_pair_name(root, rule, "h")
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		if !walk.arena.mentions(fact, hn) {
+			kept.push(fact)
+		}
+	}
+	facts.facts = kept
+}
+
+/// The hole of `root`'s pair rule set to `(h, w)`.
+fn rules_pair_set(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	root: ref String,
+	rule: ref BoundsRule,
+	h: i64,
+	w: i64,
+) {
+	rules_pair_drop(walk, facts, root, rule)
+	let fact = rules_pair_fact(walk, root, rule, h, w)
+	rules_hold(walk, facts, fact)
+}
+
+/// The rule itself, `(-1, -1)`, of `root`.
+fn rules_pair_whole(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	root: ref String,
+	rule: ref BoundsRule,
+) {
+	let none = walk.arena.int(-1)
+	rules_pair_set(walk, facts, root, rule, none, none)
+}
+
+/// **The pair rule lost of `root` here**: a checking walk finds it broken.
+fn rules_pair_lose(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	root: ref String,
+	at: i64,
+	rule: ref BoundsRule,
+) {
+	rules_pair_drop(walk, facts, root, rule)
+	if walk.checking {
+		walk.rule_failed.insert(at)
+	}
+}
+
+/// **Whether `root`'s pair rule holds whole here**: its hole is `(-1, -1)`.
+fn rules_pair_holds(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	root: ref String,
+	rule: ref BoundsRule,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	let (h, w) = rules_pair_hole(walk, facts, root, rule) ?? return false
+	let none = walk.arena.int(-1)
+	let no_h = walk.arena.equal(h, none)
+	let no_w = walk.arena.equal(w, none)
+	let goal = walk.arena.and([no_h, no_w])
+	let proved = bounding_proves(walk, facts, goal, ask)
+	bounding_traced(walk, facts, goal, proved)
+	return proved
+}
+
+/// **A name the facts read that is `t` here**, tried by the names of plain
+/// values the facts hold (not `avoid`), at most 24 of them: what a hole is
+/// written as, so that it outlasts the write that makes it.
+fn rules_pair_find(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	t: i64,
+	avoid: ref collections::BTreeSet[String],
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> String? {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for fact in facts.facts {
+		walk.arena.variables(fact, names)
+	}
+	let mut tried = 0
+	for name in names {
+		if name.is_empty()
+			|| avoid.contains(name)
+			|| name.contains("[")
+			|| name.contains("(")
+			|| name.contains("#")
+			|| name.contains(".")
+			|| name.contains(":") {
+				continue
+			}
+		if tried >= 24 {
+			return null
+		}
+		tried += 1
+		let v = walk.arena.var(name)
+		let goal = walk.arena.equal(t, v)
+		if bounding_proves(walk, facts, goal, ask) {
+			return name.clone()
+		}
+	}
+	return null
+}
+
+/// `goal`, or `i` outside `0..<len`: what a write at `i` needs, the write
+/// stopping the program there.
+fn rules_pair_inside_or(mut walk: BoundsWalk, i: i64, len: i64, goal: i64) -> i64 {
+	let zero = walk.arena.int(0)
+	let low = walk.arena.lt(i, zero)
+	let high = walk.arena.ge(i, len)
+	return walk.arena.or([low, high, goal])
+}
+
+/// A hole's text as a term: a number or a name.
+fn rules_pair_term(mut walk: BoundsWalk, text: ref String) -> i64 {
+	let n = text::parse_i64(text)
+	if n != null {
+		return walk.arena.int(n ?? 0)
+	}
+	return walk.arena.var(text)
+}
+
+/// **The pair rules of each value at the start of a body**: whole, of
+/// `self` and of each parameter of the type; a value the body binds gets it
+/// from its literal (`rules_pair_built`).
+fn rules_pair_given(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+) {
+	for (root, owner) in walk.rule_roots.clone() {
+		if walk.pinned.contains(root) {
+			continue
+		}
+		if walk.shape.bound.contains(root)
+			&& !args.iter().any(fn(arg) { words.resolve(arg.name) == root }) {
+				continue
+			}
+		for (at, rule) in walk.rules.clone().iter().enumerate() {
+			if rule.kind == "pair" && rule.owner == owner && !walk.rule_failed.contains(at) {
+				rules_pair_whole(walk, facts, root, rule)
+			}
+		}
+	}
+}
+
+/// **A value of the type bound to its literal** (ADR-prover-array-terms-v1
+/// D8): every literal builds both lists empty (`rules_candidates`), which
+/// hold the rule.
+fn rules_pair_built(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	names: ref Vec[winnow_grammar::Symbol],
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) {
+	if names.len() != 1 {
+		return
+	}
+	let ty = match value {
+		Expr::StructLit { name, .. } => words.resolve(name).clone(),
+		else => return,
+	}
+	let root = words.resolve(names[0]).clone()
+	let owner = walk.rule_roots.get(root)?.clone() ?? return
+	if owner != ty || walk.pinned.contains(root) {
+		return
+	}
+	for (at, rule) in walk.rules.clone().iter().enumerate() {
+		if rule.kind == "pair" && rule.owner == owner && !walk.rule_failed.contains(at) {
+			rules_pair_whole(walk, facts, root, rule)
+		}
+	}
+}
+
+/// **What the pair rule says at a read** (D4): of `X[p]`, `Y[X[p]] == p` and
+/// `X[p] != w` where `p` is no hole; of `Y[v]`, `Y[v] < 0` or `Y[v] <
+/// X.len()`, `Y[v] != h` and `X[Y[v]] == v`, where `v` is not the hole's
+/// value. The terms it makes are not read again.
+fn rules_pair_read(
+	mut walk: BoundsWalk,
+	read: ref Expr,
+	base: ref Expr,
+	index: ref Expr,
+	mut facts: BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	if walk.rules.is_empty() || walk.collecting {
+		return
+	}
+	let list = path_of(base, words) ?? return
+	for (root, owner) in walk.rule_roots.clone() {
+		for (at, rule) in walk.rules.clone().iter().enumerate() {
+			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
+				continue
+			}
+			let xs = f"{root}.{rule.a}"
+			let ys = f"{root}.{rule.b}"
+			if list != xs && list != ys {
+				continue
+			}
+			let (h, w) = rules_pair_hole(walk, facts, root, rule) ?? continue
+			let p = bounding_lin(walk, index, facts, context, program, words) ?? continue
+			let t = bounding_lin(walk, read, facts, context, program, words) ?? continue
+			let x_version = walk.arena.var(bounding_version_of(xs))
+			let y_version = walk.arena.var(bounding_version_of(ys))
+			let len_x = walk.arena.var(length_of(xs))
+			let zero = walk.arena.int(0)
+			let fact = if list == xs {
+				let back = walk.arena.read(y_version, t)
+				let home = walk.arena.equal(back, p)
+				let other = walk.arena.unequal(t, w)
+				let held = walk.arena.and([home, other])
+				let hole = walk.arena.equal(p, h)
+				let low = walk.arena.lt(p, zero)
+				let high = walk.arena.ge(p, len_x)
+				walk.arena.or([hole, low, high, held])
+			} else {
+				let there = walk.arena.read(x_version, t)
+				let home = walk.arena.equal(there, p)
+				let inside = walk.arena.lt(t, len_x)
+				let open = walk.arena.unequal(t, h)
+				let held = walk.arena.and([inside, open, home])
+				let hole = walk.arena.equal(p, w)
+				let none = walk.arena.lt(t, zero)
+				walk.arena.or([hole, none, held])
+			}
+			bounding_push(walk, facts, fact)
+		}
+	}
+}
+
+/// **An element of either list of a pair rule written** (`X[i] = u` or
+/// `Y[u] = e`), before the write: the hole it leaves, stated past the write
+/// (`rules_pair_flush`); a write it cannot follow loses the rule.
+fn rules_pair_write(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	target: ref Expr,
+	op: ref BinaryOp?,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	walk.pair_pending.clear()
+	walk.pair_extra.clear()
+	if walk.rules.is_empty() {
+		return
+	}
+	let base = match target {
+		Expr::Index { base, .. } => base,
+		else => return,
+	}
+	let index = match target {
+		Expr::Index { index, .. } => index,
+		else => return,
+	}
+	let list = path_of(base, words) ?? return
+	for (root, owner) in walk.rule_roots.clone() {
+		for (at, rule) in walk.rules.clone().iter().enumerate() {
+			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
+				continue
+			}
+			let xs = f"{root}.{rule.a}"
+			let ys = f"{root}.{rule.b}"
+			if list != xs && list != ys {
+				continue
+			}
+			let hole = rules_pair_hole(walk, facts, root, rule)
+			if hole == null || op != null {
+				rules_pair_lose(walk, facts, root, at, rule)
+				continue
+			}
+			let (h, w) = hole ?? continue
+			let next = if list == xs {
+				rules_pair_put(
+					walk,
+					facts,
+					root,
+					rule,
+					h,
+					w,
+					target,
+					index,
+					value,
+					context,
+					program,
+					words,
+					ask,
+				)
+			} else {
+				rules_pair_point(
+					walk,
+					facts,
+					root,
+					rule,
+					h,
+					w,
+					index,
+					value,
+					context,
+					program,
+					words,
+					ask,
+				)
+			}
+			if next == null {
+				rules_pair_lose(walk, facts, root, at, rule)
+				continue
+			}
+			let (nh, nw) = next ?? continue
+			walk.pair_pending.push((root.clone(), at, nh, nw))
+		}
+	}
+}
+
+/// **`X[i] = u`**: into the hole, nothing else changes; where there is
+/// none, `i` opens and the value it held is left as the hole's value. What
+/// holds of `u` past the write is kept (`pair_extra`): `Y[u] == q` and
+/// `X[q] == u` of the place `q` it is at, which the write keeps whether or
+/// not `q` is `i`.
+fn rules_pair_put(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	root: ref String,
+	rule: ref BoundsRule,
+	h: i64,
+	w: i64,
+	target: ref Expr,
+	index: ref Expr,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> (i64, i64)? {
+	let xs = f"{root}.{rule.a}"
+	let ys = f"{root}.{rule.b}"
+	let i = bounding_lin(walk, index, facts, context, program, words) ?? return null
+	let len_x = walk.arena.var(length_of(xs))
+	let none = walk.arena.int(-1)
+	let x_version = walk.arena.var(bounding_version_of(xs))
+	let y_version = walk.arena.var(bounding_version_of(ys))
+	let avoid: collections::BTreeSet[String] = collections::BTreeSet()
+	// Where `u` is now, carried past the write.
+	let u = bounding_lin(walk, value, facts, context, program, words)
+	if u != null {
+		let written = u ?? 0
+		let back = walk.arena.read(y_version, written)
+		let q = rules_pair_find(walk, facts, back, avoid, ask)
+		if q != null {
+			let at = walk.arena.var(q ?? "")
+			let there = walk.arena.read(x_version, at)
+			let holds = walk.arena.equal(there, written)
+			if bounding_proves(walk, facts, holds, ask) {
+				let placed = walk.arena.equal(back, at)
+				walk.pair_extra.push(placed)
+				walk.pair_extra.push(holds)
+			}
+		}
+	}
+	// Past the write `i` lies inside: the write stops the program else.
+	let zero = walk.arena.int(0)
+	let low = walk.arena.ge(i, zero)
+	let high = walk.arena.lt(i, len_x)
+	walk.pair_extra.push(low)
+	walk.pair_extra.push(high)
+	let into = walk.arena.equal(i, h)
+	let goal = rules_pair_inside_or(walk, i, len_x, into)
+	if bounding_proves(walk, facts, goal, ask) {
+		return (h, w)
+	}
+	let no_h = walk.arena.equal(h, none)
+	let no_w = walk.arena.equal(w, none)
+	let whole = walk.arena.and([no_h, no_w])
+	if !bounding_proves(walk, facts, whole, ask) {
+		return null
+	}
+	let old = bounding_lin(walk, target, facts, context, program, words) ?? return null
+	let name = rules_pair_find(walk, facts, old, avoid, ask) ?? return null
+	return (i, walk.arena.var(name))
+}
+
+/// **`Y[u] = e`**: of the hole's value, `e` the hole with `X[h] == u`
+/// closes both, a negative `e` leaves no value hole; of a value no position
+/// holds (`Y[u] < 0`), `e` closing the hole closes it, a negative `e`
+/// changes nothing, else `u` becomes the value hole; of a value at its place
+/// `q`, `e` closing the hole moves the hole to `q`. Anything else loses it.
+fn rules_pair_point(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	root: ref String,
+	rule: ref BoundsRule,
+	h: i64,
+	w: i64,
+	index: ref Expr,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> (i64, i64)? {
+	let xs = f"{root}.{rule.a}"
+	let ys = f"{root}.{rule.b}"
+	let u = bounding_lin(walk, index, facts, context, program, words) ?? return null
+	let e = bounding_lin(walk, value, facts, context, program, words) ?? return null
+	let len_x = walk.arena.var(length_of(xs))
+	let len_y = walk.arena.var(length_of(ys))
+	let zero = walk.arena.int(0)
+	let none = walk.arena.int(-1)
+	let x_version = walk.arena.var(bounding_version_of(xs))
+	let y_version = walk.arena.var(bounding_version_of(ys))
+	let at_h = walk.arena.read(x_version, h)
+	let to_h = walk.arena.equal(e, h)
+	let h_low = walk.arena.ge(h, zero)
+	let h_high = walk.arena.lt(h, len_x)
+	let h_holds = walk.arena.equal(at_h, u)
+	let closes = walk.arena.and([to_h, h_low, h_high, h_holds])
+	let below = walk.arena.lt(e, zero)
+	let closing = rules_pair_inside_or(walk, u, len_y, closes)
+	let lowering = rules_pair_inside_or(walk, u, len_y, below)
+	let is_w = walk.arena.equal(u, w)
+	let the_hole = rules_pair_inside_or(walk, u, len_y, is_w)
+	if bounding_proves(walk, facts, the_hole, ask) {
+		if bounding_proves(walk, facts, closing, ask) {
+			return (none, none)
+		}
+		if bounding_proves(walk, facts, lowering, ask) {
+			return (h, none)
+		}
+		return (h, w)
+	}
+	let old = walk.arena.read(y_version, u)
+	let apart = walk.arena.unequal(u, w)
+	let unplaced = walk.arena.lt(old, zero)
+	let away = walk.arena.and([apart, unplaced])
+	let outside = rules_pair_inside_or(walk, u, len_y, away)
+	if bounding_proves(walk, facts, outside, ask) {
+		if bounding_proves(walk, facts, closing, ask) {
+			return (none, w)
+		}
+		if bounding_proves(walk, facts, lowering, ask) {
+			return (h, w)
+		}
+		let no_w = walk.arena.equal(w, none)
+		if bounding_proves(walk, facts, no_w, ask) {
+			return (h, u)
+		}
+		return null
+	}
+	let avoid: collections::BTreeSet[String] = collections::BTreeSet()
+	let q_name = rules_pair_find(walk, facts, old, avoid, ask) ?? return null
+	let q = walk.arena.var(q_name)
+	let at_q = walk.arena.read(x_version, q)
+	let q_low = walk.arena.ge(q, zero)
+	let q_high = walk.arena.lt(q, len_x)
+	let q_holds = walk.arena.equal(at_q, u)
+	let moves = walk.arena.and([q_low, q_high, q_holds, closes])
+	let moving = rules_pair_inside_or(walk, u, len_y, moves)
+	if bounding_proves(walk, facts, moving, ask) {
+		return (q, w)
+	}
+	return null
+}
+
+/// **The holes a write or a call left**, stated once the walk has
+/// forgotten what it changed, with what it carries past it.
+fn rules_pair_flush(mut walk: BoundsWalk, mut facts: BoundsFacts) {
+	if walk.pair_pending.is_empty() && walk.pair_extra.is_empty() {
+		return
+	}
+	for fact in walk.pair_extra.clone() {
+		bounding_push(walk, facts, fact)
+	}
+	for (root, at, h, w) in walk.pair_pending.clone() {
+		let rule = walk.rules[at].clone()
+		rules_pair_set(walk, facts, root, rule, h, w)
+	}
+	walk.pair_pending.clear()
+	walk.pair_extra.clear()
+}
+
+/// **A method call before it runs** (in a checking walk and any other):
+/// on either list of a pair rule, the hole it leaves (`push` of the hole's
+/// value at its place, `truncate` of the hole at the last position, a
+/// negative `push` onto the places, anything that keeps both items and
+/// length); on a value of the type, a method that may lean on the rule
+/// needs it whole there, and leaves it whole.
+fn rules_pair_call(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	receiver: ref String?,
+	method: ref String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	walk.pair_pending.clear()
+	walk.pair_extra.clear()
+	if walk.rules.is_empty() {
+		return
+	}
+	let on = receiver ?? return
+	for (root, owner) in walk.rule_roots.clone() {
+		for (at, rule) in walk.rules.clone().iter().enumerate() {
+			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
+				continue
+			}
+			let xs = f"{root}.{rule.a}"
+			let ys = f"{root}.{rule.b}"
+			if on == root {
+				if rules_pair_free(program, owner, method, rule.a, rule.b, words) {
+					continue
+				}
+				if walk.checking && !rules_pair_holds(walk, facts, root, rule, ask) {
+					walk.rule_failed.insert(at)
+					continue
+				}
+				let none = walk.arena.int(-1)
+				walk.pair_pending.push((root.clone(), at, none, none))
+				continue
+			}
+			if on != xs && on != ys {
+				continue
+			}
+			if keeps_length(method) && keeps_items(method) {
+				continue
+			}
+			let hole = rules_pair_hole(walk, facts, root, rule)
+			if hole == null {
+				rules_pair_lose(walk, facts, root, at, rule)
+				continue
+			}
+			let (h, w) = hole ?? continue
+			let next = rules_pair_grow(
+				walk,
+				facts,
+				root,
+				rule,
+				h,
+				w,
+				on,
+				method,
+				args,
+				context,
+				program,
+				words,
+				ask,
+			)
+			if next == null {
+				rules_pair_lose(walk, facts, root, at, rule)
+				continue
+			}
+			let (nh, nw) = next ?? continue
+			walk.pair_pending.push((root.clone(), at, nh, nw))
+		}
+	}
+}
+
+/// The hole a `std` method on either list leaves (`rules_pair_call`).
+fn rules_pair_grow(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	root: ref String,
+	rule: ref BoundsRule,
+	h: i64,
+	w: i64,
+	on: ref String,
+	method: ref String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> (i64, i64)? {
+	let xs = f"{root}.{rule.a}"
+	let ys = f"{root}.{rule.b}"
+	if args.len() != 1 {
+		return null
+	}
+	let given = bounding_lin(walk, args[0], facts, context, program, words) ?? return null
+	let len_x = walk.arena.var(length_of(xs))
+	let zero = walk.arena.int(0)
+	let none = walk.arena.int(-1)
+	// `X.push(u)` of the hole's value, whose place is the new position.
+	if on == xs && method == "push" {
+		let y_version = walk.arena.var(bounding_version_of(ys))
+		let back = walk.arena.read(y_version, given)
+		let is_w = walk.arena.equal(given, w)
+		let placed = walk.arena.equal(back, len_x)
+		let goal = walk.arena.and([is_w, placed])
+		if bounding_proves(walk, facts, goal, ask) {
+			return (h, none)
+		}
+		return null
+	}
+	// `X.truncate(n)` of the last position, the hole.
+	if on == xs && method == "truncate" {
+		let is_h = walk.arena.equal(given, h)
+		let one = walk.arena.int(1)
+		let longer = walk.arena.add(given, one)
+		let last = walk.arena.equal(len_x, longer)
+		let goal = walk.arena.and([is_h, last])
+		if bounding_proves(walk, facts, goal, ask) {
+			return (none, w)
+		}
+		return null
+	}
+	// `Y.push(c)` of a negative `c`: a value no position holds.
+	if on == ys && method == "push" {
+		let below = walk.arena.lt(given, zero)
+		if bounding_proves(walk, facts, below, ask) {
+			return (h, w)
+		}
+	}
+	return null
+}
+
+/// **A loop's head, of the pair rules** (D5, ADR-361 D4): of each value
+/// whose lists the loop changes, the rule whole where it is whole at the
+/// entry and that is the invariant; else, where it is whole and a name `i`
+/// the loop changes lies in `0..X.len()` with `v == X[i]`, the hole `(i,
+/// v)`. Kept as `root|h|w`, given at the head (`rules_pair_give`) and asked
+/// at each end of a turn (`rules_pair_turn`); a value with none loses it.
+fn rules_pair_entry(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	changed: ref BoundsChanged,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Vec[(String, i64)] {
+	let mut kept: Vec[(String, i64)] = []
+	for (root, owner) in walk.rule_roots.clone() {
+		for (at, rule) in walk.rules.clone().iter().enumerate() {
+			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
+				continue
+			}
+			let xs = f"{root}.{rule.a}"
+			let ys = f"{root}.{rule.b}"
+			if !rules_writes(changed, xs) && !rules_writes(changed, ys) {
+				continue
+			}
+			if rules_pair_hole(walk, facts, root, rule) == null {
+				walk.rule_failed.insert(at)
+				continue
+			}
+			if !rules_pair_holds(walk, facts, root, rule, ask) {
+				walk.rule_failed.insert(at)
+				continue
+			}
+			let hole = rules_pair_moving(walk, facts, xs, changed, ask)
+			if hole.is_empty() {
+				kept.push((f"{root}|-1|-1", at))
+			} else {
+				kept.push((f"{root}|{hole}", at))
+			}
+		}
+	}
+	return kept
+}
+
+/// `i|v` of a name `i` the loop changes, in `0..X.len()`, and a name `v` it
+/// does not that is `X[i]` here; empty where none.
+fn rules_pair_moving(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	xs: ref String,
+	changed: ref BoundsChanged,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> String {
+	let len_x = walk.arena.var(length_of(xs))
+	let zero = walk.arena.int(0)
+	let x_version = walk.arena.var(bounding_version_of(xs))
+	for name in changed.values {
+		if name.contains(".") || name.contains("[") || name.contains("#") {
+			continue
+		}
+		let i = walk.arena.var(name)
+		let low = walk.arena.ge(i, zero)
+		let high = walk.arena.lt(i, len_x)
+		let inside = walk.arena.and([low, high])
+		if !bounding_proves(walk, facts, inside, ask) {
+			continue
+		}
+		let at = walk.arena.read(x_version, i)
+		let v = rules_pair_find(walk, facts, at, changed.values, ask) ?? continue
+		return f"{name}|{v}"
+	}
+	return ""
+}
+
+/// The pair rules `kept` given at a loop's head, after it forgot what the
+/// loop changes.
+fn rules_pair_give(mut walk: BoundsWalk, mut facts: BoundsFacts, kept: ref Vec[(String, i64)]) {
+	for (encoded, at) in kept {
+		let rule = walk.rules[at].clone()
+		if rule.kind != "pair" {
+			continue
+		}
+		let parts: Vec[ref String] = encoded.split("|").collect()
+		if parts.len() != 3 {
+			continue
+		}
+		let h = rules_pair_term(walk, parts[1])
+		let w = rules_pair_term(walk, parts[2])
+		rules_pair_set(walk, facts, parts[0], rule, h, w)
+	}
+}
+
+/// **At the end of a turn or a `break`**: the hole is the head's.
+fn rules_pair_turn(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	encoded: ref String,
+	rule: ref BoundsRule,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	let parts: Vec[ref String] = encoded.split("|").collect()
+	if parts.len() != 3 {
+		return false
+	}
+	let (h, w) = rules_pair_hole(walk, facts, parts[0], rule) ?? return false
+	let head_h = rules_pair_term(walk, parts[1])
+	let head_w = rules_pair_term(walk, parts[2])
+	let same_h = walk.arena.equal(h, head_h)
+	let same_w = walk.arena.equal(w, head_w)
+	let goal = walk.arena.and([same_h, same_w])
+	let proved = bounding_proves(walk, facts, goal, ask)
+	bounding_traced(walk, facts, goal, proved)
+	return proved
+}
+
+/// **Past an `if` both of whose arms go on**: the hole each arm leaves of a
+/// value, where the join kept none, is kept where both are the rule whole or
+/// one hole, node for node.
+fn rules_pair_join(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	then_facts: ref BoundsFacts,
+	else_facts: ref BoundsFacts,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	if walk.rules.is_empty() {
+		return
+	}
+	for (root, owner) in walk.rule_roots.clone() {
+		for rule in walk.rules.clone() {
+			if rule.kind != "pair" || rule.owner != owner {
+				continue
+			}
+			if rules_pair_hole(walk, facts, root, rule) != null {
+				continue
+			}
+			let (h1, w1) = rules_pair_hole(walk, then_facts, root, rule) ?? continue
+			let (h2, w2) = rules_pair_hole(walk, else_facts, root, rule) ?? continue
+			if bounding_same(walk.arena, h1, h2) && bounding_same(walk.arena, w1, w2) {
+				rules_pair_set(walk, facts, root, rule, h1, w1)
+				continue
+			}
+			if rules_pair_holds(walk, then_facts, root, rule, ask)
+				&& rules_pair_holds(walk, else_facts, root, rule, ask) {
+					rules_pair_whole(walk, facts, root, rule)
+				}
+		}
+	}
 }
