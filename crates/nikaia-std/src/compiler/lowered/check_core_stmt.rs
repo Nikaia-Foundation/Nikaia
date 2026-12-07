@@ -2225,6 +2225,7 @@ pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '
     };
     let mut shape = Shape::none();
     for word in check_core_stmt_walk_words(world, &name) { if word == "ends" { shape.ends = true; } else if word == "sized" { shape.sized = true; } else if word == "replays" { shape.replays = true; } }
+    shape.failing_items = !contract.fails_with.is_empty();
     Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: contract.sync_claim.is_sync(), pauses: false, fails: contract.fails_with.copy_owned(), resumes: vec![], parallel: false, shape })
 }
 

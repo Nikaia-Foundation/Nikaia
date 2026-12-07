@@ -1,0 +1,44 @@
+// **A `@stream` entry walks a `net::Stream` in its task** (#3431, decision
+// B′): `Events::events(net::Stream::of(conn))` awaits each refill through the
+// engine's `parse_<rule>_reader_each_async`, with no thread of its own, and
+// `words` pauses where the peer has sent nothing yet. The peer's writes cut
+// the input inside a token (`[he` / `llo]`) and at a rule's end (`[!]` /
+// `;`): the walk hands out each event whole, once.
+
+use std::net
+
+struct Event {
+	word: String,
+}
+
+grammar Events {
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" w:until("]") "]" ";" -> { Event { word: w } }
+}
+
+fn words(conn: net::Connection) -> i64 throws {
+	let mut n = 0
+	for ev in Events::events(net::Stream::of(conn)) {
+		println(ev.word)
+		n += ev.word.len()
+	}
+	return n
+}
+
+fn send(at: String) throws {
+	let mut c = net::connect(at)
+	c.write("[he")
+	c.write("llo];[wor")
+	c.write("ld];")
+	c.write("[!]")
+	c.write(";")
+}
+
+fn main() throws {
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let client = async(detached) fn { send(at) }
+	let conn = listener.accept()
+	println(words(conn))
+	client.join()
+}

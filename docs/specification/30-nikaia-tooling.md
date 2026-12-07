@@ -1107,11 +1107,23 @@ pub fn read_line() -> String? throws       // the next line; null at the end
 pub fn read_exact(n: i64) -> Bytes throws  // exactly n bytes
 pub fn byte_lines() -> ByteLines throws   // one line at a time, as bytes
 pub fn bytes() -> ByteStream throws        // chunks as they arrive
+
+impl Stream {                              // a byte stream, read a buffer at a time
+    pub fn stdin() -> Stream               // standard input
+    pub fn file(path: ref fs::Path, root: ref fs::Root) -> Stream throws
+    pub fn read(mut self, mut into: Vec[u8]) -> i64 throws  // how many; 0 at the end
+}
 ```
 
 `read_line` and `read_exact` read a framed message, a header line and then exactly the body's length of bytes, as LSP's `Content-Length` framing needs: both pause, and both take from the one buffer `lines()` takes from, so the three can be mixed; `null` from `read_line` is the end of the input, and an input that ends before `read_exact` has its `n` bytes is an error, not a shorter result (Part I 6.4). What they read is from outside the program unless the manifest's `[trust]` says `stdin = true` ([ADR-trust-v1](adr/adr-trust-v1.md)), and neither takes a `trusted:` option: a line is proved by a guard ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D16.1).
 
 **`byte_lines` hands out every line as `Bytes`, text or not**, without its `\n`, and a final line without a newline is still a line. It reads from the one buffer `lines()`, `read_line()` and `read_exact()` read from, so all four can be mixed. Its lines are owned, as `lines()`'s are: a stream's bytes are gone once consumed. A step fails only where the input cannot be read, never on encoding, so it has no `NotText` and no `numbered:` option; it counts the lines it hands out in the reader's count, so a later `NotText` from `lines()` or `read_line()` still says its line ([ADR-not-text-v1](adr/adr-not-text-v1.md) Option D). A program that wants the bytes of a line that is not text, a filter that passes it through or a counter of bad lines, walks `byte_lines()` and calls `.text()` on each.
+
+**`bytes` hands out standard input in chunks as they arrive, as `Bytes`, text or not.** Each step hands out the next chunk, at most one buffer long, in the input's order, and the walk ends at the end of the input; a last line without a newline is in the last chunk as it is. It reads from the one buffer `lines()`, `read_line()`, `read_exact()` and `byte_lines()` read from, so what `read_line()` read ahead comes first. Its chunks are owned, as `byte_lines()`'s lines are. A step fails only where the input cannot be read, never on encoding, so it has no `NotText`. Like the rest of standard input, the chunks are from outside the program unless `[trust]` says `stdin = true` ([ADR-019](adr/adr-019.md) D1, [ADR-trust-v1](adr/adr-trust-v1.md)). It is written over `io::Stream::stdin()`, below.
+
+**`io::Stream` reads input in order, a buffer at a time, and holds none of it whole** ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md) D1). `Stream::stdin()` reads standard input, and what `read_line()` and `read_exact()` read ahead comes first, so a header read with them leaves the rest to the stream; `Stream::file(path, root)` opens a file to be read from its start, and fails where it cannot be opened. `read(into)` puts the next bytes the stream has into `into` and says how many, at most `into.len()` and `0` at the end; it fails only where the stream cannot be read. A `@stream` grammar entry takes a stream as it takes a `String` ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D7). What a stream reads is from outside the program ([ADR-trust-v1](adr/adr-trust-v1.md)).
+
+**`net::Stream` is a connection read so too, and its walk pauses** (#3431). `net::Stream::of(conn)` takes a `net::Connection` and reads it from the next byte its peer sends; `read(into)` is `io::Stream`'s, except that it waits for the peer's bytes, giving the thread up, where `io::Stream`'s blocks, and `0` means the peer closed. A `@stream` entry takes one as it takes an `io::Stream`: the walk awaits each refill in the task it is in, with no thread of its own, so the function it is in pauses (Part I's pause inference). It is its own type so that a walk over standard input or a file stays blocking and costs what it did. A TLS session's plaintext that does not fit a read is held for the next. For now the walk is a `for` whose body does not pause.
 
 **A line that is not UTF-8 fails with `io::IoError::NotText(io::BadText)`, which says where it was.** `what` is where the bytes came from (`standard input`), `bytes` the bad line without its `\n`, a view of the reader's buffer, `offset` its first bad byte's position from the start of the input, counted from 0, and `line` its line, counted from 1. The reader counts the lines it hands out, so `line` is set; `io::lines(numbered: false)` counts nothing per line, and `line` is `null` ([ADR-not-text-v1](adr/adr-not-text-v1.md) D3, D4). `read_line` and `read_exact` share that reader's count. The walk of `io::lines()` resumes after it (`resumes(io::IoError::NotText)`, [ADR-iterator-v2](adr/adr-iterator-v2.md) D9): a `catch` at the loop's end that handles it reads on with the next line.
 
@@ -1767,7 +1779,8 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
   (`LD_PRELOAD`, `PATH`), and `sudo` with `env_keep` starts no privileged start: neither is caught by
   provenance (ADR-397 §5).
 * **`std::net`**: low-level TCP sockets for building custom protocols — `listen`,
-  `connect`, `accept`, `read`, `write`. Everything that waits gives the thread up,
+  `connect`, `accept`, `read`, `write`, and `net::Stream`, a connection read as a
+  byte stream that a `@stream` grammar entry walks (17.1, `std::io`). Everything that waits gives the thread up,
   so one thread serves many connections at every number of workers.
   **What comes off a socket is `untrusted`.**
   `net::serve(at) fn(conn) { … }` accepts connections and runs each in a task of

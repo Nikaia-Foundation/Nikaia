@@ -321,6 +321,7 @@ impl EmitState {
             out.push("        use nikaia_std::block::names::{format, vec};\n");
         }
         walk.grammar_bytes = bytes;
+        walk.grammar_name = nikaia_std::block::Text::from(name.to_string());
         self.emit_grammar_body(world, walk, out, host, def, name, bytes)?;
         walk.grammar_bytes = false;
         Ok(())
@@ -634,7 +635,7 @@ impl EmitState {
         let item_passed = if item_handed.is_empty() { String::from("") } else { format!("({})", nikaia_std::block::Text::from(item_handed.join(", "))) };
         let item_taken = if carried_params.is_empty() { nikaia_std::block::Text::from(taken.to_string()) } else if taken.is_empty() { format!("({})", nikaia_std::block::Text::from(carried_params.join(", "))) } else { format!("{}, {})", nikaia_std::index::or(taken.strip_suffix(')'), || std::convert::AsRef::<str>::as_ref(taken)), nikaia_std::block::Text::from(carried_params.join(", "))) };
         let mut wrapped: Option<Spanned<Pattern>> = None;
-        out.push("        #[stream(each)]\n");
+        if !walk.grammar_bytes && self.facts.awaited_stream_rules.contains(nikaia_std::index::as_text(&(format!("{}::{}", walk.grammar_name, rule_name)))) { out.push("        #[stream(each, async)]\n"); } else { out.push("        #[stream(each)]\n"); }
         out.push(&format!("        pub(crate) rule {}{} -> usize{} =\n          ", rule_name, taken, label));
         for i in 0..parts.len() as i64 {
             if i > 0 { out.push(" "); }

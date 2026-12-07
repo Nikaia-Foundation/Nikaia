@@ -1,0 +1,48 @@
+// crates/nikaia-std/src/runtime/bytes.nika
+//
+// **`io::bytes()`, standard input in chunks as they arrive** (Part III 17.1,
+// [ADR-019](../../../../docs/specification/adr/adr-019.md) D1, #3457): written
+// in Nikaia over `io::Stream::stdin()` (ADR-stream-buffers-v1 D1). `src/io.rs`
+// re-exports `bytes` and `ByteStream` as `nikaia_std::io::bytes` and
+// `nikaia_std::io::ByteStream`, as `env.rs` does `env::vars`; `std.contracts`
+// writes their entries by hand, because they carry what no source infers:
+// the provenance and the failing step.
+//
+// The stream reads the one buffer `io::lines()`, `io::read_line()`,
+// `io::read_exact()` and `io::byte_lines()` read from first, so what they read
+// ahead comes first. A chunk is owned, as `byte_lines()`'s lines are: whether
+// chunks become views of the stream buffer (ADR-stream-buffers-v1 D1) is
+// decided together with `byte_lines()`.
+
+use std::io
+
+/// **How long a chunk is at most**: a pipe's capacity on Linux, the size the
+/// buffer of `io::lines()` reads in, so one step can take everything a full
+/// pipe holds (#423).
+pub comptime BYTES_CHUNK: i64 = 65536
+
+/// **Standard input, a chunk at a time** (`io::bytes()`): a step hands out
+/// the next bytes the input has, at most `BYTES_CHUNK` of them, text or not,
+/// in the input's order; the walk ends at the end of the input. A step fails
+/// only where the input cannot be read.
+pub struct ByteStream {
+	stream: io::Stream,
+}
+
+impl Iterator for ByteStream {
+	/// The next chunk; `null` at the end of the input.
+	fn next(mut self) -> Bytes? throws {
+		let mut buf: Vec[u8] = [0; BYTES_CHUNK]
+		let n = self.stream.read(buf)
+		if n == 0 {
+			return null
+		}
+		buf.truncate(n)
+		return Bytes(buf)
+	}
+}
+
+/// **Standard input's bytes, in chunks as they arrive** (Part III 17.1).
+pub fn bytes() -> ByteStream sync {
+	return ByteStream { stream: io::Stream::stdin() }
+}

@@ -554,6 +554,11 @@ pub async fn byte_lines() -> ByteLines {
     ByteLines { _shared: () }
 }
 
+/// `io::bytes()`, standard input in chunks as they arrive, and the
+/// `ByteStream` it hands back: written in Nikaia over [`Stream::stdin`],
+/// `runtime/bytes.nika` (#3457, Part III 17.1).
+pub use crate::runtime::{ByteStream, bytes};
+
 /// What [`byte_lines`] hands back: a handle a `for` walks, its step
 /// `next().await`, as [`Lines`]'s is. The buffer is the process's ([`HELD`]).
 pub struct ByteLines {

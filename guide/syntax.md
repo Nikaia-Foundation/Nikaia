@@ -50,7 +50,7 @@ Conversions are written with `as`: `(total as f64) / (count as f64)`.
 
 ```nika
 let name = "Nika"
-println(f"hello, {name}, your name has {name.len()} letters")
+println(f"hello, {name}, your name has {name.scalars.count()} letters")
 println("braces in a plain string are just braces: {name}")
 ```
 
@@ -323,7 +323,7 @@ impl Error for AgeError {
 }
 
 fn parse_age(text: String) -> int throws {
-    if text.len() == 0 {
+    if text.bytes.len() == 0 {
         throw AgeError::Empty
     }
     // …
@@ -525,7 +525,7 @@ use std::time
 
 fn size(url: String) -> i64 {
     time::sleep(1.millis())                        // stands for a download
-    return url.len()
+    return url.bytes.len()
 }
 
 fn main() throws {

@@ -709,9 +709,23 @@ impl EmitState {
 		// into, the failure rendered with its excerpt (the input is gone).
 		let read = self.facts.stream_entries.contains(node_key(input))
 		if read {
-			out.push("match &mut ")
-			self.emit_expr(world, walk, out, host, input, depth, flow, scope)
-			out.push(" { __wg_stream => { ")
+			// **A stream parameter is walked as a local is** (#3459): a `mut`
+			// one, a `&mut` already, is lent on as `&mut *s`; one bound
+			// without `mut` is kept by the walk and moved into it.
+			let key = node_key(input)
+			if self.facts.reborrowed_stream_entries.contains(key) {
+				out.push("match &mut *")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(" { __wg_stream => { ")
+			} else if self.facts.moved_stream_entries.contains(key) {
+				out.push("match &mut { ")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(" } { __wg_stream => { ")
+			} else {
+				out.push("match &mut ")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(" { __wg_stream => { ")
+			}
 		} else {
 			let (seen_as, _) = emit_stream_over(self.facts.text_entries.contains(node_key(input)))
 			out.push(f"match ::std::convert::AsRef::<{seen_as}>::as_ref(&*")
@@ -770,13 +784,21 @@ impl EmitState {
 		let mut called = entry.clone()
 		let mut source: String = "__wg_source, &mut __wg_context"
 		let mut rendered: String = "__wg_error.render(__wg_source)"
+		// **Over a `net::Stream`, each refill is awaited** (#3431, decision
+		// B′): the engine's `_reader_each_async`, in the walk's own task, with
+		// no thread.
+		let mut awaited = ""
 		if read {
 			called = "reader_each"
 			source = "&mut *__wg_stream, &mut __wg_context, winnow_grammar::rt::Reading::default()"
 			rendered = "__wg_error.render_excerpt()"
+			if self.facts.awaited_stream_entries.contains(node_key(input)) {
+				called = "reader_each_async"
+				awaited = ".await"
+			}
 		}
 		out.push_around(
-			f"let mut __wg_context = {context}; match {lowered}::parse_{rule_name}_{called}({source}, {handed}{each}) {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of({rendered})) }} }} }}{question}",
+			f"let mut __wg_context = {context}; match {lowered}::parse_{rule_name}_{called}({source}, {handed}{each}){awaited} {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of({rendered})) }} }} }}{question}",
 			mark,
 			body,
 		)
@@ -935,6 +957,16 @@ impl EmitState {
 			// table): the engine's `_reader_each` reads it there, and a read
 			// that blocks blocks that thread, not the caller's.
 			let read = self.facts.stream_entries.contains(node_key(input))
+			// **A `net::Stream` is walked in its task alone** (#3431, decision
+			// B′): the engine's awaited entry hands each item to a closure
+			// that does not pause, so a walk whose body pauses, or whose items
+			// are kept as a sequence, has no thread to read the stream on.
+			if self.facts.awaited_stream_entries.contains(node_key(input)) {
+				throw EmitRefused {
+					message: f"The compiler can't walk a `net::Stream` through `{name}::{rule_name}` here yet: only in a `for` whose body does not pause.",
+					at: flow.statement,
+				}
+			}
 			if read {
 				out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ")
 				self.emit_expr(world, walk, out, host, input, depth, flow, scope)

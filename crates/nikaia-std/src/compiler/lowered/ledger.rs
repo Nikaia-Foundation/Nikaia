@@ -506,7 +506,7 @@ pub(crate) fn ledger_step_errors(entry: &mut FnContract) {
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     signature.result = Some(match result {
-        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, .. } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: if !entry.step_throws.is_empty() { entry.step_throws.copy_owned() } else { fails.copy_owned() }, resumes: entry.resumes.copy_owned(), parallel, shape: shape.clone() } },
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, .. } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: if !entry.step_throws.is_empty() { entry.step_throws.copy_owned() } else { fails.copy_owned() }, resumes: entry.resumes.copy_owned(), parallel, shape: Shape { failing_items: shape.failing_items || !pauses && !entry.step_throws.is_empty(), ..shape } } },
         _ => return,
     });
     entry.signature = Some(signature);

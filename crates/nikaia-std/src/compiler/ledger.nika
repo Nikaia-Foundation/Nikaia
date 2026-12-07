@@ -744,7 +744,12 @@ fn ledger_step_errors(mut entry: FnContract) {
 			},
 			resumes: entry.resumes.clone(),
 			parallel: parallel,
-			shape: shape.clone(),
+			// **A walk that does not pause and whose step fails hands out
+			// its steps' `Result`s** (#3460, `io::bytes`): a Rust `Iterator`
+			// fails no other way, so the step that ends it unwraps them.
+			shape: shape with {
+				failing_items: shape.failing_items || (!pauses && entry.step_throws.len() > 0)
+			},
 		},
 		else => return,
 	}

@@ -874,6 +874,25 @@ step_throws = ["io::IoError"]
 touches = ["stdin write"]
 signature = "() -> Seq[Bytes] pauses throws"
 
+# Standard input in chunks as they arrive (Part III 17.1, ADR-019 D1, #3457),
+# written in Nikaia over `io::Stream::stdin()` (`src/runtime/bytes.nika`) and
+# written here by hand for its provenance and its failing step. Each step hands
+# out the next chunk as `Bytes`, text or not, at most 64 KiB, in the input's
+# order; the walk ends at the end of the input. It reads from the buffer
+# `io::lines`, `io::read_line`, `io::read_exact` and `io::byte_lines` read from,
+# so what they read ahead comes first. The chunks are owned, as
+# `io::byte_lines`'s lines are. A step fails with `io::IoError` only where the
+# input cannot be read: there is no `NotText`. The chunks are **untrusted**
+# unless `[trust]` says `stdin = true` (ADR-trust-v1).
+[fn."io::bytes"]
+pub = true
+panics = false
+sync = true
+provenance = "untrusted"
+step_throws = ["io::IoError"]
+touches = ["stdin write"]
+signature = "() -> Seq[Bytes] throws"
+
 # The whole of standard input, as text.
 #
 # It pauses rather than holding the thread it is called on. It fails where the
@@ -6700,6 +6719,13 @@ iterates = "throws"
 pub = true
 iterates = "throws"
 
+# Standard input, a chunk at a time, as bytes (`io::bytes`). A step of it can
+# fail, because a step reads the pipe, so a `for` over it is a place the
+# function around it can fail from.
+[type."io::ByteStream"]
+pub = true
+iterates = "throws"
+
 # The type several parts of a program own at once (Part I 6.2), and the one type
 # here whose `deref` entry above a caller is not meant to notice: a function that
 # takes `ref Connection` accepts a `ref Shared[Connection]`, which is ADR-042 D2's
@@ -8095,6 +8121,39 @@ panics = false
 sync = true
 touches = ["socket write"]
 signature = "(self: Connection)"
+
+# **A connection read as a byte stream** (#3431, decision B′, owner 2026-12-07):
+# what a `@stream` grammar entry walks in a task, as it walks an `io::Stream`,
+# except that each refill **awaits** the peer's bytes where `io::Stream`'s
+# blocks, so the function the walk is in pauses (ADR-async-v6). Its own type,
+# so a walk over standard input or a file stays blocking. A TLS session's
+# plaintext that does not fit a read is held for the next. What it reads is
+# from outside the program, so it is **untrusted** (ADR-trust-v1).
+[type."net::Stream"]
+pub = true
+crosses = true
+
+# The connection, read as a stream from the next byte its peer sends. It
+# **keeps** `conn`, which the stream reads.
+[fn."net::Stream::of"]
+pub = true
+panics = false
+sync = true
+touches = []
+keeps = ["conn"]
+signature = "(conn: net::Connection) -> net::Stream"
+
+# Bytes into `into`, the next the peer sent, waiting for them where there are
+# none yet; how many, `0` where the peer closed. It fails where the connection
+# cannot be read.
+[fn."net::Stream::read"]
+pub = true
+panics = false
+touches = ["socket read"]
+throws = ["io::IoError"]
+provenance = "untrusted"
+signature = "(mut self: ref net::Stream, mut into: Vec[u8]) -> i64"
+ensures = ["0 <= result", "result <= into.len()"]
 
 # --- `http1`: HTTP/1.1's text half (ADR-289 D13) -------------------------------
 #

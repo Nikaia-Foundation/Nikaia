@@ -282,6 +282,99 @@ impl Connection {
     pub fn close(self) {}
 }
 
+/// **A connection read as a byte stream** (#3431, decision B′, owner
+/// 2026-12-07): what a `@stream` grammar entry walks in a task, awaiting each
+/// refill where `io::Stream` blocks on it. It is its own type beside
+/// [`crate::io::Stream`], so a walk over standard input or a file stays
+/// blocking and costs what it did.
+///
+/// A TLS session hands over whole records of plaintext; what does not fit the
+/// engine's buffer is **held**, and the next read hands it over first, so no
+/// byte is lost between reads.
+pub struct Stream {
+    connection: Connection,
+    held: Vec<u8>,
+    at: usize,
+}
+
+impl std::fmt::Debug for Stream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("net::Stream")
+    }
+}
+
+impl Stream {
+    /// The connection, read as a stream from the next byte its peer sends.
+    pub fn of(connection: Connection) -> Stream {
+        Stream {
+            connection,
+            held: Vec::new(),
+            at: 0,
+        }
+    }
+
+    /// Bytes into `into`, the next the peer sent, awaiting them where there
+    /// are none yet; how many, `0` where the peer closed.
+    pub async fn read(&mut self, into: &mut [u8]) -> Result<i64, IoError> {
+        let n = self.refill(into).await?;
+        Ok(i64::try_from(n).unwrap_or(i64::MAX))
+    }
+
+    async fn refill(&mut self, into: &mut [u8]) -> Result<usize, IoError> {
+        if into.is_empty() {
+            return Ok(0);
+        }
+        if self.at < self.held.len() {
+            return Ok(self.hand_over(into));
+        }
+        if let Some(session) = &mut self.connection.tls {
+            self.held = match session.read(&self.connection.inner, None).await {
+                Ok(read) => read,
+                Err(ReadFailed::Io(error)) => return Err(error),
+                Err(ReadFailed::TimedOut(_)) => {
+                    return Err(IoError::Other("a connection timed out".into()));
+                }
+            };
+            self.at = 0;
+            return Ok(self.hand_over(into));
+        }
+        loop {
+            match self.connection.inner.read(into) {
+                Ok(read) => return Ok(read),
+                Err(error) if would_block(&error) => {
+                    ready(&self.connection.inner, Interest::Readable).await?
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(IoError::of(error, "a connection")),
+            }
+        }
+    }
+
+    /// What is held, as much as fits `into`.
+    fn hand_over(&mut self, into: &mut [u8]) -> usize {
+        let n = into.len().min(self.held.len() - self.at);
+        into[..n].copy_from_slice(&self.held[self.at..self.at + n]);
+        self.at += n;
+        if self.at == self.held.len() {
+            self.held.clear();
+            self.at = 0;
+        }
+        n
+    }
+}
+
+/// The platform read a `@stream` grammar entry's walk awaits
+/// (`parse_<rule>_reader_each_async`, ADR-platform-layer-v1): the engine sees
+/// a failed read as an `std::io::Error`, and reports it as the walk's
+/// `grammar::ParseError`.
+impl winnow_grammar::rt::AsyncRefill for Stream {
+    async fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.refill(buf)
+            .await
+            .map_err(|error| std::io::Error::other(error.to_string()))
+    }
+}
+
 /// **Accept connections at `address` and run `handler` on each, in a task of
 /// its own** ([ADR-326](../../../docs/specification/adr/adr-326.md) D1): the
 /// one place a protocol accepts, and `http` is one of its users. It is
