@@ -1828,6 +1828,24 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	// **A tuple of names takes the value apart** (ADR-291).
 	if names.len() >= 2 || shape.len() > 0 {
+		// **An empty list a name takes out of a tuple** is asked as one a
+		// name holds (ADR-135 D2, #3295): `let (a, b) = ([], 1)` with only
+		// `a.len()` after it says nothing of what `a` holds. The first such
+		// name is asked.
+		let mut empty_name: i64 = -1
+		if ty == null {
+			empty_name = check_core_stmt_an_empty_name(names.len(), shape, value)
+			if empty_name >= 0 {
+				state.flow.empty_lists.insert(
+					span.start as i64,
+					(
+						f"{world.words.resolve(names[empty_name])}",
+						Span { start: span.start, end: span.end },
+					),
+				)
+				state.flow.taken_apart.insert(span.start as i64)
+			}
+		}
 		let tupled = state.tuple_let(
 			world,
 			names,
@@ -1838,6 +1856,7 @@ fn check_core_stmt_let[H: CheckHost](
 			found,
 			value,
 			span,
+			empty_name,
 		)
 		check_core_stmt_channel_made(state, world, names, shape, found, value)
 		return tupled
@@ -3004,6 +3023,79 @@ fn check_core_stmt_an_empty_part(parts: ref Vec[Expr]) -> i64 sync {
 		i += 1
 	}
 	return -1
+}
+
+/// The index of the first name of a tuple pattern whose part of a tuple
+/// literal is an empty list, `-1` none (#3295). `shape` is the pattern as
+/// `Stmt::Let` holds it, empty for one level of `count` names.
+fn check_core_stmt_an_empty_name(count: i64, shape: ref Vec[i64], value: ref Expr) -> i64 sync {
+	let mut widths: Vec[i64] = []
+	if shape.len() == 0 {
+		widths.push(count)
+		for _ in 0..<count {
+			widths.push(0)
+		}
+	} else {
+		widths = shape.clone()
+	}
+	if widths[0] <= 0 {
+		return -1
+	}
+	let (_, _, found) = check_core_stmt_empty_in(widths, 0, 0, value, true)
+	return found
+}
+
+/// One pattern of `check_core_stmt_an_empty_name` at `shape[at]` (`0` a
+/// name, else a tuple of that width) over `value`, which is its part where
+/// `known`: the next pattern, the next name and the name found or `-1`.
+fn check_core_stmt_empty_in(
+	shape: ref Vec[i64],
+	at: i64,
+	name: i64,
+	value: ref Expr,
+	known: bool,
+) -> (i64, i64, i64) sync {
+	if at >= shape.len() {
+		return (at, name, -1)
+	}
+	let width = shape[at]
+	if width <= 0 {
+		let empty = known && match value {
+			Expr::ListLit { items, .. } => items.len() == 0,
+			else => false,
+		}
+		return (at + 1, name + 1, if empty { name } else { -1 })
+	}
+	let mut next = at + 1
+	let mut named = name
+	if known {
+		match value {
+			Expr::Tuple(parts, _) => if parts.len() as i64 == width {
+				for part in parts {
+					let (after, names_after, found) = check_core_stmt_empty_in(
+						shape,
+						next,
+						named,
+						part,
+						true,
+					)
+					if found >= 0 {
+						return (after, names_after, found)
+					}
+					next = after
+					named = names_after
+				}
+				return (next, named, -1)
+			},
+			else => {},
+		}
+	}
+	for _ in 0..<width {
+		let (after, names_after, _) = check_core_stmt_empty_in(shape, next, named, value, false)
+		next = after
+		named = names_after
+	}
+	return (next, named, -1)
 }
 
 /// **The open number an assignment's target is**, its root.

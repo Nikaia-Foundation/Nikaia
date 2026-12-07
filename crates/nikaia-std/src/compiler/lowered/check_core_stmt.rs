@@ -1166,7 +1166,15 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         }
     }
     if names.len() >= 2 || !shape.is_empty() {
-        let tupled = state.tuple_let(world, names, shape, mutable, mut_names, ty.is_some(), &found, value, span);
+        let mut empty_name: i64 = -1;
+        if ty.is_none() {
+            empty_name = check_core_stmt_an_empty_name(names.len() as i64, shape, value);
+            if empty_name >= 0 {
+                state.flow.empty_lists.insert(span.start as i64, (format!("{}", world.words.resolve(*nikaia_std::index::get(&names, nikaia_std::index::at(empty_name)))), Span { start: span.start, end: span.end }));
+                state.flow.taken_apart.insert(span.start as i64);
+            }
+        }
+        let tupled = state.tuple_let(world, names, shape, mutable, mut_names, ty.is_some(), &found, value, span, empty_name);
         check_core_stmt_channel_made(state, world, names, shape, &found, value);
         return tupled;
     }
@@ -1763,6 +1771,55 @@ pub(crate) fn check_core_stmt_an_empty_part(parts: &[Expr]) -> i64 {
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     -1
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_empty_name(count: i64, shape: &[i64], value: &Expr) -> i64 {
+    let mut widths: Vec<i64> = vec![];
+    if shape.is_empty() {
+        widths.push(count);
+        for _ in 0..count { widths.push(0); }
+    } else { widths = shape.copy_owned(); }
+    if *unsafe { nikaia_std::proven::read(&widths, (0) as usize) } <= 0 { return -1; }
+    let (_, _, found) = check_core_stmt_empty_in(&widths, 0, 0, value, true);
+    found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_empty_in(shape: &[i64], at: i64, name: i64, value: &Expr, known: bool) -> (i64, i64, i64) {
+    if at >= shape.len() as i64 { return (at, name, -1); }
+    let width = *nikaia_std::index::get(&shape, nikaia_std::index::at(at));
+    if width <= 0 {
+        let empty = known && match value {
+            Expr::ListLit { items, .. } => items.is_empty(),
+            _ => false,
+        };
+        return (unsafe { nikaia_std::proven::add::<i64>(at, 1) }, name + 1, if empty { name } else { -1 });
+    }
+    let mut next = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    let mut named = name;
+    if known {
+        match value {
+            Expr::Tuple(parts, _) => { if (parts.len() as i64) == width {
+                for part in parts.iter() {
+                    let (after, names_after, found) = check_core_stmt_empty_in(shape, next, named, part, true);
+                    if found >= 0 { return (after, names_after, found); }
+                    next = after;
+                    named = names_after;
+                }
+                return (next, named, -1);
+            } },
+            _ => { },
+        }
+    }
+    for _ in 0..width {
+        let (after, names_after, _) = check_core_stmt_empty_in(shape, next, named, value, false);
+        next = after;
+        named = names_after;
+    }
+    (next, named, -1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
