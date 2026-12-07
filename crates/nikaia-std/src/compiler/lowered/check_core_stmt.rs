@@ -3277,7 +3277,7 @@ pub(crate) fn check_core_view_list_rebound(state: &mut CheckState, world: &Check
                 for one in names.iter() {
                     let one = *one;
                     let named = format!("{}", world.words.resolve(one));
-                    if together.contains(nikaia_std::index::as_text(&named)) && check_core_a_binding_naming(&state, &named, viewed_ty) { viewed = true; }
+                    if together.contains(nikaia_std::index::as_text(&named)) && check_core_a_binding_naming(&state, world, &named, viewed_ty) { viewed = true; }
                 }
                 if viewed {
                     let key = unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.span.start as i64;
@@ -3621,27 +3621,32 @@ pub(crate) fn check_core_text_as_one(name: &str) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_binding_naming(state: &CheckState, name: &str, viewed: &str) -> bool {
+pub(crate) fn check_core_a_binding_naming(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, viewed: &str) -> bool {
     let found = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return true };
     if found.open_number.is_some() { return false; }
-    check_core_ty_names(&found.ty, viewed)
+    let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+    check_core_ty_names(state, world, &found.ty, viewed, &mut seen)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_ty_names(ty: &Ty, viewed: &str) -> bool {
+pub(crate) fn check_core_ty_names(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, viewed: &str, seen: &mut collections::BTreeSet<String>) -> bool {
     match ty {
         Ty::Unknown => true,
-        Ty::Named { name, args, .. } => {
+        Ty::Named { name, args, view } => {
+            let view = *view;
             if check_core_text_as_one(name) == viewed { return true; }
-            for arg in args.iter() { if check_core_ty_names(arg, viewed) { return true; } }
+            for arg in args.iter() { if check_core_ty_names(state, world, arg, viewed, seen) { return true; } }
+            if viewed == "String" || view || seen.contains(nikaia_std::index::as_text(&name)) { return false; }
+            seen.insert(nikaia_std::block::Text::from(name.to_string()));
+            for field in nikaia_std::index::or(state.fields_of(world, name), || vec![].into()) { if check_core_ty_names(state, world, &field.ty, viewed, seen) { return true; } }
             false
         },
         Ty::Tuple(parts) => {
-            for part in parts.iter() { if check_core_ty_names(part, viewed) { return true; } }
+            for part in parts.iter() { if check_core_ty_names(state, world, part, viewed, seen) { return true; } }
             false
         },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_core_ty_names(inner, viewed) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_core_ty_names(state, world, inner, viewed, seen) },
         _ => true,
     }
 }

@@ -4,156 +4,181 @@
 // an expression, in the order the walk meets them, moved from `emit/mod.rs`
 // (ADR-294, #125, #558). The answer is a list of references into the tree, so
 // the Rust callers keep their closures and visit the list; the walk itself
-// calls no closure, which Nikaia cannot capture state in. It returns the lists
-// it joins rather than filling one it is handed: a list handed in and the
-// references pushed to it get lifetimes of their own below.
+// calls no closure, which Nikaia cannot capture state in. Each walk fills one
+// list handed down (`_into`) rather than joining a new list per node; the
+// lowering lends that list for the call alone, with no keep (#3307).
 
 /// Every expression inside this block, in the order a walk meets them.
 pub fn visited_in_block(block: ref Block) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
-	for stmt in block.stmts {
-		out.extend(visited_in_stmt(stmt.node))
-	}
+	visited_in_block_into(block, out)
 	return out
+}
+
+/// `visited_in_block`, pushed to the end of `out`: the walk fills one list
+/// handed down instead of joining a new list per node (#3307).
+fn visited_in_block_into(block: ref Block, mut out: Vec[ref Expr]) {
+	for stmt in block.stmts {
+		visited_in_stmt_into(stmt.node, out)
+	}
 }
 
 /// Every expression inside this statement, in the order a walk meets them.
 fn visited_in_stmt(stmt: ref Stmt) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
+	visited_in_stmt_into(stmt, out)
+	return out
+}
+
+fn visited_in_stmt_into(stmt: ref Stmt, mut out: Vec[ref Expr]) {
 	match stmt {
-		Stmt::Let { value, .. } => out.extend(visited_in_expr(value)),
-		Stmt::Comptime { value, .. } => out.extend(visited_in_expr(value)),
+		Stmt::Let { value, .. } => visited_in_expr_into(value, out),
+		Stmt::Comptime { value, .. } => visited_in_expr_into(value, out),
 		Stmt::Assign { target, value, .. } => {
-			out.extend(visited_in_expr(target))
-			out.extend(visited_in_expr(value))
+			visited_in_expr_into(target, out)
+			visited_in_expr_into(value, out)
 		},
 		Stmt::For { iter, body, handler, .. } => {
-			out.extend(visited_in_expr(iter))
-			out.extend(visited_in_block(body))
-			out.extend(visited_in_maybe_block(handler))
+			visited_in_expr_into(iter, out)
+			visited_in_block_into(body, out)
+			visited_in_maybe_block_into(handler, out)
 		},
 		Stmt::While { cond, body } => {
-			out.extend(visited_in_expr(cond))
-			out.extend(visited_in_block(body))
+			visited_in_expr_into(cond, out)
+			visited_in_block_into(body, out)
 		},
-		Stmt::Return(value) => out.extend(visited_in_maybe(value)),
+		Stmt::Return(value) => visited_in_maybe_into(value, out),
 		Stmt::Break => {},
 		Stmt::Continue => {},
-		Stmt::Expr(inner) => out.extend(visited_in_expr(inner)),
-		Stmt::Emit(inner) => out.extend(visited_in_expr(inner)),
+		Stmt::Expr(inner) => visited_in_expr_into(inner, out),
+		Stmt::Emit(inner) => visited_in_expr_into(inner, out),
 	}
-	return out
 }
 
 fn visited_in_maybe(expr: ref Expr?) -> Vec[ref Expr] {
-	return visited_in_expr(expr ?? return [])
+	let mut out: Vec[ref Expr] = []
+	visited_in_maybe_into(expr, out)
+	return out
+}
+
+fn visited_in_maybe_into(expr: ref Expr?, mut out: Vec[ref Expr]) {
+	visited_in_expr_into(expr ?? return, out)
 }
 
 fn visited_in_maybe_block(block: ref Block?) -> Vec[ref Expr] {
-	return visited_in_block(block ?? return [])
+	let mut out: Vec[ref Expr] = []
+	visited_in_maybe_block_into(block, out)
+	return out
 }
 
-fn visited_in_all(all: ref Vec[Expr]) -> Vec[ref Expr] {
-	let mut out: Vec[ref Expr] = []
+fn visited_in_maybe_block_into(block: ref Block?, mut out: Vec[ref Expr]) {
+	visited_in_block_into(block ?? return, out)
+}
+
+fn visited_in_all_into(all: ref Vec[Expr], mut out: Vec[ref Expr]) {
 	for each in all {
-		out.extend(visited_in_expr(each))
+		visited_in_expr_into(each, out)
 	}
-	return out
 }
 
 /// Every expression inside this one, this one included, in the order a walk
 /// meets them.
 fn visited_in_expr(expr: ref Expr) -> Vec[ref Expr] {
-	let mut out: Vec[ref Expr] = [expr]
+	let mut out: Vec[ref Expr] = []
+	visited_in_expr_into(expr, out)
+	return out
+}
+
+fn visited_in_expr_into(expr: ref Expr, mut out: Vec[ref Expr]) {
+	out.push(expr)
 	match expr {
-		Expr::Block(block, _) => out.extend(visited_in_block(block)),
-		Expr::AsyncGroup(block, _, _, _, _) => out.extend(visited_in_block(block)),
-		Expr::Unsafe(block, _) => out.extend(visited_in_block(block)),
+		Expr::Block(block, _) => visited_in_block_into(block, out),
+		Expr::AsyncGroup(block, _, _, _, _) => visited_in_block_into(block, out),
+		Expr::Unsafe(block, _) => visited_in_block_into(block, out),
 		Expr::If { cond, then_branch, else_branch, .. } => {
-			out.extend(visited_in_expr(cond))
-			out.extend(visited_in_block(then_branch))
-			out.extend(visited_in_maybe_block(else_branch))
+			visited_in_expr_into(cond, out)
+			visited_in_block_into(then_branch, out)
+			visited_in_maybe_block_into(else_branch, out)
 		},
 		Expr::Call { func, args, .. } => {
-			out.extend(visited_in_expr(func))
-			out.extend(visited_in_all(args))
+			visited_in_expr_into(func, out)
+			visited_in_all_into(args, out)
 		},
 		Expr::MethodCall { receiver, args, .. } => {
-			out.extend(visited_in_expr(receiver))
-			out.extend(visited_in_all(args))
+			visited_in_expr_into(receiver, out)
+			visited_in_all_into(args, out)
 		},
 		Expr::SafeMethod { receiver, args, .. } => {
-			out.extend(visited_in_expr(receiver))
-			out.extend(visited_in_all(args))
+			visited_in_expr_into(receiver, out)
+			visited_in_all_into(args, out)
 		},
 		Expr::Match { value, arms, .. } => {
-			out.extend(visited_in_expr(value))
+			visited_in_expr_into(value, out)
 			for arm in arms {
-				out.extend(visited_in_expr(arm.body))
+				visited_in_expr_into(arm.body, out)
 			}
 		},
-		Expr::Tuple(parts, _) => out.extend(visited_in_all(parts)),
-		Expr::ListLit { items, .. } => out.extend(visited_in_all(items)),
+		Expr::Tuple(parts, _) => visited_in_all_into(parts, out),
+		Expr::ListLit { items, .. } => visited_in_all_into(items, out),
 		Expr::ListRepeat { value, count, .. } => {
-			out.extend(visited_in_expr(value))
-			out.extend(visited_in_expr(count))
+			visited_in_expr_into(value, out)
+			visited_in_expr_into(count, out)
 		},
-		Expr::Field { base, .. } => out.extend(visited_in_expr(base)),
-		Expr::SafeField { base, .. } => out.extend(visited_in_expr(base)),
+		Expr::Field { base, .. } => visited_in_expr_into(base, out),
+		Expr::SafeField { base, .. } => visited_in_expr_into(base, out),
 		Expr::StructLit { fields, .. } => {
 			for field in fields {
-				out.extend(visited_in_maybe(field.value))
+				visited_in_maybe_into(field.value, out)
 			}
 		},
-		Expr::Closure { body, .. } => out.extend(visited_in_block(body)),
-		Expr::Unary { expr, .. } => out.extend(visited_in_expr(expr)),
+		Expr::Closure { body, .. } => visited_in_block_into(body, out),
+		Expr::Unary { expr, .. } => visited_in_expr_into(expr, out),
 		Expr::Binary { lhs, rhs, .. } => {
-			out.extend(visited_in_expr(lhs))
-			out.extend(visited_in_expr(rhs))
+			visited_in_expr_into(lhs, out)
+			visited_in_expr_into(rhs, out)
 		},
-		Expr::Try(inner, _) => out.extend(visited_in_expr(inner)),
-		Expr::Async(inner, _, _, _) => out.extend(visited_in_expr(inner)),
-		Expr::Throw(inner, _) => out.extend(visited_in_expr(inner)),
-		Expr::Return(value, _) => out.extend(visited_in_maybe(value)),
+		Expr::Try(inner, _) => visited_in_expr_into(inner, out),
+		Expr::Async(inner, _, _, _) => visited_in_expr_into(inner, out),
+		Expr::Throw(inner, _) => visited_in_expr_into(inner, out),
+		Expr::Return(value, _) => visited_in_maybe_into(value, out),
 		Expr::Index { base, index, .. } => {
-			out.extend(visited_in_expr(base))
-			out.extend(visited_in_expr(index))
+			visited_in_expr_into(base, out)
+			visited_in_expr_into(index, out)
 		},
 		// **A range's ends are expressions of the tree** (#1863): `1..<last + 1`
 		// reads `last`, and a walk past them missed its derived claim.
 		Expr::Range { start, end, .. } => {
-			out.extend(visited_in_expr(start))
-			out.extend(visited_in_expr(end))
+			visited_in_expr_into(start, out)
+			visited_in_expr_into(end, out)
 		},
 		Expr::With { base, fields, .. } => {
-			out.extend(visited_in_expr(base))
+			visited_in_expr_into(base, out)
 			for field in fields {
-				out.extend(visited_in_maybe(field.value))
+				visited_in_maybe_into(field.value, out)
 			}
 		},
-		Expr::Cast { expr, .. } => out.extend(visited_in_expr(expr)),
+		Expr::Cast { expr, .. } => visited_in_expr_into(expr, out),
 		Expr::Coalesce { value, fallback, .. } => {
-			out.extend(visited_in_expr(value))
-			out.extend(visited_in_expr(fallback))
+			visited_in_expr_into(value, out)
+			visited_in_expr_into(fallback, out)
 		},
 		Expr::TryCatch { expr, handler, .. } => {
-			out.extend(visited_in_expr(expr))
-			out.extend(visited_in_block(handler))
+			visited_in_expr_into(expr, out)
+			visited_in_block_into(handler, out)
 		},
-		Expr::Spawn { body, .. } => out.extend(visited_in_expr(body)),
+		Expr::Spawn { body, .. } => visited_in_expr_into(body, out),
 		// **A hole is an expression of the tree like any other** (ADR-309
 		// D1): `f"{schema(field.ty)}"` calls `schema`.
 		Expr::LitInterpolated { parts, .. } => {
 			for part in parts {
 				match part {
-					FPart::Hole { expr, .. } => out.extend(visited_in_expr(expr)),
+					FPart::Hole { expr, .. } => visited_in_expr_into(expr, out),
 					else => {},
 				}
 			}
 		},
 		else => {},
 	}
-	return out
 }
 
 /// Every hole of a template's segments with the loop bindings in force at it:
