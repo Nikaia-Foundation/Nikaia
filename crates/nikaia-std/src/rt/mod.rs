@@ -387,6 +387,10 @@ impl Started {
         exit::drain_begins();
         let deadline = RUNTIME.get().map(|runtime| runtime.config.cleanup_deadline);
         let left = self.drain();
+        // **Standard output's buffer, emptied as a step of this path**
+        // (ADR-output-buffering-v1 D3.5; ADR-348 D2: no `Drop`), before the
+        // detached tasks' errors go to standard error.
+        crate::io::out_ended();
         let code = crate::task::report_detached();
         if let Some(deadline) = deadline
             && left > 0
@@ -403,6 +407,15 @@ impl Started {
     /// `E_CLEANUP` with it, because the host survives
     /// ([ADR-284](../../../docs/specification/adr/adr-284.md) D10).
     pub fn drain(self) -> usize {
+        let left = self.drained();
+        // A library's `shutdown` is an end too (ADR-output-buffering-v1
+        // D3.5): what it printed reaches its reader; a failure is kept.
+        crate::io::out_point();
+        left
+    }
+
+    /// [`Started::drain`]'s drain itself.
+    fn drained(self) -> usize {
         // A runtime that was never started has nothing to drain (`on_demand`).
         let Some(runtime) = RUNTIME.get() else {
             return 0;
@@ -1335,6 +1348,8 @@ pub mod io {
     /// the ring (`Runtime::with_ring` counts it), a `Slot` being filled, a task finishing. So this is the one
     /// wait, and `false` means the bound ran out with nothing having moved.
     pub fn wait_for_bell(since: i64, limit: Option<std::time::Duration>) -> bool {
+        // A thread about to park empties standard output (ADR-output-buffering-v1 D3.1).
+        crate::io::out_point();
         let mut count = super::FINISHED.lock().unwrap_or_else(|e| e.into_inner());
         match limit {
             None => {
@@ -1389,6 +1404,8 @@ pub mod io {
     /// names as the thing a deadline cannot cover — FFI that blocks the thread
     /// rather than pausing — is unchanged by this.
     pub fn park_for(since: i64, limit: Option<std::time::Duration>) -> bool {
+        // A thread about to park empties standard output (ADR-output-buffering-v1 D3.1).
+        crate::io::out_point();
         let runtime = handle();
         match runtime.files() {
             #[cfg(all(target_os = "linux", feature = "async-io"))]

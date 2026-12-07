@@ -97,6 +97,8 @@ fn stop(what: &str) -> ! {
             .collect()
     });
     let path = crate::runtime::build_time::shown_path(&path);
+    // Before standard error (ADR-output-buffering-v1 D3.3).
+    crate::io::out_point();
     let mut err = std::io::stderr();
     let _ = writeln!(err, "{SAID} {what} | {path}");
     std::process::exit(3);

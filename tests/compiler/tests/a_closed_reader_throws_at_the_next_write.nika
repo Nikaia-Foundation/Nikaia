@@ -1,0 +1,33 @@
+// #3056: a write that fails at a point that is no call of the program, here
+// the emptying before standard error is written, is kept and thrown by the
+// next `println` (ADR-output-buffering-v1 D3.3, D6). The program runs itself
+// again as the child into a pipe whose reader reads one line and closes it;
+// the child's second line is held, `eprintln` empties it into the closed pipe,
+// and the third `println` throws what that write said.
+use std::env
+use std::fs
+use std::io
+use std::process
+
+fn child() throws {
+	println("first")
+	io::stdout().flush()
+	let here = fs::Root::Dir(".")
+	while !fs::exists("closed", here) {}
+	println("second")
+	eprintln("second held")
+	println("third")
+	eprintln("third written")
+}
+
+fn main() throws {
+	if (env::var("BUFFER_CHILD") ?? "") == "closed" {
+		child()
+		return
+	}
+	let tmp = fs::scratch()
+	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nBUFFER_CHILD=closed \"$@\" 2> err | { read -r line; echo \"read $line\" > got; exec 0<&-; touch closed; }\necho \"status ${PIPESTATUS[0]}\"\ncat got\ngrep -v '^  (' err\n"
+	let out = process::run("bash", ["-c", script]; dir: tmp.path().to_text())
+	print(out.stdout)
+	print(out.stderr)
+}

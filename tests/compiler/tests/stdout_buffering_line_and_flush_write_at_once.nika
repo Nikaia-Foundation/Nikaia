@@ -1,0 +1,41 @@
+// #3056: `io::stdout().flush()` writes what is held at once, and after
+// `io::stdout().buffering(io::Buffering::Line)` every line is written as it
+// ends, though standard output is a pipe (ADR-output-buffering-v1 D1, D2).
+// The program runs itself again as the child into a pipe and waits between
+// its writes on a file the shell makes once it has read them, a wait that is
+// no point that empties the buffer; what is still held is not read, and the
+// shell's read gives up after 20 seconds. `buffering(io::Buffering::Block)`
+// then holds a line until the end.
+use std::env
+use std::fs
+use std::io
+use std::process
+
+fn wait_for(name: String) throws {
+	let here = fs::Root::Dir(".")
+	while !fs::exists(name, here) {}
+}
+
+fn child() throws {
+	print("partial")
+	io::stdout().flush()
+	wait_for("go1")
+	io::stdout().buffering(io::Buffering::Line)
+	println("by line")
+	wait_for("go2")
+	io::stdout().buffering(io::Buffering::Block)
+	println("by block")
+	println("at the end")
+}
+
+fn main() throws {
+	if (env::var("BUFFER_CHILD") ?? "") == "line" {
+		child()
+		return
+	}
+	let tmp = fs::scratch()
+	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nmkfifo q\nBUFFER_CHILD=line \"$@\" > q &\nexec 4< q\nif read -t 20 -r -N 7 part <&4; then echo \"read $part\"; else echo \"read nothing\"; fi\ntouch go1\nif read -t 20 -r line <&4; then echo \"read $line\"; else echo \"read nothing\"; fi\ntouch go2\ncat <&4\nwait\n"
+	let out = process::run("bash", ["-c", script]; dir: tmp.path().to_text())
+	print(out.stdout)
+	print(out.stderr)
+}

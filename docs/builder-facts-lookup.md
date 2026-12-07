@@ -136,6 +136,7 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
 * `.stdin` files are read as Bytes (`project_tests.nika`), so a test may feed bytes that are not UTF-8 on standard input. (issue-3411)
 * A shell started in the background by `process::run` must redirect all of its output before any open that blocks, as in `( exec > fifo; … ) </dev/null >/dev/null 2>&1 &`, or run waits for ever on the pipe it still holds. (issue-3433)
 * `nikaia test` feeds `.stdin` all at once; input with pauses goes through a FIFO opened with `io::Stream::file`, which uses the same reader path as `stdin()`. (issue-3433)
+* A `.asserts` pin of a precondition proof needs a caller whose list has an unknown length (e.g. filled from `cli::args()`), or "derived from the callers" proves it and the test pins nothing. (issue-3430)
 
 ### Probes
 
@@ -396,6 +397,8 @@ Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 * a runtime .nika fn is called from Rust as crate::runtime::<file>::<fn> after lower-std, and a Bytes parameter becomes &[u8]. (issue-3426)
 * A plain `io::Stream` parameter is `&io::Stream` unless the body keeps it (issue-3459)
 * A `Seq` whose items are Rust `Result`s needs `shape.failing_items`; without it, `collect` and `map` ignore the `Result` and rustc refuses the generated code (NK1343). (issue-3460)
+* the engine requires every @stream entry to end in exactly one fold, and a stream fold never tries an item at the end of the input, so a fold with min = 1 fails on empty input. (issue-3452)
+* A Python or text-splice insert of a new method just above an existing `fn` takes over that fn's `///` doc comment, so insert above the doc block. (issue-3452)
 
 ### Grammar
 
@@ -435,6 +438,10 @@ Paths: `grammar`, `parser`
   different types reach rustc; #1002 `hex_digit` undefined; #1004 a temporary
   `Bytes(..)` as an entry argument. An option after `;` needs a default; a
   helper called from an action is `sync`. Remove a line when its issue closes.
+* A grammar entered with `Bytes` is lowered twice (`G` and `GOverBytes`), and `#[stream(each)]` is written in both. (issue-3465)
+* A catch arm `ParseError(error) =>` or `ParseError { .. } =>` on the struct `ParseError` is NK1343, and `ParseError =>` catches every error; in a test, use an armless `catch { … {error} }`. (issue-3465)
+* A `@stream` walk whose items view the input can't take a loop `catch` (NK1359); put the walk in a helper `fn … throws` and catch at the call. (issue-3465)
+* Which copy (text or bytes) an entry uses is chosen in `check_core_pilot.nika` `check_core_grammar_call` (`bytes_entries`, `bytes_grammars`, `stream_bytes`); the call is written in `emit_core_leaves.nika` (`emit_bytes_grammar`), the copies in `emit_grammar.nika` `emit_grammar_over` (commit 459834c0, 2026-12-07). (issue-3465)
 
 ### Packages
 

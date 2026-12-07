@@ -610,6 +610,76 @@ touches = ["stdout line"]
 locks = true
 signature = "(text: ?)"
 
+# **How standard output is buffered** (Part III 17, ADR-output-buffering-v1
+# D1, #3056): `Auto`, by line at a terminal and by block elsewhere, decided at
+# the first write; `Line`, emptied at every line end; `Block`, emptied when its
+# 8 KiB are full and at every point of D3. Written in Nikaia,
+# `src/runtime/stdout.nika`.
+[type."io::Buffering"]
+pub = true
+crosses = true
+compares = true
+copies = true
+variants = ["Auto", "Line", "Block"]
+
+# **The program's standard output** (`io::stdout()`), whose buffering a program
+# chooses and whose buffer it can empty. Written in Nikaia,
+# `src/runtime/stdout.nika`.
+[type."io::Stdout"]
+pub = true
+crosses = true
+
+# Standard output (Part III 17).
+[fn."io::stdout"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> io::Stdout"
+
+# Sets standard output's buffering (D1); what is held is written first, under
+# the mode it was written in, and a failure there is thrown.
+[fn."io::Stdout::buffering"]
+pub = true
+panics = false
+throws = ["io::IoError"]
+sync = true
+touches = ["stdout write"]
+locks = true
+signature = "(self: ref io::Stdout, mode: ref io::Buffering)"
+
+# Writes what standard output holds now (D2). A failure kept from a point that
+# was no call of the program (a park, a read of standard input, a child
+# starting, D6) is thrown here, or by the next `print` or `println`.
+[fn."io::Stdout::flush"]
+pub = true
+panics = false
+throws = ["io::IoError"]
+sync = true
+touches = ["stdout write"]
+locks = true
+signature = "(self: ref io::Stdout)"
+
+# The two Rust primitives under `io::Stdout` (ADR-platform-layer-v1): the
+# process's one buffer is the runtime's (ADR-281 D32), so writing what it holds
+# and storing the mode are platform steps, `std`'s own.
+[fn."io::out_flush"]
+pub = false
+panics = false
+throws = ["io::IoError"]
+sync = true
+touches = ["stdout write"]
+locks = true
+signature = "()"
+
+[fn."io::out_set"]
+pub = false
+panics = false
+sync = true
+touches = ["stdout write"]
+locks = true
+signature = "(line: bool?)"
+
 # The same text, with the five characters HTML reads as markup written as
 # entities.
 #

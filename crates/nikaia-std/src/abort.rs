@@ -182,6 +182,8 @@ pub fn report_in_nikaia_terms(table: impl Into<Places>) {
     let table = table.into();
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
+        // Before standard error (ADR-output-buffering-v1 D3.3).
+        crate::io::out_point();
         let site = info
             .location()
             .and_then(|at| find(&table, at.file(), at.line()));

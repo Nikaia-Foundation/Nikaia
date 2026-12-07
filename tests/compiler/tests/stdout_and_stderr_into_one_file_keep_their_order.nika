@@ -1,0 +1,29 @@
+// #3056: standard output into a file is buffered by block, and emptied before
+// every write to standard error (ADR-output-buffering-v1 D3.3), so the two
+// streams sent into one file keep the order the program wrote them in. The
+// program runs itself again as the child, its standard output and standard
+// error both into one file; a `print` with no line end is held too.
+use std::env
+use std::fs
+use std::process
+
+fn child() throws {
+	println("out 1")
+	eprintln("err 1")
+	println("out 2")
+	print("out 3, no line end; ")
+	eprint("err 2\n")
+	println("out 4")
+}
+
+fn main() throws {
+	if (env::var("BUFFER_CHILD") ?? "") == "order" {
+		child()
+		return
+	}
+	let tmp = fs::scratch()
+	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nBUFFER_CHILD=order \"$@\" > both 2>&1\necho \"status $?\"\ncat both\n"
+	let out = process::run("sh", ["-c", script]; dir: tmp.path().to_text())
+	print(out.stdout)
+	print(out.stderr)
+}
