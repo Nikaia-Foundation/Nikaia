@@ -1,0 +1,14 @@
+bounds in tests/a_push_is_a_write_at_the_old_length.nika: 7 indexes, 7 proved; 5 operations, 5 proved
+    21  s.place[1]       proved
+    22  s.place[0]       proved
+    23  ys[q + 1] + r    proved
+    23  ys[q + 1]        proved
+    23  q + 1            proved
+    33  s.place[v]       proved
+    34  ys[q + 1]        proved
+    34  q + 1            proved
+    35  v += 1           proved
+    50  v += 1           proved
+    57  self.place[v]    proved
+    63  self.place[…]    proved
+  derived  heap_insert: v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 49, 58
