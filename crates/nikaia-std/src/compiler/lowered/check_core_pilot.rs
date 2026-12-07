@@ -118,7 +118,8 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         }
         if !over_bytes && !over_text && !over_stream && !given.is_unknown() { state.findings.push(check_core_grammar_input_refused(key, &given, grammar_a_stream_entry_named(world, key), span)); }
         let cut = nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into());
-        if over_bytes && cut > key.start() {
+        let stream_bytes = over_stream && !text_format && cut > key.start() && grammar_position_of(world, { let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }) == "";
+        if (over_bytes || stream_bytes) && cut > key.start() {
             state.facts.bytes_entries.insert(id_of(arg) as i64);
             let named = nikaia_std::block::Text::from({ let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
             if state.facts.text_grammars.contains(nikaia_std::index::as_text(&named)) {

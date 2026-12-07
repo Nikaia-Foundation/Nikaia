@@ -1,0 +1,22 @@
+// A list of text a function returns, handed to `process::run`, and a
+// literal list's element returned from a loop both run (#1359): the text is
+// built as text of its own (ADR-text-representation-v2 D4).
+use std::process
+
+fn e() -> String {
+	return "a"
+}
+
+fn first() -> String {
+	for x in ["a", "b"] {
+		return x
+	}
+	return ""
+}
+
+fn main() throws {
+	let b = e()
+	let v = [b]
+	print(process::run("echo", v).stdout)
+	println(first())
+}

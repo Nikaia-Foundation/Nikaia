@@ -1,7 +1,7 @@
 # ADR-prover-found-facts-v1: The Compiler Finds What a Program's Data Holds and What Its Functions Need and Change, and Keeps It — Never Written, Never Published
 
 **Status:** Accepted
-**Date:** November 29, 2026 (the consolidation and D15, #1790; D16, #1929; the decisions themselves October 3 to November 16, 2026)
+**Date:** November 29, 2026 (the consolidation and D15, #1790; D16, #1929; the decisions themselves October 3 to November 16, 2026); D17 recorded December 7, 2026 (#385)
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decision was reached
 **Answers:** the owner's question whether the compiler should know **bounds
 on the values a list holds**, who finds them, and what they cost;
@@ -257,10 +257,8 @@ is seen and proved within the bound where it stands, and no write shrinks
 `atoms`. A read `self.col_atoms[c][i]`, a `for a in self.col_atoms[c]`
 binding and a `let` of either take the bound as D1's read does.
 
-[#385](https://github.com/Nikaia-Foundation/Nikaia/issues/385) stays open
-for what it asks: a bound on values a table computes from its own values
-(`d[i][j] <= i + j`), which no write of D1's kind proves; D6 named it here
-by mistake.
+A bound on values a table computes from its own values, which no write of
+D1's kind proves, is D17's; D6 named it here by mistake.
 
 Decided by the supervisor as the reading of D1, D2 and D3 together
 (`docs/supervisor.md`, *Language decisions*): only found, no written form.
@@ -490,6 +488,55 @@ Decided by the supervisor as obvious under the language principles
 the callee changes in the place of its result, and D12's frame keeping facts
 the walk throws away; only found, no written form, no meaning changed.
 
+### D17 — A table computed from its own values has a found bound, proved by induction against the lengths that bound its positions (owner, 2026-10-09, #385).
+
+```nika
+fn distance(x: String, y: String) -> i64 {
+    let mut d: Vec[Vec[i64]] = ...                    // (x.len()+1) × (y.len()+1), zeros
+    for i in 1..=x.len() { d[i][0] = i }
+    for j in 1..=y.len() { d[0][j] = j }
+    for i in 1..=x.len() {
+        for j in 1..=y.len() {
+            let cost = if x[i - 1] == y[j - 1] { 0 } else { 1 }
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+        }
+    }
+    return d[x.len()][y.len()]
+}
+```
+
+D1 finds a bound only from writes whose values are proved within a bound that
+does not read the list itself. In a dynamic-programming table (edit distance,
+longest common part, about 28 sites in ADR-276 §3) every write reads other
+values of the same table, so D1 finds nothing, and `d[i - 1][j] + 1` stays a
+checked addition. The exact truth, `d[i][j] <= i + j`, depends on the position.
+
+* **Rule A, found.** For a list or a list of lists that some write reads
+  (`d[i][j] = … d[i - 1][j] …`), the walk tries a candidate bound: a linear
+  term of the lengths that bound the writes' positions (D15's form). The
+  candidates are the sum of those lengths (`x.len() + y.len()`) and each of
+  them alone. It proves each candidate by induction over the writes: the
+  initial values and every write that reads no value of the table are proved
+  within it as D1's are, and every write that reads the table is proved within
+  it while every value it reads is assumed within it. Every value the table
+  holds was put there by one of those writes, so the bound holds for every
+  read. A candidate that holds is the table's bound, as D1's is, and a read
+  takes it, as D1's read does. The lengths' own ends are the address-space
+  rule's ([ADR-367](adr-367.md)).
+* **Rule B, written.** Where no candidate holds, the bound stays unfound. That
+  costs only speed: the addition stays checked (§5). A program that wants it
+  proved holds the table in a struct and writes the bound as that type's
+  invariant ([ADR-369](adr-369.md)). There is no new annotation form.
+
+A bound that depends on the position (`d[i][j] <= i + j`, segments) is not
+decided here (§6). For the sites, the bound by the input lengths is enough:
+the sum of two lengths does not overflow, so the `+ 1` and `+ cost` are
+proved.
+
+Decided by the owner (2026-10-09, on #385): Rule A first, Rule B as the
+fallback, no annotation at the 28 sites. Recorded here by the cleanup lane on
+December 7, 2026.
+
 ## 4. Considered and rejected
 
 **Asking the author for an `assert` at the top of every private function.**
@@ -515,7 +562,7 @@ a package boundary.
 * Part III 14.2 says that the walk takes derived preconditions and frames,
   and how `--bounds` shows them.
 * Built by the issues filed under #1053 on November 7, 2026, and #1397,
-  #1414, #1431, #1470, #1516, #1531, #1557 and #1688; D15 by #1790; D16 by #1929.
+  #1414, #1431, #1470, #1516, #1531, #1557 and #1688; D15 by #1790; D16 by #1929; D17 by #385.
 
 ## 6. What this does not decide
 
@@ -525,5 +572,5 @@ a package boundary.
   bounds, which are found (D2).
 * **Segments** (Clousot's FunArray), for lists whose parts hold different
   ranges.
-* **A bound on values a table computes from its own values**
-  (`d[i][j] <= i + j`): [#385](https://github.com/Nikaia-Foundation/Nikaia/issues/385) (D7).
+* **A bound that depends on the position** (`d[i][j] <= i + j`): D17 bounds
+  such a table by its input lengths, which is enough for its sites.

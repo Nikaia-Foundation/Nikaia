@@ -250,9 +250,18 @@ fn check_core_grammar_call[H: CheckHost](
 			))
 		}
 		let cut = key.find("::")?.start ?? key.start()
+		// **A stream is read as the bytes it is** (#3465, ADR-stream-buffers-v1,
+		// ADR-grammar-input-v1 D2, D4): its entry enters the grammar's copy
+		// over bytes, so a byte is checked as UTF-8 only where a rule makes
+		// text of it. A grammar marked `@text` stays text (D14), and so does
+		// one whose `here` or `span(p)` would change type with it.
+		let stream_bytes = over_stream
+			&& !text_format
+			&& cut > key.start()
+			&& grammar_position_of(world, key.before(cut)) == ""
 		// **A grammar's `here` and `span(p)` take the input's kind** (ADR-text-positions-v3
 		// D7): one entered with both is refused where the second kind comes.
-		if over_bytes && cut > key.start() {
+		if (over_bytes || stream_bytes) && cut > key.start() {
 			state.facts.bytes_entries.insert(id_of(arg) as i64)
 			let named = key.before(cut).clone()
 			if state.facts.text_grammars.contains(named) {

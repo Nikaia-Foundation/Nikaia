@@ -321,7 +321,7 @@ impl EmitState {
             out.push("        use nikaia_std::block::names::{format, vec};\n");
         }
         walk.grammar_bytes = bytes;
-        walk.grammar_name = nikaia_std::block::Text::from(name.to_string());
+        walk.grammar_name = emit_text(world, def.name);
         self.emit_grammar_body(world, walk, out, host, def, name, bytes)?;
         walk.grammar_bytes = false;
         Ok(())
@@ -571,6 +571,7 @@ impl EmitState {
         }
         Ok(())
     }
+    pub(crate) fn emit_stream_header(&self, walk: &EmitWalk, out: &mut EmitOut, rule_name: &str) { if self.facts.awaited_stream_rules.contains(nikaia_std::index::as_text(&(format!("{}::{}", walk.grammar_name, rule_name)))) { out.push("        #[stream(each, async)]\n"); } else { out.push("        #[stream(each)]\n"); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -591,6 +592,20 @@ impl EmitState {
         let passed = if handed.is_empty() { String::from("") } else { format!("({})", nikaia_std::block::Text::from(handed.join(", "))) };
         let unnamed = emit_renamed_lifetime(&item, "'a", "'_");
         let folded = if emitting { format!("::std::option::Option<{}>", unnamed) } else { unnamed };
+        if emitting && !stream_one_emitting_fold(world, rule, emitters) {
+            self.emit_stream_header(&walk, out, rule_name);
+            out.push(&format!("        pub(crate) rule {}{} -> usize{} =\n          ", rule_name, taken, label));
+            out.push(&format!("__wg_{}_item{} __wg_n:fold(__wg_{}_item{}, || 0usize, |n: usize, _item: {}| n + 1, max = 0i64 + (0))", rule_name, passed, rule_name, passed, folded));
+            out.push("\n            -> { __wg_n }\n");
+            out.push(&format!("\n        rule __wg_{}_item{} -> ::std::option::Option<{}> =\n", rule_name, taken, item));
+            for i in 0..rule.alts.len() as i64 {
+                let separator = if i == 0 { "  " } else { "| " };
+                out.push(&format!("          {}", separator));
+                self.emit_pattern(world, walk, out, host, &unsafe { nikaia_std::proven::read(&rule.alts, (i) as usize) }.pattern)?;
+                out.push("\n            -> { ::std::option::Option::None }\n");
+            }
+            return Ok(());
+        }
         if rule.alts.len() != 1 || unsafe { nikaia_std::proven::read(&rule.alts, (0) as usize) }.action.is_some() { return Err(nikaia_std::error::raise(EmitRefused { message: String::from("The compiler can't translate a `@stream` entry with an action or with alternatives yet: its body is `item*`, alone or between other patterns."), at: Some(rule.span.start as i64) }, &"emit_stream_rule")); }
         let pattern = &unsafe { nikaia_std::proven::read(&rule.alts, (0) as usize) }.pattern;
         let parts: Vec<Spanned<Pattern>> = match &pattern.node {
@@ -635,7 +650,7 @@ impl EmitState {
         let item_passed = if item_handed.is_empty() { String::from("") } else { format!("({})", nikaia_std::block::Text::from(item_handed.join(", "))) };
         let item_taken = if carried_params.is_empty() { nikaia_std::block::Text::from(taken.to_string()) } else if taken.is_empty() { format!("({})", nikaia_std::block::Text::from(carried_params.join(", "))) } else { format!("{}, {})", nikaia_std::index::or(taken.strip_suffix(')'), || std::convert::AsRef::<str>::as_ref(taken)), nikaia_std::block::Text::from(carried_params.join(", "))) };
         let mut wrapped: Option<Spanned<Pattern>> = None;
-        if !walk.grammar_bytes && self.facts.awaited_stream_rules.contains(nikaia_std::index::as_text(&(format!("{}::{}", walk.grammar_name, rule_name)))) { out.push("        #[stream(each, async)]\n"); } else { out.push("        #[stream(each)]\n"); }
+        self.emit_stream_header(&walk, out, rule_name);
         out.push(&format!("        pub(crate) rule {}{} -> usize{} =\n          ", rule_name, taken, label));
         for i in 0..parts.len() as i64 {
             if i > 0 { out.push(" "); }
@@ -696,6 +711,18 @@ impl EmitState {
         }
         Ok(())
     }
+}
+
+pub(crate) fn stream_one_emitting_fold(world: &EmitWorld<'_, '_, '_, '_>, rule: &GrammarRule, emitters: &[String]) -> bool {
+    if rule.alts.len() != 1 || unsafe { nikaia_std::proven::read(&rule.alts, (0) as usize) }.action.is_some() { return false; }
+    let pattern = &unsafe { nikaia_std::proven::read(&rule.alts, (0) as usize) }.pattern;
+    let parts: Vec<Spanned<Pattern>> = match &pattern.node {
+        Pattern::Seq(seq) => seq.copy_owned(),
+        _ => vec![pattern.clone()],
+    };
+    let mut folds = 0;
+    for part in parts.iter() { if stream_fold(world, &part.node).is_some() && stream_item_emits(world, &part.node, emitters) { folds += 1; } }
+    folds == 1
 }
 
 pub(crate) fn stream_label_used(world: &EmitWorld<'_, '_, '_, '_>, pattern: &Pattern, label: &str) -> bool {

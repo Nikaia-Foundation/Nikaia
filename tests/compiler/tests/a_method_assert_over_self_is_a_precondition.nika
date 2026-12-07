@@ -1,0 +1,17 @@
+// A method's top assert over its receiver's field is a precondition, proved
+// at each call (#1765, ADR-269 D5): `full.top()` holds two elements.
+struct Stack {
+	xs: Vec[i64],
+}
+
+impl Stack {
+	fn top(ref self) -> i64 sync {
+		assert(self.xs.len() > 0)
+		return self.xs[0]
+	}
+}
+
+fn main() throws {
+	let full = Stack { xs: [4, 5] }
+	println(full.top())
+}

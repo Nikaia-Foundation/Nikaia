@@ -1,0 +1,4 @@
+plain: one reached the body before two was written: true
+plain: then two
+lexical: one reached the body before two was written: true
+lexical: then two

@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1678] — 2026-12-07
+
+**Builders' changes (#3430, #3431, #3436, #3452, #3460, #3465)**
+- Diagnostics: a lambda that hands back a view where its function type owns its text now explains it as a view, no longer as `.to_string()` (NK1104 note).
+- A `@stream` grammar entry walks a `net::Stream` in the task it is in: each refill is awaited through `parse_<rule>_reader_each_async`, with no thread, and the function pauses; only such rules are written `#[stream(each, async)]`, so a walk over standard input or a file lowers as before.
+- A @stream walk over an io::Stream: an item that ends exactly where the input read so far ends (its last part a literal) now reaches the body before the next read, not one read late. A line-at-a-time program answers each line as it arrives.
+- Grammars: a `@stream` entry whose items all come from `emit` no longer needs a repetition of its own; `Close eof`, `Open* Close* eof` and alternatives now run instead of stopping in the emitter.
+- collect and map on a sequence whose step throws: `.collect()` and `.map(...)` on a declared `impl Iterator` whose `next` throws, and on `io::bytes()`, now collect into a list, or pass the first failure on. Before, they ended in an internal error (NK1343).
+- Grammars: a `@stream` entry over an `io::Stream` or `net::Stream` reads bytes, so bytes no rule makes text of (`bytes(...)` fields) may be invalid UTF-8; a text capture over such a byte fails with `invalid UTF-8 at byte N` counted from the stream's start (ADR-grammar-input-v1 D2-D4). A grammar that uses `here`/`span(p)` still reads a stream as text.
+
 ## [0.0.1677] — 2026-12-07
 
 **bounds: a push is a write at the old length (ADR-prover-array-terms-v1 D9) (#3461)**

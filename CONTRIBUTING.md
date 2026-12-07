@@ -7,8 +7,9 @@ security instructions the agent had, and the rules of the repository.
 
 ## The model and its reasoning effort
 
-A pull request made with an AI agent is made with **Claude Opus 5.5 at
-reasoning effort `medium` or higher**, for every part of the repository.
+A pull request made with an AI agent is made with **Claude Opus 5.5 or
+Claude Fable 5.2, at reasoning effort `medium` or higher**, for every part of
+the repository.
 Claude Sonnet 5.5 and smaller models are not accepted.
 
 Our own agents work from a written brief with the facts of the task; yours

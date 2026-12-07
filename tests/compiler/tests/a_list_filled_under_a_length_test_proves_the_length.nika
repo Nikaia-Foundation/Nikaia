@@ -1,0 +1,50 @@
+// A list filled in a loop only while `i < args.len()` is not empty only when
+// `args` is not: `need(args.len())` after the emptiness check is proved, in a
+// private and a `pub` function alike (#1814).
+// The caller's list has a length the compiler cannot know, so no fact
+// derived from the callers proves the call.
+use std::cli
+
+fn need(n: i64) -> i64 {
+	assert(n >= 1)
+	return n
+}
+
+fn f(args: ref Vec[i64], m: i64) -> i64 {
+	let mut at: Vec[i64] = []
+	let mut i = 0
+	while i < m {
+		if i < args.len() as i64 {
+			at.push(i)
+		}
+		i += 1
+	}
+	if at.len() == 0 {
+		return 0
+	}
+	return need(args.len() as i64)
+}
+
+pub fn g(args: ref Vec[i64], m: i64) -> i64 {
+	let mut at: Vec[i64] = []
+	let mut i = 0
+	while i < m {
+		if i < args.len() as i64 {
+			at.push(i)
+		}
+		i += 1
+	}
+	if at.len() == 0 {
+		return 0
+	}
+	return need(args.len() as i64)
+}
+
+fn main() throws {
+	let mut xs: Vec[i64] = []
+	for a in cli::args() {
+		xs.push(a.len() as i64)
+	}
+	println(f(xs, 3))
+	println(g(xs, 3))
+}
