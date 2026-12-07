@@ -1198,7 +1198,25 @@ fn check_core_method_called[H: CheckHost](
 	// language below builds no list, set or map from `&(A, B)`, and the
 	// tuple's type says no view, the walk does (`lent_walks`, #1303).
 	// A walk already `cloned()` hands owned tuples (ADR-collections-v4 D11).
-	let copied_already = match receiver {
+	// The tier pass's `either_pairs()` and kin between the walk and the
+	// `collect` (ADR-collections-v4 D36) take the tuples by value too, so
+	// the walk below them is the one copied out (#3271).
+	let collected_walk = match receiver {
+		Expr::MethodCall { receiver: inner, method, args: hand_args, .. } => {
+			let hand = world.words.resolve(method)
+			if hand_args.len() == 0
+				&& (hand == "either_items"
+						|| hand == "either_keys"
+						|| hand == "either_values"
+						|| hand == "either_pairs") {
+							inner
+						} else {
+							receiver
+						}
+		},
+		else => receiver,
+	}
+	let copied_already = match collected_walk {
 		Expr::MethodCall { method, .. } => world.words.resolve(method) == "cloned"
 			|| world.words.resolve(method) == "copied",
 		else => false,
@@ -1207,11 +1225,11 @@ fn check_core_method_called[H: CheckHost](
 		&& args.len() == 0
 		&& !copied_already
 		&& (resolved ?? "") == "Seq::collect"
-		&& state.flow.lent_walks.contains(id_of(receiver) as i64) {
+		&& state.flow.lent_walks.contains(id_of(collected_walk) as i64) {
 			match on {
 				Ty::Seq { item, .. } => {
 					if check_core_method_a_tuple(item) {
-						state.facts.tuple_collects.insert(id_of(receiver) as i64)
+						state.facts.tuple_collects.insert(id_of(collected_walk) as i64)
 					}
 				},
 				else => {},

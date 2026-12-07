@@ -719,15 +719,23 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         },
         _ => { },
     }
-    let copied_already = match receiver {
+    let collected_walk = match receiver {
+        Expr::MethodCall { receiver: inner, method, args: hand_args, .. } => {
+            let inner = nikaia_std::boxed::open(inner); let method = *method;
+            let hand = world.words.resolve(method);
+            if hand_args.is_empty() && (hand == "either_items" || hand == "either_keys" || hand == "either_values" || hand == "either_pairs") { inner } else { receiver }
+        },
+        _ => receiver,
+    };
+    let copied_already = match collected_walk {
         Expr::MethodCall { method, .. } => { let method = *method; world.words.resolve(method) == "cloned" || world.words.resolve(method) == "copied" },
         _ => false,
     };
-    if name == "collect" && args.is_empty() && !copied_already && nikaia_std::index::or(resolved.as_deref(), || "") == "Seq::collect" && state.flow.lent_walks.contains(&(id_of(receiver) as i64)) {
+    if name == "collect" && args.is_empty() && !copied_already && nikaia_std::index::or(resolved.as_deref(), || "") == "Seq::collect" && state.flow.lent_walks.contains(&(id_of(collected_walk) as i64)) {
         match on {
             Ty::Seq { ref item, .. } => {
                 let item = nikaia_std::boxed::open(item);
-                if check_core_method_a_tuple(item) { state.facts.tuple_collects.insert(id_of(receiver) as i64); }
+                if check_core_method_a_tuple(item) { state.facts.tuple_collects.insert(id_of(collected_walk) as i64); }
             },
             _ => { },
         }
