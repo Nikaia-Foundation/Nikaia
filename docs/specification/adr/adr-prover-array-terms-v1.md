@@ -232,7 +232,18 @@ checked as ADR-361 D4 checks every invariant; the call's other facts
 not proved leaves the rule unproved for the type, as a method exit that does
 not prove it does, and the checks it would have removed stay.
 
-D7 and D8 were decided by the supervisor as obvious under the language
+### D9 — A push is a write at the old length (supervisor, 2026-12-07, #3461).
+
+`X.push(e)` is read as D2's write `X[n] = e` with `n` the length of `X` before
+the push, together with `X.len() == n + 1` after it. Every read `X[j]` the
+walk holds before the push is carried to the new version without a further
+question, since such a read is in range and so `j < n`. In a loop that pushes
+once per step, the length's relation to the step's counter
+(`X.len() == v + 1` after the push) is a candidate invariant, checked as
+ADR-361 D4 checks every invariant. `X.pop()` drops the read at `n - 1` and
+gives `X.len() == n - 1`; the others are carried as for a push.
+
+D7, D8 and D9 were decided by the supervisor as obvious under the language
 principles (`docs/supervisor.md`, *Language decisions*): each applies a rule
 this record or
 [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D11 already has to
