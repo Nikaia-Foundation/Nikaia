@@ -1,0 +1,24 @@
+// An empty list a `for` walks is typed by a use of its element, or of the
+// list after the loop, and runs (ADR-135 D2, #3296).
+fn summed() throws {
+    let p = []
+    let mut total = 0
+    for x in p {
+        total += x
+    }
+    println(f"{total}")
+}
+
+fn pushed_after() throws {
+    let mut q = []
+    for x in q {
+        println(f"{x}")
+    }
+    q.push(1)
+    println(f"{q.len()}")
+}
+
+fn main() throws {
+    summed()
+    pushed_after()
+}

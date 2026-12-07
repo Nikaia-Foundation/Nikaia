@@ -1,0 +1,41 @@
+error[NK1153]: `p` is an empty list, and nothing says what it holds.
+  --> tests/an_empty_list_walked_by_for_is_refused.nika:6:5
+   |
+ 6 |     let p = []
+   |     ^^^^^^^^^^
+   |
+   = note: An empty list gets its element type from how it's used, and it isn't used here.
+   = help: Write the type, `let p: Vec[i64] = []`, or give it a first element.
+error[NK1153]: `q` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_walked_by_for_is_refused.nika:13:5
+    |
+ 13 |     let q = []
+    |     ^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let q: Vec[i64] = []`, or give it a first element.
+error[NK1153]: `r` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_walked_by_for_is_refused.nika:19:5
+    |
+ 19 |     let r = []
+    |     ^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let r: Vec[i64] = []`, or give it a first element.
+error[NK1153]: `s` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_walked_by_for_is_refused.nika:26:5
+    |
+ 26 |     let s = []
+    |     ^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let s: Vec[i64] = []`, or give it a first element.
+error[NK1153]: `t` is an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_walked_by_for_is_refused.nika:33:5
+    |
+ 33 |     let t = []
+    |     ^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let t: Vec[i64] = []`, or give it a first element.
+5 type errors
