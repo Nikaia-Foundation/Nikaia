@@ -4014,7 +4014,8 @@ fn check_core_stmt_for[H: CheckHost](
 	// ADR-stream-buffers-v1 D2, D10): checked as `io::lines()`'s line is,
 	// the buffers' walk refusing a place that keeps it past its turn.
 	let read = streamed && match iter {
-		Expr::Call { args, .. } => args.len() > 0 && state.facts.stream_entries.contains(id_of(args[0]) as i64),
+		Expr::Call { args, .. } => args.len() > 0
+			&& state.facts.stream_entries.contains(id_of(args[0]) as i64),
 		else => false,
 	}
 	if read {
@@ -4819,17 +4820,23 @@ fn check_core_stmt_emit[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let found = check_core_expr(state, world, host, value, span)
-	match state.emitting {
-		item => state.expect_type(
-			world,
-			found,
-			item.clone(),
-			span,
-			"argument",
-			fn(was, wanted) {
-				f"This `emit` hands over `{was}`, but the `@stream` entry's items are `{wanted}`."
-			},
-		),
+	let items: Ty? = state.emitting?.clone()
+	match items {
+		item => {
+			// **A text literal is an item of its own** (ADR-text-representation-v2
+			// D4, #3278): where the items are `String`, it is built as one.
+			let given = state.text_literal(world, item, value, true) ?? found
+			state.expect_type(
+				world,
+				given,
+				item.clone(),
+				span,
+				"argument",
+				fn(was, wanted) {
+					f"This `emit` hands over `{was}`, but the `@stream` entry's items are `{wanted}`."
+				},
+			)
+		},
 		null => {
 			let notes: Vec[String] = ["An item goes to the walk of a `@stream` entry (ADR-grammar-typed-read-v2 D7): `for item in G::entry(input)` sees it as the parser produces it. A function, or a rule no `@stream` entry reaches, has no walk to hand it to."]
 			let help: String = if state.inside_an_action != null {
