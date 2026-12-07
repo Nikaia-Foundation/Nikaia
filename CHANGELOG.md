@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1672] — 2026-12-07
+
+**Builders' changes (#3437)**
+- The LRA certificate carries BigInt Farkas multipliers: a simplex conflict past i64 whose multipliers, or their sum, leave i64 is proved with a BigFarkas step (`F` in the proof text) that the checker replays in BigInt, where it used to answer unknown (overflow)
+- The LRA simplex goes back to i64 after a step past it: once every tableau row and value fits i64 again, the BigInt stage hands the tableau back, and the next pivots run in the i64 path (#2671's fast path with a bignum fallback)
+
 ## [0.0.1671] — 2026-12-07
 
 **Builders' changes (#3360)**

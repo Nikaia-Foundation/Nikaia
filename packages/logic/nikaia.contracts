@@ -846,6 +846,7 @@ signature = "(ref mut self) -> bool"
 [fn."SvSimplex::big_entering"]
 sync = "inferred"
 panics = true
+places = true
 touches = []
 signature = "(ref self, r: i64, below: bool, bland: bool) -> i64"
 
