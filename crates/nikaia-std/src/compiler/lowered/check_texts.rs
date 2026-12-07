@@ -292,6 +292,46 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn tuple_text_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr, found: &Ty) -> Option<Ty> {
+        let parts: &[Expr] = match value {
+            Expr::Tuple(parts, _) => parts,
+            _ => return None,
+        };
+        let wanted: Vec<Ty> = match want {
+            Ty::Tuple(each) => each.copy_owned(),
+            _ => return None,
+        };
+        let each: Vec<Ty> = match found {
+            Ty::Tuple(each) => each.copy_owned(),
+            _ => return None,
+        };
+        if parts.is_empty() || (wanted.len() as i64) != parts.len() as i64 || (each.len() as i64) != parts.len() as i64 { return None; }
+        let mut built = false;
+        let mut out: Vec<Ty> = vec![];
+        let mut i: i64 = 0;
+        while ((i) as usize) < parts.len() {
+            let mut ty = (*unsafe { nikaia_std::proven::read(&each, (i) as usize) }).clone();
+            if a_text_literal_expr(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) {
+                let made = self.text_literal(world, unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, true);
+                if made.is_some() {
+                    ty = nikaia_std::index::or(made, || ty.into());
+                    built = true;
+                }
+            } else {
+                let inner = self.tuple_text_parts(world, unsafe { nikaia_std::proven::read(&wanted, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, unsafe { nikaia_std::proven::read(&each, (i) as usize) });
+                if inner.is_some() {
+                    ty = nikaia_std::index::or(inner, || ty.into());
+                    built = true;
+                }
+            }
+            out.push(ty);
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        if !built { return None; }
+        Some(Ty::Tuple(out))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn some_at_the_tails(&mut self, arm: &Expr) {
         match arm {
             Expr::If { then_branch, else_branch, .. } => {

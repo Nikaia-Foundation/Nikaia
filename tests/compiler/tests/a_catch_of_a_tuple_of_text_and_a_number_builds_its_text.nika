@@ -1,0 +1,51 @@
+// A catch whose fallback is a tuple of a text literal and a number, over a
+// guarded `(String, i64)`, builds the text as its own (ADR-text-representation-v2
+// D4, ADR-async-v7 D22, #3281): a group of a `String` task and an `i64`
+// task, and a plain call.
+
+struct Boom { code: i64 }
+
+impl Error for Boom {
+	fn message(ref self) -> String {
+		return "boom"
+	}
+}
+
+fn load(name: String) -> String throws {
+	if name.len() > 3 {
+		return name
+	}
+	return name + "!"
+}
+
+fn count(name: String) -> i64 throws {
+	return name.len()
+}
+
+fn pair(name: String) -> (String, i64) throws {
+	if name.len() > 3 {
+		throw Boom { code: 1 }
+	}
+	return (name + "?", name.len())
+}
+
+fn small(name: String) -> (String, u8) throws {
+	if name.len() > 3 {
+		throw Boom { code: 1 }
+	}
+	return (name + "?", 1)
+}
+
+fn main() throws {
+	let zero: i64 = 0
+	let m = async { (async load("long"), async count("a")) } catch { ("x", zero) }
+	println(f"{m.0} {m.1}")
+	let n = async { (async load("ab"), async count("abc")) } catch { ("y", 0) }
+	println(f"{n.0} {n.1}")
+	let p = pair("long") catch { ("z", 7) }
+	println(f"{p.0} {p.1}")
+	let q = pair("ab") catch { ("w", zero) }
+	println(f"{q.0} {q.1}")
+	let r = small("long") catch { ("v", 255) }
+	println(f"{r.0} {r.1}")
+}

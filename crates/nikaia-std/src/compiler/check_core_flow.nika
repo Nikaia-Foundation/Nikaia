@@ -2693,7 +2693,18 @@ fn check_core_flow_try_catch[H: CheckHost](
 		state.facts.dropped_catches.insert(node_key(guarded_expr))
 		return check_core_stmt_unit()
 	}
-	let value = literal ?? handled
+	// **A tuple of text and other parts** (ADR-text-representation-v2 D4,
+	// #3281): `("x", 0)` beside a guarded `(String, i64)` builds its text.
+	let mut parts_built: Ty? = null
+	if literal == null {
+		match tail_value_of(handler) {
+			tail => {
+				parts_built = state.tuple_text_parts(world, answers, tail, handled)
+			},
+			null => {},
+		}
+	}
+	let value = literal ?? parts_built ?? handled
 	// **The fallback of a detached task** (Part I 8.1.2, ADR-async-v7 D22):
 	// `async(detached) fn { … } catch { f }` gives the handle, and `f`
 	// stands in for the task's value, so it is of the `T` of
