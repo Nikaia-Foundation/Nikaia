@@ -674,7 +674,7 @@ signature = "(ref mut self, start: i64)"
 
 [fn."SvSat::heap_insert"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, v: u32)"
 
@@ -686,7 +686,7 @@ signature = "(ref mut self) -> u32"
 
 [fn."SvSat::heap_up"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, start: i64)"
 
@@ -4989,14 +4989,14 @@ signature = "(row: ref SvRow) -> String"
 pub = true
 sync = true
 keeps = ["log"]
-panics = true
+panics = false
 touches = []
 signature = "(vars: u32, keep log: SvLog) -> SvSat"
 
 [fn."sv_sat_book"]
 sync = "inferred"
 keeps = ["book"]
-panics = true
+panics = false
 touches = []
 signature = "(vars: u32, keep book: SvBook) -> SvSat"
 
