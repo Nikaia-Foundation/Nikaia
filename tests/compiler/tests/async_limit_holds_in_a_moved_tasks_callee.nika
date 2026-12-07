@@ -1,0 +1,35 @@
+// ADR-async-v7 D15, D45, #3395: a task that moves to the pool carries the
+// gates around it, so a group a called function starts there is under the
+// caller's `limit` too. Under `limit: 2`, two tasks that each call a function
+// starting two naps never have more than two naps running at once, at
+// `user-pool = 1` and `2`; before, the callee's group on the pool thread saw
+// no gate and all four naps ran together at `2`. Each nap reports when it
+// started, and the test counts the most that overlap, not a time.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("pool-1.toml", tmp, "user-pool = 1\n")
+	fs::write("pool-2.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::time\n\nfn nap() -> i64 {\n\tlet from = time::since_epoch().in_nanos()\n\ttime::sleep(40.millis())\n\treturn from\n}\n\nfn grouped() -> (i64, i64) {\n\tlet x = async(handle) fn { nap() }\n\tlet y = async(handle) fn { nap() }\n\treturn (x.join(), y.join())\n}\n\nfn main() throws {\n\tlet starts = async(limit: 2) {\n\t\tlet a = async(handle) fn { grouped() }\n\t\tlet b = async(handle) fn { grouped() }\n\t\tlet (p, q) = a.join()\n\t\tlet (r, s) = b.join()\n\t\t[p, q, r, s]\n\t}\n\tlet nap_ns = 40000000\n\tlet mut most = 0\n\tfor s in starts.iter() {\n\t\tlet mut at_once = 0\n\t\tfor t in starts.iter() {\n\t\t\tif t <= s && s < t + nap_ns {\n\t\t\t\tat_once += 1\n\t\t\t}\n\t\t}\n\t\tif at_once > most {\n\t\t\tmost = at_once\n\t\t}\n\t}\n\tprintln(f\"naps {starts.len()}, most at once {most}\")\n}\n",
+	)
+	for setting in ["1", "2"] {
+		let out = process::run(
+			toolchain(),
+			["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
+		)
+		println(f"user-pool {setting}: exit {out.code}")
+		print(out.stdout)
+	}
+}

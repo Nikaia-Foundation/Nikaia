@@ -2090,6 +2090,30 @@ fn sharing_option(
 	sharing_expression(expr ?? return, asked, holes_of, ty_of, walk)
 }
 
+/// **An `admission:` strategy crosses** (ADR-async-v7 D18, D45): the gate
+/// holds it, and a task moved to the pool asks it from a thread of the pool
+/// (`task::admitted` takes it `Send`), so a `Shared` it holds, in a named
+/// value or written into the literal, takes the atomic count.
+fn sharing_admission(
+	expr: ref Expr?,
+	asked: ref Asked,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	ty_of: fn(ref Type) -> Ty sync,
+	mut walk: SharingWalk,
+) {
+	let strategy = expr ?? return
+	sharing_expression(strategy, asked, holes_of, ty_of, walk)
+	let why = "an `admission:` strategy is asked from a thread of the pool"
+	match strategy {
+		Expr::Variable(name, _) => a_crossing_reaches(asked.names.resolve(name), why, null, asked, walk),
+		else => {
+			for field in shared_fields(held_type(strategy, asked) ?? return, asked) {
+				walk.slots.force(FIELDS, field, why.clone(), null)
+			}
+		},
+	}
+}
+
 fn sharing_expression(
 	expr: ref Expr,
 	asked: ref Asked,
@@ -2185,7 +2209,7 @@ fn sharing_expression(
 		Expr::AsyncGroup(block, _, within, limit, admission) => {
 			sharing_option(within, asked, holes_of, ty_of, walk)
 			sharing_option(limit, asked, holes_of, ty_of, walk)
-			sharing_option(admission, asked, holes_of, ty_of, walk)
+			sharing_admission(admission, asked, holes_of, ty_of, walk)
 			sharing_block(block, asked, holes_of, ty_of, walk)
 		}
 		Expr::If { cond, then_branch, else_branch, .. } => {
@@ -2207,7 +2231,7 @@ fn sharing_expression(
 		Expr::Try(inner, _) => sharing_expression(inner, asked, holes_of, ty_of, walk),
 		Expr::Async(inner, id, within, admission) => {
 			sharing_option(within, asked, holes_of, ty_of, walk)
-			sharing_option(admission, asked, holes_of, ty_of, walk)
+			sharing_admission(admission, asked, holes_of, ty_of, walk)
 			// **A child task that may run on the pool is a crossing**
 			// (ADR-async-v7 D20, #3040, #3042): what it uses, a thread of the
 			// pool reads beside the main line, so a `Shared` it reaches gets
