@@ -5183,6 +5183,12 @@ panics = true
 places = true
 signature = "() -> String"
 
+[fn."sv_simplex_test_two_stages"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(budget: i64) -> String"
+
 [fn."sv_smt_answer"]
 sync = "inferred"
 locks = "?"

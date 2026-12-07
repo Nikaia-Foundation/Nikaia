@@ -1218,7 +1218,7 @@ impl CheckState {
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             if last < 0 { continue; }
-            let last_seq = nikaia_std::index::get(&self.reads_on_paths, nikaia_std::index::at(last)).seq;
+            let last_seq = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (last) as usize) }.seq;
             let mut needed = false;
             for held in self.flow.clones.iter() { if held.binding == one.binding { needed = true; } }
             let owner: i64 = nikaia_std::index::or(one.whole, || -1);

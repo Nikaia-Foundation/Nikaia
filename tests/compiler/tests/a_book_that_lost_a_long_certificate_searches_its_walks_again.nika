@@ -1,0 +1,42 @@
+// #3444: a certificate longer than 4 KiB is kept in its own file under
+// `nikaia.proofs.d/`, and the book's line says `proved @` (ADR-270 D19 as
+// amended on #2941). Where that file is gone, the entry reads as missing,
+// while the walk's trace still matches (a kept question with no entry reads
+// as searched and not proved), so the walk was adopted with its check not
+// proved: the committed `lowered/lsp.rs` wrote `high * 16 + low` of
+// `lsp_uri_path` checked, `--bounds` said proved. A book with a lost side
+// file keeps no trace, and its walks are searched again.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let dir = tmp.join("crates/nikaia-std/src/compiler")
+	process::run("mkdir", ["-p", dir.path().to_text()])
+	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
+	fs::write(
+		"lsp.nika",
+		dir,
+		"/// The path a `file://` URI names, each `%XX` decoded.\nfn lsp_uri_path(uri: ref String) -> String? {\n\tlet rest = uri.strip_prefix(\"file://\") ?? return null\n\tlet given: Vec[u8] = rest.bytes().collect()\n\tlet mut decoded: Vec[u8] = []\n\tlet mut i = 0\n\twhile i < given.len() as i64 {\n\t\tlet b = given[i]\n\t\tif b == 37 && i + 2 < given.len() as i64 {\n\t\t\tlet high = lsp_hex(given[i + 1])\n\t\t\tlet low = lsp_hex(given[i + 2])\n\t\t\tif high >= 0 && low >= 0 {\n\t\t\t\tdecoded.push((high * 16 + low) as u8)\n\t\t\t\ti += 3\n\t\t\t\tcontinue\n\t\t\t}\n\t\t}\n\t\tdecoded.push(b)\n\t\ti += 1\n\t}\n\tlet bytes = Bytes(decoded)\n\tlet path = bytes.text() catch { return null }\n\treturn path.clone()\n}\n\n/// The value of a hexadecimal digit, or -1.\nfn lsp_hex(b: u8) -> i64 {\n\tlet d = b as i64\n\tif d >= 48 && d <= 57 {\n\t\treturn d - 48\n\t}\n\tif d >= 65 && d <= 70 {\n\t\treturn d - 55\n\t}\n\tif d >= 97 && d <= 102 {\n\t\treturn d - 87\n\t}\n\treturn -1\n}\n",
+	)
+	// `$1` the toolchain, `$2` the scratch root. `low SALT CACHE` lowers and
+	// says whether the addition is written proved.
+	fs::write(
+		"lost.sh",
+		tmp,
+		"N=$1; T=$2; D=$T/crates/nikaia-std/src/compiler\nlow() {\n\tNIKAIA_CACHE_DIR=$T/$2 NIKAIA_LOWER_CACHE_SALT=$1 $N lower-std --sysroot $T/crates >/dev/null 2>&1\n\tif grep -F 'high, 16' $D/lowered/lsp.rs | grep -q proven::add; then echo proved; else echo checked; fi\n}\necho \"fresh: $(low fresh one)\"\necho \"a line points to a side file: $(grep -c ' proved @$' $D/nikaia.proofs)\"\nrm -rf $D/nikaia.proofs.d\necho \"the side file gone: $(low lost two)\"\necho \"written again: $(ls $D/nikaia.proofs.d | wc -l)\"\n",
+	)
+	let root = tmp.path().to_text()
+	let out = process::run("sh", [f"{root}/lost.sh", nikaia, root.clone()]; dir: root)
+	print(out.stdout)
+}

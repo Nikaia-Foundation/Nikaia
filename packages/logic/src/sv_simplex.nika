@@ -294,8 +294,8 @@ pub struct SvSimplex {
 	pub gcd_conflicts: i64,
 	/// The stage past `i64` (#2707): whether the query went on there, its
 	/// rows (indexed as `rows`, which it leaves behind) and values, the work
-	/// spent there (pivots and 64-bit digit products) against
-	/// `big_budget`, and how often it was entered.
+	/// spent in the current stage (pivots and 64-bit digit products)
+	/// against `big_budget`, and how often it was entered.
 	big_on: bool,
 	/// Whether the stage began in this check and has not pivoted since
 	/// (`big_leave`).
@@ -1668,7 +1668,8 @@ impl SvSimplex {
 
 	// --- The stage past `i64` (#2707). A step that leaves `i64` makes the
 	// tableau again in `BigInt` from the rows the query wrote, over the
-	// basis and bounds kept; the query stays there, within `big_budget`.
+	// basis and bounds kept; the query stays there, each stage within
+	// `big_budget`.
 
 	/// Slack `s`'s row as the query wrote it, `Σ aⱼ·xⱼ - s = 0` over its
 	/// form's columns, its variables ascending.
@@ -1704,6 +1705,10 @@ impl SvSimplex {
 	fn big_enter(ref mut self) -> bool {
 		self.big_on = true
 		self.big_fresh = true
+		// `big_budget` bounds this stage, not the query, which its cases
+		// bound (#3445): a later check's answer does not depend on what
+		// earlier, finished stages spent.
+		self.big_work = 0
 		self.resumed += 1
 		let mut values: Vec[SvBigDelta] = Vec(capacity: self.values.len())
 		for x in self.values {
@@ -3518,6 +3523,63 @@ test "a conflict past i64 hands the tableau back, and the next check pivots in i
 	let expected = [
 		"chain: conflict [1, 3, 5, 7, 9], past i64 true, resumed 1, returned 0",
 		"u + v >= 2, u <= 1: consistent, u = 1, v = 1, w = 0, x = 0, y = 0, z = 0, 3 pivots, past i64 false, resumed 1, returned 1",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+// #3445: `big_budget` bounds one stage past `i64`, not the query: the
+// chain goes past `i64` and is refuted there, the tableau goes back to
+// `i64`, and the chain asserted again goes past it a second time. Each
+// stage stays within the budget, both together pass it, and the second
+// is refuted all the same.
+fn sv_simplex_test_two_stages(budget: i64) -> String {
+	let p: i64 = 1073741824
+	let atoms = [
+		sv_simplex_test_le([-1], 1),
+		sv_simplex_test_le([1, -p], 0),
+		sv_simplex_test_le([0, 1, -p], 0),
+		sv_simplex_test_le([0, 0, 1, -p], 0),
+		sv_simplex_test_le([0, 0, 0, 1], 0),
+		sv_simplex_test_le([0, 0, 0, 0, -1, -1], 2),
+		sv_simplex_test_le([0, 0, 0, 0, 1], -1),
+	]
+	let query = SvQuery { atoms: atoms, clauses: [], columns: 6, reals: [] }
+	let mut book = sv_book(query) ?? return "no value"
+	let limit = lg_budget()
+	let mut theory = sv_simplex(["x", "y", "z", "w", "u", "v"])
+	theory.big_budget = budget
+	let mut out = ""
+	let mut stage = 1
+	while stage <= 2 {
+		theory.push_level()
+		let mut a: u32 = 0
+		while a < 5 {
+			theory.assert(sv_lit(a, false), book)
+			a += 1
+		}
+		let got = theory.check(true, limit, book)
+		out = out
+			+ f"stage {stage}: {sv_simplex_test_said_by(got)}, work {theory.big_work}, resumed {theory.resumed}\n"
+		theory.backtrack(0)
+		theory.push_level()
+		theory.assert(sv_lit(6, false), book)
+		let back = theory.check(true, limit, book)
+		out = out + f"u <= -1: {sv_simplex_test_said_by(back)}, returned {theory.returned}\n"
+		theory.backtrack(0)
+		stage += 1
+	}
+	return out
+}
+
+test "big_budget bounds each stage past i64, not the query" {
+	// Stage 1 spends 14, and 17 more in the check that hands it back;
+	// stage 2 spends 20: each within 40, together past it.
+	let out = sv_simplex_test_two_stages(40)
+	let expected = [
+		"stage 1: conflict [1, 3, 5, 7, 9], work 14, resumed 1",
+		"u <= -1: consistent, returned 1",
+		"stage 2: conflict [1, 3, 5, 7, 9], work 20, resumed 2",
+		"u <= -1: consistent, returned 2",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

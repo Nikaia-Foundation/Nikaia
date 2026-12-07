@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1674] — 2026-12-07
+
+**Builders' changes (#3444, #3445)**
+- A proof whose certificate lives in nikaia.proofs.d is no longer lost silently: a book whose side file is missing searches its walks again, a cached lowering is redone once the book proves a check it left, and the compiler's side file is committed (lsp.rs and check_takes.rs proved again)
+- Solver: the simplex's BigInt work budget bounds each stage past i64 instead of the whole query, so a later check is no longer answered `unknown (overflow)` because earlier, finished stages used up the budget (LassoRanker Fig1 4-piece is now proved).
+
 ## [0.0.1673] — 2026-12-07
 
 **bounds: a derived precondition may claim a read of an element its callers compare (ADR-prover-array-terms-v1 D7) (#3441)**
