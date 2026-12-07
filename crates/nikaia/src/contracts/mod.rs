@@ -523,6 +523,26 @@ pub(crate) fn program_trust(trust: &[String]) {
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = trust.iter().cloned().collect();
 }
 
+/// **The program's `[races]`** (ADR-races-v1 D7), as the manifest reader
+/// wrote it (`KIND:LEVEL`): set once the settings are resolved, by the
+/// driver and by the wrapper, before a unit is checked.
+static PROGRAM_RACES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The program's `[races]` for this process's build (ADR-races-v1 D7).
+pub(crate) fn program_races(races: &[String]) {
+    *PROGRAM_RACES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = races.iter().cloned().collect();
+}
+
+/// What [`program_races`] last set.
+pub(crate) fn program_races_table() -> Vec<String> {
+    PROGRAM_RACES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
 /// What [`program_trust`] last set.
 pub(crate) fn program_trust_table() -> Vec<String> {
     PROGRAM_TRUST

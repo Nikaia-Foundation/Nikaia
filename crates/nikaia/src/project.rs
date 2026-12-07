@@ -187,6 +187,10 @@ impl Settings {
             // every analysis of this process reads follows it.
             settings.words.trust = manifest.file().trust.clone();
             crate::contracts::program_trust(&settings.words.trust);
+            // The program's own `[races]` (ADR-races-v1 D7): what the check
+            // of every unit of this process refuses, warns of or lets pass.
+            settings.words.races = manifest.file().races.clone();
+            crate::contracts::program_races(&settings.words.races);
             settings
         })
     }
@@ -197,6 +201,7 @@ impl Settings {
     fn of(words: ProjectWords) -> Result<Settings> {
         crate::contracts::environment_untrusted(words.environment == "untrusted");
         crate::contracts::program_trust(&words.trust);
+        crate::contracts::program_races(&words.races);
         symbol_prefix(&words.symbol_prefix)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
         (build.bounds, build.overflow) = optimizations(&words.optimization)?;
@@ -3021,7 +3026,14 @@ pub struct Explain {
     /// ADR-races-v1 D8's list: the streams tasks write whole lines of in any
     /// order, which `nikaia test` compares as a multiset of lines.
     pub order_free: bool,
+    /// ADR-races-v1 D6's `--races`: every place tasks meet; what it keeps
+    /// is [`RACES_ASKED`].
+    pub races: bool,
 }
+
+/// What `--races` keeps, as `project_check_races` reads it: set once by the
+/// command line, which `Explain` cannot hold and stay `Copy`.
+pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
 
 impl Explain {
     pub fn asked(&self) -> bool {
@@ -3039,6 +3051,8 @@ impl Explain {
             self.bounds,
             self.trust,
             self.order_free,
+            self.races
+                .then(|| RACES_ASKED.get().map_or("", |asked| asked.as_str())),
         )
     }
 }
@@ -3218,6 +3232,20 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             // What the check's walk recorded, handed through as it is
             // (ADR-races-v1 D8, ADR-platform-layer-v1).
             "order-free" => self.propagation(at as usize).order_free_report(),
+            // ADR-races-v1 D6: the rows the check's walk recorded, with their
+            // lines and module; the filter and the format are Nikaia's.
+            "races" => self.propagation(at as usize).races_rows(
+                &unit.source,
+                &unit.path.display().to_text(),
+                &String::from(
+                    unit.path
+                        .file_stem()
+                        .map_or(std::borrow::Cow::Borrowed(""), |stem| {
+                            stem.to_string_lossy()
+                        })
+                        .as_ref(),
+                ),
+            ),
             "asserts" => crate::check::claims_report(
                 &unit.parsed,
                 &unit.source,
@@ -5342,8 +5370,10 @@ pub fn build_time_tree() -> (PathBuf, String) {
         // program's `[trust]` is kept: these settings are no program's
         // (ADR-trust-v1 D3).
         let trust = crate::contracts::program_trust_table();
+        let races = crate::contracts::program_races_table();
         let resolved = Settings::resolve(&manifest, None);
         crate::contracts::program_trust(&trust);
+        crate::contracts::program_races(&races);
         match resolved {
             Ok(settings) => {
                 let codegen = Codegen::new(

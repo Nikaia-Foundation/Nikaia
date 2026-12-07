@@ -122,6 +122,10 @@ pub struct CheckFacts {
 	/// `NK2104` let through as lines named. `check --order-free` prints them,
 	/// and `nikaia test` compares the lines of each as a multiset.
 	pub order_free: collections::BTreeSet[String],
+	/// **Every place a task and what runs beside it meet** (ADR-races-v1 D6),
+	/// each pair the window, task and lambda walks of `check_walks.nika`
+	/// compared, with what was decided: `nikaia build --races` lists them.
+	pub races: Vec[CheckRace],
 	pub comptime_values: collections::BTreeMap[i64, (String, String)],
 	/// A `comptime` that reads the turn's field (#1087), once per turn: by
 	/// `"<start>:<type>:<field>"`, as `comptime_values` has it.
@@ -1167,7 +1171,74 @@ pub struct CheckFacts {
 	pub declared_at: collections::BTreeMap[i64, Span],
 }
 
+/// **One place a task and what runs beside it meet** (ADR-races-v1 D6).
+pub struct CheckRace {
+	/// The resource's kind: `stdout`, `stderr`, `file`, `shared` (a
+	/// `SharedMut`), `lock` (a `Locked`), `stdin`, `channel`, ...; `unknown`
+	/// for a call nothing describes.
+	pub kind: String,
+	/// Its name: a path, a binding, the call nothing describes; empty for a
+	/// kind with one resource.
+	pub resource: String,
+	/// Where the file's handle was opened, for a file named by the binding
+	/// of its handle because its path is not known when building; else -1.
+	pub opened: i64,
+	/// Where the task starts, and where what runs beside it does.
+	pub first: u32,
+	pub second: u32,
+	/// The call in the task that reaches it.
+	pub task: String,
+	/// `refused`, `allowed: whole lines`, `allowed: commuting`, `allowed:
+	/// marked` or `unchecked`.
+	pub status: String,
+}
+
+// The 1-based line of a byte offset of `source`.
+fn check_facts_line_of(source: ref String, offset: i64) -> i64 {
+	let mut line = 1
+	let mut start = 0
+	for text in source.split("\n") {
+		if start + text.len() >= offset {
+			return line
+		}
+		start += text.len() + 1
+		line += 1
+	}
+	return line
+}
+
 impl CheckFacts {
+	/// **The rows of `nikaia build --races`** (ADR-races-v1 D6) for one unit,
+	/// one meeting a line, its fields split by a tab: the kind, the resource,
+	/// both places as `path:line`, the call in the task, the status and
+	/// `module`. A file whose path is not known is its handle's binding and
+	/// the line it was opened on.
+	pub fn races_rows(
+		ref self,
+		source: ref String,
+		path: ref String,
+		module: ref String,
+	) -> String {
+		let mut out = ""
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		for race in self.races {
+			let resource = if race.opened >= 0 {
+				f"{race.resource} (opened on line {check_facts_line_of(source, race.opened)})"
+			} else {
+				race.resource.clone()
+			}
+			let first = check_facts_line_of(source, race.first as i64)
+			let second = check_facts_line_of(source, race.second as i64)
+			let row = f"{race.kind}\t{resource}\t{path}:{first}\t{path}:{second}\t{race.task}\t{race.status}\t{module}\n"
+			let place = f"{race.kind}\t{resource}\t{first}\t{second}\t{race.status}"
+			if !seen.contains(place) {
+				seen.insert(place)
+				out.push_str(row)
+			}
+		}
+		return out
+	}
+
 	/// **What `check --order-free` prints** (ADR-races-v1 D8): each stream
 	/// tasks write whole lines of in any order, `stdout` or `stderr`, on a
 	/// line of its own; where there is none, a line that says so. `nikaia
@@ -1189,6 +1260,7 @@ impl CheckFacts {
 			privates_reached: collections::BTreeMap(),
 			held_across_a_pause: collections::BTreeSet(),
 			order_free: collections::BTreeSet(),
+			races: [],
 			comptime_values: collections::BTreeMap(),
 			turn_comptime_values: collections::BTreeMap(),
 			member_names: collections::BTreeMap(),
