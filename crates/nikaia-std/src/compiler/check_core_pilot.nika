@@ -190,13 +190,30 @@ fn check_core_grammar_call[H: CheckHost](
 		// **A `@stream` entry reads a byte stream** (#2853, ADR-stream-buffers-v1
 		// D1): an `io::Stream` is read into the pool's buffers, and the items
 		// view them.
+		// **A `net::Stream` is read so too, each refill awaited** (#3431,
+		// decision B′): the walk pauses where the peer has sent nothing yet,
+		// so the function it is in pauses as a `read` of the stream would. The
+		// read's failure is the walk's `ParseError`, so its own set does not
+		// count, as a `catch` that keeps everything would have it.
+		let over_connection = match given.owned() {
+			Ty::Named { name, args: inner, .. } => name == "net::Stream" && inner.len() == 0,
+			else => false,
+		} && grammar_a_stream_entry_named(world, key)
 		let over_stream = match given.owned() {
 			Ty::Named { name, args: inner, .. } => (name == "io::Stream" || name == "Stream")
 				&& inner.len() == 0,
 			else => false,
-		} && grammar_a_stream_entry_named(world, key)
+		} && grammar_a_stream_entry_named(world, key) || over_connection
 		if over_stream {
 			state.facts.stream_entries.insert(id_of(arg) as i64)
+		}
+		if over_connection {
+			state.facts.awaited_stream_entries.insert(id_of(arg) as i64)
+			state.facts.awaited_stream_rules.insert(key.clone())
+			let swallowed: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
+			state.flow.swallowed = collections::BTreeSet()
+			check_core_call_on_reached(state, "net::Stream::read")
+			state.flow.swallowed = swallowed
 		}
 		if !over_bytes && !over_text && !over_stream && !given.is_unknown() {
 			state.findings.push(check_core_grammar_input_refused(

@@ -1,0 +1,48 @@
+// **A walk over standard input stays blocking beside one over a connection**
+// (#3431, decision B′): the grammar `Events` is walked over an `io::Stream`
+// and over a `net::Stream`. Only the second awaits; the first is the blocking
+// walk it was, so `blocking` keeps its `sync`, which a walk that paused would
+// break (NK2202).
+
+use std::io
+use std::net
+
+struct Event {
+	word: String,
+}
+
+grammar Events {
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" w:until("]") "]" ";" -> { Event { word: w } }
+}
+
+// Walks standard input: a blocking walk, so the function keeps `sync`.
+fn blocking() -> i64 sync throws {
+	let mut n = 0
+	for ev in Events::events(io::Stream::stdin()) {
+		n += ev.word.len()
+	}
+	return n
+}
+
+fn awaited(conn: net::Connection) -> i64 throws {
+	let mut s = net::Stream::of(conn)
+	let mut n = 0
+	for ev in Events::events(s) {
+		n += ev.word.len()
+	}
+	return n
+}
+
+fn main() throws {
+	println(f"standard input: {blocking()}")
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let client = async(detached) fn {
+		let mut c = net::connect(at)
+		c.write("[ab];[c")
+		c.write("de];")
+	}
+	println(f"connection: {awaited(listener.accept())}")
+	client.join()
+}

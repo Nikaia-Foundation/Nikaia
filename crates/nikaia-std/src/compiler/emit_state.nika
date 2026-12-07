@@ -255,6 +255,8 @@ pub struct EmitWalk {
 	pub grammar_members: Vec[Spanned[Pattern]],
 	/// The grammar being written is the copy over bytes.
 	pub grammar_bytes: bool,
+	/// The name of the grammar being written.
+	pub grammar_name: String,
 	/// The pattern is inside `bytes(...)`: `any` is the raw `byte`.
 	pub grammar_raw: bool,
 	/// The pattern is under a repeat, a choice or a built-in's argument,
@@ -562,6 +564,7 @@ impl EmitWalk {
 			grammar_values: collections::BTreeMap(),
 			grammar_members: [],
 			grammar_bytes: false,
+			grammar_name: String(),
 			grammar_raw: false,
 			grammar_nested: false,
 			grammar_lexical: false,

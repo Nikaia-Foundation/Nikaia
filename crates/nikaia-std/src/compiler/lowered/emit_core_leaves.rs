@@ -413,12 +413,17 @@ impl EmitState {
         let mut called = nikaia_std::block::Text::from(entry.to_string());
         let mut source: &'static str = "__wg_source, &mut __wg_context";
         let mut rendered: &'static str = "__wg_error.render(__wg_source)";
+        let mut awaited = "";
         if read {
             called = String::from("reader_each");
             source = "&mut *__wg_stream, &mut __wg_context, winnow_grammar::rt::Reading::default()";
             rendered = "__wg_error.render_excerpt()";
+            if self.facts.awaited_stream_entries.contains(&node_key(input)) {
+                called = String::from("reader_each_async");
+                awaited = ".await";
+            }
         }
-        out.push_around(&format!("let mut __wg_context = {}; match {}::parse_{}_{}({}, {}{}) {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of({})) }} }} }}{}", context, lowered, rule_name, called, source, handed, each, rendered, question), mark, body);
+        out.push_around(&format!("let mut __wg_context = {}; match {}::parse_{}_{}({}, {}{}){} {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of({})) }} }} }}{}", context, lowered, rule_name, called, source, handed, each, awaited, rendered, question), mark, body);
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -497,6 +502,7 @@ impl EmitState {
             if self.emit_stream_item_views(&item_name) { self.emit_stream_thread_refused(&walk, &format!("{}::{}", name, rule_name), &item_name, Some(flow.statement))?; }
             let (seen_as, entry) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
             let read = self.facts.stream_entries.contains(&node_key(input));
+            if self.facts.awaited_stream_entries.contains(&node_key(input)) { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The compiler can't walk a `net::Stream` through `{}::{}` here yet: only in a `for` whose body does not pause.", name, rule_name), at: Some(flow.statement) }, &"emit_core_grammar_entry")); }
             if read {
                 out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ");
                 self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;

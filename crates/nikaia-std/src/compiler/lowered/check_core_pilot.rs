@@ -78,11 +78,26 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
             _ => false,
         };
         if over_string { state.facts.text_entries.insert(id_of(arg) as i64); }
+        let over_connection = match given.owned() {
+            Ty::Named { ref name, args: ref inner, .. } => name == "net::Stream" && inner.is_empty(),
+            _ => false,
+        } && grammar_a_stream_entry_named(world, key);
         let over_stream = match given.owned() {
             Ty::Named { ref name, args: ref inner, .. } => (name == "io::Stream" || name == "Stream") && inner.is_empty(),
             _ => false,
-        } && grammar_a_stream_entry_named(world, key);
+        } && grammar_a_stream_entry_named(world, key) || over_connection;
         if over_stream { state.facts.stream_entries.insert(id_of(arg) as i64); }
+        if over_connection {
+            state.facts.awaited_stream_entries.insert(id_of(arg) as i64);
+            state.facts.awaited_stream_rules.insert(nikaia_std::block::Text::from(key.to_string()));
+            let swallowed: Option<collections::BTreeSet<String>> = match state.flow.swallowed.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            state.flow.swallowed = Some(collections::BTreeSet::new());
+            check_core_call_on_reached(state, Some("net::Stream::read"));
+            state.flow.swallowed = swallowed;
+        }
         if !over_bytes && !over_text && !over_stream && !given.is_unknown() { state.findings.push(check_core_grammar_input_refused(key, &given, grammar_a_stream_entry_named(world, key), span)); }
         let cut = nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into());
         if over_bytes && cut > key.start() {

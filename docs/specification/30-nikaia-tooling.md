@@ -1121,6 +1121,8 @@ impl Stream {                              // a byte stream, read a buffer at a 
 
 **`io::Stream` reads input in order, a buffer at a time, and holds none of it whole** ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md) D1). `Stream::stdin()` reads standard input, and what `read_line()` and `read_exact()` read ahead comes first, so a header read with them leaves the rest to the stream; `Stream::file(path, root)` opens a file to be read from its start, and fails where it cannot be opened. `read(into)` puts the next bytes the stream has into `into` and says how many, at most `into.len()` and `0` at the end; it fails only where the stream cannot be read. A `@stream` grammar entry takes a stream as it takes a `String` ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D7). What a stream reads is from outside the program ([ADR-trust-v1](adr/adr-trust-v1.md)).
 
+**`net::Stream` is a connection read so too, and its walk pauses** (#3431). `net::Stream::of(conn)` takes a `net::Connection` and reads it from the next byte its peer sends; `read(into)` is `io::Stream`'s, except that it waits for the peer's bytes, giving the thread up, where `io::Stream`'s blocks, and `0` means the peer closed. A `@stream` entry takes one as it takes an `io::Stream`: the walk awaits each refill in the task it is in, with no thread of its own, so the function it is in pauses (Part I's pause inference). It is its own type so that a walk over standard input or a file stays blocking and costs what it did. A TLS session's plaintext that does not fit a read is held for the next. For now the walk is a `for` whose body does not pause.
+
 **A line that is not UTF-8 fails with `io::IoError::NotText(io::BadText)`, which says where it was.** `what` is where the bytes came from (`standard input`), `bytes` the bad line without its `\n`, a view of the reader's buffer, `offset` its first bad byte's position from the start of the input, counted from 0, and `line` its line, counted from 1. The reader counts the lines it hands out, so `line` is set; `io::lines(numbered: false)` counts nothing per line, and `line` is `null` ([ADR-not-text-v1](adr/adr-not-text-v1.md) D3, D4). `read_line` and `read_exact` share that reader's count. The walk of `io::lines()` resumes after it (`resumes(io::IoError::NotText)`, [ADR-iterator-v2](adr/adr-iterator-v2.md) D9): a `catch` at the loop's end that handles it reads on with the next line.
 
 **A step of `lines` can fail, and the failure leaves the function.** Nothing marks the loop. The compiler requires the enclosing function to declare `throws`:
@@ -1775,7 +1777,8 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
   (`LD_PRELOAD`, `PATH`), and `sudo` with `env_keep` starts no privileged start: neither is caught by
   provenance (ADR-397 §5).
 * **`std::net`**: low-level TCP sockets for building custom protocols — `listen`,
-  `connect`, `accept`, `read`, `write`. Everything that waits gives the thread up,
+  `connect`, `accept`, `read`, `write`, and `net::Stream`, a connection read as a
+  byte stream that a `@stream` grammar entry walks (17.1, `std::io`). Everything that waits gives the thread up,
   so one thread serves many connections at every number of workers.
   **What comes off a socket is `untrusted`.**
   `net::serve(at) fn(conn) { … }` accepts connections and runs each in a task of

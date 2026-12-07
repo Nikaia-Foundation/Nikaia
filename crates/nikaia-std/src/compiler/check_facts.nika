@@ -880,6 +880,14 @@ pub struct CheckFacts {
 	/// ADR-stream-buffers-v1 D1), by the argument: the walk reads it through
 	/// the engine's `parse_<rule>_reader_each`, into the pool's buffers.
 	pub stream_entries: collections::BTreeSet[i64],
+	/// **Of those, a `net::Stream`** (#3431, decision B′): the walk awaits
+	/// each refill through the engine's `parse_<rule>_reader_each_async`, in
+	/// the task it is in, and the function it is in pauses (ADR-async-v6).
+	pub awaited_stream_entries: collections::BTreeSet[i64],
+	/// **A `@stream` entry of this file walked over a `net::Stream`**, as
+	/// `Grammar::rule`: its rule is written `#[stream(each, async)]`, every
+	/// other one `#[stream(each)]`, as before.
+	pub awaited_stream_rules: collections::BTreeSet[String],
 	/// **A grammar of this file entered with a `Bytes`**, by its name: it is
 	/// lowered a second time, with `input bytes;`.
 	pub bytes_grammars: collections::BTreeSet[String],
@@ -1506,6 +1514,8 @@ impl CheckFacts {
 			bytes_entries: collections::BTreeSet(),
 			text_entries: collections::BTreeSet(),
 			stream_entries: collections::BTreeSet(),
+			awaited_stream_entries: collections::BTreeSet(),
+			awaited_stream_rules: collections::BTreeSet(),
 			bytes_grammars: collections::BTreeSet(),
 			text_grammars: collections::BTreeSet(),
 			method_options: collections::BTreeMap(),

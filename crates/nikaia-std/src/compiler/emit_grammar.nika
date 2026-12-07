@@ -667,6 +667,7 @@ impl EmitState {
 			out.push("        use nikaia_std::block::names::{format, vec};\n")
 		}
 		walk.grammar_bytes = bytes
+		walk.grammar_name = name.clone()
 		self.emit_grammar_body(world, walk, out, host, def, name, bytes)
 		walk.grammar_bytes = false
 	}
@@ -1319,7 +1320,17 @@ impl EmitState {
 			f"{taken.strip_suffix(")") ?? taken}, {carried_params.join(", ")})"
 		}
 		let mut wrapped: Spanned[Pattern]? = null
-		out.push("        #[stream(each)]\n")
+		// **Walked over a `net::Stream`, the entry is awaited too** (#3431,
+		// decision B′): `async` adds `parse_<rule>_reader_each_async` beside
+		// the blocking entries, and a rule no such walk reads expands as
+		// before, token for token.
+		if !walk.grammar_bytes
+			&& self.facts.awaited_stream_rules.contains(f"{walk.grammar_name}::{rule_name}")
+		{
+			out.push("        #[stream(each, async)]\n")
+		} else {
+			out.push("        #[stream(each)]\n")
+		}
 		out.push(f"        pub(crate) rule {rule_name}{taken} -> usize{label} =\n          ")
 		for i in 0..<parts.len() {
 			if i > 0 {
