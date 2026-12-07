@@ -544,12 +544,15 @@ impl EmitState {
                     context = emit_grammar_context("__wg_words");
                 },
             }
-            out.push(&emit_stream_batched_start());
-            let each = emit_stream_each("_", self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, rule_name)))), true);
+            let emitting = self.facts.emitting_entries.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, rule_name))));
             if read {
+                out.push(&emit_stream_refilled_start());
+                let each = emit_stream_each_refilled("_", emitting);
                 out.push(&format!("let __wg_parsed = {}::parse_{}_reader_each(__wg_source, &mut {}, winnow_grammar::rt::Reading::default(), {}{}); ", lowered, rule_name, context, handed, each));
-                out.push(&emit_stream_batched_end("__wg_error.render_excerpt()"));
+                out.push(&emit_stream_refilled_end("__wg_error.render_excerpt()"));
             } else {
+                out.push(&emit_stream_batched_start());
+                let each = emit_stream_each("_", emitting, true);
                 out.push(&format!("let __wg_parsed = {}::parse_{}_{}(&__wg_source[..], &mut {}, {}{}); ", lowered, rule_name, entry, context, handed, each));
                 out.push(&emit_stream_batched_end("__wg_error.render(&__wg_source[..])"));
             }

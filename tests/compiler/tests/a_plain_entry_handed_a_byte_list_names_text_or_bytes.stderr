@@ -1,0 +1,9 @@
+error[NK1282]: `Num::num` parses a `String` or a `Bytes`, and is handed a `Vec[u8]`.
+   --> tests/a_plain_entry_handed_a_byte_list_names_text_or_bytes.nika:11:2
+    |
+ 11 | 	let n = Num::num(raw) catch { 0 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A grammar reads text or bytes; the argument decides which.
+    = help: Hand it the text or the bytes to parse.
+1 type error

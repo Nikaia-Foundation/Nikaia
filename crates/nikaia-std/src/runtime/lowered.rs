@@ -74,6 +74,17 @@ mod build_time_lowered {
 pub use build_time_lowered::*;
 
 #[allow(unsafe_code)]
+mod byte_lines_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/byte_lines.rs");
+}
+#[allow(unused_imports)]
+pub use byte_lines_lowered::*;
+
+#[allow(unsafe_code)]
 mod cli_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -279,6 +290,10 @@ pub mod build_time {
     #[allow(unused_imports)]
     pub use super::{shown_path};
 }
+pub mod byte_lines {
+    #[allow(unused_imports)]
+    pub use super::{byte_line_cut};
+}
 pub mod cli {
     #[allow(unused_imports)]
     pub use super::{an};
@@ -342,6 +357,7 @@ pub mod time_spans {
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(abort_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(byte_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(env_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(file_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(hash_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -389,4 +405,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "546f995c44253023cd781b8a8eed06d7504964d135d32f1f8cc26dfac06e132c";
+pub const LOWERED_DIGEST: &str = "1ed04870194801c51b025312f91643b6762bcedbb79c836742230aa702c5a0ba";

@@ -1,0 +1,45 @@
+// crates/nikaia-std/src/runtime/byte_lines.nika
+//
+// **Where a line of standard input ends, as bytes** (Part III 17.1,
+// [ADR-not-text-v1](../../../../docs/specification/adr/adr-not-text-v1.md)
+// Option D): what `io::byte_lines()` hands out, decided here in Nikaia. `io.rs`
+// hands what the one buffer of standard input holds and has not handed out yet
+// to `byte_line_cut` and takes the line it says out of that buffer, its one
+// primitive (ADR-platform-layer-v1 D2); the buffer is the one `io::lines()`,
+// `io::read_line()` and `io::read_exact()` take from, so the four can be mixed.
+//
+// **The lines are counted where the buffer drops what was handed out**, a
+// buffer at a time and in the count `io::lines()` keeps (ADR-not-text-v1 D3,
+// D4): a line handed out here moves the reader past its `\n`, which that count
+// finds, so a later `NotText` from `io::lines()` or `io::read_line()` still
+// says its line.
+
+/// **The next line of `rest`**, what standard input has brought and not
+/// handed out yet: how many bytes it has without its `\n`, and how far the
+/// reader moves past it. A line ends at its `\n` and holds every byte before
+/// it, text or not; at the end of the input (`ended`) what is left is the last
+/// line, a final line without a newline being still a line. `null` where
+/// `rest` holds no whole line yet, so the reader reads on, or nothing is left.
+pub fn byte_line_cut(rest: Bytes, ended: bool) -> (i64, i64)? sync {
+	let newline = rest.find(10) ?? -1
+	if newline >= 0 {
+		return (newline, newline + 1)
+	}
+	if ended && !rest.is_empty() {
+		return (rest.len(), rest.len())
+	}
+	return null
+}
+
+/// A line ends at its `\n`, the rest waits for more input, and at the end of
+/// the input the rest is the last line.
+test "a line ends at its newline or at the end of the input" {
+	let first = byte_line_cut("GET /a\nGET".bytes, false) ?? (-1, -1)
+	assert(first.0 == 6 && first.1 == 7)
+	let empty = byte_line_cut("\n".bytes, false) ?? (-1, -1)
+	assert(empty.0 == 0 && empty.1 == 1)
+	assert(byte_line_cut("GET /d".bytes, false) == null)
+	let last = byte_line_cut("GET /d".bytes, true) ?? (-1, -1)
+	assert(last.0 == 6 && last.1 == 6)
+	assert(byte_line_cut("".bytes, true) == null)
+}

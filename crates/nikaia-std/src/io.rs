@@ -536,9 +536,79 @@ pub async fn read_exact(n: i64) -> Result<crate::bytes::Bytes, IoError> {
     }
 }
 
+/// Standard input, one line at a time, **as bytes** (Part III 17.1,
+/// [ADR-not-text-v1](../../../docs/specification/adr/adr-not-text-v1.md)
+/// Option D): every line is handed out, text or not, without its `\n`, and a
+/// final line without a newline is still a line.
+///
+/// **It reads from the buffer [`lines`], [`read_line`] and [`read_exact`]
+/// read from**, so all four can be mixed, and it counts the lines it hands
+/// out in their count: a later `NotText` still says its line. Its lines are
+/// owned, for the reason [`lines`]'s are. A step fails only where the input
+/// cannot be read, never on encoding.
+///
+/// Where a line ends is decided in Nikaia
+/// (`runtime/byte_lines.nika`); [`Held::take_bytes_line`] is the one
+/// primitive that takes it out of the buffer (ADR-platform-layer-v1 D2).
+pub async fn byte_lines() -> ByteLines {
+    ByteLines { _shared: () }
+}
+
+/// What [`byte_lines`] hands back: a handle a `for` walks, its step
+/// `next().await`, as [`Lines`]'s is. The buffer is the process's ([`HELD`]).
+pub struct ByteLines {
+    _shared: (),
+}
+
+impl ByteLines {
+    /// **The next line, as bytes**, pausing while the stream has nothing to
+    /// give; `None` at the end of the input. It fails only where the input
+    /// cannot be read.
+    pub async fn next(&mut self) -> Option<Result<crate::bytes::Bytes, IoError>> {
+        loop {
+            if let Some(line) = with_held(Held::take_bytes_line) {
+                return Some(Ok(line.into()));
+            }
+            if with_held(|held| held.ended) {
+                return None;
+            }
+            if let Err(e) = refill().await {
+                return Some(Err(e));
+            }
+        }
+    }
+
+    /// Every line, as a list — `Seq::collect`; the first failure ends it.
+    pub async fn collect(mut self) -> Result<crate::block::List<crate::bytes::Bytes>, IoError> {
+        let mut out = crate::block::List::new();
+        while let Some(line) = self.next().await {
+            out.push(line?);
+        }
+        Ok(out)
+    }
+
+    /// The line at a position, or nothing where the stream is shorter than
+    /// that — `Seq::nth`.
+    pub async fn nth(mut self, at: i64) -> Result<Option<crate::bytes::Bytes>, IoError> {
+        if at < 0 {
+            return Ok(None);
+        }
+        let mut seen = 0_i64;
+        while let Some(line) = self.next().await {
+            let line = line?;
+            if seen == at {
+                return Ok(Some(line));
+            }
+            seen += 1;
+        }
+        Ok(None)
+    }
+}
+
 /// **The one buffer of standard input** a process has: what the last chunks
-/// brought and what has not been handed out yet. [`lines`], [`read_line`] and
-/// [`read_exact`] all take from it, which is what lets them be mixed (#1347).
+/// brought and what has not been handed out yet. [`lines`], [`read_line`],
+/// [`read_exact`] and [`byte_lines`] all take from it, which is what lets
+/// them be mixed (#1347).
 static HELD: std::sync::Mutex<Held> = std::sync::Mutex::new(Held {
     held: Vec::new(),
     at: 0,
@@ -1102,6 +1172,18 @@ impl Held {
         self.at = 0;
         self.held.extend_from_slice(chunk);
         self.newlines.forget();
+    }
+
+    /// **The next line's bytes out of what is held**, where
+    /// `runtime/byte_lines.nika` says a line has ended: the one primitive of
+    /// [`byte_lines`] (ADR-platform-layer-v1 D2). The reader moves past the
+    /// line and its `\n`, which [`Held::append`] counts when it drops them.
+    fn take_bytes_line(&mut self) -> Option<Vec<u8>> {
+        let rest = &self.held[self.at..];
+        let (len, step) = crate::runtime::byte_lines::byte_line_cut(rest, self.ended)?;
+        let line = rest[..len as usize].to_vec();
+        self.at += step as usize;
+        Some(line)
     }
 
     /// The next `want` bytes, where that many are held.
