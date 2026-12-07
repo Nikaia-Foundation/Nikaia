@@ -187,6 +187,10 @@ impl Settings {
             // every analysis of this process reads follows it.
             settings.words.trust = manifest.file().trust.clone();
             crate::contracts::program_trust(&settings.words.trust);
+            // The program's own `[races]` (ADR-races-v1 D7): what the check
+            // of every unit of this process refuses, warns of or lets pass.
+            settings.words.races = manifest.file().races.clone();
+            crate::contracts::program_races(&settings.words.races);
             settings
         })
     }
@@ -197,6 +201,7 @@ impl Settings {
     fn of(words: ProjectWords) -> Result<Settings> {
         crate::contracts::environment_untrusted(words.environment == "untrusted");
         crate::contracts::program_trust(&words.trust);
+        crate::contracts::program_races(&words.races);
         symbol_prefix(&words.symbol_prefix)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
         (build.bounds, build.overflow) = optimizations(&words.optimization)?;
@@ -5365,8 +5370,10 @@ pub fn build_time_tree() -> (PathBuf, String) {
         // program's `[trust]` is kept: these settings are no program's
         // (ADR-trust-v1 D3).
         let trust = crate::contracts::program_trust_table();
+        let races = crate::contracts::program_races_table();
         let resolved = Settings::resolve(&manifest, None);
         crate::contracts::program_trust(&trust);
+        crate::contracts::program_races(&races);
         match resolved {
             Ok(settings) => {
                 let codegen = Codegen::new(

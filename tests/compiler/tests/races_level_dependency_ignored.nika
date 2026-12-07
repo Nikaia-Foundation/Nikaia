@@ -1,0 +1,36 @@
+// #3360, ADR-races-v1 D7: `[races]` is read from the program's own
+// manifest only. A dependency that sets `stdout = "deny"` does not refuse two
+// whole lines in the program that uses it; the program's own does.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn checked(nikaia: String, tmp: ref fs::Root, label: String, app: String) throws {
+    fs::write("app/nikaia.toml", tmp, app)
+    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    println(f"-- {label}")
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        if line.starts_with("error") || line.starts_with("warning") || line.starts_with("Checked") {
+            println(line.replace(tmp.path().to_text(), "TMP"))
+        }
+    }
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    fs::create_dir("lib/src", tmp; recursive: true)
+    fs::create_dir("app/src", tmp; recursive: true)
+    fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[races]\nstdout = \"deny\"\n")
+    fs::write("lib/src/lib.nika", tmp, "pub fn one() -> i64 {\n    return 1\n}\n")
+    fs::write("app/src/main.nika", tmp, "use lib\n\nfn main() throws {\n    async {\n        async println(\"one\")\n        async println(lib::one())\n    }\n}\n")
+    let deps = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n"
+    checked(nikaia, tmp, "a dependency's [races]", deps)
+    checked(nikaia, tmp, "the program's own [races]", f"{deps}\n[races]\nstdout = \"deny\"\n")
+}

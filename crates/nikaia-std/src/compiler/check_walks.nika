@@ -1131,20 +1131,21 @@ fn check_walks_a_lambda_against_itself(
 		reaches: reaches,
 		callee: "",
 	}
-	streams_in_any_order(own, own, state.facts.order_free)
+	streams_in_any_order(own, own, world.races, state.facts.order_free)
 	let start = world.here.spans.get(id_of(lambda))?.start ?? span.start
 	let end = world.here.spans.get(id_of(lambda))?.end ?? span.end
 	let mut rows: Vec[CheckRace] = []
 	for operation in operations {
 		check_walks_note_races(world, operation, operation, start, start, rows)
 	}
+	let at = Span { start: start, end: end }
+	check_walks_race_warnings(world, at, at, rows, 0, state.findings)
 	state.facts.races.extend(rows.drain())
-	let found = verdict_beside(own, own)
+	let found = verdict_beside(own, own, world.races)
 	if found.is_overlap() {
 		return
 	}
 	let why = capitalised(found.why())
-	let at = Span { start: start, end: end }
 	state.findings.push(check_refusal(
 		"NK2104",
 		at,
@@ -1202,10 +1203,10 @@ fn check_walks_operations_clash(
 	let mut verdict: Verdict? = null
 	for a in first {
 		for b in second {
-			streams_in_any_order(a, b, free)
+			streams_in_any_order(a, b, world.races, free)
 			check_walks_note_races(world, a, b, at, beside, rows)
 			if verdict == null {
-				let found = verdict_beside(a, b)
+				let found = verdict_beside(a, b, world.races)
 				if !found.is_overlap() {
 					verdict = found
 				}
@@ -1227,7 +1228,7 @@ fn check_walks_note_races(
 ) {
 	for x in a.reaches {
 		for y in b.reaches {
-			let status = meeting_status(x, y) ?? continue
+			let status = meeting_status(x, y, world.races) ?? continue
 			// The named half is the more useful one to show.
 			let other = (x.named == null || x.unknown) && y.named != null && !y.unknown
 			let kind = if other { y.kind.clone() } else { x.kind.clone() }
@@ -1263,6 +1264,64 @@ fn check_walks_note_races(
 				status: status,
 			})
 		}
+	}
+}
+
+/// **`NK2128`** (ADR-races-v1 D7): for each row from `from` on that was let
+/// pass on a kind the program's `[races]` sets to `warn`, a warning at the
+/// task, naming the resource and both places, once a place and resource.
+fn check_walks_race_warnings(
+	world: ref CheckWorld,
+	task: ref Span,
+	beside: ref Span,
+	rows: ref Vec[CheckRace],
+	from: i64,
+	mut out: Vec[CheckFinding],
+) {
+	let mut at = from
+	while at < rows.len() {
+		let row = rows[at].clone()
+		at += 1
+		if !row.status.starts_with("allowed") {
+			continue
+		}
+		let mut key = row.kind.clone()
+		if key == "file" {
+			key = "files"
+		} else if key == "lock" {
+			key = "shared"
+		}
+		if !world.races.contains(f"{key}:warn") {
+			continue
+		}
+		let mut what = f"`{row.resource}`"
+		if key == "stdout" {
+			what = "standard output"
+		} else if key == "stderr" {
+			what = "standard error"
+		} else if key == "files" {
+			what = f"the file `{row.resource}`"
+		}
+		let message = f"These two tasks meet on {what}, and the order between them isn't fixed."
+		if out.iter().any(fn(found) {
+			found.code == "NK2128" && found.span.start == task.start && found.message == message
+		}) {
+			continue
+		}
+		let why = capitalised(row.status.replace("allowed: ", ""))
+		out.push(CheckFinding {
+			severity: CheckSeverity::Warning,
+			span: task.clone(),
+			code: "NK2128",
+			message: message,
+			notes: [f"{why}: the order can't change the meaning, so the two are accepted (ADR-races-v1 D1-D4), and the manifest's `[races]` sets `{key}` to `warn`."],
+			help: f"If the order matters, write it with a wait between the two and set `{key} = \"deny\"`; to accept it without a word, `{key} = \"allow\"`.",
+			labels: [
+				CheckLabel { span: task.clone(), word: "", text: "this task", main: true },
+				CheckLabel { span: beside.clone(), word: "", text: "runs beside it", main: false },
+			],
+			edit: null,
+		})
 	}
 }
 
@@ -1519,6 +1578,7 @@ fn check_walks_window(
 				main = found ?? break
 				read = true
 			}
+			let noted = rows.len()
 			let clash = check_walks_operations_clash(
 				world,
 				operations,
@@ -1528,6 +1588,7 @@ fn check_walks_window(
 				free,
 				rows,
 			)
+			check_walks_race_warnings(world, task.span, stmt.span, rows, noted, out)
 			if clash != null {
 				let verdict = clash ?? Verdict::NotAccountedFor
 				let why = capitalised(verdict.why())
@@ -1714,7 +1775,16 @@ impl CheckState {
 				if !before || inside || held || later.span.start as i64 >= earlier.until {
 					continue
 				}
+				let noted = rows.len()
 				let clash = check_walks_task_clash(world, earlier, later, free, rows)
+				check_walks_race_warnings(
+					world,
+					earlier.span,
+					later.span,
+					rows,
+					noted,
+					self.findings,
+				)
 				if clash != null {
 					let verdict = clash ?? Verdict::NotAccountedFor
 					let why = capitalised(verdict.why())

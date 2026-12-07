@@ -437,6 +437,7 @@ fn walked<'a>(
             .collect(),
         package: package.map(|facts| &facts.check),
         raw_sinks_warn: crate::contracts::raw_sinks_are_warn(),
+        races: crate::contracts::program_races_table(),
     };
     let mut s = core::hollow();
     s.flow = CheckFlow::start(computes, harvesting);

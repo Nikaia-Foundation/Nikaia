@@ -179,7 +179,11 @@ pub fn verdict(earlier: ref Operation, later: ref Operation) -> Verdict {
 /// **Whether two tasks may run at the same time** (ADR-async-v7 D7), and why
 /// not: [`verdict`], but a pair of writes that may come in any order is no
 /// meeting (ADR-races-v1 D1-D4, `Reached::in_any_order`).
-pub fn verdict_beside(earlier: ref Operation, later: ref Operation) -> Verdict {
+pub fn verdict_beside(
+	earlier: ref Operation,
+	later: ref Operation,
+	levels: ref Vec[String],
+) -> Verdict {
 	let bound = written_or_nothing(earlier.binds)
 	if earlier.binds != null && later.mentions.contains(bound) {
 		return Verdict::DataDependency(bound.clone())
@@ -189,7 +193,7 @@ pub fn verdict_beside(earlier: ref Operation, later: ref Operation) -> Verdict {
 	}
 	for a in earlier.reaches {
 		for b in later.reaches {
-			if a.conflicts_with(b) && !a.in_any_order(b) {
+			if a.conflicts_with(b) && !open_order(a, b, levels) {
 				return conflict(a, b)
 			}
 		}
@@ -202,11 +206,11 @@ pub fn verdict_beside(earlier: ref Operation, later: ref Operation) -> Verdict {
 /// meet and the order matters, else the reason the order is open -
 /// `allowed: whole lines`, `allowed: commuting` or `allowed: marked`
 /// (`SharedMut::any_order`). `nikaia build --races` lists each.
-pub fn meeting_status(a: ref Reached, b: ref Reached) -> String? {
+pub fn meeting_status(a: ref Reached, b: ref Reached, levels: ref Vec[String]) -> String? {
 	if !a.conflicts_with(b) {
 		return null
 	}
-	if !a.in_any_order(b) {
+	if !open_order(a, b, levels) {
 		return "refused"
 	}
 	if a.how == "line" {
@@ -218,6 +222,32 @@ pub fn meeting_status(a: ref Reached, b: ref Reached) -> String? {
 	return "allowed: commuting"
 }
 
+/// **What the program's `[races]` sets for the kind `a` is**
+/// (ADR-races-v1 D7): `allow`, `warn` or `deny`, from `levels` (`KIND:LEVEL`,
+/// `manifest_races`); `allow` where the kind is not named. A file is
+/// `files`, and a lock whose order is open is a `SharedMut`, `shared`.
+pub fn race_level(a: ref Reached, levels: ref Vec[String]) -> String {
+	let mut key = a.kind.clone()
+	if key == "file" {
+		key = "files"
+	} else if key == "lock" {
+		key = "shared"
+	}
+	for level in levels {
+		let (named, word) = level.split_once(":") ?? continue
+		if named == key {
+			return f"{word}"
+		}
+	}
+	return "allow"
+}
+
+// Whether two writes that meet may come in any order: D1-D4 let them, and
+// the kind's `[races]` level is not `deny` (ADR-races-v1 D7).
+fn open_order(a: ref Reached, b: ref Reached, levels: ref Vec[String]) -> bool {
+	return a.in_any_order(b) && race_level(a, levels) != "deny"
+}
+
 /// **The streams two tasks write whole lines of in any order**
 /// (ADR-races-v1 D1, D8): each pair of their writes [`verdict_beside`] lets
 /// through as lines, `stdout` or `stderr`, into `into`. `nikaia test`
@@ -225,11 +255,12 @@ pub fn meeting_status(a: ref Reached, b: ref Reached) -> String? {
 pub fn streams_in_any_order(
 	earlier: ref Operation,
 	later: ref Operation,
+	levels: ref Vec[String],
 	mut into: collections::BTreeSet[String],
 ) {
 	for a in earlier.reaches {
 		for b in later.reaches {
-			if a.conflicts_with(b) && a.in_any_order(b) && a.how == "line" {
+			if a.conflicts_with(b) && open_order(a, b, levels) && a.how == "line" {
 				into.insert(a.kind.clone())
 			}
 		}

@@ -638,16 +638,17 @@ pub(crate) fn check_walks_a_lambda_against_itself(state: &mut CheckState, world:
     let mut reaches: Vec<Reached> = vec![];
     for operation in operations.iter() { for reached in operation.reaches.iter() { if reached.kind != "lock" { reaches.push(reached.clone()); } } }
     let own = Operation { binds: None, mentions: collections::BTreeSet::new(), reaches, callee: String::from("") };
-    streams_in_any_order(&own, &own, &mut state.facts.order_free);
+    streams_in_any_order(&own, &own, &world.races, &mut state.facts.order_free);
     let start = nikaia_std::index::or(world.here.spans.get(&id_of(lambda)).map(|__nikaia_it| __nikaia_it.start), || span.start.into());
     let end = nikaia_std::index::or(world.here.spans.get(&id_of(lambda)).map(|__nikaia_it| __nikaia_it.end), || span.end.into());
     let mut rows: Vec<CheckRace> = vec![];
     for operation in operations.iter() { check_walks_note_races(world, operation, operation, start, start, &mut rows); }
+    let at = Span { start, end };
+    check_walks_race_warnings(world, &at, &at, &rows, 0, &mut state.findings);
     state.facts.races.extend(rows.into_iter());
-    let found = verdict_beside(&own, &own);
+    let found = verdict_beside(&own, &own, &world.races);
     if found.is_overlap() { return; }
     let why = capitalised(&found.why());
-    let at = Span { start, end };
     state.findings.push(check_refusal("NK2104", &at, String::from("This lambda can't run beside its own other runs."), vec![format!("{}.", why), String::from("`par_iter()` runs the lambda once for every element, and those runs happen at the same time.")], Some(String::from("To run it one element at a time, write `par_iter(limit: 1)`, or walk with `iter()`."))));
 }
 
@@ -672,10 +673,10 @@ pub(crate) fn check_walks_operations_clash(world: &CheckWorld<'_, '_, '_, '_, '_
     let mut verdict: Option<Verdict> = None;
     for a in first.iter() {
         for b in second.iter() {
-            streams_in_any_order(a, b, free);
+            streams_in_any_order(a, b, &world.races, free);
             check_walks_note_races(world, a, b, at, beside, rows);
             if verdict.is_none() {
-                let found = verdict_beside(a, b);
+                let found = verdict_beside(a, b, &world.races);
                 if !found.is_overlap() { verdict = Some(found); }
             }
         }
@@ -686,7 +687,7 @@ pub(crate) fn check_walks_operations_clash(world: &CheckWorld<'_, '_, '_, '_, '_
 pub(crate) fn check_walks_note_races(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, a: &Operation, b: &Operation, at: u32, beside: u32, rows: &mut Vec<CheckRace>) {
     for x in a.reaches.iter() {
         rows.reserve(b.reaches.iter().size_hint().0); for y in b.reaches.iter() {
-            let status = match meeting_status(x, y) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let status = match meeting_status(x, y, &world.races) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let other = (x.named.is_none() || x.unknown) && y.named.is_some() && !y.unknown;
             let kind = if other { nikaia_std::block::Text::from(y.kind.to_string()) } else { nikaia_std::block::Text::from(x.kind.to_string()) };
             let named = if other {
@@ -719,6 +720,24 @@ pub(crate) fn check_walks_note_races(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             let shown = if kind == "lock" && callee.starts_with("SharedMut::") { String::from("shared") } else { nikaia_std::block::Text::from(kind.to_string()) };
             rows.push(CheckRace { kind: shown, resource, opened, first: at, second: beside, task: if a.callee.is_empty() { nikaia_std::block::Text::from(b.callee.to_string()) } else { nikaia_std::block::Text::from(a.callee.to_string()) }, status });
         }
+    }
+}
+
+pub(crate) fn check_walks_race_warnings(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, task: &Span, beside: &Span, rows: &[CheckRace], from: i64, out: &mut Vec<CheckFinding>) {
+    let mut at = from;
+    while at < rows.len() as i64 {
+        let row = (*nikaia_std::index::get(&rows, nikaia_std::index::at(at))).clone();
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        if !row.status.starts_with("allowed") { continue; }
+        let mut key = nikaia_std::block::Text::from(row.kind.to_string());
+        if key == "file" { key = String::from("files"); } else if key == "lock" { key = String::from("shared"); }
+        if !world.races.contains(&format!("{}:warn", key)) { continue; }
+        let mut what = format!("`{}`", row.resource);
+        if key == "stdout" { what = String::from("standard output"); } else if key == "stderr" { what = String::from("standard error"); } else if key == "files" { what = format!("the file `{}`", row.resource); }
+        let message = format!("These two tasks meet on {}, and the order between them isn't fixed.", what);
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |found| { found.code == "NK2128" && found.span.start == task.start && found.message == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        let why = capitalised(&nikaia_std::block::Text::from(row.status.replace("allowed: ", "")));
+        out.push(CheckFinding { severity: CheckSeverity::Warning, span: task.clone(), code: String::from("NK2128"), message, notes: vec![format!("{}: the order can't change the meaning, so the two are accepted (ADR-races-v1 D1-D4), and the manifest's `[races]` sets `{}` to `warn`.", why, key)], help: Some(format!("If the order matters, write it with a wait between the two and set `{} = \"deny\"`; to accept it without a word, `{} = \"allow\"`.", key, key)), labels: vec![CheckLabel { span: task.clone(), word: String::from(""), text: String::from("this task"), main: true }, CheckLabel { span: beside.clone(), word: String::from(""), text: String::from("runs beside it"), main: false }], edit: None });
     }
 }
 
@@ -847,7 +866,9 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
                 main = match found { Some(__nikaia_value) => __nikaia_value, None => break };
                 read = true;
             }
+            let noted = rows.len() as i64;
             let clash = check_walks_operations_clash(world, operations, &main, task.span.start, stmt.span.start, free, rows);
+            check_walks_race_warnings(world, &task.span, &stmt.span, &rows, noted, out);
             if clash.is_some() {
                 let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
                 let why = capitalised(&verdict.why());
@@ -963,7 +984,9 @@ impl CheckState {
                 let inside = later.span.start >= earlier.span.start && later.span.end <= earlier.span.end;
                 let held = earlier.span.start >= later.span.start && earlier.span.end <= later.span.end;
                 if !before || inside || held || (later.span.start as i64) >= earlier.until { continue; }
+                let noted = rows.len() as i64;
                 let clash = check_walks_task_clash(world, earlier, later, &mut free, &mut rows);
+                check_walks_race_warnings(world, &earlier.span, &later.span, &rows, noted, &mut self.findings);
                 if clash.is_some() {
                     let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
                     let why = capitalised(&verdict.why());

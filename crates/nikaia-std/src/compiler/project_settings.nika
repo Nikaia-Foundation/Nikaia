@@ -69,6 +69,10 @@ pub struct ProjectWords {
 	/// `files`, `files:DIR`). No flag raises it, and a dependency's is never
 	/// read; it travels to the wrapper resolved, as the other words do.
 	pub trust: Vec[String],
+	/// **What the program's `[races]` sets per kind** (ADR-races-v1 D7):
+	/// `KIND:LEVEL`, as `manifest_races` reads it. Only the program's own
+	/// manifest's; it travels to the wrapper resolved, as `trust` does.
+	pub races: Vec[String],
 	/// **What is made** (ADR-284 D4): `"program"`; `"c-library"`, which
 	/// exports every `pub extern fn` with a body and writes the header; or
 	/// `"rust-library"`, the package as the lib crate `nikaia_<name>`
@@ -263,6 +267,10 @@ pub fn choices_key(
 	// checked rather than refused (ADR-trust-v1 D3).
 	let trusted = words.trust.join(",")
 	let trust = if trusted.is_empty() { "" } else { f"/trust:{trusted}" }
+	// Which meetings of tasks are refused, warned or let pass (ADR-races-v1
+	// D7).
+	let levels = words.races.join(",")
+	let races = if levels.is_empty() { "" } else { f"/races:{levels}" }
 	let removed_bounds = match bounds {
 		BoundsChecks::Kept => "",
 		else => f"/remove-bounds-checks:{bounds.name()}",
@@ -291,7 +299,7 @@ pub fn choices_key(
 	// A package lowered for its own `tests/` programs has every item `pub`,
 	// a build of its own beside the private one (ADR-403 D4).
 	let open = if every_item_public { "/every-item-pub" } else { "" }
-	return f"{words.target}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}"
+	return f"{words.target}/{words.reentrancy_check}{tests}{refuted}{unproved}{checks}{sinks}{environment}{trust}{races}{removed_bounds}{removed_overflow}{skip_free}{library}{cpu}{root}{heap}{open}"
 }
 
 /// What a panic does on this machine (ADR-037 D1), in Cargo's vocabulary.
@@ -350,6 +358,8 @@ comptime PROJECT_SETTINGS_RAW_SINKS_VAR: ref String = "NIKAIA_RAW_SINKS"
 comptime PROJECT_SETTINGS_ENVIRONMENT_VAR: ref String = "NIKAIA_ENVIRONMENT"
 /// The program's `[trust]` (ADR-trust-v1 D3), its entries joined by `\u{1f}`.
 comptime PROJECT_SETTINGS_TRUST_VAR: ref String = "NIKAIA_TRUST"
+/// The program's `[races]` (ADR-races-v1 D7), its entries joined by `\u{1f}`.
+comptime PROJECT_SETTINGS_RACES_VAR: ref String = "NIKAIA_RACES"
 /// `[build] artifact` and `symbol-prefix` (ADR-284 D4, D13).
 comptime PROJECT_SETTINGS_ARTIFACT_VAR: ref String = "NIKAIA_BUILD_ARTIFACT"
 comptime PROJECT_SETTINGS_PREFIX_VAR: ref String = "NIKAIA_SYMBOL_PREFIX"
@@ -410,6 +420,7 @@ fn project_settings_checked(
 		environment: environment,
 		allow: [],
 		trust: [],
+		races: [],
 		artifact: artifact,
 		symbol_prefix: symbol_prefix,
 		tests: tests,
@@ -497,6 +508,10 @@ pub fn project_settings_from_env[H: ProjectSettingsHost](
 	let trusted = host.env_var(PROJECT_SETTINGS_TRUST_VAR) ?? ""
 	if !trusted.is_empty() {
 		words.trust = trusted.split("\u{1f}").map(fn(f) { f.clone() }).collect()
+	}
+	let levels = host.env_var(PROJECT_SETTINGS_RACES_VAR) ?? ""
+	if !levels.is_empty() {
+		words.races = levels.split("\u{1f}").map(fn(f) { f.clone() }).collect()
 	}
 	return words
 }
@@ -653,6 +668,9 @@ pub fn project_settings_as_env(words: ref ProjectWords) -> Vec[(String, String)]
 	]
 	if !words.trust.is_empty() {
 		env.push((PROJECT_SETTINGS_TRUST_VAR.clone(), words.trust.join("\u{1f}")))
+	}
+	if !words.races.is_empty() {
+		env.push((PROJECT_SETTINGS_RACES_VAR.clone(), words.races.join("\u{1f}")))
 	}
 	if words.tests {
 		env.push((PROJECT_SETTINGS_TESTS_VAR.clone(), "1"))
