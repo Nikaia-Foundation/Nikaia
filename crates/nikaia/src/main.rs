@@ -1232,7 +1232,13 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
 /// what was wrong (`diagnostics::Refused`). For a compiler that cannot read a file
 /// the frames are the most useful thing there is, so those are untouched.
 pub fn main() -> std::process::ExitCode {
+    // **The compiler's own output by line** (ADR-output-buffering-v1 D1): its
+    // tools print through `std`'s buffer and it ends at many
+    // `process::exit`s, none of them the runtime's end path, so nothing
+    // is held where it could be lost.
+    nikaia_std::io::out_set(Some(true));
     let code = main_run();
+    let _ = nikaia_std::io::out_flush();
     // What this run added to the user cache is held to its limit (#724).
     orchestrator::cache::settle();
     prover_counts();

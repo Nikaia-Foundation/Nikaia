@@ -1,0 +1,37 @@
+// #3056: what standard output holds is written at every end of the program
+// (ADR-output-buffering-v1 D3.5): when `main` fails, and at `process::exit`,
+// a line end or not. The program runs itself again as the child, its
+// standard output into a file, buffered by block.
+use std::env
+use std::fs
+use std::process
+
+struct Gave { why: String }
+
+impl Error for Gave {
+	fn message(ref self) -> String {
+		return self.why
+	}
+}
+
+fn child(how: String) throws {
+	println("kept")
+	print("no line end")
+	if how == "exit" {
+		process::exit(3)
+	}
+	throw Gave { why: "given up" }
+}
+
+fn main() throws {
+	let how = env::var("BUFFER_CHILD") ?? ""
+	if how != "" {
+		child(how)
+		return
+	}
+	let tmp = fs::scratch()
+	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nfor how in exit fail; do\nBUFFER_CHILD=$how \"$@\" > out 2> /dev/null\necho \"$how: status $?\"\ncat out\necho\ndone\n"
+	let out = process::run("sh", ["-c", script]; dir: tmp.path().to_text())
+	print(out.stdout)
+	print(out.stderr)
+}

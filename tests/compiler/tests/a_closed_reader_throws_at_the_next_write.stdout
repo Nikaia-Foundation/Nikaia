@@ -1,0 +1,4 @@
+status 1
+read first
+second held
+Error: standard output: Broken pipe (os error 32)

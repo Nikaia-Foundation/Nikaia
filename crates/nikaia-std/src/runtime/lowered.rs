@@ -241,6 +241,17 @@ mod run_config_lowered {
 pub use run_config_lowered::*;
 
 #[allow(unsafe_code)]
+mod stdout_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/stdout.rs");
+}
+#[allow(unused_imports)]
+pub use stdout_lowered::*;
+
+#[allow(unsafe_code)]
 mod target_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -352,6 +363,10 @@ pub mod run_config {
     #[allow(unused_imports)]
     pub use super::{Method, Config, ConfigRead, config_default, config_keys, method_named, method_spelled, pool_size, config_read};
 }
+pub mod stdout {
+    #[allow(unused_imports)]
+    pub use super::{Buffering, Stdout, stdout, line_buffered};
+}
 pub mod text_float {
     #[allow(unused_imports)]
     pub use super::{writes_float};
@@ -422,4 +437,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "92671a4d690227489a556a466fb9a4ff286a3bed3b348e0d6a345de301406731";
+pub const LOWERED_DIGEST: &str = "4b9213782ea80d727ea7b73c48c8f2bd34c061345baea3f0a71b65b6ab3c46dc";

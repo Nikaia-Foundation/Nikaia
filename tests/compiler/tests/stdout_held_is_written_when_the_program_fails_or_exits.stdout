@@ -1,0 +1,6 @@
+exit: status 3
+kept
+no line end
+fail: status 1
+kept
+no line end
