@@ -237,6 +237,8 @@ pub(crate) fn solvable() -> i64 { 4611686018427387904i64 }
 
 pub(crate) fn most_facts() -> i64 { 32 }
 
+pub(crate) fn most_facts_again() -> i64 { 48 }
+
 pub(crate) fn most_held() -> i64 { 256 }
 
 pub(crate) fn call_depth() -> i64 { 4 }
@@ -999,7 +1001,10 @@ pub(crate) fn bounding_proves(walk: &mut BoundsWalk, facts: &BoundsFacts, goal: 
 
 pub(crate) fn bounding_proves_as(walk: &mut BoundsWalk, facts: &BoundsFacts, goal: i64, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, check: bool) -> bool {
     let key = bounding_known(&walk, facts, goal);
-    ({ let __nikaia_arg4 = check || walk.own_check; bounding_asked(walk, key, goal, &mut *ask, __nikaia_arg4) })
+    if !check || (facts.facts.len() as i64) <= most_facts() { return ({ let __nikaia_arg4 = check || walk.own_check; bounding_asked(walk, key, goal, &mut *ask, __nikaia_arg4) }); }
+    if bounding_asked(walk, key, goal, &mut *ask, false) { return true; }
+    let wider = bounding_known_of(&walk, facts, goal, most_facts_again());
+    ({ let __nikaia_arg4 = check || walk.own_check; bounding_asked(walk, wider, goal, &mut *ask, __nikaia_arg4) })
 }
 
 pub(crate) fn bounding_asked(walk: &mut BoundsWalk, facts: Vec<i64>, goal: i64, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, check: bool) -> bool {
@@ -1434,10 +1439,12 @@ pub(crate) fn bounding_merged_ids(a: &[i64], b: &[i64]) -> Vec<i64> {
     out
 }
 
-pub(crate) fn bounding_known(walk: &BoundsWalk, facts: &BoundsFacts, asked: i64) -> Vec<i64> {
+pub(crate) fn bounding_known(walk: &BoundsWalk, facts: &BoundsFacts, asked: i64) -> Vec<i64> { bounding_known_of(walk, facts, asked, most_facts()) }
+
+pub(crate) fn bounding_known_of(walk: &BoundsWalk, facts: &BoundsFacts, asked: i64, most: i64) -> Vec<i64> {
     let mut all: Vec<i64> = vec![];
-    if (facts.facts.len() as i64) <= most_facts() { all = facts.facts.copy_owned(); } else {
-        let asking = bounding_nearest(walk, facts, asked, most_facts());
+    if (facts.facts.len() as i64) <= most { all = facts.facts.copy_owned(); } else {
+        let asking = bounding_nearest(walk, facts, asked, most);
         for k in 0..facts.facts.len() as i64 { if *nikaia_std::index::get(&asking, (k) as usize) { all.push(*unsafe { nikaia_std::proven::read(&facts.facts, (k) as usize) }); } }
     }
     if !walk.rule_facts.is_empty() {

@@ -649,6 +649,14 @@ fn most_facts() -> i64 {
 	return 32
 }
 
+/// How many facts a question is asked with again where the `most_facts()`
+/// nearest did not prove it (ADR-prover-walk-v1 D7): a goal proved from the
+/// nearest costs what those cost, one that needs a farther fact still finds
+/// it.
+fn most_facts_again() -> i64 {
+	return 48
+}
+
 /// How many facts a point keeps (ADR-prover-walk-v1 D7): the newest; each question
 /// takes from them the facts nearest its goal (`bounding_nearest`).
 fn most_held() -> i64 {
@@ -2104,7 +2112,17 @@ fn bounding_proves_as(
 	check: bool,
 ) -> bool {
 	let key = bounding_known(walk, facts, goal)
-	return bounding_asked(walk, key, goal, ask, check || walk.own_check)
+	if !check || facts.facts.len() <= most_facts() {
+		return bounding_asked(walk, key, goal, ask, check || walk.own_check)
+	}
+	// A check's own question the nearest did not prove is asked again with
+	// more (`most_facts_again`); a question that proves is kept either way
+	// (ADR-270 D19).
+	if bounding_asked(walk, key, goal, ask, false) {
+		return true
+	}
+	let wider = bounding_known_of(walk, facts, goal, most_facts_again())
+	return bounding_asked(walk, wider, goal, ask, check || walk.own_check)
 }
 
 /// **`facts` ⊢ `goal`, asked of `ask` once a body** (`answers`, #2885),
@@ -2678,11 +2696,21 @@ fn bounding_merged_ids(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] {
 /// `most_facts()` to its goal (`bounding_nearest`), in the order they hold;
 /// and what the ledgers ensure of the values the walk named.
 fn bounding_known(walk: ref BoundsWalk, facts: ref BoundsFacts, asked: i64) -> Vec[i64] {
+	return bounding_known_of(walk, facts, asked, most_facts())
+}
+
+/// [`bounding_known`] with at most `most` of the facts held.
+fn bounding_known_of(
+	walk: ref BoundsWalk,
+	facts: ref BoundsFacts,
+	asked: i64,
+	most: i64,
+) -> Vec[i64] {
 	let mut all: Vec[i64] = []
-	if facts.facts.len() <= most_facts() {
+	if facts.facts.len() <= most {
 		all = facts.facts.clone()
 	} else {
-		let asking = bounding_nearest(walk, facts, asked, most_facts())
+		let asking = bounding_nearest(walk, facts, asked, most)
 		for k in 0..<facts.facts.len() {
 			if asking[k] {
 				all.push(facts.facts[k])
