@@ -177,10 +177,11 @@ pub struct ManifestFile {
     pub notes: Vec<String>,
     pub allow: Vec<String>,
     pub trust: Vec<String>,
+    pub races: Vec<String>,
     pub root: Option<fs::Path>,
 }
 
-pub fn manifest_empty() -> ManifestFile { ManifestFile { build: collections::BTreeMap::new(), package: collections::BTreeMap::new(), name: None, version: String::from("0.0.0"), within: None, described: None, dependencies: collections::BTreeMap::new(), codegen: collections::BTreeMap::new(), libraries: collections::BTreeMap::new(), features: vec![], rust_library: None, notes: vec![], allow: vec![], trust: vec![], root: None } }
+pub fn manifest_empty() -> ManifestFile { ManifestFile { build: collections::BTreeMap::new(), package: collections::BTreeMap::new(), name: None, version: String::from("0.0.0"), within: None, described: None, dependencies: collections::BTreeMap::new(), codegen: collections::BTreeMap::new(), libraries: collections::BTreeMap::new(), features: vec![], rust_library: None, notes: vec![], allow: vec![], trust: vec![], races: vec![], root: None } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ManifestFeature {
@@ -243,6 +244,7 @@ pub fn manifest_parse(items: &[ManifestItem]) -> Result<ManifestFile, nikaia_std
     manifest.rust_library = manifest_rust_library(items);
     manifest.allow = manifest_allow(items)?;
     manifest.trust = manifest_trust(items)?;
+    manifest.races = manifest_races(items)?;
     for value in items.iter() {
         if value.section != "build" || value.name.is_empty() || !value.key.is_empty() { continue; }
         if value.table {
@@ -344,6 +346,30 @@ pub(crate) fn manifest_trust(items: &[ManifestItem]) -> Result<Vec<String>, nika
     }
     Ok(trusted)
 }
+
+pub(crate) fn manifest_races(items: &[ManifestItem]) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
+    let mut levels: Vec<String> = vec![];
+    levels.reserve(items.iter().size_hint().0); for item in items.iter() {
+        if item.section != "races" || item.name.is_empty() || !item.key.is_empty() { continue; }
+        let key = nikaia_std::block::Text::from(item.name.to_string());
+        if !contains(&races_keys(), &key) {
+            let expected = choices(&races_keys());
+            return Err(nikaia_std::error::throwing(Refused::Because(format!("`[races]` has no key called `{}`. The keys are: {}.", key, expected)), &"manifest_races"));
+        }
+        let level = nikaia_std::index::or(match item.word.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if level != "allow" && level != "warn" && level != "deny" {
+            let value = item.text.trim();
+            return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}` in `[races]` is `\"allow\"`, `\"warn\"` or `\"deny\"`, not `{}`. `allow` accepts the tasks that meet on it where the order can't change the meaning, `warn` accepts them with the warning NK2128, `deny` refuses them with NK2104.", key, value)), &"manifest_races"));
+        }
+        levels.push(format!("{}:{}", key, level));
+    }
+    Ok(levels)
+}
+
+pub(crate) fn races_keys() -> Vec<String> { vec![String::from("stdout"), String::from("stderr"), String::from("files"), String::from("shared")] }
 
 pub fn manifest_has_build_section(manifest: &ManifestFile) -> bool { !manifest.build.is_empty() || !manifest.codegen.is_empty() }
 

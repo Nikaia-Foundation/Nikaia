@@ -1,0 +1,7 @@
+-- every meeting
+stdout: p.nika:14 and p.nika:15, task `println`: allowed: whole lines
+shared `total`: p.nika:16 and p.nika:17, task `SharedMut::update`: allowed: commuting
+shared `marked`: p.nika:18 and p.nika:19, task `SharedMut::update`: allowed: marked
+file `f (opened on line 21)`: p.nika:20 and p.nika:24, task `fs::open`: allowed: whole lines
+stdout: p.nika:33 and p.nika:34, task `print`: refused
+unknown `look`: p.nika:29 and p.nika:30, task `look`: unchecked

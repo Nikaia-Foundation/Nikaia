@@ -1,0 +1,12 @@
+-- shared = "deny", an any_order value
+error[NK2104]: These two tasks can't run at the same time.
+   = note: Both reach the lock `marked`, and one writes it.
+   = note: The tasks of a group run at the same time, so they can't depend on each other.
+   = help: If they should run in order, wait for the first before the second starts, or write them without `async`.
+-- shared = "allow", an any_order value
+Checked p.nika
+-- stdout = "deny", two lines
+error[NK2104]: These two tasks can't run at the same time.
+   = note: Both touch stdout, and one writes to it.
+   = note: The tasks of a group run at the same time, so they can't depend on each other.
+   = help: If they should run in order, wait for the first before the second starts, or write them without `async`.

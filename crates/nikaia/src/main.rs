@@ -230,6 +230,28 @@ pub struct Cli {
     #[arg(long, global = true, hide = true)]
     pub order_free: bool,
 
+    /// List every place a task and what runs beside it meet: the resource,
+    /// both places, the task and what was decided (`refused`, `allowed:
+    /// whole lines`, `allowed: commuting`, `allowed: marked`, `unchecked`).
+    /// `--races=KIND` keeps one kind (`stdout`, `stderr`, `file`, `shared`,
+    /// `lock`, ...), `--races=file:PATH` or `--races=shared:NAME` one
+    /// resource ([ADR-races-v1](../../../docs/specification/adr/adr-races-v1.md) D6).
+    #[arg(long, global = true, num_args = 0..=1, require_equals = true, default_missing_value = "", value_name = "KIND")]
+    pub races: Option<std::string::String>,
+
+    /// With `--races`, keep the rows of one decision: `refused`, `whole
+    /// lines`, `commuting`, `marked`, `unchecked`.
+    #[arg(long, global = true, value_name = "STATUS")]
+    pub races_status: Option<std::string::String>,
+
+    /// With `--races`, keep the rows of one module.
+    #[arg(long, global = true, value_name = "M")]
+    pub races_module: Option<std::string::String>,
+
+    /// With `--races`, print the rows as JSON.
+    #[arg(long, global = true)]
+    pub json: bool,
+
     /// With `lower-std`, print every warning the checker gives each file of
     /// the tools package, one line each with its code (#1625):
     /// `nikaia run scripts/analysis_scale.nika` sums them. Like `--bounds`,
@@ -601,6 +623,7 @@ fn explanations(args: &Cli) -> project::Explain {
         asserts: args.asserts,
         bounds: args.bounds,
         order_free: args.order_free,
+        races: races_asked(args),
     }
 }
 
@@ -916,6 +939,23 @@ fn drive(args: &Cli, project: &Project, subcommand: &str, program_args: &[String
     )
 }
 
+/// What `--races` keeps, handed to the report as `project_check_races`
+/// reads it (ADR-races-v1 D6): the kind or `kind:resource`, the status,
+/// the module and the format, split by `\u{1f}`; `false` where it is not
+/// asked.
+fn races_asked(args: &Cli) -> bool {
+    let Some(kind) = &args.races else {
+        return false;
+    };
+    let _ = project::RACES_ASKED.set(std::format!(
+        "{kind}\u{1f}{}\u{1f}{}\u{1f}{}",
+        args.races_status.as_deref().unwrap_or(""),
+        args.races_module.as_deref().unwrap_or(""),
+        if args.json { "json" } else { "text" },
+    ));
+    true
+}
+
 /// The reports the command line asked a build for.
 fn reports_asked(args: &Cli) -> project::Explain {
     project::Explain {
@@ -927,6 +967,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
         asserts: args.asserts,
         bounds: args.bounds,
         order_free: args.order_free,
+        races: races_asked(args),
     }
 }
 

@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1671] — 2026-12-07
+
+**Builders' changes (#3360)**
+- `nikaia build --races` / `check --races` lists every place tasks meet with its status, filtered by `--races=KIND[:NAME]`, `--races-status`, `--races-module`, `--json` (D6); the manifest's `[races]` sets stdout/stderr/files/shared to allow, warn (NK2128) or deny (NK2104, SharedMut::any_order included); only the program's own manifest counts (D7)
+- `nikaia build --races` (and `check --races`) lists every meeting of tasks the checker compares: kind, resource, both places, task and status (refused, allowed: whole lines/commuting/marked, unchecked); `--races=KIND`, `--races=KIND:NAME`, `--races-status`, `--races-module`, `--json` filter and format it (ADR-races-v1 D6).
+- The manifest's `[races]` table sets `stdout`, `stderr`, `files` and `shared` to `allow` (the default), `warn` (accepted with the warning NK2128, naming the resource and both places) or `deny` (refused with NK2104, `SharedMut::any_order` included); only the program's own manifest counts, and an unknown key or level is a manifest error (ADR-races-v1 D7).
+
 ## [0.0.1670] — 2026-12-07
 
 **bounds: a read out of a list at any term is a solver term, and a write keeps the reads it cannot touch (ADR-prover-array-terms-v1 D1, D2, D6) (#3385)**

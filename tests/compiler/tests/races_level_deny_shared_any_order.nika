@@ -1,0 +1,41 @@
+// #3360, ADR-races-v1 D7: `shared = "deny"` refuses again, with NK2104,
+// every meeting on a `SharedMut`, the `SharedMut::any_order` marker of D4
+// included; `stdout = "deny"` the same for two whole lines.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn said(nikaia: String, tmp: ref fs::Root, label: String, manifest: String, source: String) throws {
+    fs::write("nikaia.toml", tmp, manifest)
+    fs::write("p.nika", tmp, source)
+    let out = process::run(nikaia, ["check", "p.nika"]; dir: tmp.path().to_text())
+    println(f"-- {label}")
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        let kept = line.starts_with("in ") || line.starts_with("error") || line.starts_with("warning") || line.starts_with("Checked") || line.contains("= note:") || line.contains("= help:")
+        if kept {
+            println(line.replace(tmp.path().to_text(), "TMP"))
+        }
+    }
+}
+
+fn lines() -> String {
+    return "fn main() throws {\n    async {\n        async println(\"one\")\n        async println(\"two\")\n    }\n}\n"
+}
+
+fn marked() -> String {
+    return "fn main() throws {\n    let marked = SharedMut::any_order(1)\n    async {\n        async marked.update fn(mut v) { v = v * 2 }\n        async marked.set(3)\n    }\n    println(marked.get())\n}\n"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    said(nikaia, tmp, "shared = \"deny\", an any_order value", "[races]\nshared = \"deny\"\n", marked())
+    said(nikaia, tmp, "shared = \"allow\", an any_order value", "[races]\nshared = \"allow\"\n", marked())
+    said(nikaia, tmp, "stdout = \"deny\", two lines", "[races]\nstdout = \"deny\"\n", lines())
+}
