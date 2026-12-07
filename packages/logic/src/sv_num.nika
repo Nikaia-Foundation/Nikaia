@@ -591,6 +591,14 @@ fn sv_big_delta_of(a: ref SvDelta) -> SvBigDelta {
 	return SvBigDelta { c: sv_big_rat_of(a.c), k: sv_big_rat_of(a.k) }
 }
 
+/// The value in `i64`, `null` where a part does not fit.
+fn sv_big_delta_narrow(a: ref SvBigDelta) -> SvDelta? {
+	return SvDelta {
+		c: sv_big_rat_narrow(a.c) ?? return null,
+		k: sv_big_rat_narrow(a.k) ?? return null,
+	}
+}
+
 fn sv_big_delta_zero() -> SvBigDelta {
 	return SvBigDelta { c: sv_big_rat_int(sv_big(0)), k: sv_big_rat_int(sv_big(0)) }
 }
