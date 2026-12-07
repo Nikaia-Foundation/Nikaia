@@ -3,7 +3,8 @@
 // answered there (#2707): the chain's coefficients near 2^18 overflow a
 // pivot, the contradiction in `y0`, `y1` is found past it, and its
 // certificate is checked. With a budget of 1 on the stage past `i64` the
-// same query is unknown (overflow).
+// stage pivots once, every row and value fits `i64` again, and the tableau
+// goes back there (#3437), where the contradiction is found in fewer steps.
 use logic
 use std::fs
 

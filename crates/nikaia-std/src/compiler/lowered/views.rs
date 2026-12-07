@@ -2577,7 +2577,7 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
                     sources.push(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string()));
                     if rsrc_held_by_value(unit, asked, arg, (own_contract).as_ref(), position) { held.insert(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); }
                 }
-                position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
+                position += 1;
             }
             declared.reserve(config.iter().size_hint().0); for option in config.iter() {
                 declared.push((option.name, option.ty.clone()));

@@ -154,7 +154,7 @@ pub(crate) fn sv_extended(held: &mut Vec<SvHeld>, lo: i64, hi: i64, book: &mut S
     let mut k: i64 = 0;
     let mut i: i64 = 1;
     while ((i) as usize) < r.ks.len() {
-        if (match (*unsafe { nikaia_std::proven::read(&r.ks, (i) as usize) }).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None }) < match (*nikaia_std::index::get(&r.ks, nikaia_std::index::at(k))).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None } { k = i; }
+        if (match (*unsafe { nikaia_std::proven::read(&r.ks, (i) as usize) }).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None }) < match (*unsafe { nikaia_std::proven::read(&r.ks, (k) as usize) }).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None } { k = i; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     if *nikaia_std::index::get(&r.ks, nikaia_std::index::at(k)) < 0 {
