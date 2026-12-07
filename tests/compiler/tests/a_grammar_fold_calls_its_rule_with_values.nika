@@ -1,0 +1,13 @@
+// #3282: a grammar `fold` takes a rule call with its values as its first
+// argument, `fold(Item(2), init, step)`, as Part II 10.7 writes
+// `fold(p, init, step)` with `p` a pattern. Before the fix the parser took
+// only a rule's name: "`fold` takes three arguments".
+grammar Sum {
+	rule WS = "" -> { }
+	rule Item(k: i64) -> i64 = "x" -> { k }
+	entry rule top -> i64 = n:fold(Item(2), 0, fn(a, e) { a + e }) -> { n }
+}
+
+fn main() throws {
+	println(Sum::top("xxx") catch { return })
+}

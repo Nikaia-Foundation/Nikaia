@@ -1025,6 +1025,21 @@ impl CheckState {
 				self.grammar_call(world, host, gram, name, args, config, scope, pattern.span)
 				return scope
 			},
+			// **The folded rule is called as any rule is** (#3282): its
+			// values and options are checked against what it takes.
+			Pattern::Fold(spec) => {
+				self.grammar_call(
+					world,
+					host,
+					gram,
+					spec.rule,
+					spec.args,
+					spec.options,
+					scope,
+					pattern.span,
+				)
+				return scope
+			},
 			else => return scope,
 		}
 	}
