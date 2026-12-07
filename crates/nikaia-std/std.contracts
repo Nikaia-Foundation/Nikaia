@@ -8096,6 +8096,39 @@ sync = true
 touches = ["socket write"]
 signature = "(self: Connection)"
 
+# **A connection read as a byte stream** (#3431, decision B′, owner 2026-12-07):
+# what a `@stream` grammar entry walks in a task, as it walks an `io::Stream`,
+# except that each refill **awaits** the peer's bytes where `io::Stream`'s
+# blocks, so the function the walk is in pauses (ADR-async-v6). Its own type,
+# so a walk over standard input or a file stays blocking. A TLS session's
+# plaintext that does not fit a read is held for the next. What it reads is
+# from outside the program, so it is **untrusted** (ADR-trust-v1).
+[type."net::Stream"]
+pub = true
+crosses = true
+
+# The connection, read as a stream from the next byte its peer sends. It
+# **keeps** `conn`, which the stream reads.
+[fn."net::Stream::of"]
+pub = true
+panics = false
+sync = true
+touches = []
+keeps = ["conn"]
+signature = "(conn: net::Connection) -> net::Stream"
+
+# Bytes into `into`, the next the peer sent, waiting for them where there are
+# none yet; how many, `0` where the peer closed. It fails where the connection
+# cannot be read.
+[fn."net::Stream::read"]
+pub = true
+panics = false
+touches = ["socket read"]
+throws = ["io::IoError"]
+provenance = "untrusted"
+signature = "(mut self: ref net::Stream, mut into: Vec[u8]) -> i64"
+ensures = ["0 <= result", "result <= into.len()"]
+
 # --- `http1`: HTTP/1.1's text half (ADR-289 D13) -------------------------------
 #
 # **Not named `http`**, and that is not a taste: a program reaches a *package* by
