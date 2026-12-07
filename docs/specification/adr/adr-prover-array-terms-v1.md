@@ -196,6 +196,48 @@ timed (`docs/measuring.md`). Where a build goes over, D2's carry and D4's
 instances are cut first, nearest-connected kept, before any proof found today
 is lost.
 
+### D7 — A derived precondition may claim a read of an element (supervisor, 2026-12-07, #3441).
+
+[ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D11 proposes claims
+over a callee's arguments and their lengths, and over the receiver's fields
+(its D9). A read `X[t]` as D1 makes it, where `X` is a parameter or a field of
+the receiver and `t` is written in the callee's parameter names, is one more
+shape of such a claim: a comparison that a call site's guard gives between the
+read and a constant, a length or another argument (`self.place[v] == -1`).
+The claim is proposed when every call site proves it of the list as it is at
+the call. At the callee's entry it is a fact of the read's variable; a write
+to `X` in the callee keeps or drops it by D2. As D11 says, it is an
+obligation at every call site, never a refusal and never published, and a
+function taken as a value derives none.
+
+```nika
+fn ins(ref self, v: i64) -> i64 {
+	let k = self.ys[v]                   // derived: self.ys[v] == -1, both callers prove it
+	let a = [5, 6]
+	return a[k + 1]                      // proved
+}
+```
+
+### D8 — A value of the type held in a local keeps the found rule as `self` does (supervisor, 2026-12-07, #3442).
+
+D3 assumes the pair rule at a method's entry and proves it before each call to
+a method of the same type, for `self`. A local that holds a value of the type
+in any body of the package (a builder such as `sv_sat`'s `s`) is held to the
+same: before each call of a method of the type on that local, the rule is
+proved of the local, from the struct literal that built it (two empty lists
+hold it) through every write to its fields since. In a loop that writes the
+local between calls, the rule over the local is a candidate invariant,
+checked as ADR-361 D4 checks every invariant; the call's other facts
+(`s.place[v] == -1`) come from the call site by D7. A call where the rule is
+not proved leaves the rule unproved for the type, as a method exit that does
+not prove it does, and the checks it would have removed stay.
+
+D7 and D8 were decided by the supervisor as obvious under the language
+principles (`docs/supervisor.md`, *Language decisions*): each applies a rule
+this record or
+[ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) D11 already has to
+a shape it did not name. There is no written form, and only `--bounds` pays.
+
 ## 5. Consequences
 
 The heap in `sv_sat.nika` loses its checked index at `heap_up`'s first read
