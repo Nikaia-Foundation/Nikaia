@@ -233,6 +233,7 @@ pub(crate) fn proofs_write_term(arena: &logic::TermArena, id: i64, out: &mut Str
             out.push_str(",");
             proofs_write_term(arena, a, out);
         },
+        logic::SolverTerm::Read(a, b) => { let a = *a; let b = *b; proofs_write_two("[", arena, a, b, out); },
         logic::SolverTerm::And(parts) => { proofs_write_all("&", arena, parts, out); },
         logic::SolverTerm::Or(parts) => { proofs_write_all("|", arena, parts, out); },
         logic::SolverTerm::Other => { out.push_str("o"); },

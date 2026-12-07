@@ -187,8 +187,24 @@ fn check_core_grammar_call[H: CheckHost](
 		if over_string {
 			state.facts.text_entries.insert(id_of(arg) as i64)
 		}
-		if !over_bytes && !over_text && !given.is_unknown() {
-			state.findings.push(check_core_grammar_input_refused(key, given, span))
+		// **A `@stream` entry reads a byte stream** (#2853, ADR-stream-buffers-v1
+		// D1): an `io::Stream` is read into the pool's buffers, and the items
+		// view them.
+		let over_stream = match given.owned() {
+			Ty::Named { name, args: inner, .. } => (name == "io::Stream" || name == "Stream")
+				&& inner.len() == 0,
+			else => false,
+		} && grammar_a_stream_entry_named(world, key)
+		if over_stream {
+			state.facts.stream_entries.insert(id_of(arg) as i64)
+		}
+		if !over_bytes && !over_text && !over_stream && !given.is_unknown() {
+			state.findings.push(check_core_grammar_input_refused(
+				key,
+				given,
+				grammar_a_stream_entry_named(world, key),
+				span,
+			))
 		}
 		let cut = key.find("::")?.start ?? key.start()
 		// **A grammar's `here` and `span(p)` take the input's kind** (ADR-text-positions-v3
@@ -591,12 +607,21 @@ fn check_core_a_mut_parameter_given_away[H: CheckHost](
 }
 
 /// `NK1282`: an entry handed neither text (a `String`, or a mapping, which is
-/// checked text, ADR-016 D1) nor a `Bytes` (ADR-grammar-input-v1 D1).
+/// checked text, ADR-016 D1) nor a `Bytes` (ADR-grammar-input-v1 D1). A
+/// `@stream` entry also reads an `io::Stream` (ADR-stream-buffers-v1 D1), and
+/// its refusal says so (#3432).
 fn check_core_grammar_input_refused(
 	key: ref String,
 	given: ref Ty,
+	stream: bool,
 	span: ref Span,
 ) -> CheckFinding {
+	if stream {
+		let message = f"`{key}` parses a `String`, a `Bytes` or an `io::Stream`, and is handed a `{given.shown()}`."
+		let notes: Vec[String] = ["A `@stream` grammar entry reads text, bytes or a stream; the argument decides which."]
+		let help: String = "Hand it the text or the bytes to parse, or an `io::Stream`: `io::Stream::stdin()` for standard input."
+		return check_refusal("NK1282", span, message, notes, help)
+	}
 	let message = f"`{key}` parses a `String` or a `Bytes`, and is handed a `{given.shown()}`."
 	let notes: Vec[String] = ["A grammar reads text or bytes; the argument decides which."]
 	let help: String = "Hand it the text or the bytes to parse."

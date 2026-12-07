@@ -1,0 +1,16 @@
+bounds in tests/a_while_local_that_takes_only_the_counters_values_follows_it.nika: 10 indexes, 8 proved; 5 operations, 5 proved
+    10  xs[t]   proved
+    11  t += 1  proved
+    14  xs[p]   proved
+    21  xs[t]   proved
+    21  xs[p]   proved
+    22  t += 1  proved
+    25  xs[p]   proved
+    32  xs[t]   proved
+    36  t + 1   proved
+    39  xs[p]   proved
+    46  t += 1  proved
+    50  xs[p]   checked: a name the loop on line 45 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    57  xs[t]   proved
+    58  t += 1  proved
+    61  xs[p]   checked: a name the loop on line 56 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)

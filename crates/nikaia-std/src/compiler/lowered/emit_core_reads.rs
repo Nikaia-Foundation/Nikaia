@@ -425,7 +425,10 @@ impl EmitState {
         }
         out.push(")");
         if pauses { out.push(&emit_async_pause(&walk)); }
-        if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) { out.push("?"); }
+        if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
+            if pauses { out.push(&emit_async_settle(&walk)); }
+            out.push("?");
+        }
         Ok(true)
     }
     pub(crate) fn emit_read_nested(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &EmitWalk, function: &str, base: &Expr) -> bool {
@@ -745,7 +748,7 @@ impl EmitState {
             } else { out.push(&format!("{}Err(__nikaia_all) => {{ let __nikaia_never: Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({}); match __nikaia_never? {{}} }}\n", inner, failed)); }
         }
         out.push(&format!("{}}}", pad));
-        if deadline != "" { if flow.handled_here { out.push(&format!(" }}){}", emit_async_pause(&walk))); } else { out.push(&format!(") }}){}?", emit_async_pause(&walk))); } }
+        if deadline != "" { if flow.handled_here { out.push(&format!(" }}){}", emit_async_pause(&walk))); } else { out.push(&format!(") }}){}{}?", emit_async_pause(&walk), emit_async_settle(&walk))); } }
         if cap != "" { out.push(" }"); }
         Ok(())
     }

@@ -1,0 +1,12 @@
+// `io::byte_lines()` over an empty standard input hands out no line
+// (Part III 17.1, #3426).
+use std::io
+
+fn main() throws {
+    let mut n = 0
+    for raw in io::byte_lines() {
+        n += 1
+        println(f"{raw.len()}")
+    }
+    println(f"lines: {n}")
+}

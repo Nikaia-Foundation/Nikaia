@@ -1,0 +1,10 @@
+error[NK2707]: This `catch` can't say whether the loop goes on: some errors of the step let the sequence read on, others end it.
+  --> tests/a_loop_catch_without_arms_over_both_kinds_is_refused.nika:8:5
+   |
+ 8 |     for line in io::lines() {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: After `io::IoError::NotText` the sequence reads on; after any other error of `io::IoError` it has ended.
+   = note: A `catch` without arms would mean both, so each kind gets an arm.
+   = help: Write an arm for each kind: `io::IoError::NotText(…) => …` reads on, `else => …` leaves the loop.
+1 other error

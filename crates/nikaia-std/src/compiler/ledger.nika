@@ -224,6 +224,7 @@ pub fn read(written: ref String) -> Ledger throws {
 			LedgerLine::Table { kind, name } => {
 				if section == Section::Function {
 					ledger_borrows_in_order(function)
+					ledger_step_errors(function)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -260,6 +261,7 @@ pub fn read(written: ref String) -> Ledger throws {
 			LedgerLine::Sources => {
 				if section == Section::Function {
 					ledger_borrows_in_order(function)
+					ledger_step_errors(function)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -296,6 +298,7 @@ pub fn read(written: ref String) -> Ledger throws {
 	}
 	if section == Section::Function {
 		ledger_borrows_in_order(function)
+		ledger_step_errors(function)
 		ledger.functions.insert(current.clone(), function)
 	}
 	if section == Section::Kind {
@@ -534,6 +537,10 @@ fn function_key(
 			throw Refused::Because(f"line {n}: `iterates` on a fn is `stream` and nothing else, not `{said}` - a sequence that reads no stream says nothing")
 		}
 		entry.streams = true
+	} else if key == "step_throws" {
+		entry.step_throws = entries(value, n)
+	} else if key == "resumes" {
+		entry.resumes = entries(value, n)
 	} else if key == "consumers" {
 		entry.consumers = entries(value, n)
 	} else if key == "requires" {
@@ -715,6 +722,33 @@ fn throws_through(value: ref String) -> Vec[String] {
 		}
 	}
 	return names
+}
+
+// **The step errors a `[fn."…"]` table names go into the sequence it hands
+// back** (ADR-loop-failure-v2 D8): `step_throws` replaces the unnamed failure
+// of a written `Seq[T] throws`, and `resumes` says after which the walk goes
+// on.
+fn ledger_step_errors(mut entry: FnContract) {
+	if entry.step_throws.len() == 0 && entry.resumes.len() == 0 {
+		return
+	}
+	let mut signature = entry.signature?.clone() ?? return
+	let result = signature.result?.clone() ?? return
+	signature.result = match result {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, .. } => Ty::Seq {
+			item: item.clone(),
+			is_sync: is_sync,
+			pauses: pauses,
+			fails: if entry.step_throws.len() > 0 { entry.step_throws.clone() } else {
+				fails.clone()
+			},
+			resumes: entry.resumes.clone(),
+			parallel: parallel,
+			shape: shape.clone(),
+		},
+		else => return,
+	}
+	entry.signature = signature
 }
 
 // **A per-view `returns` names its parameters in the order of its paths**;

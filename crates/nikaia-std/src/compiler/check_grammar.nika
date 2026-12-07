@@ -85,6 +85,24 @@ fn grammar_a_stream_entry(
 		&& a_sequence_type(result)
 }
 
+/// **Whether `key`, `G::rule`, names a `@stream` entry of this file or one
+/// beside it** (#2853): the entries an `io::Stream` is handed to.
+fn grammar_a_stream_entry_named(world: ref CheckWorld, key: ref String) -> bool sync {
+	let parts: Vec[String] = key.split("::").map(fn(p) { p.clone() }).collect()
+	if parts.len() != 2 {
+		return false
+	}
+	if grammar_a_stream_entry_in(world.here, parts[0], parts[1]) {
+		return true
+	}
+	for view in world.beside {
+		if grammar_a_stream_entry_in(view, parts[0], parts[1]) {
+			return true
+		}
+	}
+	return false
+}
+
 fn grammar_a_stream_entry_in(
 	view: ref ParsedView,
 	book: ref String,

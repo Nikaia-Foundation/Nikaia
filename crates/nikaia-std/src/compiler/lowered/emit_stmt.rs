@@ -442,7 +442,7 @@ impl EmitState {
                 }
                 self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, here.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), None))?;
             },
-            Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => { let caught = *caught; let mutable = *mutable; self.emit_stmt_for(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), span, depth, here, scope)?; },
+            Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => { let caught = *caught; let mutable = *mutable; self.emit_stmt_for(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), span, depth, here, scope)?; },
             Stmt::Break => { self.emit_stmt_jump(out, "break", &here)?; },
             Stmt::Continue => { self.emit_stmt_jump(out, "continue", &here)?; },
             Stmt::Return(value) => {
@@ -1306,6 +1306,43 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn emit_stmt_resumed_arms(&self, block: &Block) -> Block {
+        if block.stmts.len() != 1 { return block.clone(); }
+        let at = unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span.clone();
+        let (value, arms, id) = match &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.node {
+            Stmt::Expr(matched) => match matched {
+                Expr::Match { value, arms, id } => { let value = nikaia_std::boxed::open(value); let id = *id; (value.clone(), arms.copy_owned(), id) },
+                _ => return block.clone(),
+            },
+            _ => return block.clone(),
+        };
+        let mut changed = false;
+        let mut out: Vec<MatchArm> = vec![];
+        out.reserve(arms.iter().size_hint().0); for arm in arms.iter() {
+            if !self.facts.resuming_arms.contains(&(id_of(&arm.body) as i64)) {
+                out.push(arm.clone());
+                continue;
+            }
+            changed = true;
+            let body = match &arm.body {
+                Expr::Block(inner, inner_id) => {
+                    let inner_id = *inner_id;
+                    let mut stmts = inner.stmts.copy_owned();
+                    stmts.push(Spanned::new(Stmt::Continue, at.clone()));
+                    Expr::Block(Block { stmts }, inner_id)
+                },
+                _ => Expr::Block(Block { stmts: vec![Spanned::new(Stmt::Expr(arm.body.clone()), at.clone()), Spanned::new(Stmt::Continue, at.clone())] }, fresh_id()),
+            };
+            out.push(MatchArm { pattern: arm.pattern.clone(), guard: match arm.guard.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, body });
+        }
+        if !changed { return block.clone(); }
+        Block { stmts: vec![Spanned::new(Stmt::Expr(Expr::Match { value: nikaia_std::block::Boxed::new(value), arms: out, id }), at)] }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_for_walked<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, bindings: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], iter: &Expr, body: &Block, handler: Option<&Block>, caught: Option<&winnow_grammar::Symbol>, at: i64, key: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let each = handler.is_none() && self.emit_stmt_each_walk(world, iter, at, &flow);
@@ -1315,16 +1352,17 @@ impl EmitState {
         let mut handled = "";
         let mut stepped_by: Option<String> = None;
         if handler.is_some() {
-            let block = match handler { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            let block = self.emit_stmt_resumed_arms(match handler { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) });
             let mut written = EmitOut::empty();
             let mut name: String = String::from("_");
             let named = match caught {
                 None => String::from("error"),
                 Some(word) => emit_text(world, *word),
             };
-            if host.block_mentions(block, &named) { name = self.emit_stmt_local(&named); }
-            self.emit_stmt_block_opening_with(world, walk, &mut written, host, block, depth + 2, flow.inside_a_loop(), scope, &EmitTail::Statement, None)?;
-            stepped_by = Some(format!(" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({}) => {{ {} break }} }}", name, written.buf));
+            if host.block_mentions(&block, &named) { name = self.emit_stmt_local(&named); }
+            self.emit_stmt_block_opening_with(world, walk, &mut written, host, &block, depth + 2, flow.inside_a_loop(), scope, &EmitTail::Statement, None)?;
+            let ends = if self.facts.resuming_loops.contains(&key) { "continue" } else { "break" };
+            stepped_by = Some(format!(" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({}) => {{ {} {} }} }}", name, written.buf, ends));
             handled = "#[allow(unreachable_code)] ";
         }
         let mut each: Vec<String> = vec![];
@@ -1548,7 +1586,7 @@ impl EmitState {
         let mut allowed = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
         if mutable && names.len() > 1 { allowed = "#[allow(unused_mut)] "; }
         let bound = emit_stmt_tuple_pattern(&names, shape);
-        let lent = self.facts.lent_stream_loops.contains(&at);
+        let lent = self.facts.lent_stream_loops.contains(&at) || self.facts.stream_read_loops.contains(&at);
         let one = if lent { "__wg_one" } else { "__wg_one.clone()" };
         let mut inner = EmitOut::empty();
         inner.push(&format!("let mut __nikaia_went_on = false; let __nikaia_ran: ::core::result::Result<::std::option::Option<_>, {}> = (|| {{ ", scope.channel));

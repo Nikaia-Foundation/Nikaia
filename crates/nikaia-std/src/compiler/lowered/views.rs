@@ -2577,7 +2577,7 @@ pub(crate) fn rsrc_function(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Opt
                     sources.push(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string()));
                     if rsrc_held_by_value(unit, asked, arg, (own_contract).as_ref(), position) { held.insert(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); }
                 }
-                position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
+                position += 1;
             }
             declared.reserve(config.iter().size_hint().0); for option in config.iter() {
                 declared.push((option.name, option.ty.clone()));
@@ -2927,7 +2927,7 @@ pub(crate) fn places_of(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<
                     places.insert(nikaia_std::block::Text::from(named.to_string()));
                     sources.push(nikaia_std::block::Text::from(named.to_string()));
                 } else if !arg.mutable && (*arg.ty.code).is_none() && (rsrc_plain_text(asked, &arg.ty) || arg.ty.is_view) && (arg.ty.is_view || rsrc_lent(asked, (own_contract).as_ref(), position)) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && rsrc_text_list(unit, asked, &arg.ty) && rsrc_lent(asked, (own_contract).as_ref(), position) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && rsrc_views_inside(&arg.ty) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && !rsrc_lent(asked, (own_contract).as_ref(), position) && rsrc_type_holds_view(asked, &arg.ty) { sources.push(nikaia_std::block::Text::from(named.to_string())); }
-                position += 1;
+                position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             }
             if places.is_empty() || sources.is_empty() { return; }
             let mut declared: Vec<(winnow_grammar::Symbol, Type)> = vec![];

@@ -80,12 +80,13 @@ fn walks_by_value(contract: ref FnContract) -> bool {
 /// made from does, and - for a callee that ends by length - only where they
 /// are all sized.
 fn shape_through(contract: ref FnContract, receiver: ref Ty, found: ref Vec[Ty], result: Ty) -> Ty {
-	let (item, is_sync, pauses, fails, parallel, written) = match result {
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => (
+	let (item, is_sync, pauses, fails, resumes, parallel, written) = match result {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => (
 			item.clone(),
 			is_sync,
 			pauses,
 			fails.clone(),
+			resumes.clone(),
 			parallel,
 			shape.clone(),
 		),
@@ -140,6 +141,7 @@ fn shape_through(contract: ref FnContract, receiver: ref Ty, found: ref Vec[Ty],
 		is_sync: is_sync,
 		pauses: pauses,
 		fails: failures_joined(fails, failing_set),
+		resumes: resumes,
 		parallel: on_every_core,
 		shape: Shape {
 			ends: written.ends && ends,
@@ -244,11 +246,12 @@ fn a_paused_chain(key: ref String, on: ref Ty) -> bool {
 fn a_pausing_sequence(result: Ty, on: ref Ty) -> Ty {
 	let on_fails = sequence_failures(on)
 	return match result {
-		Ty::Seq { item, fails, parallel, shape, .. } => Ty::Seq {
+		Ty::Seq { item, fails, resumes, parallel, shape, .. } => Ty::Seq {
 			item: item.clone(),
 			is_sync: false,
 			pauses: true,
 			fails: failures_joined(fails, on_fails),
+			resumes: resumes.clone(),
 			parallel: parallel,
 			shape: Shape {
 				ends: false,

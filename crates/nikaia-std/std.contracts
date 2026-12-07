@@ -841,14 +841,38 @@ signature = "() -> Vec[u8]"
 #
 # A line that is not UTF-8 fails with `NotText`, whose `line` the reader counts
 # a buffer at a time; `numbered: false` counts nothing, and `line` is `null`
-# (ADR-not-text-v1 D4).
+# (ADR-not-text-v1 D4). A step fails with `io::IoError`; after `NotText` the
+# next line is read (the reader passed the bad line), after any other error the
+# walk ends: a loop catch arm on `NotText` falls through to the next step
+# (ADR-loop-failure-v2 D8, ADR-iterator-v2 D9).
 [fn."io::lines"]
 pub = true
 panics = false
 provenance = "untrusted"
 iterates = "stream"
+step_throws = ["io::IoError"]
+resumes = ["io::IoError::NotText"]
 touches = ["stdin write"]
 signature = "(; numbered: bool = true) -> Seq[ref String] pauses throws"
+
+# Standard input, one line at a time, **as bytes** (Part III 17.1,
+# ADR-not-text-v1 Option D): each line without its `\n`, text or not, and a
+# final line without a newline is still a line.
+#
+# It reads from the buffer `io::lines`, `io::read_line` and `io::read_exact`
+# read from, so the four can be mixed, and counts the lines it hands out in
+# their count, so a later `NotText` still says its line. The lines are owned,
+# for the reason `io::lines`'s are: a stream's bytes are gone once consumed.
+# A step fails with `io::IoError` only where the input cannot be read, never
+# on encoding: there is no `NotText` to resume after and no `numbered:`. The
+# lines are **untrusted** unless `[trust]` says `stdin = true` (ADR-trust-v1).
+[fn."io::byte_lines"]
+pub = true
+panics = false
+provenance = "untrusted"
+step_throws = ["io::IoError"]
+touches = ["stdin write"]
+signature = "() -> Seq[Bytes] pauses throws"
 
 # The whole of standard input, as text.
 #
@@ -889,6 +913,48 @@ throws = ["io::IoError"]
 provenance = "untrusted"
 touches = ["stdin write"]
 signature = "(n: i64) -> Bytes"
+
+# **A byte stream** (ADR-stream-buffers-v1 D1, #2853; the name the supervisor
+# confirmed, 2026-12-06): input read in order and not held whole, made from
+# standard input (`io::Stream::stdin()`) or from a file opened as a stream
+# (`io::Stream::file(path, root)`). `read` hands over the next bytes a buffer at
+# a time; a `@stream` grammar entry takes it as it takes a `String`, and its
+# items view the buffers of the walk's pool (ADR-grammar-typed-read-v2 D7). What
+# it reads is from outside the program, so it is **untrusted**
+# (ADR-trust-v1).
+[type."io::Stream"]
+pub = true
+crosses = true
+
+# Standard input, read as a stream. What `io::read_line` and `io::read_exact`
+# read ahead comes first, so a header read with them leaves the rest here.
+[fn."io::Stream::stdin"]
+pub = true
+panics = false
+sync = true
+touches = ["stdin write"]
+signature = "() -> io::Stream"
+
+# A file opened to be read as a stream, from its start. It fails where the file
+# cannot be opened.
+[fn."io::Stream::file"]
+pub = true
+panics = false
+sync = true
+touches = ["file(path) read"]
+throws = ["io::IoError"]
+signature = "(path: ref fs::Path, root: ref fs::Root) -> io::Stream"
+
+# Bytes into `into`, the next the stream has; how many, `0` at its end. It
+# fails where the stream cannot be read.
+[fn."io::Stream::read"]
+pub = true
+panics = false
+sync = true
+touches = ["handle(self) write"]
+throws = ["io::IoError"]
+signature = "(mut self: ref io::Stream, mut into: Vec[u8]) -> i64"
+ensures = ["0 <= result", "result <= into.len()"]
 
 # Each element through a function, as a new list.
 #
@@ -6624,6 +6690,13 @@ crosses = true
 # is a place the function around it can fail from, and that function says
 # `throws`.
 [type."io::Lines"]
+pub = true
+iterates = "throws"
+
+# Standard input, one line at a time, as bytes (`io::byte_lines`). A step of
+# it can fail, because a step reads the pipe, so a `for` over it is a place
+# the function around it can fail from.
+[type."io::ByteLines"]
 pub = true
 iterates = "throws"
 

@@ -1,0 +1,9 @@
+error[NK2706]: `continue` after an error that ends the sequence.
+  --> tests/a_loop_catch_continue_after_the_end_is_refused.nika:9:13
+   |
+ 9 |     } catch {
+   |             ^
+   |
+   = note: After this error the sequence can't be asked for another element; only `io::IoError::NotText` lets it read on.
+   = help: Leave the loop with `break`, or hand the error on with `throw error`.
+1 other error

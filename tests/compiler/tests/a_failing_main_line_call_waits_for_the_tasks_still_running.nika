@@ -1,0 +1,55 @@
+// A failure at a paused main-line call of a group waits for the group's
+// statement tasks still running, and their failures are joined
+// to it with `and then:` (ADR-async-v7 D21, "Early exit waits; it does not
+// cancel", #3267). The task still sleeps where the main line fails; dropped
+// at its pause, its failure was lost.
+
+use std::time
+
+enum LoadError {
+	Missing(String),
+	Broken(String),
+}
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		match self {
+			LoadError::Missing(w) => { return f"{w} is missing" }
+			LoadError::Broken(w) => { return f"{w} is broken" }
+		}
+	}
+}
+
+fn load_later(which: String, wait: i64) -> String throws {
+	time::sleep(wait.millis())
+	if which == "a" { throw LoadError::Missing(which) }
+	throw LoadError::Broken(which)
+}
+
+
+fn plain() -> String throws {
+	async {
+		async load_later("b", 50)
+		let x = load_later("a", 1)
+		println(x)
+	}
+	return ""
+}
+
+fn nested(go: bool) -> String throws {
+	async {
+		async load_later("b", 50)
+		if go {
+			let x = load_later("a", 1)
+			println(x)
+		}
+	}
+	return ""
+}
+
+fn main() throws {
+	let a = plain() catch { error.full() }
+	println(a)
+	let b = nested(true) catch { error.full() }
+	println(b)
+}

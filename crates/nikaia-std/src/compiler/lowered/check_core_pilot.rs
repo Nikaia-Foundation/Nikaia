@@ -78,7 +78,12 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
             _ => false,
         };
         if over_string { state.facts.text_entries.insert(id_of(arg) as i64); }
-        if !over_bytes && !over_text && !given.is_unknown() { state.findings.push(check_core_grammar_input_refused(key, &given, span)); }
+        let over_stream = match given.owned() {
+            Ty::Named { ref name, args: ref inner, .. } => (name == "io::Stream" || name == "Stream") && inner.is_empty(),
+            _ => false,
+        } && grammar_a_stream_entry_named(world, key);
+        if over_stream { state.facts.stream_entries.insert(id_of(arg) as i64); }
+        if !over_bytes && !over_text && !over_stream && !given.is_unknown() { state.findings.push(check_core_grammar_input_refused(key, &given, grammar_a_stream_entry_named(world, key), span)); }
         let cut = nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into());
         if over_bytes && cut > key.start() {
             state.facts.bytes_entries.insert(id_of(arg) as i64);
@@ -317,7 +322,13 @@ pub(crate) fn check_core_a_mut_parameter_given_away<H: CheckHost>(state: &mut Ch
     state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: a `mut` parameter is only borrowed.", name), notes, Some(help)));
 }
 
-pub(crate) fn check_core_grammar_input_refused(key: &str, given: &Ty, span: &Span) -> CheckFinding {
+pub(crate) fn check_core_grammar_input_refused(key: &str, given: &Ty, stream: bool, span: &Span) -> CheckFinding {
+    if stream {
+        let message = format!("`{}` parses a `String`, a `Bytes` or an `io::Stream`, and is handed a `{}`.", key, given.shown());
+        let notes: Vec<String> = vec![String::from("A `@stream` grammar entry reads text, bytes or a stream; the argument decides which.")];
+        let help: String = String::from("Hand it the text or the bytes to parse, or an `io::Stream`: `io::Stream::stdin()` for standard input."); #[allow(clippy::redundant_locals)] let notes = notes;
+        return check_refusal("NK1282", span, message, notes, Some(help));
+    }
     let message = format!("`{}` parses a `String` or a `Bytes`, and is handed a `{}`.", key, given.shown());
     let notes: Vec<String> = vec![String::from("A grammar reads text or bytes; the argument decides which.")];
     let help: String = String::from("Hand it the text or the bytes to parse."); #[allow(clippy::redundant_locals)] let notes = notes;

@@ -1421,13 +1421,8 @@ fn check_core_expr_throw[H: CheckHost](
 
 /// `break` and `continue` where an expression stands.
 fn check_core_expr_jump(mut state: CheckState, word: ref String, span: ref Span) -> Ty sync {
-	if state.flow.loops == 0 {
-		state.a_jump_with_nowhere_to_go(word, span)
-	}
-	state.failing_cleanups_left(span)
-	// **A jump leaves the views bound inside its loop** (ADR-views-v4 D19).
-	state.a_way_out(word, "", span)
-	return Ty::Unknown
+	// The statement's own rules, `NK2706` among them (ADR-loop-failure-v2 D8).
+	return check_core_stmt_jump(state, word, span)
 }
 
 /// Whether the program declares the grammar `name` with one entry.

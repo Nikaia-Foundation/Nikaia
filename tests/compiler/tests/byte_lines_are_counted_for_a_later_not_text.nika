@@ -1,0 +1,22 @@
+// `io::byte_lines()` counts the lines it hands out in the count `io::lines()`
+// keeps (Part III 17.1, ADR-not-text-v1 D3, #3426): two lines read as bytes,
+// then `io::lines()` meets a line that is not UTF-8 and its `NotText` says
+// line 3.
+use std::io
+
+fn main() throws {
+    let mut n = 0
+    for raw in io::byte_lines() {
+        println(f"bytes: {raw.text()}")
+        n += 1
+        if n == 2 {
+            break
+        }
+    }
+    for line in io::lines() {
+        println(f"text: {line}")
+    } catch {
+        io::IoError::NotText(_) => println(f"skipped: {error}")
+        else => throw error
+    }
+}

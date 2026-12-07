@@ -24,6 +24,7 @@ pub(crate) fn term_rank(term: &SolverTerm, arrow: bool) -> i64 {
         SolverTerm::Mul(_, _) => 5,
         SolverTerm::Quot(_, _) => 5,
         SolverTerm::Neg(_) => 6,
+        SolverTerm::Read(_, _) => 7,
         SolverTerm::Not(_) => 6,
         _ => 7,
     }
@@ -59,6 +60,11 @@ pub(crate) fn term_whole(id: i64, arrow: bool, term_of: &mut dyn FnMut(i64) -> S
         SolverTerm::Sub(a, b) => term_binary("-", a, b, r, arrow, &mut &mut *term_of),
         SolverTerm::Mul(a, b) => term_binary("*", a, b, r, arrow, &mut &mut *term_of),
         SolverTerm::Quot(a, k) => format!("{} / {}", term_inner(a, r, arrow, &mut &mut *term_of), k),
+        SolverTerm::Read(a, b) => {
+            let list = term_whole(a, arrow, &mut &mut *term_of);
+            let index = term_whole(b, arrow, &mut &mut *term_of);
+            if list.ends_with("[]") { format!("{}[{}]", nikaia_std::index::or(list.strip_suffix("[]"), || ""), index) } else { format!("{}[{}]", list, index) }
+        },
         SolverTerm::Le(a, b) => term_binary("<=", a, b, r, arrow, &mut &mut *term_of),
         SolverTerm::Lt(a, b) => term_binary("<", a, b, r, arrow, &mut &mut *term_of),
         SolverTerm::Ge(a, b) => term_binary(">=", a, b, r, arrow, &mut &mut *term_of),

@@ -101,6 +101,13 @@ pub enum Ty {
 		/// it opens them; `["?"]` where nobody named them (a written
 		/// `throws`). In place of a `can_throw` flag.
 		fails: Vec[String],
+		/// **The errors after which the next step goes on**
+		/// (ADR-loop-failure-v2 D8, ADR-iterator-v2 D9): enum variants of a
+		/// type in `fails`, written `Type::Variant`, from the producer's
+		/// `resumes = [...]`; a loop catch arm on one of them falls through to
+		/// the next step, any other error ends the walk. Empty for a walk a
+		/// chain made: a chain stops at its first error.
+		resumes: Vec[String],
 		parallel: bool,
 		shape: Shape,
 	},
@@ -259,7 +266,7 @@ pub fn text(ty: ref Ty) -> String {
 		// `T?` and never `Option[T]`: the program cannot write the second.
 		Ty::Nullable(inner) => f"{text(inner)}?",
 		Ty::Named { name, args, view } => named_text(name, args, view),
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => sequence(
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, .. } => sequence(
 			text(item),
 			is_sync,
 			pauses,
@@ -565,7 +572,7 @@ fn ty_shown(ty: ref Ty) -> String {
 			can_throw,
 			spelled,
 		),
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => sequence(
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, .. } => sequence(
 			ty_shown(item),
 			is_sync,
 			pauses,
@@ -1355,6 +1362,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
 		is_sync: is_sync,
 		pauses: pauses,
 		fails: if can_throw { unnamed_failure() } else { [] },
+		resumes: [],
 		parallel: parallel,
 		shape: shape,
 	}
@@ -2026,6 +2034,14 @@ pub struct FnContract {
 	/// or in a place counted while building (D2, `NK2308`). Written only
 	/// where it holds.
 	pub streams: bool,
+	/// **What a step of the sequence it hands back fails with**
+	/// (ADR-loop-failure-v2 D8, `step_throws = [...]`): the names a written
+	/// `Seq[T] throws` cannot carry. Empty where the signature says it.
+	pub step_throws: Vec[String],
+	/// **The step errors after which the walk goes on**
+	/// (ADR-loop-failure-v2 D8, `resumes = [...]`): `Type::Variant` names of a
+	/// type in `step_throws`, carried into the result's `Ty::Seq`.
+	pub resumes: Vec[String],
 	/// **The consumers a sequence this function produces has of its own**
 	/// (ADR-375 D4, Part III's `Seq`): `count`, `nth`, `last` written right
 	/// after the call are the producer's, not the general walk.
@@ -2098,6 +2114,8 @@ impl FnContract {
 			pieces: false,
 			interns: false,
 			streams: false,
+			step_throws: [],
+			resumes: [],
 			consumers: [],
 			requires: [],
 			ensures: [],
@@ -2473,7 +2491,7 @@ impl Ty {
 					return function_fits(params, result, is_sync, can_throw, expected)
 				}
 			}
-			Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => {
+			Ty::Seq { item, is_sync, pauses, fails, parallel, shape, .. } => {
 				if a_sequence_type(expected) {
 					return sequence_fits(
 						item,
@@ -2526,11 +2544,12 @@ impl Ty {
 				can_throw: can_throw,
 				spelled: spelled.clone(),
 			},
-			Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+			Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 				item: item.erase(parameters),
 				is_sync: is_sync,
 				pauses: pauses,
 				fails: fails.clone(),
+				resumes: resumes.clone(),
 				parallel: parallel,
 				shape: shape.clone(),
 			},
@@ -2559,11 +2578,12 @@ impl Ty {
 				can_throw: can_throw,
 				spelled: spelled.clone(),
 			},
-			Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+			Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 				item: item.parameterise(parameters),
 				is_sync: is_sync,
 				pauses: pauses,
 				fails: fails.clone(),
+				resumes: resumes.clone(),
 				parallel: parallel,
 				shape: shape.clone(),
 			},
@@ -2767,7 +2787,7 @@ fn sequence_fits(
 	expected: ref Ty,
 ) -> bool {
 	return match expected {
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => found.fits(item)
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, .. } => found.fits(item)
 			&& (never_pauses || !is_sync)
 			&& (!may_pause || pauses)
 			&& (!fails_found || fails.len() > 0)
@@ -3002,11 +3022,12 @@ pub fn substitute(ty: ref Ty, bound: ref collections::BTreeMap[String, Ty]) -> T
 			can_throw: can_throw,
 			spelled: spelled.clone(),
 		},
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 			item: substitute(item, bound),
 			is_sync: is_sync,
 			pauses: pauses,
 			fails: fails.clone(),
+			resumes: resumes.clone(),
 			parallel: parallel,
 			shape: shape.clone(),
 		},
@@ -3097,11 +3118,12 @@ pub fn qualify(ty: ref Ty, module: ref String, declared: ref collections::BTreeS
 			slice: slice,
 			mutable: mutable,
 		},
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 			item: qualify(item, module, declared),
 			is_sync: is_sync,
 			pauses: pauses,
 			fails: fails.clone(),
+			resumes: resumes.clone(),
 			parallel: parallel,
 			shape: shape.clone(),
 		},
@@ -3164,11 +3186,12 @@ pub fn renamed(ty: ref Ty, renames: ref collections::BTreeMap[String, String]) -
 			slice: slice,
 			mutable: mutable,
 		},
-		Ty::Seq { item, is_sync, pauses, fails, parallel, shape } => Ty::Seq {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => Ty::Seq {
 			item: renamed(item, renames),
 			is_sync: is_sync,
 			pauses: pauses,
 			fails: fails.clone(),
+			resumes: resumes.clone(),
 			parallel: parallel,
 			shape: shape.clone(),
 		},

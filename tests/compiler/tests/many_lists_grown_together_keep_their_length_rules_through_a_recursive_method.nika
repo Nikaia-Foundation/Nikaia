@@ -1,0 +1,104 @@
+// The length rules among many lists one method grows together are found
+// although a recursive method with several exits walks them all (#3270,
+// SvSimplex's variable lists; the fix for #2786 checks the candidates in
+// batches under the fact cap): `upper[i]`, `touched[i]` and the others
+// below `bound_at.len()` are proved.
+
+struct Table {
+	bound_at: Vec[i64],
+	lower: Vec[i64],
+	upper: Vec[i64],
+	values: Vec[i64],
+	touched: Vec[bool],
+	row_of: Vec[i64],
+	var_col: Vec[i64],
+	col_rows: Vec[i64],
+	col_count: Vec[i64],
+	gcd_in: Vec[bool],
+	rows: Vec[i64],
+}
+
+impl Table {
+	pub fn new_var(ref mut self, lo: i64, hi: i64) -> i64 {
+		let v = self.bound_at.len()
+		self.bound_at.push(-1)
+		self.lower.push(lo)
+		self.upper.push(hi)
+		self.values.push(0)
+		self.touched.push(false)
+		self.row_of.push(-1)
+		self.var_col.push(v)
+		self.col_rows.push(0)
+		self.col_count.push(0)
+		self.gcd_in.push(false)
+		v
+	}
+
+	pub fn add_row(ref mut self, x: i64) {
+		self.rows.push(x)
+	}
+
+	/// Recursive, with several exits, reading every list.
+	pub fn check(ref mut self, depth: i64) -> bool {
+		if depth > 8 {
+			return false
+		}
+		let mut changed = false
+		for v in 0..<self.bound_at.len() {
+			if self.values[v] < self.lower[v] {
+				self.values[v] = self.lower[v]
+				self.touched[v] = true
+				changed = true
+			} else if self.values[v] > self.upper[v] {
+				self.values[v] = self.upper[v]
+				self.touched[v] = true
+				changed = true
+			}
+			if self.row_of[v] >= 0 && self.gcd_in[v] {
+				self.col_count[v] += 1
+				return self.check(depth + 1)
+			}
+			self.col_rows[v] = self.var_col[v]
+			self.bound_at[v] = depth
+		}
+		if changed {
+			return self.check(depth + 1)
+		}
+		true
+	}
+}
+
+pub fn pick(t: ref Table, i: i64) -> i64 {
+	if i >= 0 && i < t.bound_at.len() {
+		let u = t.upper[i]
+		let l = t.lower[i]
+		if t.values[i] >= l && t.row_of[i] != t.var_col[i] && t.col_count[i] >= t.col_rows[i] {
+			if t.touched[i] || t.gcd_in[i] {
+				return l
+			}
+		}
+		return u
+	}
+	0
+}
+
+fn main() throws {
+	let mut t = Table {
+		bound_at: [],
+		lower: [],
+		upper: [],
+		values: [],
+		touched: [],
+		row_of: [],
+		var_col: [],
+		col_rows: [],
+		col_count: [],
+		gcd_in: [],
+		rows: [],
+	}
+	let a = t.new_var(1, 5)
+	let b = t.new_var(-3, 2)
+	t.add_row(a + b)
+	println(f"{t.check(0)}")
+	println(f"{pick(t, a)} {pick(t, b)} {pick(t, 7)}")
+}

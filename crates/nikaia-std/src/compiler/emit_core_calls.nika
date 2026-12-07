@@ -1631,7 +1631,8 @@ impl EmitState {
 		// **ADR-055 D2: the `.await` goes before the `?`**, and the order is not a
 		// choice: the future is what can fail, so it has to be driven before
 		// there is a `Result` to propagate. `f().await?` and never `f()?.await`.
-		if pausing != null || awaits_a_parameter || (decided && !settled) {
+		let paused = pausing != null || awaits_a_parameter || (decided && !settled)
+		if paused {
 			out.push(emit_async_pause(walk))
 		}
 		if settled {
@@ -1657,6 +1658,9 @@ impl EmitState {
 			)) {
 				if code_fails {
 					out.push(self.box_into_channel(world, scope))
+				}
+				if paused {
+					out.push(emit_async_settle(walk))
 				}
 				out.push("?")
 			}
@@ -1781,6 +1785,9 @@ impl EmitState {
 				}
 				if fails && flow.can_throw && !flow.caught {
 					out.push(self.box_into_channel(world, scope))
+					if pauses {
+						out.push(emit_async_settle(walk))
+					}
 					out.push("?")
 				}
 				return true
@@ -3989,6 +3996,9 @@ impl EmitState {
 		}
 		let fails = self.method_can_fail(on_node)
 		if flow.can_throw && !flow.caught && fails {
+			if self.method_pauses(on_node) {
+				out.push(emit_async_settle(walk))
+			}
 			out.push("?")
 		}
 		// **A length that can fail is already an `i64`** (`fs::File::len`, #546):
@@ -4299,6 +4309,7 @@ impl EmitState {
 		}
 		out.push(emit_async_pause(walk))
 		if !plain && flow.can_throw && !flow.caught && self.method_can_fail(on_node) {
+			out.push(emit_async_settle(walk))
 			out.push("?")
 		}
 		return true
@@ -5202,6 +5213,7 @@ impl EmitState {
 		out.push(f"}} Ok({result}) }})")
 		out.push(emit_async_pause(walk))
 		if flow.can_throw && !flow.caught {
+			out.push(emit_async_settle(walk))
 			out.push("?")
 		}
 		return true

@@ -1,0 +1,32 @@
+/// A call to a function of the package's other file is refuted at the call
+/// (`NK1207`, ADR-269 D5, D18) whichever file is lowered first: here the
+/// callee's file sorts after `main.nika` (#3264; the order where it comes
+/// first is in `a_call_into_another_file_proves_the_precondition`). Before
+/// the fix the build said nothing, and only `need`'s checked entry stopped
+/// the run.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"ptwo\"\nversion = \"0.1.0\"\n")
+	fs::write("src/zpart.nika", tmp, "pub fn need(n: i64) -> i64 {\n\tassert(n >= 1)\n\treturn n\n}\n")
+	fs::write("src/main.nika", tmp, "fn main() throws {\n\tprintln(need(0))\n}\n")
+	let built = process::run(toolchain(), ["build"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	println(f"exit {built.code}")
+	for line in built.stderr.lines() {
+		if line.starts_with("error[") || line.contains("precondition of") {
+			println(line.trim())
+		}
+	}
+}

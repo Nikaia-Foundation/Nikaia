@@ -2031,6 +2031,17 @@ fn emit_async_wait(gates: ref Vec[i64]) -> String {
 	return out
 }
 
+/// **How a group's gate is made** (ADR-async-v7 D18, D45): it counts
+/// atomically (`sent`) where a task under it moves to the pool, `inner` the
+/// group's emitted body; plainly (`new`) elsewhere, where every task under
+/// it stays on its thread.
+fn emit_gate_made(inner: ref String) -> String {
+	if inner.contains("nikaia_std::task::moved(") {
+		return "sent"
+	}
+	"new"
+}
+
 /// **What starts the waiting tasks of the gates around** (D37): the
 /// innermost gated group's `Waiting`, which asks the outer ones too; `""`
 /// where no gate is around.
@@ -2129,6 +2140,20 @@ fn emit_async_pause(walk: ref EmitWalk) -> String {
 		return ".await"
 	}
 	return f".on_line(&{line}).await"
+}
+
+/// **A failure of a paused call on a gated group's main line waits for the
+/// group's tasks first** (ADR-async-v7 D21, "Early exit waits; it does not
+/// cancel", #3267): written between the pause and its `?`, it runs every
+/// task still running to its end, so their failures join this one with
+/// `and then:` instead of being dropped at their pause. `""` outside a gated
+/// main line, where a task's own groups settle in its body.
+fn emit_async_settle(walk: ref EmitWalk) -> String {
+	let line = emit_async_line(walk.async_gates)
+	if line == "" {
+		return ""
+	}
+	return f".settled_on(&{line}).await"
 }
 
 /// **A child's `join` on a gated group's main line** (D37, D38, #3396): as
@@ -3570,10 +3595,11 @@ impl EmitState {
 			if outer != "" {
 				waiting = f"nikaia_std::task::Waiting::nested(&{outer}, &{name}_gate)"
 			}
+			let made = emit_gate_made(inner.buf)
 			// The block is bound, not the tail (#990): a block holding only its
 			// value is otherwise rustc's `unused_braces`, shown to the user.
 			body.push_around(
-				f"{{ let {name}_gate = nikaia_std::task::Gate::new({name}_limit, {name}_admission); let {name}_waiting = {waiting}; #[allow(unused_braces)] let __grouped = {mark}; __grouped }}",
+				f"{{ let {name}_gate = nikaia_std::task::Gate::{made}({name}_limit, {name}_admission); let {name}_waiting = {waiting}; #[allow(unused_braces)] let __grouped = {mark}; __grouped }}",
 				mark,
 				inner,
 			)

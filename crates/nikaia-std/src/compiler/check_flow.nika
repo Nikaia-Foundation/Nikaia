@@ -182,6 +182,16 @@ pub struct CheckFlow {
 	pub guarded: CheckGuarded?,
 	/// How many loops are open around the statement, from the nearest boundary.
 	pub loops: i64,
+	/// **The loop level a loop catch arm that ends its loop stands at**, 0
+	/// outside one (ADR-loop-failure-v2 D8): a `continue` at that level is
+	/// `NK2706`.
+	pub ended_at: i64,
+	/// **The bodies of the loop catch arms that end their loop**, by their
+	/// nodes (ADR-loop-failure-v2 D8).
+	pub ending_arms: collections::BTreeSet[i64],
+	/// **The errors the walk of the nearest loop `catch` with arms reads on
+	/// after**, as `NK2706`'s note lists them; empty where it names none.
+	pub resuming_names: String,
 	/// **How many right sides of `&&` / `||` stand around the expression**
 	/// (#1567): one runs only where its left side lets it, so a divisor the
 	/// checker folds to zero there is left to the walk (`NK1207`), which reads
@@ -680,6 +690,9 @@ impl CheckFlow {
 			caught_one: null,
 			guarded: null,
 			loops: 0,
+			ended_at: 0,
+			ending_arms: collections::BTreeSet(),
+			resuming_names: "",
 			short_circuited: 0,
 			barrier: null,
 			async_group: null,

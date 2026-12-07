@@ -765,6 +765,15 @@ pub(crate) fn stream_item_rule(world: &EmitWorld<'_, '_, '_, '_>, pattern: &Patt
 pub(crate) fn emit_stream_each(item: &str, emitting: bool, batched: bool) -> String {
     let mut send = "match __wg_tx.send(Ok(__wg_one.clone())) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) }";
     if batched { send = "{ __wg_batch.push(Ok(__wg_one.clone())); if __wg_batch.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut __wg_batch, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"; }
+    emit_stream_each_sending(item, emitting, send)
+}
+
+pub(crate) fn emit_stream_each_refilled(item: &str, emitting: bool) -> String {
+    let send = "{ let mut __wg_held = __wg_batch.borrow_mut(); __wg_held.push(Ok(__wg_one.clone())); if __wg_held.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }";
+    emit_stream_each_sending(item, emitting, send)
+}
+
+pub(crate) fn emit_stream_each_sending(item: &str, emitting: bool, send: &str) -> String {
     if emitting { return format!("|__wg_item: &::std::option::Option<{}>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => {}, ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}", item, send); }
     format!("|__wg_one: &{}| {}", item, send)
 }
@@ -777,6 +786,10 @@ pub(crate) fn emit_grammar_context(words: &str) -> String {
 pub(crate) fn emit_stream_batched_start() -> String { String::from("let (__wg_tx, __wg_rx) = ::std::sync::mpsc::sync_channel(1); ::std::thread::spawn(move || { let mut __wg_batch = ::std::vec::Vec::with_capacity(256); ") }
 
 pub(crate) fn emit_stream_batched_end(rendered: &str) -> String { format!("if let Err(__wg_error) = __wg_parsed {{ __wg_batch.push(Err(nikaia_std::grammar::ParseError::of({}))); }} if !__wg_batch.is_empty() {{ let _ = __wg_tx.send(__wg_batch); }} }}); __wg_rx.into_iter().flatten()", rendered) }
+
+pub(crate) fn emit_stream_refilled_start() -> String { String::from("let (__wg_tx, __wg_rx) = ::std::sync::mpsc::sync_channel(1); ::std::thread::spawn(move || { struct __WgRefill<'a, R, T> { reader: R, batch: &'a ::std::cell::RefCell<::std::vec::Vec<T>>, tx: &'a ::std::sync::mpsc::SyncSender<::std::vec::Vec<T>> } impl<R: ::std::io::Read, T> ::std::io::Read for __WgRefill<'_, R, T> { fn read(&mut self, buf: &mut [u8]) -> ::std::io::Result<usize> { let mut __wg_held = self.batch.borrow_mut(); if !__wg_held.is_empty() { let __wg_ready = ::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256)); drop(__wg_held); if self.tx.send(__wg_ready).is_err() { return Err(::std::io::Error::other(\"the walk ended\")); } } else { drop(__wg_held); } self.reader.read(buf) } } let __wg_batch = ::std::cell::RefCell::new(::std::vec::Vec::with_capacity(256)); let __wg_source = __WgRefill { reader: __wg_source, batch: &__wg_batch, tx: &__wg_tx }; ") }
+
+pub(crate) fn emit_stream_refilled_end(rendered: &str) -> String { format!("let mut __wg_batch = __wg_batch.into_inner(); {}", emit_stream_batched_end(rendered)) }
 
 pub(crate) fn emit_stream_readers(def: &GrammarDef, offered_to_rust: bool) -> Vec<GrammarRule> {
     let mut found: Vec<GrammarRule> = vec![];

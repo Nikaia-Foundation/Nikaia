@@ -392,6 +392,8 @@ pub(crate) fn sv_big_rat_floor(a: &SvBigRat) -> bigint::BigInt {
 
 pub(crate) fn sv_big_delta_of(a: &SvDelta) -> SvBigDelta { SvBigDelta { c: sv_big_rat_of(&a.c), k: sv_big_rat_of(&a.k) } }
 
+pub(crate) fn sv_big_delta_narrow(a: &SvBigDelta) -> Option<SvDelta> { Some(SvDelta { c: match sv_big_rat_narrow(&a.c) { Some(__nikaia_value) => __nikaia_value, None => return None }, k: match sv_big_rat_narrow(&a.k) { Some(__nikaia_value) => __nikaia_value, None => return None } }) }
+
 pub(crate) fn sv_big_delta_zero() -> SvBigDelta { SvBigDelta { c: sv_big_rat_int(sv_big(0)), k: sv_big_rat_int(sv_big(0)) } }
 
 pub(crate) fn sv_big_delta_add(a: &SvBigDelta, b: &SvBigDelta) -> SvBigDelta { SvBigDelta { c: sv_big_rat_add(&a.c, &b.c), k: sv_big_rat_add(&a.k, &b.k) } }
@@ -533,6 +535,45 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let expected = vec!["== item 2: rationals and delta", "6/-4 = -3/2, 0/-5 = 0, 1/0: refused", "1/6 + 1/10 = 4/15, 1/6 - 1/10 = 1/15", "3037000499/2 * 2/3037000499 = 1, divided = 9223372030926249001/4", "i64 max + 1/2: refused", "divided by 0: refused", "1/3 < 1/2", "-1/3 > -1/2", "9223372036854775806/9223372036854775807 > 9223372036854775805/9223372036854775806", "-7/2 = -7/2", "floor(-7/2) = -4, ceil = -3, integer: false", "5-δ < 5", "5 < 5+δ", "5-δ > 4+1000δ", "δ = δ", "(5 - δ) * -2 = -10+2δ", "(5 - δ) + (4 + 1000δ) = 9+999δ"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SvBigSum {
+    pub cols: Vec<u32>,
+    pub ks: Vec<bigint::BigInt>,
+    pub constant: bigint::BigInt,
+}
+
+pub(crate) fn sv_big_sum_zero() -> SvBigSum { SvBigSum { cols: vec![], ks: vec![], constant: sv_big(0) } }
+
+pub(crate) fn sv_big_sum_add(sum: &SvBigSum, m: &bigint::BigInt, row: &SvRow) -> SvBigSum {
+    let room = unsafe { nikaia_std::proven::add::<i64>(sum.cols.len() as i64, row.cols.len() as i64) };
+    let mut out = SvBigSum { cols: Vec::with_capacity(nikaia_std::count::of(room)), ks: Vec::with_capacity(nikaia_std::count::of(room)), constant: sum.constant.add(&m.mul(&sv_big(row.constant))) };
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while ((i) as usize) < sum.cols.len() || ((j) as usize) < row.cols.len() {
+        let mut col: u32 = 0u32;
+        let mut k = sv_big(0);
+        if ((j) as usize) >= row.cols.len() || ((i) as usize) < sum.cols.len() && *unsafe { nikaia_std::proven::read(&sum.cols, (i) as usize) } < *unsafe { nikaia_std::proven::read(&row.cols, (j) as usize) } {
+            col = *unsafe { nikaia_std::proven::read(&sum.cols, (i) as usize) };
+            k = (*nikaia_std::index::get(&sum.ks, (i) as usize)).clone();
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        } else if ((i) as usize) >= sum.cols.len() || *unsafe { nikaia_std::proven::read(&row.cols, (j) as usize) } < *unsafe { nikaia_std::proven::read(&sum.cols, (i) as usize) } {
+            col = *unsafe { nikaia_std::proven::read(&row.cols, (j) as usize) };
+            k = m.mul(&sv_big(*nikaia_std::index::get(&row.ks, (j) as usize)));
+            j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+        } else {
+            col = *unsafe { nikaia_std::proven::read(&sum.cols, (i) as usize) };
+            k = (*nikaia_std::index::get(&sum.ks, (i) as usize)).add(&m.mul(&sv_big(*nikaia_std::index::get(&row.ks, (j) as usize))));
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+        }
+        if k.sign() != 0 {
+            out.cols.push(col);
+            out.ks.push(k);
+        }
+    }
+    out
 }
 
 

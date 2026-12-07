@@ -154,7 +154,7 @@ pub(crate) fn sv_extended(held: &mut Vec<SvHeld>, lo: i64, hi: i64, book: &mut S
     let mut k: i64 = 0;
     let mut i: i64 = 1;
     while ((i) as usize) < r.ks.len() {
-        if (match (*unsafe { nikaia_std::proven::read(&r.ks, (i) as usize) }).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None }) < match (*nikaia_std::index::get(&r.ks, nikaia_std::index::at(k))).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None } { k = i; }
+        if (match (*unsafe { nikaia_std::proven::read(&r.ks, (i) as usize) }).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None }) < match (*unsafe { nikaia_std::proven::read(&r.ks, (k) as usize) }).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None } { k = i; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     if *nikaia_std::index::get(&r.ks, nikaia_std::index::at(k)) < 0 {
@@ -362,12 +362,12 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
                 continue;
             }
             let mut j = *nikaia_std::index::get(&head, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&opposite, (i) as usize) }));
-            while j >= 0 && j <= i { j = *nikaia_std::index::get(&next, nikaia_std::index::at(j)); }
+            while j >= 0 && j <= i { j = *unsafe { nikaia_std::proven::read(&next, (j) as usize) }; }
             while j >= 0 {
                 if sv_opposite(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, &nikaia_std::index::get(&held, nikaia_std::index::at(j)).row) {
-                    let sum = match unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row.constant.checked_add(nikaia_std::index::get(&held, nikaia_std::index::at(j)).row.constant) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
+                    let sum = match unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row.constant.checked_add(unsafe { nikaia_std::proven::read(&held, (j) as usize) }.row.constant) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
                     if sum > 0 {
-                        let clause = match book.farkas(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src.clone(), nikaia_std::index::get(&held, nikaia_std::index::at(j)).src.clone()], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
+                        let clause = match book.farkas(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src.clone(), unsafe { nikaia_std::proven::read(&held, (j) as usize) }.src.clone()], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
                         return SvChecked::Conflict(clause);
                     }
                     let mut known = false;
@@ -382,7 +382,7 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
                         }
                     }
                 }
-                j = *nikaia_std::index::get(&next, nikaia_std::index::at(j));
+                j = *unsafe { nikaia_std::proven::read(&next, (j) as usize) };
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
@@ -534,6 +534,7 @@ pub(crate) fn sv_omega_test_kinds(steps: &[SvStep]) -> String {
             SvStep::Combine(..) => { c += 1; },
             SvStep::Round(..) => { r += 1; },
             SvStep::Farkas(..) => { f += 1; },
+            SvStep::BigFarkas(..) => { f += 1; },
             SvStep::Learn(..) => { l += 1; },
             _ => { },
         }

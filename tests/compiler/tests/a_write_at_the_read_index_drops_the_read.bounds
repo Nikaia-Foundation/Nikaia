@@ -1,0 +1,20 @@
+bounds in tests/a_write_at_the_read_index_drops_the_read.nika: 15 indexes, 12 proved; 4 operations, 4 proved
+     8  xs[j]         proved
+     8  xs[j]         proved
+    11  xs[i]         proved
+    13  a[xs[j]]      checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    13  xs[j]         proved
+    20  xs[j]         proved
+    20  xs[j]         proved
+    23  xs[i]         proved
+    25  a[xs[j]]      checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    25  xs[j]         proved
+    32  xs[i - 1]     proved
+    32  i - 1         proved
+    32  xs[i - 1]     proved
+    32  i - 1         proved
+    35  xs[i - 1]     proved
+    35  i - 1         proved
+    37  a[xs[i - 1]]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    37  xs[i - 1]     proved
+    37  i - 1         proved

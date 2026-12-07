@@ -35,7 +35,7 @@ impl CheckState {
             later = unsafe { nikaia_std::proven::add::<i64>(later, 1) };
         }
         if loop_at < 0 { return; }
-        let source = match room_loop_source(world, block, loop_at, &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(loop_at)).node) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let source = match room_loop_source(world, block, loop_at, &unsafe { nikaia_std::proven::read(&block.stmts, (loop_at) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return };
         if source.name == out { return; }
         let body = match room_loop_body(&unsafe { nikaia_std::proven::read(&block.stmts, (loop_at) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return };
         if room_pushes(world, block, loop_at, body, out, &source) <= 0 { return; }

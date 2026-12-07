@@ -1274,6 +1274,16 @@ pub(crate) fn field_slot(base: &Expr, field: &str, asked: &Asked<'_, '_, '_>, wa
 
 pub(crate) fn sharing_option(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) { sharing_expression(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); }
 
+pub(crate) fn sharing_admission(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+    let strategy = match expr { Some(__nikaia_value) => __nikaia_value, None => return };
+    sharing_expression(strategy, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+    let why = "an `admission:` strategy is asked from a thread of the pool";
+    match strategy {
+        Expr::Variable(name, _) => { let name = *name; a_crossing_reaches(asked.names.resolve(name), why, None, asked, walk); },
+        _ => { for field in shared_fields(&match held_type(strategy, asked) { Some(__nikaia_value) => __nikaia_value, None => return }, asked) { walk.slots.force(FIELDS, &field, nikaia_std::block::Text::from(why.to_string()), None); } },
+    }
+}
+
 pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     match expr {
         Expr::Spawn { body, .. } => {
@@ -1318,7 +1328,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let admission = nikaia_std::boxed::open(admission);
             sharing_option((within).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             sharing_option((limit).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_option((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            sharing_admission((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             sharing_block(block, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
@@ -1342,7 +1352,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         Expr::Async(inner, id, within, admission) => {
             let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
             sharing_option((within).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_option((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            sharing_admission((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             if walk.moves.pooled.contains(&(id.get() as i64)) { for named in names_used_by(inner, asked) { a_crossing_reaches(&named, "a child task that runs on the pool uses it", None, asked, walk); } }
             for named in names_used_by(inner, asked) { if walk.keep_holders.contains(nikaia_std::index::as_text(&named)) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it: a child task borrows it, and a task may run on a thread of its own", named), None); } }
             sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);

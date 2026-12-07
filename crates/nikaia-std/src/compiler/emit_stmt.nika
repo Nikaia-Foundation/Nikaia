@@ -850,7 +850,7 @@ impl EmitState {
 					emit_counted_turn(host.counts_steps(), null),
 				)
 			},
-			Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught } => self.emit_stmt_for(
+			Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => self.emit_stmt_for(
 				world,
 				walk,
 				out,
@@ -2617,6 +2617,60 @@ impl EmitState {
 		)
 	}
 
+	/// **The arms of a loop's `catch` after which the walk reads on end in
+	/// `continue`** (ADR-loop-failure-v2 D8, ADR-iterator-v2 D9): the checker
+	/// found them (`resuming_arms`); the handler's other arms fall to the
+	/// `break` after it.
+	fn emit_stmt_resumed_arms(ref self, block: ref Block) -> Block sync {
+		if block.stmts.len() != 1 {
+			return block.clone()
+		}
+		let at = block.stmts[0].span.clone()
+		let (value, arms, id) = match block.stmts[0].node {
+			Stmt::Expr(matched) => match matched {
+				Expr::Match { value, arms, id } => (value.clone(), arms.clone(), id),
+				else => return block.clone(),
+			},
+			else => return block.clone(),
+		}
+		let mut changed = false
+		let mut out: Vec[MatchArm] = []
+		for arm in arms {
+			if !self.facts.resuming_arms.contains(id_of(arm.body) as i64) {
+				out.push(arm.clone())
+				continue
+			}
+			changed = true
+			let body = match arm.body {
+				Expr::Block(inner, inner_id) => {
+					let mut stmts = inner.stmts.clone()
+					stmts.push(Spanned(Stmt::Continue, at.clone()))
+					Expr::Block(Block { stmts: stmts }, inner_id)
+				},
+				else => Expr::Block(
+					Block {
+						stmts: [
+							Spanned(Stmt::Expr(arm.body.clone()), at.clone()),
+							Spanned(Stmt::Continue, at.clone()),
+						],
+					},
+					fresh_id(),
+				),
+			}
+			out.push(MatchArm {
+				pattern: arm.pattern.clone(),
+				guard: arm.guard?.clone(),
+				body: body,
+			})
+		}
+		if !changed {
+			return block.clone()
+		}
+		return Block {
+			stmts: [Spanned(Stmt::Expr(Expr::Match { value: value, arms: out, id: id }), at)]
+		}
+	}
+
 	/// The `for` over `iter`, once a `@stream` call its `let` held stands in
 	/// for the name (#2708).
 	fn emit_stmt_for_walked[H: EmitHost](
@@ -2684,7 +2738,7 @@ impl EmitState {
 		let mut handled = ""
 		let mut stepped_by: String? = null
 		if handler != null {
-			let block = handler ?? return
+			let block = self.emit_stmt_resumed_arms(handler ?? return)
 			let mut written = EmitOut::empty()
 			let mut name: String = "_"
 			let named = match caught {
@@ -2706,7 +2760,10 @@ impl EmitState {
 				EmitTail::Statement,
 				null,
 			)
-			stepped_by = f" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({name}) => {{ {written.buf} break }} }}"
+			// **A handler over a step whose every error resumes reads on**
+			// (ADR-loop-failure-v2 D8); any other leaves the loop.
+			let ends = if self.facts.resuming_loops.contains(key) { "continue" } else { "break" }
+			stepped_by = f" {{ ::core::result::Result::Ok(__nikaia_step) => __nikaia_step, ::core::result::Result::Err({name}) => {{ {written.buf} {ends} }} }}"
 			handled = "#[allow(unreachable_code)] "
 		}
 		let mut each: Vec[String] = []
@@ -3265,7 +3322,7 @@ impl EmitState {
 		// **The item is lent from the input** (ADR-grammar-typed-read-v2 D7,
 		// #2708): bound to the engine's reference, never a copy, where the
 		// checker lends it; a `mut` head owns a copy of it.
-		let lent = self.facts.lent_stream_loops.contains(at)
+		let lent = self.facts.lent_stream_loops.contains(at) || self.facts.stream_read_loops.contains(at)
 		let one = if lent { "__wg_one" } else { "__wg_one.clone()" }
 		let mut inner = EmitOut::empty()
 		inner.push(f"let mut __nikaia_went_on = false; let __nikaia_ran: ::core::result::Result<::std::option::Option<_>, {scope.channel}> = (|| {{ ")

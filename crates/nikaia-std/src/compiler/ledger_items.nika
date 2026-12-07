@@ -196,6 +196,7 @@ fn declared_grammar(
 				is_sync: true,
 				pauses: false,
 				fails: unnamed_failure(),
+				resumes: [],
 				parallel: false,
 				shape: Shape::none(),
 			}

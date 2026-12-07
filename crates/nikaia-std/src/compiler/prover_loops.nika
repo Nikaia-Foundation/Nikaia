@@ -2915,6 +2915,7 @@ fn loop_term_word(arena: ref logic::TermArena, id: i64) -> String {
 		logic::SolverTerm::And(parts) => f"and({loop_list_word(arena, parts)})",
 		logic::SolverTerm::Or(parts) => f"or({loop_list_word(arena, parts)})",
 		logic::SolverTerm::Not(a) => f"not({loop_term_word(arena, a)})",
+		logic::SolverTerm::Read(a, b) => loop_pair_word(arena, "read", a, b),
 		else => f"?",
 	}
 }

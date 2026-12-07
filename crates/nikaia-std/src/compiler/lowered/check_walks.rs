@@ -383,17 +383,13 @@ pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BT
         }
     }
     let named = literal_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
-    let file = Reached { kind: String::from("file"), named: match named.as_ref() {
+    let shown = nikaia_std::index::or(match named.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, unknown: named.is_none(), write: false, how: String::from("") };
+    }, || format!("{}#{}", name, id_of(&value)).into());
+    let file = Reached { kind: String::from("file"), named: Some(nikaia_std::block::Text::from(shown.to_string())), unknown: named.is_none(), write: false, how: String::from("") };
     let append = check_walks_appends(&value, words);
-    let reach = if append {
-        Reached { kind: String::from("file"), named: match named.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, unknown: named.is_none(), write: true, how: String::from("line") }
-    } else { file.clone() };
+    let reach = if append { Reached { kind: String::from("file"), named: Some(nikaia_std::block::Text::from(shown.to_string())), unknown: named.is_none(), write: true, how: String::from("line") } } else { file.clone() };
     let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(&value, words, &mut mentions);
     let handle = CheckWalksHandle { file, append };
@@ -642,32 +638,110 @@ pub(crate) fn check_walks_a_lambda_against_itself(state: &mut CheckState, world:
     let mut reaches: Vec<Reached> = vec![];
     for operation in operations.iter() { for reached in operation.reaches.iter() { if reached.kind != "lock" { reaches.push(reached.clone()); } } }
     let own = Operation { binds: None, mentions: collections::BTreeSet::new(), reaches, callee: String::from("") };
-    streams_in_any_order(&own, &own, &mut state.facts.order_free);
-    let found = verdict_beside(&own, &own);
-    if found.is_overlap() { return; }
-    let why = capitalised(&found.why());
+    streams_in_any_order(&own, &own, &world.races, &mut state.facts.order_free);
     let start = nikaia_std::index::or(world.here.spans.get(&id_of(lambda)).map(|__nikaia_it| __nikaia_it.start), || span.start.into());
     let end = nikaia_std::index::or(world.here.spans.get(&id_of(lambda)).map(|__nikaia_it| __nikaia_it.end), || span.end.into());
+    let mut rows: Vec<CheckRace> = vec![];
+    for operation in operations.iter() { check_walks_note_races(world, operation, operation, start, start, &mut rows); }
     let at = Span { start, end };
+    check_walks_race_warnings(world, &at, &at, &rows, 0, &mut state.findings);
+    state.facts.races.extend(rows.into_iter());
+    let found = verdict_beside(&own, &own, &world.races);
+    if found.is_overlap() { return; }
+    let why = capitalised(&found.why());
     state.findings.push(check_refusal("NK2104", &at, String::from("This lambda can't run beside its own other runs."), vec![format!("{}.", why), String::from("`par_iter()` runs the lambda once for every element, and those runs happen at the same time.")], Some(String::from("To run it one element at a time, write `par_iter(limit: 1)`, or walk with `iter()`."))));
 }
 
-pub(crate) fn check_walks_task_clash(earlier: &CheckWalksTask, later: &CheckWalksTask, free: &mut collections::BTreeSet<String>) -> Option<Verdict> {
+pub(crate) fn check_walks_task_clash(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, earlier: &CheckWalksTask, later: &CheckWalksTask, free: &mut collections::BTreeSet<String>, rows: &mut Vec<CheckRace>) -> Option<Verdict> {
+    if earlier.operations.is_none() || later.operations.is_none() {
+        let call = match match earlier.untouched.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => match match later.untouched.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return None } };
+        rows.push(check_walks_unchecked(call, earlier.span.start, later.span.start));
+        return None;
+    }
     let first = match earlier.operations.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let second = match later.operations.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    check_walks_operations_clash(first, second, free)
+    check_walks_operations_clash(world, first, second, earlier.span.start, later.span.start, free, rows)
 }
 
-pub(crate) fn check_walks_operations_clash(first: &[Operation], second: &[Operation], free: &mut collections::BTreeSet<String>) -> Option<Verdict> {
+pub(crate) fn check_walks_operations_clash(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, first: &[Operation], second: &[Operation], at: u32, beside: u32, free: &mut collections::BTreeSet<String>, rows: &mut Vec<CheckRace>) -> Option<Verdict> {
+    let mut verdict: Option<Verdict> = None;
     for a in first.iter() {
         for b in second.iter() {
-            streams_in_any_order(a, b, free);
-            let found = verdict_beside(a, b);
-            if !found.is_overlap() { return Some(found); }
+            streams_in_any_order(a, b, &world.races, free);
+            check_walks_note_races(world, a, b, at, beside, rows);
+            if verdict.is_none() {
+                let found = verdict_beside(a, b, &world.races);
+                if !found.is_overlap() { verdict = Some(found); }
+            }
         }
     }
-    None
+    verdict
 }
+
+pub(crate) fn check_walks_note_races(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, a: &Operation, b: &Operation, at: u32, beside: u32, rows: &mut Vec<CheckRace>) {
+    for x in a.reaches.iter() {
+        rows.reserve(b.reaches.iter().size_hint().0); for y in b.reaches.iter() {
+            let status = match meeting_status(x, y, &world.races) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let other = (x.named.is_none() || x.unknown) && y.named.is_some() && !y.unknown;
+            let kind = if other { nikaia_std::block::Text::from(y.kind.to_string()) } else { nikaia_std::block::Text::from(x.kind.to_string()) };
+            let named = if other {
+                nikaia_std::index::or(match y.named.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into())
+            } else {
+                nikaia_std::index::or(match x.named.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into())
+            };
+            let unknown = if other { y.unknown } else { x.unknown };
+            let callee = if other { nikaia_std::block::Text::from(b.callee.to_string()) } else { nikaia_std::block::Text::from(a.callee.to_string()) };
+            let mut resource = nikaia_std::block::Text::from(named.to_string());
+            let mut opened: i64 = -1;
+            if kind == "file" && unknown {
+                let split = named.rsplit_once("#");
+                if split.is_some() {
+                    let (binding, node) = nikaia_std::index::or(split, || ("", ""));
+                    resource = format!("{}", binding);
+                    let id = nikaia_std::index::or(text::parse_i64(node), || -1);
+                    if id >= 0 {
+                        let start = nikaia_std::index::or(world.here.spans.get(&(u32::try_from(id).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))).map(|__nikaia_it| __nikaia_it.start), || 0u32);
+                        opened = start as i64;
+                    }
+                }
+            }
+            let shown = if kind == "lock" && callee.starts_with("SharedMut::") { String::from("shared") } else { nikaia_std::block::Text::from(kind.to_string()) };
+            rows.push(CheckRace { kind: shown, resource, opened, first: at, second: beside, task: if a.callee.is_empty() { nikaia_std::block::Text::from(b.callee.to_string()) } else { nikaia_std::block::Text::from(a.callee.to_string()) }, status });
+        }
+    }
+}
+
+pub(crate) fn check_walks_race_warnings(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, task: &Span, beside: &Span, rows: &[CheckRace], from: i64, out: &mut Vec<CheckFinding>) {
+    let mut at = from;
+    while at < rows.len() as i64 {
+        let row = (*nikaia_std::index::get(&rows, nikaia_std::index::at(at))).clone();
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        if !row.status.starts_with("allowed") { continue; }
+        let mut key = nikaia_std::block::Text::from(row.kind.to_string());
+        if key == "file" { key = String::from("files"); } else if key == "lock" { key = String::from("shared"); }
+        if !world.races.contains(&format!("{}:warn", key)) { continue; }
+        let mut what = format!("`{}`", row.resource);
+        if key == "stdout" { what = String::from("standard output"); } else if key == "stderr" { what = String::from("standard error"); } else if key == "files" { what = format!("the file `{}`", row.resource); }
+        let message = format!("These two tasks meet on {}, and the order between them isn't fixed.", what);
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |found| { found.code == "NK2128" && found.span.start == task.start && found.message == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        let why = capitalised(&nikaia_std::block::Text::from(row.status.replace("allowed: ", "")));
+        out.push(CheckFinding { severity: CheckSeverity::Warning, span: task.clone(), code: String::from("NK2128"), message, notes: vec![format!("{}: the order can't change the meaning, so the two are accepted (ADR-races-v1 D1-D4), and the manifest's `[races]` sets `{}` to `warn`.", why, key)], help: Some(format!("If the order matters, write it with a wait between the two and set `{} = \"deny\"`; to accept it without a word, `{} = \"allow\"`.", key, key)), labels: vec![CheckLabel { span: task.clone(), word: String::from(""), text: String::from("this task"), main: true }, CheckLabel { span: beside.clone(), word: String::from(""), text: String::from("runs beside it"), main: false }], edit: None });
+    }
+}
+
+pub(crate) fn check_walks_unchecked(call: String, at: u32, beside: u32) -> CheckRace { CheckRace { kind: String::from("unknown"), resource: nikaia_std::block::Text::from(call.to_string()), opened: -1, first: at, second: beside, task: call, status: String::from("unchecked") } }
 
 #[inline(always)]
 pub(crate) fn check_walks_starts_a_task(stmt: &Stmt) -> bool {
@@ -743,7 +817,7 @@ pub(crate) fn check_walks_a_lock(ty: &Ty) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, walking: &Walking<'_, '_>, block: &Block, group: i64, tasks: &[CheckWalksTask], out: &mut Vec<CheckFinding>, free: &mut collections::BTreeSet<String>, handles: &mut collections::BTreeMap<String, CheckWalksHandle>) {
+pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, walking: &Walking<'_, '_>, block: &Block, group: i64, tasks: &[CheckWalksTask], out: &mut Vec<CheckFinding>, free: &mut collections::BTreeSet<String>, rows: &mut Vec<CheckRace>, handles: &mut collections::BTreeMap<String, CheckWalksHandle>) {
     for stmt in block.stmts.iter() {
         let mut holds = false;
         let mut inside = false;
@@ -754,7 +828,7 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
             if group >= 0 {
                 for nested in check_visit_stmt_blocks(&stmt.node) {
                     let mut inner = handles.copy_owned();
-                    check_walks_window(state, world, walking, nested, group, tasks, out, free, &mut inner);
+                    check_walks_window(state, world, walking, nested, group, tasks, out, free, rows, &mut inner);
                 }
             }
             continue;
@@ -776,6 +850,7 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
             if task.operations.is_none() {
                 let call = match task.untouched.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 check_walks_warn_once(out, &task.span, call, true);
+                rows.push(check_walks_unchecked(nikaia_std::block::Text::from(call.to_string()), task.span.start, stmt.span.start));
                 continue;
             }
             let operations = match task.operations.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -785,12 +860,15 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
                 if found.is_none() {
                     let call = match check_walks_statement_untouched(state, &stmt.node, world.words, walking) { Some(__nikaia_value) => __nikaia_value, None => break };
                     check_walks_warn_once(out, &stmt.span, &call, false);
+                    rows.push(check_walks_unchecked(nikaia_std::block::Text::from(call.to_string()), task.span.start, stmt.span.start));
                     break;
                 }
                 main = match found { Some(__nikaia_value) => __nikaia_value, None => break };
                 read = true;
             }
-            let clash = check_walks_operations_clash(operations, &main, free);
+            let noted = rows.len() as i64;
+            let clash = check_walks_operations_clash(world, operations, &main, task.span.start, stmt.span.start, free, rows);
+            check_walks_race_warnings(world, &task.span, &stmt.span, &rows, noted, out);
             if clash.is_some() {
                 let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
                 let why = capitalised(&verdict.why());
@@ -889,8 +967,11 @@ impl CheckState {
         let mut beside: Vec<CheckFinding> = vec![];
         let mut free: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut handles: collections::BTreeMap<String, CheckWalksHandle> = collections::BTreeMap::new();
-        check_walks_window(self, world, &walking, block, group, &tasks, &mut beside, &mut free, &mut handles);
+        let mut rows: Vec<CheckRace> = vec![];
+        check_walks_window(self, world, &walking, block, group, &tasks, &mut beside, &mut free, &mut rows, &mut handles);
         self.findings.extend(beside.into_iter());
+        for row in rows.iter() { self.facts.races.push(row.clone()); }
+        rows.clear();
         for stream in free.iter() { self.facts.order_free.insert(nikaia_std::block::Text::from(stream.to_string())); }
         free.clear();
         if self.flow.async_one_at_a_time.contains(&group) { return; }
@@ -903,7 +984,9 @@ impl CheckState {
                 let inside = later.span.start >= earlier.span.start && later.span.end <= earlier.span.end;
                 let held = earlier.span.start >= later.span.start && earlier.span.end <= later.span.end;
                 if !before || inside || held || (later.span.start as i64) >= earlier.until { continue; }
-                let clash = check_walks_task_clash(earlier, later, &mut free);
+                let noted = rows.len() as i64;
+                let clash = check_walks_task_clash(world, earlier, later, &mut free, &mut rows);
+                check_walks_race_warnings(world, &earlier.span, &later.span, &rows, noted, &mut self.findings);
                 if clash.is_some() {
                     let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
                     let why = capitalised(&verdict.why());
@@ -913,6 +996,7 @@ impl CheckState {
             }
         }
         for stream in free.iter() { self.facts.order_free.insert(nikaia_std::block::Text::from(stream.to_string())); }
+        for row in rows.iter() { self.facts.races.push(row.clone()); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

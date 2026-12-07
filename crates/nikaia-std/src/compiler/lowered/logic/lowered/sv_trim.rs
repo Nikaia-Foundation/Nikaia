@@ -47,6 +47,7 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &[SvStep]) -> Option<SvTrimScan
             },
             SvStep::Learn(lits, _) => lits.is_empty(),
             SvStep::Farkas(lits, _, _, _) => lits.is_empty(),
+            SvStep::BigFarkas(lits, _, _, _) => lits.is_empty(),
             SvStep::Split(_, _) => {
                 atoms += 2;
                 false
@@ -202,6 +203,10 @@ pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut 
             if !sv_trim_mark_lits(lits, atom_need) { return false; }
             return sv_trim_mark_srcs(srcs, need, atom_need, made);
         },
+        SvStep::BigFarkas(lits, srcs, _, _) => {
+            if !sv_trim_mark_lits(lits, atom_need) { return false; }
+            return sv_trim_mark_srcs(srcs, need, atom_need, made);
+        },
         SvStep::Combine(srcs, _) => { return sv_trim_mark_srcs(srcs, need, atom_need, made); },
         SvStep::Round(id, _) => {
             let id = *id;
@@ -256,6 +261,7 @@ pub(crate) fn sv_trim_renamed(step: &SvStep, entry_of: &[u32], atom_of: &[u32], 
     match step {
         SvStep::Learn(lits, hints) => SvStep::Learn(sv_trim_lits(lits, atom_of), ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match hints.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |h| { *nikaia_std::index::get(&entry_of, nikaia_std::index::at(h as i64)) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
         SvStep::Farkas(lits, srcs, ks, den) => { let den = *den; SvStep::Farkas(sv_trim_lits(lits, atom_of), sv_trim_srcs(srcs, entry_of, atom_of), ks.copy_owned(), den) },
+        SvStep::BigFarkas(lits, srcs, ks, den) => { let den = *den; SvStep::BigFarkas(sv_trim_lits(lits, atom_of), sv_trim_srcs(srcs, entry_of, atom_of), ks.copy_owned(), den) },
         SvStep::Combine(srcs, ks) => SvStep::Combine(sv_trim_srcs(srcs, entry_of, atom_of), ks.copy_owned()),
         SvStep::Round(id, d) => { let d = *d; let id = *id; SvStep::Round(*nikaia_std::index::get(&entry_of, nikaia_std::index::at(id as i64)), d) },
         SvStep::Split(le, ge) => SvStep::Split(sv_trim_row(le, column_of), sv_trim_row(ge, column_of)),

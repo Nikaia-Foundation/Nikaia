@@ -322,7 +322,7 @@ impl CheckState {
                 places.push(here);
                 continue;
             }
-            let bound = nikaia_std::block::Text::from((*nikaia_std::index::get(&types, nikaia_std::index::at(seen))).to_string());
+            let bound = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&types, (seen) as usize) }).to_string());
             let there = *unsafe { nikaia_std::proven::read(&places, (seen) as usize) };
             if bound == ty { continue; }
             let mut narrow: i64 = here;

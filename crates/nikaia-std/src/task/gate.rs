@@ -13,8 +13,10 @@
 //! ([`Frame`]); while it waits for its own children it gives its places back
 //! and takes them again before it goes on (D38).
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// **What the runtime counts for a strategy** (D18, ADR-327 D15): the tasks
 /// of the form running and waiting, the descriptors the process holds and may
@@ -116,8 +118,10 @@ pub fn limit(n: i64) -> usize {
     usize::try_from(n).unwrap_or(usize::MAX)
 }
 
-/// **`admission: s` as the gate takes it** (D18).
-pub fn admitted(strategy: impl Admission + 'static) -> Box<dyn Admission> {
+/// **`admission: s` as the gate takes it** (D18): sendable, since a task
+/// moved to the pool carries the gates around it and asks their strategies
+/// on a worker thread (D45).
+pub fn admitted(strategy: impl Admission + Send + 'static) -> Box<dyn Admission + Send> {
     Box::new(strategy)
 }
 
@@ -220,15 +224,33 @@ use super::group::Rested;
 /// are held, and the strategy. The tasks hold a place through it
 /// ([`Gate::occupy`], [`Frame`]); it keeps nothing of theirs. Shared: the
 /// tasks a task's body starts, in another function, are under it too (D15).
+///
+/// **Its count is plain or atomic** (D18): atomic ([`Gate::sent`]) where the
+/// compiler moves a task under it to the pool (D45), since its places are
+/// then taken and given back on whichever thread a task starts or ends;
+/// plain ([`Gate::new`]) where no task under it moves. A moved task whose
+/// frame holds a plain gate stays in place ([`super::moved`]).
 #[derive(Clone)]
 pub struct Gate {
-    inner: Rc<GateInner>,
+    inner: Counted,
 }
 
-struct GateInner {
+#[derive(Clone)]
+enum Counted {
+    Plain(Rc<PlainGate>),
+    Sent(Arc<SentGate>),
+}
+
+/// A gate whose tasks all stay on its thread.
+type PlainGate = GateInner<RefCell<GateState>, RefCell<Box<dyn Admission>>>;
+
+/// A gate a task under it moves with (D18, D45).
+type SentGate = GateInner<Mutex<GateState>, Mutex<Box<dyn Admission + Send>>>;
+
+struct GateInner<S, A> {
     limit: usize,
-    admission: RefCell<Box<dyn Admission>>,
-    state: RefCell<GateState>,
+    admission: A,
+    state: S,
 }
 
 struct GateState {
@@ -242,37 +264,106 @@ struct GateState {
     wanting: Vec<std::task::Waker>,
 }
 
+impl GateState {
+    fn new() -> Self {
+        GateState {
+            running: 0,
+            allowance: 0,
+            budget: 0,
+            wanting: Vec::new(),
+        }
+    }
+}
+
+thread_local! {
+    /// **The places an atomic gate gave a task about to start** (D15, D18):
+    /// taken with the check that found room, so two threads never both find
+    /// the last place free; the task's [`Frame`] takes them over where it
+    /// starts, and a start that ends without it gives them back
+    /// ([`release_reserved`]).
+    static RESERVED: RefCell<Vec<Gate>> = const { RefCell::new(Vec::new()) };
+}
+
+/// **A start ended**: the places reserved on this thread that its task did
+/// not take over are given back (its group was cancelled before it ran).
+pub(crate) fn release_reserved() {
+    let gates: Vec<Gate> = RESERVED.with(|reserved| std::mem::take(&mut *reserved.borrow_mut()));
+    for gate in gates {
+        gate.give_place();
+    }
+}
+
 impl Gate {
+    /// A gate whose count is plain: no task under it moves (D18).
     pub fn new(limit: usize, admission: Box<dyn Admission>) -> Self {
         Gate {
-            inner: Rc::new(GateInner {
+            inner: Counted::Plain(Rc::new(GateInner {
                 limit,
                 admission: RefCell::new(admission),
-                state: RefCell::new(GateState {
-                    running: 0,
-                    allowance: 0,
-                    budget: 0,
-                    wanting: Vec::new(),
-                }),
-            }),
+                state: RefCell::new(GateState::new()),
+            })),
         }
     }
 
-    fn state(&self) -> std::cell::RefMut<'_, GateState> {
-        self.inner.state.borrow_mut()
+    /// **A gate whose count is atomic** (D18): the compiler moves a task
+    /// under it to the pool (D45).
+    pub fn sent(limit: usize, admission: Box<dyn Admission + Send>) -> Self {
+        Gate {
+            inner: Counted::Sent(Arc::new(GateInner {
+                limit,
+                admission: Mutex::new(admission),
+                state: Mutex::new(GateState::new()),
+            })),
+        }
+    }
+
+    /// Whether its count is atomic, so a moved task may carry it.
+    pub(crate) fn crosses(&self) -> bool {
+        matches!(self.inner, Counted::Sent(_))
+    }
+
+    fn same(&self, other: &Gate) -> bool {
+        match (&self.inner, &other.inner) {
+            (Counted::Plain(a), Counted::Plain(b)) => Rc::ptr_eq(a, b),
+            (Counted::Sent(a), Counted::Sent(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    fn with_state<R>(&self, f: impl FnOnce(&mut GateState) -> R) -> R {
+        match &self.inner {
+            Counted::Plain(gate) => f(&mut gate.state.borrow_mut()),
+            Counted::Sent(gate) => f(&mut held(&gate.state)),
+        }
     }
 
     fn take_place(&self) {
-        self.state().running += 1;
+        self.with_state(|state| state.running += 1);
+    }
+
+    /// **The place a task starting now holds**: the one reserved for it
+    /// where the count is atomic, else one taken now.
+    fn claim(&self) {
+        if self.crosses() {
+            let reserved = RESERVED.with(|reserved| {
+                let mut reserved = reserved.borrow_mut();
+                let at = reserved.iter().rposition(|gate| gate.same(self))?;
+                reserved.remove(at);
+                Some(())
+            });
+            if reserved.is_some() {
+                return;
+            }
+        }
+        self.take_place();
     }
 
     /// A place freed: what waits for one is woken.
     fn give_place(&self) {
-        let wanting = {
-            let mut state = self.state();
+        let wanting = self.with_state(|state| {
             state.running = state.running.saturating_sub(1);
             std::mem::take(&mut state.wanting)
-        };
+        });
         for waker in wanting {
             waker.wake();
         }
@@ -280,58 +371,28 @@ impl Gate {
 
     /// Wake `cx` where a place frees.
     fn want(&self, cx: &std::task::Context<'_>) {
-        let mut state = self.state();
-        if !state.wanting.iter().any(|w| w.will_wake(cx.waker())) {
-            state.wanting.push(cx.waker().clone());
-        }
+        self.with_state(|state| {
+            if !state.wanting.iter().any(|w| w.will_wake(cx.waker())) {
+                state.wanting.push(cx.waker().clone());
+            }
+        });
     }
 
     /// Whether the next task may start now, `waiting` of them wanting to:
     /// fewer than `limit` hold a place and the strategy lets one more start,
-    /// or none holds one. A start it allows is counted.
+    /// or none holds one ([`room_in_all`]). A start it allows is counted.
     pub fn room(&self) -> bool {
         self.room_for(1)
     }
 
     fn room_for(&self, waiting: i64) -> bool {
-        let mut state = self.state();
-        if state.running >= self.inner.limit {
-            return false;
-        }
-        // Where none runs, one starts whatever the strategy says, so it is
-        // not asked: a group whose tasks run one after the other never counts
-        // descriptors. It has the budget of the gate's last decision, or the
-        // program's before the first (ADR-327 D15).
-        if state.running == 0 {
-            if state.budget > 0 {
-                crate::block::granted(state.budget);
-            }
-            return true;
-        }
-        if state.allowance <= 0 {
-            let running = state.running as i64;
-            drop(state);
-            let decision = self
-                .inner
-                .admission
-                .borrow_mut()
-                .decide(load_of(running, waiting));
-            state = self.state();
-            state.allowance = decision.start;
-            state.budget = decision.budget.max(1);
-        }
-        if state.allowance > 0 {
-            state.allowance -= 1;
-            crate::block::granted(state.budget);
-            return true;
-        }
-        false
+        room_in_all(std::slice::from_ref(self), waiting)
     }
 
     /// **The place a task holds** from its start to its end, its cancel or
     /// its crash; taken where the task starts.
     pub fn occupy(&self) -> Placed<'_> {
-        self.take_place();
+        self.claim();
         Placed { gate: self }
     }
 
@@ -352,6 +413,99 @@ impl Gate {
     }
 }
 
+/// The state of one gate, held while its room is checked.
+enum Held<'a> {
+    Plain(std::cell::RefMut<'a, GateState>),
+    Sent(std::sync::MutexGuard<'a, GateState>),
+}
+
+impl Held<'_> {
+    fn state(&mut self) -> &mut GateState {
+        match self {
+            Held::Plain(state) => state,
+            Held::Sent(state) => state,
+        }
+    }
+}
+
+/// **A place in every gate of `gates`**, `waiting` tasks wanting one, as
+/// one step (D15, D18): the states of all are held, atomic ones taken in the
+/// order of their addresses so two threads never wait on each other, and
+/// checked in the gates' order, the first without room ending the check.
+/// Where all have room, each atomic gate's place is reserved for the task
+/// about to start ([`Gate::claim`]); a plain gate's is taken where the task
+/// starts. Where none runs, one starts whatever the strategy says, so it is
+/// not asked: a group whose tasks run one after the other never counts
+/// descriptors. It has the budget of the gate's last decision, or the
+/// program's before the first (ADR-327 D15).
+fn room_in_all(gates: &[Gate], waiting: i64) -> bool {
+    let mut order: Vec<usize> = (0..gates.len()).collect();
+    order.sort_by_key(|&at| match &gates[at].inner {
+        Counted::Plain(_) => 0,
+        Counted::Sent(gate) => Arc::as_ptr(gate) as usize,
+    });
+    let mut states: Vec<Option<Held<'_>>> = (0..gates.len()).map(|_| None).collect();
+    for at in order {
+        states[at] = Some(match &gates[at].inner {
+            Counted::Plain(gate) => Held::Plain(gate.state.borrow_mut()),
+            Counted::Sent(gate) => Held::Sent(held(&gate.state)),
+        });
+    }
+    for (gate, state) in gates.iter().zip(states.iter_mut()) {
+        let Some(state) = state.as_mut() else {
+            return false;
+        };
+        let state = state.state();
+        let room = match &gate.inner {
+            Counted::Plain(inner) => room_in(state, inner.limit, waiting, |load| {
+                inner.admission.borrow_mut().decide(load)
+            }),
+            Counted::Sent(inner) => room_in(state, inner.limit, waiting, |load| {
+                held(&inner.admission).decide(load)
+            }),
+        };
+        if !room {
+            return false;
+        }
+    }
+    for (gate, state) in gates.iter().zip(states.iter_mut()) {
+        if let (Counted::Sent(_), Some(state)) = (&gate.inner, state.as_mut()) {
+            state.state().running += 1;
+            RESERVED.with(|reserved| reserved.borrow_mut().push(gate.clone()));
+        }
+    }
+    true
+}
+
+/// The room of one gate, its state held: `decide` asks its strategy.
+fn room_in(
+    state: &mut GateState,
+    limit: usize,
+    waiting: i64,
+    decide: impl FnOnce(Load) -> Decision,
+) -> bool {
+    if state.running >= limit {
+        return false;
+    }
+    if state.running == 0 {
+        if state.budget > 0 {
+            crate::block::granted(state.budget);
+        }
+        return true;
+    }
+    if state.allowance <= 0 {
+        let decision = decide(load_of(state.running as i64, waiting));
+        state.allowance = decision.start;
+        state.budget = decision.budget.max(1);
+    }
+    if state.allowance > 0 {
+        state.allowance -= 1;
+        crate::block::granted(state.budget);
+        return true;
+    }
+    false
+}
+
 /// **A place held**: given back where the task ends, is cancelled or
 /// crashes.
 pub struct Placed<'a> {
@@ -370,56 +524,79 @@ impl Drop for Placed<'_> {
 /// as a waiting task takes its place, before it goes on. While the task is
 /// polled it is the current frame, so a group its body starts, in whatever
 /// function, puts its tasks under these gates too.
+///
+/// **A task moved to the pool carries its frame** (D45): it is the current
+/// frame on whichever worker polls the task, so a group the task or any
+/// callee starts there is under these gates too. Shared with the thread
+/// that started the task, it is an `Arc`; a moved task carries it only where
+/// every gate of it counts atomically ([`Frame::carried`]).
 pub struct Frame {
     gates: Vec<Gate>,
-    holds: Cell<bool>,
+    holds: AtomicBool,
 }
 
 thread_local! {
-    static CURRENT: RefCell<Option<Rc<Frame>>> = const { RefCell::new(None) };
+    static CURRENT: RefCell<Option<Arc<Frame>>> = const { RefCell::new(None) };
 }
 
 impl Frame {
-    fn holding(gates: Vec<Gate>) -> Rc<Frame> {
+    // A frame holding a plain gate never leaves its thread (`carried`).
+    #[allow(clippy::arc_with_non_send_sync)]
+    fn holding(gates: Vec<Gate>) -> Arc<Frame> {
         for gate in &gates {
-            gate.take_place();
+            gate.claim();
         }
-        Rc::new(Frame {
+        Arc::new(Frame {
             gates,
-            holds: Cell::new(true),
+            holds: AtomicBool::new(true),
         })
     }
 
     /// The frame of the task being polled, if any.
-    fn current() -> Option<Rc<Frame>> {
+    fn current() -> Option<Arc<Frame>> {
         CURRENT.with(|current| current.borrow().clone())
+    }
+
+    /// **What a task moving to the pool carries** (D45, D18): the frame of
+    /// the task being polled, `Some(None)` where there is none; `None` where
+    /// a gate of it counts plainly, since no task under it was to move, and
+    /// the task stays in place.
+    pub(crate) fn carried() -> Option<Option<Arc<Frame>>> {
+        match Frame::current() {
+            Some(frame) if !frame.gates.iter().all(Gate::crosses) => None,
+            frame => Some(frame),
+        }
     }
 
     /// **It waits for its children** (D38): its places are free meanwhile.
     fn give_back(&self) {
-        if self.holds.replace(false) {
+        if self.holds.swap(false, Ordering::AcqRel) {
             for gate in &self.gates {
                 gate.give_place();
             }
         }
     }
 
+    fn holds(&self) -> bool {
+        self.holds.load(Ordering::Acquire)
+    }
+
     /// **Its children ended**: it takes its places again where every gate
     /// has room, and is woken where one frees otherwise.
     fn take_again(&self, cx: &std::task::Context<'_>) -> bool {
-        if self.holds.get() {
+        if self.holds() {
             return true;
         }
-        if !self.gates.iter().all(|gate| gate.room_for(1)) {
+        if !room_in_all(&self.gates, 1) {
             for gate in &self.gates {
                 gate.want(cx);
             }
             return false;
         }
         for gate in &self.gates {
-            gate.take_place();
+            gate.claim();
         }
-        self.holds.set(true);
+        self.holds.store(true, Ordering::Release);
         true
     }
 }
@@ -430,29 +607,34 @@ impl Drop for Frame {
     }
 }
 
-/// While a task is polled, its frame is the current one.
-struct Entered(Option<Rc<Frame>>);
+/// **While a task is polled, its frame is the current one**: moved from its
+/// `home` into the thread's cell and back, so a poll counts no reference.
+pub(crate) struct Entered<'a> {
+    home: &'a mut Option<Arc<Frame>>,
+    before: Option<Arc<Frame>>,
+}
 
-impl Entered {
-    fn enter(frame: &Rc<Frame>) -> Entered {
-        Entered(CURRENT.with(|current| current.replace(Some(frame.clone()))))
+impl<'a> Entered<'a> {
+    pub(crate) fn enter(home: &'a mut Option<Arc<Frame>>) -> Entered<'a> {
+        let before = CURRENT.with(|current| current.replace(home.take()));
+        Entered { home, before }
     }
 }
 
-impl Drop for Entered {
+impl Drop for Entered<'_> {
     fn drop(&mut self) {
-        let before = self.0.take();
-        CURRENT.with(|current| *current.borrow_mut() = before);
+        let before = self.before.take();
+        *self.home = CURRENT.with(|current| current.replace(before));
     }
 }
 
 /// **A pausing task under `gates`** (D15, D38): it holds a place in each
 /// from its first poll to its end, and is the current frame while polled.
 pub(crate) async fn placed<F: std::future::Future>(gates: Vec<Gate>, body: F) -> F::Output {
-    let frame = Frame::holding(gates);
+    let mut frame = Some(Frame::holding(gates));
     let mut body = std::pin::pin!(body);
     std::future::poll_fn(|cx| {
-        let _entered = Entered::enter(&frame);
+        let _entered = Entered::enter(&mut frame);
         body.as_mut().poll(cx)
     })
     .await
@@ -484,7 +666,7 @@ pub struct Waiting<'x> {
     gates: Vec<Gate>,
     outer: Option<&'x (dyn Line + 'x)>,
     /// The task whose body this group is in, if it holds places (D38).
-    parent: Option<Rc<Frame>>,
+    parent: Option<Arc<Frame>>,
     /// Its tasks in written order, by their number less `first`: one gone
     /// is `None` (#3251).
     members: RefCell<std::collections::VecDeque<Option<Member<'x>>>>,
@@ -583,7 +765,7 @@ impl<'x> Waiting<'x> {
 
     /// Whether a place is free in every gate, `waiting` tasks wanting one.
     fn room(&self, waiting: i64) -> bool {
-        self.gates.iter().all(|gate| gate.room_for(waiting))
+        room_in_all(&self.gates, waiting)
     }
 
     /// **Its tasks that may still run** (#3237): one that ended, or whose
@@ -726,7 +908,7 @@ impl<'x> Waiting<'x> {
                 match wait.as_mut().poll(cx) {
                     std::task::Poll::Ready(value) => ended = Some(value),
                     std::task::Poll::Pending => {
-                        let Some(parent) = self.parent.as_ref().filter(|frame| frame.holds.get())
+                        let Some(parent) = self.parent.as_ref().filter(|frame| frame.holds())
                         else {
                             return std::task::Poll::Pending;
                         };
@@ -931,6 +1113,9 @@ impl Waiting<'_> {
                     }
                     waiting -= 1;
                     member.begin(cx);
+                    // A task its group cancelled before it ran took no
+                    // place over.
+                    release_reserved();
                     progressed = true;
                 } else if member.running() && member.poll_here(cx) {
                     progressed = true;
@@ -963,6 +1148,22 @@ pub trait OnLine: std::future::Future + Sized {
 }
 
 impl<F: std::future::Future> OnLine for F {}
+
+/// **A failure of a paused main-line call waits for the group's tasks first**
+/// (ADR-async-v7 D21, #3267): `f().on_line(&line).await.settled_on(&line)`
+/// is [`Waiting::settled`] written after the outcome, so the `?` that
+/// follows leaves only once the tasks still running have ended and handed
+/// their failures to the group.
+pub trait SettledOn: Sized {
+    #[allow(async_fn_in_trait)]
+    async fn settled_on(self, line: &Waiting<'_>) -> Self;
+}
+
+impl<T, E> SettledOn for Result<T, E> {
+    async fn settled_on(self, line: &Waiting<'_>) -> Self {
+        line.settled(self).await
+    }
+}
 
 /// The descriptors the process holds; `0` where the system does not say.
 fn descriptors_in_use() -> i64 {

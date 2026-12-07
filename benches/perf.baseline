@@ -57,7 +57,7 @@ count perf-aarch64 check.game 754964497
 # (#3123). `$PERFGATE_CALLGRIND` is the counter (callgrind or perf), placed
 # after the `cd`.
 row brc.nikaia run 46687694 1 7d24c091bebf342a cd {work} && NIKAIA_RUNTIME_CONFIG={work}/brc/runtime.toml $PERFGATE_CALLGRIND {work}/bin/brc measurements.txt
-count perf-aarch64 brc.nikaia 22315376
+count perf-aarch64 brc.nikaia 19549788
 on callgrind-x86_64 row brc.rust run 129897756 1 7d24c091bebf342a {repo}/target/release/naive {work}/measurements.txt
 row n-body.nikaia run 173899952 1 9f7da97662c75f74 NIKAIA_RUNTIME_CONFIG={work}/n-body/runtime.toml {work}/bin/n-body 200000
 count perf-aarch64 n-body.nikaia 65089974

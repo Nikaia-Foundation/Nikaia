@@ -1,0 +1,23 @@
+// **An item read from an `io::Stream` kept in a list is `NK2308`** (#2853,
+// ADR-stream-buffers-v1 D2's last row): the event views a buffer of the
+// stream's pool, and a list that keeps one every turn would need a new buffer
+// every turn. The help names `.clone()`.
+
+use std::io
+
+struct Event {
+	word: String,
+}
+
+grammar Events {
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" w:until("]") "]" ";" -> { Event { word: w } }
+}
+
+fn main() throws {
+	let mut kept: Vec[Event] = []
+	for ev in Events::events(io::Stream::stdin()) {
+		kept.push(ev)
+	}
+	println(kept.len())
+}

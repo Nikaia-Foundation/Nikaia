@@ -68,6 +68,7 @@ pub(crate) fn lg_term(arena: &TermArena, id: i64) -> String {
         SolverTerm::Ge(a, b) => lg_smt_binary(">=", arena, a, b),
         SolverTerm::Gt(a, b) => lg_smt_binary(">", arena, a, b),
         SolverTerm::Eq(a, b) => lg_smt_binary("=", arena, a, b),
+        SolverTerm::Read(a, b) => lg_smt_binary("select", arena, a, b),
         SolverTerm::Ne(a, b) => format!("(not {})", lg_smt_binary("=", arena, a, b)),
         SolverTerm::And(ref parts) => lg_smt_list("and", arena, parts, "true"),
         SolverTerm::Or(ref parts) => lg_smt_list("or", arena, parts, "false"),

@@ -1095,7 +1095,10 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let changed_from = state.changed.len() as i64;
     let pending_before = state.pending_coalesce_keys();
     check_core_flow_a_guard(state, world, host, &arm.pattern, (arm.guard).as_ref(), span);
+    let ended_before = state.flow.ended_at;
+    if state.flow.ending_arms.contains(&(id_of(&arm.body) as i64)) { state.flow.ended_at = state.flow.loops; }
     let ty = check_core_flow_guarded_body(state, world, host, (arm.guard).as_ref(), &arm.body, span);
+    state.flow.ended_at = ended_before;
     state.pending_coalesces_of_an_arm_are_taken(world, &pending_before);
     let name = check_core_flow_variable(world, value);
     let a_map_read = state.flow.map_read_sites.contains(&(id_of(value) as i64));

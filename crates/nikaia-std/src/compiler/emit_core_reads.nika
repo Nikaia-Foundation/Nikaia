@@ -927,6 +927,9 @@ impl EmitState {
 			out.push(emit_async_pause(walk))
 		}
 		if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
+			if pauses {
+				out.push(emit_async_settle(walk))
+			}
 			out.push("?")
 		}
 		return true
@@ -1727,7 +1730,7 @@ impl EmitState {
 			if flow.handled_here {
 				out.push(f" }}){emit_async_pause(walk)}")
 			} else {
-				out.push(f") }}){emit_async_pause(walk)}?")
+				out.push(f") }}){emit_async_pause(walk)}{emit_async_settle(walk)}?")
 			}
 		}
 		if cap != "" {

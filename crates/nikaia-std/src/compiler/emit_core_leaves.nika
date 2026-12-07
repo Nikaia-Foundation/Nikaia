@@ -703,10 +703,22 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		let (seen_as, entry) = emit_stream_over(self.facts.text_entries.contains(node_key(input)))
-		out.push(f"match ::std::convert::AsRef::<{seen_as}>::as_ref(&*")
-		self.emit_expr(world, walk, out, host, input, depth, flow, scope)
-		out.push(") { __wg_source => { ")
+		// **An `io::Stream` is read into the pool's buffers** (#2853,
+		// ADR-stream-buffers-v1 D1): the engine's `_reader_each`, the stream
+		// lent for the walk, the items views of the buffer they were read
+		// into, the failure rendered with its excerpt (the input is gone).
+		let read = self.facts.stream_entries.contains(node_key(input))
+		if read {
+			out.push("match &mut ")
+			self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+			out.push(" { __wg_stream => { ")
+		} else {
+			let (seen_as, _) = emit_stream_over(self.facts.text_entries.contains(node_key(input)))
+			out.push(f"match ::std::convert::AsRef::<{seen_as}>::as_ref(&*")
+			self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+			out.push(") { __wg_source => { ")
+		}
+		let (_, entry) = emit_stream_over(self.facts.text_entries.contains(node_key(input)))
 		let mut handed = String()
 		for i in 0..<rule.args.len() {
 			let lent = self.facts.lent_rule_values.contains(f"{name}::{rule_name}::{emit_text(world, rule.args[i].name)}")
@@ -755,8 +767,16 @@ impl EmitState {
 		if self.facts.emitting_entries.contains(f"{name}::{rule_name}") {
 			each = f"|__wg_item: &::std::option::Option<_>| match __wg_item {{ ::std::option::Option::Some(__wg_one) => {{ {mark} }}, ::std::option::Option::None => ::std::ops::ControlFlow::Continue(()) }}"
 		}
+		let mut called = entry.clone()
+		let mut source: String = "__wg_source, &mut __wg_context"
+		let mut rendered: String = "__wg_error.render(__wg_source)"
+		if read {
+			called = "reader_each"
+			source = "&mut *__wg_stream, &mut __wg_context, winnow_grammar::rt::Reading::default()"
+			rendered = "__wg_error.render_excerpt()"
+		}
 		out.push_around(
-			f"let mut __wg_context = {context}; match {lowered}::parse_{rule_name}_{entry}(__wg_source, &mut __wg_context, {handed}{each}) {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of(__wg_error.render(__wg_source))) }} }} }}{question}",
+			f"let mut __wg_context = {context}; match {lowered}::parse_{rule_name}_{called}({source}, {handed}{each}) {{ Ok(::std::ops::ControlFlow::Break(__wg_broken)) => Ok(::std::option::Option::Some(__wg_broken)), Ok(::std::ops::ControlFlow::Continue(_)) => Ok(::std::option::Option::None), Err(__wg_error) => Err(nikaia_std::grammar::ParseError::of({rendered})) }} }} }}{question}",
 			mark,
 			body,
 		)
@@ -910,9 +930,20 @@ impl EmitState {
 			// **A `String` is copied and walked as text** (#2716): the
 			// engine's `_str_each` does not check it as UTF-8 again.
 			let (seen_as, entry) = emit_stream_over(self.facts.text_entries.contains(node_key(input)))
-			out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
-			self.emit_expr(world, walk, out, host, input, depth, flow, scope)
-			out.push(")); ")
+			// **An `io::Stream` moves to the parse's thread** (#2853,
+			// ADR-stream-buffers-v1 D4, ADR-grammar-typed-read-v2 D7's walk
+			// table): the engine's `_reader_each` reads it there, and a read
+			// that blocks blocks that thread, not the caller's.
+			let read = self.facts.stream_entries.contains(node_key(input))
+			if read {
+				out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push("; ")
+			} else {
+				out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(")); ")
+			}
 			// **The values, the options and the table are taken before the
 			// reader starts** (ADR-grammar-syntax-v1 D12, ADR-grammar-input-v1 D10): each is owned,
 			// as an entry's parameter is, and moves to the reader's thread;
@@ -963,14 +994,20 @@ impl EmitState {
 					context = emit_grammar_context("__wg_words")
 				},
 			}
-			out.push(emit_stream_batched_start())
-			let each = emit_stream_each(
-				"_",
-				self.facts.emitting_entries.contains(f"{name}::{rule_name}"),
-				true,
-			)
-			out.push(f"let __wg_parsed = {lowered}::parse_{rule_name}_{entry}(&__wg_source[..], &mut {context}, {handed}{each}); ")
-			out.push(emit_stream_batched_end("__wg_error.render(&__wg_source[..])"))
+			let emitting = self.facts.emitting_entries.contains(f"{name}::{rule_name}")
+			if read {
+				// **An item goes over before the next read** (#3433): input
+				// that pauses does not hold it back until 255 more arrive.
+				out.push(emit_stream_refilled_start())
+				let each = emit_stream_each_refilled("_", emitting)
+				out.push(f"let __wg_parsed = {lowered}::parse_{rule_name}_reader_each(__wg_source, &mut {context}, winnow_grammar::rt::Reading::default(), {handed}{each}); ")
+				out.push(emit_stream_refilled_end("__wg_error.render_excerpt()"))
+			} else {
+				out.push(emit_stream_batched_start())
+				let each = emit_stream_each("_", emitting, true)
+				out.push(f"let __wg_parsed = {lowered}::parse_{rule_name}_{entry}(&__wg_source[..], &mut {context}, {handed}{each}); ")
+				out.push(emit_stream_batched_end("__wg_error.render(&__wg_source[..])"))
+			}
 			out.push(" })")
 			out.push(f"{question}")
 			return

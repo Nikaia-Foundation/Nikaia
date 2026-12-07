@@ -1,0 +1,34 @@
+// **A `@stream` entry over an `io::Stream` whose body pauses runs the parse on
+// a thread of its own** (#2853, ADR-stream-buffers-v1 D4,
+// ADR-grammar-typed-read-v2 D7's walk table): `tx.send` pauses, so the
+// engine's reader reads standard input on the parse's thread and hands the
+// events over; a read that waits for input waits there, not in the task that
+// walks, and is no `NK2209`. A full channel slows the walk, and the task that
+// receives takes the words in order.
+use std::channel
+use std::io
+
+struct Event {
+	word: String,
+}
+
+grammar Events {
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" w:until("]") "]" ";" -> { Event { word: w.clone() } }
+}
+
+fn main() throws {
+	let (tx, rx) = channel::bounded(2)
+	async(detached) fn {
+		let mut n = 0
+		while true {
+			let word = rx.recv() ?? break
+			n += 1
+			println(f"{n}: {word}")
+		}
+		println(f"{n} events")
+	}
+	for ev in Events::events(io::Stream::stdin()) {
+		tx.send(ev.word)
+	}
+}

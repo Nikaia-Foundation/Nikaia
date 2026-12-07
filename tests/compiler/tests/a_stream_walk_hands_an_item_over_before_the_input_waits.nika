@@ -1,0 +1,47 @@
+// **A `@stream` walk whose body pauses hands an item over before the input
+// waits again** (#3433, ADR-stream-buffers-v1 D4): the parse's thread sends
+// what it collected each time it is about to read more, not only when a batch
+// of 256 is full. `nikaia test` feeds standard input whole, so the input is a
+// FIFO opened as an `io::Stream` (the same reader walk as standard input),
+// written by a shell that writes the rest only once the body took `one`, or
+// after five seconds. The first piece, `[one];[`, goes past the item: an item
+// that ends where the input read so far ends is parsed again once more
+// arrives, which the engine decides, not the walk. The body says whether
+// `one` reached it while the writer still waited.
+use std::channel
+use std::fs
+use std::io
+use std::process
+
+struct Event {
+	word: String,
+}
+
+grammar Events {
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" w:until("]") "]" ";" -> { Event { word: w.clone() } }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkfifo", [f"{dir}/fifo"])
+	let writer = "( exec > fifo; printf '[one];['; i=0; while [ ! -e took ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; touch second; printf 'two];' ) </dev/null >/dev/null 2>&1 &"
+	process::run("sh", ["-c", writer]; dir: dir)
+	let (tx, rx) = channel::bounded(2)
+	async(detached) fn {
+		while true {
+			rx.recv() ?? break
+		}
+	}
+	for ev in Events::events(io::Stream::file(f"{dir}/fifo", fs::Root::Anywhere)) {
+		if ev.word == "one" {
+			let early = !fs::exists("second", tmp)
+			fs::write("took", tmp, "")
+			println(f"one reached the body before two was written: {early}")
+		} else {
+			println(f"then {ev.word}")
+		}
+		tx.send(ev.word)
+	}
+}

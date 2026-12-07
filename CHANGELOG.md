@@ -8,6 +8,52 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1673] — 2026-12-07
+
+**bounds: a derived precondition may claim a read of an element its callers compare (ADR-prover-array-terms-v1 D7) (#3441)**
+- A private function's derived precondition may claim a read of an element that every caller compares, `self.place[v] == -1`, so the callee proves what follows from it (ADR-prover-array-terms-v1 D7)
+
+## [0.0.1672] — 2026-12-07
+
+**Builders' changes (#3437)**
+- The LRA certificate carries BigInt Farkas multipliers: a simplex conflict past i64 whose multipliers, or their sum, leave i64 is proved with a BigFarkas step (`F` in the proof text) that the checker replays in BigInt, where it used to answer unknown (overflow)
+- The LRA simplex goes back to i64 after a step past it: once every tableau row and value fits i64 again, the BigInt stage hands the tableau back, and the next pivots run in the i64 path (#2671's fast path with a bignum fallback)
+
+## [0.0.1671] — 2026-12-07
+
+**Builders' changes (#3360)**
+- `nikaia build --races` / `check --races` lists every place tasks meet with its status, filtered by `--races=KIND[:NAME]`, `--races-status`, `--races-module`, `--json` (D6); the manifest's `[races]` sets stdout/stderr/files/shared to allow, warn (NK2128) or deny (NK2104, SharedMut::any_order included); only the program's own manifest counts (D7)
+- `nikaia build --races` (and `check --races`) lists every meeting of tasks the checker compares: kind, resource, both places, task and status (refused, allowed: whole lines/commuting/marked, unchecked); `--races=KIND`, `--races=KIND:NAME`, `--races-status`, `--races-module`, `--json` filter and format it (ADR-races-v1 D6).
+- The manifest's `[races]` table sets `stdout`, `stderr`, `files` and `shared` to `allow` (the default), `warn` (accepted with the warning NK2128, naming the resource and both places) or `deny` (refused with NK2104, `SharedMut::any_order` included); only the program's own manifest counts, and an unknown key or level is a manifest error (ADR-races-v1 D7).
+
+## [0.0.1670] — 2026-12-07
+
+**bounds: a read out of a list at any term is a solver term, and a write keeps the reads it cannot touch (ADR-prover-array-terms-v1 D1, D2, D6) (#3385)**
+- A read out of a list at any index the prover can state is a solver term, two reads at indexes it proves equal are one value, and a write to one element keeps what is known of the elements it provably does not touch (ADR-prover-array-terms-v1 D1, D2)
+
+## [0.0.1669] — 2026-12-07
+
+**async: a moved task carries its gates, so a callee's group stays under limit (ADR-async-v7 D15, D18, D45) (#3395)**
+- A task moved to the pool keeps the gates around it: a group a called function starts there stays under the caller's `limit:` and `admission:`; a gate counts atomically only where a task under it moves.
+
+## [0.0.1668] — 2026-12-06
+
+**A @stream walk over an io::Stream hands its items over before each read (#3433)**
+- A @stream walk over an io::Stream whose body pauses hands each item to the body before the parse reads more input, not 256 at a time, so input that pauses no longer holds parsed items back.
+
+## [0.0.1667] — 2026-12-06
+
+**Builders' changes (#3426, #3432)**
+- Standard input line by line as bytes: `io::byte_lines()` hands out each line of stdin as `Bytes`, text or not, so a program can skip a line that is not UTF-8 and read on (#3426).
+- NK1282 for a `@stream` entry now says that an `io::Stream` is accepted too, and its help names `io::Stream::stdin()` for standard input.
+
+## [0.0.1666] — 2026-12-06
+
+**Builders' changes (#2853, #3422)**
+- A @stream entry reads an io::Stream: `for ev in G::r(io::Stream::stdin())` parses standard input or a file as it arrives. The items view the stream's buffers, a list that keeps them is refused with NK2308, and a body that pauses runs the parse on its own thread.
+- io::Stream, a byte stream over standard input or a file, read a buffer at a time
+- Loop catch with arms: `for line in io::lines() { … } catch { io::IoError::NotText(_) => bad += 1  else => throw error }` reads on after a resumable error and leaves the loop after any other; `continue` after an ending error is NK2706, an arm-less catch over both kinds is NK2707; match arms take an assignment as their body.
+
 ## [0.0.1665] — 2026-12-06
 
 **A pub field of a dependency's type handed to a mut parameter keeps the type's rule, and a mut parameter's unchanged field paths are prover names (ADR-369 D2, ADR-prover-walk-v1 D3) (#714, #714), #2816)**

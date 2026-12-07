@@ -1024,6 +1024,11 @@ pub(crate) fn emit_async_wait(gates: &[i64]) -> String {
     out
 }
 
+pub(crate) fn emit_gate_made(inner: &str) -> String {
+    if inner.contains("nikaia_std::task::moved(") { return String::from("sent"); }
+    String::from("new")
+}
+
 pub(crate) fn emit_async_line(gates: &[i64]) -> String {
     if gates.is_empty() { return String::from(""); }
     format!("{}_waiting", emit_async_group_name(*unsafe { nikaia_std::proven::read(&gates, (nikaia_std::proven::sub::<i64>(gates.len() as i64, 1)) as usize) }))
@@ -1054,6 +1059,12 @@ pub(crate) fn emit_async_pause(walk: &EmitWalk) -> String {
     let line = emit_async_line(&walk.async_gates);
     if line == "" { return String::from(".await"); }
     format!(".on_line(&{}).await", line)
+}
+
+pub(crate) fn emit_async_settle(walk: &EmitWalk) -> String {
+    let line = emit_async_line(&walk.async_gates);
+    if line == "" { return String::from(""); }
+    format!(".settled_on(&{}).await", line)
 }
 
 pub(crate) fn emit_async_child_wait(walk: &EmitWalk) -> String {
@@ -1665,7 +1676,8 @@ impl EmitState {
             let mut waiting = format!("nikaia_std::task::Waiting::new(&{}_gate)", name);
             let outer = emit_async_line(&walk.async_gates);
             if outer != "" { waiting = format!("nikaia_std::task::Waiting::nested(&{}, &{}_gate)", outer, name); }
-            body.push_around(&format!("{{ let {}_gate = nikaia_std::task::Gate::new({}_limit, {}_admission); let {}_waiting = {}; #[allow(unused_braces)] let __grouped = {}; __grouped }}", name, name, name, name, waiting, mark), &mark, &inner);
+            let made = emit_gate_made(&inner.buf);
+            body.push_around(&format!("{{ let {}_gate = nikaia_std::task::Gate::{}({}_limit, {}_admission); let {}_waiting = {}; #[allow(unused_braces)] let __grouped = {}; __grouped }}", name, made, name, name, name, waiting, mark), &mark, &inner);
         }
         if body.buf.contains("return ") || body.buf.contains(".await") && !walk.async_pausing { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async { … }` yet where it holds a `return` or a pause."), at: emit_async_at(flow.statement) }, &"emit_async_group")); }
         if walk.async_pausing {

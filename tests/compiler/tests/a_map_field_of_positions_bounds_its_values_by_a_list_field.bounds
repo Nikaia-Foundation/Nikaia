@@ -1,0 +1,4 @@
+bounds in tests/a_map_field_of_positions_bounds_its_values_by_a_list_field.nika: 2 indexes, 1 proved; 1 operations, 1 proved
+    32  self.xs[v]  proved
+    55  v + 1       proved
+    61  self.xs[v]  checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)

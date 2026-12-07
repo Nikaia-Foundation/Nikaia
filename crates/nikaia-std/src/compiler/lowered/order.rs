@@ -93,15 +93,35 @@ pub fn verdict(earlier: &Operation, later: &Operation) -> Verdict {
     Verdict::Overlap
 }
 
-pub fn verdict_beside(earlier: &Operation, later: &Operation) -> Verdict {
+pub fn verdict_beside(earlier: &Operation, later: &Operation, levels: &[String]) -> Verdict {
     let bound = written_or_nothing((earlier.binds).as_deref());
     if earlier.binds.is_some() && later.mentions.contains(nikaia_std::index::as_text(&bound)) { return Verdict::DataDependency(nikaia_std::block::Text::from(bound.to_string())); }
     if earlier.binds.is_some() && later.binds.is_some() && earlier.binds.as_deref().unwrap() == later.binds.as_deref().unwrap() { return Verdict::Shadowed(nikaia_std::block::Text::from(bound.to_string())); }
-    for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && !a.in_any_order(b) { return conflict(a, b); } } }
+    for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && !open_order(a, b, levels) { return conflict(a, b); } } }
     Verdict::Overlap
 }
 
-pub fn streams_in_any_order(earlier: &Operation, later: &Operation, into: &mut collections::BTreeSet<String>) { for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && a.in_any_order(b) && a.how == "line" { into.insert(nikaia_std::block::Text::from(a.kind.to_string())); } } } }
+pub fn meeting_status(a: &Reached, b: &Reached, levels: &[String]) -> Option<String> {
+    if !a.conflicts_with(b) { return None; }
+    if !open_order(a, b, levels) { return Some(String::from("refused")); }
+    if a.how == "line" { return Some(String::from("allowed: whole lines")); }
+    if a.how == "any_order" { return Some(String::from("allowed: marked")); }
+    Some(String::from("allowed: commuting"))
+}
+
+pub fn race_level(a: &Reached, levels: &[String]) -> String {
+    let mut key = nikaia_std::block::Text::from(a.kind.to_string());
+    if key == "file" { key = String::from("files"); } else if key == "lock" { key = String::from("shared"); }
+    for level in levels.iter() {
+        let (named, word) = match level.split_once(":") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if AsRef::<str>::as_ref(&(named)) == AsRef::<str>::as_ref(&(key)) { return format!("{}", word); }
+    }
+    String::from("allow")
+}
+
+pub(crate) fn open_order(a: &Reached, b: &Reached, levels: &[String]) -> bool { a.in_any_order(b) && race_level(a, levels) != "deny" }
+
+pub fn streams_in_any_order(earlier: &Operation, later: &Operation, levels: &[String], into: &mut collections::BTreeSet<String>) { for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && open_order(a, b, levels) && a.how == "line" { into.insert(nikaia_std::block::Text::from(a.kind.to_string())); } } } }
 
 pub(crate) fn conflict(a: &Reached, b: &Reached) -> Verdict {
     if a.kind != b.kind { return Verdict::SameDestination { one: nikaia_std::block::Text::from(a.kind.to_string()), other: nikaia_std::block::Text::from(b.kind.to_string()) }; }

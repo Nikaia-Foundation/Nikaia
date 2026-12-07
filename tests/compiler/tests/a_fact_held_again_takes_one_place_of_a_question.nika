@@ -1,0 +1,184 @@
+// ADR-prover-walk-v1 D7 (#3259): a question asks with at most 48 facts.
+// Each `index` rule of `heap` says `top >= 0` again of `top = self.heap[0]`,
+// and the free equations of the lengths filled the rest, so `top >= 0` and
+// `top < self.value.len()` fell out of the question at `return top`: line 70
+// kept its check, and line 121 with it. A fact held again now takes one
+// place, and a fact reading only the goal's names is nearest: both proved.
+//
+pub struct H {
+	value: Vec[i64],
+	activity: Vec[i64],
+	heap: Vec[u32],
+	place: Vec[i64],
+	trail: Vec[u32],
+	bump: i64,
+	f7: Vec[i64],
+	f8: Vec[i64],
+	f9: Vec[i64],
+	f10: Vec[i64],
+	level: Vec[i64],
+	reason: Vec[i64],
+	unit: Vec[i64],
+	phase: Vec[i64],
+	f5: Vec[i64],
+	f6: Vec[i64],
+}
+
+pub fn h_new(vars: u32) -> H {
+	let mut s = H {
+		value: [],
+		activity: [],
+		heap: [],
+		place: [],
+		trail: [],
+		bump: 1,
+		level: [],
+		reason: [],
+		unit: [],
+		phase: [],
+		f5: [],
+		f6: [],
+		f7: [],
+		f8: [],
+		f9: [],
+		f10: [],
+	}
+	let mut v: u32 = 0
+	while v < vars {
+		s.value.push(0)
+		s.activity.push(0)
+		s.place.push(-1)
+		s.f7.push(0)
+		s.f8.push(0)
+		s.f9.push(0)
+		s.f10.push(0)
+		s.level.push(0)
+		s.reason.push(0)
+		s.unit.push(0)
+		s.phase.push(0)
+		s.f5.push(0)
+		s.f6.push(0)
+		v += 1
+	}
+	return s
+}
+
+impl H {
+	pub fn pick(ref mut self) -> u32? {
+		while self.heap.len() > 0 {
+			let v = self.heap_pop()
+			if self.value[v as i64] == 0 {
+				return v
+			}
+		}
+		return null
+	}
+
+	pub fn hit(ref mut self, v: i64) {
+		if v >= 0 && v < self.activity.len() {
+			self.bump_var(v)
+		}
+	}
+
+	pub fn undo(ref mut self, v: u32) {
+		if v as i64 < self.value.len() && self.place[v as i64] < 0 {
+			self.heap_insert(v)
+		}
+	}
+
+	fn bump_var(ref mut self, v: i64) {
+		self.activity[v] += self.bump
+		if self.activity[v] > 1152921504606846976 {
+			self.rescale()
+		}
+		if self.place[v] >= 0 {
+			self.heap_up(self.place[v])
+		}
+	}
+
+	fn rescale(ref mut self) {
+		let mut v = 0
+		while v < self.activity.len() {
+			self.activity[v] = self.activity[v] / 1073741824
+			v += 1
+		}
+		self.bump = self.bump / 1073741824 + 1
+	}
+
+	fn heap_insert(ref mut self, v: u32) {
+		self.place[v as i64] = self.heap.len()
+		self.heap.push(v)
+		self.heap_up(self.heap.len() - 1)
+	}
+
+	fn heap_pop(ref mut self) -> u32 {
+		let top = self.heap[0]
+		let last = self.heap.len() - 1
+		let moved = self.heap[last]
+		self.heap[0] = moved
+		self.place[moved as i64] = 0
+		self.heap.truncate(last)
+		self.place[top as i64] = -1
+		if last > 0 {
+			self.heap_down(0)
+		}
+		return top
+	}
+
+	fn heap_down(ref mut self, start: i64) {
+		let mut i = start
+		let v = self.heap[i]
+		let n = self.heap.len()
+		while true {
+			let left = 2 * i + 1
+			if left >= n {
+				break
+			}
+			let right = left + 1
+			let child = if right < n && self.above(self.heap[right], self.heap[left]) {
+				right
+			} else {
+				left
+			}
+			let u = self.heap[child]
+			if !self.above(u, v) {
+				break
+			}
+			self.heap[i] = u
+			self.place[u as i64] = i
+			i = child
+		}
+		self.heap[i] = v
+		self.place[v as i64] = i
+	}
+
+	fn heap_up(ref mut self, start: i64) {
+		let mut i = start
+		let v = self.heap[i]
+		while i > 0 {
+			let parent = (i - 1) / 2
+			let u = self.heap[parent]
+			if !self.above(v, u) {
+				break
+			}
+			self.heap[i] = u
+			self.place[u as i64] = i
+			i = parent
+		}
+		self.heap[i] = v
+		self.place[v as i64] = i
+	}
+
+	fn above(ref self, a: u32, b: u32) -> bool {
+		let x = self.activity[a as i64]
+		let y = self.activity[b as i64]
+		return x > y || (x == y && a < b)
+	}
+}
+
+fn main() throws {
+	let mut h = h_new(4)
+	h.undo(2)
+	h.hit(1)
+	println(f"{h.pick() ?? 9}")
+}

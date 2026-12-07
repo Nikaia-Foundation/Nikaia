@@ -566,6 +566,14 @@ struct BoundsWalk {
 	/// a name they read changes; a later statement that reads `q` again speaks
 	/// of other values.
 	defining: collections::BTreeMap[String, Vec[i64]],
+	/// **An element as a name, tied to its read** (ADR-prover-array-terms-v1
+	/// D1): by the number of the variable `xs[j]`, the number of the
+	/// variable `xs[]` that names the list's version and the fact
+	/// `xs[j] == xs[][j]`. The names speak of the values where a question is
+	/// asked, so the fact holds wherever both are read; `bounding_known`
+	/// hands it to a question that reads two reads of one list, for the
+	/// solver's congruence (`lg_definitions`) to join them.
+	element_links: collections::BTreeMap[i64, (i64, i64)],
 	/// **The rows `--bounds-trace` shows of a loop's invariant search**
 	/// (#1669): kept apart from `proven`, which the search puts back, and
 	/// added to its trace when the pass ends.
@@ -638,6 +646,14 @@ fn solvable() -> i64 {
 /// those connected to its goal, so that a long body costs the solver what a
 /// short one does.
 fn most_facts() -> i64 {
+	return 32
+}
+
+/// How many facts a question is asked with again where the `most_facts()`
+/// nearest did not prove it (ADR-prover-walk-v1 D7): a goal proved from the
+/// nearest costs what those cost, one that needs a farther fact still finds
+/// it.
+fn most_facts_again() -> i64 {
 	return 48
 }
 
@@ -1130,6 +1146,7 @@ fn bounding_new(
 		found_field: "",
 		trace: context.trace.clone(),
 		defining: collections::BTreeMap(),
+		element_links: collections::BTreeMap(),
 		turn_rows: [],
 		answers: collections::HashMap(),
 		walks: 0,
@@ -2095,7 +2112,17 @@ fn bounding_proves_as(
 	check: bool,
 ) -> bool {
 	let key = bounding_known(walk, facts, goal)
-	return bounding_asked(walk, key, goal, ask, check || walk.own_check)
+	if !check || facts.facts.len() <= most_facts() {
+		return bounding_asked(walk, key, goal, ask, check || walk.own_check)
+	}
+	// A check's own question the nearest did not prove is asked again with
+	// more (`most_facts_again`); a question that proves is kept either way
+	// (ADR-270 D19).
+	if bounding_asked(walk, key, goal, ask, false) {
+		return true
+	}
+	let wider = bounding_known_of(walk, facts, goal, most_facts_again())
+	return bounding_asked(walk, wider, goal, ask, check || walk.own_check)
 }
 
 /// **`facts` ⊢ `goal`, asked of `ask` once a body** (`answers`, #2885),
@@ -2245,6 +2272,11 @@ fn bounding_shape(arena: ref logic::TermArena, id: i64, mut fresh: Vec[i64], mut
 				bounding_shape(arena, part, fresh, out)
 			}
 		},
+		logic::SolverTerm::Read(l, x) => {
+			out.push(21)
+			bounding_shape(arena, l, fresh, out)
+			bounding_shape(arena, x, fresh, out)
+		},
 		else => {
 			out.push(20)
 			out.push(id)
@@ -2316,6 +2348,11 @@ fn bounding_same(arena: ref logic::TermArena, a: i64, b: i64) -> bool {
 		},
 		logic::SolverTerm::Quot(x, d) => match arena.nodes[b] {
 			logic::SolverTerm::Quot(y, e) => d == e && bounding_same(arena, x, y),
+			else => false,
+		},
+		logic::SolverTerm::Read(l, x) => match arena.nodes[b] {
+			logic::SolverTerm::Read(m, y) => bounding_same(arena, l, m)
+				&& bounding_same(arena, x, y),
 			else => false,
 		},
 		logic::SolverTerm::And(xs) => match arena.nodes[b] {
@@ -2488,6 +2525,20 @@ fn bounding_nearest(
 		}
 		taken.push(false)
 	}
+	// **A fact that reads only what the goal reads is nearest of all**
+	// (#3259): `top >= 0` and `top < self.value.len()` for the goal
+	// `0 <= top < self.value.len()`. Each name of the goal may be read by
+	// many facts (one per list an `index` rule bounds `top` by), and the
+	// equations that join lengths cost nothing (#3161), so the 48 places
+	// filled with what those lengths say before the goal's own bounds.
+	let goal_names = walk.arena.variable_ids(asked)
+	for k in 0..<held {
+		if starts[k] < starts[k + 1]
+			&& names[starts[k]..<starts[k + 1]].iter().all(fn(v) { goal_names.contains(v) }) {
+				near[k] = 0
+				bounding_open_push(open, bounding_open_key(0, k))
+			}
+	}
 	for v in walk.arena.variable_ids(asked) {
 		if v >= count_names || reached[v] {
 			continue
@@ -2645,11 +2696,21 @@ fn bounding_merged_ids(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] {
 /// `most_facts()` to its goal (`bounding_nearest`), in the order they hold;
 /// and what the ledgers ensure of the values the walk named.
 fn bounding_known(walk: ref BoundsWalk, facts: ref BoundsFacts, asked: i64) -> Vec[i64] {
+	return bounding_known_of(walk, facts, asked, most_facts())
+}
+
+/// [`bounding_known`] with at most `most` of the facts held.
+fn bounding_known_of(
+	walk: ref BoundsWalk,
+	facts: ref BoundsFacts,
+	asked: i64,
+	most: i64,
+) -> Vec[i64] {
 	let mut all: Vec[i64] = []
-	if facts.facts.len() <= most_facts() {
+	if facts.facts.len() <= most {
 		all = facts.facts.clone()
 	} else {
-		let asking = bounding_nearest(walk, facts, asked, most_facts())
+		let asking = bounding_nearest(walk, facts, asked, most)
 		for k in 0..<facts.facts.len() {
 			if asking[k] {
 				all.push(facts.facts[k])
@@ -2676,6 +2737,9 @@ fn bounding_known(walk: ref BoundsWalk, facts: ref BoundsFacts, asked: i64) -> V
 				all.push(fact)
 			}
 		}
+	}
+	if !walk.element_links.is_empty() {
+		bounding_linked(walk, asked, all)
 	}
 	for (name, axiom) in walk.axioms {
 		if !walk.unsized_names.contains(name) {
@@ -2706,6 +2770,39 @@ fn bounding_known(walk: ref BoundsWalk, facts: ref BoundsFacts, asked: i64) -> V
 		all.extend(more)
 	}
 	return all
+}
+
+/// **Each element as a name tied to its read where two reads of one list
+/// meet** (ADR-prover-array-terms-v1 D1): for every `xs[j]` the goal or the
+/// facts `all` read, `xs[j] == xs[][j]`, where they read another element of
+/// `xs` as a name or a read `xs[][t]`, so that the solver's congruence joins
+/// them. By variable numbers, no text made.
+fn bounding_linked(walk: ref BoundsWalk, asked: i64, mut all: Vec[i64]) {
+	let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
+	for v in walk.arena.variable_ids(asked) {
+		read.insert(v)
+	}
+	for fact in all {
+		for v in walk.arena.variable_ids(fact) {
+			read.insert(v)
+		}
+	}
+	// Per list's version, how many reads of it the question holds.
+	let mut reads: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	let mut linked: Vec[(i64, i64)] = []
+	for v in read {
+		let (list, link) = walk.element_links.get(v) ?? continue
+		reads.insert(list, (reads.get(list) ?? 0) + 1)
+		linked.push((list, link))
+	}
+	if linked.is_empty() {
+		return
+	}
+	for (list, link) in linked {
+		if read.contains(list) || (reads.get(list) ?? 0) >= 2 {
+			all.push(link)
+		}
+	}
 }
 
 /// The bounds of each length with no path that `term` reads and `added`
@@ -3793,7 +3890,7 @@ fn bounding_push(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
 		let defined = walk.defining.get(name) ?? continue
 		for part in defined {
 			if part != fact && !facts.facts.contains(part) {
-				bounding_hold(facts, part, walk.rule_given)
+				bounding_hold(walk.arena, facts, part, walk.rule_given)
 				let mut more: collections::BTreeSet[String] = collections::BTreeSet()
 				walk.arena.variables(part, more)
 				for other in more {
@@ -3802,12 +3899,28 @@ fn bounding_push(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
 			}
 		}
 	}
-	bounding_hold(facts, fact, walk.rule_given)
+	bounding_hold(walk.arena, facts, fact, walk.rule_given)
 }
 
 /// `fact` held, the oldest fact not `kept` going past the cap; where every
-/// fact is kept, the oldest (#2786).
-fn bounding_hold(mut facts: BoundsFacts, fact: i64, kept: ref collections::BTreeSet[i64]) {
+/// fact is kept, the oldest (#2786). **A fact held already, node for node,
+/// moves to the newest place** (#3259): held twice it took two of the 48
+/// places a question asks with (ADR-prover-walk-v1 D7). Each `index` rule of
+/// a list says `x >= 0` again of an element `x` read out of it, each a node
+/// of its own, and nine of them pushed every `top >= 0` of `heap_pop` out of
+/// its questions. Of the two, the one `kept` stays.
+fn bounding_hold(
+	arena: ref logic::TermArena,
+	mut facts: BoundsFacts,
+	fact: i64,
+	kept: ref collections::BTreeSet[i64],
+) {
+	let held = facts.facts.iter().position(fn(f) { bounding_same(arena, f, fact) })
+	if held != null {
+		let old = facts.facts.remove(held ?? 0)
+		facts.facts.push(if kept.contains(old) { old } else { fact })
+		return
+	}
 	facts.facts.push(fact)
 	if facts.facts.len() > most_held() {
 		let mut at = 0
@@ -4126,6 +4239,193 @@ fn bounding_forget_aliases(
 	bounding_forget_element(walk, facts, f"{list}|{at}|{rest}", true)
 }
 
+/// **A write keeps what it cannot touch** (ADR-prover-array-terms-v1 D2):
+/// as `bounding_forget_aliases`, but a fact that reads an element of the
+/// written list only at indexes the walk proves differ from the written
+/// one stays: `xs[j]`, `xs[][t]` past `xs[i] = e` where `j != i`, `t != i`.
+/// The written element is `e` (`bounding_assign` for a name, `xs[][t] == e`
+/// for a read at a term); the facts that read any other element go.
+fn bounding_forget_written(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	target: ref Expr,
+	op: ref BinaryOp?,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	let (list, at, rest) = bounding_element_written(target, words) ?? return
+	let place = f"{list}|{at}|{rest}"
+	let index = bounding_written_index(target)
+		?? return bounding_forget_element(walk, facts, place, true)
+	let written = bounding_lin(walk, index, facts, context, program, words)
+		?? return bounding_forget_element(walk, facts, place, true)
+	let version = bounding_version_of(list)
+	// The value as it reads before the write: a read of the list in it is
+	// of the list the write changes (`xs[][t] = xs[][t] + 1`), so a value or
+	// an index that reads the list is not stated of the list after it.
+	let mut value_now: i64? = null
+	if op == null
+		&& at.is_empty()
+		&& rest.is_empty()
+		&& context.whole_fields.contains(node_key(target)) {
+			value_now = bounding_lin(walk, value, facts, context, program, words)
+		}
+	// What each index was proved to be, by its node: 1 differs, 0 not shown.
+	let mut apart: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		walk.arena.variables(fact, read)
+		let mut touched = false
+		for v in read {
+			if touched || !bounding_element_hit(v, place, true) {
+				continue
+			}
+			if v == version {
+				let mut indexes: Vec[i64] = []
+				bounding_reads_of(walk.arena, fact, version, indexes)
+				for t in indexes {
+					if !bounding_apart(walk, facts, t, written, apart, ask) {
+						touched = true
+					}
+				}
+				continue
+			}
+			let t = bounding_named_index(walk, v, list, rest) ?? -1
+			if t < 0 || !bounding_apart(walk, facts, t, written, apart, ask) {
+				touched = true
+			}
+		}
+		if !touched {
+			kept.push(fact)
+		}
+	}
+	facts.facts = kept
+	// The element written at a term the walk states but no name spells.
+	let e = value_now ?? return
+	if walk.arena.mentions(e, version) || walk.arena.mentions(written, version) {
+		return
+	}
+	let now = walk.arena.read(walk.arena.var(version), written)
+	let holds = walk.arena.equal(now, e)
+	bounding_push(walk, facts, holds)
+}
+
+/// The index of the element a place writes through, where the list is a
+/// path of fields: `at` of `t.slots[at].sum`.
+fn bounding_written_index(target: ref Expr) -> ref Expr? {
+	return match target {
+		Expr::Field { base, .. } => bounding_written_index(base),
+		Expr::Index { index, .. } => index,
+		else => null,
+	}
+}
+
+/// The index of `v`, an element as a name of `list` (`xs[j]`, `t.slots[0].sum`)
+/// to the same fields `rest` as the write's or none of them, as a term;
+/// `null` for any other name.
+fn bounding_named_index(
+	mut walk: BoundsWalk,
+	v: ref String,
+	list: ref String,
+	rest: ref String,
+) -> i64? {
+	let after = v.strip_prefix(f"{list}[") ?? return null
+	let parts: Vec[ref String] = after.split("]").collect()
+	if parts.len() < 2 {
+		return null
+	}
+	let name = parts[0]
+	if name.is_empty() || name.contains("[") {
+		return null
+	}
+	let tail = after.strip_prefix(f"{name}]") ?? return null
+	if !tail.is_empty()
+		&& tail != rest
+		&& !tail.starts_with(f"{rest}.")
+		&& !rest.starts_with(f"{tail}.") {
+			return null
+		}
+	let n = text::parse_i64(name)
+	if n != null {
+		return walk.arena.int(n ?? 0)
+	}
+	return walk.arena.var(name)
+}
+
+/// The index of each read of the list version `version` in `id`, onto `out`.
+fn bounding_reads_of(arena: ref logic::TermArena, id: i64, version: ref String, mut out: Vec[i64]) {
+	match arena.nodes[id] {
+		logic::SolverTerm::Read(l, x) => {
+			if arena.is_the_variable(l, version) {
+				out.push(x)
+			}
+			bounding_reads_of(arena, x, version, out)
+		},
+		logic::SolverTerm::Neg(a) => bounding_reads_of(arena, a, version, out),
+		logic::SolverTerm::Not(a) => bounding_reads_of(arena, a, version, out),
+		logic::SolverTerm::Quot(a, _) => bounding_reads_of(arena, a, version, out),
+		logic::SolverTerm::Add(a, b) => bounding_reads_of_both(arena, a, b, version, out),
+		logic::SolverTerm::Sub(a, b) => bounding_reads_of_both(arena, a, b, version, out),
+		logic::SolverTerm::Mul(a, b) => bounding_reads_of_both(arena, a, b, version, out),
+		logic::SolverTerm::Le(a, b) => bounding_reads_of_both(arena, a, b, version, out),
+		logic::SolverTerm::Lt(a, b) => bounding_reads_of_both(arena, a, b, version, out),
+		logic::SolverTerm::Ge(a, b) => bounding_reads_of_both(arena, a, b, version, out),
+		logic::SolverTerm::Gt(a, b) => bounding_reads_of_both(arena, a, b, version, out),
+		logic::SolverTerm::Eq(a, b) => bounding_reads_of_both(arena, a, b, version, out),
+		logic::SolverTerm::Ne(a, b) => bounding_reads_of_both(arena, a, b, version, out),
+		logic::SolverTerm::And(parts) => {
+			for part in parts {
+				bounding_reads_of(arena, part, version, out)
+			}
+		},
+		logic::SolverTerm::Or(parts) => {
+			for part in parts {
+				bounding_reads_of(arena, part, version, out)
+			}
+		},
+		else => {},
+	}
+}
+
+fn bounding_reads_of_both(
+	arena: ref logic::TermArena,
+	a: i64,
+	b: i64,
+	version: ref String,
+	mut out: Vec[i64],
+) {
+	bounding_reads_of(arena, a, version, out)
+	bounding_reads_of(arena, b, version, out)
+}
+
+/// Whether the walk proves the index `t` differs from the written `written`,
+/// asked once a write (`apart`, by `t`'s node).
+fn bounding_apart(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	t: i64,
+	written: i64,
+	mut apart: collections::BTreeMap[i64, i64],
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> bool {
+	let held = apart.get(t)
+	if held != null {
+		return (held ?? 0) == 1
+	}
+	if bounding_same(walk.arena, t, written) {
+		apart.insert(t, 0)
+		return false
+	}
+	let goal = walk.arena.unequal(t, written)
+	let shown = bounding_proves(walk, facts, goal, ask)
+	apart.insert(t, if shown { 1 } else { 0 })
+	return shown
+}
+
 /// A place written through an element, kept as `list|at|.fields` among
 /// what a block changes.
 fn bounding_element_changed(
@@ -4172,7 +4472,9 @@ fn bounding_element_hit(v: ref String, place: ref String, keep_own: bool) -> boo
 	let list = parts[0]
 	let at = parts[1]
 	let rest = parts[2]
-	if keep_own && v == f"{list}[{at}]{rest}" {
+	// The written path is the write's own only where a name spells its
+	// index: `xs[]` names the list's version, which a write at a term changes.
+	if keep_own && !at.is_empty() && v == f"{list}[{at}]{rest}" {
 		return false
 	}
 	// Every element read by its index, and only those (ADR-prover-walk-v1 D5).
@@ -4658,11 +4960,26 @@ fn bounding_lin(
 		// **One element of a list** (ADR-prover-walk-v1 D5), of a whole-number type,
 		// its index a name or a literal: a number of its own, `xs[c]`, within
 		// what is assumed of every element of the list (D7).
-		Expr::Index { base, .. } => {
+		// Its index any term the walk states, `xs[(i - 1) / 2]`: a read of the
+		// list (ADR-prover-array-terms-v1 D1).
+		Expr::Index { base, index, .. } => {
 			if context.whole_fields.contains(node_key(expr)) {
-				let path = bounding_place_path(expr, words) ?? return null
 				let ty = context.whole_types[node_key(expr)]?.clone() ?? ""
-				return bounding_element_var(walk, path, base, ty, words)
+				let list = path_of(base, words)
+				let path = bounding_place_path(expr, words)
+				if path != null {
+					let v = bounding_element_var(walk, path ?? "", base, ty, words)
+					let id = walk.arena.variable_id(path ?? "") ?? -1
+					if list != null && !walk.element_links.contains_key(id) {
+						let at = bounding_lin(walk, index, facts, context, program, words)
+							?? return v
+						bounding_element_link(walk, path ?? "", list ?? "", v, at)
+					}
+					return v
+				}
+				let named = list ?? return null
+				let at = bounding_lin(walk, index, facts, context, program, words) ?? return null
+				return bounding_read(walk, named, at, base, ty, words)
 			}
 		},
 		Expr::Unary { op, expr, .. } => {
@@ -5132,22 +5449,38 @@ fn bounding_derived_asked(
 			// each side (#1668).
 			let mut left_reads: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut right_reads: collections::BTreeSet[String] = collections::BTreeSet()
-			let left = bounding_derived_side(
-				walk,
-				callee.params,
-				claim.left,
-				false,
-				claim.each,
-				args,
-				on,
-				facts,
-				given,
-				left_reads,
-				context,
-				program,
-				words,
-			)
-				?? continue
+			// A read of an element (ADR-prover-array-terms-v1 D7, #3441).
+			let left = if claim.at != "" {
+				bounding_derived_read(
+					walk,
+					callee.params,
+					claim,
+					args,
+					on,
+					facts,
+					context,
+					program,
+					words,
+				)
+					?? continue
+			} else {
+				bounding_derived_side(
+					walk,
+					callee.params,
+					claim.left,
+					false,
+					claim.each,
+					args,
+					on,
+					facts,
+					given,
+					left_reads,
+					context,
+					program,
+					words,
+				)
+					?? continue
+			}
 			// A number as a side (#1571).
 			let right = if claim.fixed != null { walk.arena.int(claim.fixed ?? 0) } else {
 				bounding_derived_side(
@@ -5174,6 +5507,7 @@ fn bounding_derived_asked(
 			if left_reads.iter().any(fn(name) { right_reads.contains(name) }) {
 				continue
 			}
+			let (left, right) = if claim.flipped { (right, left) } else { (left, right) }
 			let side = if claim.apart { walk.arena.unequal(left, right) } else if claim.strict {
 				walk.arena.lt(left, right)
 			} else {
@@ -5472,6 +5806,55 @@ fn bounding_derived_side(
 	return null
 }
 
+/// **The read of an element a claim names, at a call**
+/// (ADR-prover-array-terms-v1 D7, #3441): the list handed for `claim.left`
+/// (the receiver's field for `self.f`) read at the argument handed for
+/// `claim.at`; the element as a name, `xs[v]`, where the argument is a name
+/// or a literal, and the read `xs[][t]` of its term elsewhere; none where
+/// the list handed is no path or pinned.
+fn bounding_derived_read(
+	mut walk: BoundsWalk,
+	params: ref Vec[String],
+	claim: ref DerivedClaim,
+	args: ref Vec[Expr],
+	on: ref String?,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let mut list = ""
+	let field = claim.left.strip_prefix("self.")
+	if field != null {
+		list = f"{on ?? return null}.{field ?? ""}"
+	} else {
+		let root = path_root(claim.left)
+		for k in 0..<params.len() {
+			if params[k] == root {
+				let handed = path_of(args[k], words) ?? return null
+				list = f"{handed}{claim.left.strip_prefix(root) ?? ""}"
+				break
+			}
+		}
+	}
+	if list == "" || walk.pinned.contains(path_root(list)) {
+		return null
+	}
+	for k in 0..<params.len() {
+		if params[k] != claim.at {
+			continue
+		}
+		let index = element_index(args[k], words)
+		if index != null {
+			return walk.arena.var(f"{list}[{index ?? ""}]")
+		}
+		let at = bounding_lin(walk, args[k], facts, context, program, words) ?? return null
+		let version = walk.arena.var(bounding_version_of(list))
+		return walk.arena.read(version, at)
+	}
+	return null
+}
+
 /// **Every value of the list a claim's side names, at a call** (ADR-prover-found-facts-v1
 /// D2): the element of the path handed for it, `param`'s root replaced by
 /// the argument's path. Where the argument is a list whose every write the
@@ -5571,8 +5954,12 @@ fn bounding_derived_entry(
 			bounding_push(walk, facts, fact)
 			continue
 		}
-		// A side over every value of a list is its element (ADR-prover-found-facts-v1 D2).
-		let left = if claim.left == "" { walk.arena.int(0) } else if claim.each {
+		// A side over every value of a list is its element (ADR-prover-found-facts-v1 D2);
+		// a read of an element is the element as a name, `self.ys[v]`
+		// (ADR-prover-array-terms-v1 D7, #3441).
+		let left = if claim.at != "" {
+			walk.arena.var(f"{claim.left}[{claim.at}]")
+		} else if claim.left == "" { walk.arena.int(0) } else if claim.each {
 			walk.arena.var(bounding_element_of(claim.left))
 		} else {
 			walk.arena.var(claim.left)
@@ -5591,6 +5978,7 @@ fn bounding_derived_entry(
 		} else {
 			walk.arena.var(claim.right)
 		}
+		let (left, right) = if claim.flipped { (right, left) } else { (left, right) }
 		let side = if claim.apart { walk.arena.unequal(left, right) } else if claim.strict {
 			walk.arena.lt(left, right)
 		} else {
@@ -5722,6 +6110,62 @@ fn bounding_element_var(
 	words: ref winnow_grammar::InternerContext,
 ) -> i64 {
 	let v = walk.arena.var(path)
+	bounding_element_bounds(walk, path, v, base, ty, words)
+	return v
+}
+
+/// **The name of a list's version** (ADR-prover-array-terms-v1 D1): `xs[]`,
+/// which no binding spells; a read `xs[][t]` is of the list as it is where a
+/// question is asked, and goes with what a write may change
+/// (`bounding_element_hit`), as `xs[j]` does.
+fn bounding_version_of(list: ref String) -> String {
+	return f"{list}[]"
+}
+
+/// **A read of a list at a term** (ADR-prover-array-terms-v1 D1): `xs[][t]`,
+/// within what is assumed of every element, as an element as a name is.
+fn bounding_read(
+	mut walk: BoundsWalk,
+	list: ref String,
+	at: i64,
+	base: ref Expr,
+	ty: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> i64 {
+	let version = walk.arena.var(bounding_version_of(list))
+	let v = walk.arena.read(version, at)
+	let key = f"{list}[{walk.arena.text(at)}]@read"
+	bounding_element_bounds(walk, key, v, base, ty, words)
+	return v
+}
+
+/// **`xs[j]` is the read `xs[][j]`** (ADR-prover-array-terms-v1 D1): kept once
+/// per name, for `bounding_known` to hand where two reads of the list meet.
+fn bounding_element_link(
+	mut walk: BoundsWalk,
+	path: ref String,
+	list: ref String,
+	v: i64,
+	at: i64,
+) {
+	let id = walk.arena.variable_id(path) ?? return
+	let version = walk.arena.var(bounding_version_of(list))
+	let read = walk.arena.read(version, at)
+	let link = walk.arena.equal(v, read)
+	let list_id = walk.arena.variable_id(bounding_version_of(list)) ?? return
+	walk.element_links.insert(id, (list_id, link))
+}
+
+/// What the walk assumes of every element of the list `base` (D7) and of
+/// the element's type, as the axioms under `key` of the element `v`.
+fn bounding_element_bounds(
+	mut walk: BoundsWalk,
+	path: ref String,
+	v: i64,
+	base: ref Expr,
+	ty: ref String,
+	words: ref winnow_grammar::InternerContext,
+) {
 	walk.axioms.remove(path)
 	// **An element lies inside its type** (ADR-270 D29, ADR-prover-found-facts-v1
 	// D9, #3060), as a method result does: `bytes[k]` of a `Vec[u8]` is in
@@ -5740,7 +6184,7 @@ fn bounding_element_var(
 		}
 	}
 	if bound.lo == null && bound.hi == null {
-		return v
+		return
 	}
 	let mut held: Vec[i64] = []
 	if bound.lo != null {
@@ -5752,7 +6196,6 @@ fn bounding_element_var(
 		held.push(walk.arena.le(v, hi))
 	}
 	walk.axioms.insert(path.clone(), held)
-	return v
 }
 
 /// The name a sequence's element is known by while the sequence is held
@@ -7075,7 +7518,7 @@ fn bounding_stmt(
 					else => {},
 				}
 			}
-			bounding_forget_aliases(walk, facts, target, words)
+			bounding_forget_written(walk, facts, target, op, value, context, program, words, ask)
 			match target {
 				Expr::Variable(name, _) => {
 					bounding_forget_elements_at(walk, facts, words.resolve(name))
@@ -8804,6 +9247,28 @@ fn bounding_while(
 	for fact in bounding_pair_bounds(walk, facts, pairs, counter) {
 		turn_facts.push(fact)
 	}
+	// **A name that only takes the counter's values follows it** (ADR-361
+	// D13, #3261), as one follows a `for` binding: at each head it holds
+	// its value from before the loop or one the counter had, so it lies at
+	// or above the first and below the counter; past the loop, below the
+	// condition's end where its first value does.
+	let mut followed = String()
+	if !step.is_empty() && step[0].1 == 1 && step[0].2 == 1 {
+		followed = step[0].0.clone()
+	}
+	let followers = bounding_while_followers(walk, body, followed, changed, facts, words, ask)
+	let end = bounding_counter_end(walk, cond, followed, changed, facts, context, program, words)
+	let mut entered: Vec[(String, i64, bool)] = []
+	for x in followers {
+		let mut ends_below = false
+		if end != null {
+			let v = walk.arena.var(x)
+			let below = walk.arena.lt(v, end ?? 0)
+			ends_below = bounding_proves(walk, facts, below, ask)
+		}
+		let e = bounding_rename(walk, facts, x)
+		entered.push((x.clone(), e, ends_below))
+	}
 	let kept = rules_loop_entry(walk, facts, changed, ask)
 	bounding_loop_change(walk, facts, changed, cands)
 	rules_loop_give(walk, facts, kept, changed)
@@ -8813,11 +9278,22 @@ fn bounding_while(
 	for fact in head_facts {
 		bounding_push(walk, facts, fact)
 	}
+	for (x, e, _) in entered {
+		let v = walk.arena.var(x)
+		let above = walk.arena.ge(v, e)
+		bounding_push(walk, facts, above)
+	}
 	bounding_expr(walk, cond, facts, context, program, words, ask)
 	let mut inner = facts.clone()
 	bounding_assume(walk, inner, cond, context, program, words)
 	for fact in turn_facts {
 		bounding_push(walk, inner, fact)
+	}
+	for (x, _, _) in entered {
+		let v = walk.arena.var(x)
+		let n = walk.arena.var(followed)
+		let below = walk.arena.lt(v, n)
+		bounding_push(walk, inner, below)
 	}
 	walk.rule_loops.push(kept)
 	if !bounding_block(walk, body, inner, context, program, words, ask) {
@@ -8831,6 +9307,15 @@ fn bounding_while(
 		bounding_assume_not(walk, facts, cond, context, program, words)
 		for fact in turn_facts {
 			bounding_push(walk, facts, fact)
+		}
+	}
+	// A `break` leaves with a value the counter had below the end, or the
+	// first; a head, with one below the counter, which reached the end.
+	for (x, _, ends_below) in entered {
+		if ends_below {
+			let v = walk.arena.var(x)
+			let below = walk.arena.lt(v, end ?? 0)
+			bounding_push(walk, facts, below)
 		}
 	}
 }
@@ -8903,18 +9388,55 @@ fn bounding_counter_below(
 					ask,
 				)
 			}
-			if op != BinaryOp::Lt
-				|| (path_of(lhs, words) ?? "") != x
-				|| !bounding_unchanged_end(rhs, changed, words) {
-					return null
-				}
-			let end = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
+			let end = bounding_counter_end(walk, cond, x, changed, facts, context, program, words)
+				?? return null
 			let now = walk.arena.var(x)
 			let below = walk.arena.le(now, end)
 			if !bounding_proves(walk, facts, below, ask) {
 				return null
 			}
 			return below
+		},
+		else => return null,
+	}
+}
+
+/// **The end `e` of `while x < e`** (ADR-361 D13): `x < e` the condition
+/// or one conjunct of an `&&` (#1557), `e` a term the loop leaves as it is.
+fn bounding_counter_end(
+	mut walk: BoundsWalk,
+	cond: ref Expr,
+	x: ref String,
+	changed: ref BoundsChanged,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	match cond {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op == BinaryOp::And {
+				let left = bounding_counter_end(
+					walk,
+					lhs,
+					x,
+					changed,
+					facts,
+					context,
+					program,
+					words,
+				)
+				if left != null {
+					return left
+				}
+				return bounding_counter_end(walk, rhs, x, changed, facts, context, program, words)
+			}
+			if op != BinaryOp::Lt
+				|| (path_of(lhs, words) ?? "") != x
+				|| !bounding_unchanged_end(rhs, changed, words) {
+					return null
+				}
+			return bounding_lin(walk, rhs, facts, context, program, words)
 		},
 		else => return null,
 	}
@@ -11690,6 +12212,55 @@ fn bounding_followers(
 		}
 		let v = walk.arena.var(x)
 		let before = walk.arena.lt(v, l)
+		if bounding_proves(walk, facts, before, ask) {
+			found.push(x.clone())
+		}
+	}
+	return found
+}
+
+/// **The names that follow the counter of a `while`** (ADR-361 D13, #3261),
+/// the twin of `bounding_followers`: whole numbers the body changes only by
+/// `x = counter`, below the counter where the loop is reached, where the
+/// counter grows by exactly one each turn (`counter`) and only by the
+/// body's last statement. Each `x = counter` then reads a value the counter
+/// has before it grows, so `x` lies below it at each head.
+fn bounding_while_followers(
+	mut walk: BoundsWalk,
+	body: ref Block,
+	counter: ref String,
+	changed: ref BoundsChanged,
+	facts: ref BoundsFacts,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Vec[String] {
+	let mut found: Vec[String] = []
+	let count = body.stmts.len()
+	if counter.is_empty() || count == 0 {
+		return found
+	}
+	let last = match body.stmts[count - 1].node {
+		Stmt::Assign { target, .. } => variable_text(target, words) ?? "",
+		else => "",
+	}
+	if last != counter {
+		return found
+	}
+	for k in 0..<count - 1 {
+		if assigned_in_statement(body.stmts[k].node, words).contains(counter) {
+			return found
+		}
+	}
+	for x in changed.values {
+		if x == counter || x.contains(".") || !facts.ints.contains(x) || walk.pinned.contains(x) {
+			continue
+		}
+		if !follows_only_counter(body, x, counter, words) {
+			continue
+		}
+		let v = walk.arena.var(x)
+		let n = walk.arena.var(counter)
+		let before = walk.arena.lt(v, n)
 		if bounding_proves(walk, facts, before, ask) {
 			found.push(x.clone())
 		}

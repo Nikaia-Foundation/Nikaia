@@ -390,6 +390,10 @@ pub struct ManifestFile {
 	/// for each directory a `files` list names. Only the program's own
 	/// manifest's is read (D3).
 	pub trust: Vec[String],
+	/// **What `[races]` sets per kind** (ADR-races-v1 D7): `KIND:LEVEL` for
+	/// each key written, `stdout`, `stderr`, `files` or `shared` with `allow`,
+	/// `warn` or `deny`. Only the program's own manifest's is read.
+	pub races: Vec[String],
 	/// The directory the manifest was found in, and therefore the project root.
 	/// `None` when there was no manifest at all.
 	pub root: fs::Path?,
@@ -412,6 +416,7 @@ pub fn manifest_empty() -> ManifestFile {
 		notes: [],
 		allow: [],
 		trust: [],
+		races: [],
 		root: null,
 	}
 }
@@ -508,6 +513,7 @@ pub fn manifest_parse(items: ref Vec[ManifestItem]) -> ManifestFile throws {
 	manifest.rust_library = manifest_rust_library(items)
 	manifest.allow = manifest_allow(items)
 	manifest.trust = manifest_trust(items)
+	manifest.races = manifest_races(items)
 
 	for value in items {
 		if value.section != "build" || value.name.len() == 0 || value.key.len() > 0 {
@@ -670,6 +676,35 @@ fn manifest_trust(items: ref Vec[ManifestItem]) -> Vec[String] throws {
 		}
 	}
 	return trusted
+}
+
+/// **`[races]`** (ADR-races-v1 D7): each key as `KIND:LEVEL`. A key other
+/// than `stdout`, `stderr`, `files` and `shared`, or a level other than
+/// `allow`, `warn` and `deny`, is refused naming what is allowed.
+fn manifest_races(items: ref Vec[ManifestItem]) -> Vec[String] throws {
+	let mut levels: Vec[String] = []
+	for item in items {
+		if item.section != "races" || item.name.len() == 0 || item.key.len() > 0 {
+			continue
+		}
+		let key = item.name.clone()
+		if !contains(races_keys(), key) {
+			let expected = choices(races_keys())
+			throw Refused::Because(f"`[races]` has no key called `{key}`. The keys are: {expected}.")
+		}
+		let level = item.word?.clone() ?? ""
+		if level != "allow" && level != "warn" && level != "deny" {
+			let value = item.text.trim()
+			throw Refused::Because(f"`{key}` in `[races]` is `\"allow\"`, `\"warn\"` or `\"deny\"`, not `{value}`. `allow` accepts the tasks that meet on it where the order can't change the meaning, `warn` accepts them with the warning NK2128, `deny` refuses them with NK2104.")
+		}
+		levels.push(f"{key}:{level}")
+	}
+	return levels
+}
+
+/// The keys `[races]` takes (ADR-races-v1 D7).
+fn races_keys() -> Vec[String] {
+	return ["stdout", "stderr", "files", "shared"]
 }
 
 /// Whether this manifest says anything about how to build.

@@ -107,12 +107,12 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
     }
     if (ty == "String" || ty == "str") && field == "scalars" {
         state.facts.text_scalars.insert(id_of(expr) as i64);
-        return Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_places_named("scalar")), is_sync: true, pauses: false, fails: vec![], parallel: false, shape: Shape { ends: true, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false } };
+        return Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_places_named("scalar")), is_sync: true, pauses: false, fails: vec![], resumes: vec![], parallel: false, shape: Shape { ends: true, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false } };
     }
     if (ty == "String" || ty == "str") && field == "graphemes" {
         state.facts.text_graphemes.insert(id_of(expr) as i64);
         let grapheme = check_core_places_str_view();
-        return Ty::Seq { item: nikaia_std::block::Boxed::new(grapheme), is_sync: true, pauses: false, fails: vec![], parallel: false, shape: Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false } };
+        return Ty::Seq { item: nikaia_std::block::Boxed::new(grapheme), is_sync: true, pauses: false, fails: vec![], resumes: vec![], parallel: false, shape: Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false } };
     }
     let boxed = state.facts.boxed_members.get(nikaia_std::index::as_text(&ty));
     if boxed.is_some() {
@@ -465,7 +465,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         state.no_such_field(name, field, declared, span);
         return false;
     }
-    let found_field = nikaia_std::index::get(&declared, nikaia_std::index::at(at));
+    let found_field = unsafe { nikaia_std::proven::read(&declared, (at) as usize) };
     let want: Ty = found_field.ty.clone();
     bind(&want, &given, bound);
     if value.is_none() { check_core_a_kept_shorthand(state, world, host, &want, field, span); }
@@ -712,7 +712,7 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
         state.no_such_field(name, &field, declared, span);
         return;
     }
-    let held = nikaia_std::index::get(&declared, nikaia_std::index::at(at));
+    let held = unsafe { nikaia_std::proven::read(&declared, (at) as usize) };
     state.field_is_reachable(name, held, span);
     let want: Ty = held.ty.clone();
     let mut said: Span = span.clone();
@@ -1734,7 +1734,7 @@ pub(crate) fn check_core_range<H: CheckHost>(state: &mut CheckState, world: &Che
     let to = check_core_expr(state, world, host, end, span);
     let mut item: Ty = from;
     if item.is_unknown() { item = to; }
-    Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: true, pauses: false, fails: vec![], parallel: false, shape: Shape { ends: true, sized: true, replays: true, timed: false, one_at_a_time: false, failing_items: false, lends: false } }
+    Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: true, pauses: false, fails: vec![], resumes: vec![], parallel: false, shape: Shape { ends: true, sized: true, replays: true, timed: false, one_at_a_time: false, failing_items: false, lends: false } }
 }
 
 pub(crate) fn a_mixed_field_of_the_ledger(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, field: &str) -> bool {

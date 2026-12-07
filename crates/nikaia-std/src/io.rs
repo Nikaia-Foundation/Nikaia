@@ -536,9 +536,79 @@ pub async fn read_exact(n: i64) -> Result<crate::bytes::Bytes, IoError> {
     }
 }
 
+/// Standard input, one line at a time, **as bytes** (Part III 17.1,
+/// [ADR-not-text-v1](../../../docs/specification/adr/adr-not-text-v1.md)
+/// Option D): every line is handed out, text or not, without its `\n`, and a
+/// final line without a newline is still a line.
+///
+/// **It reads from the buffer [`lines`], [`read_line`] and [`read_exact`]
+/// read from**, so all four can be mixed, and it counts the lines it hands
+/// out in their count: a later `NotText` still says its line. Its lines are
+/// owned, for the reason [`lines`]'s are. A step fails only where the input
+/// cannot be read, never on encoding.
+///
+/// Where a line ends is decided in Nikaia
+/// (`runtime/byte_lines.nika`); [`Held::take_bytes_line`] is the one
+/// primitive that takes it out of the buffer (ADR-platform-layer-v1 D2).
+pub async fn byte_lines() -> ByteLines {
+    ByteLines { _shared: () }
+}
+
+/// What [`byte_lines`] hands back: a handle a `for` walks, its step
+/// `next().await`, as [`Lines`]'s is. The buffer is the process's ([`HELD`]).
+pub struct ByteLines {
+    _shared: (),
+}
+
+impl ByteLines {
+    /// **The next line, as bytes**, pausing while the stream has nothing to
+    /// give; `None` at the end of the input. It fails only where the input
+    /// cannot be read.
+    pub async fn next(&mut self) -> Option<Result<crate::bytes::Bytes, IoError>> {
+        loop {
+            if let Some(line) = with_held(Held::take_bytes_line) {
+                return Some(Ok(line.into()));
+            }
+            if with_held(|held| held.ended) {
+                return None;
+            }
+            if let Err(e) = refill().await {
+                return Some(Err(e));
+            }
+        }
+    }
+
+    /// Every line, as a list — `Seq::collect`; the first failure ends it.
+    pub async fn collect(mut self) -> Result<crate::block::List<crate::bytes::Bytes>, IoError> {
+        let mut out = crate::block::List::new();
+        while let Some(line) = self.next().await {
+            out.push(line?);
+        }
+        Ok(out)
+    }
+
+    /// The line at a position, or nothing where the stream is shorter than
+    /// that — `Seq::nth`.
+    pub async fn nth(mut self, at: i64) -> Result<Option<crate::bytes::Bytes>, IoError> {
+        if at < 0 {
+            return Ok(None);
+        }
+        let mut seen = 0_i64;
+        while let Some(line) = self.next().await {
+            let line = line?;
+            if seen == at {
+                return Ok(Some(line));
+            }
+            seen += 1;
+        }
+        Ok(None)
+    }
+}
+
 /// **The one buffer of standard input** a process has: what the last chunks
-/// brought and what has not been handed out yet. [`lines`], [`read_line`] and
-/// [`read_exact`] all take from it, which is what lets them be mixed (#1347).
+/// brought and what has not been handed out yet. [`lines`], [`read_line`],
+/// [`read_exact`] and [`byte_lines`] all take from it, which is what lets
+/// them be mixed (#1347).
 static HELD: std::sync::Mutex<Held> = std::sync::Mutex::new(Held {
     held: Vec::new(),
     at: 0,
@@ -1104,6 +1174,18 @@ impl Held {
         self.newlines.forget();
     }
 
+    /// **The next line's bytes out of what is held**, where
+    /// `runtime/byte_lines.nika` says a line has ended: the one primitive of
+    /// [`byte_lines`] (ADR-platform-layer-v1 D2). The reader moves past the
+    /// line and its `\n`, which [`Held::append`] counts when it drops them.
+    fn take_bytes_line(&mut self) -> Option<Vec<u8>> {
+        let rest = &self.held[self.at..];
+        let (len, step) = crate::runtime::byte_lines::byte_line_cut(rest, self.ended)?;
+        let line = rest[..len as usize].to_vec();
+        self.at += step as usize;
+        Some(line)
+    }
+
     /// The next `want` bytes, where that many are held.
     fn take_exact(&mut self, want: usize) -> Option<Vec<u8>> {
         let rest = &self.held[self.at..];
@@ -1330,5 +1412,99 @@ impl<K: crate::tether::Pooled> Drop for Lines<K> {
             held.newlines.forget();
             held.ended = held.ended || ended;
         });
+    }
+}
+
+/// **A byte stream** (ADR-stream-buffers-v1 D1, #2853): input read in order
+/// and not held whole - standard input ([`Stream::stdin`]) or a file opened
+/// as a stream ([`Stream::file`]). A program reads it a buffer at a time
+/// with [`Stream::read`], or hands it to a `@stream` grammar entry, which
+/// reads it into the pool of its walk (ADR-grammar-typed-read-v2 D7).
+///
+/// It is one platform read (`std::io::Read`) and its error mapping, with no
+/// decision in it (ADR-platform-layer-v1): what is read, and how much is
+/// held, is the program's and the compiler's.
+pub struct Stream {
+    source: Box<dyn std::io::Read + Send>,
+    shown: String,
+}
+
+/// What a struct that holds a [`Stream`] prints for `Debug`: what it reads.
+impl std::fmt::Debug for Stream {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "io::Stream({})", self.shown)
+    }
+}
+
+/// **Standard input as a stream**: what the shared buffer of [`lines`],
+/// [`read_line`] and [`read_exact`] still holds comes first, so a header
+/// read with those leaves the rest where the stream starts.
+struct StdinSource;
+
+impl std::io::Read for StdinSource {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        if into.is_empty() {
+            return Ok(0);
+        }
+        let held = with_held(|held| {
+            let rest = &held.held[held.at..];
+            let n = rest.len().min(into.len());
+            into[..n].copy_from_slice(&rest[..n]);
+            held.at += n;
+            (n, held.ended)
+        });
+        match held {
+            (0, true) => Ok(0),
+            (0, false) => {
+                {
+                    use std::io::Write;
+                    let _ = std::io::stdout().flush();
+                }
+                std::io::stdin().read(into)
+            }
+            (n, _) => Ok(n),
+        }
+    }
+}
+
+impl Stream {
+    /// Standard input, read as a stream.
+    pub fn stdin() -> Stream {
+        Stream {
+            source: Box::new(StdinSource),
+            shown: STDIN.to_owned(),
+        }
+    }
+
+    /// A file opened to be read as a stream, from its start.
+    pub fn file(
+        path: impl AsRef<std::path::Path>,
+        root: &crate::fs::Root,
+    ) -> Result<Stream, IoError> {
+        let asked = path.as_ref();
+        let file = crate::fs::open_to_read(asked, root)?;
+        Ok(Stream {
+            source: Box::new(file),
+            shown: asked.display().to_string(),
+        })
+    }
+
+    /// Bytes into `into`, the next the stream has; how many, `0` at its end.
+    pub fn read(&mut self, into: &mut [u8]) -> Result<i64, IoError> {
+        loop {
+            match self.source.read(into) {
+                Ok(n) => return Ok(i64::try_from(n).unwrap_or(i64::MAX)),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(IoError::of(e, &self.shown)),
+            }
+        }
+    }
+}
+
+/// The platform read a `@stream` grammar entry reads a stream through
+/// (ADR-grammar-typed-read-v2 D7).
+impl std::io::Read for Stream {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        self.source.read(into)
     }
 }

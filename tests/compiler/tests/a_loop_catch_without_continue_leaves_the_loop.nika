@@ -1,13 +1,14 @@
-// A loop's `catch` that ends without `continue` leaves the loop
-// (ADR-loop-failure-v2 D8): the line after the bad one is not read, and the
-// program goes on after the loop (#3409).
+// An arm of a loop's `catch` for an error the sequence does not resume after
+// leaves the loop when it ends (ADR-loop-failure-v2 D8): here `else` takes
+// `NotText` too, so the line after the bad one is not read, and the program
+// goes on after the loop (#3409, #3422).
 use std::io
 
 fn main() throws {
     for line in io::lines() {
         println(line)
     } catch {
-        println("stopped")
+        else => println("stopped")
     }
     println("after the loop")
 }

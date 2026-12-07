@@ -1,0 +1,12 @@
+// `io::read_line()` and then `io::byte_lines()` take from the one buffer of
+// standard input (Part III 17.1, #3426): the line `read_line` took is not
+// read again, and none after it is lost.
+use std::io
+
+fn main() throws {
+    let first = io::read_line() ?? "none"
+    println(f"read_line: {first}")
+    for raw in io::byte_lines() {
+        println(f"byte_lines: {raw.text()} ({raw.len()} bytes)")
+    }
+}

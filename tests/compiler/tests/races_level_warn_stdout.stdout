@@ -1,0 +1,13 @@
+-- stdout = "warn"
+Checked p.nika
+warning[NK2128]: These two tasks meet on standard output, and the order between them isn't fixed.
+   = note: Whole lines: the order can't change the meaning, so the two are accepted (ADR-races-v1 D1-D4), and the manifest's `[races]` sets `stdout` to `warn`.
+   = help: If the order matters, write it with a wait between the two and set `stdout = "deny"`; to accept it without a word, `stdout = "allow"`.
+-- stderr = "warn", stdout written
+Checked p.nika
+-- [races] with no key
+Checked p.nika
+-- an unknown key
+in TMP/nikaia.toml: `[races]` has no key called `net`. The keys are: stdout, stderr, files, shared.
+-- an unknown level
+in TMP/nikaia.toml: `stdout` in `[races]` is `"allow"`, `"warn"` or `"deny"`, not `"loud"`. `allow` accepts the tasks that meet on it where the order can't change the meaning, `warn` accepts them with the warning NK2128, `deny` refuses them with NK2104.
