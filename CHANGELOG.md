@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1677] — 2026-12-07
+
+**bounds: a push is a write at the old length (ADR-prover-array-terms-v1 D9) (#3461)**
+- bounds: `xs.push(e)` is a write at the old length (ADR-prover-array-terms-v1 D9). The element pushed is known after the push, and every read of the list held before it is kept, so `s.place.push(-1); s.place[v]` proves in a loop that pushes once per step, and a builder's call proves a derived read claim (`self.place[v] < 0`).
+
 ## [0.0.1676] — 2026-12-07
 
 **bounds: derived preconditions settle in rounds, a caller walked again adds its answers (ADR-prover-found-facts-v1 D11) (#3454)**
