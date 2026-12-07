@@ -78,6 +78,7 @@ impl SvReplay {
             SvStep::Learn(lits, hints) => self.learn(lits, hints),
             SvStep::Delete(id) => { let id = *id; self.delete(id) },
             SvStep::Farkas(lits, sources, multipliers, den) => { let den = *den; self.farkas(log, lits, sources, multipliers, den) },
+            SvStep::BigFarkas(lits, sources, multipliers, den) => { let den = *den; self.big_farkas(log, lits, sources, multipliers, den) },
             SvStep::Combine(sources, multipliers) => {
                 let sum = self.combination(sources, multipliers);
                 let bound = match sum.bound { Some(__nikaia_value) => __nikaia_value, None => return sum.why };
@@ -209,6 +210,55 @@ impl SvReplay {
         };
         if !contradiction { return format!("the combination ends in {} {} 0, no contradiction", c, sv_rel_text(&b.rel)); }
         let assumed = match self.walk.assumed(log, sources, multipliers) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
+        for l in assumed.iter() {
+            let l = nikaia_std::num::value(l);
+            let negation = l ^ 1u32;
+            if !lits.contains(&negation) { return format!("the clause leaves out the negation of literal {}", l); }
+        }
+        self.add_clause(lits.copy_owned())
+    }
+    pub(crate) fn big_farkas(&mut self, log: &[SvStep], lits: &[u32], sources: &[SvSrc], multipliers: &[bigint::BigInt], den: i64) -> String {
+        if den <= 0 { return format!("denominator {} is not positive", den); }
+        let why = self.lits_known(lits);
+        if why != "" { return why; }
+        if (sources.len() as i64) != multipliers.len() as i64 { return format!("{} multipliers for {} sources", multipliers.len() as i64, sources.len() as i64); }
+        if sources.is_empty() { return String::from("nothing is combined"); }
+        let mut sum = sv_big_sum_zero();
+        let mut equality = true;
+        let mut strict = false;
+        let mut signs: Vec<i64> = vec![];
+        let mut i: i64 = 0;
+        while ((i) as usize) < sources.len() {
+            let got = self.source(unsafe { nikaia_std::proven::read(&sources, (i) as usize) });
+            let b = match got.bound { Some(__nikaia_value) => __nikaia_value, None => return got.why };
+            let sign = (*unsafe { nikaia_std::proven::read(&multipliers, (i) as usize) }).sign();
+            let is_eq = matches!(b.rel, SvRel::Eq);
+            if !is_eq && sign < 0 {
+                let m = (*unsafe { nikaia_std::proven::read(&multipliers, (i) as usize) }).to_text();
+                return format!("multiplier {} of source {} is negative on an inequality", m, i);
+            }
+            if sign != 0 {
+                equality = equality && is_eq;
+                let is_lt = matches!(b.rel, SvRel::Lt);
+                strict = strict || is_lt && sign > 0;
+                sum = sv_big_sum_add(&sum, unsafe { nikaia_std::proven::read(&multipliers, (i) as usize) }, &b.row);
+            }
+            signs.push(sign);
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        if !sum.cols.is_empty() { return format!("x{} is left in the combination", *unsafe { nikaia_std::proven::read(&sum.cols, (0) as usize) }); }
+        let c = sum.constant.sign();
+        let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le };
+        let contradiction = match rel {
+            SvRel::Le => c > 0,
+            SvRel::Lt => c >= 0,
+            SvRel::Eq => c != 0,
+        };
+        if !contradiction {
+            let ends = sum.constant.to_text();
+            return format!("the combination ends in {} {} 0, no contradiction", ends, sv_rel_text(&rel));
+        }
+        let assumed = match self.walk.assumed(log, sources, &signs) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
         for l in assumed.iter() {
             let l = nikaia_std::num::value(l);
             let negation = l ^ 1u32;
@@ -498,11 +548,57 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn sv_check_test_chain() -> SvQuery {
+    let p: i64 = 1073741824;
+    sv_check_test_units(vec![sv_check_test_le(&vec![-1], 1), sv_check_test_le(&vec![1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_check_test_le(&vec![0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_check_test_le(&vec![0, 0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_check_test_le(&vec![0, 0, 0, 1], 0)], 4u32)
+}
+
+pub(crate) fn sv_check_test_big_log(shift: i64, negated: bool) -> SvLog {
+    let query = sv_check_test_chain();
+    let mut log = nikaia_std::index::or(sv_log(&query), || SvLog { steps: vec![], entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
+    let mut inputs: Vec<u32> = vec![];
+    let mut lits: Vec<u32> = vec![];
+    let mut srcs: Vec<SvSrc> = vec![];
+    let mut a: u32 = 0u32;
+    while a < 5u32 {
+        inputs.push(log.input(a));
+        lits.push(sv_check_test_neg(a));
+        srcs.push(SvSrc::Lit(sv_check_test_pos(a)));
+        a = unsafe { nikaia_std::proven::add::<u32>(a, 1) };
+    }
+    let p = bigint::BigInt::of(1073741824);
+    let p2 = p.mul(&p);
+    let mut p3 = p2.mul(&p).add_own(&bigint::BigInt::of(shift));
+    if negated { p3 = p3.neg_own(); }
+    let f = log.big_farkas(lits, srcs, vec![bigint::BigInt::of(1), bigint::BigInt::of(1), p, p2, p3], 1);
+    inputs.push(f);
+    log.learn(vec![], inputs);
+    log
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut out: String = String::from("");
+    let chain = sv_check_test_chain();
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("multipliers up to 2^90", &chain, &sv_check_test_big_log(0, false))));
+    let too_large = sv_check_test_big_log(1, false);
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("the last multiplier one too large", &chain, &too_large)));
+    let negative = sv_check_test_big_log(0, true);
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("the last multiplier negative", &chain, &negative)));
+    let text = sv_log_text(&sv_check_test_big_log(0, false).steps);
+    let read = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
+    let v = sv_check(&chain, &read);
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("read back from its text: {}\n", if v.ok { String::from("accepted") } else { v.reason })));
+    let expected = vec!["multipliers up to 2^90: accepted (7 steps)", "the last multiplier one too large: rejected at step 5: farkas: x3 is left in the combination", "the last multiplier negative: rejected at step 5: farkas: multiplier -1237940039285380274899124224 of source 4 is negative on an inequality", "read back from its text: accepted"];
+    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sv_check_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("sv_check::a_valid_proof_of_each_step_kind_is_accepted", __nikaia_test_0),
         ("sv_check::broken_proofs_are_rejected_with_their_reasons", __nikaia_test_1),
+        ("sv_check::a_farkas_lemma_past_i64_is_checked_in_bigint", __nikaia_test_2),
     ]
 }

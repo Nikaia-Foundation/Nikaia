@@ -60,6 +60,7 @@ pub enum SvStep {
     Learn(Vec<u32>, Vec<u32>),
     Delete(u32),
     Farkas(Vec<u32>, Vec<SvSrc>, Vec<i64>, i64),
+    BigFarkas(Vec<u32>, Vec<SvSrc>, Vec<bigint::BigInt>, i64),
     Combine(Vec<SvSrc>, Vec<i64>),
     Round(u32, i64),
     Split(SvRow, SvRow),
@@ -127,7 +128,7 @@ impl SvAssumes {
             let step = *nikaia_std::index::get(&self.made_by, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&queue, (next) as usize) } as i64)) as i64;
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
             if step >= steps.len() as i64 { return None; }
-            match unsafe { nikaia_std::proven::read(&steps, (step) as usize) } {
+            match nikaia_std::index::get(&steps, nikaia_std::index::at(step)) {
                 SvStep::Combine(srcs, ms) => {
                     let mut j: i64 = 0;
                     while ((j) as usize) < srcs.len() {
@@ -193,6 +194,7 @@ impl SvLog {
     // this was written - see `contracts::sync`.
     pub fn delete(&mut self, id: u32) { self.steps.push(SvStep::Delete(id)); }
     pub(crate) fn farkas(&mut self, lits: Vec<u32>, sources: Vec<SvSrc>, multipliers: Vec<i64>, den: i64) -> u32 { self.add(SvStep::Farkas(lits, sources, multipliers, den), 1u32) }
+    pub(crate) fn big_farkas(&mut self, lits: Vec<u32>, sources: Vec<SvSrc>, multipliers: Vec<bigint::BigInt>, den: i64) -> u32 { self.add(SvStep::BigFarkas(lits, sources, multipliers, den), 1u32) }
     pub(crate) fn combine(&mut self, sources: Vec<SvSrc>, multipliers: Vec<i64>) -> u32 { self.add(SvStep::Combine(sources, multipliers), 1u32) }
     pub(crate) fn round(&mut self, id: u32, d: i64) -> u32 { self.add(SvStep::Round(id, d), 1u32) }
     pub(crate) fn split(&mut self, le: SvRow, ge: SvRow) -> u32 {
@@ -212,6 +214,7 @@ pub(crate) fn sv_step_kind(step: &SvStep) -> String {
         SvStep::Learn(_, _) => String::from("learn"),
         SvStep::Delete(_) => String::from("delete"),
         SvStep::Farkas(_, _, _, _) => String::from("farkas"),
+        SvStep::BigFarkas(_, _, _, _) => String::from("farkas"),
         SvStep::Combine(_, _) => String::from("combine"),
         SvStep::Round(_, _) => String::from("round"),
         SvStep::Split(_, _) => String::from("split"),

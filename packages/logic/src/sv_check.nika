@@ -8,9 +8,13 @@
 // a split and an extension by looking at their rows. Every number is `i64`
 // with the overflow check (`sv_num.nika`): a step whose replay would leave the
 // range is rejected, never wrapped. Each rejection names the step and why.
+// The one exception is a `BigFarkas` lemma, whose multipliers do not fit
+// `i64` (#2749): its sum is added up in `BigInt`.
 //
 // Kept under 1 500 lines for clauses and linear integer arithmetic (D5); a
 // rule that would push it past needs a record.
+
+use std::bigint
 
 /// A bound `row REL 0`. The literals it assumes are found by walking the
 /// steps that made it (`SvAssumes`), only where a lemma needs them (#2012).
@@ -125,6 +129,13 @@ impl SvReplay {
 			SvStep::Learn(lits, hints) => self.learn(lits, hints),
 			SvStep::Delete(id) => self.delete(id),
 			SvStep::Farkas(lits, sources, multipliers, den) => self.farkas(
+				log,
+				lits,
+				sources,
+				multipliers,
+				den,
+			),
+			SvStep::BigFarkas(lits, sources, multipliers, den) => self.big_farkas(
 				log,
 				lits,
 				sources,
@@ -352,6 +363,83 @@ impl SvReplay {
 			return f"the combination ends in {c} {sv_rel_text(b.rel)} 0, no contradiction"
 		}
 		let assumed = self.walk.assumed(log, sources, multipliers) ?? return "a source was made by no bound step"
+		for l in assumed {
+			let negation = l ^ 1
+			if !lits.contains(negation) {
+				return f"the clause leaves out the negation of literal {l}"
+			}
+		}
+		return self.add_clause(lits.clone())
+	}
+
+	/// `farkas` with multipliers past `i64` (#2749): the combination added
+	/// up in `BigInt`.
+	fn big_farkas(
+		ref mut self,
+		log: ref Vec[SvStep],
+		lits: ref Vec[u32],
+		sources: ref Vec[SvSrc],
+		multipliers: ref Vec[bigint::BigInt],
+		den: i64,
+	) -> String {
+		if den <= 0 {
+			return f"denominator {den} is not positive"
+		}
+		let why = self.lits_known(lits)
+		if why != "" {
+			return why
+		}
+		if sources.len() != multipliers.len() {
+			return f"{multipliers.len()} multipliers for {sources.len()} sources"
+		}
+		if sources.len() == 0 {
+			return "nothing is combined"
+		}
+		let mut sum = sv_big_sum_zero()
+		let mut equality = true
+		let mut strict = false
+		let mut signs: Vec[i64] = []
+		let mut i = 0
+		while i < sources.len() {
+			let got = self.source(sources[i])
+			let b = got.bound ?? return got.why
+			let sign = multipliers[i].sign()
+			let is_eq = match b.rel {
+				SvRel::Eq => true,
+				else => false,
+			}
+			if !is_eq && sign < 0 {
+				let m = multipliers[i].to_text()
+				return f"multiplier {m} of source {i} is negative on an inequality"
+			}
+			if sign != 0 {
+				equality = equality && is_eq
+				let is_lt = match b.rel {
+					SvRel::Lt => true,
+					else => false,
+				}
+				strict = strict || (is_lt && sign > 0)
+				sum = sv_big_sum_add(sum, multipliers[i], b.row)
+			}
+			signs.push(sign)
+			i += 1
+		}
+		if sum.cols.len() > 0 {
+			return f"x{sum.cols[0]} is left in the combination"
+		}
+		let c = sum.constant.sign()
+		let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le }
+		let contradiction = match rel {
+			SvRel::Le => c > 0,
+			SvRel::Lt => c >= 0,
+			SvRel::Eq => c != 0,
+		}
+		if !contradiction {
+			let ends = sum.constant.to_text()
+			return f"the combination ends in {ends} {sv_rel_text(rel)} 0, no contradiction"
+		}
+		let assumed = self.walk.assumed(log, sources, signs)
+			?? return "a source was made by no bound step"
 		for l in assumed {
 			let negation = l ^ 1
 			if !lits.contains(negation) {
@@ -807,6 +895,78 @@ test "broken proofs are rejected with their reasons" {
 		"deleting twice: rejected at step 2: delete: entry 0 is already deleted",
 		"a combination leaving i64: rejected at step 0: combine: overflow",
 		"a log without the empty clause: rejected at step 2: the log ends without the empty clause",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+// x >= 1, x <= P·y, y <= P·z, z <= P·w and w <= 0 for P = 2^30: refuted
+// by the multipliers 1, 1, P, P² and P³, the last past `i64` (#2749).
+fn sv_check_test_chain() -> SvQuery {
+	let p: i64 = 1073741824
+	return sv_check_test_units(
+		[
+			sv_check_test_le([-1], 1),
+			sv_check_test_le([1, -p], 0),
+			sv_check_test_le([0, 1, -p], 0),
+			sv_check_test_le([0, 0, 1, -p], 0),
+			sv_check_test_le([0, 0, 0, 1], 0),
+		],
+		4,
+	)
+}
+
+// The chain's lemma with the multiplier of `w <= 0` moved by `shift`, and
+// negated where `negated`.
+fn sv_check_test_big_log(shift: i64, negated: bool) -> SvLog {
+	let query = sv_check_test_chain()
+	let mut log = sv_log(query) ?? SvLog {
+		steps: [],
+		entries: 0,
+		atoms: 0,
+		columns: 0,
+		limit: 0,
+		walk: sv_assumes(),
+	}
+	let mut inputs: Vec[u32] = []
+	let mut lits: Vec[u32] = []
+	let mut srcs: Vec[SvSrc] = []
+	let mut a: u32 = 0
+	while a < 5 {
+		inputs.push(log.input(a))
+		lits.push(sv_check_test_neg(a))
+		srcs.push(SvSrc::Lit(sv_check_test_pos(a)))
+		a += 1
+	}
+	let p = bigint::BigInt::of(1073741824)
+	let p2 = p.mul(p)
+	let mut p3 = p2.mul(p).add(bigint::BigInt::of(shift))
+	if negated {
+		p3 = p3.neg()
+	}
+	let f = log.big_farkas(lits, srcs, [bigint::BigInt::of(1), bigint::BigInt::of(1), p, p2, p3], 1)
+	inputs.push(f)
+	log.learn([], inputs)
+	return log
+}
+
+test "a Farkas lemma past i64 is checked in BigInt" {
+	let mut out: String = ""
+	let chain = sv_check_test_chain()
+	out = out + sv_check_test_report("multipliers up to 2^90", chain, sv_check_test_big_log(0, false))
+	let too_large = sv_check_test_big_log(1, false)
+	out = out + sv_check_test_report("the last multiplier one too large", chain, too_large)
+	let negative = sv_check_test_big_log(0, true)
+	out = out + sv_check_test_report("the last multiplier negative", chain, negative)
+	// Through the log's text and back.
+	let text = sv_log_text(sv_check_test_big_log(0, false).steps)
+	let read = sv_log_of(text) ?? []
+	let v = sv_check(chain, read)
+	out = out + f"read back from its text: {if v.ok { "accepted" } else { v.reason }}\n"
+	let expected = [
+		"multipliers up to 2^90: accepted (7 steps)",
+		"the last multiplier one too large: rejected at step 5: farkas: x3 is left in the combination",
+		"the last multiplier negative: rejected at step 5: farkas: multiplier -1237940039285380274899124224 of source 4 is negative on an inequality",
+		"read back from its text: accepted",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

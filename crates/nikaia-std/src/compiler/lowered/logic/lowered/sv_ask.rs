@@ -93,6 +93,10 @@ pub(crate) fn sv_step_text(step: &SvStep) -> String {
         SvStep::Learn(lits, hints) => format!("l{}/{}", sv_u32s_text(lits), sv_u32s_text(hints)),
         SvStep::Delete(id) => { let id = *id; format!("d{}", id) },
         SvStep::Farkas(lits, srcs, ks, k) => { let k = *k; format!("f{}/{}/{}/{}", sv_u32s_text(lits), sv_srcs_text(srcs), sv_i64s_text(ks), k) },
+        SvStep::BigFarkas(lits, srcs, ks, k) => {
+            let k = *k;
+            format!("F{}/{}/{}/{}", sv_u32s_text(lits), sv_srcs_text(srcs), sv_bigs_text(ks), k)
+        },
         SvStep::Combine(srcs, ks) => format!("c{}/{}", sv_srcs_text(srcs), sv_i64s_text(ks)),
         SvStep::Round(entry, d) => { let d = *d; let entry = *entry; format!("r{}/{}", entry, d) },
         SvStep::Split(a, b) => format!("s{}/{}", sv_row_word(a), sv_row_word(b)),
@@ -115,6 +119,12 @@ pub(crate) fn sv_i64s_text(items: &[i64]) -> String {
         let item = nikaia_std::num::value(item);
         words.push(format!("{}", item));
     }
+    nikaia_std::block::Text::from(words.join("."))
+}
+
+pub(crate) fn sv_bigs_text(items: &[bigint::BigInt]) -> String {
+    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    words.reserve(items.iter().size_hint().0); for item in items.iter() { words.push(item.to_text()); }
     nikaia_std::block::Text::from(words.join("."))
 }
 
@@ -144,7 +154,7 @@ pub fn sv_log_of(text: &str) -> Option<Vec<SvStep>> {
 
 #[inline(always)]
 pub(crate) fn sv_step_of(word: &str) -> Option<SvStep> {
-    for letter in ["i", "l", "d", "f", "c", "r", "s", "x"] {
+    for letter in ["i", "l", "d", "f", "F", "c", "r", "s", "x"] {
         let rest = match word.strip_prefix(AsRef::<str>::as_ref(letter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let fields: Vec<&str> = rest.split('/').collect::<Vec<_>>();
         return sv_step_from(letter, &fields);
@@ -157,6 +167,7 @@ pub(crate) fn sv_step_from(kind: &str, fields: &[&str]) -> Option<SvStep> {
     if kind == "l" && fields.len() == 2 { return Some(SvStep::Learn(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "d" && fields.len() == 1 { return Some(SvStep::Delete(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "f" && fields.len() == 4 { return Some(SvStep::Farkas(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_srcs_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_i64s_of(*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match text::parse_i64(*unsafe { nikaia_std::proven::read(&fields, (3) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "F" && fields.len() == 4 { return Some(SvStep::BigFarkas(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_srcs_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_bigs_of(*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match text::parse_i64(*unsafe { nikaia_std::proven::read(&fields, (3) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "c" && fields.len() == 2 { return Some(SvStep::Combine(match sv_srcs_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_i64s_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "r" && fields.len() == 2 { return Some(SvStep::Round(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match text::parse_i64(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "s" && fields.len() == 2 { return Some(SvStep::Split(match sv_row_from(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_row_from(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
@@ -180,6 +191,13 @@ pub(crate) fn sv_i64s_of(word: &str) -> Option<Vec<i64>> {
     let mut out: Vec<i64> = vec![];
     if word.is_empty() { return Some(out); }
     for item in word.split('.') { out.push(match text::parse_i64(item) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+    Some(out)
+}
+
+pub(crate) fn sv_bigs_of(word: &str) -> Option<Vec<bigint::BigInt>> {
+    let mut out: Vec<bigint::BigInt> = vec![];
+    if word.is_empty() { return Some(out); }
+    for item in word.split('.') { out.push(match bigint::BigInt::parse(item) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     Some(out)
 }
 

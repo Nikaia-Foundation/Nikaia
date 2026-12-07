@@ -1,0 +1,12 @@
+bounds in tests/reads_at_indexes_proved_equal_are_one_value.nika: 8 indexes, 8 proved; 3 operations, 3 proved
+     8  xs[i - 1]  proved
+     8  i - 1      proved
+     8  xs[i - 1]  proved
+     8  i - 1      proved
+    11  i - 1      proved
+    13  a[xs[j]]   proved
+    13  xs[j]      proved
+    20  xs[i]      proved
+    20  xs[i]      proved
+    24  a[xs[j]]   proved
+    24  xs[j]      proved

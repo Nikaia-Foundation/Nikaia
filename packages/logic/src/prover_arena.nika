@@ -63,6 +63,7 @@ impl TermArena {
             SolverTerm::Neg(a) => self.reads[a].clone(),
             SolverTerm::Not(a) => self.reads[a].clone(),
             SolverTerm::Quot(a, _) => self.reads[a].clone(),
+            SolverTerm::Read(a, b) => merged_ids(self.reads[a], self.reads[b]),
             SolverTerm::Add(a, b) => merged_ids(self.reads[a], self.reads[b]),
             SolverTerm::Sub(a, b) => merged_ids(self.reads[a], self.reads[b]),
             SolverTerm::Mul(a, b) => merged_ids(self.reads[a], self.reads[b]),
@@ -165,6 +166,14 @@ impl TermArena {
         return self.push(SolverTerm::Quot(a, k))
     }
 
+    /// **The element of the list `list` at `index`** (ADR-prover-array-terms-v1
+    /// D1): `list` a variable naming the list's version, `index` any integer
+    /// term. The solver reads it as a fresh name, two reads of one list being
+    /// equal where their indexes are (`lg_definitions`).
+    pub fn read(ref mut self, list: i64, index: i64) -> i64 sync {
+        return self.push(SolverTerm::Read(list, index))
+    }
+
     pub fn le(ref mut self, a: i64, b: i64) -> i64 sync {
         return self.push(SolverTerm::Le(a, b))
     }
@@ -221,6 +230,7 @@ impl TermArena {
             SolverTerm::Sub(a, b) => self.mentions(a, name) || self.mentions(b, name),
             SolverTerm::Mul(a, b) => self.mentions(a, name) || self.mentions(b, name),
             SolverTerm::Quot(a, _) => self.mentions(a, name),
+            SolverTerm::Read(a, b) => self.mentions(a, name) || self.mentions(b, name),
             SolverTerm::Le(a, b) => self.mentions(a, name) || self.mentions(b, name),
             SolverTerm::Lt(a, b) => self.mentions(a, name) || self.mentions(b, name),
             SolverTerm::Ge(a, b) => self.mentions(a, name) || self.mentions(b, name),
@@ -256,6 +266,7 @@ impl TermArena {
             SolverTerm::Sub(a, b) => self.both_variables(a, b, names),
             SolverTerm::Mul(a, b) => self.both_variables(a, b, names),
             SolverTerm::Quot(a, _) => self.variables(a, names),
+            SolverTerm::Read(a, b) => self.both_variables(a, b, names),
             SolverTerm::Le(a, b) => self.both_variables(a, b, names),
             SolverTerm::Lt(a, b) => self.both_variables(a, b, names),
             SolverTerm::Ge(a, b) => self.both_variables(a, b, names),
@@ -384,6 +395,11 @@ impl TermArena {
                 let x = self.substitute(a, given)
                 self.push(SolverTerm::Quot(x, k))
             },
+            SolverTerm::Read(a, b) => {
+                let x = self.substitute(a, given)
+                let y = self.substitute(b, given)
+                self.push(SolverTerm::Read(x, y))
+            },
             SolverTerm::Le(a, b) => {
                 let x = self.substitute(a, given)
                 let y = self.substitute(b, given)
@@ -449,6 +465,7 @@ impl TermArena {
             SolverTerm::Ne(a, b) => self.size(a) + self.size(b),
             SolverTerm::And(parts) => self.parts_size(parts),
             SolverTerm::Or(parts) => self.parts_size(parts),
+            SolverTerm::Read(a, b) => self.size(a) + self.size(b),
             else => 0,
         }
     }
@@ -487,6 +504,7 @@ impl TermArena {
                 SolverTerm::Ne(a, b) => SolverTerm::Ne(a + base, b + base),
                 SolverTerm::And(parts) => SolverTerm::And(moved_by(parts, base)),
                 SolverTerm::Or(parts) => SolverTerm::Or(moved_by(parts, base)),
+                SolverTerm::Read(a, b) => SolverTerm::Read(a + base, b + base),
                 SolverTerm::Not(a) => SolverTerm::Not(a + base),
                 else => node.clone(),
             }
@@ -571,6 +589,11 @@ impl TermArena {
                     moved.push(self.copied_into(part, out))
                 }
                 out.push(SolverTerm::And(moved))
+            },
+            SolverTerm::Read(a, b) => {
+                let x = self.copied_into(a, out)
+                let y = self.copied_into(b, out)
+                out.push(SolverTerm::Read(x, y))
             },
             SolverTerm::Or(parts) => {
                 let mut moved: Vec[i64] = []

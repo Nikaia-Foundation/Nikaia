@@ -23,12 +23,16 @@
 // entry) and its number.
 //
 //     i<id>  l<lits>/<hints>  d<id>  f<lits>/<srcs>/<ks>/<k>  c<srcs>/<ks>
-//     r<entry>/<d>  s<row>/<row>  x<row>/<m>/<entry>
+//     r<entry>/<d>  s<row>/<row>  x<row>/<m>/<entry>  F<lits>/<srcs>/<ks>/<k>
+//
+// `F` is a Farkas lemma whose multipliers do not fit `i64` (#2749), each in
+// `BigInt::to_text`'s decimal text.
 //
 // The book keeps the log trimmed (`sv_trim`, #2939): `st:` and the steps the
 // empty clause reaches, no input and no deletion, its entries numbered after
 // the query's clauses.
 
+use std::bigint
 use std::collections
 use std::env
 use std::text
@@ -157,6 +161,9 @@ fn sv_step_text(step: ref SvStep) -> String {
 		SvStep::Learn(lits, hints) => f"l{sv_u32s_text(lits)}/{sv_u32s_text(hints)}",
 		SvStep::Delete(id) => f"d{id}",
 		SvStep::Farkas(lits, srcs, ks, k) => f"f{sv_u32s_text(lits)}/{sv_srcs_text(srcs)}/{sv_i64s_text(ks)}/{k}",
+		SvStep::BigFarkas(lits, srcs, ks, k) => {
+			f"F{sv_u32s_text(lits)}/{sv_srcs_text(srcs)}/{sv_bigs_text(ks)}/{k}"
+		},
 		SvStep::Combine(srcs, ks) => f"c{sv_srcs_text(srcs)}/{sv_i64s_text(ks)}",
 		SvStep::Round(entry, d) => f"r{entry}/{d}",
 		SvStep::Split(a, b) => f"s{sv_row_word(a)}/{sv_row_word(b)}",
@@ -176,6 +183,14 @@ fn sv_i64s_text(items: ref Vec[i64]) -> String {
 	let mut words: Vec[String] = []
 	for item in items {
 		words.push(f"{item}")
+	}
+	return words.join(".")
+}
+
+fn sv_bigs_text(items: ref Vec[bigint::BigInt]) -> String {
+	let mut words: Vec[String] = []
+	for item in items {
+		words.push(item.to_text())
 	}
 	return words.join(".")
 }
@@ -209,7 +224,7 @@ pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 }
 
 fn sv_step_of(word: ref String) -> SvStep? {
-	for letter in ["i", "l", "d", "f", "c", "r", "s", "x"] {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "s", "x"] {
 		let rest = word.strip_prefix(letter) ?? continue
 		let fields: Vec[ref String] = rest.split("/").collect()
 		return sv_step_from(letter, fields)
@@ -233,6 +248,14 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 			sv_u32s_of(fields[0]) ?? return null,
 			sv_srcs_of(fields[1]) ?? return null,
 			sv_i64s_of(fields[2]) ?? return null,
+			text::parse_i64(fields[3]) ?? return null,
+		)
+	}
+	if kind == "F" && fields.len() == 4 {
+		return SvStep::BigFarkas(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_srcs_of(fields[1]) ?? return null,
+			sv_bigs_of(fields[2]) ?? return null,
 			text::parse_i64(fields[3]) ?? return null,
 		)
 	}
@@ -278,6 +301,17 @@ fn sv_i64s_of(word: ref String) -> Vec[i64]? {
 	}
 	for item in word.split(".") {
 		out.push(text::parse_i64(item) ?? return null)
+	}
+	return out
+}
+
+fn sv_bigs_of(word: ref String) -> Vec[bigint::BigInt]? {
+	let mut out: Vec[bigint::BigInt] = []
+	if word.len() == 0 {
+		return out
+	}
+	for item in word.split(".") {
+		out.push(bigint::BigInt::parse(item) ?? return null)
 	}
 	return out
 }

@@ -189,6 +189,40 @@ pub(crate) fn sv_sx_lemma_of(mult: SvMult, book: &mut SvBook) -> Option<SvClause
     Some(SvClause { id, lits })
 }
 
+#[inline(always)]
+pub(crate) fn sv_sx_big_lemma_of(sources: Vec<SvSrc>, ms: Vec<bigint::BigInt>, book: &mut SvBook) -> Option<SvClause> {
+    let mut sum = sv_big_sum_zero();
+    let mut equality = true;
+    let mut strict = false;
+    let mut signs: Vec<i64> = vec![];
+    let mut i: i64 = 0;
+    while ((i) as usize) < sources.len() {
+        let b = match book.source(unsafe { nikaia_std::proven::read(&sources, (i) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let sign = (*nikaia_std::index::get(&ms, (i) as usize)).sign();
+        let is_eq = matches!(b.rel, SvRel::Eq);
+        let is_lt = matches!(b.rel, SvRel::Lt);
+        if !is_eq && sign < 0 { return None; }
+        equality = equality && is_eq;
+        strict = strict || is_lt && sign > 0;
+        sum = sv_big_sum_add(&sum, unsafe { nikaia_std::proven::read(&ms, (i) as usize) }, &b.row);
+        signs.push(sign);
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    if !sum.cols.is_empty() { return None; }
+    let c = sum.constant.sign();
+    let closes = if equality { c != 0 } else if strict { c >= 0 } else { c > 0 };
+    if !closes { return None; }
+    let assumed = match book.log.walk.assumed(&book.log.steps, &sources, &signs) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut lits: Vec<u32> = vec![];
+    lits.reserve(assumed.iter().size_hint().0); for l in assumed.iter() {
+        let l = nikaia_std::num::value(l);
+        lits.push(sv_sx_not(l));
+    }
+    lits.sort();
+    let id = book.log.big_farkas(lits.copy_owned(), sources, ms, 1);
+    Some(SvClause { id, lits })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvMult {
     pub sources: Vec<SvSrc>,
@@ -1276,12 +1310,18 @@ impl SvSimplex {
         }
         let mut g = sv_big(0);
         for m in big_ms.iter() { g = g.gcd(m); }
+        let mut quotients: Vec<bigint::BigInt> = vec![];
+        quotients.reserve(big_ms.iter().size_hint().0); for m in big_ms.iter() { quotients.push(if g.sign() > 0 { sv_big_quo(m, &g) } else { m.clone() }); }
         let mut ms: Vec<i64> = vec![];
-        ms.reserve(big_ms.iter().size_hint().0); for m in big_ms.iter() {
-            let q = if g.sign() > 0 { sv_big_quo(m, &g) } else { m.clone() };
-            ms.push(match q.narrow() { Some(__nikaia_value) => __nikaia_value, None => return self.big_unknown() });
+        ms.reserve(quotients.iter().size_hint().0); for q in quotients.iter() {
+            let n = match q.narrow() { Some(__nikaia_value) => __nikaia_value, None => {
+                let clause = match sv_sx_big_lemma_of(kept, quotients, book) { Some(__nikaia_value) => __nikaia_value, None => return self.big_unknown() };
+                return SvChecked::Conflict(clause);
+            } };
+            ms.push(n);
         }
-        let clause = match sv_sx_lemma_of(SvMult { sources: kept, ms }, book) { Some(__nikaia_value) => __nikaia_value, None => return self.big_unknown() };
+        let small = sv_sx_lemma_of(SvMult { sources: kept.copy_owned(), ms }, book);
+        let clause = match small { Some(__nikaia_value) => __nikaia_value, None => match sv_sx_big_lemma_of(kept, quotients, book) { Some(__nikaia_value) => __nikaia_value, None => return self.big_unknown() } };
         SvChecked::Conflict(clause)
     }
     pub(crate) fn big_feasible(&mut self, book: &mut SvBook) -> SvChecked {
@@ -2186,12 +2226,19 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_simplex_test_scenario("the same, Bland's rule from the start", vec![String::from("x"), String::from("y")], vec![sv_simplex_test_le(&vec![-3, 3], 1), sv_simplex_test_le(&vec![3, -3], -2), sv_simplex_test_le(&vec![-1], 0), sv_simplex_test_le(&vec![1], -3), sv_simplex_test_le(&vec![0, -1], 0), sv_simplex_test_le(&vec![0, 1], -3)], 0))); __nikaia_value };
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_simplex_test_scenario("the same, smallest coefficient only", vec![String::from("x"), String::from("y")], vec![sv_simplex_test_le(&vec![-3, 3], 1), sv_simplex_test_le(&vec![3, -3], -2), sv_simplex_test_le(&vec![-1], 0), sv_simplex_test_le(&vec![1], -3), sv_simplex_test_le(&vec![0, -1], 0), sv_simplex_test_le(&vec![0, 1], -3)], 1000000))); __nikaia_value };
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_simplex_test_scenario("two equalities, coefficients near 2^40", vec![String::from("x"), String::from("y"), String::from("z")], vec![sv_simplex_test_eq(&vec![1099511627689i64, 1099511627791i64, 1099511627773i64], -1), sv_simplex_test_eq(&vec![1099511627497i64, -1099511627543i64, 1099511627531i64], -3), sv_simplex_test_le(&vec![-1], 0), sv_simplex_test_le(&vec![0, -1], 0), sv_simplex_test_le(&vec![0, 0, -1], 0)], 64))); __nikaia_value };
-    let expected = vec!["the same, Bland's rule from the start: conflict [1, 3], 1 pivots, 0 splits, log of 15 steps checked", "the same, smallest coefficient only: conflict [1, 3], 1 pivots, 0 splits, log of 15 steps checked", "two equalities, coefficients near 2^40: unknown (overflow), 1 pivots, 0 splits"];
+    let expected = vec!["the same, Bland's rule from the start: conflict [1, 3], 1 pivots, 0 splits, log of 15 steps checked", "the same, smallest coefficient only: conflict [1, 3], 1 pivots, 0 splits, log of 15 steps checked", "two equalities, coefficients near 2^40: conflict [1, 3, 7, 9], 1 pivots, 0 splits, log of 7 steps checked"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let p: i64 = 1073741824;
+    let out = sv_simplex_test_scenario("a chain of factors 2^30", vec![String::from("x"), String::from("y"), String::from("z"), String::from("w")], vec![sv_simplex_test_le(&vec![-1], 1), sv_simplex_test_le(&vec![1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 0, 1], 0)], 64);
+    if !(out == "a chain of factors 2^30: conflict [1, 3, 5, 7, 9], 2 pivots, 0 splits, log of 7 steps checked\n") { nikaia_std::abort::assertion_failed("assert(out == \"a chain of factors 2^30: conflict [1, 3, 5, 7, 9], 2 pivots, 0 splits, log of 7 steps checked\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let out = sv_simplex_test_scenario("two equalities near 2^40, then u - v + 1 <= 0 and u + v <= 0", vec![String::from("x"), String::from("y"), String::from("z"), String::from("u"), String::from("v")], vec![sv_simplex_test_eq(&vec![1099511627689i64, 1099511627791i64, 1099511627773i64], -1), sv_simplex_test_eq(&vec![1099511627497i64, -1099511627543i64, 1099511627531i64], -3), sv_simplex_test_le(&vec![-1], 0), sv_simplex_test_le(&vec![0, -1], 0), sv_simplex_test_le(&vec![0, 0, -1], 0), sv_simplex_test_le(&vec![0, 0, 0, -1], 0), sv_simplex_test_le(&vec![0, 0, 0, 1, -1], 1), sv_simplex_test_le(&vec![0, 0, 0, 1, 1], 0)], 64);
     if !(out == "two equalities near 2^40, then u - v + 1 <= 0 and u + v <= 0: conflict [11, 13, 15], 1 pivots, 0 splits, log of 10 steps checked\n") { nikaia_std::abort::assertion_failed("assert(out == \"two equalities near 2^40, then u - v + 1 <= 0 and u + v <= 0: conflict [11, 13, 15], 1 pivots, 0 splits, log of 10 steps checked\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
     Ok(())
@@ -2302,7 +2349,7 @@ pub(crate) fn sv_real_test_empty_log(query: &SvQuery) -> SvLog {
     log
 }
 
-pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let real = "(set-logic QF_LRA)\n(declare-const x Real)\n";
     let files = nikaia_std::block::List::from_array_in([("half", format!("{}(set-info :status sat)\n(assert (= (* 2 x) 1))\n(check-sat)\n", real)), ("half-int", String::from("(set-logic QF_LIA)\n(set-info :status unsat)\n(declare-const x Int)\n(assert (= (* 2 x) 1))\n(check-sat)\n")), ("inside", format!("{}(set-info :status sat)\n(assert (< x 1))\n(assert (> x 0))\n(check-sat)\n", real)), ("empty", format!("{}(set-info :status unsat)\n(assert (< x 0))\n(assert (> x 0))\n(check-sat)\n", real)), ("mixed", String::from("(set-logic QF_LIRA)\n(set-info :status sat)\n(declare-const x Real)\n(declare-const n Int)\n(assert (= (* 3 x) n))\n(assert (< 0 x 1))\n(check-sat)\n"))], nikaia_std::block::Place::Block);
     let mut out: String = String::from("");
@@ -2315,7 +2362,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut out: String = String::from("");
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("2x = 1, x integer: split", &sv_real_test_half(vec![]), &sv_real_test_split_log(&sv_real_test_half(vec![]))))); __nikaia_value };
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_check_test_report("2x = 1, x real: split", &sv_real_test_half(vec![0u32]), &sv_real_test_split_log(&sv_real_test_half(vec![0u32]))))); __nikaia_value };
@@ -2351,6 +2398,7 @@ pub(crate) fn sv_cuts_test_kinds(steps: &[SvStep]) -> String {
     for st in steps.iter() {
         match st {
             SvStep::Farkas(..) => { f += 1; },
+            SvStep::BigFarkas(..) => { f += 1; },
             SvStep::Combine(..) => { c += 1; },
             SvStep::Round(..) => { r += 1; },
             SvStep::Split(..) => { s += 1; },
@@ -2458,35 +2506,35 @@ pub(crate) fn sv_cuts_test_every(title: &str, names: &[String], atoms: &[SvAtom]
     out
 }
 
-pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let out = sv_cuts_test_every("x = y, x + y - 2z = 1", &vec![String::from("x"), String::from("y"), String::from("z")], &vec![sv_cuts_test_eq(&vec![1, -1], 0), sv_cuts_test_eq(&vec![1, 1, -2], -1)]);
     let expected = vec!["x = y, x + y - 2z = 1", "  gcd: conflict, 0 splits, 0 cuts, 1 gcd; 1 farkas, 2 combine, 2 round, 0 split, 1 learn; checked", "  cg: conflict, 0 splits, 0 cuts, 1 gcd; 1 farkas, 2 combine, 2 round, 0 split, 1 learn; checked", "  gmi: conflict, 0 splits, 0 cuts, 1 gcd; 1 farkas, 2 combine, 2 round, 0 split, 1 learn; checked", "  branch: unknown (cases), 1024 splits, 0 cuts, 0 gcd"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let out = sv_cuts_test_every("1 <= 3x - 3y <= 2, 0 <= x, y <= 3", &vec![String::from("x"), String::from("y")], &vec![sv_cuts_test_le(&vec![-3, 3], 1), sv_cuts_test_le(&vec![3, -3], -2), sv_cuts_test_le(&vec![-1], 0), sv_cuts_test_le(&vec![1], -3), sv_cuts_test_le(&vec![0, -1], 0), sv_cuts_test_le(&vec![0, 1], -3)]);
     let expected = vec!["1 <= 3x - 3y <= 2, 0 <= x, y <= 3", "  gcd: conflict, 6 splits, 0 cuts, 0 gcd; 7 farkas, 0 combine, 0 round, 6 split, 7 learn; checked", "  cg: conflict, 6 splits, 0 cuts, 0 gcd; 7 farkas, 0 combine, 0 round, 6 split, 7 learn; checked", "  gmi: conflict, 0 splits, 1 cuts, 0 gcd; 3 farkas, 0 combine, 0 round, 2 split, 4 learn; checked", "  branch: conflict, 6 splits, 0 cuts, 0 gcd; 7 farkas, 0 combine, 0 round, 6 split, 7 learn; checked"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let out = sv_cuts_test_every("1 <= 3x + 5y <= 2, 0 <= x, y <= 1", &vec![String::from("x"), String::from("y")], &vec![sv_cuts_test_le(&vec![-3, -5], 1), sv_cuts_test_le(&vec![3, 5], -2), sv_cuts_test_le(&vec![-1], 0), sv_cuts_test_le(&vec![1], -1), sv_cuts_test_le(&vec![0, -1], 0), sv_cuts_test_le(&vec![0, 1], -1)]);
     let expected = vec!["1 <= 3x + 5y <= 2, 0 <= x, y <= 1", "  gcd: conflict, 2 splits, 0 cuts, 0 gcd; 3 farkas, 0 combine, 0 round, 2 split, 3 learn; checked", "  cg: conflict, 0 splits, 1 cuts, 0 gcd; 1 farkas, 1 combine, 1 round, 0 split, 1 learn; checked", "  gmi: conflict, 0 splits, 1 cuts, 0 gcd; 3 farkas, 0 combine, 0 round, 2 split, 4 learn; checked", "  branch: conflict, 2 splits, 0 cuts, 0 gcd; 3 farkas, 0 combine, 0 round, 2 split, 3 learn; checked"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let out = sv_cuts_test_every("2x + 3y = 7, x >= 0, y >= 0", &vec![String::from("x"), String::from("y")], &vec![sv_cuts_test_eq(&vec![2, 3], -7), sv_cuts_test_le(&vec![-1], 0), sv_cuts_test_le(&vec![0, -1], 0)]);
     let expected = vec!["2x + 3y = 7, x >= 0, y >= 0", "  gcd: consistent, x = 2, y = 1, 2 splits, 0 cuts, 0 gcd", "  cg: consistent, x = 2, y = 1, 0 splits, 1 cuts, 0 gcd", "  gmi: consistent, x = 2, y = 1, 0 splits, 1 cuts, 0 gcd", "  branch: consistent, x = 2, y = 1, 2 splits, 0 cuts, 0 gcd"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_11() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut out: String = String::from("broken: the first rounding by 1 (none), the mixed-integer cut one too strong\n");
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_cuts_test_run("", vec![String::from("x"), String::from("y"), String::from("z")], vec![sv_cuts_test_eq(&vec![1, -1], 0), sv_cuts_test_eq(&vec![1, 1, -2], -1)], "gcd", "round"))); __nikaia_value };
     out = { let __nikaia_value = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_cuts_test_run("", vec![String::from("x"), String::from("y")], vec![sv_cuts_test_le(&vec![-3, -5], 1), sv_cuts_test_le(&vec![3, 5], -2), sv_cuts_test_le(&vec![-1], 0), sv_cuts_test_le(&vec![1], -1), sv_cuts_test_le(&vec![0, -1], 0), sv_cuts_test_le(&vec![0, 1], -1)], "cg", "round"))); __nikaia_value };
@@ -2512,7 +2560,7 @@ pub(crate) fn sv_simplex_test_split_at_min(low_first: bool) -> String {
     format!("{}, {}, {}, {} splits, {} overflows\n", sv_simplex_test_said_by(&a), sv_simplex_test_said_by(&b), sv_simplex_test_said_by(&got), theory.splits, theory.overflows)
 }
 
-pub(crate) fn __nikaia_test_12() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let out = nikaia_std::block::Text::from(nikaia_std::concat::plus(sv_simplex_test_split_at_min(true), sv_simplex_test_split_at_min(false)));
     let expected = vec!["consistent, consistent, unknown (overflow), 1 splits, 1 overflows", "consistent, consistent, unknown (overflow), 1 splits, 1 overflows"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
@@ -2526,15 +2574,16 @@ pub(crate) fn sv_simplex_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(),
         ("sv_simplex::the_simplex_s_interface_calls_one_by_one_leave_a_log_sv_check_replays", __nikaia_test_0),
         ("sv_simplex::problems_asserted_whole_are_answered_with_a_model_or_a_checked_conflict", __nikaia_test_1),
         ("sv_simplex::a_literal_implied_through_a_row_is_explained_by_a_farkas_lemma", __nikaia_test_2),
-        ("sv_simplex::both_pivot_rules_answer_alike_and_coefficients_near_2_40_answer_unknown", __nikaia_test_3),
-        ("sv_simplex::a_pivot_that_leaves_i64_waits_for_another_violated_row", __nikaia_test_4),
-        ("sv_simplex::real_scripts_are_answered_with_rational_models_and_checked_proofs", __nikaia_test_5),
-        ("sv_simplex::a_split_and_a_rounding_are_accepted_on_an_integer_row_and_refused_on_a_real_one", __nikaia_test_6),
-        ("sv_simplex::x_y_x_y_2z_1_is_refuted_by_the_gcd_test_branching_alone_runs_out_of_cases", __nikaia_test_7),
-        ("sv_simplex::the_band_1_3x_3y_2_is_refuted_by_one_mixed_integer_cut_where_branching_takes_six_splits", __nikaia_test_8),
-        ("sv_simplex::the_band_1_3x_5y_2_is_refuted_by_one_fractional_or_one_mixed_integer_cut", __nikaia_test_9),
-        ("sv_simplex::the_equation_2x_3y_7_is_consistent_under_every_kind_of_cut", __nikaia_test_10),
-        ("sv_simplex::a_cut_s_log_with_a_rounding_left_out_or_the_cut_made_too_strong_is_rejected", __nikaia_test_11),
-        ("sv_simplex::a_split_below_i64_min_answers_unknown_overflow", __nikaia_test_12),
+        ("sv_simplex::both_pivot_rules_answer_alike_and_coefficients_near_2_40_are_proved_in_bigint", __nikaia_test_3),
+        ("sv_simplex::a_conflict_whose_multipliers_leave_i64_is_proved_in_bigint", __nikaia_test_4),
+        ("sv_simplex::a_pivot_that_leaves_i64_waits_for_another_violated_row", __nikaia_test_5),
+        ("sv_simplex::real_scripts_are_answered_with_rational_models_and_checked_proofs", __nikaia_test_6),
+        ("sv_simplex::a_split_and_a_rounding_are_accepted_on_an_integer_row_and_refused_on_a_real_one", __nikaia_test_7),
+        ("sv_simplex::x_y_x_y_2z_1_is_refuted_by_the_gcd_test_branching_alone_runs_out_of_cases", __nikaia_test_8),
+        ("sv_simplex::the_band_1_3x_3y_2_is_refuted_by_one_mixed_integer_cut_where_branching_takes_six_splits", __nikaia_test_9),
+        ("sv_simplex::the_band_1_3x_5y_2_is_refuted_by_one_fractional_or_one_mixed_integer_cut", __nikaia_test_10),
+        ("sv_simplex::the_equation_2x_3y_7_is_consistent_under_every_kind_of_cut", __nikaia_test_11),
+        ("sv_simplex::a_cut_s_log_with_a_rounding_left_out_or_the_cut_made_too_strong_is_rejected", __nikaia_test_12),
+        ("sv_simplex::a_split_below_i64_min_answers_unknown_overflow", __nikaia_test_13),
     ]
 }
