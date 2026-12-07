@@ -1,0 +1,31 @@
+// **A run that stops at an ASCII class is one word scan** (#3468): in a
+// lexical rule, `(not(digit) any)+` stops at the first digit and `digit+` at
+// the first byte that is not one, each found eight bytes at a time instead
+// of a test per byte (spec 20-nikaia-advance 10.7, *What the declared format
+// buys*). What the rule matches stays the same: a text split at its digit
+// runs, with a run at the start, at the end, none at all, runs longer than a
+// word, non-ASCII text, over a `String`, over `Bytes` and in a `@stream`.
+use std::io
+
+grammar Split {
+	rule WS = "" -> { }
+	entry rule pieces -> String = ps:P* eof -> { ps.join("|") }
+	@stream entry rule each -> String = P*
+	rule P -> String =
+		t:text(digit+) -> { f"[{t}]" }
+		| t:text((not(digit) any)+) -> { t.clone() }
+}
+
+fn main() throws {
+	println(Split::pieces("12 at the start"))
+	println(Split::pieces("at the end 34"))
+	println(Split::pieces("no digits in this run at all"))
+	println(Split::pieces("a run of twelve digits 123456789012 and more than eight letters"))
+	println(Split::pieces("Grüße 東京7ü"))
+	println(Split::pieces(""))
+	println(Split::pieces(Bytes("from 139.139.149.231 port 42039".bytes().collect())))
+	for p in Split::each(io::Stream::stdin()) {
+		print(f"<{p}>")
+	}
+	println("")
+}

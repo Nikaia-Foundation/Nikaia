@@ -609,7 +609,7 @@ let totals = Measurements::file(data)
 
 At one worker (`user-pool = 1`, and on a target without threads), `par_fold` runs as an ordinary sequential `fold`: same accumulator, same merge, same result, no threads. A grammar written this way compiles unchanged for `wasm32`.
 
-**What the declared format buys.** The generated parser may scan for a separator or a frame boundary a machine word at a time, on every target and with no `unsafe`. A terminator with up to three alternatives, such as `until(";" | frame_end)`, is one scan.
+**What the declared format buys.** The generated parser may scan for a separator or a frame boundary a machine word at a time, on every target and with no `unsafe`. A terminator with up to three alternatives, such as `until(";" | frame_end)`, is one scan. So is a run whose terminator is one ASCII class built-in, such as `(not(digit) any)+` or `until(hex_digit)`, and a run of such a class, such as `digit+`: neither changes what the rule matches, only how fast.
 
 ### 10.8. The Grammar's Vocabulary
 
