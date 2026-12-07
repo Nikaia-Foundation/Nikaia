@@ -34,7 +34,7 @@ file-ring = ["0.1.0"]
 find-msvc-tools = ["0.1.17"]
 getrandom = [
     "0.2.17",
-    "0.4.3",
+    "0.4.4",
 ]
 hashbrown = [
     "0.14.5",
@@ -65,7 +65,7 @@ privileged-start = ["0.1.0"]
 proc-macro2 = ["1.0.107"]
 proven-index = ["0.1.0"]
 quote = ["1.0.47"]
-r-efi = ["6.0.0"]
+r-efi = ["7.2.0"]
 rayon = ["1.12.0"]
 rayon-core = ["1.13.0"]
 redox_syscall = ["0.5.18"]
@@ -137,4 +137,4 @@ zerocopy-derive = ["0.8.66"]
 zeroize = ["1.9.2"]
 
 [units."src/main.nika"]
-source = "b2b167f59e3126ed3cad78d755300ff521bf4d142ac745b163f3cd60041cfc21"
+source = "3f2d5c95d67339dc3a816f2b8e5bde0e5447f323c45a5eb958eaae3bf9c743ba"
