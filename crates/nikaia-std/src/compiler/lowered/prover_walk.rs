@@ -3873,12 +3873,18 @@ pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &Prove
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
+            prover_typed_lambda_args(walk, (called_name(words, func)).as_deref(), args, program, words);
             prover_blocks_in(walk, func, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
             for arg in args.iter() { prover_blocks_in(walk, arg, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); }
             for c in config.iter() { prover_blocks_in(walk, &c.value, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); }
         },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
+            let callee = match walk.state.method_callees.get(&(id_of(receiver) as i64)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            prover_typed_lambda_args(walk, (callee).as_deref(), args, program, words);
             prover_blocks_in(walk, receiver, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
             for arg in args.iter() { prover_blocks_in(walk, arg, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); }
             for c in config.iter() { prover_blocks_in(walk, &c.value, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); }
@@ -5529,6 +5535,7 @@ pub(crate) fn prover_unsigned_list(ty: &Type, words: &winnow_grammar::InternerCo
     false
 }
 
+#[inline(always)]
 pub(crate) fn prover_typed_lambda(walk: &mut ProverWalk, ty: Option<&Type>, value: &Expr, words: &winnow_grammar::InternerContext) {
     let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
     if (*t.code).is_none() || t.is_nullable { return; }
@@ -5542,6 +5549,50 @@ pub(crate) fn prover_typed_lambda(walk: &mut ProverWalk, ty: Option<&Type>, valu
         types.push(if whole { nikaia_std::block::Text::from(words.resolve(param.name).to_string()) } else { String::from("") });
     }
     walk.state.typed_lambdas.insert(id_of(value) as i64, types);
+}
+
+pub(crate) fn prover_typed_lambda_args(walk: &mut ProverWalk, callee: Option<&str>, args: &[Expr], program: &Program, words: &winnow_grammar::InternerContext) {
+    let mut lambda = false;
+    for arg in args.iter() {
+        match arg {
+            Expr::Closure { .. } => { lambda = true; },
+            _ => { },
+        }
+    }
+    if !lambda { return; }
+    let named = match callee { Some(__nikaia_value) => __nikaia_value, None => return };
+    let params = match prover_declared_params(program, words, named) { Some(__nikaia_value) => __nikaia_value, None => return };
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
+        if i < params.len() as i64 { prover_typed_lambda(walk, Some(&nikaia_std::index::get(&params, nikaia_std::index::at(i)).ty), arg, words); }
+    } } } }
+}
+
+pub(crate) fn prover_declared_params(program: &Program, words: &winnow_grammar::InternerContext, callee: &str) -> Option<Vec<FnArg>> {
+    let cut = nikaia_std::text::rfind(&callee, &"::");
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { name, receiver, args, .. } => {
+                let name = *name;
+                if cut.is_none() && receiver.is_none() && named_as((name).as_ref(), words, callee) { return Some(args.copy_owned()); }
+            },
+            Item::Impl { methods, target, .. } => {
+                let at = match cut { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if words.resolve(target.name) != { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&callee, 0, __nikaia_at) } } { continue; }
+                for one in methods.iter() {
+                    match &one.node {
+                        Item::Fn { name, args, .. } => {
+                            let name = *name;
+                            if named_as((name).as_ref(), words, { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&callee, __nikaia_at) } }) { return Some(args.copy_owned()); }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    None
 }
 
 pub(crate) fn prover_let_typed(walk: &ProverWalk, ty: Option<&Type>, span: &Span, words: &winnow_grammar::InternerContext, asked: i64) -> bool {
