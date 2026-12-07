@@ -154,7 +154,7 @@ pub(crate) fn sv_extended(held: &mut Vec<SvHeld>, lo: i64, hi: i64, book: &mut S
     let mut k: i64 = 0;
     let mut i: i64 = 1;
     while ((i) as usize) < r.ks.len() {
-        if (match (*unsafe { nikaia_std::proven::read(&r.ks, (i) as usize) }).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None }) < match (*nikaia_std::index::get(&r.ks, nikaia_std::index::at(k))).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None } { k = i; }
+        if (match (*unsafe { nikaia_std::proven::read(&r.ks, (i) as usize) }).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None }) < match (*unsafe { nikaia_std::proven::read(&r.ks, (k) as usize) }).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None } { k = i; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     if *nikaia_std::index::get(&r.ks, nikaia_std::index::at(k)) < 0 {
@@ -268,7 +268,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
             if here == unsafe { nikaia_std::proven::sub::<i64>(ui, 1) } || *unsafe { nikaia_std::proven::read(&product_over, (here) as usize) } || *unsafe { nikaia_std::proven::read(&square_over, (here) as usize) } { continue; }
             let v = *unsafe { nikaia_std::proven::read(&cols, (here) as usize) };
             let uv = *unsafe { nikaia_std::proven::read(&products, (here) as usize) };
-            let vv = *unsafe { nikaia_std::proven::read(&squares, (here) as usize) };
+            let vv = *nikaia_std::index::get(&squares, nikaia_std::index::at(here));
             if vv == 0 { continue; }
             let half = vv / 2;
             let k = match sv_floor_div(match uv.checked_add(half) { Some(__nikaia_value) => __nikaia_value, None => continue }, vv) { Some(__nikaia_value) => __nikaia_value, None => continue };

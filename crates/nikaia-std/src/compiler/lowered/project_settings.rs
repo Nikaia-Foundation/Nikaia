@@ -32,6 +32,7 @@ pub struct ProjectWords {
     pub environment: String,
     pub allow: Vec<String>,
     pub trust: Vec<String>,
+    pub races: Vec<String>,
     pub artifact: String,
     pub symbol_prefix: String,
     pub tests: bool,
@@ -129,6 +130,8 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let environment = if words.environment == "untrusted" { "/environment:untrusted" } else { "" };
     let trusted = nikaia_std::block::Text::from(words.trust.join(","));
     let trust = if trusted.is_empty() { String::from("") } else { format!("/trust:{}", trusted) };
+    let levels = nikaia_std::block::Text::from(words.races.join(","));
+    let races = if levels.is_empty() { String::from("") } else { format!("/races:{}", levels) };
     let removed_bounds = match bounds {
         BoundsChecks::Kept => String::from(""),
         _ => format!("/remove-bounds-checks:{}", bounds.name()),
@@ -143,7 +146,7 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let root = if crate_root == "crate" { String::from("") } else { format!("/root:{}", crate_root) };
     let heap = if counts_heap { "" } else { "/dependency" };
     let open = if every_item_public { "/every-item-pub" } else { "" };
-    format!("{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.reentrancy_check, tests, refuted, unproved, checks, sinks, environment, trust, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open)
+    format!("{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.reentrancy_check, tests, refuted, unproved, checks, sinks, environment, trust, races, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open)
 }
 
 pub fn panic_strategy(target: &Target) -> String {
@@ -191,6 +194,8 @@ pub(crate) const PROJECT_SETTINGS_ENVIRONMENT_VAR: &str = "NIKAIA_ENVIRONMENT";
 
 pub(crate) const PROJECT_SETTINGS_TRUST_VAR: &str = "NIKAIA_TRUST";
 
+pub(crate) const PROJECT_SETTINGS_RACES_VAR: &str = "NIKAIA_RACES";
+
 pub(crate) const PROJECT_SETTINGS_ARTIFACT_VAR: &str = "NIKAIA_BUILD_ARTIFACT";
 
 pub(crate) const PROJECT_SETTINGS_PREFIX_VAR: &str = "NIKAIA_SYMBOL_PREFIX";
@@ -214,7 +219,7 @@ pub(crate) fn project_settings_checked(target: String, reentrancy_check: String,
     let raw_sinks = raw_sinks(sinks)?;
     let environment = environment(environment_word)?;
     let artifact = artifact(made)?;
-    Ok(ProjectWords { target, reentrancy_check, optimization, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu })
+    Ok(ProjectWords { target, reentrancy_check, optimization, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu })
 }
 
 pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<String>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
@@ -252,6 +257,8 @@ pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, h
     #[allow(unused_mut)] let mut words = project_settings_checked(target, reentrancy_check, optimization, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)?;
     let trusted = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_TRUST_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
     if !trusted.is_empty() { words.trust = trusted.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
+    let levels = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_RACES_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
+    if !levels.is_empty() { words.races = levels.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
     Ok(words)
 }
 
@@ -359,6 +366,7 @@ pub fn project_settings_cpu_rustflags<H: ProjectSettingsHost>(words: &ProjectWor
 pub fn project_settings_as_env(words: &ProjectWords) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(PROJECT_SETTINGS_TARGET_VAR.to_string()), nikaia_std::block::Text::from(words.target.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REENTRANCY_VAR.to_string()), nikaia_std::block::Text::from(words.reentrancy_check.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_OPTIMIZATION_VAR.to_string()), nikaia_std::block::Text::from(words.optimization.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REFUTED_VAR.to_string()), nikaia_std::block::Text::from(words.refuted_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_RAW_SINKS_VAR.to_string()), nikaia_std::block::Text::from(words.raw_sinks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ENVIRONMENT_VAR.to_string()), nikaia_std::block::Text::from(words.environment.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ARTIFACT_VAR.to_string()), nikaia_std::block::Text::from(words.artifact.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PREFIX_VAR.to_string()), nikaia_std::block::Text::from(words.symbol_prefix.to_string()))];
     if !words.trust.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TRUST_VAR.to_string()), nikaia_std::block::Text::from(words.trust.join("\u{1f}")))); }
+    if !words.races.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_RACES_VAR.to_string()), nikaia_std::block::Text::from(words.races.join("\u{1f}")))); }
     if words.tests { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TESTS_VAR.to_string()), String::from("1"))); }
     match match words.cpu.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

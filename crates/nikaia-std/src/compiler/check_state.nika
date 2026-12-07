@@ -688,6 +688,9 @@ pub struct CheckWorld {
 	/// **Whether `raw-sinks` is `warn`** (ADR-raw-sinks-1 D7, #2524): a raw
 	/// sink's part from outside is checked where it runs, so the call can fail.
 	pub raw_sinks_warn: bool,
+	/// **What the program's `[races]` sets per kind** (ADR-races-v1 D7):
+	/// `KIND:LEVEL`, as `manifest_races` reads it; empty, every kind `allow`.
+	pub races: Vec[String],
 }
 
 /// **The facts of a whole package that each file's check asks the same**

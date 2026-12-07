@@ -65,6 +65,14 @@ pub(crate) fn follows_only(body: &Block, name: &str, binding: &str, words: &winn
     !found.found && !rebinds(body, binding, words)
 }
 
+pub(crate) fn follows_only_counter(body: &Block, name: &str, counter: &str, words: &winnow_grammar::InternerContext) -> bool {
+    let mut found = tally();
+    tally_block(body, &Ask::Follows(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(counter.to_string())), &collections::BTreeSet::new(), false, words, &mut found);
+    if found.found || body.stmts.is_empty() { return false; }
+    for k in 0..unsafe { nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1) } { if rebinds_in_statement(&unsafe { nikaia_std::proven::read(&body.stmts, (k) as usize) }.node, counter, words) { return false; } }
+    true
+}
+
 pub(crate) fn set_once(body: &Block, name: &str, binding: &str, words: &winnow_grammar::InternerContext) -> Option<i64> {
     let mut at: Option<i64> = None;
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {

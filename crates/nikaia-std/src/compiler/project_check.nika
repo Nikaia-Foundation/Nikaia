@@ -661,7 +661,8 @@ pub trait ProjectCheckExplainHost {
 	/// What each `T::fields` loop was unrolled to (ADR-304 D9).
 	fn unrolling_report(ref self) -> String sync
 	/// The report `kind` (`overlaps`, `sharing`, `tethers`, `asserts`,
-	/// `bounds`, `trust`, `order-free`) of unit `at`.
+	/// `bounds`, `trust`, `order-free`, `races`) of unit `at`; `races` is
+	/// the rows of `CheckFacts::races_rows`.
 	fn explain_report(ref self, kind: ref String, at: i64) -> String sync
 }
 
@@ -685,20 +686,119 @@ pub fn project_check_explain[H: ProjectCheckExplainHost](
 	if comptime_asked {
 		print(host.unrolling_report())
 	}
-	let units = host.units()
-	for at in 0..<units {
-		if units > 1 {
-			println(f"--- {host.unit_path(at)}")
-		}
-		for kind in kinds {
-			print(host.explain_report(kind, at))
+	let mut races: String? = null
+	let mut each: Vec[String] = []
+	for kind in kinds {
+		if kind.starts_with("races") {
+			races = kind.clone()
+		} else {
+			each.push(kind.clone())
 		}
 	}
+	let units = host.units()
+	if !each.is_empty() {
+		for at in 0..<units {
+			if units > 1 {
+				println(f"--- {host.unit_path(at)}")
+			}
+			for kind in each {
+				print(host.explain_report(kind, at))
+			}
+		}
+	}
+	let asked = races ?? return
+	let mut rows = ""
+	for at in 0..<units {
+		rows.push_str(host.explain_report("races", at))
+	}
+	print(project_check_races(rows, asked))
+}
+
+/// **What `nikaia build --races` prints** (ADR-races-v1 D6): the rows of
+/// every unit (`CheckFacts::races_rows`), kept where they match what was
+/// asked - `asked` is `races`, the kind or `kind:resource`, the status,
+/// the module and `json` or `text`, split by `\u{1f}`, each empty where
+/// not asked - as lines or as one JSON array.
+pub fn project_check_races(rows: ref String, asked: ref String) -> String {
+	let parts: Vec[String] = asked.split("\u{1f}").collect()
+	let wanted = if parts.len() > 1 { parts[1].clone() } else { "" }
+	let status = if parts.len() > 2 { parts[2].clone() } else { "" }
+	let module = if parts.len() > 3 { parts[3].clone() } else { "" }
+	let json = parts.len() > 4 && parts[4] == "json"
+	let mut kind = wanted.clone()
+	let mut resource = ""
+	let split = wanted.split_once(":")
+	if split != null {
+		let (k, r) = split ?? ("", "")
+		kind = f"{k}"
+		resource = f"{r}"
+	}
+	let mut out = ""
+	let mut count = 0
+	for row in rows.split("\n") {
+		let fields: Vec[String] = row.split("\t").collect()
+		if fields.len() < 7 {
+			continue
+		}
+		if !kind.is_empty() && fields[0] != kind {
+			continue
+		}
+		if !resource.is_empty()
+			&& fields[1] != resource
+			&& !fields[1].starts_with(f"{resource} (") {
+				continue
+			}
+		if !status.is_empty() && fields[5] != status && !fields[5].ends_with(f": {status}") {
+			continue
+		}
+		if !module.is_empty() && fields[6] != module {
+			continue
+		}
+		if json {
+			let separator = if count == 0 { "" } else { ",\n" }
+			out.push_str(f"{separator}  {{\"kind\": {project_check_json(fields[0])}, \"resource\": {project_check_json(fields[1])}, \"first\": {project_check_json(fields[2])}, \"second\": {project_check_json(fields[3])}, \"task\": {project_check_json(fields[4])}, \"status\": {project_check_json(fields[5])}, \"module\": {project_check_json(fields[6])}}}")
+		} else {
+			let named = if fields[1].is_empty() { "" } else { f" `{fields[1]}`" }
+			out.push_str(f"{fields[0]}{named}: {fields[2]} and {fields[3]}, task `{fields[4]}`: {fields[5]}\n")
+		}
+		count += 1
+	}
+	if json {
+		if count == 0 {
+			return "[]\n"
+		}
+		return f"[\n{out}\n]\n"
+	}
+	if count == 0 {
+		return "no task meets anything here\n"
+	}
+	return out
+}
+
+// `text` as a JSON string, quoted.
+fn project_check_json(text: ref String) -> String {
+	let mut out = "\""
+	for c in text.scalars {
+		if c == '"' {
+			out.push_str("\\\"")
+		} else if c == '\\' {
+			out.push_str("\\\\")
+		} else if c == '\n' {
+			out.push_str("\\n")
+		} else if c == '\t' {
+			out.push_str("\\t")
+		} else {
+			out.push(c)
+		}
+	}
+	out.push_str("\"")
+	return out
 }
 
 /// **The per-unit reports a run asked for** (`Explain`'s switches), in the
 /// order they are printed in: overlaps, sharing, tethers, asserts, bounds,
-/// trust, order-free.
+/// trust, order-free, and the races last (`races`: what `--races` keeps,
+/// `null` where it is not asked).
 pub fn project_check_explain_kinds(
 	overlaps: bool,
 	sharing: bool,
@@ -707,12 +807,26 @@ pub fn project_check_explain_kinds(
 	bounds: bool,
 	trust: bool,
 	order_free: bool,
+	races: String?,
 ) -> Vec[String] {
-	return [("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free)]
+	let mut kinds: Vec[String] = [
+		("overlaps", overlaps),
+		("sharing", sharing),
+		("tethers", tethers),
+		("asserts", asserts),
+		("bounds", bounds),
+		("trust", trust),
+		("order-free", order_free),
+	]
 		.iter()
 		.filter(fn((_, asked)) {
 			asked
 		}).map(fn((kind, _)) {
 			kind.clone()
 		}).collect()
+	// `nikaia build --races` (ADR-races-v1 D6): what it keeps rides along,
+	// `project_check_races`'s `asked`.
+	let filter = races ?? return kinds
+	kinds.push(f"races\u{1f}{filter}")
+	return kinds
 }

@@ -1,0 +1,67 @@
+/// A name a `while` body changes only by `p = t`, `t` its counter grown by
+/// one in the body's last statement, follows it as one follows a `for`
+/// binding (ADR-361 D13, #3261): below the counter at each head, so `xs[p]`
+/// is proved in the loop and past it, a `break` after the assignment too.
+/// Set after the counter grows, or reached at or above it, it is not.
+pub fn last_above(xs: ref Vec[i64]) -> i64 {
+	let mut p = -1
+	let mut t = 0
+	while t < xs.len() {
+		if xs[t] > 4 { p = t }
+		t += 1
+	}
+	if p < 0 { return 0 }
+	return xs[p]
+}
+
+pub fn least(xs: ref Vec[i64]) -> i64 {
+	let mut p = -1
+	let mut t = 0
+	while t < xs.len() {
+		if p < 0 || xs[t] < xs[p] { p = t }
+		t += 1
+	}
+	if p < 0 { return 0 }
+	return xs[p]
+}
+
+pub fn first_above(xs: ref Vec[i64]) -> i64 {
+	let mut p = -1
+	let mut t = 0
+	while t < xs.len() {
+		if xs[t] > 4 {
+			p = t
+			break
+		}
+		t = t + 1
+	}
+	if p < 0 { return 0 }
+	return xs[p]
+}
+
+pub fn set_past_the_step(xs: ref Vec[i64]) -> i64 {
+	let mut p = -1
+	let mut t = 0
+	while t < xs.len() {
+		t += 1
+		if t < 2 { p = t }
+	}
+	if p < 0 { return 0 }
+	return xs[p]
+}
+
+pub fn reached_above(xs: ref Vec[i64], from: i64) -> i64 {
+	let mut p = from
+	let mut t = 0
+	while t < xs.len() {
+		if xs[t] > 4 { p = t }
+		t += 1
+	}
+	if p < 0 { return 0 }
+	return xs[p]
+}
+
+fn main() throws {
+	let xs = [4, 5, 6, 3]
+	println(f"{last_above(xs)} {least(xs)} {first_above(xs)} {set_past_the_step(xs)} {reached_above(xs, 0)}")
+}

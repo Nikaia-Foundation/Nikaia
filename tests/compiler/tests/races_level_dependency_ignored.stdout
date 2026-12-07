@@ -1,0 +1,4 @@
+-- a dependency's [races]
+Checked src/main.nika
+-- the program's own [races]
+error[NK2104]: These two tasks can't run at the same time.

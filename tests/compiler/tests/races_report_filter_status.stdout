@@ -1,0 +1,8 @@
+-- refused
+stdout: p.nika:33 and p.nika:34, task `print`: refused
+-- commuting
+shared `total`: p.nika:16 and p.nika:17, task `SharedMut::update`: allowed: commuting
+-- unchecked
+unknown `look`: p.nika:29 and p.nika:30, task `look`: unchecked
+-- another module
+no task meets anything here

@@ -269,7 +269,7 @@ impl CheckState {
             if at < 0 && unsafe { nikaia_std::proven::read(&signature.params, (scan) as usize) }.0 == name { at = scan; }
             scan = unsafe { nikaia_std::proven::add::<i64>(scan, 1) };
         }
-        if at < 0 || nikaia_std::index::get(&signature.params, nikaia_std::index::at(at)).1.is_a_view() { return None; }
+        if at < 0 || unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1.is_a_view() { return None; }
         Some(lends_in_own(&contract, at, &vec![world.library]))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

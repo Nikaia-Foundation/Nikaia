@@ -1,0 +1,40 @@
+// #3360, ADR-races-v1 D7: `stdout = "warn"` in the program's `[races]`
+// accepts two whole lines from two tasks with the warning NK2128, naming the
+// resource and both places; `allow`, the default, says nothing. A key or a
+// level `[races]` does not know is a manifest error.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn said(nikaia: String, tmp: ref fs::Root, label: String, manifest: String, source: String) throws {
+    fs::write("nikaia.toml", tmp, manifest)
+    fs::write("p.nika", tmp, source)
+    let out = process::run(nikaia, ["check", "p.nika"]; dir: tmp.path().to_text())
+    println(f"-- {label}")
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        let kept = line.starts_with("in ") || line.starts_with("error") || line.starts_with("warning") || line.starts_with("Checked") || line.contains("= note:") || line.contains("= help:")
+        if kept {
+            println(line.replace(tmp.path().to_text(), "TMP"))
+        }
+    }
+}
+
+fn lines() -> String {
+    return "fn main() throws {\n    async {\n        async println(\"one\")\n        async println(\"two\")\n    }\n}\n"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    said(nikaia, tmp, "stdout = \"warn\"", "[races]\nstdout = \"warn\"\n", lines())
+    said(nikaia, tmp, "stderr = \"warn\", stdout written", "[races]\nstderr = \"warn\"\n", lines())
+    said(nikaia, tmp, "[races] with no key", "[races]\n", lines())
+    said(nikaia, tmp, "an unknown key", "[races]\nnet = \"warn\"\n", lines())
+    said(nikaia, tmp, "an unknown level", "[races]\nstdout = \"loud\"\n", lines())
+}

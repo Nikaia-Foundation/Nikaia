@@ -342,6 +342,7 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>>,
     pub package: Option<&'a7 CheckPackage>,
     pub raw_sinks_warn: bool,
+    pub races: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -1,0 +1,37 @@
+// #3360, ADR-races-v1 D6: `--races` lists each place tasks meet, with the
+// resource, both places, the task and its status; an unknown file is named
+// by the handle's binding and the line it was opened on.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+// Every meeting of tasks the checker compares: two lines on stdout, two
+// commuting updates, a `SharedMut::any_order` value, an unknown append
+// handle, a call whose touches are unknown and two `print`s it refuses.
+fn program() -> String {
+    return f"use std::fs\nuse std::mem\n\nfn look() -> i64 {{\n    return mem::usage()\n}}\n\nfn main() throws {{\n    let root = fs::scratch()\n    let name = \"log.txt\"\n    let total = SharedMut(0)\n    let marked = SharedMut::any_order(1)\n    async {{\n        async println(\"one\")\n        async println(\"two\")\n        async total.update fn(mut v) {{ v += 1 }}\n        async total.update fn(mut v) {{ v += 2 }}\n        async marked.update fn(mut v) {{ v = v * 2 }}\n        async marked.set(3)\n        async fn {{\n            let mut f = fs::open(name, root; write: true, append: true, create: true)\n            f.line(\"a\")\n        }}\n        async fn {{\n            let mut f = fs::open(name, root; write: true, append: true, create: true)\n            f.line(\"b\")\n        }}\n    }}\n    let seen = async look()\n    let n = 1 + 2\n    print(f\"{{seen >= 0}} {{n}}\")\n    async {{\n        async print(\"x\")\n        async print(\"y\")\n    }}\n}}\n"
+}
+
+fn said(nikaia: String, tmp: ref fs::Root, label: String, flags: Vec[String]) throws {
+    let mut args = ["check"]
+    args.extend(flags)
+    args.push("p.nika")
+    let out = process::run(nikaia, args; dir: tmp.path().to_text())
+    println(f"-- {label}")
+    for line in out.stdout.lines() {
+        println(line.replace(tmp.path().to_text(), "TMP"))
+    }
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    fs::write("p.nika", tmp, program())
+    said(nikaia, tmp, "every meeting", ["--races"])
+}
