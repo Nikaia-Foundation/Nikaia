@@ -18,8 +18,48 @@ pub(crate) fn blocked_index(base: &Expr, index: &Expr, args: &[FnArg], body: &Bl
     if is_int_literal(index) { return reason_fixed(); }
     let found = from_binding(&names_read(index, words), args, body, words, source, gate);
     if found == unbounded() && from_the_end(index, words) { return reason_from_the_end(); }
-    if found == unbounded() && reads_a_field(index, words) { return reason_field_index(); }
+    if found == unbounded() && reads_a_field(index, words) {
+        if guarded_above(body, id_of(base), &written_expression(words, index), &written_expression(words, base), words) { return reason_field_floor(); }
+        return reason_field_index();
+    }
     found
+}
+
+pub(crate) fn guarded_above(block: &Block, site: u32, index: &str, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+    for stmt in block.stmts.iter() {
+        let guarded = match &stmt.node {
+            Stmt::While { cond, body } => (holds_site(body, site) || in_expr(cond, site)) && capped_by_length(cond, index, list, words),
+            _ => false,
+        };
+        if guarded { return true; }
+        for inner in check_visit_stmt_blocks(&stmt.node) { if guarded_above(inner, site, index, list, words) { return true; } }
+    }
+    false
+}
+
+#[inline(always)]
+pub(crate) fn in_expr(expr: &Expr, site: u32) -> bool {
+    for e in check_visit_preorder(expr) { if id_of(e) == site { return true; } }
+    false
+}
+
+#[inline(always)]
+pub(crate) fn capped_by_length(cond: &Expr, index: &str, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+    for e in check_visit_preorder(cond) {
+        let found = match e {
+            Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); *op == BinaryOp::Lt && written_expression(words, lhs) == index && length_of_list(rhs, list, words) || *op == BinaryOp::Gt && written_expression(words, rhs) == index && length_of_list(lhs, list, words) },
+            _ => false,
+        };
+        if found { return true; }
+    }
+    false
+}
+
+pub(crate) fn length_of_list(expr: &Expr, list: &str, words: &winnow_grammar::InternerContext) -> bool {
+    match expr {
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; args.is_empty() && words.resolve(method) == "len" && written_expression(words, receiver) == list },
+        _ => false,
+    }
 }
 
 pub(crate) fn reads_a_field(index: &Expr, words: &winnow_grammar::InternerContext) -> bool {
@@ -208,6 +248,8 @@ pub(crate) fn reason_fixed() -> String { String::from("a fixed index into a list
 pub(crate) fn reason_from_the_end() -> String { String::from("an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would") }
 
 pub(crate) fn reason_field_index() -> String { String::from("an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would") }
+
+pub(crate) fn reason_field_floor() -> String { String::from("an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-369 D4) would") }
 
 pub(crate) fn reason_call() -> String { String::from("a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)") }
 
