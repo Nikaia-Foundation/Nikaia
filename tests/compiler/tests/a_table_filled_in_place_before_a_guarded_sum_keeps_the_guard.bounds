@@ -1,4 +1,4 @@
-bounds in tests/a_table_filled_in_place_before_a_guarded_sum_keeps_the_guard.nika: 10 indexes, 9 proved; 18 operations, 16 proved
+bounds in tests/a_table_filled_in_place_before_a_guarded_sum_keeps_the_guard.nika: 10 indexes, 10 proved; 18 operations, 16 proved
     50  i + 5                 proved
     51  VALUE8[…]             proved
     51  chars[i]              proved
@@ -25,5 +25,5 @@ bounds in tests/a_table_filled_in_place_before_a_guarded_sum_keeps_the_guard.nik
     92  rank += 1             proved
     95  i + len               proved
     97  back[…]               proved
-    97  chars[g]              checked: a counter the loop on line 50 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    97  chars[g]              proved
     99  i += len              proved
