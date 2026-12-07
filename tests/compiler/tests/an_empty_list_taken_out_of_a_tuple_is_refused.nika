@@ -1,0 +1,23 @@
+// An empty list a `let` takes out of a tuple, whose only uses say nothing of
+// its element type, is refused by the checker, never handed to the language
+// below (ADR-135 D2, #3295): one level, a dropped part and a nested pattern.
+fn named() throws {
+    let (a, b) = ([], 1)
+    println(f"{a.len()} {b}")
+}
+
+fn dropped() throws {
+    let (_, c) = ([], 1)
+    println(f"{c}")
+}
+
+fn nested() throws {
+    let ((d, e), f) = ((2, []), 1)
+    println(f"{d} {e.len()} {f}")
+}
+
+fn main() throws {
+    named()
+    dropped()
+    nested()
+}

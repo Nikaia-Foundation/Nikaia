@@ -54,6 +54,11 @@ impl CheckState {
             self.findings.push(check_refusal("NK1153", span, format!("`{}` is a map, and nothing says what it holds.", name), vec![String::from("A map gets its key and value types from what is written into it, and nothing is written into it here.")], Some(format!("Write the type, `let {}: collections::HashMap[String, i64] = collections::HashMap()`, or write a first entry into it.", name))));
             return;
         }
+        if self.flow.taken_apart.contains(&(span.start as i64)) {
+            let what = if name == "_" { String::from("The part `_` drops") } else { format!("`{}`", name) };
+            self.findings.push(check_refusal("NK1153", span, format!("{} is an empty list, and nothing says what it holds.", what), vec![String::from("An empty list gets its element type from how it's used, and it isn't used here.")], Some(String::from("Give the list a first element, or bind the tuple to one name and write its type on that `let`, with `Vec[i64]` (or the element type you mean) for the list."))));
+            return;
+        }
         let whole: String = match nikaia_std::text::find_first(&name, &".") {
             None => String::from(""),
             Some(dot) => nikaia_std::block::Text::from(name.before(dot.start).to_string()),

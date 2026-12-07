@@ -144,6 +144,20 @@ impl CheckState {
 			))
 			return
 		}
+		// **A part a `let` takes out of a tuple** (#3295): that `let` can't
+		// have a type (`NK1136`), so the tuple's type is written where one
+		// name binds it.
+		if self.flow.taken_apart.contains(span.start as i64) {
+			let what = if name == "_" { "The part `_` drops" } else { f"`{name}`" }
+			self.findings.push(check_refusal(
+				"NK1153",
+				span,
+				f"{what} is an empty list, and nothing says what it holds.",
+				["An empty list gets its element type from how it's used, and it isn't used here."],
+				"Give the list a first element, or bind the tuple to one name and write its type on that `let`, with `Vec[i64]` (or the element type you mean) for the list.",
+			))
+			return
+		}
 		// **A tuple's part** (#3005): the type is written on the tuple's `let`.
 		let whole: String = match name.find(".") {
 			null => "",

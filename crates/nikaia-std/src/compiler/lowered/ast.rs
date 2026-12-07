@@ -468,6 +468,8 @@ pub enum Repeat {
 pub struct FoldSpec {
     pub parallel: bool,
     pub rule: winnow_grammar::Symbol,
+    pub args: Vec<Expr>,
+    pub options: Vec<ConfigArg>,
     pub init: Expr,
     pub step: Expr,
     pub merge: Option<Expr>,

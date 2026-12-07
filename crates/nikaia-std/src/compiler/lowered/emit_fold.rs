@@ -21,9 +21,10 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_fold<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, spec: &FoldSpec) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-        let rule = emit_text(world, spec.rule);
         let name = if spec.merge.is_some() { "par_fold" } else { "fold" };
-        out.push(&format!("{}({}, ", name, rule));
+        out.push(&format!("{}(", name));
+        if spec.args.is_empty() && spec.options.is_empty() { out.push(&emit_text(world, spec.rule)); } else { self.emit_pattern_call(world, walk, out, host, spec.rule, &spec.args, &spec.options)?; }
+        out.push(", ");
         let held = self.facts.fold_value_inits.contains(&(id_of(&spec.init) as i64));
         let maker = match &spec.init {
             Expr::Variable(..) => !held,

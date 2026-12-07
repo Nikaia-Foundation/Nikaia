@@ -453,6 +453,8 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 			}
 		},
 		Pattern::Fold(spec) => {
+			let args = numbers_exprs(spec.args, st)
+			let options = numbers_config(spec.options, st)
 			let init = numbers_expr(spec.init, st)
 			let step = numbers_expr(spec.step, st)
 			let merge = numbers_maybe_expr(spec.merge, st)
@@ -460,6 +462,8 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 			return Pattern::Fold(FoldSpec {
 				parallel: spec.parallel,
 				rule: spec.rule,
+				args: args,
+				options: options,
 				init: init,
 				step: step,
 				merge: merge,

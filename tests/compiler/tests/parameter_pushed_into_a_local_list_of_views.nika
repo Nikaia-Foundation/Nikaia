@@ -1,0 +1,27 @@
+// A `String` parameter pushed into a local list of views is lent there
+// (ADR-text-representation-v2 D2, ADR-views-v4 D2, #3283): the list holds
+// the view the parameter is and ends with the call, so the caller keeps `n`.
+fn count(s: String) -> i64 {
+	let mut v: Vec[ref String] = []
+	v.push(s)
+	return v.len() as i64
+}
+
+fn first_of(s: String, t: String) -> i64 {
+	let mut v: Vec[ref String] = []
+	v.insert(0, s)
+	v.insert(0, t)
+	let mut total = 0
+	for x in v {
+		total += x.len() as i64
+	}
+	return total
+}
+
+fn main() throws {
+	let mut n = String()
+	n.push_str("xy")
+	println(count(n))
+	println(first_of(n, n))
+	println(n)
+}

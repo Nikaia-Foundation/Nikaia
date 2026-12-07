@@ -398,6 +398,24 @@ pub(crate) fn check_core_element_of(held: Option<&Ty>) -> Ty {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_holes_an_empty_element(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, hole: &Expr) -> (i64, (String, Span)) {
+    let none = (-1, (String::new(), Span { start: 0, end: 0 }));
+    let name: String = match hole {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+        _ => return none,
+    };
+    let at = check_core_expr_empty_list(state, &name);
+    if at < 0 || state.flow.empty_maps.contains(&at) { return none; }
+    let held: (String, Span) = match match *nikaia_std::index::get(&state.flow.empty_lists, &at) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return none };
+    if held.0 == name || nikaia_std::text::find_first(&held.0, &".").is_some() { return none; }
+    (at, held)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, literal: &Expr, span: &Span) {
     let mut interpolated = false;
     let mut specs: Vec<Option<String>> = vec![];
@@ -437,7 +455,9 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
             frame.push(CheckLocal::free(nikaia_std::block::Text::from(name.to_string()), element, id));
         }
         state.scope.push(frame);
+        let printed_element = check_core_holes_an_empty_element(&state, world, hole);
         let held = check_core_expr(state, world, host, hole, span);
+        if printed_element.0 >= 0 { state.flow.empty_lists.insert(printed_element.0, printed_element.1.clone()); }
         match hole {
             Expr::Variable(name, _) => {
                 let name = *name;

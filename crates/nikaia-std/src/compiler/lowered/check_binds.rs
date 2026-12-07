@@ -40,7 +40,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub fn tuple_let(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], written: bool, found: &Ty, value: &Expr, span: &Span) -> Ty {
+    pub fn tuple_let(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], written: bool, found: &Ty, value: &Expr, span: &Span, empty_name: i64) -> Ty {
         if written { self.findings.push(check_refusal("NK1136", span, String::from("A `let` that binds several names can't have a type."), vec![String::from("The names are taken apart by position, and one type can't say which name it belongs to.")], Some(String::from("Remove the type, or bind one name and read the parts from it.")))); }
         let what = match value {
             Expr::Variable(name, _) => { let name = *name; if world.words.resolve(name).starts_with("__nikaia_tuple") { "A lambda's parameter" } else { "A `let`" } },
@@ -70,6 +70,7 @@ impl CheckState {
             let mut local = CheckLocal::free(nikaia_std::block::Text::from(bound.to_string()), ty, id);
             let changeable = mutable && (mut_names.is_empty() || *nikaia_std::index::get(&mut_names, nikaia_std::index::at(index)));
             local.written_mut = changeable;
+            if index == empty_name { local.empty_list = Some(at); }
             if !changeable && shape.is_empty() && check_reference_nullable(&local.ty) && self.leaves_hand_on_lent_names(world, value, index) { local.lent = true; }
             if !changeable { local.without_mut = Some(CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Let, over: String::from("") }); }
             self.bind_local(local);
