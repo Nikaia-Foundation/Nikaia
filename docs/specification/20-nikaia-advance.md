@@ -716,7 +716,7 @@ without an action, as a `par_fold`'s is: exactly one element, through its
 sequences and groups, repeats a rule of that type (`item*`, `item+`,
 `list(item, ",")`), and the rest is matched and dropped
 (`@stream entry rule events -> Event = "---" event*`); any other body is
-`NK1349`. `@stream` on a rule that is not an entry is refused where it stands. A Nikaia entry takes `String`, `Bytes` or a byte stream (standard input, a file read as a stream, a connection); over a stream its items view the stream's buffers, and every place that holds them past a turn is counted while building or refused ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md)). A Rust user of a rust-library also gets `parse_<rule>_reader` over a
+`NK1349`. An entry whose items are all handed over by `emit` in the rules it reaches states no repetition of its own; its body is any rule body ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md)). `@stream` on a rule that is not an entry is refused where it stands. A Nikaia entry takes `String`, `Bytes` or a byte stream (standard input, a file read as a stream, a connection); over a stream its items view the stream's buffers, and every place that holds them past a turn is counted while building or refused ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md)). A Rust user of a rust-library also gets `parse_<rule>_reader` over a
 `std::io::Read` where a feature reaches the entry (ADR-393 D4), whose items are the same views, each carrying a counted handle on its buffer.
 
 **An action may not pause.** A call that can pause is refused where it stands
