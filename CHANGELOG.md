@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1670] — 2026-12-07
+
+**bounds: a read out of a list at any term is a solver term, and a write keeps the reads it cannot touch (ADR-prover-array-terms-v1 D1, D2, D6) (#3385)**
+- A read out of a list at any index the prover can state is a solver term, two reads at indexes it proves equal are one value, and a write to one element keeps what is known of the elements it provably does not touch (ADR-prover-array-terms-v1 D1, D2)
+
 ## [0.0.1669] — 2026-12-07
 
 **async: a moved task carries its gates, so a callee's group stays under limit (ADR-async-v7 D15, D18, D45) (#3395)**
