@@ -1,9 +1,11 @@
 // Two lists that hold each other's positions are a found rule of their type
 // (ADR-prover-array-terms-v1 D3-D5, D8, #3386): `heap[place[v]] == v` where
-// `place[v] >= 0`, so `bump` hands `up` a position below `heap.len()` and
-// `up`'s first read `self.heap[start]` is proved. `Loose` writes its heap
-// without its places in `swap`, its rule is not found, and its `up` keeps
-// the check.
+// `place[v] >= 0`, so `bump` (the read inline as the argument, the rule's
+// instance at `v`) and `lift` (the read bound first) hand `up` a position
+// below `heap.len()`, and `up`'s first read `self.heap[start]` is proved.
+// `Loose` writes its heap without its places in `swap`, its rule is not
+// found, and its `rise` keeps the check (its names differ from `Heap`'s:
+// a name defined twice in a file gets no derived precondition, D11).
 
 struct Heap {
 	heap: Vec[i64],
@@ -24,6 +26,13 @@ impl Heap {
 	pub fn bump(ref mut self, v: i64) {
 		if v >= 0 && v < self.place.len() && self.place[v] >= 0 {
 			self.up(self.place[v])
+		}
+	}
+
+	pub fn lift(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() && self.place[v] >= 0 {
+			let p = self.place[v]
+			self.up(p)
 		}
 	}
 
@@ -105,7 +114,7 @@ struct Loose {
 }
 
 impl Loose {
-	pub fn grow(ref mut self) {
+	pub fn widen(ref mut self) {
 		self.place.push(-1)
 	}
 
@@ -115,13 +124,13 @@ impl Loose {
 		}
 	}
 
-	pub fn bump(ref mut self, v: i64) {
+	pub fn nudge(ref mut self, v: i64) {
 		if v >= 0 && v < self.place.len() && self.place[v] >= 0 {
-			self.up(self.place[v])
+			self.rise(self.place[v])
 		}
 	}
 
-	fn up(ref mut self, start: i64) {
+	fn rise(ref mut self, start: i64) {
 		let mut i = start
 		let v = self.heap[i]
 		while i > 0 {
@@ -148,10 +157,11 @@ fn main() throws {
 	h.add(0)
 	h.add(1)
 	h.bump(1)
+	h.lift(2)
 	println(f"{h.pop()} {h.pop()} {h.pop()} {h.pop()}")
 	let mut l = Loose { heap: [], place: [] }
-	l.grow()
+	l.widen()
 	l.swap()
-	l.bump(0)
+	l.nudge(0)
 	println(f"{l.heap.len()}")
 }

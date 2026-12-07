@@ -3251,7 +3251,6 @@ pub(crate) fn bounding_call_left(walk: &mut BoundsWalk, facts: &mut BoundsFacts,
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn bounding_derived_side(walk: &mut BoundsWalk, params: &[String], param: &str, length: bool, each: bool, args: &[Expr], on: Option<&str>, facts: &BoundsFacts, given: &mut Vec<i64>, reads: &mut collections::BTreeSet<String>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     if param == "" { return Some(walk.arena.int(0)); }
     if each && !length { return bounding_derived_each(walk, params, param, args, given, words); }
@@ -3277,7 +3276,21 @@ pub(crate) fn bounding_derived_side(walk: &mut BoundsWalk, params: &[String], pa
     for k in 0..params.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } != param { continue; }
         if !length {
-            let element = rules_element_read(walk, nikaia_std::index::get(&args, (k) as usize), facts, words);
+            match nikaia_std::index::get(&args, (k) as usize) {
+                Expr::Index { base, index, .. } => {
+                    let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                    let instances = rules_pair_instances(walk, unsafe { nikaia_std::proven::read(&args, (k) as usize) }, base, index, facts, context, program, words);
+                    if !instances.is_empty() {
+                        given.reserve(instances.iter().size_hint().0); for fact in instances.iter() {
+                            let fact = nikaia_std::num::value(fact);
+                            given.push(fact);
+                        }
+                        return bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (k) as usize) }, facts, context, program, words);
+                    }
+                },
+                _ => { },
+            }
+            let element = rules_element_read(walk, unsafe { nikaia_std::proven::read(&args, (k) as usize) }, facts, words);
             if element.is_some() {
                 walk.arena.variables(nikaia_std::index::or(element, || 0), reads);
                 return std::convert::identity(element);
