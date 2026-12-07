@@ -1,0 +1,20 @@
+bounds in tests/a_write_keeps_the_reads_at_indexes_it_cannot_touch.nika: 13 indexes, 13 proved; 6 operations, 6 proved
+    11  xs[j]               proved
+    11  xs[j]               proved
+    14  xs[i]               proved
+    15  xs[j]               proved
+    17  a[k]                proved
+    24  xs[(i - 1) / 2]     proved
+    24  i - 1               proved
+    24  xs[(i - 1) / 2]     proved
+    24  i - 1               proved
+    27  xs[i]               proved
+    29  a[xs[(i - 1) / 2]]  proved
+    29  xs[(i - 1) / 2]     proved
+    29  i - 1               proved
+    33  xs.len() - 1        proved
+    36  xs[i + 1]           proved
+    36  i + 1               proved
+    38  a[xs[i + 1]]        proved
+    38  xs[i + 1]           proved
+    38  i + 1               proved

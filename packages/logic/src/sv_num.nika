@@ -816,3 +816,50 @@ test "rationals and delta are normalised, ordered and refuse overflow" {
 	]
 	assert(out == expected.join("\n") + "\n")
 }
+
+/// A Farkas sum past `i64` (#2749): `Σ mᵢ·rowᵢ` with `BigInt` coefficients,
+/// its columns ascending, no zero coefficient.
+pub struct SvBigSum {
+	pub cols: Vec[u32],
+	pub ks: Vec[bigint::BigInt],
+	pub constant: bigint::BigInt,
+}
+
+fn sv_big_sum_zero() -> SvBigSum {
+	return SvBigSum { cols: [], ks: [], constant: sv_big(0) }
+}
+
+/// `sum + m·row`.
+fn sv_big_sum_add(sum: ref SvBigSum, m: ref bigint::BigInt, row: ref SvRow) -> SvBigSum {
+	let room = sum.cols.len() + row.cols.len()
+	let mut out = SvBigSum {
+		cols: Vec(capacity: room),
+		ks: Vec(capacity: room),
+		constant: sum.constant.add(m.mul(sv_big(row.constant))),
+	}
+	let mut i = 0
+	let mut j = 0
+	while i < sum.cols.len() || j < row.cols.len() {
+		let mut col: u32 = 0
+		let mut k = sv_big(0)
+		if j >= row.cols.len() || (i < sum.cols.len() && sum.cols[i] < row.cols[j]) {
+			col = sum.cols[i]
+			k = sum.ks[i].clone()
+			i += 1
+		} else if i >= sum.cols.len() || row.cols[j] < sum.cols[i] {
+			col = row.cols[j]
+			k = m.mul(sv_big(row.ks[j]))
+			j += 1
+		} else {
+			col = sum.cols[i]
+			k = sum.ks[i].add(m.mul(sv_big(row.ks[j])))
+			i += 1
+			j += 1
+		}
+		if k.sign() != 0 {
+			out.cols.push(col)
+			out.ks.push(k)
+		}
+	}
+	return out
+}

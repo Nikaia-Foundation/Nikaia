@@ -106,12 +106,11 @@ fn sv_cnf_sorted(
 		t.assert(arena, fact, true, why) ?? return null
 	}
 	t.assert(arena, goal, false, why) ?? return null
-	// Each quotient read, defined - a definition may read a further one.
-	let mut at = 0
-	while at < why.quotients.len() {
-		let formula = lg_quotient(arena, why.quotients[at], why) ?? return null
+	// Each quotient read, defined, and each pair of reads of one list,
+	// congruent (`lg_definitions`).
+	let defined = lg_definitions(arena, why) ?? return null
+	for formula in defined {
 		t.assert_formula(formula) ?? return null
-		at += 1
 	}
 	let columns = t.vars.names.len().checked_u32() ?? return null
 	let mut real_cols: Vec[u32] = []

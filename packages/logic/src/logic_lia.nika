@@ -44,11 +44,15 @@ pub struct LgWhy {
     /// The quotients (`SolverTerm::Quot`) the query read, by their place:
     /// each is a fresh name `quot#place` whose definition joins the query.
     pub quotients: Vec[i64],
+    /// The reads of a list (`SolverTerm::Read`) the query read, by their
+    /// place: each is a fresh name `read#place`, and each pair of reads of
+    /// one list joins the query with its congruence (`lg_definitions`).
+    pub reads: Vec[i64],
 }
 
 /// A `LgWhy` before anything was read.
 fn lg_why() -> LgWhy {
-    return LgWhy { unknown: LgUnknown::NoContradiction, quotients: [] }
+    return LgWhy { unknown: LgUnknown::NoContradiction, quotients: [], reads: [] }
 }
 
 /// How much work a solver may do on one query, counted in its own units
@@ -328,6 +332,15 @@ fn lg_linear(arena: ref TermArena, id: i64, mut why: LgWhy) -> LgLin? {
             }
             lg_variable(lg_quotient_name(id))
         },
+        // **An element of a list is a fresh name** (ADR-prover-array-terms-v1
+        // D1), equal to another read of the same list where the indexes are
+        // (`lg_definitions`).
+        SolverTerm::Read(_, _) => {
+            if !why.reads.contains(id) {
+                why.reads.push(id)
+            }
+            lg_variable(f"read#{id}")
+        },
         else => {
             why.unknown = LgUnknown::OutsideTheTheory
             null
@@ -587,16 +600,84 @@ fn lg_indexed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, mut why: LgW
         all.push(lg_formula(arena, fact, true, why) ?? return null)
     }
     all.push(lg_formula(arena, goal, false, why) ?? return null)
-    // Each quotient read, defined - a definition may read a further one.
-    let mut at = 0
-    while at < why.quotients.len() {
-        all.push(lg_quotient(arena, why.quotients[at], why) ?? return null)
-        at += 1
-    }
+    all.extend(lg_definitions(arena, why) ?? return null)
     let mut indexed = LgIndexed { atoms: [], ors: [], top: [] }
     let whole = LgFormula::And(all)
     indexed.top = indexed.items(whole)
     return indexed
+}
+
+/// **What the query's fresh names mean**, which the solver and the checker
+/// both add (ADR-270 D5): each quotient read, defined, and each pair of reads
+/// of one list, congruent (ADR-prover-array-terms-v1 D1). A definition or a
+/// congruence may read a further quotient or read, which is added in turn.
+fn lg_definitions(arena: ref TermArena, mut why: LgWhy) -> Vec[LgFormula]? {
+    let mut all: Vec[LgFormula] = []
+    let mut q = 0
+    let mut r = 0
+    while q < why.quotients.len() || r < why.reads.len() {
+        if q < why.quotients.len() {
+            all.push(lg_quotient(arena, why.quotients[q], why) ?? return null)
+            q += 1
+        } else {
+            let mut earlier = 0
+            while earlier < r {
+                let made = lg_congruence(arena, why.reads[earlier], why.reads[r], why)
+                    ?? return null
+                if made.len() == 1 {
+                    all.push(made[0].clone())
+                }
+                earlier += 1
+            }
+            r += 1
+        }
+    }
+    return all
+}
+
+/// **`t1 == t2 ⊢ X[t1] == X[t2]`** for the reads at `a` and `b`
+/// (ADR-prover-array-terms-v1 D1): `t1 != t2 || X[t1] == X[t2]`, one formula
+/// where both read the same list, none where they read two; `null` where an
+/// index is outside the theory.
+fn lg_congruence(arena: ref TermArena, a: i64, b: i64, mut why: LgWhy) -> Vec[LgFormula]? {
+    let (la, ia) = match arena.nodes[a] {
+        SolverTerm::Read(l, i) => (l, i),
+        else => return [],
+    }
+    let (lb, ib) = match arena.nodes[b] {
+        SolverTerm::Read(l, i) => (l, i),
+        else => return [],
+    }
+    if !lg_same_list(arena, la, lb) {
+        return []
+    }
+    let x = lg_linear(arena, ia, why) ?? return null
+    let y = lg_linear(arena, ib, why) ?? return null
+    let x_minus_y = lg_overflowed(lg_sub(x, y), why) ?? return null
+    let y_minus_x = lg_overflowed(lg_scale(x_minus_y.clone(), -1), why) ?? return null
+    let below = lg_overflowed(lg_add_constant_checked(x_minus_y, 1), why) ?? return null
+    let above = lg_overflowed(lg_add_constant_checked(y_minus_x, 1), why) ?? return null
+    let ra = lg_variable(f"read#{a}")
+    let rb = lg_variable(f"read#{b}")
+    let ra_minus_rb = lg_overflowed(lg_sub(ra, rb), why) ?? return null
+    let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb.clone(), -1), why) ?? return null
+    let equal = LgFormula::And([LgFormula::Le(ra_minus_rb), LgFormula::Le(rb_minus_ra)])
+    return [LgFormula::Or([LgFormula::Le(below), LgFormula::Le(above), equal])]
+}
+
+/// Whether the list places `a` and `b` name the same list's version: the
+/// same node, or two variables of one name.
+fn lg_same_list(arena: ref TermArena, a: i64, b: i64) -> bool {
+    if a == b {
+        return true
+    }
+    return match arena.nodes[a] {
+        SolverTerm::Var(x) => match arena.nodes[b] {
+            SolverTerm::Var(y) => x == y,
+            else => false,
+        },
+        else => false,
+    }
 }
 
 /// The name the solver gives the quotient at `id`.

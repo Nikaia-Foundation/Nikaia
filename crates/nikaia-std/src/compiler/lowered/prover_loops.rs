@@ -1684,6 +1684,7 @@ pub(crate) fn loop_term_word(arena: &logic::TermArena, id: i64) -> String {
         logic::SolverTerm::And(ref parts) => format!("and({})", loop_list_word(arena, parts)),
         logic::SolverTerm::Or(ref parts) => format!("or({})", loop_list_word(arena, parts)),
         logic::SolverTerm::Not(a) => format!("not({})", loop_term_word(arena, a)),
+        logic::SolverTerm::Read(a, b) => loop_pair_word(arena, "read", a, b),
         _ => nikaia_std::block::Text::from("?"),
     }
 }

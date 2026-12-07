@@ -535,6 +535,45 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SvBigSum {
+    pub cols: Vec<u32>,
+    pub ks: Vec<bigint::BigInt>,
+    pub constant: bigint::BigInt,
+}
+
+pub(crate) fn sv_big_sum_zero() -> SvBigSum { SvBigSum { cols: vec![], ks: vec![], constant: sv_big(0) } }
+
+pub(crate) fn sv_big_sum_add(sum: &SvBigSum, m: &bigint::BigInt, row: &SvRow) -> SvBigSum {
+    let room = unsafe { nikaia_std::proven::add::<i64>(sum.cols.len() as i64, row.cols.len() as i64) };
+    let mut out = SvBigSum { cols: Vec::with_capacity(nikaia_std::count::of(room)), ks: Vec::with_capacity(nikaia_std::count::of(room)), constant: sum.constant.add(&m.mul(&sv_big(row.constant))) };
+    let mut i: i64 = 0;
+    let mut j: i64 = 0;
+    while ((i) as usize) < sum.cols.len() || ((j) as usize) < row.cols.len() {
+        let mut col: u32 = 0u32;
+        let mut k = sv_big(0);
+        if ((j) as usize) >= row.cols.len() || ((i) as usize) < sum.cols.len() && *unsafe { nikaia_std::proven::read(&sum.cols, (i) as usize) } < *unsafe { nikaia_std::proven::read(&row.cols, (j) as usize) } {
+            col = *unsafe { nikaia_std::proven::read(&sum.cols, (i) as usize) };
+            k = (*nikaia_std::index::get(&sum.ks, (i) as usize)).clone();
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        } else if ((i) as usize) >= sum.cols.len() || *unsafe { nikaia_std::proven::read(&row.cols, (j) as usize) } < *unsafe { nikaia_std::proven::read(&sum.cols, (i) as usize) } {
+            col = *unsafe { nikaia_std::proven::read(&row.cols, (j) as usize) };
+            k = m.mul(&sv_big(*nikaia_std::index::get(&row.ks, (j) as usize)));
+            j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+        } else {
+            col = *unsafe { nikaia_std::proven::read(&sum.cols, (i) as usize) };
+            k = (*nikaia_std::index::get(&sum.ks, (i) as usize)).add(&m.mul(&sv_big(*nikaia_std::index::get(&row.ks, (j) as usize))));
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+        }
+        if k.sign() != 0 {
+            out.cols.push(col);
+            out.ks.push(k);
+        }
+    }
+    out
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sv_num_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {

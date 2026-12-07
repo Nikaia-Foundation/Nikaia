@@ -566,6 +566,10 @@ pub(crate) fn sv_real_value(arena: &TermArena, id: i64, values: &collections::BT
             if !sv_rat_is_int(&x) { return None; }
             Some(sv_int(match x.num.checked_div(d) { Some(__nikaia_value) => __nikaia_value, None => return None }))
         },
+        SolverTerm::Read(_, _) => {
+            let held = match *nikaia_std::index::get(&values, &(format!("read#{}", id))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(held.clone())
+        },
         _ => None,
     }
 }

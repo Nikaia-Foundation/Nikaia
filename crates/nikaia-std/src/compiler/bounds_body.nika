@@ -144,6 +144,37 @@ fn follows_only(
 	return !found.found && !rebinds(body, binding, words)
 }
 
+/// **Whether `body` changes `name` only by `name = counter`** (ADR-361 D13,
+/// #3261), the twin of `follows_only` for a `while` whose last statement
+/// grows `counter`: as there, but `counter` is bound again by that
+/// statement only, so each value `name` takes is one the counter had
+/// before it grew.
+fn follows_only_counter(
+	body: ref Block,
+	name: ref String,
+	counter: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let mut found = tally()
+	tally_block(
+		body,
+		Ask::Follows(name.clone(), counter.clone()),
+		collections::BTreeSet(),
+		false,
+		words,
+		found,
+	)
+	if found.found || body.stmts.is_empty() {
+		return false
+	}
+	for k in 0..<body.stmts.len() - 1 {
+		if rebinds_in_statement(body.stmts[k].node, counter, words) {
+			return false
+		}
+	}
+	return true
+}
+
 /// **The one statement of `body` that sets `name` from the turn**
 /// (ADR-361 D13, #3182): its index, where `name = value` stands among the
 /// body's own statements and is the only change of `name` in it (no other

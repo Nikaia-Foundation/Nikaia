@@ -432,6 +432,52 @@ fn sv_sx_lemma_of(mult: SvMult, mut book: SvBook) -> SvClause? {
 	return SvClause { id: id, lits: lits }
 }
 
+/// `sv_sx_lemma_of` with multipliers past `i64` (#2749): the sum formed in
+/// `BigInt` and logged as a `BigFarkas` step.
+fn sv_sx_big_lemma_of(sources: Vec[SvSrc], ms: Vec[bigint::BigInt], mut book: SvBook) -> SvClause? {
+	let mut sum = sv_big_sum_zero()
+	let mut equality = true
+	let mut strict = false
+	let mut signs: Vec[i64] = []
+	let mut i = 0
+	while i < sources.len() {
+		let b = book.source(sources[i]) ?? return null
+		let sign = ms[i].sign()
+		let is_eq = match b.rel {
+			SvRel::Eq => true,
+			else => false,
+		}
+		let is_lt = match b.rel {
+			SvRel::Lt => true,
+			else => false,
+		}
+		if !is_eq && sign < 0 {
+			return null
+		}
+		equality = equality && is_eq
+		strict = strict || (is_lt && sign > 0)
+		sum = sv_big_sum_add(sum, ms[i], b.row)
+		signs.push(sign)
+		i += 1
+	}
+	if sum.cols.len() > 0 {
+		return null
+	}
+	let c = sum.constant.sign()
+	let closes = if equality { c != 0 } else if strict { c >= 0 } else { c > 0 }
+	if !closes {
+		return null
+	}
+	let assumed = book.log.walk.assumed(book.log.steps, sources, signs) ?? return null
+	let mut lits: Vec[u32] = []
+	for l in assumed {
+		lits.push(sv_sx_not(l))
+	}
+	lits.sort()
+	let id = book.log.big_farkas(lits.clone(), sources, ms, 1)
+	return SvClause { id: id, lits: lits }
+}
+
 /// The sources of a Farkas sum and their integer multipliers.
 pub struct SvMult {
 	pub sources: Vec[SvSrc],
@@ -1918,12 +1964,22 @@ impl SvSimplex {
 		for m in big_ms {
 			g = g.gcd(m)
 		}
-		let mut ms: Vec[i64] = []
+		let mut quotients: Vec[bigint::BigInt] = []
 		for m in big_ms {
-			let q = if g.sign() > 0 { sv_big_quo(m, g) } else { m.clone() }
-			ms.push(q.narrow() ?? return self.big_unknown())
+			quotients.push(if g.sign() > 0 { sv_big_quo(m, g) } else { m.clone() })
 		}
-		let clause = sv_sx_lemma_of(SvMult { sources: kept, ms: ms }, book) ?? return self.big_unknown()
+		// In `i64` where every multiplier and the sum fit, else the log's
+		// step in `BigInt` (#2749).
+		let mut ms: Vec[i64] = []
+		for q in quotients {
+			let n = q.narrow() ?? {
+				let clause = sv_sx_big_lemma_of(kept, quotients, book) ?? return self.big_unknown()
+				return SvChecked::Conflict(clause)
+			}
+			ms.push(n)
+		}
+		let small = sv_sx_lemma_of(SvMult { sources: kept.clone(), ms: ms }, book)
+		let clause = small ?? sv_sx_big_lemma_of(kept, quotients, book) ?? return self.big_unknown()
 		return SvChecked::Conflict(clause)
 	}
 
@@ -3237,7 +3293,7 @@ test "a literal implied through a row is explained by a Farkas lemma" {
 	assert(out == expected.join("\n") + "\n")
 }
 
-test "both pivot rules answer alike and coefficients near 2^40 answer unknown" {
+test "both pivot rules answer alike and coefficients near 2^40 are proved in BigInt" {
 	let mut out: String = ""
 	out = out
 		+ sv_simplex_test_scenario(
@@ -3283,11 +3339,32 @@ test "both pivot rules answer alike and coefficients near 2^40 answer unknown" {
 	let expected = [
 		"the same, Bland's rule from the start: conflict [1, 3], 1 pivots, 0 splits, log of 15 steps checked",
 		"the same, smallest coefficient only: conflict [1, 3], 1 pivots, 0 splits, log of 15 steps checked",
-		// Past `i64` the stage in `BigInt` pivots once, and the answer
-		// stays unknown (overflow) (#2707).
-		"two equalities, coefficients near 2^40: unknown (overflow), 1 pivots, 0 splits",
+		// Past `i64` the stage in `BigInt` pivots once (#2707), and the
+		// conflict's lemma, its multipliers past `i64`, is the log's
+		// `BigFarkas` step (#2749).
+		"two equalities, coefficients near 2^40: conflict [1, 3, 7, 9], 1 pivots, 0 splits, log of 7 steps checked",
 	]
 	assert(out == expected.join("\n") + "\n")
+}
+
+// x >= 1, x <= P·y, y <= P·z, z <= P·w and w <= 0 for P = 2^30: the
+// tableau leaves `i64`, and the conflict's multipliers 1, 1, P, P², P³ do
+// too, so its lemma is the log's `BigFarkas` step, checked (#2749).
+test "a conflict whose multipliers leave i64 is proved in BigInt" {
+	let p: i64 = 1073741824
+	let out = sv_simplex_test_scenario(
+		"a chain of factors 2^30",
+		["x", "y", "z", "w"],
+		[
+			sv_simplex_test_le([-1], 1),
+			sv_simplex_test_le([1, -p], 0),
+			sv_simplex_test_le([0, 1, -p], 0),
+			sv_simplex_test_le([0, 0, 1, -p], 0),
+			sv_simplex_test_le([0, 0, 0, 1], 0),
+		],
+		64,
+	)
+	assert(out == "a chain of factors 2^30: conflict [1, 3, 5, 7, 9], 2 pivots, 0 splits, log of 7 steps checked\n")
 }
 
 // D11 (#2101): the lowest violated rows can pivot only out of `i64`, so
@@ -3597,6 +3674,7 @@ fn sv_cuts_test_kinds(steps: ref Vec[SvStep]) -> String {
 	for st in steps {
 		match st {
 			SvStep::Farkas(..) => { f += 1 },
+			SvStep::BigFarkas(..) => { f += 1 },
 			SvStep::Combine(..) => { c += 1 },
 			SvStep::Round(..) => { r += 1 },
 			SvStep::Split(..) => { s += 1 },
