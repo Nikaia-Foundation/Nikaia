@@ -1,4 +1,4 @@
-bounds in tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika: 17 indexes, 14 proved; 10 operations, 10 proved
+bounds in tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika: 16 indexes, 12 proved; 10 operations, 10 proved
     11  n - n / 5                       proved
     14  out.reserve(4 * ((n - i) / 5))  proved
     14  4 * ((n - i) / 5)               proved
@@ -10,10 +10,9 @@ bounds in tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth
     18  out.push(chars[i + 1])          proved
     18  chars[i + 1]                    proved
     18  i + 1                           proved
-    19  out.push(chars[i + 2])          proved
+    19  out.push(chars[i + 2])          checked: the room the list had does not hold here
     19  chars[i + 2]                    proved
     19  i + 2                           proved
-    20  out.push(chars[i + 3])          proved
     20  chars[i + 3]                    proved
     20  i + 3                           proved
     21  i += 5                          proved
