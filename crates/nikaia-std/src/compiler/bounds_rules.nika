@@ -160,6 +160,9 @@ fn rules_candidates(
 	let mut whole: collections::BTreeSet[String] = collections::BTreeSet()
 	// Lists of lists of whole numbers (`T.f`, ADR-prover-found-facts-v1 D7).
 	let mut nested: collections::BTreeSet[String] = collections::BTreeSet()
+	// Maps of whole numbers (`T.f`, ADR-prover-found-facts-v1 D5): only an
+	// `index` rule's `a`, never a length, an order or an end.
+	let mut maps: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut defaults: collections::BTreeMap[String, String] = collections::BTreeMap()
 	// The private whole-number fields of each such struct, the candidates
 	// of `cap` and `floor` (#1642).
@@ -200,6 +203,29 @@ fn rules_candidates(
 						numbers.push(f)
 						continue
 					}
+					// **A map's values are held as a list's** (ADR-prover-found-facts-v1
+					// D5): a map of whole numbers is an `index` candidate, its
+					// values below another list field's length (D3's end).
+					let map_name = rules_last_name(ty)
+					if seen
+						&& field.ty.generics.len() == 2
+						&& (map_name == "BTreeMap" || map_name == "HashMap") {
+							let value = field.ty.generics[1]
+							if value.generics.is_empty()
+								&& is_whole_number(words.resolve(value.name)) {
+									let f = words.resolve(field.name).clone()
+									whole.insert(f"{owner}.{f}")
+									maps.insert(f"{owner}.{f}")
+									if field.default != null {
+										defaults.insert(
+											f"{owner}.{f}",
+											rules_shape(field.default?.value, words),
+										)
+									}
+									found.push(f)
+								}
+							continue
+						}
 					if !seen || field.ty.generics.len() != 1 || (ty != "Vec" && ty != "List") {
 						continue
 					}
@@ -216,7 +242,7 @@ fn rules_candidates(
 							nested.insert(f"{owner}.{f}")
 						}
 					if field.default != null {
-						defaults.insert(f"{owner}.{f}", rules_shape(field.default?.value))
+						defaults.insert(f"{owner}.{f}", rules_shape(field.default?.value, words))
 						defaults.insert(f"{owner}.{f}[]", rules_inner_shape(field.default?.value))
 					}
 					found.push(f)
@@ -431,6 +457,10 @@ fn rules_candidates(
 			continue
 		}
 		let methods = writers.get(owner)?.clone() ?? []
+		// The lists alone: a map has no length rule (ADR-prover-found-facts-v1 D5).
+		let only_lists: Vec[String] = fields.iter().filter(fn(f) {
+			!maps.contains(f"{owner}.{f}")
+		}).cloned().collect()
 		// **`floor` and `cap` of each whole-number field** (#1642): `0 <=
 		// a`, and `a <= len(b)` of each list field `b` a statement of the
 		// type's methods names beside it; every literal builds them so,
@@ -487,9 +517,11 @@ fn rules_candidates(
 				})
 			}
 			for b in fields {
-				if dropped.contains(f"{owner}.{b}") || !paired.contains(f"{a}|{b}") {
-					continue
-				}
+				if dropped.contains(f"{owner}.{b}")
+					|| !paired.contains(f"{a}|{b}")
+					|| maps.contains(f"{owner}.{b}") {
+						continue
+					}
 				let lengths = built.get(f"{owner}.{b}#len")?.clone() ?? []
 				if rules_built_within(values, lengths) {
 					out.push(BoundsRule {
@@ -510,7 +542,9 @@ fn rules_candidates(
 			// `ascending`: `a[i] <= a[i + 1]` of a list of whole numbers
 			// every literal builds empty or of one item (ADR-prover-found-facts-v1 D2, #1688).
 			let built_a = built.get(f"{owner}.{a}")?.clone() ?? []
+			let a_map = maps.contains(f"{owner}.{a}")
 			if whole.contains(f"{owner}.{a}")
+				&& !a_map
 				&& !dropped.contains(f"{owner}.{a}[]")
 				&& built_a.iter().all(fn(s) { s == "n:0" || s == "n:1" }) {
 					out.push(BoundsRule {
@@ -523,7 +557,35 @@ fn rules_candidates(
 					})
 				}
 			for b in fields {
-				if dropped.contains(f"{owner}.{b}") {
+				if dropped.contains(f"{owner}.{b}") || maps.contains(f"{owner}.{b}") {
+					continue
+				}
+				// A map is only an `index` rule's `a` (ADR-prover-found-facts-v1 D5).
+				if a_map {
+					let shapes = built.get(f"{owner}.{a}")?.clone() ?? []
+					if !dropped.contains(f"{owner}.{a}[]")
+						&& shapes.iter().all(fn(s) { s == "n:0" }) {
+							out.push(BoundsRule {
+								owner: owner.clone(),
+								kind: "index",
+								a: a.clone(),
+								b: b.clone(),
+								times: 1,
+								plus: 0,
+							})
+							for (of, m) in results {
+								if of == owner && !rules_has(out, owner, "result", m, b) {
+									out.push(BoundsRule {
+										owner: owner.clone(),
+										kind: "result",
+										a: m.clone(),
+										b: b.clone(),
+										times: 1,
+										plus: 0,
+									})
+								}
+							}
+						}
 					continue
 				}
 				// `length`, of each list with the first by name it may be
@@ -531,9 +593,10 @@ fn rules_candidates(
 				// rules, not one for each pair; not of a list whose length a
 				// body outside the type's methods changes.
 				if a < b
-					&& rules_length_may(owner, a, b, 1, fields, methods, built, dropped)
+					&& rules_length_may(owner, a, b, 1, only_lists, methods, built, dropped)
 					&& !fields.iter().any(fn(c) {
-						c < a && rules_length_may(owner, c, b, 1, fields, methods, built, dropped)
+						c < a
+							&& rules_length_may(owner, c, b, 1, only_lists, methods, built, dropped)
 					}) {
 						out.push(BoundsRule {
 							owner: owner.clone(),
@@ -548,9 +611,10 @@ fn rules_candidates(
 				// literal builds `a` twice as long (ADR-prover-found-facts-v1 D6); of the
 				// first list by name of `b`'s length.
 				if a != b
-					&& rules_length_may(owner, a, b, 2, fields, methods, built, dropped)
+					&& rules_length_may(owner, a, b, 2, only_lists, methods, built, dropped)
 					&& !fields.iter().any(fn(c) {
-						c < b && rules_length_may(owner, c, b, 1, fields, methods, built, dropped)
+						c < b
+							&& rules_length_may(owner, c, b, 1, only_lists, methods, built, dropped)
 					}) {
 						out.push(BoundsRule {
 							owner: owner.clone(),
@@ -1056,10 +1120,24 @@ fn rules_is_self(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> 
 	}
 }
 
-fn rules_shape(value: ref Expr?) -> String {
+fn rules_shape(value: ref Expr?, words: ref winnow_grammar::InternerContext) -> String {
 	let given = value ?? return "other"
 	return match given {
 		Expr::ListLit { items, .. } => f"n:{items.len()}",
+		// An empty map, made by its type's maker (ADR-prover-found-facts-v1 D5).
+		Expr::Call { func, args, .. } => {
+			if !args.is_empty() {
+				return "other"
+			}
+			let made = match func {
+				Expr::Path(path, _) => {
+					let last = path.last() ?? return "other"
+					words.resolve(last).clone()
+				},
+				else => return "other",
+			}
+			if made == "BTreeMap" || made == "HashMap" { "n:0" } else { "other" }
+		},
 		else => "other",
 	}
 }
@@ -1680,7 +1758,7 @@ fn rules_literal(
 		let mut by_name = false
 		for field in fields {
 			if words.resolve(field.name) == f {
-				shape = rules_shape(field.value)
+				shape = rules_shape(field.value, words)
 				inside = rules_inner_shape(field.value)
 				by_name = named && rules_named_list(field.value, f, words) != null
 			}
@@ -3695,14 +3773,7 @@ fn rules_element_facts(
 	value: ref Expr,
 	words: ref winnow_grammar::InternerContext,
 ) {
-	let base = match value {
-		Expr::Index { base, index, .. } => match index {
-			// A cut is no element, and an empty one reads none.
-			Expr::Range { .. } => return,
-			else => base,
-		},
-		else => return,
-	}
+	let base = rules_read_base(value, words) ?? return
 	let list = rules_list_named(base, words) ?? return
 	let element = bounding_element_of(list)
 	let n = walk.arena.var(name)
@@ -3978,10 +4049,7 @@ fn rules_element_read(
 	facts: ref BoundsFacts,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
-	let base = match value {
-		Expr::Index { base, .. } => base,
-		else => return null,
-	}
+	let base = rules_read_base(value, words) ?? return null
 	let list = rules_list_named(base, words) ?? return null
 	let element = bounding_element_of(list)
 	if !facts.facts.iter().any(fn(f) { walk.arena.mentions(f, element) })
@@ -3989,6 +4057,34 @@ fn rules_element_read(
 			return null
 		}
 	return walk.arena.var(element)
+}
+
+/// **What an element read reads out of**: `list` of `list[i]`, and of
+/// `list.get(k) ?? return`, a map's too (ADR-prover-found-facts-v1 D5),
+/// read only where it holds a value. A cut is no element, and a `get` that
+/// goes on without one hands back no element.
+fn rules_read_base(value: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr? {
+	return match value {
+		Expr::Index { base, index, .. } => match index {
+			Expr::Range { .. } => null,
+			else => base,
+		},
+		Expr::Coalesce { value: inner, fallback, .. } => {
+			if !bounding_leaves(fallback) {
+				return null
+			}
+			return match inner {
+				Expr::MethodCall { receiver, method, args, .. } => {
+					if args.len() == 1 && words.resolve(method) == "get" {
+						return receiver
+					}
+					null
+				},
+				else => rules_read_base(inner, words),
+			}
+		},
+		else => null,
+	}
 }
 
 /// Whether `value` is at most `len(self.b)`: what a push onto `b` itself
@@ -4577,7 +4673,24 @@ fn rules_at_call(
 				continue
 			}
 			if rule.kind == "index" && on == a {
-				let kept = if method == "push" && args.len() == 1 {
+				// Each value an `insert` puts, a map's or a list's, is a
+				// position (ADR-prover-found-facts-v1 D5); a method that puts none
+				// keeps the rule.
+				let kept = if method == "insert" && args.len() == 2 {
+					rules_position(
+						walk,
+						facts,
+						args[1],
+						root,
+						rule.b,
+						rule.times,
+						rule.plus,
+						context,
+						program,
+						words,
+						ask,
+					)
+				} else if method == "push" && args.len() == 1 {
 					rules_position(
 						walk,
 						facts,
@@ -4592,7 +4705,9 @@ fn rules_at_call(
 						ask,
 					)
 				} else {
-					rules_takes_away(method) || (keeps_length(method) && method != "fill")
+					rules_takes_away(method)
+						|| (keeps_length(method) && method != "fill")
+						|| rules_keeps_map(method)
 				}
 				if !kept {
 					walk.rule_failed.insert(at)
@@ -4764,6 +4879,24 @@ fn rules_writes(changed: ref BoundsChanged, path: ref String) -> bool {
 		}
 	}
 	return false
+}
+
+/// A method on a map (or list) of positions that puts no value in it (fail
+/// closed: what is not named here drops the rule).
+fn rules_keeps_map(method: ref String) -> bool {
+	return method == "remove"
+		|| method == "clear"
+		|| method == "get"
+		|| method == "contains_key"
+		|| method == "len"
+		|| method == "is_empty"
+		|| method == "keys"
+		|| method == "values"
+		|| method == "iter"
+		|| method == "clone"
+		|| method == "pop_first"
+		|| method == "pop_last"
+		|| method == "retain"
 }
 
 fn rules_takes_away(method: ref String) -> bool {
