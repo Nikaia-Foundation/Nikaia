@@ -312,22 +312,31 @@ fn newlines_in(bytes: &[u8]) -> i64 {
 /// standard output or standard error is an [`IoError`], never a panic (Rust's
 /// `println!` panics on a closed pipe). The program's text arrives as
 /// `format_args!`, which the emitter writes from the call's argument.
+///
+/// Standard output goes through the process's buffer
+/// ([ADR-output-buffering-v1](../../../docs/specification/adr/adr-output-buffering-v1.md)):
+/// by line at a terminal, by block elsewhere, emptied before the program
+/// waits ([`out_point`]).
 pub fn println(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
-    written(std::io::stdout().lock(), args, true, STDOUT)
+    out_written(args, true)
 }
 
 /// [`println`] without the line end.
 pub fn print(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
-    written(std::io::stdout().lock(), args, false, STDOUT)
+    out_written(args, false)
 }
 
-/// [`println`] to standard error.
+/// [`println`] to standard error, which is not buffered (D4): standard
+/// output is emptied first, so the two keep the order they were written in
+/// (D3.3).
 pub fn eprintln(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
+    out_point();
     written(std::io::stderr().lock(), args, true, STDERR)
 }
 
 /// [`print`] to standard error.
 pub fn eprint(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
+    out_point();
     written(std::io::stderr().lock(), args, false, STDERR)
 }
 
@@ -358,28 +367,292 @@ fn written(
 /// lock.
 pub fn print_bytes(bytes: &[u8], to_err: bool, newline: bool) -> Result<(), IoError> {
     match to_err {
-        true => bytes_written(std::io::stderr().lock(), bytes, newline, STDERR),
-        false => bytes_written(std::io::stdout().lock(), bytes, newline, STDOUT),
+        true => {
+            use std::io::Write;
+            out_point();
+            let mut to = std::io::stderr().lock();
+            let mut wrote = to.write_all(bytes);
+            if newline && wrote.is_ok() {
+                wrote = to.write_all(b"\n");
+            }
+            wrote.map_err(|error| print_error(error, STDERR))
+        }
+        false => out_append(bytes, newline),
     }
-}
-
-fn bytes_written(
-    mut to: impl std::io::Write,
-    bytes: &[u8],
-    newline: bool,
-    what: &str,
-) -> Result<(), IoError> {
-    let mut wrote = to.write_all(bytes);
-    if newline && wrote.is_ok() {
-        wrote = to.write_all(b"\n");
-    }
-    wrote.map_err(|error| print_error(error, what))
 }
 
 /// A failed write's error: the stream's name and what the operating system
 /// said, `standard output: Broken pipe (os error 32)`.
 pub(crate) fn print_error(error: std::io::Error, what: &str) -> IoError {
     IoError::Other(format!("{what}: {error}"))
+}
+
+/// **Standard output's buffer**
+/// ([ADR-output-buffering-v1](../../../docs/specification/adr/adr-output-buffering-v1.md)
+/// D5): one per process, 8 KiB, under the lock that orders the writes. A
+/// process-wide value, so it is the runtime's and not Nikaia's (ADR-281 D32:
+/// the language has no global mutable data); the API over it, `io::stdout()`
+/// and `io::Buffering`, is Nikaia (`runtime/stdout.nika`).
+struct Out {
+    /// What was written and not yet emptied.
+    bytes: Vec<u8>,
+    /// `Some(true)` by line, `Some(false)` by block; `None` is `Auto` not yet
+    /// decided, which the first write decides (D1).
+    line: Option<bool>,
+    /// Standard output's descriptor, a copy of it taken at the first write
+    /// so that a write is one system call and not Rust's line writer's.
+    file: Option<std::fs::File>,
+    /// A failure at a point that is no call of the program, thrown by the
+    /// next `print`, `println` or `flush` (D6).
+    kept: Option<std::io::Error>,
+}
+
+/// How much the buffer holds before it is emptied (D5: not part of the
+/// contract).
+const OUT_SIZE: usize = 8192;
+
+static OUT: std::sync::Mutex<Out> = std::sync::Mutex::new(Out {
+    bytes: Vec::new(),
+    line: None,
+    file: None,
+    kept: None,
+});
+
+/// Whether the buffer holds anything: what a point of D3 reads before it
+/// takes the lock, so a point with nothing to empty costs a test.
+static OUT_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The buffer's lock, poison ignored: a print that panicked left bytes, not a
+/// broken invariant.
+fn out_lock() -> std::sync::MutexGuard<'static, Out> {
+    OUT.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl Out {
+    /// The descriptor, taken at the first write; `Auto` decided then (D1).
+    fn file(&mut self) -> std::io::Result<&mut std::fs::File> {
+        use std::io::IsTerminal;
+        use std::os::fd::AsFd;
+        if self.file.is_none() {
+            let out = std::io::stdout();
+            if self.line.is_none() {
+                self.line = Some(crate::runtime::line_buffered(
+                    &crate::runtime::Buffering::Auto,
+                    out.is_terminal(),
+                ));
+            }
+            // Rust's own buffer is emptied first, so what `std`'s Rust wrote
+            // with `print!` keeps its place.
+            let _ = std::io::Write::flush(&mut out.lock());
+            self.file = Some(std::fs::File::from(out.as_fd().try_clone_to_owned()?));
+        }
+        match self.file.as_mut() {
+            Some(file) => Ok(file),
+            None => unreachable!("the descriptor was taken just above"),
+        }
+    }
+
+    /// Whether lines are emptied as they end; `Auto` decided where undecided.
+    fn by_line(&mut self) -> bool {
+        match self.line {
+            Some(line) => line,
+            None => {
+                use std::io::IsTerminal;
+                let line = crate::runtime::line_buffered(
+                    &crate::runtime::Buffering::Auto,
+                    std::io::stdout().is_terminal(),
+                );
+                self.line = Some(line);
+                line
+            }
+        }
+    }
+
+    /// Everything held, written; empty afterwards whether or not it failed,
+    /// so a failure is thrown once and not again at every point.
+    fn empty(&mut self) -> std::io::Result<()> {
+        if self.bytes.is_empty() {
+            return Ok(());
+        }
+        // Taken out and put back, so the buffer keeps its memory.
+        let mut bytes = std::mem::take(&mut self.bytes);
+        let wrote = match self.file() {
+            Ok(file) => std::io::Write::write_all(file, &bytes),
+            Err(e) => Err(e),
+        };
+        bytes.clear();
+        self.bytes = bytes;
+        OUT_HELD.store(false, std::sync::atomic::Ordering::Relaxed);
+        wrote
+    }
+}
+
+/// One print to standard output: the text formatted first, outside the lock,
+/// into a piece on the stack (a `Display` that prints then prints before it,
+/// and the lock is held only for the copy), then appended to the buffer.
+fn out_written(args: std::fmt::Arguments<'_>, newline: bool) -> Result<(), IoError> {
+    let mut text = Staged {
+        small: [0; STAGED],
+        len: 0,
+        spill: Vec::new(),
+    };
+    if std::fmt::Write::write_fmt(&mut text, args).is_err() {
+        return Err(print_error(
+            std::io::Error::other("formatter error"),
+            STDOUT,
+        ));
+    }
+    out_append(text.bytes(), newline)
+}
+
+/// How much of a print's text stays on the stack before it moves to the heap.
+const STAGED: usize = 256;
+
+/// A print's text, formatted before the buffer's lock is taken.
+struct Staged {
+    small: [u8; STAGED],
+    len: usize,
+    /// The text once it outgrew `small`; empty until then.
+    spill: Vec<u8>,
+}
+
+impl Staged {
+    fn bytes(&self) -> &[u8] {
+        match self.spill.is_empty() {
+            true => &self.small[..self.len],
+            false => &self.spill,
+        }
+    }
+}
+
+impl std::fmt::Write for Staged {
+    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+        let data = text.as_bytes();
+        let end = self.len + data.len();
+        if self.spill.is_empty() && end <= STAGED {
+            self.small[self.len..end].copy_from_slice(data);
+            self.len = end;
+            return Ok(());
+        }
+        if self.spill.is_empty() {
+            self.spill.extend_from_slice(&self.small[..self.len]);
+        }
+        self.spill.extend_from_slice(data);
+        Ok(())
+    }
+}
+
+/// The bytes of one print, then the line end where asked, appended under the
+/// buffer's lock; by line, emptied where a line ended. A failure kept from a
+/// point (D6) is thrown here first. The common case (it fits, the buffer has
+/// its memory) is one copy in this function, no call further down: a dev
+/// build compiles `std` unoptimized (ADR-002), where each call costs.
+fn out_append(data: &[u8], newline: bool) -> Result<(), IoError> {
+    let mut out = out_lock();
+    let held = out.bytes.len() + data.len() + usize::from(newline);
+    let wrote = match out.kept.is_none() && held < OUT_SIZE && out.bytes.capacity() != 0 {
+        true => {
+            out.bytes.extend_from_slice(data);
+            if newline {
+                out.bytes.push(b'\n');
+            }
+            Ok(())
+        }
+        false => out.append(data, newline),
+    };
+    let wrote = match (wrote, out.line) {
+        (Ok(()), Some(false)) => Ok(()),
+        (Ok(()), _) if out.by_line() && (newline || data.contains(&b'\n')) => out.empty(),
+        (wrote, _) => wrote,
+    };
+    if !out.bytes.is_empty() {
+        OUT_HELD.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    wrote.map_err(|error| print_error(error, STDOUT))
+}
+
+impl Out {
+    /// [`out_append`] past its common case: a kept failure, a full buffer, the
+    /// first write.
+    fn append(&mut self, data: &[u8], newline: bool) -> std::io::Result<()> {
+        if let Some(kept) = self.kept.take() {
+            return Err(kept);
+        }
+        self.push(data)?;
+        if newline {
+            self.push(b"\n")?;
+        }
+        Ok(())
+    }
+
+    /// Bytes into the buffer, emptied when full; a piece as large as the
+    /// buffer goes to the descriptor at once.
+    fn push(&mut self, data: &[u8]) -> std::io::Result<()> {
+        if self.bytes.len() + data.len() > OUT_SIZE {
+            self.empty()?;
+        }
+        if data.len() >= OUT_SIZE {
+            return std::io::Write::write_all(self.file()?, data);
+        }
+        if self.bytes.capacity() == 0 {
+            self.bytes.reserve_exact(OUT_SIZE);
+        }
+        self.bytes.extend_from_slice(data);
+        Ok(())
+    }
+}
+
+/// **A point of D3 that is no call of the program**: a thread about to park,
+/// a blocking read of standard input, a child about to start, standard error
+/// about to be written, a panic. What is held is written; a failure is kept
+/// for the next `print`, `println` or `flush` (D6). With nothing held it costs
+/// a test.
+pub(crate) fn out_point() {
+    if !OUT_HELD.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let mut out = out_lock();
+    if let Err(e) = out.empty() {
+        out.kept = Some(e);
+    }
+}
+
+/// **`io::stdout().flush()`** (D2): what is held, written now; a failure
+/// kept from a point is thrown first. The platform write under the Nikaia
+/// method (`runtime/stdout.nika`, ADR-platform-layer-v1).
+pub fn out_flush() -> Result<(), IoError> {
+    let mut out = out_lock();
+    let wrote = match out.kept.take() {
+        Some(kept) => Err(kept),
+        None => out.empty(),
+    };
+    wrote.map_err(|error| print_error(error, STDOUT))
+}
+
+/// **The mode `io::stdout().buffering(mode)` sets** (D1): `Some(true)` by
+/// line, `Some(false)` by block, `None` for `Auto`, which the next write
+/// decides; stored, nothing more. What a mode means and that the buffer is
+/// emptied first are the Nikaia method's (`runtime/stdout.nika`).
+pub fn out_set(line: Option<bool>) {
+    out_lock().line = line;
+}
+
+/// **The end of the program** (D3.5): what is held, written, as a step of
+/// the runtime's end path (`rt::Started::finish`), not a `Drop` (ADR-348 D2).
+/// A failure there, or one kept and not yet thrown, ends the program as an
+/// `io::IoError` leaving `main` does (D6).
+pub fn out_ended() {
+    let mut out = out_lock();
+    let wrote = match out.kept.take() {
+        Some(kept) => Err(kept),
+        None => out.empty(),
+    };
+    drop(out);
+    if let Err(error) = wrote {
+        let thrown = crate::error::Thrown::from(print_error(error, STDOUT));
+        eprintln!("Error: {thrown:?}");
+        std::process::exit(1);
+    }
 }
 
 /// All of standard input, as text.
@@ -557,7 +830,7 @@ pub async fn byte_lines() -> ByteLines {
 /// `io::bytes()`, standard input in chunks as they arrive, and the
 /// `ByteStream` it hands back: written in Nikaia over [`Stream::stdin`],
 /// `runtime/bytes.nika` (#3457, Part III 17.1).
-pub use crate::runtime::{ByteStream, bytes};
+pub use crate::runtime::{Buffering, ByteStream, Stdout, bytes, stdout};
 
 /// What [`byte_lines`] hands back: a handle a `for` walks, its step
 /// `next().await`, as [`Lines`]'s is. The buffer is the process's ([`HELD`]).
@@ -636,10 +909,7 @@ fn with_held<T>(step: impl FnOnce(&mut Held) -> T) -> T {
 /// a prompt without its newline, a framed response whose body ends without one
 /// (#1347) - reaches the other side before the program waits for it.
 async fn refill() -> Result<(), IoError> {
-    {
-        use std::io::Write;
-        let _ = std::io::stdout().flush();
-    }
+    out_point();
     match crate::rt::io::stdin_chunk(CHUNK).await {
         Err(e) => {
             // The stream is over either way: a reader that kept asking
@@ -1323,10 +1593,7 @@ impl<K: crate::tether::Pooled> Pool<K> {
             Some(_) => newlines_in(&self.chunks[self.current].bytes.bytes()[..dropped]),
             None => 0,
         };
-        {
-            use std::io::Write;
-            let _ = std::io::stdout().flush();
-        }
+        out_point();
         let into = self.free();
         let mut bytes = {
             let (current, chunk) = if into == self.current {
@@ -1461,10 +1728,7 @@ impl std::io::Read for StdinSource {
         match held {
             (0, true) => Ok(0),
             (0, false) => {
-                {
-                    use std::io::Write;
-                    let _ = std::io::stdout().flush();
-                }
+                out_point();
                 std::io::stdin().read(into)
             }
             (n, _) => Ok(n),

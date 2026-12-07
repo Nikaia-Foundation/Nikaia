@@ -122,6 +122,7 @@ impl Words {
         match Words::sort(interface, program.clone(), args) {
             Ok(words) => words,
             Err(Stop::Help) => {
+                crate::io::out_point();
                 print!("{}", help(interface, &program));
                 std::process::exit(0)
             }
@@ -294,6 +295,7 @@ impl Words {
 
 /// The line, the usage, status 2.
 fn stop(interface: &Interface, program: &str, line: &str) -> ! {
+    crate::io::out_point();
     eprintln!("error: {line}");
     eprintln!("{}", usage(interface, program));
     eprintln!("For more, try `{program} --help`.");

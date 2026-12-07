@@ -596,6 +596,8 @@ impl Pool {
     /// Wait on the pool's own bell for at most `limit`, unless there is
     /// already something to do.
     fn wait(&self, limit: std::time::Duration) {
+        // A worker about to park empties standard output (ADR-output-buffering-v1 D3.1).
+        crate::io::out_point();
         // **Its own queue is looked at under the shared lock**, which a pinned
         // push takes before it rings: so the push is seen here, or its bell
         // finds this thread waiting.

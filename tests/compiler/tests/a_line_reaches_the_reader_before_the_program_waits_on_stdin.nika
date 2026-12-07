@@ -1,0 +1,28 @@
+// #3056: a program whose standard output is a pipe holds its lines, and
+// empties them before it waits on standard input (ADR-output-buffering-v1
+// D3.2), so a reader that answers what it reads gets the question first. The
+// program runs itself again as the child between two pipes: the shell reads
+// the question, then writes the answer; a question still held would leave
+// both waiting, and the shell's read gives up after 20 seconds.
+use std::env
+use std::fs
+use std::io
+use std::process
+
+fn child() throws {
+	println("question")
+	let answer = io::read_line() ?? ""
+	println(f"told {answer}")
+}
+
+fn main() throws {
+	if (env::var("BUFFER_CHILD") ?? "") == "ask" {
+		child()
+		return
+	}
+	let tmp = fs::scratch()
+	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nmkfifo q a\nBUFFER_CHILD=ask \"$@\" < a > q &\nexec 3> a\nexec 4< q\nif read -t 20 -r line <&4; then echo \"read $line\"; else echo \"read nothing\"; fi\necho yes >&3\nexec 3>&-\ncat <&4\nwait\n"
+	let out = process::run("bash", ["-c", script]; dir: tmp.path().to_text())
+	print(out.stdout)
+	print(out.stderr)
+}

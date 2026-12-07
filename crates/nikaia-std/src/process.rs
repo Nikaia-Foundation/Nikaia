@@ -161,6 +161,8 @@ fn started(
     streams: Streams,
 ) -> std::io::Result<Ran> {
     let started = Instant::now();
+    // Before a child starts (ADR-output-buffering-v1 D3.4).
+    crate::io::out_point();
     let mut command = Command::new(program);
     if let Some(environment) = environment {
         command.env_clear().envs(environment);
@@ -560,6 +562,8 @@ pub fn spawn(
     let stdout = stdout.stdio()?;
     let stderr = stderr.stdio()?;
     let started = Instant::now();
+    // Before a child starts (ADR-output-buffering-v1 D3.4).
+    crate::io::out_point();
     let mut command = Command::new(found);
     if let Some(environment) = environment {
         command.env_clear().envs(environment);
