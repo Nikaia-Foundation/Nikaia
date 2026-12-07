@@ -1178,6 +1178,21 @@ impl EmitState {
 		}
 	}
 
+	/// The engine's mark of a `@stream` entry, blocking or awaited too.
+	fn emit_stream_header(ref self, walk: ref EmitWalk, mut out: EmitOut, rule_name: ref String) {
+		// **Walked over a `net::Stream`, the entry is awaited too** (#3431,
+		// decision B′): `async` adds `parse_<rule>_reader_each_async` beside
+		// the blocking entries, and a rule no such walk reads expands as
+		// before, token for token.
+		if !walk.grammar_bytes
+			&& self.facts.awaited_stream_rules.contains(f"{walk.grammar_name}::{rule_name}")
+		{
+			out.push("        #[stream(each, async)]\n")
+		} else {
+			out.push("        #[stream(each)]\n")
+		}
+	}
+
 	/// **A `@stream` entry is the engine's `#[stream(each)]`** (ADR-grammar-typed-read-v2
 	/// D7, amended 2026-11-08): its `item*` becomes a `fold` that counts, on
 	/// the path the reader hands each item over on, and the caller sees the
@@ -1233,6 +1248,28 @@ impl EmitState {
 		// the engine reads it with.
 		let unnamed = emit_renamed_lifetime(item, "'a", "'_")
 		let folded = if emitting { f"::std::option::Option<{unnamed}>" } else { unnamed }
+		// **An entry whose items are all emitted states no repetition of
+		// its own** (ADR-grammar-typed-read-v2 D7, Part II 10.x beside
+		// NK1349, #3452): unless its body is one alternative with one
+		// repetition whose items emit, the whole body is one step, whose
+		// emits the engine hands over when it has matched, and the path
+		// the engine asks for ends in a fold after it that takes no item
+		// (a computed `max = 0`, winnow-grammar SYNTAX `fold`): a fold of
+		// the body itself would not be tried at the end of the input.
+		if emitting && !stream_one_emitting_fold(world, rule, emitters) {
+			self.emit_stream_header(walk, out, rule_name)
+			out.push(f"        pub(crate) rule {rule_name}{taken} -> usize{label} =\n          ")
+			out.push(f"__wg_{rule_name}_item{passed} __wg_n:fold(__wg_{rule_name}_item{passed}, || 0usize, |n: usize, _item: {folded}| n + 1, max = 0i64 + (0))")
+			out.push("\n            -> { __wg_n }\n")
+			out.push(f"\n        rule __wg_{rule_name}_item{taken} -> ::std::option::Option<{item}> =\n")
+			for i in 0..<rule.alts.len() {
+				let separator = if i == 0 { "  " } else { "| " }
+				out.push(f"          {separator}")
+				self.emit_pattern(world, walk, out, host, rule.alts[i].pattern)
+				out.push("\n            -> { ::std::option::Option::None }\n")
+			}
+			return
+		}
 		if rule.alts.len() != 1 || rule.alts[0].action != null {
 			throw EmitRefused {
 				message: "The compiler can't translate a `@stream` entry with an action or with alternatives yet: its body is `item*`, alone or between other patterns.",
@@ -1320,17 +1357,7 @@ impl EmitState {
 			f"{taken.strip_suffix(")") ?? taken}, {carried_params.join(", ")})"
 		}
 		let mut wrapped: Spanned[Pattern]? = null
-		// **Walked over a `net::Stream`, the entry is awaited too** (#3431,
-		// decision B′): `async` adds `parse_<rule>_reader_each_async` beside
-		// the blocking entries, and a rule no such walk reads expands as
-		// before, token for token.
-		if !walk.grammar_bytes
-			&& self.facts.awaited_stream_rules.contains(f"{walk.grammar_name}::{rule_name}")
-		{
-			out.push("        #[stream(each, async)]\n")
-		} else {
-			out.push("        #[stream(each)]\n")
-		}
+		self.emit_stream_header(walk, out, rule_name)
 		out.push(f"        pub(crate) rule {rule_name}{taken} -> usize{label} =\n          ")
 		for i in 0..<parts.len() {
 			if i > 0 {
@@ -1414,6 +1441,32 @@ impl EmitState {
 			null => {},
 		}
 	}
+}
+
+/// Whether an emitting `@stream` entry's body is one alternative with
+/// exactly one repetition whose items emit, the fold it is written with
+/// (#1443); any other emitting body is one step, before a fold that
+/// takes no item (#3452).
+fn stream_one_emitting_fold(
+	world: ref EmitWorld,
+	rule: ref GrammarRule,
+	emitters: ref Vec[String],
+) -> bool {
+	if rule.alts.len() != 1 || rule.alts[0].action != null {
+		return false
+	}
+	let pattern = rule.alts[0].pattern
+	let parts: Vec[Spanned[Pattern]] = match pattern.node {
+		Pattern::Seq(seq) => seq.clone(),
+		else => [pattern.clone()],
+	}
+	let mut folds = 0
+	for part in parts {
+		if stream_fold(world, part.node) != null && stream_item_emits(world, part.node, emitters) {
+			folds += 1
+		}
+	}
+	folds == 1
 }
 
 /// **Whether the item of an emitting entry reads a label** (#3197): in a

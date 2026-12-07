@@ -1,0 +1,10 @@
+pub grammar G {
+	rule WS = "" -> { }
+	@stream entry rule items() -> String = Close eof
+	rule Close = "" -> { emit "close" }
+}
+fn main() throws {
+	for item in G::items("") {
+		println(item)
+	}
+}
