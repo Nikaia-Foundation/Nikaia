@@ -17,10 +17,12 @@ toolchain, which is called the **backend** throughout this specification.
 Four weights decide a question about the language
 ([ADR-258](adr/adr-258.md)). **The special case carries the cost**, not the
 common one. **The compiler works for the developer**, not the developer for
-the compiler: what can be worked out is not written. **The common case has
-zero overhead**: it costs what the same program costs written by hand in the
-backend. **The language is consistent with itself**: a rule reads the same
-wherever its shape appears.
+the compiler: what can be worked out is not written. **The common case is
+faster than written by hand**: written without effort, it runs faster than
+the same program as it is usually written by hand in the backend, in nearly
+every use and not in a chosen benchmark; where the automatic falls short, the
+program has the means to take out the rest. **The language is consistent
+with itself**: a rule reads the same wherever its shape appears.
 
 ### 1.2. One language, and the build options
 There is one Nikaia. The same source compiles for every target and under every
