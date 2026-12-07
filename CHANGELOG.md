@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1679] — 2026-12-07
+
+**bounds: a fact on an element the goal reads is as near as the goal's own names (ADR-prover-array-terms-v1 D1, D7) (#3386)**
+- bounds: a derived claim on an element (`self.place[v] < 0`) is taken into every question that reads that element, however many facts the body holds (ADR-prover-array-terms-v1 D1, D7). It used to be dropped once a body held more than 32 facts, which lost the heap/place pair rule of `SvSat`; `sv_sat.nika` 960 `self.heap[i]` is now proved.
+
 ## [0.0.1678] — 2026-12-07
 
 **Builders' changes (#3430, #3431, #3436, #3452, #3460, #3465)**

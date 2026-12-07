@@ -1354,7 +1354,7 @@ pub(crate) fn bounding_nearest(walk: &BoundsWalk, facts: &BoundsFacts, asked: i6
     }
     let goal_names = walk.arena.variable_ids(asked);
     for k in 0..held {
-        if *unsafe { nikaia_std::proven::read(&starts, (k) as usize) } < *unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) } && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) })).iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |v| { goal_names.contains(&v) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
+        if *nikaia_std::index::get(&starts, nikaia_std::index::at(k)) < *nikaia_std::index::get(&starts, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(k, 1) })) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::get(&names, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) })).iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |v| { goal_names.contains(&v) || bounding_element_asked(walk, v, goal_names) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
             { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
             bounding_open_push(&mut open, bounding_open_key(0, k));
         }
@@ -1397,7 +1397,7 @@ pub(crate) fn bounding_nearest(walk: &BoundsWalk, facts: &BoundsFacts, asked: i6
         }
     }
     let mut out: Vec<bool> = vec![];
-    for k in 0..held { out.push(*unsafe { nikaia_std::proven::read(&taken, (k) as usize) }); }
+    for k in 0..held { out.push(*nikaia_std::index::get(&taken, nikaia_std::index::at(k))); }
     out
 }
 
@@ -1574,6 +1574,11 @@ pub(crate) fn bounding_linked(walk: &BoundsWalk, asked: i64, all: &mut Vec<i64>)
         let list = nikaia_std::num::value(list);let link = nikaia_std::num::value(link);
         if read.contains(&list) || nikaia_std::index::or(reads.get(&list), || 0) >= 2 { all.push(link); }
     }
+}
+
+pub(crate) fn bounding_element_asked(walk: &BoundsWalk, v: i64, goal_names: &[i64]) -> bool {
+    let (_, link) = match walk.element_links.get(&v) { Some(__nikaia_value) => __nikaia_value, None => return false }; let link = nikaia_std::num::value(link);
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.arena.variable_ids(link).iter().copied() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |w| { w == v || goal_names.contains(&w) }) { __nikaia_found = false; break; } } __nikaia_found } } })
 }
 
 #[inline(always)]

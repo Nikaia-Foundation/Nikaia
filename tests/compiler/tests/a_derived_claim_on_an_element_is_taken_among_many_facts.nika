@@ -1,0 +1,208 @@
+// A derived claim on an element is taken among many facts (#3386,
+// ADR-prover-array-terms-v1 D1, D7): `insert`'s callers prove
+// `self.place[v] < 0`, a claim on the element `self.place[v]`, which the
+// pair rule's write `self.place[v as i64] = self.heap.len()` needs. Beside
+// twenty lists of one length its body holds more facts than a question takes,
+// and the claim, reached only through its link to the read, was left out:
+// the pair rule `heap[place[v]] == v` was lost, and `up`'s first read
+// `self.heap[i]` stayed checked. A fact on an element the goal reads is now
+// as near as the goal's own names.
+
+struct Heap {
+	value: Vec[i64],
+	level: Vec[i64],
+	reason: Vec[i64],
+	unit: Vec[i64],
+	phase: Vec[bool],
+	seen: Vec[bool],
+	l0: Vec[i64],
+	l1: Vec[i64],
+	l2: Vec[i64],
+	l3: Vec[i64],
+	l4: Vec[i64],
+	l5: Vec[i64],
+	l6: Vec[i64],
+	l7: Vec[i64],
+	l8: Vec[i64],
+	l9: Vec[i64],
+	l10: Vec[i64],
+	l11: Vec[i64],
+	l12: Vec[i64],
+	l13: Vec[i64],
+	l14: Vec[i64],
+	l15: Vec[i64],
+	l16: Vec[i64],
+	l17: Vec[i64],
+	l18: Vec[i64],
+	l19: Vec[i64],
+	heap: Vec[u32],
+	place: Vec[i64],
+}
+
+pub fn heap_of(vars: u32) -> Heap {
+	let mut h = Heap {
+		value: [],
+		level: [],
+		reason: [],
+		unit: [],
+		phase: [],
+		seen: [],
+		l0: [],
+		l1: [],
+		l2: [],
+		l3: [],
+		l4: [],
+		l5: [],
+		l6: [],
+		l7: [],
+		l8: [],
+		l9: [],
+		l10: [],
+		l11: [],
+		l12: [],
+		l13: [],
+		l14: [],
+		l15: [],
+		l16: [],
+		l17: [],
+		l18: [],
+		l19: [],
+		heap: [],
+		place: [],
+	}
+	let mut v: u32 = 0
+	while v < vars {
+		h.value.push(0)
+		h.level.push(0)
+		h.reason.push(-1)
+		h.unit.push(-1)
+		h.phase.push(false)
+		h.seen.push(false)
+		h.l0.push(0)
+		h.l1.push(0)
+		h.l2.push(0)
+		h.l3.push(0)
+		h.l4.push(0)
+		h.l5.push(0)
+		h.l6.push(0)
+		h.l7.push(0)
+		h.l8.push(0)
+		h.l9.push(0)
+		h.l10.push(0)
+		h.l11.push(0)
+		h.l12.push(0)
+		h.l13.push(0)
+		h.l14.push(0)
+		h.l15.push(0)
+		h.l16.push(0)
+		h.l17.push(0)
+		h.l18.push(0)
+		h.l19.push(0)
+		h.place.push(-1)
+		h.insert(v)
+		v += 1
+	}
+	return h
+}
+
+impl Heap {
+	pub fn back(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() {
+			self.value[v] = 0
+			self.reason[v] = -1
+			self.phase[v] = false
+			if self.place[v] < 0 {
+				self.insert(v as u32)
+			}
+		}
+	}
+
+	pub fn bump(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() && self.place[v] >= 0 {
+			self.up(self.place[v])
+		}
+	}
+
+	pub fn pick(ref mut self) -> u32? {
+		while self.heap.len() > 0 {
+			let v = self.pop()
+			if self.value[v as i64] == 0 {
+				return v
+			}
+		}
+		return null
+	}
+
+	fn insert(ref mut self, v: u32) {
+		self.place[v as i64] = self.heap.len()
+		self.heap.push(v)
+		self.up(self.heap.len() - 1)
+	}
+
+	fn pop(ref mut self) -> u32 {
+		let top = self.heap[0]
+		let last = self.heap.len() - 1
+		let moved = self.heap[last]
+		self.heap[0] = moved
+		self.place[moved as i64] = 0
+		self.heap.truncate(last)
+		self.place[top as i64] = -1
+		if last > 0 {
+			self.down(0)
+		}
+		return top
+	}
+
+	fn up(ref mut self, start: i64) {
+		let mut i = start
+		let v = self.heap[i]
+		while i > 0 {
+			let parent = (i - 1) / 2
+			let u = self.heap[parent]
+			if v >= u {
+				break
+			}
+			self.heap[i] = u
+			self.place[u as i64] = i
+			i = parent
+		}
+		self.heap[i] = v
+		self.place[v as i64] = i
+	}
+
+	fn down(ref mut self, start: i64) {
+		let mut i = start
+		let v = self.heap[i]
+		let n = self.heap.len()
+		while true {
+			let left = 2 * i + 1
+			if left >= n {
+				break
+			}
+			let right = left + 1
+			let child = if right < n && self.heap[right] < self.heap[left] { right } else { left }
+			let u = self.heap[child]
+			if v <= u {
+				break
+			}
+			self.heap[i] = u
+			self.place[u as i64] = i
+			i = child
+		}
+		self.heap[i] = v
+		self.place[v as i64] = i
+	}
+}
+
+fn main() throws {
+	let mut h = heap_of(5)
+	h.bump(3)
+	h.back(2)
+	let mut out: Vec[u32] = []
+	while true {
+		let v = h.pick() ?? break
+		out.push(v)
+	}
+	let text = out.iter().join(", ")
+	println(f"{text}")
+}

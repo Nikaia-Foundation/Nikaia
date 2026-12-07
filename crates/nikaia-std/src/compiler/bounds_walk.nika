@@ -2612,10 +2612,18 @@ fn bounding_nearest(
 	// many facts (one per list an `index` rule bounds `top` by), and the
 	// equations that join lengths cost nothing (#3161), so the 48 places
 	// filled with what those lengths say before the goal's own bounds.
+	// So is a fact on an element the goal reads (ADR-prover-array-terms-v1
+	// D1, D7): a derived claim `self.place[v] < 0` names the element as a
+	// name of its own, which shares no name with the goal's read
+	// `self.place[][v]` and is reached only through its link
+	// (`bounding_linked`); among many facts it was not taken, and the pair
+	// rule's write `self.place[v] = self.heap.len()` was lost (#3386).
 	let goal_names = walk.arena.variable_ids(asked)
 	for k in 0..<held {
 		if starts[k] < starts[k + 1]
-			&& names[starts[k]..<starts[k + 1]].iter().all(fn(v) { goal_names.contains(v) }) {
+			&& names[starts[k]..<starts[k + 1]].iter().all(fn(v) {
+				goal_names.contains(v) || bounding_element_asked(walk, v, goal_names)
+			}) {
 				near[k] = 0
 				bounding_open_push(open, bounding_open_key(0, k))
 			}
@@ -2901,6 +2909,14 @@ fn bounding_linked(walk: ref BoundsWalk, asked: i64, mut all: Vec[i64]) {
 			all.push(link)
 		}
 	}
+}
+
+/// **Whether `v` is an element whose read the goal makes**: a name tied to
+/// its read `xs[][j]` (`element_links`) whose list and index the goal's
+/// names `goal_names` hold.
+fn bounding_element_asked(walk: ref BoundsWalk, v: i64, goal_names: ref Vec[i64]) -> bool {
+	let (_, link) = walk.element_links.get(v) ?? return false
+	return walk.arena.variable_ids(link).iter().all(fn(w) { w == v || goal_names.contains(w) })
 }
 
 /// The bounds of each length with no path that `term` reads and `added`
