@@ -599,6 +599,25 @@ something pays for it, nobody else; consistency and harmony with what the
 language already says; and a look at how other languages solve it, to do it
 better.
 
+Performance principles (owner, 2026-12-07), a direction, not a law: they
+weigh a decision, they do not settle it alone.
+
+1. **Without effort, faster than hand-written Rust.** What Nikaia gives
+   unasked beats what a program usually writes by hand in Rust (the tuned
+   reference of `docs/measuring.md`); hand optimization that only reaches the
+   speed Nikaia gives unasked is not worth writing. An unasked form slower
+   than that reference is a defect of the compiler or `std`, not the
+   program's to work around.
+2. **The maximum stays within reach.** Where the automatic falls short, the
+   program gets the means to take everything out, close to the system.
+3. **The compiler takes the work.** In most cases it takes the heavy work,
+   the ceremony and what is unsafe off the program.
+4. **So a manual control goes only where the automatic covers every case.**
+   Where even an edge case needs it, it is not forbidden. It may be placed
+   behind `unsafe`, or, in the extreme case, refused where the language's
+   fixed frame does not allow it; such a refusal is an ADR, which names the
+   frame it keeps.
+
 * **Obvious: the supervisor decides** (owner, 2026-11-01, when the architect
   role was removed). A gap a builder or a move met (a `std`
   entry, a method, a form, a conversion) whose answer the principles settle -
