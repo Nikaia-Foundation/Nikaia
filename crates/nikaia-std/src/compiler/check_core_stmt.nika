@@ -3852,6 +3852,10 @@ fn check_core_stmt_declared_walk(world: ref CheckWorld, over: ref Ty) -> Ty? syn
 			shape.replays = true
 		}
 	}
+	// **Each element of a walk whose `next` throws carries the failure**
+	// (#3460): its `Iterator` hands out `next`'s `Result`s, so `collect`,
+	// `map` and the rest work inside each one and end at the first failure.
+	shape.failing_items = contract.fails_with.len() > 0
 	return Ty::Seq {
 		item: item,
 		is_sync: contract.sync_claim.is_sync(),
