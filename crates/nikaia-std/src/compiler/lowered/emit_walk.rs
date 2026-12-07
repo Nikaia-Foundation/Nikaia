@@ -3,138 +3,157 @@
 
 pub fn visited_in_block(block: &Block) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
-    for stmt in block.stmts.iter() { out.extend(visited_in_stmt(&stmt.node)); }
+    visited_in_block_into(block, &mut out);
     out
 }
+
+pub(crate) fn visited_in_block_into<'a>(block: &'a Block, out: &mut Vec<&'a Expr>) { for stmt in block.stmts.iter() { visited_in_stmt_into(&stmt.node, out); } }
 
 pub(crate) fn visited_in_stmt(stmt: &Stmt) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
+    visited_in_stmt_into(stmt, &mut out);
+    out
+}
+
+pub(crate) fn visited_in_stmt_into<'a>(stmt: &'a Stmt, out: &mut Vec<&'a Expr>) {
     match stmt {
-        Stmt::Let { value, .. } => { out.extend(visited_in_expr(value)); },
-        Stmt::Comptime { value, .. } => { out.extend(visited_in_expr(value)); },
+        Stmt::Let { value, .. } => { visited_in_expr_into(value, out); },
+        Stmt::Comptime { value, .. } => { visited_in_expr_into(value, out); },
         Stmt::Assign { target, value, .. } => {
-            out.extend(visited_in_expr(target));
-            out.extend(visited_in_expr(value));
+            visited_in_expr_into(target, out);
+            visited_in_expr_into(value, out);
         },
         Stmt::For { iter, body, handler, .. } => {
-            out.extend(visited_in_expr(iter));
-            out.extend(visited_in_block(body));
-            out.extend(visited_in_maybe_block((handler).as_ref()));
+            visited_in_expr_into(iter, out);
+            visited_in_block_into(body, out);
+            visited_in_maybe_block_into((handler).as_ref(), out);
         },
         Stmt::While { cond, body } => {
-            out.extend(visited_in_expr(cond));
-            out.extend(visited_in_block(body));
+            visited_in_expr_into(cond, out);
+            visited_in_block_into(body, out);
         },
-        Stmt::Return(value) => { out.extend(visited_in_maybe((value).as_ref())); },
+        Stmt::Return(value) => { visited_in_maybe_into((value).as_ref(), out); },
         Stmt::Break => { },
         Stmt::Continue => { },
-        Stmt::Expr(inner) => { out.extend(visited_in_expr(inner)); },
-        Stmt::Emit(inner) => { out.extend(visited_in_expr(inner)); },
+        Stmt::Expr(inner) => { visited_in_expr_into(inner, out); },
+        Stmt::Emit(inner) => { visited_in_expr_into(inner, out); },
     }
-    out
 }
 
-pub(crate) fn visited_in_maybe(expr: Option<&Expr>) -> Vec<&Expr> { visited_in_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return vec![] }) }
-
-pub(crate) fn visited_in_maybe_block(block: Option<&Block>) -> Vec<&Expr> { visited_in_block(match block { Some(__nikaia_value) => __nikaia_value, None => return vec![] }) }
-
-pub(crate) fn visited_in_all(all: &[Expr]) -> Vec<&Expr> {
+pub(crate) fn visited_in_maybe(expr: Option<&Expr>) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
-    for each in all.iter() { out.extend(visited_in_expr(each)); }
+    visited_in_maybe_into(expr, &mut out);
     out
 }
+
+pub(crate) fn visited_in_maybe_into<'a>(expr: Option<&'a Expr>, out: &mut Vec<&'a Expr>) { visited_in_expr_into(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, out); }
+
+pub(crate) fn visited_in_maybe_block(block: Option<&Block>) -> Vec<&Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    visited_in_maybe_block_into(block, &mut out);
+    out
+}
+
+pub(crate) fn visited_in_maybe_block_into<'a>(block: Option<&'a Block>, out: &mut Vec<&'a Expr>) { visited_in_block_into(match block { Some(__nikaia_value) => __nikaia_value, None => return }, out); }
+
+pub(crate) fn visited_in_all_into<'a>(all: &'a Vec<Expr>, out: &mut Vec<&'a Expr>) { for each in all.iter() { visited_in_expr_into(each, out); } }
 
 pub(crate) fn visited_in_expr(expr: &Expr) -> Vec<&Expr> {
-    let mut out: Vec<&Expr> = vec![expr];
+    let mut out: Vec<&Expr> = vec![];
+    visited_in_expr_into(expr, &mut out);
+    out
+}
+
+pub(crate) fn visited_in_expr_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) {
+    out.push(expr);
     match expr {
-        Expr::Block(block, _) => { out.extend(visited_in_block(block)); },
-        Expr::AsyncGroup(block, _, _, _, _) => { out.extend(visited_in_block(block)); },
-        Expr::Unsafe(block, _) => { out.extend(visited_in_block(block)); },
+        Expr::Block(block, _) => { visited_in_block_into(block, out); },
+        Expr::AsyncGroup(block, _, _, _, _) => { visited_in_block_into(block, out); },
+        Expr::Unsafe(block, _) => { visited_in_block_into(block, out); },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
-            out.extend(visited_in_expr(cond));
-            out.extend(visited_in_block(then_branch));
-            out.extend(visited_in_maybe_block((else_branch).as_ref()));
+            visited_in_expr_into(cond, out);
+            visited_in_block_into(then_branch, out);
+            visited_in_maybe_block_into((else_branch).as_ref(), out);
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            out.extend(visited_in_expr(func));
-            out.extend(visited_in_all(args));
+            visited_in_expr_into(func, out);
+            visited_in_all_into(args, out);
         },
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            out.extend(visited_in_expr(receiver));
-            out.extend(visited_in_all(args));
+            visited_in_expr_into(receiver, out);
+            visited_in_all_into(args, out);
         },
         Expr::SafeMethod { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            out.extend(visited_in_expr(receiver));
-            out.extend(visited_in_all(args));
+            visited_in_expr_into(receiver, out);
+            visited_in_all_into(args, out);
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
-            out.extend(visited_in_expr(value));
-            for arm in arms.iter() { out.extend(visited_in_expr(&arm.body)); }
+            visited_in_expr_into(value, out);
+            for arm in arms.iter() { visited_in_expr_into(&arm.body, out); }
         },
-        Expr::Tuple(parts, _) => { out.extend(visited_in_all(parts)); },
-        Expr::ListLit { items, .. } => { out.extend(visited_in_all(items)); },
+        Expr::Tuple(parts, _) => { visited_in_all_into(parts, out); },
+        Expr::ListLit { items, .. } => { visited_in_all_into(items, out); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
-            out.extend(visited_in_expr(value));
-            out.extend(visited_in_expr(count));
+            visited_in_expr_into(value, out);
+            visited_in_expr_into(count, out);
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); out.extend(visited_in_expr(base)); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); out.extend(visited_in_expr(base)); },
-        Expr::StructLit { fields, .. } => { for field in fields.iter() { out.extend(visited_in_maybe((field.value).as_ref())); } },
-        Expr::Closure { body, .. } => { out.extend(visited_in_block(body)); },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); out.extend(visited_in_expr(expr)); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); visited_in_expr_into(base, out); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); visited_in_expr_into(base, out); },
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { visited_in_maybe_into((field.value).as_ref(), out); } },
+        Expr::Closure { body, .. } => { visited_in_block_into(body, out); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); visited_in_expr_into(expr, out); },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            out.extend(visited_in_expr(lhs));
-            out.extend(visited_in_expr(rhs));
+            visited_in_expr_into(lhs, out);
+            visited_in_expr_into(rhs, out);
         },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); out.extend(visited_in_expr(inner)); },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); out.extend(visited_in_expr(inner)); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); out.extend(visited_in_expr(inner)); },
-        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); out.extend(visited_in_maybe((value).as_ref())); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); visited_in_expr_into(inner, out); },
+        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); visited_in_expr_into(inner, out); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); visited_in_expr_into(inner, out); },
+        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); visited_in_maybe_into((value).as_ref(), out); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-            out.extend(visited_in_expr(base));
-            out.extend(visited_in_expr(index));
+            visited_in_expr_into(base, out);
+            visited_in_expr_into(index, out);
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
-            out.extend(visited_in_expr(start));
-            out.extend(visited_in_expr(end));
+            visited_in_expr_into(start, out);
+            visited_in_expr_into(end, out);
         },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
-            out.extend(visited_in_expr(base));
-            for field in fields.iter() { out.extend(visited_in_maybe((field.value).as_ref())); }
+            visited_in_expr_into(base, out);
+            for field in fields.iter() { visited_in_maybe_into((field.value).as_ref(), out); }
         },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); out.extend(visited_in_expr(expr)); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); visited_in_expr_into(expr, out); },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            out.extend(visited_in_expr(value));
-            out.extend(visited_in_expr(fallback));
+            visited_in_expr_into(value, out);
+            visited_in_expr_into(fallback, out);
         },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            out.extend(visited_in_expr(expr));
-            out.extend(visited_in_block(handler));
+            visited_in_expr_into(expr, out);
+            visited_in_block_into(handler, out);
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); out.extend(visited_in_expr(body)); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); visited_in_expr_into(body, out); },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
                 match part {
-                    FPart::Hole { expr, .. } => { out.extend(visited_in_expr(expr)); },
+                    FPart::Hole { expr, .. } => { visited_in_expr_into(expr, out); },
                     _ => { },
                 }
             }
         },
         _ => { },
     }
-    out
 }
 
 pub(crate) fn template_holes_bound(segments: &[Segment]) -> Vec<(String, Vec<(String, String)>)> {
