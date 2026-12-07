@@ -190,7 +190,7 @@ pub(crate) fn features_scan_line(line: &str, lexer: &mut FeatureLexer) -> Featur
             }
             if (word == "r" || word == "br") && at < n && (*unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '"' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '#') {
                 let mut hashes: i64 = 0;
-                while at < n && *nikaia_std::index::get(&c, nikaia_std::index::at(at)) == '#' {
+                while at < n && *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '#' {
                     hashes = unsafe { nikaia_std::proven::add::<i64>(hashes, 1) };
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
