@@ -666,6 +666,8 @@ Paths: `callgrind`, `measure`, `instructions`, `cost`, `bench`, `valgrind`
 * Figures for `check --bounds scripts/gate.nika` (2026-12-06): `grown<i64>` 79,118 calls at dc372dea9 and 51,511 at 702ffcf7 (Ir 868.0M, then 861.5M). The next site is the `waiting` list in `check_visit_expr_blocks_into`, reached through `check_visit_stmt_blocks` (11.5k calls, "The checker's block walkers make a list per call", #3327). (issue-3324)
 * The `lower-std` cache key includes the `Build` settings, so an A/B of two settings needs a warm-up run for each binary; the first run with a fresh salt is the cold figure. (issue-1473)
 * **A Nikaia program counted by hand under callgrind needs `NIKAIA_RUNTIME_CONFIG`** naming a file with `io-method = "blocking"` (`docs/measuring.md`): valgrind 3.22 runs the executor's `io_uring_enter` wait without blocking, so a program reading standard input (a `benches/game` binary rerun outside `game.nika`) waits for ever, silently. `game.nika` writes that file as `target/game-bench/io-blocking.toml`: `NIKAIA_RUNTIME_CONFIG=target/game-bench/io-blocking.toml valgrind --tool=callgrind ... BIN < target/game-bench/out/NAME.input`. Bound every such run with `timeout -s KILL` (a plain `timeout` does not end it). (#1874, #2361)
+* The println probe of #3490 (100000 lines into a pipe, `nikaia build`, no opt-level) counts 134,068,014 Ir at a154bb90c and 54,583,774 at fcd1757c (2026-12-07), with `valgrind --tool=callgrind BIN 2>log | cat >/dev/null`. (issue-3490)
+* After std's profile changes, the first build that recompiles nikaia-std at opt-level 3 took 10.9 s wall (2026-12-07, fcd1757c). (issue-3490)
 
 ### CI and caches
 
