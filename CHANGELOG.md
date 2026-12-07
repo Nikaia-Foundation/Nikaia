@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1682] — 2026-12-07
+
+**bounds: --bounds-trace names a found rule a check walk lost, the statement that broke it and the goals left open there (#3491)**
+- `--bounds-trace` names a found rule the type does not hold under the goal that needed it: the method whose check lost it, the line of the statement that broke it and the goals left open there (#3491).
+
 ## [0.0.1681] — 2026-12-07
 
 **build: nikaia-std compiled at opt-level 3 in every build, whatever the project's opt-level (ADR-002 D7) (#3490)**
