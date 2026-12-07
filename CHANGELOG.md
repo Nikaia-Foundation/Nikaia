@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1675] — 2026-12-07
+
+**bounds: two lists that hold each other's positions are a found pair rule, followed through a body as the rule with a hole (ADR-prover-array-terms-v1 D3, D4, D5, D8)**
+- The prover finds that two list fields holding each other's positions (a heap and its places) keep that rule, and uses it at the reads a method makes (ADR-prover-array-terms-v1 D3-D5, D8)
+
 ## [0.0.1674] — 2026-12-07
 
 **Builders' changes (#3444, #3445)**
