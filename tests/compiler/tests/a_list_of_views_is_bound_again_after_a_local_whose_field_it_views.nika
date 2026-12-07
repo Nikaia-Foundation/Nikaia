@@ -1,0 +1,20 @@
+// A list of `ref Tree` declared before a local whose field it views is
+// bound again after that local (ADR-views-v4 D5, #3306): the `Tree` lies in
+// the local's field, not in its own type's name.
+struct Arm { body: Tree }
+enum Tree { Leaf(i64), Arms(Vec[Arm]) }
+
+fn mk(n: i64) -> Arm {
+	return Arm { body: Tree::Leaf(n) }
+}
+
+fn first(arm: ref Arm) -> ref Tree {
+	return arm.body
+}
+
+fn main() throws {
+	let mut out: Vec[ref Tree] = []
+	let extra = mk(4)
+	out.push(first(extra))
+	println(out.len())
+}

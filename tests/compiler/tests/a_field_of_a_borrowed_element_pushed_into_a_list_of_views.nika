@@ -1,0 +1,39 @@
+// A field of a borrowed element, not text alone, pushed into a list of
+// views is kept as a view of it, no NK2106 (ADR-views-v4 D5, #3306).
+struct Arm { body: Tree }
+enum Tree { Leaf(i64), Arms(Vec[Arm]) }
+
+fn one(arm: ref Arm, mut out: Vec[ref Tree]) {
+	out.push(arm.body)
+}
+
+fn kids_into(t: ref Tree, mut out: Vec[ref Tree]) {
+	match t {
+		Tree::Arms(arms) => {
+			for arm in arms {
+				out.push(arm.body)
+			}
+		},
+		else => {},
+	}
+}
+
+fn leaf(t: ref Tree) -> i64 {
+	return match t {
+		Tree::Leaf(n) => n,
+		else => 0,
+	}
+}
+
+fn main() throws {
+	let t = Tree::Arms([Arm { body: Tree::Leaf(1) }, Arm { body: Tree::Leaf(2) }])
+	let mut out: Vec[ref Tree] = []
+	kids_into(t, out)
+	let extra = Arm { body: Tree::Leaf(5) }
+	one(extra, out)
+	let mut sum = 0
+	for k in out {
+		sum += leaf(k)
+	}
+	println(f"{out.len()} {sum}")
+}

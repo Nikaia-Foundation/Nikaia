@@ -5725,7 +5725,7 @@ fn check_core_view_list_rebound(
 				for one in names {
 					let named = f"{world.words.resolve(one)}"
 					if together.contains(named)
-						&& check_core_a_binding_naming(state, named, viewed_ty) {
+						&& check_core_a_binding_naming(state, world, named, viewed_ty) {
 							viewed = true
 						}
 				}
@@ -6280,9 +6280,14 @@ fn check_core_text_as_one(name: ref String) -> String {
 }
 
 /// Whether `name` is bound, in this scope, to a type that names `viewed`
-/// anywhere in it, or to one the checker does not know.
+/// anywhere in it, or to one the checker does not know. **A field names
+/// it too** (#3306): a later `extra: Arm` whose `body: Tree` a list of
+/// `ref Tree` views (`out.push(extra.body)`), so the list is bound again
+/// after it. Text views are put into the frame's keep instead (`buffers`),
+/// so a text list looks at the type's own name and arguments alone.
 fn check_core_a_binding_naming(
 	state: ref CheckState,
+	world: ref CheckWorld,
 	name: ref String,
 	viewed: ref String,
 ) -> bool sync {
@@ -6292,18 +6297,36 @@ fn check_core_a_binding_naming(
 	if found.open_number != null {
 		return false
 	}
-	return check_core_ty_names(found.ty, viewed)
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	return check_core_ty_names(state, world, found.ty, viewed, seen)
 }
 
-fn check_core_ty_names(ty: ref Ty, viewed: ref String) -> bool sync {
+fn check_core_ty_names(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+	viewed: ref String,
+	mut seen: collections::BTreeSet[String],
+) -> bool sync {
 	return match ty {
 		Ty::Unknown => true,
-		Ty::Named { name, args, .. } => {
+		Ty::Named { name, args, view } => {
 			if check_core_text_as_one(name) == viewed {
 				return true
 			}
 			for arg in args {
-				if check_core_ty_names(arg, viewed) {
+				if check_core_ty_names(state, world, arg, viewed, seen) {
+					return true
+				}
+			}
+			// A view's fields are not its binding's: `Vec[ref Block]` holds no
+			// `Expr` a list could view in it.
+			if viewed == "String" || view || seen.contains(name) {
+				return false
+			}
+			seen.insert(name.clone())
+			for field in state.fields_of(world, name) ?? [] {
+				if check_core_ty_names(state, world, field.ty, viewed, seen) {
 					return true
 				}
 			}
@@ -6311,13 +6334,13 @@ fn check_core_ty_names(ty: ref Ty, viewed: ref String) -> bool sync {
 		},
 		Ty::Tuple(parts) => {
 			for part in parts {
-				if check_core_ty_names(part, viewed) {
+				if check_core_ty_names(state, world, part, viewed, seen) {
 					return true
 				}
 			}
 			false
 		},
-		Ty::Nullable(inner) => check_core_ty_names(inner, viewed),
+		Ty::Nullable(inner) => check_core_ty_names(state, world, inner, viewed, seen),
 		else => true,
 	}
 }

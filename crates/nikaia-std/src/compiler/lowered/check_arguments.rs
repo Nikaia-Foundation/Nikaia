@@ -418,11 +418,11 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let read_field = match given_here {
             None => false,
             Some(given) => match given {
-                Expr::Field { .. } => found_here == string_ty(),
+                Expr::Field { .. } => !found_here.is_a_view(),
                 _ => false,
             },
         };
-        let bound_view = read_field && at < state.flow.call_expected.len() as i64 && (*nikaia_std::index::get(&state.flow.call_expected, nikaia_std::index::at(at))).is_a_view();
+        let bound_view = read_field && at < state.flow.call_expected.len() as i64 && (*nikaia_std::index::get(&state.flow.call_expected, nikaia_std::index::at(at))).is_a_view() && unviewed_type(nikaia_std::index::get(&state.flow.call_expected, nikaia_std::index::at(at))) == found_here;
         if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(nikaia_std::index::as_text(&written)) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.hands_over(world, value, &found_here, &format!("passed to `{}`, which keeps it", written), span);
