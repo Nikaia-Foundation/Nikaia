@@ -1,0 +1,112 @@
+/// A list made with one element and only pushed to keeps its length past a
+/// `while true` loop that leaves by `break`, among the facts of many lists a
+/// method reads (#3311): `lits[0]` after the loop is proved. The facts of the
+/// goal's own names are asked first (bounding_nearest), so the free bounds of
+/// the other lists do not crowd out `lits.len() >= 1`, the shape of `analyze`
+/// in `packages/logic/src/sv_sat.nika`.
+struct Solver {
+	arena: Vec[u32],
+	activity: Vec[i64],
+	value: Vec[i64],
+	level: Vec[i64],
+	reason: Vec[i64],
+	unit: Vec[i64],
+	trail: Vec[u32],
+	limits: Vec[i64],
+	place: Vec[i64],
+	seen: Vec[bool],
+	bump: i64,
+}
+
+fn var_of(l: u32) -> i64 {
+	return (l >> 1) as i64
+}
+
+impl Solver {
+	fn decision_level(ref self) -> i64 {
+		return self.limits.len()
+	}
+
+	fn clause_id(ref self, c: i64) -> u32 {
+		return self.arena[c + 2]
+	}
+
+	fn bump_var(ref mut self, v: i64) {
+		self.activity[v] += self.bump
+	}
+
+	fn analyze(ref mut self, conflict: i64) -> Vec[u32] {
+		let current = self.decision_level()
+		let mut lits: Vec[u32] = [0]
+		let mut zero: Vec[i64] = []
+		let mut chain: Vec[u32] = [self.clause_id(conflict)]
+		let mut path = 0
+		let mut p: u32 = 0
+		let mut resolving = false
+		let mut c = conflict
+		let mut index = self.trail.len() - 1
+		while true {
+			let size = self.arena[c] as i64
+			let mut k = 0
+			while k < size {
+				let q = self.arena[c + 3 + k]
+				k += 1
+				if resolving && q == p {
+					continue
+				}
+				let v = var_of(q)
+				if self.seen[v] {
+					continue
+				}
+				self.seen[v] = true
+				if self.level[v] == 0 {
+					zero.push(v)
+					continue
+				}
+				self.bump_var(v)
+				if self.level[v] == current {
+					path += 1
+				} else {
+					lits.push(q)
+				}
+			}
+			while !self.seen[var_of(self.trail[index])] {
+				index -= 1
+			}
+			p = self.trail[index]
+			index -= 1
+			let v = var_of(p)
+			self.seen[v] = false
+			path -= 1
+			if path == 0 {
+				break
+			}
+			c = self.reason[v]
+			chain.push(self.clause_id(c))
+			resolving = true
+		}
+		lits[0] = p ^ 1
+		for v in zero {
+			self.seen[v] = false
+		}
+		return lits
+	}
+}
+
+fn main() throws {
+	let mut s = Solver {
+		arena: [2, 7, 0, 2, 4],
+		activity: [0, 0, 0],
+		value: [0, 0, 0],
+		level: [1, 1, 2],
+		reason: [-1, -1, -1],
+		unit: [-1, -1, -1],
+		trail: [4, 2],
+		limits: [0],
+		place: [-1, -1, -1],
+		seen: [false, false, false],
+		bump: 1,
+	}
+	let learned = s.analyze(0)
+	println(f"{learned.len()} {learned[0]}")
+}
