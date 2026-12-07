@@ -79,14 +79,12 @@ impl EmitState {
 		if fails {
 			ret = f" -> {self.rust_result()}<(), {channel}>"
 		}
-		let mut start: String = "start"
-		// A `main` that cannot pause starts nothing until something asks
-		// (ADR-270 D8), on a pool too: the pool starts at the first spawn
-		// that needs it (ADR-threads-v1 D2).
-		if !call_pauses(self.own_contracts, "main") {
-			start = "on_demand"
-		}
-		let mut text: String = "\n// ADR-303 D4: the runtime is running before the program's first\n// statement, so an operation inside it costs no thread wake-up. What\n// starts is the I/O worker; a pool for user code starts at the first\n// spawn where `user-pool` asks for more than one (ADR-threads-v1 D2).\n"
+		// ADR-303 D4 as amended (supervisor, 2026-12-06): every `main` starts
+		// the runtime when something first needs it, not before its first
+		// statement, a `main` that pauses too (ADR-270 D8 had this for one that
+		// cannot); the pool starts at the first spawn that needs it
+		// (ADR-threads-v1 D2), and the wrapper still drains at exit.
+		let mut text: String = "\n// ADR-303 D4: the runtime starts when the program first needs it; the\n// I/O worker at the first operation queued, a pool for user code at the\n// first spawn where `user-pool` asks for more than one (ADR-threads-v1\n// D2). The drain after the program's last statement is this wrapper's.\n"
 		let vis = if self.as_a_module() { "pub " } else { "" }
 		text = f"{text}#[allow(dead_code)]\n{vis}fn main(){ret} {{\n"
 		text = f"{text}    nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);\n"
@@ -103,7 +101,7 @@ impl EmitState {
 		// its body is its one entry (ADR-269 D20, #3254).
 		let body: String = "__nikaia_main"
 		text = f"{text}{self.fatal_registrations(world)}{self.crossing_registrations(world)}"
-		text = f"{text}    let nikaia_runtime = nikaia_std::rt::{start}(nikaia_std::rt::UserCode::{user_code});\n"
+		text = f"{text}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{user_code});\n"
 		// ADR-345 D4: where `process::Exit` may leave `main`, the process ends
 		// with its code after the drain.
 		let exits = main_exits(self.own_contracts)

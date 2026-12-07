@@ -1,0 +1,3 @@
+I/O threads before any input: 0
+read: first line
+I/O threads after reading input: 1

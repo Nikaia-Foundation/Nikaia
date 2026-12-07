@@ -111,6 +111,10 @@ pub struct Block {
 struct Chain {
     /// How many segments the block may hold, the current one included.
     budget: usize,
+    /// **The decision of the budget, where it is not taken yet** (ADR-327
+    /// D15 as amended, supervisor, 2026-12-06): `main`'s block decides when
+    /// it first needs more than its first segment, not before `main` runs.
+    undecided: Option<fn() -> usize>,
     /// Segments held beyond the current one: the parked ones and the runs.
     extra: usize,
     /// Segments that were current once and hold something still.
@@ -296,6 +300,7 @@ impl Block {
             held: [const { Cell::new(0) }; PAGES],
             chain: UnsafeCell::new(Chain {
                 budget: (bytes / BLOCK).max(1),
+                undecided: None,
                 extra: 0,
                 parked: Vec::new(),
                 numbered: HashMap::default(),
@@ -303,6 +308,43 @@ impl Block {
             }),
             outside: Cell::new(0),
         }
+    }
+
+    /// **A block whose budget `decide` gives, asked the first time the
+    /// budget matters** (ADR-327 D15 as amended, supervisor, 2026-12-06):
+    /// where it needs a second segment, a run, a value taken over or its
+    /// budget is asked. One segment until then, which needs no budget.
+    pub fn deciding(decide: fn() -> usize) -> Block {
+        let block = Block::with_budget(BLOCK);
+        // SAFETY: the block was made here and nothing else reaches it yet.
+        unsafe { (*block.chain.get()).undecided = Some(decide) };
+        block
+    }
+
+    /// Take the decision [`Block::deciding`] left, if it is still open.
+    #[inline]
+    fn settle(&self) {
+        // SAFETY: as in `next`; the borrow ends on this line.
+        if unsafe { (*self.chain.get()).undecided.is_some() } {
+            self.decide();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn decide(&self) {
+        // SAFETY: as in `next`; the borrow ends on this line, before `decide`
+        // runs, which may allocate and so reach this block again.
+        let Some(decide) = (unsafe { (*self.chain.get()).undecided.take() }) else {
+            return;
+        };
+        // What the decision reads and builds is the runtime's own (D9).
+        let bytes = {
+            let _outside = outside();
+            decide()
+        };
+        // SAFETY: as above.
+        unsafe { (*self.chain.get()).budget = (bytes / BLOCK).max(1) };
     }
 }
 
@@ -522,6 +564,7 @@ impl Block {
     #[cold]
     #[inline(never)]
     fn next(&self, pages: usize, size: usize, align: usize) -> Option<*mut u8> {
+        self.settle();
         {
             // SAFETY: the chain is reached only through its block, by the one
             // thread that polls the task, and no other borrow of it lives.
@@ -570,6 +613,7 @@ impl Block {
     /// **Whether the block holds what it holds within its budget** (D9): its
     /// segments and what it holds outside.
     fn within(&self) -> bool {
+        self.settle();
         // SAFETY: as in `next`; only read.
         let chain = unsafe { &*self.chain.get() };
         let segments = if self.start.get().is_null() {
@@ -597,6 +641,7 @@ impl Block {
     #[cold]
     #[inline(never)]
     fn whole(&self, segments: usize) -> Option<*mut u8> {
+        self.settle();
         // SAFETY: as in `next`.
         let chain = unsafe { &mut *self.chain.get() };
         if (1 + chain.extra + segments) * BLOCK + self.held_outside() > chain.budget * BLOCK {
@@ -808,7 +853,11 @@ pub fn budget_running(bytes: usize) {
     if let Some(block) = current() {
         // SAFETY: the chain is reached only through its block, by the thread
         // that polls the task, and no other borrow of it lives here.
-        unsafe { (*block.chain.get()).budget = (bytes / BLOCK).max(1) };
+        unsafe {
+            let chain = &mut *block.chain.get();
+            chain.undecided = None;
+            chain.budget = (bytes / BLOCK).max(1);
+        }
     }
 }
 
@@ -816,8 +865,11 @@ pub fn budget_running(bytes: usize) {
 /// what a part of the task run on another thread is given there, in a block
 /// of its own (ADR-async-v7 D20).
 pub fn budget_of_running() -> Option<usize> {
-    // SAFETY: as in `budget_running`; only read.
-    current().map(|block| unsafe { (*block.chain.get()).budget } * BLOCK)
+    current().map(|block| {
+        block.settle();
+        // SAFETY: as in `budget_running`; only read.
+        unsafe { (*block.chain.get()).budget * BLOCK }
+    })
 }
 
 /// **Count `bytes` held outside against the running block** (D9, D10):

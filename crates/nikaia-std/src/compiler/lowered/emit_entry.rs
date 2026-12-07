@@ -29,9 +29,7 @@ impl EmitState {
         if concurrent { user_code = "Concurrent"; }
         let mut ret: String = String::from("");
         if fails { ret = format!(" -> {}<(), {}>", self.rust_result(), channel); }
-        let mut start: &'static str = "start";
-        if !call_pauses(&self.own_contracts, "main") { start = "on_demand"; }
-        let mut text: String = String::from("\n// ADR-303 D4: the runtime is running before the program's first\n// statement, so an operation inside it costs no thread wake-up. What\n// starts is the I/O worker; a pool for user code starts at the first\n// spawn where `user-pool` asks for more than one (ADR-threads-v1 D2).\n");
+        let mut text: String = String::from("\n// ADR-303 D4: the runtime starts when the program first needs it; the\n// I/O worker at the first operation queued, a pool for user code at the\n// first spawn where `user-pool` asks for more than one (ADR-threads-v1\n// D2). The drain after the program's last statement is this wrapper's.\n");
         let vis = if self.as_a_module() { "pub " } else { "" };
         text = format!("{}#[allow(dead_code)]\n{}fn main(){} {{\n", text, vis, ret);
         text = format!("{}    nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);\n", text);
@@ -39,7 +37,7 @@ impl EmitState {
         text = format!("{}{}", text, reads);
         let body: &'static str = "__nikaia_main";
         text = format!("{}{}{}", text, self.fatal_registrations(world), self.crossing_registrations(world));
-        text = format!("{}    let nikaia_runtime = nikaia_std::rt::{}(nikaia_std::rt::UserCode::{});\n", text, start, user_code);
+        text = format!("{}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{});\n", text, user_code);
         let exits = main_exits(&self.own_contracts);
         let enter: &'static str = "let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); ";
         if call_pauses(&self.own_contracts, "main") { text = format!("{}    let outcome = nikaia_std::rt::main_body(|| {{ {}nikaia_std::rt::exec::block_on({}({})) }});\n", text, enter, body, passed); } else { text = format!("{}    let outcome = nikaia_std::rt::main_body(|| {{ {}{}({}) }});\n", text, enter, body, passed); }
