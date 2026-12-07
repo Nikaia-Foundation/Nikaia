@@ -1,0 +1,157 @@
+// Two lists that hold each other's positions are a found rule of their type
+// (ADR-prover-array-terms-v1 D3-D5, D8, #3386): `heap[place[v]] == v` where
+// `place[v] >= 0`, so `bump` hands `up` a position below `heap.len()` and
+// `up`'s first read `self.heap[start]` is proved. `Loose` writes its heap
+// without its places in `swap`, its rule is not found, and its `up` keeps
+// the check.
+
+struct Heap {
+	heap: Vec[i64],
+	place: Vec[i64],
+}
+
+impl Heap {
+	pub fn grow(ref mut self) {
+		self.place.push(-1)
+	}
+
+	pub fn add(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() && self.place[v] < 0 {
+			self.insert(v)
+		}
+	}
+
+	pub fn bump(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() && self.place[v] >= 0 {
+			self.up(self.place[v])
+		}
+	}
+
+	pub fn pop(ref mut self) -> i64 {
+		if self.heap.len() == 0 {
+			return -1
+		}
+		let top = self.heap[0]
+		let last = self.heap.len() - 1
+		let moved = self.heap[last]
+		self.heap[0] = moved
+		self.place[moved] = 0
+		self.heap.truncate(last)
+		self.place[top] = -1
+		if last > 0 {
+			self.down(0)
+		}
+		return top
+	}
+
+	fn above(ref self, a: i64, b: i64) -> bool {
+		return a < b
+	}
+
+	fn insert(ref mut self, v: i64) {
+		self.place[v] = self.heap.len()
+		self.heap.push(v)
+		self.up(self.heap.len() - 1)
+	}
+
+	fn up(ref mut self, start: i64) {
+		let mut i = start
+		let v = self.heap[i]
+		while i > 0 {
+			let parent = (i - 1) / 2
+			let u = self.heap[parent]
+			if !self.above(v, u) {
+				break
+			}
+			self.heap[i] = u
+			self.place[u] = i
+			i = parent
+		}
+		self.heap[i] = v
+		self.place[v] = i
+	}
+
+	fn down(ref mut self, start: i64) {
+		let mut i = start
+		let v = self.heap[i]
+		let n = self.heap.len()
+		while true {
+			let left = 2 * i + 1
+			if left >= n {
+				break
+			}
+			let right = left + 1
+			let child = if right < n && self.above(self.heap[right], self.heap[left]) {
+				right
+			} else {
+				left
+			}
+			let u = self.heap[child]
+			if !self.above(u, v) {
+				break
+			}
+			self.heap[i] = u
+			self.place[u] = i
+			i = child
+		}
+		self.heap[i] = v
+		self.place[v] = i
+	}
+}
+
+struct Loose {
+	heap: Vec[i64],
+	place: Vec[i64],
+}
+
+impl Loose {
+	pub fn grow(ref mut self) {
+		self.place.push(-1)
+	}
+
+	pub fn swap(ref mut self) {
+		if self.heap.len() >= 2 {
+			self.heap[0] = self.heap[1]
+		}
+	}
+
+	pub fn bump(ref mut self, v: i64) {
+		if v >= 0 && v < self.place.len() && self.place[v] >= 0 {
+			self.up(self.place[v])
+		}
+	}
+
+	fn up(ref mut self, start: i64) {
+		let mut i = start
+		let v = self.heap[i]
+		while i > 0 {
+			let parent = (i - 1) / 2
+			let u = self.heap[parent]
+			if v >= u {
+				break
+			}
+			self.heap[i] = u
+			self.place[u] = i
+			i = parent
+		}
+		self.heap[i] = v
+		self.place[v] = i
+	}
+}
+
+fn main() throws {
+	let mut h = Heap { heap: [], place: [] }
+	h.grow()
+	h.grow()
+	h.grow()
+	h.add(2)
+	h.add(0)
+	h.add(1)
+	h.bump(1)
+	println(f"{h.pop()} {h.pop()} {h.pop()} {h.pop()}")
+	let mut l = Loose { heap: [], place: [] }
+	l.grow()
+	l.swap()
+	l.bump(0)
+	println(f"{l.heap.len()}")
+}

@@ -1,0 +1,44 @@
+bounds in tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika: 33 indexes, 31 proved; 7 operations, 7 proved
+    19  self.place[v]        proved
+    25  self.place[v]        proved
+    26  self.place[v]        proved
+    34  self.heap[0]         proved
+    35  self.heap.len() - 1  proved
+    36  self.heap[last]      proved
+    37  self.heap[0]         proved
+    38  self.place[moved]    proved
+    40  self.place[top]      proved
+    52  self.place[v]        proved
+    54  self.heap.len() - 1  proved
+    59  self.heap[i]         checked: a name the loop on line 60 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    61  i - 1                proved
+    62  self.heap[parent]    proved
+    66  self.heap[i]         proved
+    67  self.place[u]        proved
+    70  self.heap[i]         proved
+    71  self.place[v]        proved
+    76  self.heap[i]         proved
+    79  2 * i + 1            proved
+    79  2 * i                proved
+    83  left + 1             proved
+    84  self.heap[right]     proved
+    84  self.heap[left]      proved
+    89  self.heap[child]     proved
+    93  self.heap[i]         proved
+    94  self.place[u]        proved
+    97  self.heap[i]         proved
+    98  self.place[v]        proved
+   114  self.heap[0]         proved
+   114  self.heap[1]         proved
+   119  self.place[v]        proved
+   120  self.place[v]        proved
+   126  self.heap[i]         checked: a name the loop on line 127 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+   128  i - 1                proved
+   129  self.heap[parent]    proved
+   133  self.heap[i]         proved
+   134  self.place[u]        proved
+   137  self.heap[i]         proved
+   138  self.place[v]        proved
+  derived  above: 0 <= a, 0 <= b, proved at the calls on lines 63, 84, 90
+  derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), proved at the calls on lines 42
+  derived  insert: 0 <= v, v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 20

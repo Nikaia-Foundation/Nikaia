@@ -339,6 +339,11 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
                     None => None,
                 }, || vec![].into());
                 if a != b && nested.contains(nikaia_std::index::as_text(&(format!("{}.{}", owner, a)))) && !dropped.contains(nikaia_std::index::as_text(&(format!("{}.{}[]", owner, a)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match inner_shapes.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |s| { AsRef::<str>::as_ref(&(s)) == AsRef::<str>::as_ref(&("empty")) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { out.push(BoundsRule { owner: nikaia_std::block::Text::from(owner.to_string()), kind: String::from("inner"), a: nikaia_std::block::Text::from(a.to_string()), b: nikaia_std::block::Text::from(b.to_string()), times: 1, plus: 0 }); }
+                let elements_b = nikaia_std::index::or(match built.get(nikaia_std::index::as_text(&(format!("{}.{}", owner, b)))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into()); #[allow(clippy::redundant_locals)] let elements_a = elements_a;
+                if a != b && whole.contains(nikaia_std::index::as_text(&(format!("{}.{}", owner, a)))) && whole.contains(nikaia_std::index::as_text(&(format!("{}.{}", owner, b)))) && !dropped.contains(nikaia_std::index::as_text(&(format!("{}.{}[]", owner, a)))) && !dropped.contains(nikaia_std::index::as_text(&(format!("{}.{}[]", owner, b)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match elements_a.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |s| { AsRef::<str>::as_ref(&(s)) == AsRef::<str>::as_ref(&("n:0")) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match elements_b.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |s| { AsRef::<str>::as_ref(&(s)) == AsRef::<str>::as_ref(&("n:0")) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && rules_pair_shape(program, owner, a, b, words) { out.push(BoundsRule { owner: nikaia_std::block::Text::from(owner.to_string()), kind: String::from("pair"), a: nikaia_std::block::Text::from(a.to_string()), b: nikaia_std::block::Text::from(b.to_string()), times: 1, plus: 0 }); }
             }
         }
     }
@@ -1569,6 +1574,7 @@ pub(crate) fn rules_claim(rule: &BoundsRule) -> String {
         "ascending" => format!("{} ascends: {}[i] <= {}[i + 1]", rule.a, rule.a, rule.a),
         "capped" => format!("every element of {} is in 0..{}.len()", rule.a, rule.b),
         "inner" => format!("every value of every inner list of {} is in 0..<{}.len()", rule.a, rule.b),
+        "pair" => format!("{}[{}[p]] == p, and {}[v] >= 0 gives {}[{}[v]] == v", rule.b, rule.a, rule.b, rule.a, rule.b),
         _ => format!("{} of {} and {}", rule.kind, rule.a, rule.b),
     }
 }
@@ -1584,6 +1590,7 @@ pub(crate) fn rules_found_by(rule: &BoundsRule) -> String {
         "ascending" => format!("every literal builds `{}` of at most one item", rule.a),
         "capped" => format!("a statement of its methods names `{}` beside `{}`, and every literal builds `{}` empty", rule.a, rule.b, rule.a),
         "inner" => format!("every literal builds `{}` of empty inner lists", rule.a),
+        "pair" => format!("a method writes `{}[i] = u` beside `{}[u] = i`, and every literal builds both empty", rule.a, rule.b),
         _ => String::from("the walk"),
     }
 }
@@ -1798,6 +1805,7 @@ pub(crate) fn rules_given(walk: &mut BoundsWalk, facts: &mut BoundsFacts, args: 
         }
         rules_give(walk, facts, &root, &owner, true, true, &nothing_changed(), &vec![]);
     }
+    rules_pair_given(walk, facts, args, words);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2129,7 +2137,7 @@ pub(crate) fn rules_exit(walk: &mut BoundsWalk, facts: &BoundsFacts, returned: O
     }, || "".into());
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
-        if rule.kind == "length" { if !walk.rule_failed.contains(&at) && !rules_same_length(walk, facts, rule, "self", &mut *ask) { walk.rule_failed.insert(at); } } else if rules_of_a_field(&rule.kind) { if rule.owner == self_owner && !walk.rule_failed.contains(&at) && !rules_field_holds(walk, facts, rule, "self", &mut *ask) { walk.rule_failed.insert(at); } } else if rule.kind == "capped" { if rule.owner == self_owner && !walk.rule_failed.contains(&at) && !rules_capped_holds(walk, facts, rule, "self", &mut *ask) { walk.rule_failed.insert(at); } } else if walk.checked_results.contains(&at) && !throwing {
+        if rule.kind == "pair" { if rule.owner == self_owner && !walk.rule_failed.contains(&at) && !rules_pair_holds(walk, facts, "self", rule, &mut *ask) { walk.rule_failed.insert(at); } } else if rule.kind == "length" { if !walk.rule_failed.contains(&at) && !rules_same_length(walk, facts, rule, "self", &mut *ask) { walk.rule_failed.insert(at); } } else if rules_of_a_field(&rule.kind) { if rule.owner == self_owner && !walk.rule_failed.contains(&at) && !rules_field_holds(walk, facts, rule, "self", &mut *ask) { walk.rule_failed.insert(at); } } else if rule.kind == "capped" { if rule.owner == self_owner && !walk.rule_failed.contains(&at) && !rules_capped_holds(walk, facts, rule, "self", &mut *ask) { walk.rule_failed.insert(at); } } else if walk.checked_results.contains(&at) && !throwing {
             if returned.is_none() {
                 walk.rule_failed.insert(at);
                 continue;
@@ -2150,6 +2158,7 @@ pub(crate) fn rules_lengths_hold(walk: &mut BoundsWalk, facts: &BoundsFacts, roo
         if rule.kind == "length" && rule.owner == owner && !walk.rule_failed.contains(&at) && !rules_same_length(walk, facts, rule, root, &mut *ask) { walk.rule_failed.insert(at); }
         if rules_of_a_field(&rule.kind) && rule.owner == owner && !walk.rule_failed.contains(&at) && !rules_field_holds(walk, facts, rule, root, &mut *ask) { walk.rule_failed.insert(at); }
         if rule.kind == "capped" && rule.owner == owner && !walk.rule_failed.contains(&at) && !rules_capped_holds(walk, facts, rule, root, &mut *ask) { walk.rule_failed.insert(at); }
+        if rule.kind == "pair" && rule.owner == owner && !walk.rule_failed.contains(&at) && !rules_pair_holds(walk, facts, root, rule, &mut *ask) { walk.rule_failed.insert(at); }
     } } } }
 }
 
@@ -2414,6 +2423,7 @@ pub(crate) fn rules_read_inside(walk: &mut BoundsWalk, base: &Expr, index: &Expr
 pub(crate) fn rules_loop_entry(walk: &mut BoundsWalk, facts: &BoundsFacts, changed: &BoundsChanged, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Vec<(String, i64)> {
     let mut kept: Vec<(String, i64)> = vec![];
     if !walk.checking { return kept; }
+    kept.extend(rules_pair_entry(walk, facts, changed, &mut *ask));
     for root in rules_loop_roots(&walk) {
         let owner = match match walk.rule_roots.get(nikaia_std::index::as_text(&root)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2437,6 +2447,7 @@ pub(crate) fn rules_loop_roots(walk: &BoundsWalk) -> Vec<String> {
 }
 
 pub(crate) fn rules_loop_give(walk: &mut BoundsWalk, facts: &mut BoundsFacts, kept: &[(String, i64)], changed: &BoundsChanged) {
+    rules_pair_give(walk, facts, kept);
     for root in rules_loop_roots(&walk) {
         let mut only: Vec<i64> = vec![];
         for (of, at) in kept.iter() {
@@ -2458,6 +2469,10 @@ pub(crate) fn rules_turn_end(walk: &mut BoundsWalk, facts: &BoundsFacts, ask: &m
     for (root, at) in kept.iter() {
         let at = nikaia_std::num::value(at);
         let rule = (*nikaia_std::index::get(&walk.rules, nikaia_std::index::at(at))).clone();
+        if rule.kind == "pair" {
+            if !walk.rule_failed.contains(&at) && !rules_pair_turn(walk, facts, root, &rule, &mut *ask) { walk.rule_failed.insert(at); }
+            continue;
+        }
         if !walk.rule_failed.contains(&at) && !rules_holds_here(walk, facts, &rule, root, &mut *ask) { walk.rule_failed.insert(at); }
     }
 }
@@ -2598,6 +2613,7 @@ pub(crate) fn rules_takes_away(method: &str) -> bool { method == "pop" || method
 pub(crate) fn rules_adds(method: &str) -> bool { method == "push" || method == "insert" || method == "extend" }
 
 pub(crate) fn rules_after_call(walk: &mut BoundsWalk, facts: &mut BoundsFacts, call: &Expr, receiver: Option<&str>, context: &BoundsContext, every: bool, written: &BoundsChanged) {
+    rules_pair_flush(walk, facts);
     let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
     let owner = match match walk.rule_roots.get(nikaia_std::index::as_text(&on)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2605,5 +2621,624 @@ pub(crate) fn rules_after_call(walk: &mut BoundsWalk, facts: &mut BoundsFacts, c
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     if nikaia_std::index::or(context.std_receivers.get(&node_key(call)), || "") != owner { return; }
     rules_give(walk, facts, on, &owner, false, every, written, &vec![]);
+}
+
+pub(crate) fn rules_pair_shape(program: &Program, owner: &str, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Impl { target, methods, .. } => {
+                if words.resolve(target.name) != owner { continue; }
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { body, .. } => { if rules_pair_block(body, a, b, words) { return true; } },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn rules_pair_block(block: &Block, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
+    let mut last: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for stmt in block.stmts.iter() {
+        let now = rules_pair_written(&stmt.node, words);
+        if now.len() == 3 && last.len() == 3 {
+            let fields = *unsafe { nikaia_std::proven::read(&last, (0) as usize) } == a && *unsafe { nikaia_std::proven::read(&now, (0) as usize) } == b || *unsafe { nikaia_std::proven::read(&last, (0) as usize) } == b && *unsafe { nikaia_std::proven::read(&now, (0) as usize) } == a;
+            if fields && *unsafe { nikaia_std::proven::read(&now, (1) as usize) } == *unsafe { nikaia_std::proven::read(&last, (2) as usize) } && *unsafe { nikaia_std::proven::read(&now, (2) as usize) } == *unsafe { nikaia_std::proven::read(&last, (1) as usize) } { return true; }
+        }
+        last = now;
+        for e in check_visit_stmt(&stmt.node) { for inner in check_visit_expr_blocks(e) { if rules_pair_block(inner, a, b, words) { return true; } } }
+        let inner = match &stmt.node {
+            Stmt::For { body, .. } => rules_pair_block(body, a, b, words),
+            Stmt::While { body, .. } => rules_pair_block(body, a, b, words),
+            _ => false,
+        };
+        if inner { return true; }
+    }
+    false
+}
+
+pub(crate) fn rules_pair_written(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    match stmt {
+        Stmt::Assign { target, op, value } => {
+            if op.is_some() { return out; }
+            match target {
+                Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); match base {
+                    Expr::Field { base: inner, name, .. } => {
+                        let inner = nikaia_std::boxed::open(inner); let name = *name;
+                        if rules_is_self(inner, words) {
+                            out.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+                            out.push(written_expression(words, rules_uncast(index)));
+                            out.push(written_expression(words, rules_uncast(value)));
+                        }
+                    },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+        },
+        _ => { },
+    }
+    out
+}
+
+pub(crate) fn rules_uncast(e: &Expr) -> &Expr {
+    match e {
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); rules_uncast(expr) },
+        _ => e,
+    }
+}
+
+pub(crate) fn rules_pair_free(program: &Program, owner: &str, method: &str, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Impl { target, methods, .. } => {
+                if words.resolve(target.name) != owner { continue; }
+                for m in methods.iter() {
+                    match &m.node {
+                        Item::Fn { name, body, .. } => {
+                            let name = *name;
+                            let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            if words.resolve(written) == method { return rules_pair_untouched(body, a, b, words); }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn rules_pair_untouched(block: &Block, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
+    for stmt in block.stmts.iter() {
+        for e in check_visit_stmt(&stmt.node) {
+            match e {
+                Expr::Field { base, name, .. } => {
+                    let base = nikaia_std::boxed::open(base); let name = *name;
+                    let field = words.resolve(name);
+                    if rules_is_self(base, words) && (field == a || field == b) { return false; }
+                },
+                Expr::MethodCall { receiver, .. } => {
+                    let receiver = nikaia_std::boxed::open(receiver);
+                    if rules_is_self(receiver, words) { return false; }
+                },
+                _ => { },
+            }
+            for inner in check_visit_expr_blocks(e) { if !rules_pair_untouched(inner, a, b, words) { return false; } }
+        }
+        let inner = match &stmt.node {
+            Stmt::For { body, .. } => rules_pair_untouched(body, a, b, words),
+            Stmt::While { body, .. } => rules_pair_untouched(body, a, b, words),
+            _ => true,
+        };
+        if !inner { return false; }
+    }
+    true
+}
+
+pub(crate) fn rules_pair_name(root: &str, rule: &BoundsRule, part: &str) -> String { format!("#pair:{}.{}:{}", root, rule.a, part) }
+
+pub(crate) fn rules_pair_fact(walk: &mut BoundsWalk, root: &str, rule: &BoundsRule, h: i64, w: i64) -> i64 {
+    let hv = walk.arena.var(&rules_pair_name(root, rule, "h"));
+    let wv = walk.arena.var(&rules_pair_name(root, rule, "w"));
+    let kx = walk.arena.var(&rules_pair_name(root, rule, "kx"));
+    let ax = walk.arena.var(&rules_pair_name(root, rule, "ax"));
+    let ky = walk.arena.var(&rules_pair_name(root, rule, "ky"));
+    let ay = walk.arena.var(&rules_pair_name(root, rule, "ay"));
+    let xs = walk.arena.var(&bounding_version_of(&format!("{}.{}", root, rule.a)));
+    let ys = walk.arena.var(&bounding_version_of(&format!("{}.{}", root, rule.b)));
+    let read_x = walk.arena.read(xs, ax);
+    let read_y = walk.arena.read(ys, ay);
+    let at_h = walk.arena.equal(hv, h);
+    let at_w = walk.arena.equal(wv, w);
+    let on_x = walk.arena.equal(kx, read_x);
+    let on_y = walk.arena.equal(ky, read_y);
+    let all = walk.arena.and(vec![at_h, at_w, on_x, on_y]);
+    walk.arena.or(vec![all])
+}
+
+pub(crate) fn rules_pair_hole(walk: &BoundsWalk, facts: &BoundsFacts, root: &str, rule: &BoundsRule) -> Option<(i64, i64)> {
+    let hn = rules_pair_name(root, rule, "h");
+    let wn = rules_pair_name(root, rule, "w");
+    for fact in facts.facts.iter() {
+        let fact = nikaia_std::num::value(fact);
+        let parts = match walk.arena.at(fact) {
+            logic::SolverTerm::Or(parts) => parts,
+            _ => continue,
+        };
+        if parts.len() != 1 { continue; }
+        let inner = match walk.arena.at(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) {
+            logic::SolverTerm::And(inner) => inner,
+            _ => continue,
+        };
+        if inner.len() != 4 { continue; }
+        let h = match rules_pair_side(walk, *unsafe { nikaia_std::proven::read(&inner, (0) as usize) }, &hn) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let w = match rules_pair_side(walk, *unsafe { nikaia_std::proven::read(&inner, (1) as usize) }, &wn) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        return Some((h, w));
+    }
+    None
+}
+
+pub(crate) fn rules_pair_side(walk: &BoundsWalk, eq: i64, name: &str) -> Option<i64> {
+    let (x, y) = match walk.arena.at(eq) {
+        logic::SolverTerm::Eq(x, y) => (x, y),
+        _ => return None,
+    };
+    match walk.arena.at(x) {
+        logic::SolverTerm::Var(ref n) => if n == name { Some(y) } else { None },
+        _ => None,
+    }
+}
+
+pub(crate) fn rules_pair_drop(walk: &BoundsWalk, facts: &mut BoundsFacts, root: &str, rule: &BoundsRule) {
+    let hn = rules_pair_name(root, rule, "h");
+    let mut kept: Vec<i64> = vec![];
+    for fact in facts.facts.iter() {
+        let fact = nikaia_std::num::value(fact);
+        if !walk.arena.mentions(fact, &hn) { kept.push(fact); }
+    }
+    facts.facts = kept;
+}
+
+pub(crate) fn rules_pair_set(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64) {
+    rules_pair_drop(&walk, facts, root, rule);
+    let fact = rules_pair_fact(walk, root, rule, h, w);
+    rules_hold(walk, facts, fact);
+}
+
+pub(crate) fn rules_pair_whole(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &str, rule: &BoundsRule) {
+    let none = walk.arena.int(-1);
+    rules_pair_set(walk, facts, root, rule, none, none);
+}
+
+pub(crate) fn rules_pair_lose(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &str, at: i64, rule: &BoundsRule) {
+    rules_pair_drop(&walk, facts, root, rule);
+    if walk.checking { walk.rule_failed.insert(at); }
+}
+
+pub(crate) fn rules_pair_holds(walk: &mut BoundsWalk, facts: &BoundsFacts, root: &str, rule: &BoundsRule, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> bool {
+    let (h, w) = match rules_pair_hole(&walk, facts, root, rule) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let none = walk.arena.int(-1);
+    let no_h = walk.arena.equal(h, none);
+    let no_w = walk.arena.equal(w, none);
+    let goal = walk.arena.and(vec![no_h, no_w]);
+    let proved = bounding_proves(walk, facts, goal, &mut *ask);
+    bounding_traced(walk, facts, goal, proved);
+    proved
+}
+
+pub(crate) fn rules_pair_find(walk: &mut BoundsWalk, facts: &BoundsFacts, t: i64, avoid: &collections::BTreeSet<String>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<String> {
+    let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for fact in facts.facts.iter() {
+        let fact = nikaia_std::num::value(fact);
+        walk.arena.variables(fact, &mut names);
+    }
+    let mut tried = 0;
+    for name in names.iter() {
+        if name.is_empty() || avoid.contains(nikaia_std::index::as_text(&name)) || name.contains('[') || name.contains('(') || name.contains('#') || name.contains('.') || name.contains(':') { continue; }
+        if tried >= 24 { return None; }
+        tried += 1;
+        let v = walk.arena.var(name);
+        let goal = walk.arena.equal(t, v);
+        if bounding_proves(walk, facts, goal, &mut *ask) { return Some(nikaia_std::block::Text::from(name.to_string())); }
+    }
+    None
+}
+
+pub(crate) fn rules_pair_inside_or(walk: &mut BoundsWalk, i: i64, len: i64, goal: i64) -> i64 {
+    let zero = walk.arena.int(0);
+    let low = walk.arena.lt(i, zero);
+    let high = walk.arena.ge(i, len);
+    walk.arena.or(vec![low, high, goal])
+}
+
+pub(crate) fn rules_pair_term(walk: &mut BoundsWalk, text: &str) -> i64 {
+    let n = text::parse_i64(text);
+    if n.is_some() { return walk.arena.int(nikaia_std::index::or(n, || 0)); }
+    walk.arena.var(text)
+}
+
+pub(crate) fn rules_pair_given(walk: &mut BoundsWalk, facts: &mut BoundsFacts, args: &[FnArg], words: &winnow_grammar::InternerContext) {
+    for (root, owner) in walk.rule_roots.copy_owned() {
+        if walk.pinned.contains(nikaia_std::index::as_text(&root)) { continue; }
+        if walk.shape.bound.contains(nikaia_std::index::as_text(&root)) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
+            if rule.kind == "pair" && rule.owner == owner && !walk.rule_failed.contains(&at) { rules_pair_whole(walk, facts, &root, rule); }
+        } } } }
+    }
+}
+
+pub(crate) fn rules_pair_built(walk: &mut BoundsWalk, facts: &mut BoundsFacts, names: &[winnow_grammar::Symbol], value: &Expr, words: &winnow_grammar::InternerContext) {
+    if names.len() != 1 { return; }
+    let ty = match value {
+        Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        _ => return,
+    };
+    let root = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
+    let owner = match match walk.rule_roots.get(nikaia_std::index::as_text(&root)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    if owner != ty || walk.pinned.contains(nikaia_std::index::as_text(&root)) { return; }
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
+        if rule.kind == "pair" && rule.owner == owner && !walk.rule_failed.contains(&at) { rules_pair_whole(walk, facts, &root, rule); }
+    } } } }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rules_pair_read(walk: &mut BoundsWalk, read: &Expr, base: &Expr, index: &Expr, facts: &mut BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) {
+    if walk.rules.is_empty() || walk.collecting { return; }
+    let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    for (root, owner) in walk.rule_roots.copy_owned() {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
+            if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(&at) { continue; }
+            let xs = format!("{}.{}", root, rule.a);
+            let ys = format!("{}.{}", root, rule.b);
+            if list != xs && list != ys { continue; }
+            let (h, w) = match rules_pair_hole(&walk, &facts, &root, rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let p = match bounding_lin(walk, index, &facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let t = match bounding_lin(walk, read, &facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let x_version = walk.arena.var(&bounding_version_of(&xs));
+            let y_version = walk.arena.var(&bounding_version_of(&ys));
+            let len_x = walk.arena.var(&length_of(&xs));
+            let zero = walk.arena.int(0);
+            let fact = if list == xs {
+                let back = walk.arena.read(y_version, t);
+                let home = walk.arena.equal(back, p);
+                let other = walk.arena.unequal(t, w);
+                let held = walk.arena.and(vec![home, other]);
+                let hole = walk.arena.equal(p, h);
+                let low = walk.arena.lt(p, zero);
+                let high = walk.arena.ge(p, len_x);
+                walk.arena.or(vec![hole, low, high, held])
+            } else {
+                let there = walk.arena.read(x_version, t);
+                let home = walk.arena.equal(there, p);
+                let inside = walk.arena.lt(t, len_x);
+                let open = walk.arena.unequal(t, h);
+                let held = walk.arena.and(vec![inside, open, home]);
+                let hole = walk.arena.equal(p, w);
+                let none = walk.arena.lt(t, zero);
+                walk.arena.or(vec![hole, none, held])
+            };
+            bounding_push(&walk, facts, fact);
+        } } } }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rules_pair_write(walk: &mut BoundsWalk, facts: &mut BoundsFacts, target: &Expr, op: Option<&BinaryOp>, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    walk.pair_pending.clear();
+    walk.pair_extra.clear();
+    if walk.rules.is_empty() { return; }
+    let base = match target {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); base },
+        _ => return,
+    };
+    let index = match target {
+        Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); index },
+        _ => return,
+    };
+    let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    for (root, owner) in walk.rule_roots.copy_owned() {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
+            if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(&at) { continue; }
+            let xs = format!("{}.{}", root, rule.a);
+            let ys = format!("{}.{}", root, rule.b);
+            if list != xs && list != ys { continue; }
+            let hole = rules_pair_hole(&walk, &facts, &root, rule);
+            if hole.is_none() || op.is_some() {
+                rules_pair_lose(walk, facts, &root, at, rule);
+                continue;
+            }
+            let (h, w) = match hole { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let next = if list == xs { rules_pair_put(walk, &facts, &root, rule, h, w, target, index, value, context, program, words, &mut *ask) } else { rules_pair_point(walk, &facts, &root, rule, h, w, index, value, context, program, words, &mut *ask) };
+            if next.is_none() {
+                rules_pair_lose(walk, facts, &root, at, rule);
+                continue;
+            }
+            let (nh, nw) = match next { Some(__nikaia_value) => __nikaia_value, None => continue };
+            walk.pair_pending.push((nikaia_std::block::Text::from(root.to_string()), at, nh, nw));
+        } } } }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rules_pair_put(walk: &mut BoundsWalk, facts: &BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64, target: &Expr, index: &Expr, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<(i64, i64)> {
+    let xs = format!("{}.{}", root, rule.a);
+    let ys = format!("{}.{}", root, rule.b);
+    let i = match bounding_lin(walk, index, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let len_x = walk.arena.var(&length_of(&xs));
+    let none = walk.arena.int(-1);
+    let x_version = walk.arena.var(&bounding_version_of(&xs));
+    let y_version = walk.arena.var(&bounding_version_of(&ys));
+    let avoid: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let u = bounding_lin(walk, value, facts, context, program, words);
+    if u.is_some() {
+        let written = nikaia_std::index::or(u, || 0);
+        let back = walk.arena.read(y_version, written);
+        let q = rules_pair_find(walk, facts, back, &avoid, &mut *ask);
+        if q.is_some() {
+            let at = walk.arena.var(nikaia_std::index::or(q.as_deref(), || ""));
+            let there = walk.arena.read(x_version, at);
+            let holds = walk.arena.equal(there, written);
+            if bounding_proves(walk, facts, holds, &mut *ask) {
+                let placed = walk.arena.equal(back, at);
+                walk.pair_extra.push(placed);
+                walk.pair_extra.push(holds);
+            }
+        }
+    }
+    let zero = walk.arena.int(0);
+    let low = walk.arena.ge(i, zero);
+    let high = walk.arena.lt(i, len_x);
+    walk.pair_extra.push(low);
+    walk.pair_extra.push(high);
+    let into = walk.arena.equal(i, h);
+    let goal = rules_pair_inside_or(walk, i, len_x, into);
+    if bounding_proves(walk, facts, goal, &mut *ask) { return Some((h, w)); }
+    let no_h = walk.arena.equal(h, none);
+    let no_w = walk.arena.equal(w, none);
+    let whole = walk.arena.and(vec![no_h, no_w]);
+    if !bounding_proves(walk, facts, whole, &mut *ask) { return None; }
+    let old = match bounding_lin(walk, target, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let name = match rules_pair_find(walk, facts, old, &avoid, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some((i, walk.arena.var(&name)))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rules_pair_point(walk: &mut BoundsWalk, facts: &BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64, index: &Expr, value: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<(i64, i64)> {
+    let xs = format!("{}.{}", root, rule.a);
+    let ys = format!("{}.{}", root, rule.b);
+    let u = match bounding_lin(walk, index, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let e = match bounding_lin(walk, value, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let len_x = walk.arena.var(&length_of(&xs));
+    let len_y = walk.arena.var(&length_of(&ys));
+    let zero = walk.arena.int(0);
+    let none = walk.arena.int(-1);
+    let x_version = walk.arena.var(&bounding_version_of(&xs));
+    let y_version = walk.arena.var(&bounding_version_of(&ys));
+    let at_h = walk.arena.read(x_version, h);
+    let to_h = walk.arena.equal(e, h);
+    let h_low = walk.arena.ge(h, zero);
+    let h_high = walk.arena.lt(h, len_x);
+    let h_holds = walk.arena.equal(at_h, u);
+    let closes = walk.arena.and(vec![to_h, h_low, h_high, h_holds]);
+    let below = walk.arena.lt(e, zero);
+    let closing = rules_pair_inside_or(walk, u, len_y, closes);
+    let lowering = rules_pair_inside_or(walk, u, len_y, below);
+    let is_w = walk.arena.equal(u, w);
+    let the_hole = rules_pair_inside_or(walk, u, len_y, is_w);
+    if bounding_proves(walk, facts, the_hole, &mut *ask) {
+        if bounding_proves(walk, facts, closing, &mut *ask) { return Some((none, none)); }
+        if bounding_proves(walk, facts, lowering, &mut *ask) { return Some((h, none)); }
+        return Some((h, w));
+    }
+    let old = walk.arena.read(y_version, u);
+    let apart = walk.arena.unequal(u, w);
+    let unplaced = walk.arena.lt(old, zero);
+    let away = walk.arena.and(vec![apart, unplaced]);
+    let outside = rules_pair_inside_or(walk, u, len_y, away);
+    if bounding_proves(walk, facts, outside, &mut *ask) {
+        if bounding_proves(walk, facts, closing, &mut *ask) { return Some((none, w)); }
+        if bounding_proves(walk, facts, lowering, &mut *ask) { return Some((h, w)); }
+        let no_w = walk.arena.equal(w, none);
+        if bounding_proves(walk, facts, no_w, &mut *ask) { return Some((h, u)); }
+        return None;
+    }
+    let avoid: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let q_name = match rules_pair_find(walk, facts, old, &avoid, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let q = walk.arena.var(&q_name);
+    let at_q = walk.arena.read(x_version, q);
+    let q_low = walk.arena.ge(q, zero);
+    let q_high = walk.arena.lt(q, len_x);
+    let q_holds = walk.arena.equal(at_q, u);
+    let moves = walk.arena.and(vec![q_low, q_high, q_holds, closes]);
+    let moving = rules_pair_inside_or(walk, u, len_y, moves);
+    if bounding_proves(walk, facts, moving, &mut *ask) { return Some((q, w)); }
+    None
+}
+
+pub(crate) fn rules_pair_flush(walk: &mut BoundsWalk, facts: &mut BoundsFacts) {
+    if walk.pair_pending.is_empty() && walk.pair_extra.is_empty() { return; }
+    for fact in walk.pair_extra.copy_owned() { bounding_push(&walk, facts, fact); }
+    for (root, at, h, w) in walk.pair_pending.copy_owned() {
+        let rule = (*nikaia_std::index::get(&walk.rules, nikaia_std::index::at(at))).clone();
+        rules_pair_set(walk, facts, &root, &rule, h, w);
+    }
+    walk.pair_pending.clear();
+    walk.pair_extra.clear();
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rules_pair_call(walk: &mut BoundsWalk, facts: &mut BoundsFacts, receiver: Option<&str>, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    walk.pair_pending.clear();
+    walk.pair_extra.clear();
+    if walk.rules.is_empty() { return; }
+    let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
+    for (root, owner) in walk.rule_roots.copy_owned() {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
+            if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(&at) { continue; }
+            let xs = format!("{}.{}", root, rule.a);
+            let ys = format!("{}.{}", root, rule.b);
+            if on == root {
+                if rules_pair_free(program, &owner, method, &rule.a, &rule.b, words) { continue; }
+                if walk.checking && !rules_pair_holds(walk, &facts, &root, rule, &mut *ask) {
+                    walk.rule_failed.insert(at);
+                    continue;
+                }
+                let none = walk.arena.int(-1);
+                walk.pair_pending.push((nikaia_std::block::Text::from(root.to_string()), at, none, none));
+                continue;
+            }
+            if on != xs && on != ys { continue; }
+            if keeps_length(method) && keeps_items(method) { continue; }
+            let hole = rules_pair_hole(&walk, &facts, &root, rule);
+            if hole.is_none() {
+                rules_pair_lose(walk, facts, &root, at, rule);
+                continue;
+            }
+            let (h, w) = match hole { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let next = rules_pair_grow(walk, &facts, &root, rule, h, w, on, method, args, context, program, words, &mut *ask);
+            if next.is_none() {
+                rules_pair_lose(walk, facts, &root, at, rule);
+                continue;
+            }
+            let (nh, nw) = match next { Some(__nikaia_value) => __nikaia_value, None => continue };
+            walk.pair_pending.push((nikaia_std::block::Text::from(root.to_string()), at, nh, nw));
+        } } } }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn rules_pair_grow(walk: &mut BoundsWalk, facts: &BoundsFacts, root: &str, rule: &BoundsRule, h: i64, w: i64, on: &str, method: &str, args: &[Expr], context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<(i64, i64)> {
+    let xs = format!("{}.{}", root, rule.a);
+    let ys = format!("{}.{}", root, rule.b);
+    if args.len() != 1 { return None; }
+    let given = match bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let len_x = walk.arena.var(&length_of(&xs));
+    let zero = walk.arena.int(0);
+    let none = walk.arena.int(-1);
+    if on == xs && method == "push" {
+        let y_version = walk.arena.var(&bounding_version_of(&ys));
+        let back = walk.arena.read(y_version, given);
+        let is_w = walk.arena.equal(given, w);
+        let placed = walk.arena.equal(back, len_x);
+        let goal = walk.arena.and(vec![is_w, placed]);
+        if bounding_proves(walk, facts, goal, &mut *ask) { return Some((h, none)); }
+        return None;
+    }
+    if on == xs && method == "truncate" {
+        let is_h = walk.arena.equal(given, h);
+        let one = walk.arena.int(1);
+        let longer = walk.arena.add(given, one);
+        let last = walk.arena.equal(len_x, longer);
+        let goal = walk.arena.and(vec![is_h, last]);
+        if bounding_proves(walk, facts, goal, &mut *ask) { return Some((none, w)); }
+        return None;
+    }
+    if on == ys && method == "push" {
+        let below = walk.arena.lt(given, zero);
+        if bounding_proves(walk, facts, below, &mut *ask) { return Some((h, w)); }
+    }
+    None
+}
+
+pub(crate) fn rules_pair_entry(walk: &mut BoundsWalk, facts: &BoundsFacts, changed: &BoundsChanged, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Vec<(String, i64)> {
+    let mut kept: Vec<(String, i64)> = vec![];
+    for (root, owner) in walk.rule_roots.copy_owned() {
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
+            if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(&at) { continue; }
+            let xs = format!("{}.{}", root, rule.a);
+            let ys = format!("{}.{}", root, rule.b);
+            if !rules_writes(changed, &xs) && !rules_writes(changed, &ys) { continue; }
+            if rules_pair_hole(&walk, facts, &root, rule).is_none() {
+                walk.rule_failed.insert(at);
+                continue;
+            }
+            if !rules_pair_holds(walk, facts, &root, rule, &mut *ask) {
+                walk.rule_failed.insert(at);
+                continue;
+            }
+            let hole = rules_pair_moving(walk, facts, &xs, changed, &mut *ask);
+            if hole.is_empty() { kept.push((format!("{}|-1|-1", root), at)); } else { kept.push((format!("{}|{}", root, hole), at)); }
+        } } } }
+    }
+    kept
+}
+
+#[inline(always)]
+pub(crate) fn rules_pair_moving(walk: &mut BoundsWalk, facts: &BoundsFacts, xs: &str, changed: &BoundsChanged, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> String {
+    let len_x = walk.arena.var(&length_of(xs));
+    let zero = walk.arena.int(0);
+    let x_version = walk.arena.var(&bounding_version_of(xs));
+    for name in changed.values.iter() {
+        if name.contains('.') || name.contains('[') || name.contains('#') { continue; }
+        let i = walk.arena.var(name);
+        let low = walk.arena.ge(i, zero);
+        let high = walk.arena.lt(i, len_x);
+        let inside = walk.arena.and(vec![low, high]);
+        if !bounding_proves(walk, facts, inside, &mut *ask) { continue; }
+        let at = walk.arena.read(x_version, i);
+        let v = match rules_pair_find(walk, facts, at, &changed.values, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        return format!("{}|{}", name, v);
+    }
+    String::from("")
+}
+
+pub(crate) fn rules_pair_give(walk: &mut BoundsWalk, facts: &mut BoundsFacts, kept: &[(String, i64)]) {
+    for (encoded, at) in kept.iter() {
+        let at = nikaia_std::num::value(at);
+        let rule = (*nikaia_std::index::get(&walk.rules, nikaia_std::index::at(at))).clone();
+        if rule.kind != "pair" { continue; }
+        let parts: Vec<&str> = encoded.split('|').collect::<Vec<_>>();
+        if parts.len() != 3 { continue; }
+        let h = rules_pair_term(walk, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
+        let w = rules_pair_term(walk, *unsafe { nikaia_std::proven::read(&parts, (2) as usize) });
+        rules_pair_set(walk, facts, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, &rule, h, w);
+    }
+}
+
+pub(crate) fn rules_pair_turn(walk: &mut BoundsWalk, facts: &BoundsFacts, encoded: &str, rule: &BoundsRule, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> bool {
+    let parts: Vec<&str> = encoded.split('|').collect::<Vec<_>>();
+    if parts.len() != 3 { return false; }
+    let (h, w) = match rules_pair_hole(&walk, facts, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, rule) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let head_h = rules_pair_term(walk, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
+    let head_w = rules_pair_term(walk, *unsafe { nikaia_std::proven::read(&parts, (2) as usize) });
+    let same_h = walk.arena.equal(h, head_h);
+    let same_w = walk.arena.equal(w, head_w);
+    let goal = walk.arena.and(vec![same_h, same_w]);
+    let proved = bounding_proves(walk, facts, goal, &mut *ask);
+    bounding_traced(walk, facts, goal, proved);
+    proved
+}
+
+pub(crate) fn rules_pair_join(walk: &mut BoundsWalk, facts: &mut BoundsFacts, then_facts: &BoundsFacts, else_facts: &BoundsFacts, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    if walk.rules.is_empty() { return; }
+    for (root, owner) in walk.rule_roots.copy_owned() {
+        for rule in walk.rules.copy_owned() {
+            if rule.kind != "pair" || rule.owner != owner { continue; }
+            if rules_pair_hole(&walk, &facts, &root, &rule).is_some() { continue; }
+            let (h1, w1) = match rules_pair_hole(&walk, then_facts, &root, &rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let (h2, w2) = match rules_pair_hole(&walk, else_facts, &root, &rule) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if bounding_same(&walk.arena, h1, h2) && bounding_same(&walk.arena, w1, w2) {
+                rules_pair_set(walk, facts, &root, &rule, h1, w1);
+                continue;
+            }
+            if rules_pair_holds(walk, then_facts, &root, &rule, &mut *ask) && rules_pair_holds(walk, else_facts, &root, &rule, &mut *ask) { rules_pair_whole(walk, facts, &root, &rule); }
+        }
+    }
 }
 
