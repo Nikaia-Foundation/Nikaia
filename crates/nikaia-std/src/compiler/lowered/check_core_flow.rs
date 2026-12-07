@@ -1636,7 +1636,14 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         state.facts.dropped_catches.insert(node_key(guarded_expr));
         return check_core_stmt_unit();
     }
-    let value = nikaia_std::index::or(literal, || handled.into());
+    let mut parts_built: Option<Ty> = None;
+    if literal.is_none() {
+        match tail_value_of(handler) {
+            Some(tail) => { parts_built = state.tuple_text_parts(world, &answers, tail, &handled); },
+            None => { },
+        }
+    }
+    let value = nikaia_std::index::or(literal, || nikaia_std::index::or(parts_built, || handled.into()).into());
     match guarded_expr {
         Expr::Spawn { written_async, .. } => {
             let written_async = *written_async;

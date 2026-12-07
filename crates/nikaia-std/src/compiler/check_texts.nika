@@ -400,6 +400,60 @@ impl CheckState {
 		return null
 	}
 
+	/// **The text literals of a tuple written beside parts that are not text**
+	/// (ADR-text-representation-v2 D4, #3281): `("x", 0)` where a `(String,
+	/// i64)` is wanted builds its `"x"` as text of its own, part by part, as
+	/// `text_literal` does for a tuple of text alone; every other part keeps
+	/// the type `found` gave it. Nothing where no part is such a literal.
+	fn tuple_text_parts(
+		ref mut self,
+		world: ref CheckWorld,
+		want: ref Ty,
+		value: ref Expr,
+		found: ref Ty,
+	) -> Ty? sync {
+		let parts: ref Vec[Expr] = match value {
+			Expr::Tuple(parts, _) => parts,
+			else => return null,
+		}
+		let wanted: Vec[Ty] = match want {
+			Ty::Tuple(each) => each.clone(),
+			else => return null,
+		}
+		let each: Vec[Ty] = match found {
+			Ty::Tuple(each) => each.clone(),
+			else => return null,
+		}
+		if parts.len() == 0 || wanted.len() != parts.len() || each.len() != parts.len() {
+			return null
+		}
+		let mut built = false
+		let mut out: Vec[Ty] = []
+		let mut i = 0
+		while i < parts.len() {
+			let mut ty = each[i].clone()
+			if a_text_literal_expr(parts[i]) {
+				let made = self.text_literal(world, wanted[i], parts[i], true)
+				if made != null {
+					ty = made ?? ty
+					built = true
+				}
+			} else {
+				let inner = self.tuple_text_parts(world, wanted[i], parts[i], each[i])
+				if inner != null {
+					ty = inner ?? ty
+					built = true
+				}
+			}
+			out.push(ty)
+			i += 1
+		}
+		if !built {
+			return null
+		}
+		return Ty::Tuple(out)
+	}
+
 	/// **A plain arm beside a `null` is `Some`** (ADR-279): every end of the
 	/// arm that is not `null` is recorded.
 	fn some_at_the_tails(ref mut self, arm: ref Expr) sync {

@@ -2715,8 +2715,15 @@ pub(crate) fn check_core_stmt_an_any_order_lock(state: &mut CheckState, world: &
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_emit<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span) -> Ty {
     let found = check_core_expr(state, world, host, value, span);
-    match state.emitting {
-        Some(ref item) => { state.expect_type(world, &found, &item.clone(), span, "argument", &mut |was, wanted| { format!("This `emit` hands over `{}`, but the `@stream` entry's items are `{}`.", was, wanted) }); },
+    let items: Option<Ty> = match state.emitting.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    match items {
+        Some(ref item) => {
+            let given = nikaia_std::index::or(state.text_literal(world, item, value, true), || found.into());
+            state.expect_type(world, &given, &item.clone(), span, "argument", &mut |was, wanted| { format!("This `emit` hands over `{}`, but the `@stream` entry's items are `{}`.", was, wanted) });
+        },
         None => {
             let notes: Vec<String> = vec![String::from("An item goes to the walk of a `@stream` entry (ADR-grammar-typed-read-v2 D7): `for item in G::entry(input)` sees it as the parser produces it. A function, or a rule no `@stream` entry reaches, has no walk to hand it to.")];
             let help: String = if state.inside_an_action.is_some() { String::from("Reach this rule from a `@stream` entry, `@stream entry rule items -> Item = ...`, or let the action build its value instead.") } else { String::from("Return the value instead, or emit it from the action of a rule a `@stream` entry reaches.") }; #[allow(clippy::redundant_locals)] let notes = notes;
