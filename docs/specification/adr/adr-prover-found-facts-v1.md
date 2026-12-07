@@ -377,6 +377,23 @@ changes.
 outside the program and does not prove a derived bound of an index on it is
 refused, `NK1302`.
 
+*Widened (supervisor, 2026-12-07, #3386, built under #3454):* derived preconditions and a
+type's found rules settle to a fixed point over the package, as frames do
+(D12). When a callee's derived precondition or a type's found rule changes
+after a caller was walked, that caller is walked again with the new facts,
+and its new answer replaces the one it gave before instead of being
+intersected with it; the walk goes on in rounds until no proposal changes. A
+round may read only facts settled in the round before it, so the order in
+which functions are walked does not change the result. Soundness does not
+rest on the rounds: every derived precondition left at the end is an
+obligation at each call site, asked against the final facts, and one that
+does not hold is removed as above. The rounds are bounded by the number of
+functions in the package's call graph; at the bound the walk keeps the last
+round whose obligations all hold.
+
+Decided by the supervisor as obvious under the language principles
+(`docs/supervisor.md`, *Language decisions*).
+
 ### D12 — What a function may change is derived from its body.
 
 For every function the walk derives its **frame**: the paths it may write
