@@ -321,7 +321,7 @@ impl EmitState {
             out.push("        use nikaia_std::block::names::{format, vec};\n");
         }
         walk.grammar_bytes = bytes;
-        walk.grammar_name = nikaia_std::block::Text::from(name.to_string());
+        walk.grammar_name = emit_text(world, def.name);
         self.emit_grammar_body(world, walk, out, host, def, name, bytes)?;
         walk.grammar_bytes = false;
         Ok(())
@@ -571,7 +571,7 @@ impl EmitState {
         }
         Ok(())
     }
-    pub(crate) fn emit_stream_header(&self, walk: &EmitWalk, out: &mut EmitOut, rule_name: &str) { if !walk.grammar_bytes && self.facts.awaited_stream_rules.contains(nikaia_std::index::as_text(&(format!("{}::{}", walk.grammar_name, rule_name)))) { out.push("        #[stream(each, async)]\n"); } else { out.push("        #[stream(each)]\n"); } }
+    pub(crate) fn emit_stream_header(&self, walk: &EmitWalk, out: &mut EmitOut, rule_name: &str) { if self.facts.awaited_stream_rules.contains(nikaia_std::index::as_text(&(format!("{}::{}", walk.grammar_name, rule_name)))) { out.push("        #[stream(each, async)]\n"); } else { out.push("        #[stream(each)]\n"); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]

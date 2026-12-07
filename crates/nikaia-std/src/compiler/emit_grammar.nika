@@ -667,7 +667,7 @@ impl EmitState {
 			out.push("        use nikaia_std::block::names::{format, vec};\n")
 		}
 		walk.grammar_bytes = bytes
-		walk.grammar_name = name.clone()
+		walk.grammar_name = emit_text(world, def.name)
 		self.emit_grammar_body(world, walk, out, host, def, name, bytes)
 		walk.grammar_bytes = false
 	}
@@ -1183,10 +1183,9 @@ impl EmitState {
 		// **Walked over a `net::Stream`, the entry is awaited too** (#3431,
 		// decision B′): `async` adds `parse_<rule>_reader_each_async` beside
 		// the blocking entries, and a rule no such walk reads expands as
-		// before, token for token.
-		if !walk.grammar_bytes
-			&& self.facts.awaited_stream_rules.contains(f"{walk.grammar_name}::{rule_name}")
-		{
+		// before, token for token. The copy over bytes is the one the walk
+		// reads (#3465), so the grammar's own name keys it.
+		if self.facts.awaited_stream_rules.contains(f"{walk.grammar_name}::{rule_name}") {
 			out.push("        #[stream(each, async)]\n")
 		} else {
 			out.push("        #[stream(each)]\n")
