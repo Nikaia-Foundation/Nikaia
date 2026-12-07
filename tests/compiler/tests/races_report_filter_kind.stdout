@@ -1,0 +1,9 @@
+-- stdout
+stdout: p.nika:14 and p.nika:15, task `println`: allowed: whole lines
+stdout: p.nika:33 and p.nika:34, task `print`: refused
+-- shared:total
+shared `total`: p.nika:16 and p.nika:17, task `SharedMut::update`: allowed: commuting
+-- file:f
+file `f (opened on line 21)`: p.nika:20 and p.nika:24, task `fs::open`: allowed: whole lines
+-- stderr, met nowhere
+no task meets anything here

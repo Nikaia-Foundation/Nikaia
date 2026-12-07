@@ -197,6 +197,27 @@ pub fn verdict_beside(earlier: ref Operation, later: ref Operation) -> Verdict {
 	return Verdict::Overlap
 }
 
+/// **What was decided for two reached resources beside each other**
+/// (ADR-races-v1 D6): `null` where they do not meet, `refused` where they
+/// meet and the order matters, else the reason the order is open -
+/// `allowed: whole lines`, `allowed: commuting` or `allowed: marked`
+/// (`SharedMut::any_order`). `nikaia build --races` lists each.
+pub fn meeting_status(a: ref Reached, b: ref Reached) -> String? {
+	if !a.conflicts_with(b) {
+		return null
+	}
+	if !a.in_any_order(b) {
+		return "refused"
+	}
+	if a.how == "line" {
+		return "allowed: whole lines"
+	}
+	if a.how == "any_order" {
+		return "allowed: marked"
+	}
+	return "allowed: commuting"
+}
+
 /// **The streams two tasks write whole lines of in any order**
 /// (ADR-races-v1 D1, D8): each pair of their writes [`verdict_beside`] lets
 /// through as lines, `stdout` or `stderr`, into `into`. `nikaia test`

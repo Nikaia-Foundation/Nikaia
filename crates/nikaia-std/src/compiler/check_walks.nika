@@ -7,6 +7,7 @@
 // `check_visit.nika` and asks the host for the holes of a literal.
 
 use std::collections
+use std::text
 
 /// What a contract is not pure for, in a word the message says: it can pause,
 /// it can fail, it changes what it is called on, it touches something outside
@@ -614,9 +615,14 @@ fn check_walks_note_handle(
 		}
 	}
 	let named = literal_text(args[0])
+	// **A path not known when building** is the handle's binding and the
+	// node of its opening, `name#node`, which `nikaia build --races` shows
+	// as the binding and the line (ADR-races-v1 D6): `unknown` keeps every
+	// comparison from reading it as a name.
+	let shown = named?.clone() ?? f"{name}#{id_of(value)}"
 	let file = Reached {
 		kind: "file",
-		named: named?.clone(),
+		named: shown.clone(),
 		unknown: named == null,
 		write: false,
 		how: "",
@@ -625,7 +631,7 @@ fn check_walks_note_handle(
 	let reach = if append {
 		Reached {
 			kind: "file",
-			named: named?.clone(),
+			named: shown.clone(),
 			unknown: named == null,
 			write: true,
 			how: "line",
@@ -1126,13 +1132,18 @@ fn check_walks_a_lambda_against_itself(
 		callee: "",
 	}
 	streams_in_any_order(own, own, state.facts.order_free)
+	let start = world.here.spans.get(id_of(lambda))?.start ?? span.start
+	let end = world.here.spans.get(id_of(lambda))?.end ?? span.end
+	let mut rows: Vec[CheckRace] = []
+	for operation in operations {
+		check_walks_note_races(world, operation, operation, start, start, rows)
+	}
+	state.facts.races.extend(rows.drain())
 	let found = verdict_beside(own, own)
 	if found.is_overlap() {
 		return
 	}
 	let why = capitalised(found.why())
-	let start = world.here.spans.get(id_of(lambda))?.start ?? span.start
-	let end = world.here.spans.get(id_of(lambda))?.end ?? span.end
 	let at = Span { start: start, end: end }
 	state.findings.push(check_refusal(
 		"NK2104",
@@ -1150,34 +1161,123 @@ fn check_walks_a_lambda_against_itself(
 /// that says so; `null` where either cannot be accounted for or they meet on
 /// nothing. The streams they write lines of in any order go into `free`.
 fn check_walks_task_clash(
+	world: ref CheckWorld,
 	earlier: ref CheckWalksTask,
 	later: ref CheckWalksTask,
 	mut free: collections::BTreeSet[String],
+	mut rows: Vec[CheckRace],
 ) -> Verdict? {
+	if earlier.operations == null || later.operations == null {
+		let call = earlier.untouched?.clone() ?? later.untouched?.clone() ?? return null
+		rows.push(check_walks_unchecked(call, earlier.span.start, later.span.start))
+		return null
+	}
 	let first = earlier.operations ?? return null
 	let second = later.operations ?? return null
-	return check_walks_operations_clash(first, second, free)
+	return check_walks_operations_clash(
+		world,
+		first,
+		second,
+		earlier.span.start,
+		later.span.start,
+		free,
+		rows,
+	)
 }
 
 /// The first pair of `first` and `second` that meets on a resource one of
 /// them writes, as its verdict; `null` where none does. The streams the
-/// pairs before it write lines of in any order go into `free`
-/// (ADR-races-v1 D8).
+/// pairs write lines of in any order go into `free` (ADR-races-v1 D8), and
+/// every place they meet into `rows`, `first` at `at` and `second` at
+/// `beside` (D6).
 fn check_walks_operations_clash(
+	world: ref CheckWorld,
 	first: ref Vec[Operation],
 	second: ref Vec[Operation],
+	at: u32,
+	beside: u32,
 	mut free: collections::BTreeSet[String],
+	mut rows: Vec[CheckRace],
 ) -> Verdict? {
+	let mut verdict: Verdict? = null
 	for a in first {
 		for b in second {
 			streams_in_any_order(a, b, free)
-			let found = verdict_beside(a, b)
-			if !found.is_overlap() {
-				return found
+			check_walks_note_races(world, a, b, at, beside, rows)
+			if verdict == null {
+				let found = verdict_beside(a, b)
+				if !found.is_overlap() {
+					verdict = found
+				}
 			}
 		}
 	}
-	return null
+	return verdict
+}
+
+/// **Each place two operations meet** (ADR-races-v1 D6), one row a pair of
+/// what they reach that meet, with what was decided (`meeting_status`).
+fn check_walks_note_races(
+	world: ref CheckWorld,
+	a: ref Operation,
+	b: ref Operation,
+	at: u32,
+	beside: u32,
+	mut rows: Vec[CheckRace],
+) {
+	for x in a.reaches {
+		for y in b.reaches {
+			let status = meeting_status(x, y) ?? continue
+			// The named half is the more useful one to show.
+			let other = (x.named == null || x.unknown) && y.named != null && !y.unknown
+			let kind = if other { y.kind.clone() } else { x.kind.clone() }
+			let named = if other { y.named?.clone() ?? "" } else { x.named?.clone() ?? "" }
+			let unknown = if other { y.unknown } else { x.unknown }
+			let callee = if other { b.callee.clone() } else { a.callee.clone() }
+			let mut resource = named.clone()
+			let mut opened: i64 = -1
+			if kind == "file" && unknown {
+				let split = named.rsplit_once("#")
+				if split != null {
+					let (binding, node) = split ?? ("", "")
+					resource = f"{binding}"
+					let id = text::parse_i64(node) ?? -1
+					if id >= 0 {
+						let start = world.here.spans.get(id as u32)?.start ?? 0
+						opened = start as i64
+					}
+				}
+			}
+			// A `SharedMut`'s door reaches it as a lock; `--races` names
+			// the two apart (`shared`, `lock`).
+			let shown = if kind == "lock" && callee.starts_with("SharedMut::") { "shared" } else {
+				kind.clone()
+			}
+			rows.push(CheckRace {
+				kind: shown,
+				resource: resource,
+				opened: opened,
+				first: at,
+				second: beside,
+				task: if a.callee.is_empty() { b.callee.clone() } else { a.callee.clone() },
+				status: status,
+			})
+		}
+	}
+}
+
+/// The row of a meeting not checked (`NK2127`): what `call` touches is not
+/// known (ADR-races-v1 D6).
+fn check_walks_unchecked(call: String, at: u32, beside: u32) -> CheckRace {
+	return CheckRace {
+		kind: "unknown",
+		resource: call.clone(),
+		opened: -1,
+		first: at,
+		second: beside,
+		task: call,
+		status: "unchecked",
+	}
 }
 
 /// Whether a statement starts a task or a child task where it stands, outside
@@ -1310,6 +1410,7 @@ fn check_walks_window(
 	tasks: ref Vec[CheckWalksTask],
 	mut out: Vec[CheckFinding],
 	mut free: collections::BTreeSet[String],
+	mut rows: Vec[CheckRace],
 	mut handles: collections::BTreeMap[String, CheckWalksHandle],
 ) {
 	for stmt in block.stmts {
@@ -1343,6 +1444,7 @@ fn check_walks_window(
 						tasks,
 						out,
 						free,
+						rows,
 						inner,
 					)
 				}
@@ -1389,6 +1491,7 @@ fn check_walks_window(
 			if task.operations == null {
 				let call = task.untouched ?? continue
 				check_walks_warn_once(out, task.span, call, true)
+				rows.push(check_walks_unchecked(call.clone(), task.span.start, stmt.span.start))
 				continue
 			}
 			let operations = task.operations ?? continue
@@ -1410,12 +1513,21 @@ fn check_walks_window(
 					)
 						?? break
 					check_walks_warn_once(out, stmt.span, call, false)
+					rows.push(check_walks_unchecked(call.clone(), task.span.start, stmt.span.start))
 					break
 				}
 				main = found ?? break
 				read = true
 			}
-			let clash = check_walks_operations_clash(operations, main, free)
+			let clash = check_walks_operations_clash(
+				world,
+				operations,
+				main,
+				task.span.start,
+				stmt.span.start,
+				free,
+				rows,
+			)
 			if clash != null {
 				let verdict = clash ?? Verdict::NotAccountedFor
 				let why = capitalised(verdict.why())
@@ -1568,8 +1680,13 @@ impl CheckState {
 		let mut beside: Vec[CheckFinding] = []
 		let mut free: collections::BTreeSet[String] = collections::BTreeSet()
 		let mut handles: collections::BTreeMap[String, CheckWalksHandle] = collections::BTreeMap()
-		check_walks_window(self, world, walking, block, group, tasks, beside, free, handles)
+		let mut rows: Vec[CheckRace] = []
+		check_walks_window(self, world, walking, block, group, tasks, beside, free, rows, handles)
 		self.findings.extend(beside.drain())
+		for row in rows {
+			self.facts.races.push(row.clone())
+		}
+		rows.clear()
 		for stream in free {
 			self.facts.order_free.insert(stream.clone())
 		}
@@ -1597,7 +1714,7 @@ impl CheckState {
 				if !before || inside || held || later.span.start as i64 >= earlier.until {
 					continue
 				}
-				let clash = check_walks_task_clash(earlier, later, free)
+				let clash = check_walks_task_clash(world, earlier, later, free, rows)
 				if clash != null {
 					let verdict = clash ?? Verdict::NotAccountedFor
 					let why = capitalised(verdict.why())
@@ -1620,6 +1737,9 @@ impl CheckState {
 		}
 		for stream in free {
 			self.facts.order_free.insert(stream.clone())
+		}
+		for row in rows {
+			self.facts.races.push(row.clone())
 		}
 	}
 

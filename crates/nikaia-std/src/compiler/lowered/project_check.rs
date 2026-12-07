@@ -263,21 +263,81 @@ pub trait ProjectCheckExplainHost {
 pub fn project_check_explain<H: ProjectCheckExplainHost>(host: &H, comptime_asked: bool, kinds: &[String]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     if !comptime_asked && kinds.is_empty() { return Ok(()); }
     if comptime_asked { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(host.unrolling_report()))), false, false)?; }
+    let mut races: Option<String> = None;
+    let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    for kind in kinds.iter() { if kind.starts_with("races") { races = Some(nikaia_std::block::Text::from(kind.to_string())); } else { each.push(nikaia_std::block::Text::from(kind.to_string())); } }
     let units = host.units();
-    for at in 0..units {
-        if units > 1 { nikaia_std::io::println(format_args!("--- {}", host.unit_path(at)))?; }
-        for kind in kinds.iter() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(host.explain_report(kind, at)))), false, false)?; }
+    if !each.is_empty() {
+        for at in 0..units {
+            if units > 1 { nikaia_std::io::println(format_args!("--- {}", host.unit_path(at)))?; }
+            for kind in each.iter() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(host.explain_report(kind, at)))), false, false)?; }
+        }
     }
+    let asked = match races { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    let mut rows: String = String::from("");
+    for at in 0..units { rows.push_str(&host.explain_report("races", at)); }
+    nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(project_check_races(&rows, &asked)))), false, false)?;
     Ok(())
 }
 
-pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool, order_free: bool) -> Vec<String> {
-    vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free)].iter().filter(|&__nikaia_tuple30582| {
-        let (_, asked) = __nikaia_tuple30582; let asked = nikaia_std::num::value(asked);
+pub fn project_check_races(rows: &str, asked: &str) -> String {
+    let parts: Vec<&str> = asked.split("\u{1f}").collect::<Vec<_>>();
+    let wanted = if parts.len() > 1 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string()) } else { String::from("") };
+    let status = if parts.len() > 2 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).to_string()) } else { String::from("") };
+    let module = if parts.len() > 3 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (3) as usize) }).to_string()) } else { String::from("") };
+    let json = parts.len() > 4 && *unsafe { nikaia_std::proven::read(&parts, (4) as usize) } == "json"; ::core::mem::drop(parts);
+    let mut kind = nikaia_std::block::Text::from(wanted.to_string());
+    let mut resource = String::from("");
+    let split = wanted.split_once(":");
+    if split.is_some() {
+        let (k, r) = nikaia_std::index::or(split, || ("", ""));
+        kind = format!("{}", k);
+        resource = format!("{}", r);
+    }
+    let mut out: String = String::from("");
+    let mut count = 0;
+    for row in rows.split("\n") {
+        let fields: Vec<&str> = row.split("\t").collect::<Vec<_>>();
+        if fields.len() < 7 { continue; }
+        if !kind.is_empty() && *unsafe { nikaia_std::proven::read(&fields, (0) as usize) } != kind { continue; }
+        if !resource.is_empty() && *unsafe { nikaia_std::proven::read(&fields, (1) as usize) } != resource && !::core::convert::identity(match (AsRef::<str>::as_ref(&((*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }))), AsRef::<str>::as_ref(&(resource)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" (")).is_some() }) { continue; }
+        if !status.is_empty() && *unsafe { nikaia_std::proven::read(&fields, (5) as usize) } != status && !::core::convert::identity(match (AsRef::<str>::as_ref(&((*unsafe { nikaia_std::proven::read(&fields, (5) as usize) }))), AsRef::<str>::as_ref(&(status)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix(": ")).is_some() }) { continue; }
+        if !module.is_empty() && *unsafe { nikaia_std::proven::read(&fields, (6) as usize) } != module { continue; }
+        if json {
+            let separator = if count == 0 { "" } else { ",\n" };
+            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}  {{\"kind\": {}, \"resource\": {}, \"first\": {}, \"second\": {}, \"task\": {}, \"status\": {}, \"module\": {}}}", separator, project_check_json(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }), project_check_json(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }), project_check_json(*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }), project_check_json(*unsafe { nikaia_std::proven::read(&fields, (3) as usize) }), project_check_json(*unsafe { nikaia_std::proven::read(&fields, (4) as usize) }), project_check_json(*unsafe { nikaia_std::proven::read(&fields, (5) as usize) }), project_check_json(*unsafe { nikaia_std::proven::read(&fields, (6) as usize) }))); };
+        } else {
+            let named = if (*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }).is_empty() { String::from("") } else { format!(" `{}`", *unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) };
+            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}{}: {} and {}, task `{}`: {}\n", *unsafe { nikaia_std::proven::read(&fields, (0) as usize) }, named, *unsafe { nikaia_std::proven::read(&fields, (2) as usize) }, *unsafe { nikaia_std::proven::read(&fields, (3) as usize) }, *unsafe { nikaia_std::proven::read(&fields, (4) as usize) }, *unsafe { nikaia_std::proven::read(&fields, (5) as usize) })); };
+        }
+        count += 1;
+    }
+    if json {
+        if count == 0 { return String::from("[]\n"); }
+        return format!("[\n{}\n]\n", out);
+    }
+    if count == 0 { return String::from("no task meets anything here\n"); }
+    out
+}
+
+pub(crate) fn project_check_json(text: &str) -> String {
+    let mut out: String = String::from("\"");
+    for c in text.chars() { if c == '"' { out.push_str("\\\""); } else if c == '\\' { out.push_str("\\\\"); } else if c == '\n' { out.push_str("\\n"); } else if c == '\t' { out.push_str("\\t"); } else { out.push(c); } }
+    out.push_str("\"");
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool, order_free: bool, races: Option<&str>) -> Vec<String> {
+    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free)].iter().filter(|&__nikaia_tuple33749| {
+        let (_, asked) = __nikaia_tuple33749; let asked = nikaia_std::num::value(asked);
         asked
-    }).map(|__nikaia_tuple30617| {
-        let (kind, _) = __nikaia_tuple30617;
+    }).map(|__nikaia_tuple33784| {
+        let (kind, _) = __nikaia_tuple33784;
         nikaia_std::block::Text::from(kind.to_string())
-    }).collect::<Vec<_>>()
+    }).collect::<Vec<_>>();
+    let filter = match races { Some(__nikaia_value) => __nikaia_value, None => return kinds };
+    kinds.push(format!("races\u{1f}{}", filter));
+    kinds
 }
 

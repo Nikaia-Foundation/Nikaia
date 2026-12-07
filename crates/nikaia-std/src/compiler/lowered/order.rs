@@ -101,6 +101,14 @@ pub fn verdict_beside(earlier: &Operation, later: &Operation) -> Verdict {
     Verdict::Overlap
 }
 
+pub fn meeting_status(a: &Reached, b: &Reached) -> Option<String> {
+    if !a.conflicts_with(b) { return None; }
+    if !a.in_any_order(b) { return Some(String::from("refused")); }
+    if a.how == "line" { return Some(String::from("allowed: whole lines")); }
+    if a.how == "any_order" { return Some(String::from("allowed: marked")); }
+    Some(String::from("allowed: commuting"))
+}
+
 pub fn streams_in_any_order(earlier: &Operation, later: &Operation, into: &mut collections::BTreeSet<String>) { for a in earlier.reaches.iter() { for b in later.reaches.iter() { if a.conflicts_with(b) && a.in_any_order(b) && a.how == "line" { into.insert(nikaia_std::block::Text::from(a.kind.to_string())); } } } }
 
 pub(crate) fn conflict(a: &Reached, b: &Reached) -> Verdict {

@@ -3021,7 +3021,14 @@ pub struct Explain {
     /// ADR-races-v1 D8's list: the streams tasks write whole lines of in any
     /// order, which `nikaia test` compares as a multiset of lines.
     pub order_free: bool,
+    /// ADR-races-v1 D6's `--races`: every place tasks meet; what it keeps
+    /// is [`RACES_ASKED`].
+    pub races: bool,
 }
+
+/// What `--races` keeps, as `project_check_races` reads it: set once by the
+/// command line, which `Explain` cannot hold and stay `Copy`.
+pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
 
 impl Explain {
     pub fn asked(&self) -> bool {
@@ -3039,6 +3046,8 @@ impl Explain {
             self.bounds,
             self.trust,
             self.order_free,
+            self.races
+                .then(|| RACES_ASKED.get().map_or("", |asked| asked.as_str())),
         )
     }
 }
@@ -3218,6 +3227,20 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             // What the check's walk recorded, handed through as it is
             // (ADR-races-v1 D8, ADR-platform-layer-v1).
             "order-free" => self.propagation(at as usize).order_free_report(),
+            // ADR-races-v1 D6: the rows the check's walk recorded, with their
+            // lines and module; the filter and the format are Nikaia's.
+            "races" => self.propagation(at as usize).races_rows(
+                &unit.source,
+                &unit.path.display().to_text(),
+                &String::from(
+                    unit.path
+                        .file_stem()
+                        .map_or(std::borrow::Cow::Borrowed(""), |stem| {
+                            stem.to_string_lossy()
+                        })
+                        .as_ref(),
+                ),
+            ),
             "asserts" => crate::check::claims_report(
                 &unit.parsed,
                 &unit.source,
