@@ -545,13 +545,44 @@ pub(crate) fn bounding_return_range(walk: &mut BoundsWalk, facts: &BoundsFacts, 
 
 pub(crate) fn bounding_return_relations(walk: &mut BoundsWalk, facts: &BoundsFacts, returned: Option<&Expr>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     if walk.return_scalars.is_empty() && walk.return_lens.is_empty() { return; }
-    let mut at_least: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    let mut within: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    let mut under: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let term = match returned {
         None => None,
         Some(value) => bounding_lin(walk, value, facts, context, program, words),
     };
+    match returned {
+        None => { },
+        Some(value) => {
+            let read = bounding_returned_read(walk, facts, value, term, words);
+            if read.is_some() {
+                let known = match read { Some(__nikaia_value) => __nikaia_value, None => return };
+                let v = walk.arena.var("returned#");
+                bounding_return_relations_with(walk, &known, Some(v), returned, context, program, words, &mut *ask);
+                return;
+            }
+        },
+    }
+    bounding_return_relations_with(walk, facts, term, returned, context, program, words, &mut *ask);
+}
+
+pub(crate) fn bounding_returned_read(walk: &mut BoundsWalk, facts: &BoundsFacts, value: &Expr, term: Option<i64>, words: &winnow_grammar::InternerContext) -> Option<BoundsFacts> {
+    let read_from = match bounding_read_out_of(value, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let key = match elements_key(&walk.shape, read_from, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !walk.assumed_ends.contains_key(nikaia_std::index::as_text(&key)) { return None; }
+    let mut known = BoundsFacts { ints: facts.ints.copy_owned(), facts: facts.facts.copy_owned(), evicted: facts.evicted };
+    bounding_end_facts(walk, &mut known, "returned#", &key);
+    if term.is_some() {
+        let n = walk.arena.var("returned#");
+        let same = walk.arena.equal(n, nikaia_std::index::or(term, || 0));
+        bounding_push(&walk, &mut known, same);
+    }
+    Some(known)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_return_relations_with(walk: &mut BoundsWalk, facts: &BoundsFacts, term: Option<i64>, returned: Option<&Expr>, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
+    let mut at_least: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut within: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut under: collections::BTreeSet<i64> = collections::BTreeSet::new();
     if term.is_some() {
         let v = nikaia_std::index::or(term, || 0);
         for k in 0..walk.return_scalars.len() as i64 {
@@ -9074,7 +9105,12 @@ pub(crate) fn bounding_returned_value(walk: &mut BoundsWalk, facts: &BoundsFacts
         return;
     }
     let called = bounding_returned_below(walk, value, false, context, words);
-    let term = bounding_lin(walk, value, facts, context, program, words);
+    let lin = bounding_lin(walk, value, facts, context, program, words);
+    let read = bounding_returned_read(walk, facts, value, lin, words);
+    let reads = read.is_some();
+    let mut term = lin;
+    if reads { term = Some(walk.arena.var("returned#")); }
+    let known = nikaia_std::index::or(read, || BoundsFacts { ints: collections::BTreeSet::new(), facts: vec![], evicted: 0 });
     let mut below: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for k in 0..walk.return_params.len() as i64 {
         let param = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.return_params, (k) as usize) }).to_string());
@@ -9089,7 +9125,8 @@ pub(crate) fn bounding_returned_value(walk: &mut BoundsWalk, facts: &BoundsFacts
         let low = walk.arena.ge(v, zero);
         let high = walk.arena.lt(v, len);
         let goal = walk.arena.and(vec![low, high]);
-        if bounding_proves(walk, facts, goal, &mut *ask) { below.insert(k); }
+        let proved = if reads { bounding_proves(walk, &known, goal, &mut *ask) } else { bounding_proves(walk, facts, goal, &mut *ask) };
+        if proved { below.insert(k); }
     }
     let before = match match walk.return_below.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
