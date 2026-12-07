@@ -381,15 +381,14 @@ refused, `NK1302`.
 type's found rules settle to a fixed point over the package, as frames do
 (D12). When a callee's derived precondition or a type's found rule changes
 after a caller was walked, that caller is walked again with the new facts,
-and its new answer replaces the one it gave before instead of being
-intersected with it; the walk goes on in rounds until no proposal changes. A
-round may read only facts settled in the round before it, so the order in
-which functions are walked does not change the result. Soundness does not
-rest on the rounds: every derived precondition left at the end is an
-obligation at each call site, asked against the final facts, and one that
-does not hold is removed as above. The rounds are bounded by the number of
-functions in the package's call graph; at the bound the walk keeps the last
-round whose obligations all hold.
+and what it now proves at a call site is added to what it proved there
+before instead of being intersected with it. Every walk starts from facts
+that hold, so each answer holds and the answers only grow; the walk goes on
+in rounds until no proposal changes, and the order in which functions are
+walked does not change the result. Every derived precondition left at the
+end is still an obligation at each call site, asked against the final facts,
+and one that does not hold is removed as above. The rounds are bounded by the
+number of functions in the package's call graph.
 
 Decided by the supervisor as obvious under the language principles
 (`docs/supervisor.md`, *Language decisions*).

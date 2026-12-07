@@ -234,7 +234,7 @@ motto is *good wins*.
 | **Built for** | services that have to keep running; data processing and batch jobs; backends under load; small machines and cloud bills; code a model writes, with the compiler as reviewer ([Manifesto](manifesto.md), §8); many tasks at once; languages and formats; libraries with one version of each function; small tools that grow |
 | **Not planned** | an interactive REPL: the checks look at the whole program, and a typed line has none |
 | **Not yet** | something to ship next quarter, a large ecosystem, years of answered questions online |
-| **Status** | pre-alpha. A calculator, a JSON parser, a log analyser, a small HTTP server and the One Billion Row Challenge build today ([`examples/`](examples/)). `nikaia fmt` formats, `nikaia lsp` shows the checker's messages in the editor, and a dependency is found by version through crates.io, though no Nikaia package is published there yet. There is no TLS and no database access yet |
+| **Status** | pre-alpha. A calculator, a JSON parser, a log analyser, a small HTTP server and the One Billion Row Challenge build today ([`examples/`](examples/)). `nikaia fmt` formats, `nikaia lsp` shows the checker's messages in the editor, and a dependency is found by version through crates.io, though no Nikaia package is published there yet. The HTTP server speaks HTTPS through `rustls` ([guide](guide/getting-started.md#serving-over-tls)). There is no database access yet |
 
 No model has Nikaia in its training data yet. Generating it means putting the specification in
 the model's context, and `docs/specification/` together with `examples/` serves for that today.
