@@ -709,9 +709,23 @@ impl EmitState {
 		// into, the failure rendered with its excerpt (the input is gone).
 		let read = self.facts.stream_entries.contains(node_key(input))
 		if read {
-			out.push("match &mut ")
-			self.emit_expr(world, walk, out, host, input, depth, flow, scope)
-			out.push(" { __wg_stream => { ")
+			// **A stream parameter is walked as a local is** (#3459): a `mut`
+			// one, a `&mut` already, is lent on as `&mut *s`; one bound
+			// without `mut` is kept by the walk and moved into it.
+			let key = node_key(input)
+			if self.facts.reborrowed_stream_entries.contains(key) {
+				out.push("match &mut *")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(" { __wg_stream => { ")
+			} else if self.facts.moved_stream_entries.contains(key) {
+				out.push("match &mut { ")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(" } { __wg_stream => { ")
+			} else {
+				out.push("match &mut ")
+				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
+				out.push(" { __wg_stream => { ")
+			}
 		} else {
 			let (seen_as, _) = emit_stream_over(self.facts.text_entries.contains(node_key(input)))
 			out.push(f"match ::std::convert::AsRef::<{seen_as}>::as_ref(&*")

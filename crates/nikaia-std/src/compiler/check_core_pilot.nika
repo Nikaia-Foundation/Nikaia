@@ -206,6 +206,32 @@ fn check_core_grammar_call[H: CheckHost](
 		} && grammar_a_stream_entry_named(world, key) || over_connection
 		if over_stream {
 			state.facts.stream_entries.insert(id_of(arg) as i64)
+			// **A stream parameter is walked too** (#3459): a `mut` one is a
+			// `&mut` already and is lent on; a name without `mut` is kept by
+			// the walk (the contract's `keep s`) and handed over by value.
+			match arg {
+				Expr::Variable(name, _) => {
+					match state.binding(world.words.resolve(name)) {
+						local => {
+							let kept = match local.without_mut {
+								fixed => match fixed.kind {
+									CheckKind::Parameter => true,
+									CheckKind::Let => true,
+									else => false,
+								},
+								null => false,
+							}
+							if local.changing {
+								state.facts.reborrowed_stream_entries.insert(id_of(arg) as i64)
+							} else if kept && !local.lent {
+								state.facts.moved_stream_entries.insert(id_of(arg) as i64)
+							}
+						},
+						null => {},
+					}
+				},
+				else => {},
+			}
 		}
 		if over_connection {
 			state.facts.awaited_stream_entries.insert(id_of(arg) as i64)

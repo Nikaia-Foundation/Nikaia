@@ -362,9 +362,20 @@ impl EmitState {
     pub(crate) fn emit_core_grammar_each<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, rule: &GrammarRule, name: &str, lowered: &str, rule_name: &str, input: &Expr, values: &[Expr], config: &[ConfigArg], table: Option<&Expr>, body: &EmitOut, question: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let read = self.facts.stream_entries.contains(&node_key(input));
         if read {
-            out.push("match &mut ");
-            self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
-            out.push(" { __wg_stream => { ");
+            let key = node_key(input);
+            if self.facts.reborrowed_stream_entries.contains(&key) {
+                out.push("match &mut *");
+                self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+                out.push(" { __wg_stream => { ");
+            } else if self.facts.moved_stream_entries.contains(&key) {
+                out.push("match &mut { ");
+                self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+                out.push(" } { __wg_stream => { ");
+            } else {
+                out.push("match &mut ");
+                self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
+                out.push(" { __wg_stream => { ");
+            }
         } else {
             let (seen_as, _) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
             out.push(&format!("match ::std::convert::AsRef::<{}>::as_ref(&*", seen_as));

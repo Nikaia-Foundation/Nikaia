@@ -882,8 +882,14 @@ pub struct CheckFacts {
 	pub stream_entries: collections::BTreeSet[i64],
 	/// **Of those, a `net::Stream`** (#3431, decision B′): the walk awaits
 	/// each refill through the engine's `parse_<rule>_reader_each_async`, in
-	/// the task it is in, and the function it is in pauses (ADR-async-v6).
+	/// the task it is in, and the function it is in pauses (ADR-async-v7).
 	pub awaited_stream_entries: collections::BTreeSet[i64],
+	/// **Of those, a `mut` parameter** (#3459): already a `&mut` in the
+	/// lowering (ADR-094 D3), so the walk lends it on, `&mut *s`.
+	pub reborrowed_stream_entries: collections::BTreeSet[i64],
+	/// **Of those, a name bound without `mut`** (#3459): the walk keeps it,
+	/// as the function's contract says (`keep s`), and takes it by value.
+	pub moved_stream_entries: collections::BTreeSet[i64],
 	/// **A `@stream` entry of this file walked over a `net::Stream`**, as
 	/// `Grammar::rule`: its rule is written `#[stream(each, async)]`, every
 	/// other one `#[stream(each)]`, as before.
@@ -1515,6 +1521,8 @@ impl CheckFacts {
 			text_entries: collections::BTreeSet(),
 			stream_entries: collections::BTreeSet(),
 			awaited_stream_entries: collections::BTreeSet(),
+			reborrowed_stream_entries: collections::BTreeSet(),
+			moved_stream_entries: collections::BTreeSet(),
 			awaited_stream_rules: collections::BTreeSet(),
 			bytes_grammars: collections::BTreeSet(),
 			text_grammars: collections::BTreeSet(),

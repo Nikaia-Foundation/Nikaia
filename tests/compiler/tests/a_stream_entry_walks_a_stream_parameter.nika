@@ -1,0 +1,70 @@
+// **A `@stream` walk over a stream parameter** (#3459): a stream handed to a
+// function is walked as a local one is. A parameter without `mut` is kept by
+// the walk (the contract says `keep s`) and moved into it; a `mut` one is a
+// `&mut` already and is lent on. Both for `io::Stream` and `net::Stream`.
+
+use std::io
+use std::net
+
+struct Event {
+	word: String,
+}
+
+grammar Events {
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" w:until("]") "]" ";" -> { Event { word: w } }
+}
+
+// A plain parameter: the walk keeps it.
+fn words(s: io::Stream) -> i64 throws {
+	let mut n = 0
+	for ev in Events::events(s) {
+		n += ev.word.len()
+	}
+	return n
+}
+
+// A `mut` parameter: lent to the walk, read again after it.
+fn changed(mut s: io::Stream) -> i64 throws {
+	let mut n = 0
+	for ev in Events::events(s) {
+		n += ev.word.len()
+	}
+	let mut rest: Vec[u8] = []
+	return n + s.read(rest)
+}
+
+fn connection(s: net::Stream) -> i64 throws {
+	let mut n = 0
+	for ev in Events::events(s) {
+		n += ev.word.len()
+	}
+	return n
+}
+
+fn changed_connection(mut s: net::Stream) -> i64 throws {
+	let mut n = 0
+	for ev in Events::events(s) {
+		n += ev.word.len()
+	}
+	return n
+}
+
+fn main() throws {
+	println(f"standard input: {words(io::Stream::stdin())}")
+	let mut again = io::Stream::stdin()
+	println(f"after the end: {changed(again)}")
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let client = async(detached) fn {
+		let mut c = net::connect(at)
+		c.write("[ab];[c")
+		c.write("de];")
+		let mut d = net::connect(at)
+		d.write("[fgh];")
+	}
+	println(f"connection: {connection(net::Stream::of(listener.accept()))}")
+	let mut second = net::Stream::of(listener.accept())
+	println(f"mut connection: {changed_connection(second)}")
+	client.join()
+}

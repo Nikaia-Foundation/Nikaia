@@ -86,7 +86,25 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
             Ty::Named { ref name, args: ref inner, .. } => (name == "io::Stream" || name == "Stream") && inner.is_empty(),
             _ => false,
         } && grammar_a_stream_entry_named(world, key) || over_connection;
-        if over_stream { state.facts.stream_entries.insert(id_of(arg) as i64); }
+        if over_stream {
+            state.facts.stream_entries.insert(id_of(arg) as i64);
+            match arg {
+                Expr::Variable(name, _) => {
+                    let name = *name;
+                    match state.binding(world.words.resolve(name)) {
+                        Some(ref local) => {
+                            let kept = match local.without_mut {
+                                Some(ref fixed) => matches!(fixed.kind, CheckKind::Parameter | CheckKind::Let),
+                                None => false,
+                            };
+                            if local.changing { state.facts.reborrowed_stream_entries.insert(id_of(arg) as i64); } else if kept && !local.lent { state.facts.moved_stream_entries.insert(id_of(arg) as i64); }
+                        },
+                        None => { },
+                    }
+                },
+                _ => { },
+            }
+        }
         if over_connection {
             state.facts.awaited_stream_entries.insert(id_of(arg) as i64);
             state.facts.awaited_stream_rules.insert(nikaia_std::block::Text::from(key.to_string()));
