@@ -424,12 +424,35 @@ pub fn bounds_report_trace(source: ref String, path: ref String, asked: ref Stri
 
 /// **`--bounds-trace`'s block** (#1495), after the report: the line asked,
 /// then each goal of a statement starting there with the facts it was asked
-/// with, and each read with its verdict.
-pub fn bounds_report_trace_rows(asked: ref String, rows: ref Vec[String]) -> String {
+/// with, and each read with its verdict. A row's `@byte:N;` (a rule a
+/// checking walk lost, #3491) is written as the line of `source` at byte N.
+pub fn bounds_report_trace_rows(
+	source: ref String,
+	asked: ref String,
+	rows: ref Vec[String],
+) -> String {
 	if rows.is_empty() {
 		return f"bounds trace {asked}: no goal\n"
 	}
-	return f"bounds trace {asked}:\n{rows.join("\n")}\n"
+	let mut lines: Vec[String] = []
+	for row in rows {
+		lines.push(bounds_report_trace_lines(source, row))
+	}
+	return f"bounds trace {asked}:\n{lines.join("\n")}\n"
+}
+
+/// `row` with each `@byte:N;` written as the line number of byte N.
+fn bounds_report_trace_lines(source: ref String, row: ref String) -> String {
+	let mut out = String()
+	let mut rest = row.clone()
+	while true {
+		let (before, after) = rest.split_once("@byte:") ?? break
+		let (byte, tail) = after.split_once(";") ?? break
+		let line = bounds_report_line(source, text::parse_i64(byte) ?? 0)
+		out = f"{out}{before}{line}"
+		rest = f"{tail}"
+	}
+	return f"{out}{rest}"
 }
 
 /// The line of a byte offset, counted from 1.

@@ -200,7 +200,7 @@ pub fn report_checked(
         )
     });
     let traced = match asked {
-        Some(asked) if !trace.is_empty() => bounds_report_trace_rows(asked, &proven.trace),
+        Some(asked) if !trace.is_empty() => bounds_report_trace_rows(source, asked, &proven.trace),
         _ => String::new(),
     };
     let facts = BoundsReportFacts {

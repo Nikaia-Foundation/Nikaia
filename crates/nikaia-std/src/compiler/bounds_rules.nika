@@ -1913,14 +1913,14 @@ fn rules_literal_holds(
 			let a = rules_literal_value(walk, fields, rule.a, facts, context, program, words)
 			let b = rules_literal_value(walk, fields, rule.b, facts, context, program, words)
 			if a == null || b == null {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 				continue
 			}
 			let goal = walk.arena.le(a ?? continue, b ?? continue)
 			let proved = bounding_proves(walk, facts, goal, ask)
 			bounding_traced(walk, facts, goal, proved)
 			if !proved {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 			}
 			continue
 		}
@@ -1933,7 +1933,7 @@ fn rules_literal_holds(
 			continue
 		}
 		if a < 0 || b < 0 {
-			walk.rule_failed.insert(at)
+			rules_lost(walk, at)
 			continue
 		}
 		let multiple = rules_times(walk, rule.times, b)
@@ -1941,7 +1941,7 @@ fn rules_literal_holds(
 		let proved = bounding_proves(walk, facts, goal, ask)
 		bounding_traced(walk, facts, goal, proved)
 		if !proved {
-			walk.rule_failed.insert(at)
+			rules_lost(walk, at)
 		}
 	}
 }
@@ -2261,14 +2261,20 @@ fn rules_settle(
 		owners.insert(of.clone())
 	}
 	let mut held: Vec[BoundsRule] = []
+	// **Where `--bounds-trace` asks about a line of this body** (#3491),
+	// the rules are found again, not taken from those kept, so that the
+	// walks that lose one write where (`rules_lost`).
+	let tracing = rules_traced_body(walk, body)
 	for of in owners {
 		let given = context.around.held.get(of)
-		if given != null {
+		if given != null && !tracing {
 			held.extend(given?.clone() ?? [])
 			continue
 		}
 		let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
-		let holding = rules_holding(of, context, program, words, ask, checked, read)
+		let mut lost: Vec[(BoundsRule, String)] = []
+		let holding = rules_holding(of, context, program, words, ask, checked, read, lost)
+		walk.rule_lost.extend(lost)
 		found.insert(of.clone(), holding.clone())
 		reads.insert(of.clone(), read)
 		held.extend(holding)
@@ -2276,6 +2282,15 @@ fn rules_settle(
 	walk.rules = held
 	walk.rule_roots = roots
 	return found
+}
+
+/// Whether `--bounds-trace` asks about a line inside `body`.
+fn rules_traced_body(walk: ref BoundsWalk, body: ref Block) -> bool {
+	let first = body.stmts.first() ?? return false
+	let last = body.stmts.last() ?? return false
+	return walk.trace.len() == 2
+		&& walk.trace[0] < last.span.end as i64
+		&& walk.trace[1] > first.span.start as i64
 }
 
 /// **The rules `rules` of each type of `roots`, by `rules_key`** (#2777):
@@ -2369,12 +2384,14 @@ fn rules_holding(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	mut checked: collections::BTreeMap[String, RulesChecked],
 	mut reads: collections::BTreeSet[i64],
+	mut lost: Vec[(BoundsRule, String)],
 ) -> Vec[BoundsRule] {
 	let mut why = rules_why_none()
 	let held = rules_holding_why(owner, context, program, words, ask, checked, why)
 	for at in why.reads {
 		reads.insert(at)
 	}
+	lost.extend(why.lost.clone())
 	return held
 }
 
@@ -2390,6 +2407,9 @@ pub struct RulesWhy {
 	/// `derived_key` of each body walked to check the candidates: a held set
 	/// is found again only where one of these changes.
 	pub reads: collections::BTreeSet[i64],
+	/// **Where each walk lost a candidate, under `--bounds-trace`**
+	/// (#3491): the candidate and the row its walk wrote (`rules_lost`).
+	pub lost: Vec[(BoundsRule, String)],
 }
 
 fn rules_why_none() -> RulesWhy {
@@ -2398,6 +2418,7 @@ fn rules_why_none() -> RulesWhy {
 		broken: collections::BTreeMap(),
 		rounds: false,
 		reads: collections::BTreeSet(),
+		lost: [],
 	}
 }
 
@@ -2487,6 +2508,7 @@ fn rules_round(
 						ask,
 						failed,
 						checked,
+						why.lost,
 					)
 					let called = match name {
 						written => words.resolve(written).clone(),
@@ -2540,6 +2562,7 @@ fn rules_round(
 										ask,
 										failed,
 										checked,
+										why.lost,
 									)
 									rules_why_note(why, f"`{m}`", held, before, failed)
 									continue
@@ -2579,6 +2602,7 @@ fn rules_round(
 										ask,
 										failed,
 										checked,
+										why.lost,
 									)
 									rules_why_note(
 										why,
@@ -2731,6 +2755,9 @@ fn rules_holding_why(
 				}
 				why.broken.insert(key.clone(), all)
 			}
+			// Where its walks lost a candidate (#3491), as `broken`: not of a
+			// batch checked again in halves.
+			why.lost.extend(noted.lost.clone())
 			failed.extend(lost)
 		}
 		if failed.is_empty() {
@@ -3040,6 +3067,7 @@ fn rules_check_once(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	mut failed: collections::BTreeSet[i64],
 	mut checked: collections::BTreeMap[String, RulesChecked],
+	mut lost: Vec[(BoundsRule, String)],
 ) {
 	let known = key ?? ""
 	if known.is_empty() || !context.trace.is_empty() {
@@ -3056,6 +3084,7 @@ fn rules_check_once(
 			words,
 			ask,
 			failed,
+			lost,
 		)
 		return
 	}
@@ -3090,6 +3119,7 @@ fn rules_check_once(
 		words,
 		ask,
 		own,
+		lost,
 	)
 	failed.extend(own.clone())
 	let mut fields: collections::BTreeMap[String, Range] = collections::BTreeMap()
@@ -3195,6 +3225,7 @@ fn rules_check(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	mut failed: collections::BTreeSet[i64],
+	mut lost: Vec[(BoundsRule, String)],
 ) -> (collections::BTreeSet[String],
 	collections::BTreeMap[String, String],
 	collections::BTreeSet[String],
@@ -3208,6 +3239,7 @@ fn rules_check(
 		}
 		walk.rules = held.clone()
 		walk.checking = true
+		walk.rule_method = method.clone()
 		if !built.is_empty() {
 			walk.rule_built.insert(built.clone())
 			walk.rule_built_literal = rules_built_literal(body, built, owner, words)
@@ -3220,6 +3252,10 @@ fn rules_check(
 		bounding_pass(walk, args, body, context, program, words, ask)
 		for at in walk.rule_failed {
 			failed.insert(at)
+			let row = walk.rule_lost_rows.get(at) ?? continue
+			if at < held.len() {
+				lost.push((held[at].clone(), row.clone()))
+			}
 		}
 		if walk.rule_evicted {
 			failed.insert(rules_evicted_mark())
@@ -3232,6 +3268,26 @@ fn rules_check(
 			walk.shape.returning.clone(),
 		)
 	}
+
+/// **A checking walk loses the rule at `at`** (#3491): it goes into
+/// `rule_failed`, and under `--bounds-trace` the walk writes where: the
+/// rule, the method checked, the statement's line (`@byte:N;`, which
+/// `bounds_report_trace_rows` turns into the line) and the goals the
+/// statement left open (`rule_open`).
+fn rules_lost(mut walk: BoundsWalk, at: i64) {
+	walk.rule_failed.insert(at)
+	if walk.trace.len() != 2 || at < 0 || at >= walk.rules.len() {
+		return
+	}
+	let inside = if walk.rule_method.is_empty() { String() } else { f" in `{walk.rule_method}`" }
+	let mut row = f"  lost rule {bounding_rule_text(walk.rules[at]).trim_end()}{inside}, line @byte:{walk.at};"
+	if walk.rule_open_at == walk.at {
+		for goal in walk.rule_open {
+			row = f"{row}\n    goal {walk.arena.text(goal)}: open"
+		}
+	}
+	walk.rule_lost_rows.insert(at, row)
+}
 
 /// The `node_key` of the literal a builder binds `built` to (`rules_builder`:
 /// a statement of its body, of the type `owner`); -1 where none.
@@ -3273,7 +3329,7 @@ fn rules_given(
 ) {
 	if walk.checking && walk.pinned.contains("self") {
 		for at in 0..<walk.rules.len() {
-			walk.rule_failed.insert(at)
+			rules_lost(walk, at)
 		}
 		return
 	}
@@ -3892,29 +3948,29 @@ fn rules_exit(
 			if rule.owner == self_owner
 				&& !walk.rule_failed.contains(at)
 				&& !rules_pair_holds(walk, facts, "self", rule, ask) {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 		} else if rule.kind == "length" {
 			if !walk.rule_failed.contains(at)
 				&& !rules_same_length(walk, facts, rule, "self", ask) {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 		} else if rules_of_a_field(rule.kind) {
 			if rule.owner == self_owner
 				&& !walk.rule_failed.contains(at)
 				&& !rules_field_holds(walk, facts, rule, "self", ask) {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 		} else if rule.kind == "capped" {
 			if rule.owner == self_owner
 				&& !walk.rule_failed.contains(at)
 				&& !rules_capped_holds(walk, facts, rule, "self", ask) {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 		} else if walk.checked_results.contains(at) && !throwing {
 			// A `return` with no value hands back no position of `self.b`.
 			if returned == null {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 				continue
 			}
 			if !rules_position(
@@ -3930,7 +3986,7 @@ fn rules_exit(
 				words,
 				ask,
 			) {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 			}
 		}
 	}
@@ -3951,25 +4007,25 @@ fn rules_lengths_hold(
 			&& rule.owner == owner
 			&& !walk.rule_failed.contains(at)
 			&& !rules_same_length(walk, facts, rule, root, ask) {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 			}
 		if rules_of_a_field(rule.kind)
 			&& rule.owner == owner
 			&& !walk.rule_failed.contains(at)
 			&& !rules_field_holds(walk, facts, rule, root, ask) {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 			}
 		if rule.kind == "capped"
 			&& rule.owner == owner
 			&& !walk.rule_failed.contains(at)
 			&& !rules_capped_holds(walk, facts, rule, root, ask) {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 			}
 		if rule.kind == "pair"
 			&& rule.owner == owner
 			&& !walk.rule_failed.contains(at)
 			&& !rules_pair_holds(walk, facts, root, rule, ask) {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 			}
 	}
 }
@@ -4346,7 +4402,7 @@ fn rules_element_write(
 			}
 			// An element written breaks an order (#1688).
 			if rule.kind == "ascending" && (list ?? "") == a {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 				continue
 			}
 			// A value of `a` up to `b`'s length (#1785).
@@ -4363,7 +4419,7 @@ fn rules_element_write(
 						words,
 						ask,
 					) {
-						walk.rule_failed.insert(at)
+						rules_lost(walk, at)
 					}
 				continue
 			}
@@ -4384,7 +4440,7 @@ fn rules_element_write(
 							words,
 							ask,
 						) {
-							walk.rule_failed.insert(at)
+							rules_lost(walk, at)
 						}
 				} else if rule.kind == "inner" && (list ?? "") == a {
 					// A whole inner list: each value it holds must be one.
@@ -4400,7 +4456,7 @@ fn rules_element_write(
 							words,
 							ask,
 						) {
-							walk.rule_failed.insert(at)
+							rules_lost(walk, at)
 						}
 				}
 		}
@@ -4576,12 +4632,12 @@ fn rules_turn_end(
 		let rule = walk.rules[at].clone()
 		if rule.kind == "pair" {
 			if !walk.rule_failed.contains(at) && !rules_pair_turn(walk, facts, root, rule, ask) {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 			}
 			continue
 		}
 		if !walk.rule_failed.contains(at) && !rules_holds_here(walk, facts, rule, root, ask) {
-			walk.rule_failed.insert(at)
+			rules_lost(walk, at)
 		}
 	}
 }
@@ -4640,19 +4696,19 @@ fn rules_at_call(
 				if rule.kind == "length"
 					&& !walk.rule_failed.contains(at)
 					&& !rules_same_length(walk, facts, rule, "self", ask) {
-						walk.rule_failed.insert(at)
+						rules_lost(walk, at)
 					}
 				if rules_of_a_field(rule.kind)
 					&& rule.owner == self_owner
 					&& !walk.rule_failed.contains(at)
 					&& !rules_field_holds(walk, facts, rule, "self", ask) {
-						walk.rule_failed.insert(at)
+						rules_lost(walk, at)
 					}
 				if rule.kind == "capped"
 					&& rule.owner == self_owner
 					&& !walk.rule_failed.contains(at)
 					&& !rules_capped_holds(walk, facts, rule, "self", ask) {
-						walk.rule_failed.insert(at)
+						rules_lost(walk, at)
 					}
 			}
 			return
@@ -4699,7 +4755,7 @@ fn rules_at_call(
 						|| (keeps_length(method) && keeps_items(method))
 				}
 				if !kept {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 				continue
 			}
@@ -4712,7 +4768,7 @@ fn rules_at_call(
 					keeps_length(method) && method != "fill"
 				}
 				if !kept {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 				continue
 			}
@@ -4754,7 +4810,7 @@ fn rules_at_call(
 						|| rules_keeps_map(method)
 				}
 				if !kept {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 				continue
 			}
@@ -4777,7 +4833,7 @@ fn rules_at_call(
 					rules_takes_away(method) || (keeps_length(method) && method != "fill")
 				}
 				if !kept {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 				continue
 			}
@@ -4799,13 +4855,13 @@ fn rules_at_call(
 					rules_takes_away(method) || (keeps_length(method) && method != "fill")
 				}
 				if !kept {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 				continue
 			}
 			if (rule.kind == "index" || rule.kind == "inner") && on == b {
 				if !rules_adds(method) && !keeps_length(method) {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 				continue
 			}
@@ -4836,7 +4892,7 @@ fn rules_at_call(
 					!rules_writes(changed, a) && (open || !rules_writes(changed, b))
 				}
 				if !kept {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 				continue
 			}
@@ -4855,17 +4911,17 @@ fn rules_at_call(
 					continue
 				}
 				if rule.kind == "cap" && on == b && !rules_adds(method) && !keeps_length(method) {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 					continue
 				}
 				if rules_writes(changed, a) || (rule.kind == "atmost" && rules_writes(changed, b)) {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 				}
 				continue
 			}
 			// A write of the root as a whole lies around `a` and `b` both.
 			if rules_writes(changed, a) || rules_writes(changed, b) {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 			}
 		}
 	}
@@ -5301,7 +5357,7 @@ fn rules_pair_lose(
 ) {
 	rules_pair_drop(walk, facts, root, rule)
 	if walk.checking {
-		walk.rule_failed.insert(at)
+		rules_lost(walk, at)
 	}
 }
 
@@ -5804,7 +5860,7 @@ fn rules_pair_call(
 					continue
 				}
 				if walk.checking && !rules_pair_holds(walk, facts, root, rule, ask) {
-					walk.rule_failed.insert(at)
+					rules_lost(walk, at)
 					continue
 				}
 				let none = walk.arena.int(-1)
@@ -5931,11 +5987,11 @@ fn rules_pair_entry(
 				continue
 			}
 			if rules_pair_hole(walk, facts, root, rule) == null {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 				continue
 			}
 			if !rules_pair_holds(walk, facts, root, rule, ask) {
-				walk.rule_failed.insert(at)
+				rules_lost(walk, at)
 				continue
 			}
 			let hole = rules_pair_moving(walk, facts, xs, changed, ask)
