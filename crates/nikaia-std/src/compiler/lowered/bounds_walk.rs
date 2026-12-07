@@ -3116,10 +3116,11 @@ pub(crate) fn bounding_derived_asked(walk: &mut BoundsWalk, expr: &Expr, name: &
             let mut given: Vec<i64> = vec![];
             let mut left_reads: collections::BTreeSet<String> = collections::BTreeSet::new();
             let mut right_reads: collections::BTreeSet<String> = collections::BTreeSet::new();
-            let left = match bounding_derived_side(walk, &callee.params, &claim.left, false, claim.each, args, on, facts, &mut given, &mut left_reads, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let left = if claim.at != "" { match bounding_derived_read(walk, &callee.params, &claim, args, on, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue } } else { match bounding_derived_side(walk, &callee.params, &claim.left, false, claim.each, args, on, facts, &mut given, &mut left_reads, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue } };
             let right = if claim.fixed.is_some() { walk.arena.int(nikaia_std::index::or(claim.fixed, || 0)) } else { match bounding_derived_side(walk, &callee.params, &claim.right, claim.length, claim.each, args, on, facts, &mut given, &mut right_reads, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => continue } };
             let right = if claim.length { bounding_scaled(walk, &claim, right) } else { right };
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match left_reads.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { right_reads.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            let (left, right) = if claim.flipped { (right, left) } else { (left, right) };
             let side = if claim.apart { walk.arena.unequal(left, right) } else if claim.strict { walk.arena.lt(left, right) } else { walk.arena.le(left, right) };
             let goal = bounding_each_guarded(walk, side);
             if given.is_empty() { if bounding_proves_as(walk, facts, goal, &mut *ask, true) { proved.insert(k); } } else {
@@ -3288,6 +3289,33 @@ pub(crate) fn bounding_derived_side(walk: &mut BoundsWalk, params: &[String], pa
     None
 }
 
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn bounding_derived_read(walk: &mut BoundsWalk, params: &[String], claim: &DerivedClaim, args: &[Expr], on: Option<&str>, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let mut list = String::from("");
+    let field = claim.left.strip_prefix("self.");
+    if field.is_some() { list = format!("{}.{}", match on { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::index::or(field, || "")); } else {
+        let root = path_root(&claim.left);
+        for k in 0..params.len() as i64 {
+            if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } == root {
+                let handed = match path_of(nikaia_std::index::get(&args, (k) as usize), words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                list = format!("{}{}", handed, nikaia_std::index::or(claim.left.strip_prefix(&*root), || ""));
+                break;
+            }
+        }
+    }
+    if list == "" || walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&list)))) { return None; }
+    for k in 0..params.len() as i64 {
+        if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } != claim.at { continue; }
+        let index = element_index(nikaia_std::index::get(&args, (k) as usize), words);
+        if index.is_some() { return Some(walk.arena.var(&format!("{}[{}]", list, nikaia_std::index::or(index.as_deref(), || "")))); }
+        let at = match bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (k) as usize) }, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let version = walk.arena.var(&bounding_version_of(&list));
+        return Some(walk.arena.read(version, at));
+    }
+    None
+}
+
 pub(crate) fn bounding_derived_each(walk: &mut BoundsWalk, params: &[String], param: &str, args: &[Expr], given: &mut Vec<i64>, words: &winnow_grammar::InternerContext) -> Option<i64> {
     let root = path_root(param);
     for k in 0..params.len() as i64 {
@@ -3357,12 +3385,13 @@ pub(crate) fn bounding_derived_entry(walk: &mut BoundsWalk, facts: &mut BoundsFa
             bounding_push(&walk, facts, fact);
             continue;
         }
-        let left = if claim.left == "" { walk.arena.int(0) } else if claim.each { walk.arena.var(&bounding_element_of(&claim.left)) } else { walk.arena.var(&claim.left) };
+        let left = if claim.at != "" { walk.arena.var(&format!("{}[{}]", claim.left, claim.at)) } else if claim.left == "" { walk.arena.int(0) } else if claim.each { walk.arena.var(&bounding_element_of(&claim.left)) } else { walk.arena.var(&claim.left) };
         let right = if claim.fixed.is_some() { walk.arena.int(nikaia_std::index::or(claim.fixed, || 0)) } else if claim.length {
             walk.typed.insert(length_of(&claim.right), String::from("i64"));
             let length = walk.arena.var(&length_of(&claim.right));
             bounding_scaled(walk, claim, length)
         } else if claim.each { walk.arena.var(&bounding_element_of(&claim.right)) } else { walk.arena.var(&claim.right) };
+        let (left, right) = if claim.flipped { (right, left) } else { (left, right) };
         let side = if claim.apart { walk.arena.unequal(left, right) } else if claim.strict { walk.arena.lt(left, right) } else { walk.arena.le(left, right) };
         let fact = bounding_each_guarded(walk, side);
         bounding_push(&walk, facts, fact);

@@ -18,6 +18,7 @@
 // group, leaves a site unanswered and the function derives nothing.
 
 use std::collections
+use std::text
 
 /// **One claim over a function's parameters**: `left <= right`, or `<`
 /// where `strict`; an empty `left` is `0`, and `right` stands for its length
@@ -47,6 +48,14 @@ pub struct DerivedClaim {
 	/// parameter or empty. Derived only: `capacity` is no word an `assert`
 	/// may say.
 	pub room: bool,
+	/// **A read of an element** (ADR-prover-array-terms-v1 D7, #3441): where
+	/// not empty, the parameter the left side is read at, `left` the list (a
+	/// parameter, a path of fields from one, or `self.f`): the claim is of
+	/// `left[at]`, `self.place[v] <= -1`.
+	pub at: String,
+	/// Where `flipped`, the claim is `right <= left` (`<` where `strict`):
+	/// `-1 <= self.place[v]`.
+	pub flipped: bool,
 }
 
 /// **A position the body reads as a step of a parameter** (#1673):
@@ -123,6 +132,11 @@ struct DerivedScan {
 	/// **The `let` names of each block the scan stands in** (#1666): a read
 	/// of one is the local, not a function of that name used as a value.
 	locals: Vec[collections::BTreeSet[String]],
+	/// **The reads of an element the callers compare** (ADR-prover-array-terms-v1
+	/// D7, #3441), by the callee's name: claims whose sides name the call's
+	/// arguments by position, `#1`, and the receiver's fields as `self.f`
+	/// (`derived_guards`).
+	reads: collections::BTreeMap[String, Vec[DerivedClaim]],
 }
 
 /// The most claims one function is asked about at each call.
@@ -135,6 +149,7 @@ fn derived_scan() -> DerivedScan {
 		calls: collections::BTreeMap(),
 		values: collections::BTreeSet(),
 		locals: [],
+		reads: collections::BTreeMap(),
 	}
 }
 
@@ -193,6 +208,7 @@ fn derived_of(
 			everywhere.values.insert(name.clone())
 		}
 	}
+	everywhere.reads = derived_guards(program, words)
 	let steps = derived_step_functions(program, words)
 	// The free functions whose every call the derivation sees, which a count
 	// may be read of (#3126).
@@ -374,6 +390,11 @@ fn derived_candidate(
 			// counted callees first, or here where a cycle leaves it uncounted.
 			let counted = counts[text]?.clone() ?? derived_counted_of(args, body, counts, words)
 			let mut claims = derived_claims(args, body, method, steps, counted, words)
+			// **A read of an element its callers compare** (ADR-prover-array-terms-v1 D7).
+			let reads = everywhere.reads[text]?.clone() ?? []
+			for claim in derived_read_claims(args, body, method, reads, words) {
+				claims.push(claim)
+			}
 			// **A callee's claim handed straight on** (ADR-269 D5, #3199).
 			for claim in passed {
 				if claims.len() >= most_claims() + most_widened() {
@@ -564,6 +585,7 @@ fn derived_passed(
 		let function = derived.functions[callee] ?? continue
 		for claim in function.claims {
 			let left = derived_put(claim.left, function.params, paths) ?? continue
+			let at = derived_put(claim.at, function.params, paths) ?? continue
 			let right = if claim.fixed != null { claim.right.clone() } else {
 				derived_put(claim.right, function.params, paths) ?? continue
 			}
@@ -578,6 +600,8 @@ fn derived_passed(
 				offset: claim.offset,
 				apart: claim.apart,
 				room: claim.room,
+				at: at,
+				flipped: claim.flipped,
 			}
 			let written = derived_written(next)
 			if !out.iter().any(fn(was) { derived_written(was) == written }) {
@@ -930,6 +954,8 @@ fn derived_claims(
 			offset: 0,
 			apart: false,
 			room: false,
+			at: "",
+			flipped: false,
 		})
 	}
 	for p in ints {
@@ -948,6 +974,8 @@ fn derived_claims(
 				offset: 0,
 				apart: false,
 				room: false,
+				at: "",
+				flipped: false,
 			})
 		}
 		for list in lists {
@@ -963,6 +991,8 @@ fn derived_claims(
 					offset: 0,
 					apart: false,
 					room: false,
+					at: "",
+					flipped: false,
 				})
 				claims.push(DerivedClaim {
 					left: p.clone(),
@@ -975,6 +1005,8 @@ fn derived_claims(
 					offset: 0,
 					apart: false,
 					room: false,
+					at: "",
+					flipped: false,
 				})
 			}
 		}
@@ -991,6 +1023,8 @@ fn derived_claims(
 					offset: 0,
 					apart: false,
 					room: false,
+					at: "",
+					flipped: false,
 				})
 				claims.push(DerivedClaim {
 					left: p.clone(),
@@ -1003,6 +1037,8 @@ fn derived_claims(
 					offset: 0,
 					apart: false,
 					room: false,
+					at: "",
+					flipped: false,
 				})
 			}
 		}
@@ -1019,6 +1055,8 @@ fn derived_claims(
 					offset: 0,
 					apart: false,
 					room: false,
+					at: "",
+					flipped: false,
 				})
 				claims.push(DerivedClaim {
 					left: p.clone(),
@@ -1031,6 +1069,8 @@ fn derived_claims(
 					offset: 0,
 					apart: false,
 					room: false,
+					at: "",
+					flipped: false,
 				})
 			}
 		}
@@ -1142,6 +1182,8 @@ fn derived_room_claims(
 					offset: c.count.offset,
 					apart: false,
 					room: true,
+					at: "",
+					flipped: false,
 				})
 			} else {
 				out.push(DerivedClaim {
@@ -1155,6 +1197,8 @@ fn derived_room_claims(
 					offset: c.count.offset,
 					apart: false,
 					room: true,
+					at: "",
+					flipped: false,
 				})
 				if c.by_signed {
 					out.push(DerivedClaim {
@@ -1168,6 +1212,8 @@ fn derived_room_claims(
 						offset: 0,
 						apart: false,
 						room: false,
+						at: "",
+						flipped: false,
 					})
 				}
 			}
@@ -1186,6 +1232,8 @@ fn derived_room_claims(
 						offset: 0,
 						apart: false,
 						room: true,
+						at: "",
+						flipped: false,
 					})
 				}
 			}
@@ -2138,6 +2186,8 @@ fn derived_widened(
 			offset: 0,
 			apart: false,
 			room: false,
+			at: "",
+			flipped: false,
 		})
 	}
 	for at in positions {
@@ -2152,6 +2202,8 @@ fn derived_widened(
 			offset: 0,
 			apart: false,
 			room: false,
+			at: "",
+			flipped: false,
 		})
 		for list in indexed {
 			out.push(DerivedClaim {
@@ -2165,6 +2217,8 @@ fn derived_widened(
 				offset: 0,
 				apart: false,
 				room: false,
+				at: "",
+				flipped: false,
 			})
 		}
 	}
@@ -2180,6 +2234,8 @@ fn derived_widened(
 			offset: 0,
 			apart: true,
 			room: false,
+			at: "",
+			flipped: false,
 		})
 	}
 	for p in floors {
@@ -2194,6 +2250,8 @@ fn derived_widened(
 			offset: 0,
 			apart: false,
 			room: false,
+			at: "",
+			flipped: false,
 		})
 	}
 	for (p, k) in added {
@@ -2215,6 +2273,8 @@ fn derived_widened(
 				offset: 1 - k,
 				apart: false,
 				room: false,
+				at: "",
+				flipped: false,
 			})
 		}
 	}
@@ -2234,6 +2294,8 @@ fn derived_widened(
 			offset: 0,
 			apart: false,
 			room: false,
+			at: "",
+			flipped: false,
 		})
 	}
 	return out
@@ -2296,6 +2358,8 @@ fn derived_scaled(
 		offset: 0 - step.scale * step.steps,
 		apart: false,
 		room: false,
+		at: "",
+		flipped: false,
 	}
 	for was in scaled {
 		if was.left == claim.left
@@ -2518,6 +2582,8 @@ fn derived_element_claims(
 				offset: 0,
 				apart: false,
 				room: false,
+				at: "",
+				flipped: false,
 			})
 		}
 		out.push(DerivedClaim {
@@ -2531,6 +2597,8 @@ fn derived_element_claims(
 			offset: 0,
 			apart: false,
 			room: false,
+			at: "",
+			flipped: false,
 		})
 	}
 	return out
@@ -2650,10 +2718,12 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 		}
 		return f"{grown} <= {claim.right}.capacity()"
 	}
+	// A read of an element (ADR-prover-array-terms-v1 D7): `self.ys[v]`.
+	let named = if claim.at != "" { f"{claim.left}[{claim.at}]" } else { claim.left.clone() }
 	if claim.apart {
-		return f"{claim.left} != {claim.fixed ?? 0}"
+		return f"{named} != {claim.fixed ?? 0}"
 	}
-	let mut left = if claim.left == "" { "0" } else { claim.left.clone() }
+	let mut left = if named == "" { "0" } else { named }
 	if claim.each && claim.left != "" {
 		left = f"{left}[..]"
 	}
@@ -2664,6 +2734,9 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 		f"{claim.right}[..]"
 	} else {
 		claim.right.clone()
+	}
+	if claim.flipped {
+		return f"{right} {op} {left}"
 	}
 	return f"{left} {op} {right}"
 }
@@ -3139,4 +3212,382 @@ fn derived_pattern(
 			derived_pattern(sep.node, words, scan)
 		},
 	}
+}
+
+/// The most claims on reads of an element one function is asked about at
+/// each call (ADR-prover-array-terms-v1 D7), apart from `most_claims`.
+fn most_read_claims() -> i64 {
+	return 4
+}
+
+/// **A comparison a body makes of a read of an element**
+/// (ADR-prover-array-terms-v1 D7): the list's path, the index as an
+/// element's name says it (`element_index`), the comparison with the read
+/// on the left, and the other side: a whole number, a path, or a path's
+/// length.
+struct DerivedGuard {
+	list: String,
+	index: String,
+	op: BinaryOp,
+	fixed: i64?,
+	other: String,
+	length: bool,
+}
+
+/// **The reads of an element each function's callers compare**
+/// (ADR-prover-array-terms-v1 D7, #3441): of every body, each comparison of
+/// a read `X[t]` with a whole number, a length or another path, put with
+/// each call in the same body whose arguments hand `t` and `X` (or whose
+/// receiver holds `X`). Its sides name the arguments by position, `#k`, and
+/// the receiver's fields as `self.f`; `derived_read_claims` puts in the
+/// callee's parameters. Only proposed: every call site proves a claim, or
+/// it is no fact at the callee's entry (ADR-prover-found-facts-v1 D11).
+fn derived_guards(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, Vec[DerivedClaim]] {
+	let mut out: collections::BTreeMap[String, Vec[DerivedClaim]] = collections::BTreeMap()
+	for item in program.items {
+		match item.node {
+			Item::Fn { body, .. } => derived_guards_in(body, words, out),
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { body, .. } => derived_guards_in(body, words, out),
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// `derived_guards` of one body.
+fn derived_guards_in(
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeMap[String, Vec[DerivedClaim]],
+) {
+	let mut guards: Vec[DerivedGuard] = []
+	for e in visited_in_block(body) {
+		match e {
+			Expr::Binary { op, lhs, rhs, .. } => {
+				let flipped = match op {
+					BinaryOp::Lt => BinaryOp::Gt,
+					BinaryOp::Le => BinaryOp::Ge,
+					BinaryOp::Gt => BinaryOp::Lt,
+					BinaryOp::Ge => BinaryOp::Le,
+					BinaryOp::Eq => BinaryOp::Eq,
+					BinaryOp::Ne => BinaryOp::Ne,
+					else => continue,
+				}
+				let guard = derived_guard_of(lhs, op, rhs, words)
+				if guard != null {
+					guards.push(guard ?? continue)
+				} else {
+					guards.push(derived_guard_of(rhs, flipped, lhs, words) ?? continue)
+				}
+			},
+			else => {},
+		}
+	}
+	if guards.is_empty() {
+		return
+	}
+	for e in visited_in_block(body) {
+		match e {
+			Expr::Call { func, args, .. } => {
+				match func {
+					Expr::Variable(n, _) => {
+						derived_guards_at(words.resolve(n), "", args, guards, words, out)
+					},
+					else => {},
+				}
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let on = path_of(receiver, words) ?? continue
+				derived_guards_at(words.resolve(method), on, args, guards, words, out)
+			},
+			else => {},
+		}
+	}
+}
+
+/// The claims of `guards` one call hands its callee: their reads where the
+/// call hands the index and the list.
+fn derived_guards_at(
+	callee: ref String,
+	receiver: ref String,
+	args: ref Vec[Expr],
+	guards: ref Vec[DerivedGuard],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeMap[String, Vec[DerivedClaim]],
+) {
+	let mut handed: Vec[String] = []
+	for arg in args {
+		handed.push(path_of(arg, words) ?? element_index(arg, words) ?? "")
+	}
+	let mut claims = out[callee]?.clone() ?? []
+	for guard in guards {
+		if claims.len() >= most_read_claims() {
+			break
+		}
+		let list = derived_guard_put(guard.list, receiver, handed) ?? continue
+		let mut at = ""
+		for k in 0..<handed.len() {
+			if handed[k] != "" && handed[k] == guard.index {
+				at = f"#{k}"
+				break
+			}
+		}
+		if at == "" {
+			continue
+		}
+		let right = if guard.fixed != null { "" } else if guard.length {
+			derived_guard_put(guard.other, receiver, handed) ?? continue
+		} else {
+			let mut found = ""
+			for k in 0..<handed.len() {
+				if handed[k] != "" && handed[k] == guard.other {
+					found = f"#{k}"
+					break
+				}
+			}
+			if found == "" {
+				continue
+			}
+			found
+		}
+		for claim in derived_guard_claims(guard, list, at, right) {
+			let written = derived_written(claim)
+			if !claims.iter().any(fn(was) { derived_written(was) == written }) {
+				claims.push(claim)
+			}
+		}
+	}
+	if !claims.is_empty() {
+		out.insert(callee.clone(), claims)
+	}
+}
+
+/// A comparison `read op other`, where `read` is a read of an element whose
+/// list is a path and whose index an element's name says.
+fn derived_guard_of(
+	read: ref Expr,
+	op: BinaryOp,
+	other: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> DerivedGuard? {
+	let (list, index) = match read {
+		Expr::Index { base, index, .. } => {
+			(path_of(base, words) ?? return null, element_index(index, words) ?? return null)
+		},
+		else => return null,
+	}
+	match other {
+		Expr::LitInt { value, negative, .. } => {
+			let n = literal_value(value, negative) ?? return null
+			return DerivedGuard {
+				list: list,
+				index: index,
+				op: op,
+				fixed: n,
+				other: "",
+				length: false,
+			}
+		},
+		Expr::Unary { op: neg, expr, .. } => {
+			match neg {
+				UnaryOp::Neg => {},
+				else => return null,
+			}
+			match expr {
+				Expr::LitInt { value, negative, .. } => {
+					let n = literal_value(value, negative) ?? return null
+					return DerivedGuard {
+						list: list,
+						index: index,
+						op: op,
+						fixed: 0 - n,
+						other: "",
+						length: false,
+					}
+				},
+				else => return null,
+			}
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if words.resolve(method) != "len" || !args.is_empty() {
+				return null
+			}
+			return DerivedGuard {
+				list: list,
+				index: index,
+				op: op,
+				fixed: null,
+				other: path_of(receiver, words) ?? return null,
+				length: true,
+			}
+		},
+		else => {
+			return DerivedGuard {
+				list: list,
+				index: index,
+				op: op,
+				fixed: null,
+				other: path_of(other, words) ?? return null,
+				length: false,
+			}
+		},
+	}
+}
+
+/// A caller's path as the callee names it: `self.f` within the receiver,
+/// `#k.f` within the argument at `k`; nothing for any other path.
+fn derived_guard_put(path: ref String, receiver: ref String, handed: ref Vec[String]) -> String? {
+	if receiver != "" {
+		let rest = path.strip_prefix(f"{receiver}.")
+		if rest != null {
+			return f"self.{rest ?? ""}"
+		}
+	}
+	for k in 0..<handed.len() {
+		let arg = handed[k]
+		if arg == "" {
+			continue
+		}
+		if path == arg {
+			return f"#{k}"
+		}
+		let rest = path.strip_prefix(f"{arg}.")
+		if rest != null {
+			return f"#{k}.{rest ?? ""}"
+		}
+	}
+	return null
+}
+
+/// The claims a comparison of a read gives: `X[t] == c` is two, `X[t] <= c`
+/// and `c <= X[t]`; `!=` is one only against a whole number.
+fn derived_guard_claims(
+	guard: ref DerivedGuard,
+	list: String,
+	at: String,
+	right: String,
+) -> Vec[DerivedClaim] {
+	let mut out: Vec[DerivedClaim] = []
+	let shapes: Vec[(bool, bool, bool)] = match guard.op {
+		BinaryOp::Lt => [(true, false, false)],
+		BinaryOp::Le => [(false, false, false)],
+		BinaryOp::Gt => [(true, true, false)],
+		BinaryOp::Ge => [(false, true, false)],
+		BinaryOp::Eq => [(false, false, false), (false, true, false)],
+		BinaryOp::Ne => if guard.fixed != null { [(false, false, true)] } else { [] },
+		else => [],
+	}
+	for (strict, flipped, apart) in shapes {
+		out.push(DerivedClaim {
+			left: list.clone(),
+			strict: strict,
+			right: right.clone(),
+			length: guard.length,
+			each: false,
+			fixed: guard.fixed,
+			scale: 1,
+			offset: 0,
+			apart: apart,
+			room: false,
+			at: at.clone(),
+			flipped: flipped,
+		})
+	}
+	return out
+}
+
+/// **The claims on reads of an element** (ADR-prover-array-terms-v1 D7) of
+/// a function, from what its callers compare (`derived_guards`), its
+/// parameters put in for `#k`: where the index is a whole-number parameter
+/// and the list a parameter, a path of fields from one, or a field of the
+/// receiver of a method, none of which the body binds again.
+fn derived_read_claims(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	method: bool,
+	reads: ref Vec[DerivedClaim],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[DerivedClaim] {
+	let mut out: Vec[DerivedClaim] = []
+	if reads.is_empty() {
+		return out
+	}
+	let mut params: Vec[String] = []
+	let mut ints: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		let name = words.resolve(arg.name).clone()
+		let ty = words.resolve(arg.ty.name).clone()
+		if !rebinds(body, name, words) {
+			if !arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty) {
+				ints.insert(name.clone())
+			}
+			kept.insert(name.clone())
+		}
+		params.push(name)
+	}
+	for claim in reads {
+		if out.len() >= most_read_claims() {
+			break
+		}
+		let at = derived_read_put(claim.at, params) ?? continue
+		if !ints.contains(at) {
+			continue
+		}
+		let left = if claim.left.starts_with("self.") {
+			if !method {
+				continue
+			}
+			claim.left.clone()
+		} else {
+			let put = derived_read_put(claim.left, params) ?? continue
+			if !kept.contains(path_root(put)) {
+				continue
+			}
+			put
+		}
+		let right = if claim.right == "" || claim.right.starts_with("self.") {
+			if claim.right != "" && !method {
+				continue
+			}
+			claim.right.clone()
+		} else {
+			let put = derived_read_put(claim.right, params) ?? continue
+			if !kept.contains(path_root(put)) {
+				continue
+			}
+			put
+		}
+		let mut next = claim.clone()
+		next.left = left
+		next.at = at
+		next.right = right
+		out.push(next)
+	}
+	return out
+}
+
+/// `#k`, or `#k.f`, with the parameter at `k` put in.
+fn derived_read_put(side: ref String, params: ref Vec[String]) -> String? {
+	let at = side.strip_prefix("#") ?? return null
+	let split = at.split_once(".")
+	let digits = if split != null { (split ?? ("", "")).0 } else { at }
+	let k = text::parse_i64(digits) ?? return null
+	if k < 0 || k >= params.len() {
+		return null
+	}
+	if split == null {
+		return params[k].clone()
+	}
+	return f"{params[k]}.{(split ?? ("", "")).1}"
 }

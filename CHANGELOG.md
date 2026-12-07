@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1673] — 2026-12-07
+
+**bounds: a derived precondition may claim a read of an element its callers compare (ADR-prover-array-terms-v1 D7) (#3441)**
+- A private function's derived precondition may claim a read of an element that every caller compares, `self.place[v] == -1`, so the callee proves what follows from it (ADR-prover-array-terms-v1 D7)
+
 ## [0.0.1672] — 2026-12-07
 
 **Builders' changes (#3437)**

@@ -1,0 +1,16 @@
+bounds in tests/a_read_of_an_element_its_callers_compare_is_derived.nika: 10 indexes, 9 proved; 2 operations, 2 proved
+    12  self.ys[v]  proved
+    14  a[k + 1]    proved
+    14  k + 1       proved
+    18  self.ys[v]  proved
+    26  ys[v]       proved
+    28  a[k + 1]    proved
+    28  k + 1       proved
+    32  ys[v]       proved
+    39  ys[v]       proved
+    41  a[k]        checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    45  ys[v]       proved
+    45  ys[v]       proved
+  derived  below: 0 <= v, v <= ys.len(), v < ys.len(), proved at the calls on lines 46, 49
+  derived  ins: 0 <= v, v <= self.ys.len(), v < self.ys.len(), self.ys[v] <= -1, -1 <= self.ys[v], proved at the calls on lines 19
+  derived  pick: 0 <= v, v <= ys.len(), v < ys.len(), ys[v] <= -1, -1 <= ys[v], proved at the calls on lines 33

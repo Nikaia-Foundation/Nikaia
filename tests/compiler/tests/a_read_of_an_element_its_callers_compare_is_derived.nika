@@ -1,0 +1,60 @@
+// A private function's derived precondition may claim a read of an element
+// (ADR-prover-array-terms-v1 D7, #3441): both callers prove
+// `self.ys[v] == -1`, so `a[k + 1]` is proved in the callee; a callee one
+// of whose callers does not prove it keeps its check.
+
+struct H {
+	ys: Vec[i64],
+}
+
+impl H {
+	fn ins(ref self, v: i64) -> i64 {
+		let k = self.ys[v]
+		let a = [5, 6]
+		return a[k + 1]
+	}
+
+	pub fn get(ref self, v: i64) -> i64 {
+		if v >= 0 && v < self.ys.len() && self.ys[v] == -1 {
+			return self.ins(v)
+		}
+		return 0
+	}
+}
+
+fn pick(ys: ref Vec[i64], v: i64) -> i64 {
+	let k = ys[v]
+	let a = [5, 6]
+	return a[k + 1]
+}
+
+pub fn look(ys: ref Vec[i64], v: i64) -> i64 {
+	if v >= 0 && v < ys.len() && ys[v] == -1 {
+		return pick(ys, v)
+	}
+	return 0
+}
+
+fn below(ys: ref Vec[i64], v: i64) -> i64 {
+	let k = ys[v]
+	let a = [5, 6]
+	return a[k]
+}
+
+pub fn twice(ys: ref Vec[i64], v: i64) -> i64 {
+	if v >= 0 && v < ys.len() && ys[v] < 1 && ys[v] >= 0 {
+		return below(ys, v)
+	}
+	if v >= 0 && v < ys.len() {
+		return below(ys, v)
+	}
+	return 0
+}
+
+fn main() throws {
+	let h = H { ys: [-1, 2] }
+	println(f"{h.get(0)}")
+	let ys = [-1, 0]
+	println(f"{look(ys, 0)}")
+	println(f"{twice(ys, 1)}")
+}
