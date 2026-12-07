@@ -1,0 +1,38 @@
+// #3490, ADR-002 D7: `std` is compiled at opt-level 3 in every build, whatever
+// the project's `opt-level`. A project that names no `opt-level` builds its
+// own crate at Cargo's `dev` default, and the generated root manifest names
+// `nikaia-std` with `opt-level = 3` beside the profile D5 writes whole.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"plain\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"built\")\n}\n")
+	let built = process::run(
+		toolchain(),
+		["build"]; dir: p.path().to_text(),
+		env: [("RUST_BACKTRACE", "0"), ("CARGO_TERM_COLOR", "never")],
+	)
+	if built.code != 0 {
+		eprintln(built.stderr)
+	}
+	// The profile tables of the root manifest, from `[profile.dev]` on.
+	let tables = process::run(
+		"sed",
+		["-n", "/^\\[profile/,$p", "target/nikaia/build/Cargo.toml"]; dir: p.path().to_text(),
+	)
+	print(tables.stdout)
+}
