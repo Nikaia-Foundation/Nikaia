@@ -263,11 +263,13 @@ pub(crate) fn numbers_pattern(pattern: Pattern, st: &mut NodeNumbersState) -> Pa
             return Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key2), value, sep: nikaia_std::block::Boxed::new(sep2), on_null, on_unknown, on_name, fields };
         },
         Pattern::Fold(spec) => {
+            let args = numbers_exprs(spec.args, st);
+            let options = numbers_config(spec.options, st);
             let init = numbers_expr(spec.init, st);
             let step = numbers_expr(spec.step, st);
             let merge = numbers_maybe_expr(spec.merge, st);
             let config = numbers_config(spec.config, st);
-            return Pattern::Fold(FoldSpec { parallel: spec.parallel, rule: spec.rule, init, step, merge, config });
+            return Pattern::Fold(FoldSpec { parallel: spec.parallel, rule: spec.rule, args, options, init, step, merge, config });
         },
         other => { return other; },
     }

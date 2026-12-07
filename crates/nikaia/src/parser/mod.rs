@@ -2658,16 +2658,21 @@ grammar! {
             KW_PAR_FOLD "(" => spec:par_fold_args -> { Spanned::new(spec, Span::from(_span)) }
           | KW_FOLD "(" => spec:fold_args -> { Spanned::new(spec, Span::from(_span)) }
 
+        // The rule is a name or a call with its values (Part II 10.7, #3282):
+        // `fold(Item(2), init, step)`.
         rule par_fold_args -> Pattern =
-            r:NAME ","
+            r:NAME values:called? ","
             init:expr ","
             step:expr ","
             merge:expr
             config:config_args? ")"
             -> {
+                let (args, options) = values.unwrap_or_default();
                 Pattern::Fold(FoldSpec {
                     parallel: true,
                     rule: r,
+                    args,
+                    options,
                     init,
                     step,
                     merge: Some(merge),
@@ -2686,13 +2691,16 @@ grammar! {
             }
 
         rule fold_args -> Pattern =
-            r:NAME ","
+            r:NAME values:called? ","
             init:expr ","
             step:expr ")"
             -> {
+                let (args, options) = values.unwrap_or_default();
                 Pattern::Fold(FoldSpec {
                     parallel: false,
                     rule: r,
+                    args,
+                    options,
                     init,
                     step,
                     merge: None,

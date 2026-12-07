@@ -78,6 +78,9 @@ struct KeepsWalk {
 	/// The parameters put into a part a `let` declares a view of, by their
 	/// node (`keeps_lent_into_declared`): lent there, not kept.
 	declared_views: collections::BTreeSet[i64],
+	/// The locals a `let` declares a `Vec` of views (`keeps_a_list_of_views`):
+	/// a parameter pushed into one is lent there, not kept (#3283).
+	view_lists: collections::BTreeSet[String],
 }
 
 /// What `body` does with each of its function's parameters.
@@ -96,6 +99,7 @@ pub fn uses_in(
 		views: collections::BTreeMap(),
 		grown: grown,
 		declared_views: collections::BTreeSet(),
+		view_lists: collections::BTreeSet(),
 	}
 	keeps_block(body, interner, holes_of, context, own, library, walk)
 	// **The value a body ends in leaves the call**, as a `return` does.
@@ -165,6 +169,13 @@ fn keeps_statement(
 				}
 			}
 			let viewed = keeps_viewed_of(value, interner, context, own, library, walk)
+			for bound in names {
+				if names.len() == 1 && keeps_a_list_of_views(ty, interner) {
+					walk.view_lists.insert(interner.resolve(bound).clone())
+				} else {
+					walk.view_lists.remove(interner.resolve(bound))
+				}
+			}
 			if !mutable && ty != null {
 				keeps_lent_into_declared(
 					value,
@@ -404,6 +415,53 @@ fn keeps_lent_into_declared(
 			}
 		}
 		else => {}
+	}
+}
+
+// **A `let` that declares a list of views** (ADR-views-v4 D4, #3283):
+// `let mut v: Vec[ref String] = []` holds views, so what is pushed into it
+// is viewed there, not moved in.
+fn keeps_a_list_of_views(ty: ref Type?, interner: ref winnow_grammar::InternerContext) -> bool {
+	let declared = ty ?? return false
+	return !declared.is_view
+		&& !declared.is_nullable
+		&& !declared.is_tuple
+		&& declared.generics.len() == 1
+		&& declared.generics[0].is_view
+		&& !declared.generics[0].is_nullable
+		&& interner.resolve(declared.name) == "Vec"
+}
+
+// **A parameter pushed into a local list of views is lent there**
+// (ADR-text-representation-v2 D2, ADR-views-v4 D2, #3283): `v.push(s)` into
+// `let mut v: Vec[ref String]` puts the view `s` is into the list, as
+// `let t: Vec[ref String] = [s]` does (`keeps_lent_into_declared`); the
+// list's views end with it.
+fn keeps_lent_into_a_list_of_views(
+	receiver: ref Expr,
+	method: ref String,
+	at: i64,
+	arg: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	walk: ref KeepsWalk,
+) -> bool {
+	let list = match receiver {
+		Expr::Variable(ident, _) => interner.resolve(ident),
+		else => return false,
+	}
+	if !walk.view_lists.contains(list) {
+		return false
+	}
+	if !((method == "push" && at == 0) || (method == "insert" && at == 1)) {
+		return false
+	}
+	return match arg {
+		Expr::Variable(ident, _) => {
+			let name = interner.resolve(ident)
+			name != "self" && keeps_lendable(name, context)
+		},
+		else => false,
 	}
 }
 
@@ -1672,6 +1730,18 @@ fn keep_method_arguments(
 		if a_cut && method == "extend" && ours.len() == 0 {
 			continue
 		}
+		if ours.len() == 0
+			&& keeps_lent_into_a_list_of_views(
+				receiver,
+				method,
+				k,
+				args[k],
+				interner,
+				context,
+				walk,
+			) {
+				continue
+			}
 		let theirs = keeps_at_in(library, context.library_methods, method, k + 1, owner)
 		let mut handed = keeps_handed(args[k], interner, context, own, library, walk)
 		handed.extend(keeps_named_by_a_lambda(args[k], interner, holes_of, context, walk))

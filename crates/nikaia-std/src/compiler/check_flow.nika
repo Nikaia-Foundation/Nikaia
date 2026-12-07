@@ -373,6 +373,10 @@ pub struct CheckFlow {
 	/// Those of `empty_lists` that are an unannotated map (ADR-285 D43): a
 	/// map nothing writes into and nothing types is asked as a list is.
 	pub empty_maps: collections::BTreeSet[i64],
+	/// Those of `empty_lists` that are a part of a tuple a `let` takes apart
+	/// (#3295): such a `let` can't have a type (`NK1136`), so the help says
+	/// where the type goes instead.
+	pub taken_apart: collections::BTreeSet[i64],
 	/// The numbers whose uses decide their type, by the `let` (ADR-285).
 	pub open_numbers: collections::BTreeMap[i64, CheckOpenNumber],
 	/// The `'…'`s a `let` binds whose uses decide `u8` or `scalar`, by the
@@ -753,6 +757,7 @@ impl CheckFlow {
 			handle_lets: collections::BTreeSet(),
 			empty_lists: collections::BTreeMap(),
 			empty_maps: collections::BTreeSet(),
+			taken_apart: collections::BTreeSet(),
 			open_numbers: collections::BTreeMap(),
 			open_chars: collections::BTreeMap(),
 			high_bytes: collections::BTreeMap(),

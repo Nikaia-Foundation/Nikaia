@@ -568,6 +568,10 @@ impl CheckState {
                 self.grammar_call(world, host, gram, name, args, config, &scope, &pattern.span);
                 return scope;
             },
+            Pattern::Fold(spec) => {
+                self.grammar_call(world, host, gram, spec.rule, &spec.args, &spec.options, &scope, &pattern.span);
+                return scope;
+            },
             _ => return scope,
         }
     }

@@ -68,6 +68,7 @@ impl CheckState {
 		found: ref Ty,
 		value: ref Expr,
 		span: ref Span,
+		empty_name: i64,
 	) -> Ty sync {
 		if written {
 			self.findings.push(check_refusal(
@@ -135,6 +136,11 @@ impl CheckState {
 			let mut local = CheckLocal::free(bound.clone(), ty, id)
 			let changeable = mutable && (mut_names.len() == 0 || mut_names[index])
 			local.written_mut = changeable
+			// **The empty list D2 asks about** (ADR-135, #3295): its first use
+			// gives it an element type.
+			if index == empty_name {
+				local.empty_list = at
+			}
 			// **An option part the arms hand on from a name bound lent is
 			// lent** (Part I 6.6, #2759), as the arm's own name is.
 			if !changeable

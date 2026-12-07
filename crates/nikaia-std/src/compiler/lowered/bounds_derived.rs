@@ -1807,6 +1807,8 @@ pub(crate) fn derived_pattern(pattern: &Pattern, words: &winnow_grammar::Interne
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); derived_pattern(&pat.node, words, scan); },
         Pattern::Cut => { },
         Pattern::Fold(spec) => {
+            derived_all(&spec.args, 0, words, scan);
+            derived_settings(&spec.options, 0, words, scan);
             derived_expr(&spec.init, 0, words, scan);
             derived_expr(&spec.step, 0, words, scan);
             derived_maybe((spec.merge).as_ref(), 0, words, scan);

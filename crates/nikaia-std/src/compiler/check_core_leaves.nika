@@ -748,6 +748,31 @@ fn check_core_element_of(held: ref Ty?) -> Ty {
 /// template's `<for>` declares a name (ADR-017), bound in a frame around the
 /// holes inside it; the collection it walks is a hole of its own, walked first
 /// (#524).
+/// **An element of an empty list, printed** (ADR-135 D2, #3296): a hole
+/// that is the name a `for` over `let p = []` binds says nothing of what `p`
+/// holds, so its mark is put back after the read. The mark's key and entry,
+/// or `-1`; the list itself in a hole is `NK1201`'s.
+fn check_core_holes_an_empty_element(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	hole: ref Expr,
+) -> (i64, (String, Span)) sync {
+	let none = (-1, (String(), Span { start: 0, end: 0 }))
+	let name: String = match hole {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return none,
+	}
+	let at = check_core_expr_empty_list(state, name)
+	if at < 0 || state.flow.empty_maps.contains(at) {
+		return none
+	}
+	let held: (String, Span) = state.flow.empty_lists[at]?.clone() ?? return none
+	if held.0 == name || held.0.find(".") != null {
+		return none
+	}
+	return (at, held)
+}
+
 fn check_core_holes[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -795,7 +820,11 @@ fn check_core_holes[H: CheckHost](
 			frame.push(CheckLocal::free(name.clone(), element, id))
 		}
 		state.scope.push(frame)
+		let printed_element = check_core_holes_an_empty_element(state, world, hole)
 		let held = check_core_expr(state, world, host, hole, span)
+		if printed_element.0 >= 0 {
+			state.flow.empty_lists.insert(printed_element.0, printed_element.1.clone())
+		}
 		match hole {
 			Expr::Variable(name, _) => {
 				seen.insert(world.words.resolve(name).clone(), held.clone())
