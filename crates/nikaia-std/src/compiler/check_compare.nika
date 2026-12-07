@@ -44,9 +44,9 @@ comptime COMPARE_CONTAINERS: Array[ref String, 15] = [
 
 /// The maps and sets not kept in order, which have no order.
 // What `.clone()` does not reach: a task's handle and a lock (#1245), and
-// the handles of a socket, a file, a child process and a channel's end, which
-// the library below never copies (#2238).
-comptime COMPARE_UNCOPIED: Array[ref String, 10] = [
+// the handles of a socket, a file, a child process, a channel's end and a
+// byte stream, which the library below never copies (#2238, #3457).
+comptime COMPARE_UNCOPIED: Array[ref String, 11] = [
 	"TaskHandle",
 	"task::ChildHandle",
 	"Locked",
@@ -57,6 +57,7 @@ comptime COMPARE_UNCOPIED: Array[ref String, 10] = [
 	"process::Child",
 	"channel::Sender",
 	"channel::Receiver",
+	"io::Stream",
 ]
 
 comptime COMPARE_UNORDERED: Array[ref String, 7] = [
