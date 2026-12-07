@@ -1,0 +1,4 @@
+  lost rule H: pair heap place in `insert`, line 10
+    goal v < 0 || v >= self.place.len() || v == -1: open
+    goal v < 0 || v >= self.place.len() || v != -1 && self.place[v] < 0: open
+    goal self.place[v] == v: open

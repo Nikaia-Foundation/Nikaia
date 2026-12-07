@@ -208,9 +208,25 @@ pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
     vec![from, source.as_bytes().len() as i64]
 }
 
-pub fn bounds_report_trace_rows(asked: &str, rows: &[String]) -> String {
+pub fn bounds_report_trace_rows(source: &str, asked: &str, rows: &[String]) -> String {
     if rows.is_empty() { return format!("bounds trace {}: no goal\n", asked); }
-    format!("bounds trace {}:\n{}\n", asked, nikaia_std::block::Text::from(rows.join("\n")))
+    let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    lines.reserve(rows.iter().size_hint().0); for row in rows.iter() { lines.push(bounds_report_trace_lines(source, row)); }
+    format!("bounds trace {}:\n{}\n", asked, nikaia_std::block::Text::from(lines.join("\n")))
+}
+
+#[inline(always)]
+pub(crate) fn bounds_report_trace_lines(source: &str, row: &str) -> String {
+    let mut out = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
+    let mut rest = nikaia_std::block::Text::from(row.to_string());
+    loop {
+        let (before, after) = match rest.split_once("@byte:") { Some(__nikaia_value) => __nikaia_value, None => break };
+        let (byte, tail) = match after.split_once(";") { Some(__nikaia_value) => __nikaia_value, None => break };
+        let line = bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0));
+        out = format!("{}{}{}", out, before, line);
+        rest = format!("{}", tail);
+    }
+    format!("{}{}", out, rest)
 }
 
 pub(crate) fn bounds_report_line(source: &str, at: i64) -> i64 {
