@@ -1149,6 +1149,22 @@ pub trait OnLine: std::future::Future + Sized {
 
 impl<F: std::future::Future> OnLine for F {}
 
+/// **A failure of a paused main-line call waits for the group's tasks first**
+/// (ADR-async-v7 D21, #3267): `f().on_line(&line).await.settled_on(&line)`
+/// is [`Waiting::settled`] written after the outcome, so the `?` that
+/// follows leaves only once the tasks still running have ended and handed
+/// their failures to the group.
+pub trait SettledOn: Sized {
+    #[allow(async_fn_in_trait)]
+    async fn settled_on(self, line: &Waiting<'_>) -> Self;
+}
+
+impl<T, E> SettledOn for Result<T, E> {
+    async fn settled_on(self, line: &Waiting<'_>) -> Self {
+        line.settled(self).await
+    }
+}
+
 /// The descriptors the process holds; `0` where the system does not say.
 fn descriptors_in_use() -> i64 {
     std::fs::read_dir("/proc/self/fd").map_or(0, |entries| entries.count() as i64)

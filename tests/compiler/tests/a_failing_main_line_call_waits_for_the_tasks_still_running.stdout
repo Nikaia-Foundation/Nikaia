@@ -1,0 +1,16 @@
+a is missing
+  raised at load_later
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load_later
+    started at plain
+    arrived at plain
+a is missing
+  raised at load_later
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load_later
+    started at nested
+    arrived at nested
