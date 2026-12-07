@@ -570,7 +570,7 @@ impl EmitState {
                     if ty.is_view && self.emit_store_nested(world, &args, &stores, each) { how = EmitLifetimes::Inner; }
                     if changes && !lifted && !(is_source && source_kept) && emit_store_source(&stores, &pname) && !emit_store_place(&stores, &pname) && self.carries_a_view(world, &ty) { how = EmitLifetimes::Inner; }
                     let mut spelled: String = String::from("");
-                    if *nikaia_std::index::get(&lengths, nikaia_std::index::at(k)) != "" || *unsafe { nikaia_std::proven::read(&runs, (k) as usize) } {
+                    if *unsafe { nikaia_std::proven::read(&lengths, (k) as usize) } != "" || *unsafe { nikaia_std::proven::read(&runs, (k) as usize) } {
                         let mut element: String = String::from("u8");
                         if !each.ty.generics.is_empty() { element = self.emit_fn_ty(world, walk, host, unsafe { nikaia_std::proven::read(&each.ty.generics, (0) as usize) }, &how, &key, &pname); }
                         spelled = if *unsafe { nikaia_std::proven::read(&runs, (k) as usize) } { format!("[{}]", element) } else { format!("[{}; {}]", element, *unsafe { nikaia_std::proven::read(&lengths, (k) as usize) }) };
