@@ -5798,6 +5798,31 @@ fn bounding_derived_side(
 			continue
 		}
 		if !length {
+			// A read out of a held pair rule's list is its own term, of which
+			// the rule's instance at the read speaks: asked with it, as the
+			// walk states it only once it reaches the argument
+			// (ADR-prover-array-terms-v1 D4, #3386).
+			match args[k] {
+				Expr::Index { base, index, .. } => {
+					let instances = rules_pair_instances(
+						walk,
+						args[k],
+						base,
+						index,
+						facts,
+						context,
+						program,
+						words,
+					)
+					if !instances.is_empty() {
+						for fact in instances {
+							given.push(fact)
+						}
+						return bounding_lin(walk, args[k], facts, context, program, words)
+					}
+				},
+				else => {},
+			}
 			let element = rules_element_read(walk, args[k], facts, words)
 			if element != null {
 				walk.arena.variables(element ?? 0, reads)

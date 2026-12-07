@@ -347,10 +347,18 @@ fn element_name(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> S
 }
 
 /// An element's index as its name says it: a name, or the digits of an
-/// integer literal that is not negative.
+/// integer literal that is not negative; through a conversion to a whole
+/// number, which keeps its value or stops the program (Part III A.2), so
+/// `xs[v as i64]` is `xs[v]` (#3386).
 fn element_index(index: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
 	return match index {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::Cast { expr, ty, .. } => {
+			if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) {
+				return null
+			}
+			return element_index(expr, words)
+		},
 		Expr::LitInt { value, negative, .. } => {
 			if negative {
 				return null

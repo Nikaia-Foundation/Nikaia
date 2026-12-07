@@ -12,5 +12,5 @@ bounds in tests/a_derived_precondition_drops_only_the_rules_whose_walks_read_it.
     87  self.place[…]        proved
     89  self.place[…]        proved
   derived  budget: 0 <= n, proved at the calls on lines 95
-  derived  heap_insert: v <= self.place.len(), v < self.place.len(), proved at the calls on lines 73
+  derived  heap_insert: v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 73
   derived  heap_pop: 0 < self.heap.len(), proved at the calls on lines 63

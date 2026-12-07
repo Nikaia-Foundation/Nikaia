@@ -5447,10 +5447,34 @@ fn rules_pair_read(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) {
-	if walk.rules.is_empty() || walk.collecting {
+	if walk.collecting {
 		return
 	}
-	let list = path_of(base, words) ?? return
+	let instances = rules_pair_instances(walk, read, base, index, facts, context, program, words)
+	for fact in instances {
+		bounding_push(walk, facts, fact)
+	}
+}
+
+/// **The instances of `rules_pair_read`'s rule at the read `read`**, of
+/// every pair rule held here on either list; none where the read is of no
+/// such list. A call handed the read as an argument asks its derived
+/// claims with them, before the walk reaches the argument (#3386).
+fn rules_pair_instances(
+	mut walk: BoundsWalk,
+	read: ref Expr,
+	base: ref Expr,
+	index: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[i64] {
+	let mut found: Vec[i64] = []
+	if walk.rules.is_empty() {
+		return found
+	}
+	let list = path_of(base, words) ?? return found
 	for (root, owner) in walk.rule_roots.clone() {
 		for (at, rule) in walk.rules.clone().iter().enumerate() {
 			if rule.kind != "pair" || rule.owner != owner || walk.rule_failed.contains(at) {
@@ -5487,9 +5511,10 @@ fn rules_pair_read(
 				let none = walk.arena.lt(t, zero)
 				walk.arena.or([hole, none, held])
 			}
-			bounding_push(walk, facts, fact)
+			found.push(fact)
 		}
 	}
+	return found
 }
 
 /// **An element of either list of a pair rule written** (`X[i] = u` or

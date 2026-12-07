@@ -9,5 +9,5 @@ bounds in tests/the_rules_of_a_method_its_derived_precondition_keeps_stand_in_it
     53  self.heap[0]         proved
     54  self.place[…]        proved
     56  self.place[…]        proved
-  derived  heap_insert: v <= self.place.len(), v < self.place.len(), proved at the calls on lines 40
+  derived  heap_insert: v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 40
   derived  heap_pop: 0 < self.heap.len(), proved at the calls on lines 30

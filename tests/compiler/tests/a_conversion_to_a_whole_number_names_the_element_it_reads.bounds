@@ -1,0 +1,47 @@
+bounds in tests/a_conversion_to_a_whole_number_names_the_element_it_reads.nika: 29 indexes, 29 proved; 11 operations, 10 proved
+    21  v += 1                         proved
+    30  self.place[v]                  proved
+    33  v += 1                         proved
+    51  self.activity[v] += self.bump  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    51  self.activity[v]               proved
+    52  self.activity[v]               proved
+    55  self.place[v]                  proved
+    56  self.place[v]                  proved
+    63  self.activity[v]               proved
+    63  self.activity[v]               proved
+    64  v += 1                         proved
+    66  self.bump / 1073741824 + 1     proved
+    70  self.activity[…]               proved
+    71  self.activity[…]               proved
+    76  self.place[…]                  proved
+    78  self.heap.len() - 1            proved
+    82  self.heap[0]                   proved
+    83  self.heap.len() - 1            proved
+    84  self.heap[last]                proved
+    85  self.heap[0]                   proved
+    86  self.place[…]                  proved
+    88  self.place[…]                  proved
+    97  self.heap[i]                   proved
+    99  i - 1                          proved
+   100  self.heap[parent]              proved
+   104  self.heap[i]                   proved
+   105  self.place[…]                  proved
+   108  self.heap[i]                   proved
+   109  self.place[…]                  proved
+   114  self.heap[i]                   proved
+   117  2 * i + 1                      proved
+   117  2 * i                          proved
+   121  left + 1                       proved
+   122  self.heap[right]               proved
+   122  self.heap[left]                proved
+   127  self.heap[child]               proved
+   131  self.heap[i]                   proved
+   132  self.place[…]                  proved
+   135  self.heap[i]                   proved
+   136  self.place[…]                  proved
+  derived  above: a <= self.activity.len(), a < self.activity.len(), b <= self.activity.len(), b < self.activity.len(), proved at the calls on lines 101, 122, 128
+  derived  bump_var: 0 <= v, v <= self.activity.len(), v < self.activity.len(), v <= self.place.len(), v < self.place.len(), proved at the calls on lines 39
+  derived  heap_down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), start < self.place.len(), proved at the calls on lines 90
+  derived  heap_insert: v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 31
+  derived  heap_pop: 0 < self.heap.len(), proved at the calls on lines 45
+  derived  heap_up: 0 <= start, start <= self.heap.len(), start < self.heap.len(), proved at the calls on lines 56, 78
