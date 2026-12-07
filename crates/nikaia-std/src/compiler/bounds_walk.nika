@@ -2522,13 +2522,18 @@ fn bounding_nearest(
 	// a loop reads (`n - i >= len`, then `n`) takes the 48 nearer facts on
 	// the loop's counter first and loses `n == xs.len()`, the one fact that
 	// bounds `n`. `lone[2 * k]` and `lone[2 * k + 1]` are the names fact `k`
-	// defines, -1 where none.
+	// defines, -1 where none. What a push wrote, `xs[][xs.len() - 1] == t`
+	// (ADR-prover-array-terms-v1 D9), says what the element is, not what `t`
+	// is: as a definition of `t`, a loop that pushes `t` onto many lists
+	// would fill the question on `t` with them (#3461).
 	let mut lone: Vec[i64] = []
 	for fact in facts.facts {
 		let (kind, x, y) = bounding_two_children(walk.arena, fact)
 		if kind == 8 {
-			lone.push(bounding_lone_name(walk.arena, x))
-			lone.push(bounding_lone_name(walk.arena, y))
+			let x_end = bounding_read_at_end(walk.arena, x)
+			let y_end = bounding_read_at_end(walk.arena, y)
+			lone.push(if y_end { -1 } else { bounding_lone_name(walk.arena, x) })
+			lone.push(if x_end { -1 } else { bounding_lone_name(walk.arena, y) })
 		} else {
 			lone.push(-1)
 			lone.push(-1)
@@ -2683,6 +2688,23 @@ fn bounding_lone_name(arena: ref logic::TermArena, t: i64) -> i64 {
 		return ids[0]
 	}
 	return -1
+}
+
+/// Whether `t` is a read of a list's version at an index that reads that
+/// list's length, `xs[][xs.len() - 1]`: the element a push wrote (D9).
+fn bounding_read_at_end(arena: ref logic::TermArena, t: i64) -> bool {
+	return match arena.nodes[t] {
+		logic::SolverTerm::Read(l, x) => {
+			let ids = arena.variable_ids(l)
+			if ids.len() != 1 {
+				return false
+			}
+			let version = arena.variable_name(ids[0])
+			let list = version.strip_suffix("[]") ?? return false
+			arena.mentions(x, length_of(list))
+		},
+		else => false,
+	}
 }
 
 /// The heap key of way `k` at distance `near`: the smaller the nearer, and
@@ -4192,6 +4214,66 @@ fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref
 	facts.facts = kept
 }
 
+/// **A push is a write at the old length** (ADR-prover-array-terms-v1 D9):
+/// `xs.push(e)` of `std`'s list, its elements whole numbers, is the write
+/// `xs[][n] = e` with `n` the length before it, stated of that length here;
+/// `bounding_method` moves it to `xs.len() - 1` with the length. `null`
+/// where the call is no such push: a program's own `push`, a list read
+/// through an element (`t.col[c]`), a value the walk cannot state.
+fn bounding_pushed(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	name: ref String,
+	method: ref String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	if method != "push"
+		|| args.len() != 1
+		|| name.contains("[")
+		|| context.around.changing_receivers.contains(method)
+		|| facts.ints.contains(name) {
+			return null
+		}
+	let e = bounding_lin(walk, args[0], facts, context, program, words) ?? return null
+	let n = walk.arena.var(length_of(name))
+	let now = walk.arena.read(walk.arena.var(bounding_version_of(name)), n)
+	return walk.arena.equal(now, e)
+}
+
+/// What a push changes of what is known of the list `name` (ADR-prover-array-terms-v1
+/// D9): every read of an element it holds stays, since such a read is in
+/// range, below the old length; what held of every element (`xs.each()`)
+/// and of any other part of it goes, as in `bounding_forget_parts`.
+fn bounding_forget_pushed(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
+	let length = length_of(name)
+	let room = capacity_of(name)
+	let earlier = f"{length}#"
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		let mut touched = false
+		for n in walk.arena.variable_ids(fact) {
+			let v = walk.arena.variable_name(n)
+			if v.starts_with(f"{name}[") {
+				continue
+			}
+			if v.starts_with(f"{name}.")
+				&& v != length
+				&& v != room
+				&& !v.starts_with(earlier)
+				&& !v.contains("@") {
+					touched = true
+				}
+		}
+		if !touched {
+			kept.push(fact)
+		}
+	}
+	facts.facts = kept
+}
+
 /// **The room of the list `name`** (ADR-prover-checks-v1 D13): the walk
 /// knows only that it is at least something, never that it is at most,
 /// since Rust may give more than asked.
@@ -5583,6 +5665,7 @@ fn bounding_derived_asked(
 			if left_reads.iter().any(fn(name) { right_reads.contains(name) }) {
 				continue
 			}
+			let element = left
 			let (left, right) = if claim.flipped { (right, left) } else { (left, right) }
 			let side = if claim.apart { walk.arena.unequal(left, right) } else if claim.strict {
 				walk.arena.lt(left, right)
@@ -5590,7 +5673,17 @@ fn bounding_derived_asked(
 				walk.arena.le(left, right)
 			}
 			// Of every value of a list: as the callee knows it (#1483).
-			let goal = bounding_each_guarded(walk, side)
+			let mut goal = bounding_each_guarded(walk, side)
+			// **A read claim's goal names the read it is** (ADR-prover-array-terms-v1
+			// D1, D9, #3461): `xs[v] != xs[][v] || side`, which the link
+			// makes `side`, so the question reaches both what a guard said of
+			// `xs[v]` and what a write or a push said of `xs[][n]`, with the
+			// facts on `v` that tie it to `n`.
+			let link = if claim.at != "" { bounding_link_of(walk, element) } else { null }
+			if link != null {
+				let apart = walk.arena.not(link ?? 0)
+				goal = walk.arena.or([apart, goal])
+			}
 			// A claim's question is kept whatever it answers, as a check's
 			// own is (ADR-270 D19 as amended on #2977): a walk with the book
 			// alone that finds no entry for it then searches, rather than
@@ -5624,6 +5717,17 @@ fn bounding_derived_asked(
 		walk.proven.derived.insert(node, proved.clone())
 	}
 	return proved
+}
+
+/// The link `xs[v] == xs[][v]` of `element`, an element as a name
+/// (`bounding_element_link`); `null` where it has none.
+fn bounding_link_of(walk: ref BoundsWalk, element: i64) -> i64? {
+	let ids = walk.arena.variable_ids(element)
+	if ids.len() != 1 {
+		return null
+	}
+	let (_, link) = walk.element_links.get(ids[0]) ?? return null
+	return link
 }
 
 /// **A room claim at a call** (ADR-prover-checks-v1 D13, across a call,
@@ -5947,7 +6051,16 @@ fn bounding_derived_read(
 		}
 		let index = element_index(args[k], words)
 		if index != null {
-			return walk.arena.var(f"{list}[{index ?? ""}]")
+			// Tied to its read `xs[][v]` (D1), as `bounding_lin` ties an
+			// element it names, so a write's or a push's read meets it (D9).
+			let path = f"{list}[{index ?? ""}]"
+			let v = walk.arena.var(path)
+			let id = walk.arena.variable_id(path) ?? -1
+			if !walk.element_links.contains_key(id) {
+				let at = bounding_lin(walk, args[k], facts, context, program, words) ?? return v
+				bounding_element_link(walk, path, list, v, at)
+			}
+			return v
 		}
 		let at = bounding_lin(walk, args[k], facts, context, program, words) ?? return null
 		let version = walk.arena.var(bounding_version_of(list))
@@ -14077,7 +14190,11 @@ fn bounding_method_call(
 		// its receiver `mut`, or one `keeps_length` does not know. What a
 		// `truncate` leaves of an ordered list is read first (#1785).
 		let left = rules_truncated(walk, facts, name, method, args, context, program, words, ask)
-		if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+		let pushed = bounding_pushed(walk, facts, name, method, args, context, program, words)
+		if pushed != null {
+			bounding_forget_pushed(walk, facts, name)
+			bounding_push(walk, facts, pushed ?? 0)
+		} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
 			bounding_forget_parts(walk, facts, name)
 		} else if !keeps_items(method) {
 			// One that moves or overwrites its items (`sort`, `fill`) changes
