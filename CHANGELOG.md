@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1687] — 2026-12-08
+
+**emit: a list map walked by its iter runs element by element; a float map keeps its own pass (ADR-chain-loop-v2 D1, D5) (#595)**
+- Chains over a list: a list's `map` walked by its `iter` now runs element by element with the rest of the chain, and a map that yields floats keeps its own vectorized pass (ADR-chain-loop-v2 D1, D5).
+
 ## [0.0.1686] — 2026-12-08
 
 **Builders' changes (#1932, #3476)**
