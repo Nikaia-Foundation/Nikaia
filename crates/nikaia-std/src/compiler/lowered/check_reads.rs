@@ -294,7 +294,7 @@ impl CheckState {
         if self.flow.read_index.contains_key(&key) { return; }
         self.read_seq = self.read_seq + 1;
         self.flow.read_index.insert(key, self.reads_on_paths.len() as i64);
-        let binding = self.binding(path).as_ref().map(|__nikaia_it| __nikaia_it.id);
+        let binding = self.binding_view(path).as_ref().map(|__nikaia_it| __nikaia_it.id);
         self.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(path.to_string()), at: span.start as i64, choices: self.branch.copy_owned(), seq: self.read_seq, binding });
         if binding.is_some() && !self.flow.place_clones.is_empty() { self.a_place_clone_read(std::convert::identity(binding)); }
     }

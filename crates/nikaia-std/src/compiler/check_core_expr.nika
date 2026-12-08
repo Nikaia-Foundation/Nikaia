@@ -483,11 +483,13 @@ fn check_core_value_of[H: CheckHost](
 				},
 				else => {},
 			}
-			if state.binding(world.words.resolve(name))?.lent ?? false {
+			// Read in place, not copied (#2382): a name is read at every use.
+			let lent = state.binding_view(world.words.resolve(name))?.lent ?? false
+			if lent {
 				state.flow.lent_name_reads.insert(node_key(expr))
 			}
-			let bound = state.binding(world.words.resolve(name).clone())
-			if bound != null && state.flow.made_elements.contains((bound ?? return read).id) {
+			let bound_id = state.binding_view(world.words.resolve(name))?.id
+			if bound_id != null && state.flow.made_elements.contains(bound_id ?? return read) {
 				state.flow.made_element_reads.insert(node_key(expr))
 			}
 			read
@@ -994,7 +996,7 @@ fn check_core_expr_kept_copy(
 	let place = match expr {
 		Expr::Variable(name, _) => {
 			let written = world.words.resolve(name).clone()
-			state.lookup(written) != null && !state.run_code.contains(written)
+			state.binding_view(written) != null && !state.run_code.contains(written)
 		},
 		Expr::Field { .. } => true,
 		else => false,
@@ -1046,7 +1048,7 @@ fn check_core_expr_interpolated[H: CheckHost](
 
 /// Where a name is read, an empty list it binds, or -1.
 fn check_core_expr_empty_list(state: ref CheckState, name: ref String) -> i64 sync {
-	let local = state.binding(name) ?? return -1
+	let local = state.binding_view(name) ?? return -1
 	return local.empty_list ?? -1
 }
 

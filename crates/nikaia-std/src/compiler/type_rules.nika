@@ -526,147 +526,153 @@ fn tr_item_blocks(item: ref Item) -> Vec[ref Block] {
 /// every assignment below it.
 fn tr_in_block(block: ref Block, targets: bool) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
-	for stmt in block.stmts {
-		out.extend(tr_in_stmt(stmt.node, targets))
-	}
+	tr_in_block_into(block, targets, out)
 	return out
 }
 
+/// The expressions below one statement, as `tr_in_block` gives them.
 fn tr_in_stmt(stmt: ref Stmt, targets: bool) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
+	tr_in_stmt_into(stmt, targets, out)
+	return out
+}
+
+// **One list handed down** (#2382): each walker adds to `out` where it
+// made a list of its own and merged it up, one allocation per node.
+fn tr_in_block_into(block: ref Block, targets: bool, mut out: Vec[ref Expr]) {
+	for stmt in block.stmts {
+		tr_in_stmt_into(stmt.node, targets, out)
+	}
+}
+
+fn tr_in_stmt_into(stmt: ref Stmt, targets: bool, mut out: Vec[ref Expr]) {
 	match stmt {
-		Stmt::Let { value, .. } => out.extend(tr_in_expr(value, targets)),
+		Stmt::Let { value, .. } => tr_in_expr_into(value, targets, out),
 		Stmt::Assign { target, value, .. } => {
 			if targets {
 				out.push(target)
 			}
-			out.extend(tr_in_expr(target, targets))
-			out.extend(tr_in_expr(value, targets))
+			tr_in_expr_into(target, targets, out)
+			tr_in_expr_into(value, targets, out)
 		},
 		Stmt::For { iter, body, .. } => {
-			out.extend(tr_in_expr(iter, targets))
-			out.extend(tr_in_block(body, targets))
+			tr_in_expr_into(iter, targets, out)
+			tr_in_block_into(body, targets, out)
 		},
 		Stmt::While { cond, body } => {
-			out.extend(tr_in_expr(cond, targets))
-			out.extend(tr_in_block(body, targets))
+			tr_in_expr_into(cond, targets, out)
+			tr_in_block_into(body, targets, out)
 		},
-		Stmt::Return(value) => out.extend(tr_in_maybe(value, targets)),
-		Stmt::Expr(value) => out.extend(tr_in_expr(value, targets)),
+		Stmt::Return(value) => tr_in_maybe_into(value, targets, out),
+		Stmt::Expr(value) => tr_in_expr_into(value, targets, out),
 		else => {},
 	}
-	return out
 }
 
-fn tr_in_maybe(expr: ref Expr?, targets: bool) -> Vec[ref Expr] {
-	return tr_in_expr(expr ?? return [], targets)
+fn tr_in_maybe_into(expr: ref Expr?, targets: bool, mut out: Vec[ref Expr]) {
+	let present = expr ?? return
+	tr_in_expr_into(present, targets, out)
 }
 
-fn tr_in_all(all: ref Vec[Expr], targets: bool) -> Vec[ref Expr] {
-	let mut out: Vec[ref Expr] = []
+fn tr_in_all_into(all: ref Vec[Expr], targets: bool, mut out: Vec[ref Expr]) {
 	for each in all {
-		out.extend(tr_in_expr(each, targets))
+		tr_in_expr_into(each, targets, out)
 	}
-	return out
 }
 
-fn tr_in_config(config: ref Vec[ConfigArg], targets: bool) -> Vec[ref Expr] {
-	let mut out: Vec[ref Expr] = []
+fn tr_in_config_into(config: ref Vec[ConfigArg], targets: bool, mut out: Vec[ref Expr]) {
 	for option in config {
-		out.extend(tr_in_expr(option.value, targets))
+		tr_in_expr_into(option.value, targets, out)
 	}
-	return out
 }
 
-fn tr_in_expr(expr: ref Expr, targets: bool) -> Vec[ref Expr] {
-	let mut out: Vec[ref Expr] = []
+fn tr_in_expr_into(expr: ref Expr, targets: bool, mut out: Vec[ref Expr]) {
 	if !targets {
 		out.push(expr)
 	}
 	match expr {
 		Expr::Call { func, args, config, .. } => {
-			out.extend(tr_in_expr(func, targets))
-			out.extend(tr_in_all(args, targets))
-			out.extend(tr_in_config(config, targets))
+			tr_in_expr_into(func, targets, out)
+			tr_in_all_into(args, targets, out)
+			tr_in_config_into(config, targets, out)
 		},
 		Expr::MethodCall { receiver, args, config, .. } => {
-			out.extend(tr_in_expr(receiver, targets))
-			out.extend(tr_in_all(args, targets))
-			out.extend(tr_in_config(config, targets))
+			tr_in_expr_into(receiver, targets, out)
+			tr_in_all_into(args, targets, out)
+			tr_in_config_into(config, targets, out)
 		},
 		Expr::SafeMethod { receiver, args, config, .. } => {
-			out.extend(tr_in_expr(receiver, targets))
-			out.extend(tr_in_all(args, targets))
-			out.extend(tr_in_config(config, targets))
+			tr_in_expr_into(receiver, targets, out)
+			tr_in_all_into(args, targets, out)
+			tr_in_config_into(config, targets, out)
 		},
 		Expr::Binary { lhs, rhs, .. } => {
-			out.extend(tr_in_expr(lhs, targets))
-			out.extend(tr_in_expr(rhs, targets))
+			tr_in_expr_into(lhs, targets, out)
+			tr_in_expr_into(rhs, targets, out)
 		},
-		Expr::Unary { expr: inner, .. } => out.extend(tr_in_expr(inner, targets)),
-		Expr::Try(inner, _) => out.extend(tr_in_expr(inner, targets)),
-		Expr::Async(inner, _, _, _) => out.extend(tr_in_expr(inner, targets)),
-		Expr::Throw(inner, _) => out.extend(tr_in_expr(inner, targets)),
-		Expr::Cast { expr: inner, .. } => out.extend(tr_in_expr(inner, targets)),
-		Expr::Return(value, _) => out.extend(tr_in_maybe(value, targets)),
-		Expr::Field { base, .. } => out.extend(tr_in_expr(base, targets)),
-		Expr::SafeField { base, .. } => out.extend(tr_in_expr(base, targets)),
+		Expr::Unary { expr: inner, .. } => tr_in_expr_into(inner, targets, out),
+		Expr::Try(inner, _) => tr_in_expr_into(inner, targets, out),
+		Expr::Async(inner, _, _, _) => tr_in_expr_into(inner, targets, out),
+		Expr::Throw(inner, _) => tr_in_expr_into(inner, targets, out),
+		Expr::Cast { expr: inner, .. } => tr_in_expr_into(inner, targets, out),
+		Expr::Return(value, _) => tr_in_maybe_into(value, targets, out),
+		Expr::Field { base, .. } => tr_in_expr_into(base, targets, out),
+		Expr::SafeField { base, .. } => tr_in_expr_into(base, targets, out),
 		Expr::Index { base, index, .. } => {
-			out.extend(tr_in_expr(base, targets))
-			out.extend(tr_in_expr(index, targets))
+			tr_in_expr_into(base, targets, out)
+			tr_in_expr_into(index, targets, out)
 		},
 		Expr::Range { start, end, .. } => {
-			out.extend(tr_in_expr(start, targets))
-			out.extend(tr_in_expr(end, targets))
+			tr_in_expr_into(start, targets, out)
+			tr_in_expr_into(end, targets, out)
 		},
-		Expr::Tuple(items, _) => out.extend(tr_in_all(items, targets)),
-		Expr::ListLit { items, .. } => out.extend(tr_in_all(items, targets)),
+		Expr::Tuple(items, _) => tr_in_all_into(items, targets, out),
+		Expr::ListLit { items, .. } => tr_in_all_into(items, targets, out),
 		Expr::ListRepeat { value, count, .. } => {
-			out.extend(tr_in_expr(value, targets))
-			out.extend(tr_in_expr(count, targets))
+			tr_in_expr_into(value, targets, out)
+			tr_in_expr_into(count, targets, out)
 		},
 		Expr::Coalesce { value, fallback, .. } => {
-			out.extend(tr_in_expr(value, targets))
-			out.extend(tr_in_expr(fallback, targets))
+			tr_in_expr_into(value, targets, out)
+			tr_in_expr_into(fallback, targets, out)
 		},
 		Expr::TryCatch { expr: inner, handler, .. } => {
-			out.extend(tr_in_expr(inner, targets))
-			out.extend(tr_in_block(handler, targets))
+			tr_in_expr_into(inner, targets, out)
+			tr_in_block_into(handler, targets, out)
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
-			out.extend(tr_in_expr(cond, targets))
-			out.extend(tr_in_block(then_branch, targets))
+			tr_in_expr_into(cond, targets, out)
+			tr_in_block_into(then_branch, targets, out)
 			match else_branch {
-				other => out.extend(tr_in_block(other, targets)),
+				other => tr_in_block_into(other, targets, out),
 				null => {},
 			}
 		},
 		Expr::Match { value, arms, .. } => {
-			out.extend(tr_in_expr(value, targets))
+			tr_in_expr_into(value, targets, out)
 			for arm in arms {
-				out.extend(tr_in_maybe(arm.guard, targets))
-				out.extend(tr_in_expr(arm.body, targets))
+				tr_in_maybe_into(arm.guard, targets, out)
+				tr_in_expr_into(arm.body, targets, out)
 			}
 		},
 		Expr::StructLit { fields, .. } => {
 			for field in fields {
-				out.extend(tr_in_maybe(field.value, targets))
+				tr_in_maybe_into(field.value, targets, out)
 			}
 		},
 		Expr::With { base, fields, .. } => {
-			out.extend(tr_in_expr(base, targets))
+			tr_in_expr_into(base, targets, out)
 			for field in fields {
-				out.extend(tr_in_maybe(field.value, targets))
+				tr_in_maybe_into(field.value, targets, out)
 			}
 		},
-		Expr::Block(block, _) => out.extend(tr_in_block(block, targets)),
-		Expr::AsyncGroup(block, _, _, _, _) => out.extend(tr_in_block(block, targets)),
-		Expr::Unsafe(block, _) => out.extend(tr_in_block(block, targets)),
-		Expr::Closure { body, .. } => out.extend(tr_in_block(body, targets)),
-		Expr::Spawn { body, .. } => out.extend(tr_in_expr(body, targets)),
+		Expr::Block(block, _) => tr_in_block_into(block, targets, out),
+		Expr::AsyncGroup(block, _, _, _, _) => tr_in_block_into(block, targets, out),
+		Expr::Unsafe(block, _) => tr_in_block_into(block, targets, out),
+		Expr::Closure { body, .. } => tr_in_block_into(body, targets, out),
+		Expr::Spawn { body, .. } => tr_in_expr_into(body, targets, out),
 		else => {},
 	}
-	return out
 }
 
 // --- Which types a file changes outside their methods ----------------------

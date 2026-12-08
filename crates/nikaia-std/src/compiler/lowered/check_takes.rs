@@ -259,7 +259,7 @@ impl CheckState {
         frame >= 0 && self.lent_lets.contains(&(name, frame))
     }
     pub(crate) fn binding_id(&self, name: &str) -> Option<i64> {
-        let found = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let found = match self.binding_view(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(found.id)
     }
     pub(crate) fn frame_of(&self, name: &str) -> i64 {

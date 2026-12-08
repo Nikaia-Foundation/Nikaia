@@ -4047,26 +4047,34 @@ fn prover_if(
 		written_of,
 		condition,
 	)
-	let mut else_scope = scope.clone()
-	let else_leaves = prover_else(
-		walk,
-		else_branch,
-		else_scope,
-		fails,
-		else_facts,
-		nested,
-		program,
-		words,
-		own,
-		library,
-		ask,
-		model,
-		escape,
-		holes_of,
-		unaliased,
-		written_of,
-		condition,
-	)
+	// **An `if` without `else` copies the scope for its other side only
+	// where the join reads that side** (#2382): it is the scope before,
+	// with what the condition's failing makes known.
+	let mut else_scope: ProverScope? = null
+	let mut else_leaves = false
+	if else_branch != null {
+		let mut side = scope.clone()
+		else_leaves = prover_else(
+			walk,
+			else_branch,
+			side,
+			fails,
+			else_facts,
+			nested,
+			program,
+			words,
+			own,
+			library,
+			ask,
+			model,
+			escape,
+			holes_of,
+			unaliased,
+			written_of,
+			condition,
+		)
+		else_scope = side
+	}
 	if !(then_leaves && else_leaves) {
 		prover_join(
 			walk,
@@ -4075,6 +4083,7 @@ fn prover_if(
 			then_leaves,
 			then_branch,
 			else_scope,
+			else_facts,
 			else_leaves,
 			else_branch,
 			span,
@@ -4360,7 +4369,8 @@ fn prover_join(
 	then_scope: ProverScope,
 	then_leaves: bool,
 	then_branch: ref Block,
-	else_scope: ProverScope,
+	else_scope: ProverScope?,
+	else_known: ref Vec[i64],
 	else_leaves: bool,
 	else_branch: ref Block?,
 	span: Span,
@@ -4386,7 +4396,7 @@ fn prover_join(
 			tag: f"{span.start}t",
 		},
 		ProverArm {
-			scope: else_scope,
+			scope: else_scope ?? prover_without_else(scope, else_known),
 			leaves: else_leaves,
 			assigns: else_assigns,
 			own: prover_else_own_names(else_branch, words),
@@ -4394,6 +4404,14 @@ fn prover_join(
 		},
 	]
 	prover_join_arms(walk, scope, sides, span)
+}
+
+/// The other side of an `if` without `else`: the scope before it, with what
+/// the condition's failing makes known (`known`), as `prover_else` makes it.
+fn prover_without_else(scope: ref ProverScope, known: ref Vec[i64]) -> ProverScope sync {
+	let mut side = scope.clone()
+	side.facts.extend(known.clone())
+	return side
 }
 
 /// One side of a branch, as the join reads it: the scope it ends with,
@@ -10354,26 +10372,29 @@ fn prover_blocks_in(
 				written_of,
 				condition,
 			)
-			let mut else_scope = scope.clone()
-			prover_else(
-				walk,
-				else_branch,
-				else_scope,
-				fails,
-				else_facts,
-				at.inside(false),
-				program,
-				words,
-				own,
-				library,
-				ask,
-				model,
-				escape,
-				holes_of,
-				unaliased,
-				written_of,
-				condition,
-			)
+			// Without `else` nothing is walked on the other side (#2382).
+			if else_branch != null {
+				let mut else_scope = scope.clone()
+				prover_else(
+					walk,
+					else_branch,
+					else_scope,
+					fails,
+					else_facts,
+					at.inside(false),
+					program,
+					words,
+					own,
+					library,
+					ask,
+					model,
+					escape,
+					holes_of,
+					unaliased,
+					written_of,
+					condition,
+				)
+			}
 		},
 		Expr::TryCatch { expr, handler, .. } => {
 			prover_blocks_in(

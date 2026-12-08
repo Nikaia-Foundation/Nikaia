@@ -332,9 +332,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                 Ty::Seq { parallel, shape, .. } => { if !parallel && shape.replays { state.facts.kept_ranges.insert(node_key(expr)); } },
                 _ => { },
             }
-            if nikaia_std::index::or(state.binding(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false) { state.flow.lent_name_reads.insert(node_key(expr)); }
-            let bound = state.binding(&nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
-            if bound.is_some() && state.flow.made_elements.contains(&match bound { Some(__nikaia_value) => __nikaia_value, None => return read }.id) { state.flow.made_element_reads.insert(node_key(expr)); }
+            let lent = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false);
+            if lent { state.flow.lent_name_reads.insert(node_key(expr)); }
+            let bound_id = state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id);
+            if bound_id.is_some() && state.flow.made_elements.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.made_element_reads.insert(node_key(expr)); }
             read
         },
         Expr::Path(segments, _) => {
@@ -610,7 +611,7 @@ pub(crate) fn check_core_expr_kept_copy(state: &mut CheckState, world: &CheckWor
         Expr::Variable(name, _) => {
             let name = *name;
             let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
-            state.lookup(&written).is_some() && !state.run_code.contains(nikaia_std::index::as_text(&written))
+            state.binding_view(&written).is_some() && !state.run_code.contains(nikaia_std::index::as_text(&written))
         },
         Expr::Field { .. } => true,
         _ => false,
@@ -646,7 +647,7 @@ pub(crate) fn check_core_expr_interpolated<H: CheckHost>(state: &mut CheckState,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_empty_list(state: &CheckState, name: &str) -> i64 {
-    let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let local = match state.binding_view(name) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     nikaia_std::index::or(local.empty_list, || -1)
 }
 
