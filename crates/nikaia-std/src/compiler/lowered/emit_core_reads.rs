@@ -627,10 +627,6 @@ impl EmitState {
         }
         true
     }
-    pub(crate) fn emit_read_ordinal(&self, at: i64) -> String {
-        let all: Vec<&'static str> = vec!["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
-        nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&all, (at) as usize) }).to_string())
-    }
     pub(crate) fn emit_read_joined_channel(&self, world: &EmitWorld<'_, '_, '_, '_>, branches: &[&Expr]) -> String {
         let joined = call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, branches);
         self.channel_of(world, &joined, true, "'_", "'static", false)
@@ -641,7 +637,6 @@ impl EmitState {
     pub(crate) fn emit_core_select<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arms: &[SelectArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let count = arms.len() as i64;
         if count < 2 { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("A `select` needs at least two arms to choose between."), at: Some(flow.statement) }, &"emit_core_select")); }
-        if count > 8 { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This `select` has {} arms, but at most 8 are supported.", count), at: Some(flow.statement) }, &"emit_core_select")); }
         let mut any_fails = false;
         let values = emit_arm_values(arms);
         for arm in arms.iter() { if self.branch_can_fail(world, arm.at as i64, &arm.value) { any_fails = true; } }
@@ -650,16 +645,21 @@ impl EmitState {
         if flow.handled_here { channel = self.emit_read_joined_channel(world, &values); } ::core::mem::drop(values);
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
-        out.push(&format!("match nikaia_std::task::race{}(\n", count));
+        out.push(&format!("match nikaia_std::task::race{}(\n", emit_race_groups(count)));
+        let mut task: i64 = 0;
         for arm in arms.iter() {
             out.push(&inner);
+            out.push(&emit_race_before(count, task, false, &inner));
             out.push("async { ");
             let inside = EmitFlow { can_throw: fallible, statement: arm.at as i64, ..EmitFlow::plain() };
             let inside_scope = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), function: nikaia_std::block::Text::from(scope.function.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), ..EmitScope::plain() };
             if fallible { out.push(&format!("Ok::<_, {}>(", channel)); }
             self.emit_expr(world, walk, out, host, &arm.value, depth + 1, inside, &inside_scope)?;
             if fallible { out.push(")"); }
-            out.push(" },\n");
+            out.push(" }");
+            out.push(&emit_race_after(count, task, false, &inner));
+            out.push(",\n");
+            task = unsafe { nikaia_std::proven::add::<i64>(task, 1) };
         }
         out.push(&format!("{}){} {{\n", pad, emit_async_pause(&walk)));
         let mut at: i64 = 0;
@@ -668,7 +668,7 @@ impl EmitState {
             if arm.binding.is_some() { named = emit_text(world, match arm.binding { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) }); }
             let mut bound = nikaia_std::block::Text::from(named.to_string());
             if fallible { bound = String::from("__nikaia_won"); }
-            out.push(&format!("{}nikaia_std::task::Race{}::{}({}) => ", inner, count, self.emit_read_ordinal(at), bound));
+            out.push(&format!("{}{} => ", inner, emit_race_pattern(count, at, bound)));
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             if fallible && flow.handled_here {
                 out.push(&format!("match __nikaia_won {{\n{}    Err(__nikaia_failed) => Err(__nikaia_failed),\n{}    Ok({}) => {{ let __nikaia_value = ", inner, inner, named));
@@ -694,7 +694,6 @@ impl EmitState {
     pub(crate) fn emit_core_race<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, expr: &Expr, arms: &[SelectArm], policy: Option<&Expr>, within: Option<&Expr>, limit: Option<&Expr>, depth: i64, flow: &EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let count = arms.len() as i64;
         if count < 2 { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("An `async(race)` block needs at least two tasks to race."), at: Some(flow.statement) }, &"emit_core_race")); }
-        if count > 8 { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This `async(race)` block has {} tasks, but at most 8 are supported.", count), at: Some(flow.statement) }, &"emit_core_race")); }
         let id = id_of(expr) as i64;
         if policy.is_some() && !self.facts.race_first_ok.contains(&id) && !emit_race_first_ends(world, std::convert::identity(policy)) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`."), at: Some(flow.statement) }, &"emit_core_race")); }
         let gives = self.facts.race_values.contains(&id);
@@ -717,9 +716,11 @@ impl EmitState {
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         if cap != "" { out.push(&format!("{{ let __nikaia_race_gate = nikaia_std::task::Gate::new(nikaia_std::task::limit({}), nikaia_std::task::admitted(nikaia_std::task::Adaptive())); ", cap)); }
         if deadline != "" { if flow.handled_here { out.push(&format!("{}.bound(async {{ ", deadline)); } else { out.push(&format!("{}.bound(async {{ Ok::<_, {}>(", deadline, scope.channel)); } }
-        if ok_race { out.push(&format!("match nikaia_std::task::race_ok{}(\n", count)); } else { out.push(&format!("match nikaia_std::task::race{}(\n", count)); }
+        if ok_race { out.push(&format!("match nikaia_std::task::race_ok{}(\n", emit_race_groups(count))); } else { out.push(&format!("match nikaia_std::task::race{}(\n", emit_race_groups(count))); }
+        let mut task: i64 = 0;
         for arm in arms.iter() {
             out.push(&inner);
+            out.push(&emit_race_before(count, task, ok_race, &inner));
             out.push("async { ");
             if cap != "" { out.push("let _nikaia_place = __nikaia_race_gate.place().await; "); }
             let inside = EmitFlow { can_throw: fallible, statement: arm.at as i64, ..EmitFlow::plain() };
@@ -729,14 +730,19 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, &arm.value, depth + 1, inside, &inside_scope)?;
             out.record(&Span { start: arm.at, end: arm.at }, st);
             if fallible { out.push(")"); }
-            out.push(" },\n");
+            out.push(" }");
+            out.push(&emit_race_after(count, task, ok_race, &inner));
+            out.push(",\n");
+            task = unsafe { nikaia_std::proven::add::<i64>(task, 1) };
         }
-        out.push(&format!("{}){} {{\n", pad, emit_async_pause(&walk)));
+        out.push(&format!("{}){}{} {{\n", pad, emit_async_pause(&walk), emit_race_flatten(count, ok_race)));
         let mut at: i64 = 0;
         for _ in arms.iter() {
-            let variant = format!("nikaia_std::task::Race{}::{}", count, self.emit_read_ordinal(at));
+            let won = emit_race_pattern(count, at, String::from("__nikaia_won"));
+            let raced = emit_race_pattern(count, at, String::from("__nikaia_raced"));
+            let ignored = emit_race_pattern(count, at, String::from("_"));
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            if ok_race { if flow.handled_here { if gives { out.push(&format!("{}Ok({}(__nikaia_raced)) => Ok(__nikaia_raced),\n", inner, variant)); } else { out.push(&format!("{}Ok({}(_)) => Ok(()),\n", inner, variant)); } } else if gives { out.push(&format!("{}Ok({}(__nikaia_raced)) => __nikaia_raced,\n", inner, variant)); } else { out.push(&format!("{}Ok({}(_)) => {{}}\n", inner, variant)); } } else if fallible && flow.handled_here { if gives { out.push(&format!("{}{}(__nikaia_won) => __nikaia_won,\n", inner, variant)); } else { out.push(&format!("{}{}(__nikaia_won) => __nikaia_won.map(|_| ()),\n", inner, variant)); } } else if fallible { if gives { out.push(&format!("{}{}(__nikaia_won) => __nikaia_won?,\n", inner, variant)); } else { out.push(&format!("{}{}(__nikaia_won) => {{ __nikaia_won?; }}\n", inner, variant)); } } else if gives { out.push(&format!("{}{}(__nikaia_raced) => __nikaia_raced,\n", inner, variant)); } else { out.push(&format!("{}{}(_) => {{}}\n", inner, variant)); }
+            if ok_race { if flow.handled_here { if gives { out.push(&format!("{}Ok({}) => Ok(__nikaia_raced),\n", inner, raced)); } else { out.push(&format!("{}Ok({}) => Ok(()),\n", inner, ignored)); } } else if gives { out.push(&format!("{}Ok({}) => __nikaia_raced,\n", inner, raced)); } else { out.push(&format!("{}Ok({}) => {{}}\n", inner, ignored)); } } else if fallible && flow.handled_here { if gives { out.push(&format!("{}{} => __nikaia_won,\n", inner, won)); } else { out.push(&format!("{}{} => __nikaia_won.map(|_| ()),\n", inner, won)); } } else if fallible { if gives { out.push(&format!("{}{} => __nikaia_won?,\n", inner, won)); } else { out.push(&format!("{}{} => {{ __nikaia_won?; }}\n", inner, won)); } } else if gives { out.push(&format!("{}{} => __nikaia_raced,\n", inner, raced)); } else { out.push(&format!("{}{} => {{}}\n", inner, ignored)); }
         }
         if ok_race {
             let failed = "nikaia_std::task::AllFailed::of(__nikaia_all)";
@@ -760,6 +766,73 @@ pub(crate) fn emit_race_first_ends(world: &EmitWorld<'_, '_, '_, '_>, policy: Op
         Expr::Path(segments, _) => !segments.is_empty() && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }) == "FirstEnds",
         _ => false,
     }
+}
+
+pub(crate) fn emit_race_ordinal(at: i64) -> String {
+    let all: Vec<&'static str> = vec!["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
+    nikaia_std::block::Text::from((*nikaia_std::index::get(&all, nikaia_std::index::at(at))).to_string())
+}
+
+pub(crate) fn emit_race_chunk(count: i64) -> i64 {
+    let mut size: i64 = 1;
+    while size * 8 < count { size *= 8; }
+    size
+}
+
+pub(crate) fn emit_race_groups(count: i64) -> i64 {
+    let size = emit_race_chunk(count);
+    (count + size - 1) / size
+}
+
+pub(crate) fn emit_race_held(count: i64, at: i64) -> i64 {
+    let size = emit_race_chunk(count);
+    let lo = at / size * size;
+    if count - lo < size { return count - lo; }
+    size
+}
+
+pub(crate) fn emit_race_pattern(count: i64, at: i64, binding: String) -> String {
+    let size = emit_race_chunk(count);
+    let group = at / size;
+    let held = emit_race_held(count, at);
+    let mut inside = binding;
+    if held > 1 { inside = emit_race_pattern(held, at - group * size, inside); }
+    format!("nikaia_std::task::Race{}::{}({})", emit_race_groups(count), emit_race_ordinal(group), inside)
+}
+
+pub(crate) fn emit_race_before(count: i64, at: i64, ok: bool, pad: &str) -> String {
+    let size = emit_race_chunk(count);
+    let lo = at / size * size;
+    let held = emit_race_held(count, at);
+    if held == 1 {
+        if ok && size > 1 { return String::from("async { "); }
+        return String::from("");
+    }
+    let mut text = String::from("");
+    if at == lo {
+        let mut name = "race";
+        if ok { name = "race_ok"; }
+        text = format!("async {{ nikaia_std::task::{}{}(\n{}", name, emit_race_groups(held), pad);
+    }
+    nikaia_std::block::Text::from(nikaia_std::concat::plus(text, emit_race_before(held, at - lo, ok, pad)))
+}
+
+pub(crate) fn emit_race_after(count: i64, at: i64, ok: bool, pad: &str) -> String {
+    let size = emit_race_chunk(count);
+    let lo = at / size * size;
+    let held = emit_race_held(count, at);
+    if held == 1 {
+        if ok && size > 1 { return String::from(".await.map_err(|__nikaia_failed| std::vec![__nikaia_failed]) }"); }
+        return String::from("");
+    }
+    let mut text = emit_race_after(held, at - lo, ok, pad);
+    if at == lo + held - 1 { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!(",\n{}).await{} }}", pad, emit_race_flatten(held, ok)))); }
+    text
+}
+
+pub(crate) fn emit_race_flatten(count: i64, ok: bool) -> &'static str {
+    if ok && emit_race_chunk(count) > 1 { return ".map_err(|__nikaia_all: std::vec::Vec<std::vec::Vec<_>>| __nikaia_all.into_iter().flatten().collect::<std::vec::Vec<_>>())"; }
+    ""
 }
 
 pub(crate) fn emit_read_ends_in_len(world: &EmitWorld<'_, '_, '_, '_>, end: &Expr, base: &Expr) -> bool {

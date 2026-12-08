@@ -1381,22 +1381,6 @@ impl EmitState {
 		return true
 	}
 
-	/// The ordinal a `Race<n>` variant is called: ordinals and not letters, so
-	/// the generated `match` reads as the source does.
-	fn emit_read_ordinal(ref self, at: i64) -> String {
-		let all: Vec[String] = [
-			"First",
-			"Second",
-			"Third",
-			"Fourth",
-			"Fifth",
-			"Sixth",
-			"Seventh",
-			"Eighth",
-		]
-		return all[at].clone()
-	}
-
 	/// The channel the branches of a block travel in where a `catch` on the
 	/// block handles the failure: the set the **branches** throw (ADR-292 D19).
 	fn emit_read_joined_channel(
@@ -1437,12 +1421,6 @@ impl EmitState {
 				at: flow.statement,
 			}
 		}
-		if count > 8 {
-			throw EmitRefused {
-				message: f"This `select` has {count} arms, but at most 8 are supported.",
-				at: flow.statement,
-			}
-		}
 		// All or none (D1): one channel for every arm where any fails, handled
 		// at the block.
 		let mut any_fails = false
@@ -1461,9 +1439,11 @@ impl EmitState {
 		}
 		let pad = "    ".repeat(depth)
 		let inner = "    ".repeat(depth + 1)
-		out.push(f"match nikaia_std::task::race{count}(\n")
+		out.push(f"match nikaia_std::task::race{emit_race_groups(count)}(\n")
+		let mut task = 0
 		for arm in arms {
 			out.push(inner)
+			out.push(emit_race_before(count, task, false, inner))
 			out.push("async { ")
 			// A plain flow, as a task's body gets one: a `return`
 			// written inside the *raced expression* would leave that block. What
@@ -1484,7 +1464,10 @@ impl EmitState {
 			if fallible {
 				out.push(")")
 			}
-			out.push(" },\n")
+			out.push(" }")
+			out.push(emit_race_after(count, task, false, inner))
+			out.push(",\n")
+			task += 1
 		}
 		// **And so is a race's** (D37).
 		out.push(f"{pad}){emit_async_pause(walk)} {{\n")
@@ -1498,7 +1481,7 @@ impl EmitState {
 			if fallible {
 				bound = "__nikaia_won"
 			}
-			out.push(f"{inner}nikaia_std::task::Race{count}::{self.emit_read_ordinal(at)}({bound}) => ")
+			out.push(f"{inner}{emit_race_pattern(count, at, bound)} => ")
 			at += 1
 			// **The winner's `?`, at the top of the arm that won.** A `_` arm
 			// still propagates, because an arm that ignores a value does not
@@ -1582,12 +1565,6 @@ impl EmitState {
 				at: flow.statement,
 			}
 		}
-		if count > 8 {
-			throw EmitRefused {
-				message: f"This `async(race)` block has {count} tasks, but at most 8 are supported.",
-				at: flow.statement,
-			}
-		}
 		let id = id_of(expr) as i64
 		if policy != null
 			&& !self.facts.race_first_ok.contains(id)
@@ -1650,12 +1627,14 @@ impl EmitState {
 			}
 		}
 		if ok_race {
-			out.push(f"match nikaia_std::task::race_ok{count}(\n")
+			out.push(f"match nikaia_std::task::race_ok{emit_race_groups(count)}(\n")
 		} else {
-			out.push(f"match nikaia_std::task::race{count}(\n")
+			out.push(f"match nikaia_std::task::race{emit_race_groups(count)}(\n")
 		}
+		let mut task = 0
 		for arm in arms {
 			out.push(inner)
+			out.push(emit_race_before(count, task, ok_race, inner))
 			out.push("async { ")
 			if cap != "" {
 				out.push("let _nikaia_place = __nikaia_race_gate.place().await; ")
@@ -1677,45 +1656,50 @@ impl EmitState {
 			if fallible {
 				out.push(")")
 			}
-			out.push(" },\n")
+			out.push(" }")
+			out.push(emit_race_after(count, task, ok_race, inner))
+			out.push(",\n")
+			task += 1
 		}
-		out.push(f"{pad}){emit_async_pause(walk)} {{\n")
+		out.push(f"{pad}){emit_async_pause(walk)}{emit_race_flatten(count, ok_race)} {{\n")
 		let mut at = 0
 		for _ in arms {
-			let variant = f"nikaia_std::task::Race{count}::{self.emit_read_ordinal(at)}"
+			let won = emit_race_pattern(count, at, "__nikaia_won")
+			let raced = emit_race_pattern(count, at, "__nikaia_raced")
+			let ignored = emit_race_pattern(count, at, "_")
 			at += 1
 			if ok_race {
 				// The winner gave a value: it is the block's.
 				if flow.handled_here {
 					if gives {
-						out.push(f"{inner}Ok({variant}(__nikaia_raced)) => Ok(__nikaia_raced),\n")
+						out.push(f"{inner}Ok({raced}) => Ok(__nikaia_raced),\n")
 					} else {
-						out.push(f"{inner}Ok({variant}(_)) => Ok(()),\n")
+						out.push(f"{inner}Ok({ignored}) => Ok(()),\n")
 					}
 				} else if gives {
-					out.push(f"{inner}Ok({variant}(__nikaia_raced)) => __nikaia_raced,\n")
+					out.push(f"{inner}Ok({raced}) => __nikaia_raced,\n")
 				} else {
-					out.push(f"{inner}Ok({variant}(_)) => {{}}\n")
+					out.push(f"{inner}Ok({ignored}) => {{}}\n")
 				}
 			} else if fallible && flow.handled_here {
 				// **The block's own outcome** (D18): the `catch` around it takes
 				// the failure apart.
 				if gives {
-					out.push(f"{inner}{variant}(__nikaia_won) => __nikaia_won,\n")
+					out.push(f"{inner}{won} => __nikaia_won,\n")
 				} else {
-					out.push(f"{inner}{variant}(__nikaia_won) => __nikaia_won.map(|_| ()),\n")
+					out.push(f"{inner}{won} => __nikaia_won.map(|_| ()),\n")
 				}
 			} else if fallible {
 				// **A failure that ends first is the block's failure** (D44).
 				if gives {
-					out.push(f"{inner}{variant}(__nikaia_won) => __nikaia_won?,\n")
+					out.push(f"{inner}{won} => __nikaia_won?,\n")
 				} else {
-					out.push(f"{inner}{variant}(__nikaia_won) => {{ __nikaia_won?; }}\n")
+					out.push(f"{inner}{won} => {{ __nikaia_won?; }}\n")
 				}
 			} else if gives {
-				out.push(f"{inner}{variant}(__nikaia_raced) => __nikaia_raced,\n")
+				out.push(f"{inner}{raced} => __nikaia_raced,\n")
 			} else {
-				out.push(f"{inner}{variant}(_) => {{}}\n")
+				out.push(f"{inner}{ignored} => {{}}\n")
 			}
 		}
 		if ok_race {
@@ -1753,6 +1737,119 @@ fn emit_race_first_ends(world: ref EmitWorld, policy: ref Expr?) -> bool {
 			&& emit_text(world, segments[segments.len() - 1]) == "FirstEnds",
 		else => false,
 	}
+}
+
+/// The ordinal a `Race<n>` variant is called: ordinals and not letters, so
+/// the generated `match` reads as the source does.
+fn emit_race_ordinal(at: i64) -> String {
+	let all: Vec[String] = [
+		"First",
+		"Second",
+		"Third",
+		"Fourth",
+		"Fifth",
+		"Sixth",
+		"Seventh",
+		"Eighth",
+	]
+	return all[at].clone()
+}
+
+/// **How many tasks one place of a race holds** (ADR-async-v7 D48): a race
+/// has no upper count, and `std`'s vehicles take two to eight, so a race of
+/// more nests them, a race of races. One task per place up to eight; above,
+/// the smallest power of eight that leaves at most eight places.
+fn emit_race_chunk(count: i64) -> i64 {
+	let mut size = 1
+	while size * 8 < count {
+		size *= 8
+	}
+	return size
+}
+
+/// How many places the outermost vehicle of a race of `count` tasks has.
+fn emit_race_groups(count: i64) -> i64 {
+	let size = emit_race_chunk(count)
+	return (count + size - 1) / size
+}
+
+/// The tasks the place of task `at` holds, in a race of `count`.
+fn emit_race_held(count: i64, at: i64) -> i64 {
+	let size = emit_race_chunk(count)
+	let lo = at / size * size
+	if count - lo < size {
+		return count - lo
+	}
+	return size
+}
+
+/// **The winner's pattern, the task's position mapped through the nesting**
+/// (D48): task 9 of 12 is `Race2::Second(Race4::First(x))`, so the generated
+/// `match` still names each task as written.
+fn emit_race_pattern(count: i64, at: i64, binding: String) -> String {
+	let size = emit_race_chunk(count)
+	let group = at / size
+	let held = emit_race_held(count, at)
+	let mut inside = binding
+	if held > 1 {
+		inside = emit_race_pattern(held, at - group * size, inside)
+	}
+	return f"nikaia_std::task::Race{emit_race_groups(count)}::{emit_race_ordinal(group)}({inside})"
+}
+
+/// **What opens before task `at`'s `async` block**: the nested races that
+/// start with it, outermost first. Under `FirstOk` a task beside nested races
+/// hands its failure as a list of one, the same channel a nested race fails
+/// in, so the outer race takes both.
+fn emit_race_before(count: i64, at: i64, ok: bool, pad: String) -> String {
+	let size = emit_race_chunk(count)
+	let lo = at / size * size
+	let held = emit_race_held(count, at)
+	if held == 1 {
+		if ok && size > 1 {
+			return "async { "
+		}
+		return ""
+	}
+	let mut text = ""
+	if at == lo {
+		let mut name = "race"
+		if ok {
+			name = "race_ok"
+		}
+		text = f"async {{ nikaia_std::task::{name}{emit_race_groups(held)}(\n{pad}"
+	}
+	return text + emit_race_before(held, at - lo, ok, pad)
+}
+
+/// **What closes after task `at`'s `async` block**: the nested races that end
+/// with it, innermost first. A loser is cancelled at every level, since an
+/// outer race drops a nested one with all it still runs.
+fn emit_race_after(count: i64, at: i64, ok: bool, pad: String) -> String {
+	let size = emit_race_chunk(count)
+	let lo = at / size * size
+	let held = emit_race_held(count, at)
+	if held == 1 {
+		if ok && size > 1 {
+			return ".await.map_err(|__nikaia_failed| std::vec![__nikaia_failed]) }"
+		}
+		return ""
+	}
+	let mut text = emit_race_after(held, at - lo, ok, pad)
+	if at == lo + held - 1 {
+		text = text + f",\n{pad}).await{emit_race_flatten(held, ok)} }}"
+	}
+	return text
+}
+
+/// **The failures of a nested `FirstOk` race, one list in task order**
+/// (D48): each place fails with the list of its tasks' failures, in written
+/// order, and the places are in written order too.
+fn emit_race_flatten(count: i64, ok: bool) -> String {
+	if ok && emit_race_chunk(count) > 1 {
+		return ".map_err(|__nikaia_all: std::vec::Vec<std::vec::Vec<_>>| __nikaia_all.into_iter().flatten().collect::<std::vec::Vec<_>>())"
+	}
+	return ""
 }
 
 /// Whether `end` is `base.len()`: the second half of `xs[a..<xs.len()]`.
