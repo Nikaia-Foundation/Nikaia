@@ -21,7 +21,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_thrown_value_that_is_not_an_error(&mut self, value: &Expr, thrown: &Ty, span: &Span) {
         let what = match element_kind(value, thrown) { Some(__nikaia_value) => __nikaia_value, None => return };
-        self.findings.push(check_refusal("NK1161", span, format!("You can only throw an error, and this throws {}.", what), vec![String::from("An error is a type with an `impl Error` for it, which says what its message is.")], Some(String::from("Declare one, such as `enum Refused { NotFound }` with `impl Error for Refused { fn message(ref self) -> String { … } }`, and throw a value of it."))));
+        self.findings.push(check_refusal("NK1161", span, format!("You can only throw an error, and this throws {}.", what), vec![String::from("An error is a type with an `impl Error` for it, which says what its message is.")], Some(String::from("Declare one, such as `enum Refused { NotFound }` with `impl Error for Refused { fn message(self) -> String { … } }`, and throw a value of it."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -43,7 +43,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&name))),
             None => None,
         }, || false) { return; }
-        self.findings.push(check_refusal("NK1161", span, format!("You can only throw an error, and `{}` has no `impl Error`.", name), vec![String::from("What is thrown implements `Error`, and the `impl` line says so (Part I 7.1). No file of this package writes one for it.")], Some(format!("Add `impl Error for {} {{ fn message(ref self) -> String {{ … }} }}` beside it.", name))));
+        self.findings.push(check_refusal("NK1161", span, format!("You can only throw an error, and `{}` has no `impl Error`.", name), vec![String::from("What is thrown implements `Error`, and the `impl` line says so (Part I 7.1). No file of this package writes one for it.")], Some(format!("Add `impl Error for {} {{ fn message(self) -> String {{ … }} }}` beside it.", name))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

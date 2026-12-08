@@ -99,7 +99,7 @@ impl CheckState {
 			span,
 			f"You can only throw an error, and this throws {what}.",
 			["An error is a type with an `impl Error` for it, which says what its message is."],
-			"Declare one, such as `enum Refused { NotFound }` with `impl Error for Refused { fn message(ref self) -> String { … } }`, and throw a value of it.",
+			"Declare one, such as `enum Refused { NotFound }` with `impl Error for Refused { fn message(self) -> String { … } }`, and throw a value of it.",
 		))
 	}
 
@@ -139,7 +139,7 @@ impl CheckState {
 			span,
 			f"You can only throw an error, and `{name}` has no `impl Error`.",
 			["What is thrown implements `Error`, and the `impl` line says so (Part I 7.1). No file of this package writes one for it."],
-			f"Add `impl Error for {name} {{ fn message(ref self) -> String {{ … }} }}` beside it.",
+			f"Add `impl Error for {name} {{ fn message(self) -> String {{ … }} }}` beside it.",
 		))
 	}
 
