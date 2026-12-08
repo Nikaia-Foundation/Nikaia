@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1683] — 2026-12-08
+
+**Start the runtime and decide main's budget on first need, not before main (#3337)**
+- The runtime starts on first need: a program that queues no I/O starts no thread, and main's memory budget is decided only when its block outgrows one segment (about 50k fewer instructions per run, 7.5 % of a small YAML parse)
+
 ## [0.0.1682] — 2026-12-07
 
 **bounds: --bounds-trace names a found rule a check walk lost, the statement that broke it and the goals left open there (#3491)**
