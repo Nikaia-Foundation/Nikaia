@@ -1962,17 +1962,21 @@ fn check_core_method_deadline(
 	}
 	let mut within = false
 	let mut one = false
+	let mut raced = false
 	for option in config {
 		let named = world.words.resolve(option.name)
 		if named == "within" {
 			within = true
+		}
+		if named == "race" {
+			raced = true
 		}
 		if named == "limit" {
 			let value: Expr? = option.value.clone()
 			one = check_core_async_one_at_a_time(value)
 		}
 	}
-	if !within && !one {
+	if !within && !one && !raced {
 		return found
 	}
 	return match found {
@@ -1991,6 +1995,7 @@ fn check_core_method_deadline(
 				one_at_a_time: shape.one_at_a_time || one,
 				failing_items: shape.failing_items,
 				lends: shape.lends,
+				raced: shape.raced || raced,
 			},
 		},
 		else => found,
@@ -2415,6 +2420,7 @@ fn check_core_method_walked[H: CheckHost](
 					one_at_a_time: false,
 					failing_items: false,
 					lends: false,
+					raced: false,
 				},
 			}
 		}

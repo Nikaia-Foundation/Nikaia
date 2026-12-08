@@ -1974,6 +1974,23 @@ fn check_core_call_on_described[H: CheckHost](
 ) -> Ty sync {
 	let node = id_of(receiver) as i64
 	state.facts.method_callees.insert(node, key.clone())
+	// **A walk made with `race:` ends in `map` or `for_each`, directly
+	// after `par_iter`** (ADR-async-v7 D48): any other step is `NK2130`.
+	let raced_end = shape_raced(on)
+	if raced_end && !check_core_call_on_race_ends(state, key, receiver) {
+		let named = world.words.resolve(method)
+		state.findings.push(check_refusal(
+			"NK2130",
+			span,
+			f"`{named}` can't follow `par_iter(race:)`.",
+			[
+				"A walk made with `race:` keeps one end, the winner's, so a step that combines several has nothing to combine (Part II 12.6, ADR-async-v7 D48).",
+			],
+			"Write `map` directly after `par_iter(race: …)` for the winner's value, or `for_each` for nothing: `xs.par_iter(race: task::Race::FirstOk).map fn(x) { … }`.",
+		))
+		return Ty::Unknown
+	}
+	let race_first_ok_end = raced_end && check_core_call_on_race_first_ok(world, receiver)
 	// **A value made as the receiver of a method that does not keep it dies
 	// in this function** (ADR-297 D3, #2866): the method is handed a view
 	// (`Res { .. }.size()`), so its cleanup is settled here, as an unused
@@ -2109,12 +2126,14 @@ fn check_core_call_on_described[H: CheckHost](
 	let fails = !known_text && (declared_fails || state.walks_a_failing_sequence(on, contract))
 	// **The step that ends a walk with a deadline throws `task::TimedOut`**
 	// (ADR-async-v7 D27): the lowering writes it around the step.
-	let timed_end = walks && shape_timed(on) && !check_core_call_on_hands_back_a_sequence(contract)
+	let timed_end = walks
+		&& shape_timed(on)
+		&& (raced_end || !check_core_call_on_hands_back_a_sequence(contract))
 	if timed_end {
 		state.facts.timed_ends.insert(node)
 		check_core_walk_timed_out(state, span)
 	}
-	state.method_propagates(node, fails || timed_end)
+	state.method_propagates(node, fails || timed_end || raced_end)
 	// ADR-055 D2, the method half, and a walk of a sequence whose step
 	// pauses (ADR-172 D5), except a chain this compiler made pause (ADR-233
 	// D1).
@@ -2164,7 +2183,7 @@ fn check_core_call_on_described[H: CheckHost](
 	if only_pauses && a_step {
 		state.facts.kept_paused_steps.insert(node)
 	}
-	let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract)
+	let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract) && !raced_end
 	// **A walk of failing elements is worked on inside each `Result`**
 	// (#2736): the lowering is told which calls stand on one.
 	if shape_failing_items(on) {
@@ -2372,6 +2391,11 @@ fn check_core_call_on_described[H: CheckHost](
 		if hands_back_a_sequence {
 			state.flow.caught = true
 		}
+		// **Under `FirstOk` a lambda's failure waits** (ADR-async-v7 D48):
+		// the race throws `task::AllFailed` only where every element fails.
+		if race_first_ok_end {
+			state.flow.caught = true
+		}
 	}
 	let callee: FnContract? = contract.clone()
 	state.call_keepers = world.keepers.get(key)?.clone() ?? collections::BTreeMap()
@@ -2433,7 +2457,7 @@ fn check_core_call_on_described[H: CheckHost](
 			key,
 			on,
 			node,
-			hands_back_a_sequence,
+			hands_back_a_sequence || race_first_ok_end,
 		)
 	}
 	if world.own.functions.contains_key(key) {
@@ -2693,18 +2717,93 @@ fn check_core_call_on_described[H: CheckHost](
 	if walks && !hands_back_a_sequence && shape_lends(on) {
 		state.facts.lent_walks.insert(node)
 	}
-	let paused = check_crossings_a_lambda_that_pauses_at_an_entry(
-		state,
-		key,
-		receiver,
-		on,
-		args,
-		lambda_at,
-		shaped,
-		span,
-	)
+	let paused = if raced_end {
+		check_core_call_on_raced(state, key, receiver, args, shaped, span)
+	} else {
+		check_crossings_a_lambda_that_pauses_at_an_entry(
+			state,
+			key,
+			receiver,
+			on,
+			args,
+			lambda_at,
+			shaped,
+			span,
+		)
+	}
 	let receiver_seen = state.flow.stamped_receivers.contains(id_of(receiver) as i64)
 	return state.stamped_through(contract, found, receiver_seen, paused)
+}
+
+/// **Whether a step may end a walk made with `race:`** (ADR-async-v7 D48):
+/// `map` or `for_each`, called on the `par_iter` call itself.
+fn check_core_call_on_race_ends(state: ref CheckState, key: ref String, receiver: ref Expr) -> bool sync {
+	if key != "Seq::map" && key != "Seq::for_each" {
+		return false
+	}
+	return match receiver {
+		Expr::MethodCall { receiver: walked, .. } => (state.facts.method_callees
+			.get(id_of(walked) as i64)
+			?.clone()
+			?? "") == "Vec::par_iter",
+		else => false,
+	}
+}
+
+/// **Whether the race of a `par_iter(race:)` walk is `FirstOk`**
+/// (ADR-async-v7 D48, D44): its policy written as the path.
+fn check_core_call_on_race_first_ok(world: ref CheckWorld, receiver: ref Expr) -> bool sync {
+	return match receiver {
+		Expr::MethodCall { config, .. } => {
+			let mut first_ok = false
+			for option in config {
+				if world.words.resolve(option.name) == "race" {
+					let value: Expr? = option.value.clone()
+					first_ok = race_first_ok(world, value)
+				}
+			}
+			first_ok
+		},
+		else => false,
+	}
+}
+
+/// **The end of a race over a walk** (ADR-async-v7 D48): each element is a
+/// task (D25), so the lambda is written as one whether it pauses or not, and
+/// the call pauses; it throws `task::AllFailed` over no elements, and under
+/// `FirstOk` where every element fails. `map` hands back the winner's value,
+/// `for_each` nothing.
+fn check_core_call_on_raced(
+	mut state: CheckState,
+	key: ref String,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	result: Ty,
+	span: ref Span,
+) -> Ty sync {
+	if args.len() == 1 {
+		state.facts.pausing_lambdas.insert(id_of(args[0]) as i64, FactPausing::Function("race"))
+	}
+	let written = id_of(receiver) as i64
+	state.flow.settled_methods.remove(written)
+	state.flow.pausing_methods.insert(written)
+	state.a_call_that_may_pause(key, true, false, span)
+	let function = state.current?.clone() ?? ""
+	check_core_async_fails(
+		state,
+		span,
+		"task::AllFailed",
+		"This function can fail, because a race over a walk (`par_iter(race:)`) can fail.",
+		"Over no elements nothing wins, and under `task::Race::FirstOk` every element can fail: the walk then throws `task::AllFailed` (ADR-async-v7 D48).",
+		f"Add `throws` to `{function}`, or handle it at the call: `… catch {{ … }}`.",
+	)
+	if key == "Seq::for_each" {
+		return Ty::Tuple([])
+	}
+	return match result {
+		Ty::Seq { item, .. } => item.clone(),
+		else => result,
+	}
 }
 
 /// **`NK1171`: code has no methods** (#2113): a value of a `fn` type is

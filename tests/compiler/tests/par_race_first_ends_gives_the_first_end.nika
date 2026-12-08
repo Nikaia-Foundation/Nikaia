@@ -1,0 +1,21 @@
+// #3505: a race over a walk (ADR-async-v7 D48) under `FirstEnds` gives the
+// end of the element that ends first, one task per element: of ten, the
+// sixth answers at once and the others late. A lambda that does not pause
+// is a task too, and the first element's ends first.
+use std::task
+use std::time
+
+fn answer(n: i64) -> i64 {
+	if n != 6 {
+		time::sleep(200.millis())
+	}
+	return n * 10
+}
+
+fn main() throws {
+	let xs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+	let first = xs.par_iter(race: task::Race::FirstEnds).map fn(n) { answer(n) }
+	println(f"first: {first}")
+	let plain = xs.par_iter(race: task::Race::FirstEnds).map fn(n) { n * 2 }
+	println(f"plain: {plain}")
+}

@@ -323,17 +323,31 @@ pub trait Fanned: IntoIterator {
     fn task_limit(&self) -> Option<usize> {
         None
     }
+
+    /// The instant after which no element starts; none where `within:` is
+    /// not written.
+    fn deadline(&self) -> Option<Instant> {
+        None
+    }
 }
 
 impl<I: ParallelIterator> Fanned for Par<I> {
     fn task_limit(&self) -> Option<usize> {
         self.1.limit
     }
+
+    fn deadline(&self) -> Option<Instant> {
+        self.1.deadline
+    }
 }
 
 impl<I: Iterator> Fanned for InOrder<I> {
     fn task_limit(&self) -> Option<usize> {
         self.limit
+    }
+
+    fn deadline(&self) -> Option<Instant> {
+        self.deadline
     }
 }
 
@@ -398,6 +412,119 @@ pub async fn fanned<T, U>(
     })
     .await;
     out.into_iter().flatten().collect()
+}
+
+/// How a race over a walk ended ([`race_first_ends`], [`race_first_ok`]).
+enum Raced<V, L> {
+    /// The first end the policy accepts.
+    Won(V),
+    /// Every element ended and none was accepted: their ends in element order.
+    Lost(Vec<L>),
+    /// The deadline ran out before an end was accepted.
+    Late,
+}
+
+/// **The tasks of a race over a walk** (ADR-async-v7 D48, D25;
+/// ADR-platform-layer-v1): one task per element, at most the walk's `limit`
+/// at once, polled on the thread that awaits the call, as [`fanned`] does.
+/// The first end `accept` takes as a value ends the race: the tasks still running are
+/// dropped, which cancels them, and no element not yet started starts. Where
+/// the walk has a deadline, its running out ends the race the same way.
+/// The platform part of the race: polling futures is the language below's.
+async fn raced<W: Fanned, R, V, L>(
+    walk: W,
+    f: &impl AsyncFn(W::Item) -> R,
+    accept: impl Fn(R) -> Result<V, L>,
+) -> Raced<V, L> {
+    let cap = walk.task_limit().unwrap_or(usize::MAX).max(1);
+    let deadline = walk.deadline();
+    let mut items = walk.into_iter();
+    let mut more = true;
+    let mut lost: Vec<Option<L>> = Vec::new();
+    let mut running = Vec::new();
+    let mut late = deadline.map(|at| Box::pin(crate::time::sleep_until(at)));
+    std::future::poll_fn(|cx| {
+        loop {
+            if let Some(sleep) = late.as_mut()
+                && sleep.as_mut().poll(cx).is_ready()
+            {
+                running.clear();
+                return std::task::Poll::Ready(Raced::Late);
+            }
+            while more && running.len() < cap {
+                match items.next() {
+                    Some(item) => {
+                        running.push((lost.len(), Box::pin(f(item))));
+                        lost.push(None);
+                    }
+                    None => more = false,
+                }
+            }
+            let before = running.len();
+            let mut at = 0;
+            while at < running.len() {
+                let (slot, task) = &mut running[at];
+                if let std::task::Poll::Ready(value) = task.as_mut().poll(cx) {
+                    let slot = *slot;
+                    drop(running.swap_remove(at));
+                    match accept(value) {
+                        Ok(won) => {
+                            running.clear();
+                            return std::task::Poll::Ready(Raced::Won(won));
+                        }
+                        Err(end) => lost[slot] = Some(end),
+                    }
+                } else {
+                    at += 1;
+                }
+            }
+            if running.is_empty() && !more {
+                let ends = std::mem::take(&mut lost).into_iter().flatten().collect();
+                return std::task::Poll::Ready(Raced::Lost(ends));
+            }
+            // A task that ended makes room: start the next ones at once.
+            if running.len() == before || !more {
+                return std::task::Poll::Pending;
+            }
+        }
+    })
+    .await
+}
+
+/// **`xs.par_iter(race: task::Race::FirstEnds).map(f)`** (ADR-async-v7
+/// D48): the first element to end gives its end, a failure included. Over no
+/// elements nothing wins, and the race fails with `task::AllFailed` holding
+/// no failure. A deadline that ran out first is said for [`ended`].
+pub async fn race_first_ends<W: Fanned, R>(
+    walk: W,
+    f: impl AsyncFn(W::Item) -> R,
+) -> Result<R, crate::task::AllFailed> {
+    match raced(walk, &f, Ok::<R, std::convert::Infallible>).await {
+        Raced::Won(value) => Ok(value),
+        Raced::Lost(_) => Err(crate::task::AllFailed::of(Vec::<String>::new())),
+        Raced::Late => {
+            TIMED_OUT.with(|t| t.set(true));
+            Err(crate::task::AllFailed::of(Vec::<String>::new()))
+        }
+    }
+}
+
+/// **`xs.par_iter(race: task::Race::FirstOk).map(f)`** (ADR-async-v7 D48):
+/// the first element to end with a value gives it; a failure waits. Where
+/// every element fails, and over no elements, the race fails with
+/// `task::AllFailed`, the failures in the order of the elements.
+pub async fn race_first_ok<W: Fanned, U, E: std::fmt::Display>(
+    walk: W,
+    f: impl AsyncFn(W::Item) -> Result<U, E>,
+) -> Result<U, crate::task::AllFailed> {
+    match raced(walk, &f, |end| end).await {
+        Raced::Won(value) => Ok(value),
+        Raced::Lost(failures) => Err(crate::task::AllFailed::of(failures)),
+        Raced::Late => {
+            TIMED_OUT.with(|t| t.set(true));
+            Err(crate::task::AllFailed::of(Vec::<String>::new()))
+        }
+    }
 }
 
 impl<I> InOrder<I> {

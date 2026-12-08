@@ -151,6 +151,7 @@ fn shape_through(contract: ref FnContract, receiver: ref Ty, found: ref Vec[Ty],
 			one_at_a_time: written.one_at_a_time || one_at_a_time,
 			failing_items: written.failing_items || failing_items,
 			lends: false,
+			raced: false,
 		},
 	}
 }
@@ -196,6 +197,14 @@ fn shape_parallel(ty: ref Ty) -> bool {
 
 /// Whether a walk carries a deadline to the step that ends it (ADR-async-v7
 /// D27).
+/// **Whether a walk is a race** (`par_iter(race: p)`, ADR-async-v7 D48).
+fn shape_raced(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { shape, .. } => shape.raced,
+		else => false,
+	}
+}
+
 fn shape_timed(ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Seq { shape, .. } => shape.timed,
@@ -261,6 +270,7 @@ fn a_pausing_sequence(result: Ty, on: ref Ty) -> Ty {
 				one_at_a_time: shape.one_at_a_time,
 				failing_items: shape.failing_items,
 				lends: shape.lends,
+				raced: shape.raced,
 			},
 		},
 		else => result,
