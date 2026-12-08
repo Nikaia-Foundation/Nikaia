@@ -815,6 +815,12 @@ pub struct CheckFacts {
 	/// result goes into** (ADR-chain-loop-v2 D1), by the call's id: the receiver is a
 	/// list and the lambda touches nothing and changes no name outside it.
 	pub fused_maps: collections::BTreeSet[i64],
+	/// **The list `map`s whose lambda yields a float and touches nothing**
+	/// (ADR-chain-loop-v2 D1, D5, #595), by the call's id: such a map runs
+	/// as its own pass, where the language below vectorizes it, unless the
+	/// next step is a `map` that yields no float (then it is in
+	/// `fused_maps`) or its `len()`, which reads no element.
+	pub float_maps: collections::BTreeSet[i64],
 	pub witnessed_sets: collections::BTreeSet[i64],
 	pub pausing_methods: collections::BTreeSet[i64],
 	pub nullable_sites: collections::BTreeMap[i64, FactWrap],
@@ -1491,6 +1497,7 @@ impl CheckFacts {
 			generic_fn_slots: collections::BTreeMap(),
 			pausing_lambdas: collections::BTreeMap(),
 			fused_maps: collections::BTreeSet(),
+			float_maps: collections::BTreeSet(),
 			witnessed_sets: collections::BTreeSet(),
 			pausing_methods: collections::BTreeSet(),
 			nullable_sites: collections::BTreeMap(),

@@ -3680,6 +3680,7 @@ impl EmitState {
 			if (stepping || (name == "len" && args.len() == 0)) && receiver != null {
 				let on = receiver ?? return
 				on_fused = self.facts.fused_maps.contains(node_key(on))
+					|| (name == "len" && self.facts.float_maps.contains(node_key(on)))
 				if on_fused {
 					walk.fused.insert(node_key(on))
 				}
@@ -4931,6 +4932,22 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, start, depth, start_flow, scope)
 				out.push(if inclusive { "..=" } else { ".." })
 				self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				// **A list's `map` walked by its `iter` runs element by
+				// element with the chain** (ADR-chain-loop-v2 D1, #595): the
+				// cursor is the map's own walk, `xs.into_iter().map(f)`,
+				// where the elements copy, so the chain is handed the
+				// values it was handed by `.copied()`.
+				if args.len() == 0
+					&& emit_text(world, method) == "iter"
+					&& self.facts.fused_maps.contains(node_key(receiver))
+					&& self.facts.copied_walks.contains(node_key(root)) {
+						walk.fused.insert(node_key(receiver))
+						self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+					} else {
+						self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+					}
 			},
 			else => self.emit_expr(world, walk, out, host, root, depth, flow, scope),
 		}

@@ -921,6 +921,13 @@ pub(crate) fn check_core_method_text_extend(state: &mut CheckState, world: &Chec
     if owned && (item.text() == "String" || item.text() == "str") { state.facts.text_extends.insert(id_of(arg) as i64); }
 }
 
+pub(crate) fn check_core_method_float_list(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { args, .. } => args.len() == 1 && a_float_type(unsafe { nikaia_std::proven::read(&args, (0) as usize) }),
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_method_one_item(name: &str) -> bool { name == "filter" || name == "find" || name == "take_while" || name == "skip_while" || name == "map" || name == "any" || name == "all" || name == "for_each" || name == "filter_map" || name == "flat_map" || name == "position" || name == "inspect" || name == "max_by_key" || name == "min_by_key" }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -938,6 +945,7 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     let walked = check_core_method_walked(state, world, host, expr, safe, receiver, method, args, config, span);
     check_pos_call(state, world, expr, receiver, args, config, span);
     let listed = mapped && check_core_stmt_a_list_type(&walked);
+    let floats = listed && check_core_method_float_list(&walked);
     let found = check_core_method_deadline(&state, world, receiver, config, walked);
     state.flow.method_passed.remove(&(id_of(receiver) as i64));
     for (name, ty, to) in nikaia_std::index::or(state.flow.method_moved.remove(&(id_of(receiver) as i64)), || vec![].into()) { for option in config.iter() { if world.words.resolve(option.name) == name { state.hands_over(world, &option.value, &ty, &to, span); } } }
@@ -947,7 +955,12 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     }
     if mapped {
         let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
-        if listed && state.a_lambda_touching_nothing(world, host, &frame, nikaia_std::index::get(&args, 0)) { state.facts.fused_maps.insert(id_of(expr) as i64); }
+        if listed && state.a_lambda_touching_nothing(world, host, &frame, nikaia_std::index::get(&args, 0)) {
+            if floats { state.facts.float_maps.insert(id_of(expr) as i64); } else {
+                state.facts.fused_maps.insert(id_of(expr) as i64);
+                if state.facts.float_maps.contains(&(id_of(receiver) as i64)) { state.facts.fused_maps.insert(id_of(receiver) as i64); }
+            }
+        }
     }
     check_core_method_stream_kept(state, world, receiver, &name, &found, span);
     check_core_method_stream_stored(state, world, receiver, &name, args);

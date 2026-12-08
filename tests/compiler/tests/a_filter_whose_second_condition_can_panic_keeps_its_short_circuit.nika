@@ -1,0 +1,29 @@
+// A filter whose second condition can panic keeps `&&` (ADR-chain-loop-v2
+// D4): the division is read only where the first condition holds, so a zero
+// element stops nothing. Two cheap conditions are joined by the language
+// below already, and a filter written without a branch was not cheaper in
+// every count (D5, #595), so `&&` is what every filter keeps.
+
+fn values() -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for i in 0..<12 {
+		xs.push(i - 4)
+	}
+	return xs
+}
+
+fn main() throws {
+	let xs = values()
+	let kept = xs.iter().filter(fn(x) { x != 0 && 12 / x > 2 }).count()
+	println(f"kept: {kept}")
+	let ys = values()
+	let picked: Vec[i64] = ys.iter().filter(fn(x) { x != 0 && 12 % x == 0 }).collect()
+	let shown = picked.iter().join(", ")
+	println(f"divisors: {shown}")
+	let zs = values()
+	let mut total = 0
+	for x in zs.iter().filter(fn(x) { x > 0 && 100 / x < 50 }) {
+		total += x
+	}
+	println(f"total: {total}")
+}
