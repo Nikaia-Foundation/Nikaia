@@ -1,0 +1,60 @@
+// benches/brc/brc.nika -- --tsv (#3470): a foreign program (`ai1`, `ai2`,
+// `human-*`) whose output under callgrind disagrees with `naive`'s is left
+// out of the history's rows, with a `SKIP:` line on standard error, and the
+// run goes on; a Nikaia program or `naive` that disagrees stops the run.
+// `--dry-run --dry-disagree A,B` counts nothing and has the programs named
+// disagree.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The lines of `text` that start with `head`.
+fn starting(text: String, head: String) -> String {
+	let mut out = String()
+	for line in text.lines() {
+		if line.starts_with(head) { out.push_str(f"{line}\n") }
+	}
+	return out
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	for (what, disagree) in [
+		("a foreign program disagrees (ai2, human-lehuyduc)", "ai2,human-lehuyduc"),
+		(
+			"a Nikaia program disagrees (fast.nika) and a foreign one (human-sheplu)",
+			"human-sheplu,fast.nika",
+		),
+		("naive disagrees", "naive"),
+	] {
+		let run = process::run(
+			nikaia,
+			[
+				"run",
+				f"{repo}/benches/brc/brc.nika",
+				"--",
+				"200000",
+				"--tsv",
+				"--dry-run",
+				"--dry-disagree",
+				disagree.clone(),
+			]; dir: dir,
+		)
+		println(f"{what}: exit {run.code}")
+		print(run.stdout)
+		print(starting(run.stderr, "SKIP:"))
+	}
+}
