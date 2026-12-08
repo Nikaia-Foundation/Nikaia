@@ -5,11 +5,18 @@
 //! (`--cpu`), not for the machine the program runs on. A program compiled at
 //! that level reads it off its own compilation (`cfg!(target_feature)`); a
 //! build-time run is compiled for the machine that builds, so the compiler
-//! passes the level in [`LEVEL_VAR`] and the answer is read from that.
+//! passes the level in [`LEVEL_VAR`] and the target's architecture in
+//! [`ARCH_VAR`], and the answer is read from these.
 
 /// The variable the compiler hands a build-time run: the build's CPU level
 /// (`x86-64-v3`, `native`), empty or absent for the baseline.
 pub const LEVEL_VAR: &str = "NIKAIA_COMPTIME_CPU";
+
+/// The variable the compiler hands a build-time run: the architecture of the
+/// target the program is built for (`x86_64`, `aarch64`), the first part of
+/// its triple. Absent, the run's own architecture: the build is for this
+/// machine.
+pub const ARCH_VAR: &str = "NIKAIA_COMPTIME_ARCH";
 
 /// An instruction a CPU level may have: its Nikaia half,
 /// `runtime/target.nika`, with the table of what each named level has.
@@ -19,7 +26,8 @@ pub use crate::runtime::Instruction;
 #[inline]
 pub fn has(i: Instruction) -> bool {
     if crate::build_time::running() {
-        return at_level(&std::env::var(LEVEL_VAR).unwrap_or_default(), i);
+        let arch = std::env::var(ARCH_VAR).unwrap_or_else(|_| std::env::consts::ARCH.to_string());
+        return at_level(&std::env::var(LEVEL_VAR).unwrap_or_default(), &arch, i);
     }
     compiled_with(i)
 }
@@ -49,12 +57,12 @@ fn compiled_with(i: Instruction) -> bool {
     }
 }
 
-/// What the named level has; `native` is this machine's, every other name
-/// is `runtime/target.nika`'s table.
-fn at_level(level: &str, i: Instruction) -> bool {
+/// What the named level of the architecture `arch` has; `native` is this
+/// machine's, every other name is `runtime/target.nika`'s table.
+fn at_level(level: &str, arch: &str, i: Instruction) -> bool {
     match level {
         "native" => on_this_machine(i),
-        _ => crate::runtime::level_has(level, &i),
+        _ => crate::runtime::level_has(level, arch, &i),
     }
 }
 

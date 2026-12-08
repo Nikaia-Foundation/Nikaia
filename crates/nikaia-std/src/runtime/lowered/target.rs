@@ -12,7 +12,8 @@ pub enum Instruction {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn level_has(level: &str, i: &Instruction) -> bool {
+pub fn level_has(level: &str, arch: &str, i: &Instruction) -> bool {
+    if arch == "aarch64" { return *i == Instruction::ByteLookup; }
     match level {
         "x86-64-v2" => *i == Instruction::Crc32c || *i == Instruction::ByteLookup,
         "x86-64-v3" | "x86-64-v4" => *i != Instruction::Sha256,

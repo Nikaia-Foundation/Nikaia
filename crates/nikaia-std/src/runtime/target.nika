@@ -11,31 +11,37 @@
 
 /// An instruction a CPU level may have.
 pub enum Instruction {
-    /// CRC-32C of a word: SSE 4.2 on x86-64, `crc` on AArch64.
-    Crc32c,
-    /// x86-64's BMI2 (`pext`, `pdep`, shifts without flags).
-    Bmi2,
-    /// x86-64's 256-bit integer vectors.
-    Avx2,
-    /// SHA-256's rounds and message schedule: x86-64's SHA extensions (with
-    /// SSSE3 and SSE 4.1), AArch64's `sha2`. No named x86-64 level has them;
-    /// `native` asks the machine.
-    Sha256,
-    /// A lookup of 16 bytes by indices known at run time (ADR-377 D10's
-    /// `lookup`): SSSE3 `pshufb` on x86-64, from `x86-64-v2` up; `tbl` on
-    /// AArch64, always.
-    ByteLookup,
+	/// CRC-32C of a word: SSE 4.2 on x86-64, `crc` on AArch64.
+	Crc32c,
+	/// x86-64's BMI2 (`pext`, `pdep`, shifts without flags).
+	Bmi2,
+	/// x86-64's 256-bit integer vectors.
+	Avx2,
+	/// SHA-256's rounds and message schedule: x86-64's SHA extensions (with
+	/// SSSE3 and SSE 4.1), AArch64's `sha2`. No named x86-64 level has them;
+	/// `native` asks the machine.
+	Sha256,
+	/// A lookup of 16 bytes by indices known at run time (ADR-377 D10's
+	/// `lookup`): SSSE3 `pshufb` on x86-64, from `x86-64-v2` up; `tbl` on
+	/// AArch64, always.
+	ByteLookup,
 }
 
-/// Whether the CPU level named `level` has `i`: `x86-64-v2` has CRC-32C and
-/// the byte lookup, `x86-64-v3` and `x86-64-v4` have these, BMI2 and AVX2, no
-/// named level has the SHA extensions, and every other name - the baseline
-/// `x86-64`, the empty text of no level - has none. `native` is not a name
-/// this table knows: what this machine has is asked of the machine.
-pub fn level_has(level: ref String, i: Instruction) -> bool sync {
-    return match level {
-        "x86-64-v2" => i == Instruction::Crc32c || i == Instruction::ByteLookup,
-        "x86-64-v3" | "x86-64-v4" => i != Instruction::Sha256,
-        else => false,
-    }
+/// Whether the CPU level named `level` of the architecture `arch` has `i`.
+/// On AArch64 every level has the byte lookup (`tbl` is in the base
+/// instruction set) and the table asks nothing else of a name. On x86-64,
+/// `x86-64-v2` has CRC-32C and the byte lookup, `x86-64-v3` and `x86-64-v4`
+/// have these, BMI2 and AVX2, no named level has the SHA extensions, and
+/// every other name - the baseline `x86-64`, the empty text of no level - has
+/// none. `native` is not a name this table knows: what this machine has is
+/// asked of the machine.
+pub fn level_has(level: ref String, arch: ref String, i: Instruction) -> bool sync {
+	if arch == "aarch64" {
+		return i == Instruction::ByteLookup
+	}
+	return match level {
+		"x86-64-v2" => i == Instruction::Crc32c || i == Instruction::ByteLookup,
+		"x86-64-v3" | "x86-64-v4" => i != Instruction::Sha256,
+		else => false,
+	}
 }
