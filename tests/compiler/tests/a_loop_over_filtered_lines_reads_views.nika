@@ -2,7 +2,10 @@
 // (`filter`, `skip`, `take`) reads into the stream's pool of buffers as a
 // `for` over the call does (ADR-stream-buffers-v1 D1, D3, D10): each line is
 // a view, and the line kept as the previous one is held by its buffer. The
-// input is longer than one buffer of 64 KiB.
+// input is longer than one buffer of 64 KiB. The first of the six lines the
+// walk skips is read before the count: that first read of standard input
+// starts the runtime's I/O workers (ADR-303 D4 as amended by #3337), a cost
+// paid once per program and not by the lines.
 use std::io
 use std::mem
 
@@ -10,8 +13,9 @@ fn main() throws {
     let mut lines = 0
     let mut repeated = 0
     let mut prev: String = ""
+    let _skipped = io::read_line()
     let start = mem::allocations()
-    for line in io::lines().skip(6).filter(fn(l) { l.len() > 20 }) {
+    for line in io::lines().skip(5).filter(fn(l) { l.len() > 20 }) {
         lines += 1
         if line == prev {
             repeated += 1
