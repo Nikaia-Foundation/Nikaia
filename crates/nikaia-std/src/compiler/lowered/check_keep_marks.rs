@@ -189,29 +189,196 @@ pub(crate) fn keep_marks_changed_cut(view: &ParsedView<'_, '_, '_, '_, '_, '_, '
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn keep_marks_keeping_statement(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
-    let settling: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     match &item.node {
-        Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => {
-            let can_throw = *can_throw; let is_extern = *is_extern; let is_public = *is_public; let is_sync = *is_sync; let name = *name; let spread = *spread;
+        Item::Fn { body, .. } => {
             let mut stmts: Vec<Spanned<Stmt>> = vec![];
             stmts.reserve(body.stmts.iter().size_hint().0); for stmt in body.stmts.iter() {
                 stmts.push(stmt.clone());
-                let prefix = Item::Fn { name, generics: generics.copy_owned(), receiver: match receiver {
-                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
-                    None => None,
-                }, args: args.copy_owned(), config: config.copy_owned(), spread, ret_type: match ret_type {
-                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
-                    None => None,
-                }, body: Block { stmts: stmts.copy_owned() }, is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern, ret_from: ret_from.copy_owned() };
-                let found = match keeps_uses_of(view, &prefix, (match target {
+                if keep_marks_prefix_keeps(view, item, (match target {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
-                }).as_deref(), own, library, &indexes, resolved, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if found.uses.kept.contains(nikaia_std::index::as_text(&parameter)) || nikaia_std::list::contains(&found.counted, &parameter) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match found.uses.passed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |passed| { passed.parameter == parameter && keeps_its(&passed.callee, passed.at, &settling, own, library) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(stmt.span.clone()); }
+                }).as_deref(), parameter, &stmts, own, library, &indexes, resolved, &mut *holes_of) { return Some(stmt.span.clone()); }
             }
         },
         _ => { },
     }
     None
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn keep_marks_prefix_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, stmts: &[Spanned<Stmt>], own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> bool {
+    let settling: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    match &item.node {
+        Item::Fn { name, generics, receiver, args, config, spread, ret_type, is_sync, sync_by, is_public, can_throw, is_extern, ret_from, .. } => {
+            let can_throw = *can_throw; let is_extern = *is_extern; let is_public = *is_public; let is_sync = *is_sync; let name = *name; let spread = *spread;
+            let prefix = Item::Fn { name, generics: generics.copy_owned(), receiver: match receiver {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                None => None,
+            }, args: args.copy_owned(), config: config.copy_owned(), spread, ret_type: match ret_type {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                None => None,
+            }, body: Block { stmts: stmts.copy_owned() }, is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern, ret_from: ret_from.copy_owned() };
+            let found = match keeps_uses_of(view, &prefix, (match target {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }).as_deref(), own, library, &indexes, resolved, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            return found.uses.kept.contains(nikaia_std::index::as_text(&parameter)) || nikaia_std::list::contains(&found.counted, &parameter) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match found.uses.passed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |passed| { passed.parameter == parameter && keeps_its(&passed.callee, passed.at, &settling, own, library) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        },
+        _ => return false,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn keep_marks_keeping_site(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, parameter: &str, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
+    let body: Block = match &item.node {
+        Item::Fn { body, .. } => body.clone(),
+        _ => return None,
+    };
+    let mut stmts: Vec<Spanned<Stmt>> = vec![];
+    stmts.reserve(body.stmts.iter().size_hint().0); for stmt in body.stmts.iter() {
+        let before = stmts.copy_owned();
+        stmts.push(stmt.clone());
+        if !keep_marks_prefix_keeps(view, item, (match target {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }).as_deref(), parameter, &stmts, own, library, &indexes, resolved, &mut *holes_of) { continue; }
+        match &stmt.node {
+            Stmt::Expr(value) => { match value {
+                Expr::Match { value: subject, arms, id } => {
+                    let subject = nikaia_std::boxed::open(subject); let id = *id;
+                    let mut taken: Vec<MatchArm> = vec![];
+                    for arm in arms.iter() {
+                        taken.push(arm.clone());
+                        let mut cut = before.copy_owned();
+                        cut.push(Spanned::new(Stmt::Expr(Expr::Match { value: nikaia_std::block::Boxed::new(subject.clone()), arms: taken.copy_owned(), id }), stmt.span.clone()));
+                        if keep_marks_prefix_keeps(view, item, (match target {
+                            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                            None => None,
+                        }).as_deref(), parameter, &cut, own, library, &indexes, resolved, &mut *holes_of) {
+                            let at = match view.spans.get(&id_of(&arm.body)) { Some(__nikaia_value) => __nikaia_value, None => return Some(stmt.span.clone()) };
+                            return Some(Span { start: at.start, end: at.end });
+                        }
+                    }
+                },
+                _ => { },
+            }; },
+            _ => { },
+        }
+        return Some(stmt.span.clone());
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn keep_marks_as_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, keeps: &[String]) -> Vec<String> {
+    if !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return keeps.copy_owned(); }
+    if world.here_at < 0 {
+        let found = keep_marks_written_in(&world.here, key);
+        if found.is_some() { return nikaia_std::index::or(found, || keeps.copy_owned().into()); }
+    }
+    for view in world.beside.iter() {
+        let found = keep_marks_written_in(view, key);
+        if found.is_some() { return nikaia_std::index::or(found, || keeps.copy_owned().into()); }
+    }
+    keeps.copy_owned()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn keep_marks_written_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<Vec<String>> {
+    let callee = match keep_marks_callee_in(view, key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match callee.item.node {
+        Item::Fn { receiver, ref args, .. } => {
+            let mut written: Vec<String> = vec![];
+            let consumes = match receiver {
+                None => false,
+                Some(r) => r.is_keep,
+            };
+            if consumes { written.push(String::from("self")); }
+            for arg in args.iter() { if arg.keep { written.push(view.text(arg.name)); } }
+            Some(written)
+        },
+        _ => None,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct KeepMarksCallee {
+    pub(crate) item: Spanned<Item>,
+    pub(crate) target: Option<String>,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn keep_marks_callee_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<KeepMarksCallee> {
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Fn { name, .. } => {
+                let name = *name;
+                let called = match name {
+                    None => String::from("new"),
+                    Some(n) => view.text(n),
+                };
+                if called == key { return Some(KeepMarksCallee { item: item.clone(), target: None }); }
+            },
+            Item::Impl { target, methods, .. } => {
+                let target_name = view.text(target.name);
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, .. } => {
+                            let name = *name;
+                            let called = match name {
+                                None => String::from("new"),
+                                Some(n) => view.text(n),
+                            };
+                            if ::core::convert::identity(match (AsRef::<str>::as_ref(&(target_name)), AsRef::<str>::as_ref(&(called)), AsRef::<str>::as_ref(&(key)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) { return Some(KeepMarksCallee { item: method.clone(), target: Some(nikaia_std::block::Text::from(target_name.to_string())) }); }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn keep_marks_sites<H: KeepsHost>(findings: &mut Vec<CheckFinding>, kept_by_calls: &collections::BTreeMap<i64, (String, String)>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], here: i64, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, host: &H) {
+    if kept_by_calls.is_empty() { return; }
+    for finding in findings.iter_mut() {
+        if (*finding).code != "NK1102" { continue; }
+        let called = match *nikaia_std::index::get(&kept_by_calls, &((*finding).span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let key = nikaia_std::block::Text::from(called.0.to_string());
+        let parameter = nikaia_std::block::Text::from(called.1.to_string());
+        let mut unit: i64 = 0;
+        for view in units.iter() {
+            let at_unit: i64 = unit;
+            unit = unsafe { nikaia_std::proven::add::<i64>(unit, 1) };
+            let callee = match keep_marks_callee_in(view, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let written = nikaia_std::index::or(keep_marks_written_in(view, &key), || vec![].into());
+            if nikaia_std::list::contains(&written, &parameter) { break; }
+            let site = match keep_marks_keeping_site(view, &callee.item, (match callee.target.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }).as_deref(), &parameter, own, library, &indexes, resolved, &mut |e| { host.holes(at_unit, e) }) { Some(__nikaia_value) => __nikaia_value, None => break };
+            let mut notes: Vec<String> = vec![];
+            let mut first = true;
+            notes.reserve((*finding).notes.iter().size_hint().0); for note in (*finding).notes.iter() {
+                notes.push(nikaia_std::block::Text::from(note.to_string()));
+                if first {
+                    first = false;
+                    if at_unit == here { notes.push(format!("`{}` is not written `keep`: `{}` keeps it because of the line marked `-`.", parameter, key)); } else { notes.push(format!("`{}` is not written `keep`: `{}` keeps it because of what its body, in another file of the program, does with it.", parameter, key)); }
+                }
+            }
+            (*finding).notes = notes;
+            if at_unit == here {
+                if (*finding).labels.is_empty() { (*finding).labels.push(CheckLabel { span: (*finding).span.clone(), word: String::from(""), text: String::from(""), main: true }); }
+                (*finding).labels.push(CheckLabel { span: site, word: String::from(""), text: format!("`{}` keeps `{}` here", key, parameter), main: false });
+            }
+            break;
+        }
+    }
 }
 

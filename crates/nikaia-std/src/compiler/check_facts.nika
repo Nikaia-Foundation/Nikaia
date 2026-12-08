@@ -105,6 +105,11 @@ pub struct CheckAsyncWait {
 }
 
 pub struct CheckFacts {
+	/// **An `NK1102` for a view handed to a parameter the callee keeps**, by
+	/// the start of the finding's span: the callee's key and the parameter.
+	/// `keep_marks_sites` names, after the walk, the statement of the
+	/// callee's body that keeps it where its signature does not write `keep`.
+	pub kept_by_calls: collections::BTreeMap[i64, (String, String)],
 	/// **A call of a `std` helper** (`pub = false` in `std`'s ledger, #1606),
 	/// by the start of the call's span: refused (`NK1110`) in a program, and
 	/// let through by `check_access_inside_std` where the file is `std`'s own;
@@ -1276,6 +1281,7 @@ impl CheckFacts {
 
 	pub fn empty() -> CheckFacts {
 		return CheckFacts {
+			kept_by_calls: collections::BTreeMap(),
 			std_helpers_reached: collections::BTreeSet(),
 			privates_reached: collections::BTreeMap(),
 			held_across_a_pause: collections::BTreeSet(),

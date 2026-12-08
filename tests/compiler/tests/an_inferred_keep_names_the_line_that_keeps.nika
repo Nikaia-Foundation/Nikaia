@@ -1,0 +1,23 @@
+struct NodeFailed {
+	name: String,
+}
+impl Error for NodeFailed {
+	fn message(self) -> String { f"failed {self.name}" }
+}
+enum Node {
+	Act(String),
+	Fail(String),
+	Seq(Vec[Node]),
+}
+fn tick(node: Node) throws {
+	match node {
+		Node::Act(name) => println(f"act {name}"),
+		Node::Fail(name) => throw NodeFailed { name: name },
+		Node::Seq(children) => {
+			for c in children { tick(c) }
+		},
+	}
+}
+fn main() throws {
+	tick(Node::Seq([Node::Act("walk"), Node::Fail("door")]))
+}

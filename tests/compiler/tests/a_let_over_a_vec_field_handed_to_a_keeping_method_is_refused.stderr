@@ -1,10 +1,14 @@
 error[NK1102]: `Log::add` expects `a` to be a `Vec[S]` of its own, but you're passing a view of a `Vec[S]`.
    --> tests/a_let_over_a_vec_field_handed_to_a_keeping_method_is_refused.nika:42:22
     |
+ 18 | 		self.steps.push(a)
+    |   ------------------ `Log::add` keeps `a` here
+    ...
  42 | 	return book.log.add(a)
     |                      ^
     |
-    = note: It's declared as `Log::add(self, keep a: Vec[S]) -> i64`.
+    = note: It's declared as `Log::add(self, a: Vec[S]) -> i64`.
+    = note: `a` is not written `keep`: `Log::add` keeps it because of the line marked `-`.
     = note: This is a view: it points into a `Vec[S]` that something else owns.
     = note: `Log::add` keeps its `a` after the call returns, so it needs one of its own.
     = help: Write `.clone()` to hand `Log::add` a copy of its own.

@@ -196,7 +196,7 @@ pub(crate) fn check_arguments_named_for_positional(state: &CheckState, world: &C
     let mut takes: String = String::from("no arguments"); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     if !names.is_empty() { takes = names_listed(&names); }
     let message = format!("`{}` takes {} by position, but you passed {} and {} by position.", key, takes, counted(passed.len() as i64, "named argument"), given.len() as i64);
-    let declared = format!("It's declared as `{}{}`.", key, signature.shown(keeps));
+    let declared = format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, keeps)));
     if (unsafe { nikaia_std::proven::add::<i64>(given.len() as i64, passed.len() as i64) }) != wanted.len() as i64 { return check_refusal("NK1101", span, message, vec![declared], Some(help)); }
     #[allow(unused_mut)] let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     texts.reserve(given.iter().size_hint().0); for value in given.iter() { texts.push(check_walked_written(value, world.words)); }
@@ -235,7 +235,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             state.findings.push(check_arguments_named_for_positional(&state, world, key, signature, &contract.keeps, &wanted, given, passed, help, span));
             return signature.result_or_unit();
         }
-        state.findings.push(check_refusal("NK1101", span, format!("`{}` takes {}, but you passed {}.", key, counted(wanted.len() as i64, "argument"), found.len() as i64), vec![format!("It's declared as `{}{}`.", key, signature.shown(&contract.keeps))], Some(help)));
+        state.findings.push(check_refusal("NK1101", span, format!("`{}` takes {}, but you passed {}.", key, counted(wanted.len() as i64, "argument"), found.len() as i64), vec![format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))], Some(help)));
         return signature.result_or_unit();
     }
     state.a_length_that_fits_its_buffer(world, written, &wanted, given, found, span);
@@ -377,7 +377,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if nullable_vars.contains(nikaia_std::index::as_text(&var)) && !ends_in_null(value) { state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor); }
         }
         if contract.described && !own && check_arguments_holds_text_inside(&declared, 0) && !state.check_arguments_a_comptime(world, given_here) {
-            state.findings.push(check_refusal("NK1102", span, format!("`{}` expects `{}` to be a `comptime` value: its `ref String` parts are text the build holds (`&'static str` in Rust).", key, name), vec![format!("It's declared as `{}{}`; a value built at run time lives only as long as its function.", key, signature.shown(&contract.keeps))], Some(nikaia_std::block::Text::from("Declare the value as `comptime` and pass it by name."))));
+            state.findings.push(check_refusal("NK1102", span, format!("`{}` expects `{}` to be a `comptime` value: its `ref String` parts are text the build holds (`&'static str` in Rust).", key, name), vec![format!("It's declared as `{}{}`; a value built at run time lives only as long as its function.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))], Some(nikaia_std::block::Text::from("Declare the value as `comptime` and pass it by name."))));
             continue;
         }
         if given_here.is_some() {
@@ -570,7 +570,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 message = format!("`{}` takes a shared value, but `{}` isn't one.", key, shown);
                 if !hull.is_empty() { help = format!("Wrap it: `{}({})`.", hull, shown); }
             } else if !hull.is_empty() { help = format!("Wrap it: `{}(…)`.", hull); }
-            state.findings.push(check_refusal("NK1115", span, message, vec![format!("It's declared as `{}{}`.", key, signature.shown(&contract.keeps))], Some(help)));
+            state.findings.push(check_refusal("NK1115", span, message, vec![format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))], Some(help)));
             continue;
         }
         if state.a_name_in_text(world, &want, given_here, span) { continue; }
@@ -583,18 +583,21 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         }
         let named = check_arguments_named(world, given_here);
         let keeper = format!("`{}` keeps its `{}` after the call returns", key, name);
-        #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("It's declared as `{}{}`.", key, signature.shown(&contract.keeps))];
+        #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))];
         let mut help: String = way_out_of_a_mismatch(&found_here, &want); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         let kept_into: Ty = if view_into_option { string.clone() } else { want.clone() };
         let why = state.a_view_kept(&found_here, &kept_into, (named).as_deref(), &keeper);
+        let mut said_kept = false;
         if why.is_some() {
             let kept_why = match why { Some(__nikaia_value) => __nikaia_value, None => continue };
             notes.reserve(kept_why.notes.iter().size_hint().0); for note in kept_why.notes.iter() { notes.push(nikaia_std::block::Text::from(note.to_string())); }
             help = nikaia_std::block::Text::from(kept_why.help.to_string());
+            said_kept = true;
         } else if found_here.is_a_view() && unviewed_type(&found_here).fits(&want) {
             notes.push(format!("This is a view: it points into a `{}` that something else owns.", want.shown()));
             notes.push(format!("{}, so it needs one of its own.", capitalised(&keeper)));
             help = format!("Write `.clone()` to hand `{}` a copy of its own.", key);
+            said_kept = true;
         }
         let differs: i64 = check_arguments_mut_differs(&found_here, &want);
         if differs > 0 {
@@ -606,6 +609,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             at_span = check_span_at(world, value, span);
         }
+        if said_kept && nikaia_std::list::contains(&contract.keeps, &name) { state.facts.kept_by_calls.insert(at_span.start as i64, (nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(name.to_string()))); }
         state.findings.push(check_refusal("NK1102", &at_span, spoken_in(&format!("`{}` expects `{}` to be `{}`, but you're passing `{}`.", key, name, declared.text(), found_here.text()), &declared, Some(&found_here)), notes, Some(shown_in(&help, &declared, Some(&found_here)))));
     }
     signature.result_or_unit()

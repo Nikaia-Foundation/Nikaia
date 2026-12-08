@@ -122,8 +122,8 @@ pub fn infer(
 
 /// What the Nikaia walk asks of the compiler: a literal's holes, which are
 /// read from the unit's own tokens.
-struct Host<'a> {
-    units: &'a [&'a Parsed],
+pub(crate) struct Host<'a> {
+    pub(crate) units: &'a [&'a Parsed],
 }
 
 impl KeepsHost for Host<'_> {

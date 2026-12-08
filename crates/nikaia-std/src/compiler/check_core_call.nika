@@ -1013,7 +1013,7 @@ fn check_core_call_a_method_by_its_path(
 	let owner: String = (name.strip_suffix(f"::{method}") ?? name).clone()
 	let mut notes: Vec[String] = []
 	let signature = contract.signature ?? return
-	notes.push(f"It's declared as `{name}{signature.shown(contract.keeps)}`.")
+	notes.push(f"It's declared as `{name}{signature.shown(keep_marks_as_written(world, name, contract.keeps))}`.")
 	let mut help: String = f"Call it on a `{owner}`: `value.{method}()`."
 	if args.len() > 0 {
 		let mut rest: Vec[String] = []
