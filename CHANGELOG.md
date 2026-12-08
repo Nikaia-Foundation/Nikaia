@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1688] — 2026-12-08
+
+**The compiler allocates less: one list for the type-rule walk, an else-less if copies no scope, binding views**
+- The compiler allocates 4 % less on a bounds check: the type-rule walk fills one list, an `if` without `else` copies no scope for the side it does not read, and the checker reads bindings as views.
+
 ## [0.0.1687] — 2026-12-08
 
 **emit: a list map walked by its iter runs element by element; a float map keeps its own pass (ADR-chain-loop-v2 D1, D5) (#595)**
