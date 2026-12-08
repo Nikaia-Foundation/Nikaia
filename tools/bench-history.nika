@@ -563,7 +563,7 @@ fn panel(
 	// The scale: a line at each power of two, a label at most at six of
 	// them, the line at 1 dark.
 	let step = (hi - lo + 5) / 6
-	for k in lo..hi {
+	for k in lo..<hi + 1 {
 		let y = y_of(py, lo, hi, k as f64)
 		let class = if k == 0 { "one" } else { "grid" }
 		out.push_str(f"<line x1=\"{px}\" y1=\"{y}\" x2=\"{right}\" y2=\"{y}\" class=\"{class}\"/>\n")

@@ -458,8 +458,20 @@ impl Ring {
         }
         let before = self.moved;
         match limit {
+            // **An interrupted wait is waited again** rather than answered as
+            // *nothing moved*: a signal delivered to this thread (a child
+            // exiting, at `user-pool = 1` where `main` is the thread in the
+            // ring) ends `io_uring_enter` with `EINTR` and no completion, and
+            // with no bound that answer reached `block_on` as *neither the
+            // tasks nor the I/O can move* while a worker operation was still
+            // outstanding. Any other error is the kernel refusing the call,
+            // which waiting again would only repeat.
             None => {
-                let _ = self.ring.submit_and_wait(1);
+                while let Err(e) = self.ring.submit_and_wait(1) {
+                    if e.kind() != io::ErrorKind::Interrupted {
+                        break;
+                    }
+                }
             }
             // **A bounded park gives up rather than waiting**, which is D3's
             // *a hang is the failure this may not have* on the path that used to
@@ -472,10 +484,19 @@ impl Ring {
             // has no `EXT_ARG` (before 5.11) or a submission it refused: all
             // three are *nothing moved*, which is what a caller with a deadline
             // asked to be told. Waiting unbounded instead would be the hang.
+            // `EINTR` is none of the three: the bound has not run out, so the
+            // wait goes on for what is left of it.
             Some(limit) => {
-                let bound: types::Timespec = limit.into();
-                let args = types::SubmitArgs::new().timespec(&bound);
-                let _ = self.ring.submitter().submit_with_args(1, &args);
+                let until = std::time::Instant::now() + limit;
+                loop {
+                    let left = until.saturating_duration_since(std::time::Instant::now());
+                    let bound: types::Timespec = left.into();
+                    let args = types::SubmitArgs::new().timespec(&bound);
+                    match self.ring.submitter().submit_with_args(1, &args) {
+                        Err(e) if e.kind() == io::ErrorKind::Interrupted && !left.is_zero() => {}
+                        _ => break,
+                    }
+                }
             }
         }
         self.reap();

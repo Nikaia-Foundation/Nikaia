@@ -4,6 +4,9 @@
 // for the pool and the list it builds, a few requests however many lines it
 // reads. Each walk reads part of the input, and what `take` leaves unread is
 // the next walk's. `.cloned()` is the copy a program asks for, one per line.
+// The first line is read before the first count: that first read of standard
+// input starts the runtime's I/O workers (ADR-303 D4 as amended by #3337), a
+// cost paid once per program and not by the lines.
 use std::io
 use std::mem
 
@@ -12,9 +15,10 @@ fn few(requests: i64) -> String {
 }
 
 fn main() throws {
+    let _first = io::read_line()
     let mut start = mem::allocations()
-    let lengths = io::lines().take(100).map(fn(l) { l.len() }).collect()
-    println(f"map: {lengths.len()} lines, {few(mem::allocations() - start)}")
+    let lengths = io::lines().take(99).map(fn(l) { l.len() }).collect()
+    println(f"map: {lengths.len() + 1} lines, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
     let long = io::lines().take(100).filter(fn(l) { l.len() > 60 }).count()
