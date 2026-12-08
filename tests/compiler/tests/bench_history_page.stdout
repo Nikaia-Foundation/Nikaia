@@ -1,42 +1,44 @@
 table.md:
-Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry.
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source, and the default build drops only the checks the compiler proves (ADR-prover-checks-v1 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.
 
 <table class="bench">
-<thead><tr><th>problem</th><th class="num">Nikaia, as first written</th><th class="num">Nikaia, written for speed</th><th class="num">Rust entry</th></tr></thead>
+<thead><tr><th>problem</th><th>row</th><th>Nikaia program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Rust program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Nikaia ÷ Rust</th></tr></thead>
 <tbody>
-<tr><td>n-body</td><td class="num bench-loss">1.80</td><td class="num bench-loss">1.10</td><td class="num">1.00</td></tr>
-<tr><td>binary-trees</td><td class="num bench-loss">3.40</td><td class="num">none</td><td class="num">1.00</td></tr>
+<tr><td>n-body</td><td>safe</td><td>speed.nika</td><td class="num">900</td><td class="num">0</td><td>fastest safe entry</td><td class="num">1300</td><td class="num">0</td><td class="num bench-win">0.55</td></tr>
+<tr><td>n-body</td><td>unsafe</td><td>speed-unsafe.nika</td><td class="num">920</td><td class="num">1</td><td>fastest entry</td><td class="num">1500</td><td class="num">12</td><td class="num bench-loss">1.80</td></tr>
+<tr><td>binary-trees</td><td>safe</td><td>speed.nika</td><td class="num"></td><td class="num"></td><td>fastest safe entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">3.40</td></tr>
+<tr><td>binary-trees</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num"></td><td class="num"></td><td>fastest entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">3.40</td></tr>
 </tbody>
 </table>
 
 The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, the Rust programs with overflow checks off; the last column is the instructions with checks off over those of the fastest Rust program of the row's input.
 
 <table class="bench">
-<thead><tr><th>input</th><th>program</th><th class="num">instructions (M), checks on</th><th class="num">mispredicted (M), on</th><th class="num">instructions (M), checks off</th><th class="num">mispredicted (M), off</th><th class="num">off / fastest Rust</th></tr></thead>
+<thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M), checks on</th><th class="num">mispredicted (M), on</th><th class="num">instructions (M), checks off</th><th class="num">mispredicted (M), off</th><th class="num">off / fastest Rust</th></tr></thead>
 <tbody>
-<tr><td>large</td><td>yaml::events</td><td class="num">1800.0</td><td class="num">29.2</td><td class="num">1100.0</td><td class="num">26.9</td><td class="num bench-loss">1.10</td></tr>
-<tr><td>large</td><td>unsafe-libyaml</td><td class="num"></td><td class="num"></td><td class="num">1200.0</td><td class="num">22.5</td><td class="num">1.20</td></tr>
-<tr><td>large</td><td>saphyr-parser</td><td class="num"></td><td class="num"></td><td class="num">1000.0</td><td class="num">20.0</td><td class="num">1.00</td></tr>
-<tr><td>large</td><td>nikaia_yaml::from_str</td><td class="num">5037.6</td><td class="num">31.9</td><td class="num">4466.2</td><td class="num">30.6</td><td class="num bench-loss">1.09</td></tr>
-<tr><td>large</td><td>serde_yaml::from_str</td><td class="num"></td><td class="num"></td><td class="num">4107.7</td><td class="num">27.7</td><td class="num">1.00</td></tr>
+<tr><td>large</td><td>yaml::events</td><td>no</td><td class="num">1800.0</td><td class="num">29.2</td><td class="num">1100.0</td><td class="num">26.9</td><td class="num bench-loss">1.10</td></tr>
+<tr><td>large</td><td>unsafe-libyaml</td><td>yes</td><td class="num"></td><td class="num"></td><td class="num">1200.0</td><td class="num">22.5</td><td class="num">1.20</td></tr>
+<tr><td>large</td><td>saphyr-parser</td><td>no</td><td class="num"></td><td class="num"></td><td class="num">1000.0</td><td class="num">20.0</td><td class="num">1.00</td></tr>
+<tr><td>large</td><td>nikaia_yaml::from_str</td><td>no</td><td class="num">5037.6</td><td class="num">31.9</td><td class="num">4466.2</td><td class="num">30.6</td><td class="num bench-loss">1.09</td></tr>
+<tr><td>large</td><td>serde_yaml::from_str</td><td>yes</td><td class="num"></td><td class="num"></td><td class="num">4107.7</td><td class="num">27.7</td><td class="num">1.00</td></tr>
 </tbody>
 </table>
 
-1BRC, the whole run of 200 000 rows. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/brc/brc.nika -- 200000 --tsv`): millions of instructions and of mispredicted branches at 1 and 16 codegen units, the Nikaia programs on one core, the human-written ones on every core; each ratio is the instructions over those of the fastest Rust program at the same setting (the C++ entry `human-lehuyduc` is not one).
+1BRC, the whole run of 200 000 rows. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/brc/brc.nika -- 200000 --tsv`): millions of instructions and of mispredicted branches at 1 and 16 codegen units, the Nikaia programs on one core, the human-written ones on every core; a safe program has no `unsafe` in its own source, an unsafe one may use it; each ratio is the instructions over those of the fastest Rust program at the same setting (the C++ entry `human-lehuyduc` is not one).
 
 <table class="bench">
-<thead><tr><th>program</th><th class="num">instructions (M), 1 unit</th><th class="num">mispredicted (M), 1 unit</th><th class="num">÷ fastest Rust, 1 unit</th><th class="num">instructions (M), 16 units</th><th class="num">mispredicted (M), 16 units</th><th class="num">÷ fastest Rust, 16 units</th></tr></thead>
+<thead><tr><th>program</th><th>safe or unsafe</th><th class="num">instructions (M), 1 unit</th><th class="num">mispredicted (M), 1 unit</th><th class="num">÷ fastest Rust, 1 unit</th><th class="num">instructions (M), 16 units</th><th class="num">mispredicted (M), 16 units</th><th class="num">÷ fastest Rust, 16 units</th></tr></thead>
 <tbody>
-<tr><td>fast.nika</td><td class="num">11.0</td><td class="num">0.0</td><td class="num bench-loss">2.00</td><td class="num">11.0</td><td class="num">0.0</td><td class="num bench-loss">2.00</td></tr>
-<tr><td>naive.nika</td><td class="num">18.0</td><td class="num">0.2</td><td class="num bench-loss">3.27</td><td class="num">18.0</td><td class="num">0.2</td><td class="num bench-loss">3.27</td></tr>
-<tr><td>1brc.nika</td><td class="num">1.8</td><td class="num">0.0</td><td class="num bench-win">0.33</td><td class="num"></td><td class="num"></td><td class="num">none</td></tr>
-<tr><td>ai2</td><td class="num">5.5</td><td class="num">0.0</td><td class="num">1.00</td><td class="num">5.5</td><td class="num">0.0</td><td class="num">1.00</td></tr>
-<tr><td>human-beowolx</td><td class="num">10.3</td><td class="num">0.0</td><td class="num">1.87</td><td class="num">160.3</td><td class="num">0.0</td><td class="num">29.15</td></tr>
-<tr><td>human-lehuyduc</td><td class="num">1.5</td><td class="num">0.1</td><td class="num">0.27</td><td class="num">1.5</td><td class="num">0.1</td><td class="num">0.27</td></tr>
+<tr><td>fast.nika</td><td>safe</td><td class="num">11.0</td><td class="num">0.0</td><td class="num bench-loss">2.00</td><td class="num">11.0</td><td class="num">0.0</td><td class="num bench-loss">2.00</td></tr>
+<tr><td>naive.nika</td><td>safe</td><td class="num">18.0</td><td class="num">0.2</td><td class="num bench-loss">3.27</td><td class="num">18.0</td><td class="num">0.2</td><td class="num bench-loss">3.27</td></tr>
+<tr><td>1brc.nika</td><td>safe</td><td class="num">1.8</td><td class="num">0.0</td><td class="num bench-win">0.33</td><td class="num"></td><td class="num"></td><td class="num">none</td></tr>
+<tr><td>ai2</td><td>unsafe</td><td class="num">5.5</td><td class="num">0.0</td><td class="num">1.00</td><td class="num">5.5</td><td class="num">0.0</td><td class="num">1.00</td></tr>
+<tr><td>human-beowolx</td><td>unsafe</td><td class="num">10.3</td><td class="num">0.0</td><td class="num">1.87</td><td class="num">160.3</td><td class="num">0.0</td><td class="num">29.15</td></tr>
+<tr><td>human-lehuyduc</td><td>unsafe</td><td class="num">1.5</td><td class="num">0.1</td><td class="num">0.27</td><td class="num">1.5</td><td class="num">0.1</td><td class="num">0.27</td></tr>
 </tbody>
 </table>
 
-Our solver against z3 and cvc5. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, ours divided by z3's and by cvc5's, and the files each answered wrongly.
+Our solver against z3 and cvc5. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, ours divided by z3's and by cvc5's, and the files each answered wrongly. Our solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
 
 <table class="bench">
 <thead><tr><th>logic</th><th class="num">ours (M)</th><th class="num">z3 (M)</th><th class="num">cvc5 (M)</th><th class="num">ours ÷ z3</th><th class="num">ours ÷ cvc5</th><th class="num">wrong answers</th></tr></thead>
@@ -54,33 +56,35 @@ chart.svg:
 <rect width="900" height="1110" class="bg"/>
 <text x="44" y="26" font-size="14" font-weight="bold" class="fg">game: Nikaia's instructions ÷ the Rust entry's</text>
 <line x1="44" y1="44" x2="68" y2="44" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="74" y="48" class="fg">as first written</text>
+<text x="74" y="48" class="fg">safe ÷ safe entry</text>
 <line x1="224" y1="44" x2="248" y2="44" class="b" stroke-width="2"/>
-<text x="254" y="48" class="fg">written for speed</text>
+<text x="254" y="48" class="fg">unsafe ÷ fastest entry</text>
 <text x="44" y="78" font-size="13" font-weight="bold" class="fg">n-body</text>
 <line x1="44" y1="200" x2="234" y2="200" class="grid"/>
-<text x="38" y="204" text-anchor="end" font-size="11" class="mute">1/2</text>
-<line x1="44" y1="163" x2="234" y2="163" class="one"/>
-<text x="38" y="167" text-anchor="end" font-size="11" class="mute">1</text>
-<line x1="44" y1="127" x2="234" y2="127" class="grid"/>
-<text x="38" y="131" text-anchor="end" font-size="11" class="mute">2</text>
+<text x="38" y="204" text-anchor="end" font-size="11" class="mute">1/4</text>
+<line x1="44" y1="172" x2="234" y2="172" class="grid"/>
+<text x="38" y="176" text-anchor="end" font-size="11" class="mute">1/2</text>
+<line x1="44" y1="145" x2="234" y2="145" class="one"/>
+<text x="38" y="149" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="44" y1="117" x2="234" y2="117" class="grid"/>
+<text x="38" y="121" text-anchor="end" font-size="11" class="mute">2</text>
 <line x1="44" y1="90" x2="234" y2="90" class="grid"/>
 <text x="38" y="94" text-anchor="end" font-size="11" class="mute">4</text>
-<text x="46" y="159" font-size="10" class="mute">as fast as Rust</text>
+<text x="46" y="141" font-size="10" class="mute">as fast as Rust</text>
 <line x1="44" y1="200" x2="44" y2="204" class="one"/>
 <text x="44" y="216" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="200" x2="234" y2="204" class="one"/>
 <text x="234" y="216" text-anchor="middle" font-size="10" class="mute">12-05</text>
-<path d="M44,105 L218,115 L234,132" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="44" cy="105" r="2.5" class="af"/>
-<circle cx="218" cy="115" r="2.5" class="af"/>
-<circle cx="234" cy="132" r="2.5" class="af"/>
-<path d="M44,200 L218,169 L234,158" fill="none" class="b" stroke-width="2"/>
-<circle cx="44" cy="200" r="2.5" class="bf"/>
-<circle cx="218" cy="169" r="2.5" class="bf"/>
-<circle cx="234" cy="158" r="2.5" class="bf"/>
-<text x="241" y="136" font-size="11" class="af">1.80</text>
-<text x="241" y="162" font-size="11" class="bf">1.10</text>
+<path d="M44,200 L218,177 L234,169" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="44" cy="200" r="2.5" class="af"/>
+<circle cx="218" cy="177" r="2.5" class="af"/>
+<circle cx="234" cy="169" r="2.5" class="af"/>
+<path d="M44,101 L218,109 L234,122" fill="none" class="b" stroke-width="2"/>
+<circle cx="44" cy="101" r="2.5" class="bf"/>
+<circle cx="218" cy="109" r="2.5" class="bf"/>
+<circle cx="234" cy="122" r="2.5" class="bf"/>
+<text x="241" y="173" font-size="11" class="af">0.55</text>
+<text x="241" y="126" font-size="11" class="bf">1.80</text>
 <text x="344" y="78" font-size="13" font-weight="bold" class="fg">binary-trees</text>
 <line x1="344" y1="200" x2="534" y2="200" class="grid"/>
 <text x="338" y="204" text-anchor="end" font-size="11" class="mute">1/2</text>
@@ -99,7 +103,12 @@ chart.svg:
 <circle cx="344" cy="99" r="2.5" class="af"/>
 <circle cx="518" cy="99" r="2.5" class="af"/>
 <circle cx="534" cy="99" r="2.5" class="af"/>
-<text x="541" y="103" font-size="11" class="af">3.40</text>
+<path d="M344,99 L518,99 L534,99" fill="none" class="b" stroke-width="2"/>
+<circle cx="344" cy="99" r="2.5" class="bf"/>
+<circle cx="518" cy="99" r="2.5" class="bf"/>
+<circle cx="534" cy="99" r="2.5" class="bf"/>
+<text x="541" y="97" font-size="11" class="af">3.40</text>
+<text x="541" y="109" font-size="11" class="bf">3.40</text>
 <text x="44" y="246" font-size="14" font-weight="bold" class="fg">yaml-events: Nikaia's instructions ÷ the fastest Rust program's</text>
 <line x1="44" y1="264" x2="68" y2="264" class="a" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="74" y="268" class="fg">overflow checks on</text>

@@ -1,9 +1,9 @@
-// The Benchmarks Game's `fasta`, written for speed: the same output as
-// `main.nika`, bytes put into one buffer and printed a block at a time. The
-// generator takes 139968 values, so the letter each value draws is found once,
-// into a table, and a draw is the generator's step and one read of it. The
-// repeated sequence is laid out once as whole lines, as many as bring it back
-// to its start, and printed as often as it fits.
+// The Benchmarks Game's `fasta`, written for speed: bytes put into one buffer
+// and printed a block at a time. The generator takes 139968 values, so the
+// letter each value draws is found once, into a table, and a draw is the
+// generator's step and one read of it. The repeated sequence is laid out once
+// as whole lines, as many as bring it back to its start, and printed as often
+// as it fits.
 //
 //     nikaia run speed.nika -- 1000
 //

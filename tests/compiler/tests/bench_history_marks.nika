@@ -29,12 +29,14 @@ fn main() throws {
 	for day in ["2026-12-06", "2026-12-07"] {
 		let head = f"{day}\t123456789\t0.0.1700\tgame"
 		history.push_str(f"{head}\tn-body\trust\t100\t1\n")
-		history.push_str(f"{head}\tn-body\tfirst\t30\t1\n")
+		history.push_str(f"{head}\tn-body\trust-safe\t100\t1\n")
+		history.push_str(f"{head}\tn-body\tspeed-unsafe\t30\t1\n")
 		history.push_str(f"{head}\tn-body\tspeed\t4000\t1\n")
 	}
 	let head = "2026-12-07\t123456789\t0.0.1700\tgame"
 	history.push_str(f"{head}\tfasta\trust\t1000\t1\n")
-	history.push_str(f"{head}\tfasta\tfirst\t1010\t1\n")
+	history.push_str(f"{head}\tfasta\trust-safe\t1000\t1\n")
+	history.push_str(f"{head}\tfasta\tspeed\t1010\t1\n")
 	fs::write("history.tsv", tmp, history)
 	fs::create_dir("out", tmp)
 	let r = process::run(

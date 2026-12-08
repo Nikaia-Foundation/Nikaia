@@ -8,15 +8,23 @@
 // A run R holds one row per program counted, `suite case variant
 // instructions mispredicted`, tab-separated (`benches/game/game.nika --
 // --tsv`, `benches/yaml/bench.nika -- --tsv`, `benches/brc/brc.nika --
-// --tsv`); `variant` is `first` (Nikaia as first written), `speed` (written
-// for speed), `checks-on` or `checks-off` (the yaml package at either
+// --tsv`); `variant` is `speed` (the game's safe Nikaia program,
+// `speed.nika`), `speed-unsafe` (its unsafe one, `speed-unsafe.nika`, where an
+// `assume` pays), `checks-on` or `checks-off` (the yaml package at either
 // overflow-check setting, #3291), a 1BRC Nikaia program (`1brc.nika`,
 // `naive.nika`, `fast.nika`, `fast-unsafe.nika`, suite `brc`, case the
-// codegen units, 1 or 16, #3292), else a Rust program: `rust` (the game's
-// entry), a Rust YAML library (`libyaml`, `saphyr-parser`, `serde_yaml`,
+// codegen units, 1 or 16, #3292), `size:VARIANT` (the game's program of
+// VARIANT, its tokens in place of the instructions and its `unsafe` blocks in
+// place of the mispredicted branches), else a Rust program: `rust` (the game's
+// fastest entry), `rust-safe` (its fastest entry with no `unsafe` in its own
+// source), a Rust YAML library (`libyaml`, `saphyr-parser`, `serde_yaml`,
 // `saphyr`) or a 1BRC program (`naive`, `ai1`, `ai2`, the human-written
 // `human-NAME`; `human-lehuyduc` is C++ and no Rust program's figure the
-// ratios divide by). `append` adds R's rows to the
+// ratios divide by). Safe is a program with no `unsafe` in its own source,
+// whose checks the compiler keeps unless it proves them (ADR-prover-checks-v1
+// D11); unsafe is one that may use `unsafe`, such as an `assume` a check is
+// dropped on (#3476). `first` (Nikaia as first written) stays in older rows
+// and is no longer drawn. `append` adds R's rows to the
 // history H, each prefixed with `date commit version`, and drops the rows H
 // held of the same date and suite before: a second run on one day leaves one
 // point. H starts from `tools/bench-history.seed.tsv`, the table of
@@ -27,14 +35,17 @@
 // the fastest Rust program of the same day, suite and case over the last 30
 // days of H, its x axis from the first of those days that holds a row to the
 // newest: per suite a header and a small panel per case (#3475), each with
-// two lines in two colours (`first` and `checks-on` dashed, `speed` and
+// two lines in two colours (the game's safe Nikaia over the safe Rust entry
+// and `checks-on` dashed, its unsafe Nikaia over the fastest entry and
 // `checks-off` solid; 1BRC a panel per program, dashed at 1 codegen unit,
 // solid at 16), on a log scale that spans the panel's ratios, the line at 1
 // "as fast as Rust", a line of one day a marker, the newest ratio beside each
 // line's end; and `DIR/table.md`, the newest day's ratios as HTML tables, each
 // Nikaia ratio's cell of class `bench-win` (below 1), `bench-loss` (above 1)
-// or `bench-even` (within 2 %): the game's, then the yaml suites' (`yaml-*`)
-// in the columns of `benches/yaml/README.md`, then 1BRC's. The solver's rows
+// or `bench-even` (within 2 %): the game's, a safe and an unsafe row per
+// problem with each program's tokens and `unsafe` blocks, then the yaml
+// suites' (`yaml-*`) in the columns of `benches/yaml/README.md`, then 1BRC's,
+// each program marked safe or unsafe. The solver's rows
 // (#3293, `scripts/solver.nika -- compare --instructions --tsv`), suite
 // `solver`, case an SMT-LIB logic, variant `ours`, `z3` or `cvc5`, its
 // instructions the median over the files all three solved and in place of
@@ -215,16 +226,40 @@ fn month_day(n: i64) -> String {
 
 // --- the ratios ------------------------------------------------------------
 
-// A Nikaia program's variant; every other variant is a Rust program's.
+// A Nikaia program's variant; every other variant but a size is a Rust
+// program's.
 fn is_nikaia(variant: String) -> bool {
-	return variant == "first" || variant == "speed" || variant == "checks-on"
-		|| variant == "checks-off" || variant.ends_with(".nika")
+	if is_size(variant) { return false }
+	return variant == "first" || variant == "speed" || variant == "speed-unsafe"
+		|| variant == "checks-on" || variant == "checks-off" || variant.ends_with(".nika")
+}
+
+// A row of a program's tokens and `unsafe` blocks, no count of a run.
+fn is_size(variant: String) -> bool {
+	return variant.starts_with("size:")
 }
 
 // A program the ratios of `suite` divide by: a Rust one, not the C++ entry
 // of 1BRC.
 fn is_rust(suite: String, variant: String) -> bool {
-	return !is_nikaia(variant) && !(suite == "brc" && variant == "human-lehuyduc")
+	return !is_nikaia(variant) && !is_size(variant)
+		&& !(suite == "brc" && variant == "human-lehuyduc")
+}
+
+// The suite of the Benchmarks Game, and of the json package beside it.
+fn is_game(suite: String) -> bool {
+	return suite == "game"
+}
+
+// The instructions of `variant` on `date` for `suite` and `case` in `rows`,
+// else 0.
+fn count_of(rows: Vec[Row], date: String, suite: String, case: String, variant: String) -> i64 {
+	for e in rows {
+		if e.date == date && e.suite == suite && e.case == case && e.variant == variant {
+			return e.instructions
+		}
+	}
+	return 0
 }
 
 fn is_brc(suite: String) -> bool {
@@ -287,6 +322,36 @@ fn points(rows: Vec[Row]) -> Vec[Point] {
 							wrong: r.mispredicted > 0 || e.mispredicted > 0,
 						})
 					}
+				}
+			}
+			continue
+		}
+		// The game's lines: the safe program over the safe entry, the unsafe
+		// one (where none, the safe) over the fastest entry (#3476).
+		if is_game(r.suite) {
+			if r.instructions <= 0 { continue }
+			let mut pairs: Vec[String] = []
+			if r.variant == "speed" {
+				pairs.push("safe")
+				if count_of(rows, r.date, r.suite, r.case, "speed-unsafe") <= 0 {
+					pairs.push("unsafe")
+				}
+			} else if r.variant == "speed-unsafe" {
+				pairs.push("unsafe")
+			}
+			for line in pairs {
+				let against = if line == "safe" { "rust-safe" } else { "rust" }
+				let rust = count_of(rows, r.date, r.suite, r.case, against)
+				if rust > 0 {
+					out.push(Point {
+						day: day_number(r.date),
+						suite: r.suite.clone(),
+						case: r.case.clone(),
+						variant: line.clone(),
+						nikaia: r.instructions,
+						rust: rust,
+						wrong: false,
+					})
 				}
 			}
 			continue
@@ -393,14 +458,15 @@ fn power(k: i64) -> String {
 	return f"{n}"
 }
 
-// A suite's two lines, the dashed one first: Nikaia as first written and for
-// speed, with overflow checks on and off, at 1 and 16 codegen units, or ours
+// A suite's two lines, the dashed one first: the safe Nikaia program over the
+// safe Rust entry and the unsafe one over the fastest entry, with overflow
+// checks on and off, at 1 and 16 codegen units, or ours
 // over z3 and over cvc5.
 fn variants(suite: String) -> Vec[String] {
 	if is_solver(suite) { return ["z3", "cvc5"] }
 	if is_yaml(suite) { return ["checks-on", "checks-off"] }
 	if is_brc(suite) { return ["units-1", "units-16"] }
-	return ["first", "speed"]
+	return ["safe", "unsafe"]
 }
 
 // The cases of `suite` in `all`, in the order of the history.
@@ -421,8 +487,8 @@ fn rows_of(n: i64) -> i64 {
 // A suite's header at `y`: what its ratios divide, and what each line is.
 fn suite_header(suite: String, y: i64) -> String {
 	let mut title = f"{suite}: Nikaia's instructions ÷ the Rust entry's"
-	let mut dashed = "as first written"
-	let mut solid = "written for speed"
+	let mut dashed = "safe ÷ safe entry"
+	let mut solid = "unsafe ÷ fastest entry"
 	if is_solver(suite) {
 		title = "solver: our solver's instructions ÷ z3's and cvc5's, median per logic"
 		dashed = "ours ÷ z3"
@@ -694,7 +760,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"1BRC, the whole run of 200 000 rows. {counted} (`benches/brc/brc.nika -- 200000 --tsv`): millions of instructions and of mispredicted branches at 1 and 16 codegen units, the Nikaia programs on one core, the human-written ones on every core; each ratio is the instructions over those of the fastest Rust program at the same setting (the C++ entry `human-lehuyduc` is not one).\n\n")
+		out.push_str(f"1BRC, the whole run of 200 000 rows. {counted} (`benches/brc/brc.nika -- 200000 --tsv`): millions of instructions and of mispredicted branches at 1 and 16 codegen units, the Nikaia programs on one core, the human-written ones on every core; a safe program has no `unsafe` in its own source, an unsafe one may use it; each ratio is the instructions over those of the fastest Rust program at the same setting (the C++ entry `human-lehuyduc` is not one).\n\n")
 		out.push_str(brc)
 	}
 	let solver = solver_table(rows, newest)
@@ -706,7 +772,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if solvers.len() > 0 {
 			against = f" against {solvers}"
 		}
-		out.push_str(f"Our solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, ours divided by z3's and by cvc5's, and the files each answered wrongly.\n\n")
+		out.push_str(f"Our solver against z3 and cvc5. Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, ours divided by z3's and by cvc5's, and the files each answered wrongly. Our solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
 		out.push_str(solver)
 	}
 	return out
@@ -760,36 +826,80 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 	return out
 }
 
+// The game's table (#3476): per problem a safe row, the safe Nikaia program
+// over the fastest Rust entry with no `unsafe` in its own source, and an
+// unsafe row, the unsafe program (where none pays, the safe one again) over
+// the fastest entry, each program with its tokens and `unsafe` blocks.
 fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: String) -> String {
-	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry.\n\n"
+	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source, and the default build drops only the checks the compiler proves (ADR-prover-checks-v1 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.\n\n"
 	out.push_str(
 		table_head(
-			["problem", "Nikaia, as first written", "Nikaia, written for speed", "Rust entry"],
-			1,
+			[
+				"problem",
+				"row",
+				"Nikaia program",
+				"tokens",
+				"unsafe",
+				"Rust program",
+				"tokens",
+				"unsafe",
+				"Nikaia ÷ Rust",
+			],
+			3,
 		),
 	)
 	for key in cases {
-		let mut rust = 0
-		let mut first = 0
-		let mut speed = 0
-		for r in rows {
-			if r.date != newest || f"{r.suite}\t{r.case}" != key { continue }
-			if r.variant == "rust" {
-				rust = r.instructions
-			} else if r.variant == "first" {
-				first = r.instructions
-			} else if r.variant == "speed" {
-				speed = r.instructions
-			}
+		let parts: Vec[String] = key.split("\t").collect()
+		let suite = parts[0].clone()
+		let case = parts[1].clone()
+		let speed = count_of(rows, newest, suite, case, "speed")
+		let fast = count_of(rows, newest, suite, case, "speed-unsafe")
+		let mut unsafe_program = "speed-unsafe.nika"
+		let mut unsafe_size = "size:speed-unsafe"
+		let mut unsafe_count = fast
+		if fast <= 0 {
+			unsafe_program = "speed.nika, no unsafe needed"
+			unsafe_size = "size:speed"
+			unsafe_count = speed
 		}
-		let case = key.split("\t").last() ?? key
-		let shown_rust = if rust > 0 { "1.00" } else { "none" }
-		out.push_str(
-			f"<tr>{word_cell(case)}{marked_cell(first, rust)}{marked_cell(speed, rust)}{number_cell(shown_rust)}</tr>\n",
-		)
+		let mut safe_rust = "fastest safe entry"
+		let mut fast_rust = "fastest entry"
+		if case.starts_with("json-") {
+			safe_rust = "none: serde_json's own source uses unsafe"
+			fast_rust = "serde_json, its own source uses unsafe"
+		}
+		let lines = [
+			("safe", "speed.nika", "size:speed", speed, safe_rust, "rust-safe"),
+			("unsafe", unsafe_program, unsafe_size, unsafe_count, fast_rust, "rust"),
+		]
+		for (row, program, size, n, rust_name, rust_variant) in lines {
+			let rust = count_of(rows, newest, suite, case, rust_variant)
+			let mut cells = f"{word_cell(case)}{word_cell(row)}{word_cell(program)}"
+			cells.push_str(size_cells(rows, newest, suite, case, size))
+			cells.push_str(word_cell(rust_name))
+			cells.push_str(size_cells(rows, newest, suite, case, f"size:{rust_variant}"))
+			cells.push_str(marked_cell(n, rust))
+			out.push_str(f"<tr>{cells}</tr>\n")
+		}
 	}
 	out.push_str(table_end())
 	return out
+}
+
+// The tokens and `unsafe` blocks of the size row `variant`, empty for none.
+fn size_cells(
+	rows: Vec[Row],
+	date: String,
+	suite: String,
+	case: String,
+	variant: String,
+) -> String {
+	for e in rows {
+		if e.date == date && e.suite == suite && e.case == case && e.variant == variant {
+			return f"{number_cell(f"{e.instructions}")}{number_cell(f"{e.mispredicted}")}"
+		}
+	}
+	return f"{number_cell("")}{number_cell("")}"
 }
 
 // A count in millions, one decimal.
@@ -813,6 +923,24 @@ fn yaml_program(suite: String, variant: String) -> String {
 		return "serde_yaml::Value"
 	}
 	return variant
+}
+
+// Whether the own source of a yaml suite's program uses `unsafe`, counted on
+// 2026-12-08 (#3476): the yaml package none, unsafe-libyaml 240 times,
+// serde_yaml 0.9.34 60 times (and it is built on unsafe-libyaml), saphyr and
+// saphyr-parser 0.0.6 none.
+fn yaml_unsafe(variant: String) -> String {
+	if variant == "libyaml" || variant == "serde_yaml" { return "yes" }
+	return "no"
+}
+
+// Whether a 1BRC program is safe, no `unsafe` in its own source, or unsafe,
+// counted on 2026-12-08 (#3476); `human-lehuyduc` is C++, which has no safe
+// subset.
+fn brc_kind(variant: String) -> String {
+	if variant == "fast-unsafe.nika" || variant == "ai1" || variant == "ai2" { return "unsafe" }
+	if variant.starts_with("human-") && variant != "human-automataia-v20" { return "unsafe" }
+	return "safe"
 }
 
 // The cells of a count: millions of instructions and of mispredicted
@@ -842,13 +970,14 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 		[
 			"input",
 			"program",
+			"own source uses unsafe",
 			"instructions (M), checks on",
 			"mispredicted (M), on",
 			"instructions (M), checks off",
 			"mispredicted (M), off",
 			"off / fastest Rust",
 		],
-		2,
+		3,
 	)
 	for key in keys {
 		let parts: Vec[String] = key.split("\t").collect()
@@ -870,14 +999,14 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 			c => marked_cell(c.instructions, best),
 		}
 		out.push_str(
-			f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, "checks-off"))}{count_cells(on)}{count_cells(off)}{shown}</tr>\n",
+			f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, "checks-off"))}{word_cell("no")}{count_cells(on)}{count_cells(off)}{shown}</tr>\n",
 		)
 		for r in rows {
 			if r.date != newest || r.suite != suite || r.case != case || is_nikaia(r.variant) {
 				continue
 			}
 			out.push_str(
-				f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, r.variant))}{count_cells(null)}{count_cells(r)}{plain_cell(r.instructions, best)}</tr>\n",
+				f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, r.variant))}{word_cell(yaml_unsafe(r.variant))}{count_cells(null)}{count_cells(r)}{plain_cell(r.instructions, best)}</tr>\n",
 			)
 		}
 	}
@@ -899,6 +1028,7 @@ fn brc_table(rows: Vec[Row], newest: String) -> String {
 	let mut out = table_head(
 		[
 			"program",
+			"safe or unsafe",
 			"instructions (M), 1 unit",
 			"mispredicted (M), 1 unit",
 			"÷ fastest Rust, 1 unit",
@@ -906,10 +1036,10 @@ fn brc_table(rows: Vec[Row], newest: String) -> String {
 			"mispredicted (M), 16 units",
 			"÷ fastest Rust, 16 units",
 		],
-		1,
+		2,
 	)
 	for program in programs {
-		let mut line = f"<tr>{word_cell(program)}"
+		let mut line = f"<tr>{word_cell(program)}{word_cell(brc_kind(program))}"
 		for units in ["1", "16"] {
 			let best = fastest_rust(rows, newest, "brc", units)
 			let mut found: Row? = null

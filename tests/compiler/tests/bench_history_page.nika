@@ -1,7 +1,10 @@
 // tools/bench-history.nika page (#3290): on a history of three days, the
 // chart of the last 30 days, Nikaia's instructions divided by the Rust
-// entry's (`first` dashed, `speed` solid, a case without `speed` with one
-// line), and the table of the newest day; the yaml suites (#3291) in panels
+// entry's (#3476: the safe row, `speed` over `rust-safe`, dashed, the
+// unsafe row, `speed-unsafe` over `rust`, solid, a case without `speed-unsafe`
+// with its `speed` on both rows, an old `first` row not drawn), and the
+// table of the newest day, both rows of each problem with their tokens and
+// `unsafe` blocks; the yaml suites (#3291) in panels
 // of their own, Nikaia at both overflow-check settings over the fastest Rust
 // program of the row (`checks-on` dashed, `checks-off` solid), and a yaml
 // section in the columns of `benches/yaml/README.md`; 1BRC (#3292) in a panel
@@ -35,10 +38,17 @@ fn main() throws {
 	for day in [["2026-11-23", "300", "50"], ["2026-12-04", "250", "90"], ["2026-12-05", "180", "110"]] {
 		let head = f"{day[0]}\t123456789\t0.0.1700\tgame"
 		history.push_str(f"{head}\tn-body\trust\t100\t1\n")
-		history.push_str(f"{head}\tn-body\tfirst\t{day[1]}\t1\n")
+		history.push_str(f"{head}\tn-body\trust-safe\t200\t1\n")
+		history.push_str(f"{head}\tn-body\tfirst\t9000\t1\n")
+		history.push_str(f"{head}\tn-body\tspeed-unsafe\t{day[1]}\t1\n")
 		history.push_str(f"{head}\tn-body\tspeed\t{day[2]}\t1\n")
+		history.push_str(f"{head}\tn-body\tsize:rust\t1500\t12\n")
+		history.push_str(f"{head}\tn-body\tsize:rust-safe\t1300\t0\n")
+		history.push_str(f"{head}\tn-body\tsize:speed\t900\t0\n")
+		history.push_str(f"{head}\tn-body\tsize:speed-unsafe\t920\t1\n")
 		history.push_str(f"{head}\tbinary-trees\trust\t1000\t1\n")
-		history.push_str(f"{head}\tbinary-trees\tfirst\t3400\t1\n")
+		history.push_str(f"{head}\tbinary-trees\trust-safe\t1000\t1\n")
+		history.push_str(f"{head}\tbinary-trees\tspeed\t3400\t1\n")
 		let yaml = f"{day[0]}\t123456789\t0.0.1700"
 		history.push_str(f"{yaml}\tyaml-events\tlarge\tchecks-on\t{day[1]}0000000\t29200000\n")
 		history.push_str(f"{yaml}\tyaml-events\tlarge\tchecks-off\t{day[2]}0000000\t26900000\n")
