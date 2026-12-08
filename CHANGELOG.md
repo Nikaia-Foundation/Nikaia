@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1686] — 2026-12-08
+
+**Builders' changes (#1932, #3476)**
+- NK1372 warns on a list collected only to be walked once, read once front to back, or (of `s.scalars`) only compared with ASCII characters; `nikaia fix` rewrites the walk-once case to walk the sequence.
+- Benchmarks Game: safe against safe, unsafe against unsafe | Each problem now has two rows: safe Nikaia over the fastest Rust entry with no unsafe, and unsafe Nikaia over the fastest entry, with each program's tokens and unsafe blocks; the "as first written" programs leave the tables and the chart, and the YAML, json and 1BRC tables say which programs use unsafe.
+
 ## [0.0.1685] — 2026-12-08
 
 **Builders' changes (#3472, #3475)**
