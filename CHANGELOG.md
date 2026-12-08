@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1684] — 2026-12-08
+
+**brc.nika --tsv leaves out a foreign program that disagrees with naive instead of ending the count (#3470)**
+- Benchmarks: the daily 1BRC count no longer ends when a foreign program disagrees with naive; its row is left out with a SKIP line (lehuyduc rounds a mean that ties at x.x5 down, at 200000 rows).
+
 ## [0.0.1683] — 2026-12-08
 
 **Start the runtime and decide main's budget on first need, not before main (#3337)**
