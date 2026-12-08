@@ -1,0 +1,25 @@
+chart.svg, the lines, points and scale labels:
+<text x="44" y="78" font-size="13" font-weight="bold" class="fg">n-body</text>
+<text x="38" y="204" text-anchor="end" font-size="11" class="mute">1/4</text>
+<text x="38" y="176" text-anchor="end" font-size="11" class="mute">1</text>
+<text x="38" y="149" text-anchor="end" font-size="11" class="mute">4</text>
+<text x="38" y="121" text-anchor="end" font-size="11" class="mute">16</text>
+<text x="38" y="94" text-anchor="end" font-size="11" class="mute">64</text>
+<path d="M44,196 L234,196" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="44" cy="196" r="2.5" class="af"/>
+<circle cx="234" cy="196" r="2.5" class="af"/>
+<path d="M44,99 L234,99" fill="none" class="b" stroke-width="2"/>
+<circle cx="44" cy="99" r="2.5" class="bf"/>
+<circle cx="234" cy="99" r="2.5" class="bf"/>
+<text x="241" y="200" font-size="11" class="af">0.30</text>
+<text x="241" y="103" font-size="11" class="bf">40.00</text>
+<text x="344" y="78" font-size="13" font-weight="bold" class="fg">fasta</text>
+<text x="338" y="204" text-anchor="end" font-size="11" class="mute">1/2</text>
+<text x="338" y="149" text-anchor="end" font-size="11" class="mute">1</text>
+<text x="338" y="94" text-anchor="end" font-size="11" class="mute">2</text>
+<circle cx="534" cy="144" r="4.5" class="af"/>
+<circle cx="534" cy="144" r="2.5" class="af"/>
+<text x="541" y="148" font-size="11" class="af">1.01</text>
+table.md, the rows:
+<tr><td>n-body</td><td class="num bench-win">0.30</td><td class="num bench-loss">40.00</td><td class="num">1.00</td></tr>
+<tr><td>fasta</td><td class="num bench-even">1.01</td><td class="num">none</td><td class="num">1.00</td></tr>
