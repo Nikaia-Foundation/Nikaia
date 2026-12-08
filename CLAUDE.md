@@ -34,6 +34,14 @@ The rules every session and agent needs. What only the main session does
   `blocked`, `wip` or `note` (`docs/README.md`). Whoever files an issue or
   changes its state sets the label.
 
+## winnow-grammar: pull requests only, pins on `main` (owner, 2026-12-08)
+
+* **Work in winnow-grammar goes through a pull request**, and the owner
+  merges it. No branch is left there without its pull request.
+* **Nikaia pins winnow-grammar only at a commit on its `main`**
+  (`Cargo.toml` and `crates/unsafe/task-block/Cargo.toml`). A gain that is
+  still on a branch waits for its merge.
+
 ## Parallel agents share one checkout
 
 * **An error in another agent's file is not touched, it is escalated** to the
