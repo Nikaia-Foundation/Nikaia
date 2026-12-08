@@ -8,6 +8,17 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1685] — 2026-12-08
+
+**Builders' changes (#3472, #3475)**
+- fannkuch-redux for speed at the baseline x86-64 (no pshufb) flips an array of bytes instead of a byte-by-byte lookup: 2.25x Rust #6 instead of 11.38x; x86-64-v3 stays 1.28x.
+- The performance page draws a small panel per problem whose axes follow its data (no clipped point, a line from two days on), and its tables set Nikaia's ratios below 1 on green and above 1 on red.
+
+## [0.0.1684] — 2026-12-08
+
+**brc.nika --tsv leaves out a foreign program that disagrees with naive instead of ending the count (#3470)**
+- Benchmarks: the daily 1BRC count no longer ends when a foreign program disagrees with naive; its row is left out with a SKIP line (lehuyduc rounds a mean that ties at x.x5 down, at 200000 rows).
+
 ## [0.0.1683] — 2026-12-08
 
 **Start the runtime and decide main's budget on first need, not before main (#3337)**

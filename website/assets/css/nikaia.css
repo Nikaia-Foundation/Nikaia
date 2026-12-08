@@ -35,6 +35,8 @@
   --nk-row: #ffffff;
   --nk-row-alt: #f5f7fa;
   --nk-header-bg: rgba(255, 255, 255, 0.86);
+  --nk-win-bg: #dcf3e2;
+  --nk-loss-bg: #fbe1e1;
 }
 
 /*
@@ -60,6 +62,8 @@
     --nk-row: #0c1119;
     --nk-row-alt: #131a26;
     --nk-header-bg: rgba(12, 17, 25, 0.86);
+  --nk-win-bg: #15352a;
+  --nk-loss-bg: #3f1d24;
   }
 }
 
@@ -79,6 +83,8 @@
   --nk-row: #0c1119;
   --nk-row-alt: #131a26;
   --nk-header-bg: rgba(12, 17, 25, 0.86);
+  --nk-win-bg: #15352a;
+  --nk-loss-bg: #3f1d24;
 }
 
 /* Named so that a system set to dark can still be overridden back. */
@@ -98,6 +104,8 @@
   --nk-row: #ffffff;
   --nk-row-alt: #f5f7fa;
   --nk-header-bg: rgba(255, 255, 255, 0.86);
+  --nk-win-bg: #dcf3e2;
+  --nk-loss-bg: #fbe1e1;
 }
 
 /*
@@ -121,6 +129,8 @@
   --nk-row-alt: #ece1c6;
   --nk-accent: #8a6420;
   --nk-header-bg: rgba(244, 236, 216, 0.9);
+  --nk-win-bg: #dbe6c4;
+  --nk-loss-bg: #efd0bf;
 }
 
 /* ---------------------------------------------------------------- the page */
@@ -176,6 +186,25 @@ body {
 
 .markdown-body table tr:nth-child(2n) {
   background-color: var(--nk-row-alt);
+}
+
+/*
+ * The benchmark tables of the performance page (`tools/bench-history.nika`):
+ * a ratio cell of a Nikaia program on light green where it does less work than
+ * the Rust it is counted against, on light red where it does more, plain
+ * within 2 % of it. The number stays in the cell; the colour only marks it.
+ */
+.markdown-body table.bench td.num,
+.markdown-body table.bench th.num {
+  text-align: right;
+}
+
+.markdown-body table.bench td.bench-win {
+  background-color: var(--nk-win-bg);
+}
+
+.markdown-body table.bench td.bench-loss {
+  background-color: var(--nk-loss-bg);
 }
 
 /* Inline `code`. The block form is the Shiki `<pre>` further down. */

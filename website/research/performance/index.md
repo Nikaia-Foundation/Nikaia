@@ -39,11 +39,23 @@ inputs. Most rows count more, often several times more. The table says what
 is known of the cause of each loss, keeps every row and names the commit
 whose lock its Rust was built with.
 
-A workflow counts the same programs every day on the newest tested state.
-The chart shows each one's instructions divided by those of its Rust entry
-over the last 30 days, on a scale that doubles at each line. Below 1 a Nikaia
-program does less work than its Rust entry. A dashed line is the program as
-first written, a solid one the program written for speed.
+A workflow counts the same programs once a day on the newest tested state,
+under callgrind on `x86-64-v3`, and the chart and the tables below show those
+counts. A ratio is a Nikaia program's instructions divided by those of the
+Rust program it is counted against, so lower is better: below 1, set on green
+in the tables, the Nikaia program does less work, and above 1, set on red, it
+does more. The Benchmarks Game rows count against the fastest Rust entry
+published for the problem (the
+[table](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/game)
+names each), the YAML rows against the fastest Rust YAML library on the same
+input, the 1BRC rows against the fastest Rust program at the same codegen
+setting and the solver against z3 and cvc5, as each table says.
+
+The chart has a small panel for each problem, on a scale that doubles at each
+line and spans that panel's ratios, with the line at 1 marked "as fast as
+Rust" and the newest ratio written at the end of each line. The dashed line is
+the program as first written and the solid one the program written for speed
+(for YAML overflow checks on and off, for 1BRC one and 16 codegen units).
 
 <!-- bench-history -->
 

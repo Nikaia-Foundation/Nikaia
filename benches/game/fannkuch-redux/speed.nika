@@ -3,14 +3,23 @@
 // A flip reverses a prefix with one lookup whose indices a table built once
 // picks by the first item (ADR-377 D10), as Rust #6's `pshufb` does, and the
 // next permutation rotates a prefix the same way. No permutation allocates.
-// One thread.
+// One thread. A CPU level without a lookup of sixteen bytes (the baseline
+// `x86-64`, no `pshufb`) would look each byte up alone, sixteen loads and
+// stores a flip: there the permutation is an array of bytes, a flip reversed
+// item by item (ADR-371 D6).
 //
 //     nikaia run speed.nika -- 7
 //     228
 //     Pfannkuchen(7) = 16
 use std::cli
 use std::simd
+use std::target
 use std::text
+
+// Whether the level the program is built for looks up sixteen bytes in one
+// instruction: decided while it is built, so the path not taken is not in
+// the binary.
+comptime BYTE_LOOKUP: bool = target::has(target::Instruction::ByteLookup)
 
 struct Counts {
 	checksum: i64,
@@ -81,8 +90,68 @@ fn fannkuch(n: i64) -> Counts sync {
 	}
 }
 
+// `fannkuch` with the permutation in an array of 16 bytes, a flip reversing
+// the prefix item by item and the next permutation rotating it the same way:
+// the path at a level without a lookup of sixteen bytes.
+fn fannkuch_bytes(n: i64) -> Counts sync {
+	let mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	let mut count: Array[i64, 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+	let mut checksum = 0
+	let mut most = 0
+	let mut even = true
+	let mut r = n
+	while true {
+		while r != 1 {
+			count[r - 1] = r
+			r = r - 1
+		}
+		let mut k = perm[0] as i64
+		if k != 0 {
+			let mut flip = perm
+			let mut flips = 0
+			while k != 0 {
+				let mut i = 0
+				let mut j = k
+				while i < j {
+					let t = flip[i]
+					flip[i] = flip[j]
+					flip[j] = t
+					i = i + 1
+					j = j - 1
+				}
+				flips = flips + 1
+				k = flip[0] as i64
+			}
+			if flips > most {
+				most = flips
+			}
+			if even {
+				checksum = checksum + flips
+			} else {
+				checksum = checksum - flips
+			}
+		}
+		while true {
+			if r == n {
+				return Counts { checksum: checksum, flips: most }
+			}
+			let first = perm[0]
+			for i in 0..<r {
+				perm[i] = perm[i + 1]
+			}
+			perm[r] = first
+			count[r] = count[r] - 1
+			if count[r] > 0 {
+				break
+			}
+			r = r + 1
+		}
+		even = !even
+	}
+}
+
 fn main() throws {
 	let n = text::parse_i64(cli::args().nth(1) ?? "7") ?? 7
-	let result = fannkuch(n)
+	let result = if BYTE_LOOKUP { fannkuch(n) } else { fannkuch_bytes(n) }
 	println(f"{result.checksum}\nPfannkuchen({n}) = {result.flips}")
 }
