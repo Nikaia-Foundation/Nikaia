@@ -47,8 +47,8 @@ row check.drive compile 51970703322 2 2702bce14e94c139 {nikaia} check --bounds s
 count perf-aarch64 check.drive 24174679575
 row check.gate compile 1361648687 2 64f83717ea051ded {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 878423148
-row check.game compile 1395570442 2 fa6cc55bd470bb20 {nikaia} check --bounds benches/game/game.nika
-count perf-aarch64 check.game 754964497
+row check.game compile 1911612182 2 756f041ec75c6a1f {nikaia} check --bounds benches/game/game.nika
+count perf-aarch64 check.game 1069135866
 #
 # Runtime rows, 1 %: each Nikaia program beside its tuned Rust entry.
 # brc.nikaia runs in {work} and names its input relatively: `examples/1brc.nika`
