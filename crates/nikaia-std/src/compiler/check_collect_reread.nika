@@ -786,7 +786,7 @@ fn reread_walk_edit(
 	return CheckEdit {
 		span: Span { start: over.start, end: over.end },
 		text: chain.clone(),
-		also: [CheckEditPart { span: Span { start: start, end: end }, text: "" }],
+		also: [CheckEditPart { span: Span { start: start, end: end }, text: "", line: -1 }],
 	}
 }
 

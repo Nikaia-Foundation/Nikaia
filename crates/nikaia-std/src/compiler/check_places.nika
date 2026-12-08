@@ -148,7 +148,8 @@ impl CheckState {
 
 	/// **`NK2126` (warning): a `select`** (ADR-async-v7 D44). Where every
 	/// arm is a call whose value the block gives (`x = a() => { x }`) or
-	/// drops (`_ = a() => {}`), the edit writes `async(race) { a()  b() }`;
+	/// drops (`_ = a() => {}`), the edit writes `async(race) { … }` with each
+	/// arm's call a statement of its own line (Part I 3.1);
 	/// where an arm binds its value for a body of its own, a warning without
 	/// one.
 	fn a_select_replaced(
@@ -159,11 +160,11 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		let edit = select_rewritten(world, whole, arms)
-		let mut help: String = "Write `async(race) { a()  b() }`: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win."
+		let mut help: String = "Write `async(race) { … }` with each arm's call as a statement of its own line: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win."
 		if edit != null {
 			help = f"{help} `nikaia fix --only NK2126` makes the edit."
 		} else {
-			help = f"{help} An arm whose body uses its value becomes a statement of the block: `async(race) {{ x = a()  b() }}`."
+			help = f"{help} An arm whose body uses its value becomes a statement of the block on its own line: `x = a()`."
 		}
 		let mut warned = check_refusal(
 			"NK2126",
@@ -372,9 +373,13 @@ impl CheckState {
 }
 
 // **The edit `NK2126` suggests** (ADR-async-v7 D44): `select { x = a() => {
-// x }  y = b() => { y } }` written `async(race) { a()  b() }`, and so where
-// every arm drops its value (an empty body). Only where every arm's raced
-// expression is a call and every span is known.
+// x }  y = b() => { y } }` written `async(race) { … }` with `a()` and `b()`
+// each a statement of its own line, and so where every arm drops its value
+// (an empty body). Only where every arm's raced expression is a call and
+// every span is known. An arm that shares its line with what stands before
+// it begins a line one level deeper than `select`'s, and the closing `}`
+// one of `select`'s level (`CheckEditPart.line`, #3507): two statements on
+// one line are a parse error (Part I 3.1).
 fn select_rewritten(
 	world: ref CheckWorld,
 	whole: ref Expr,
@@ -404,16 +409,27 @@ fn select_rewritten(
 		if arm.at <= at.start || arm.end > at.end || read.start < arm.at || read.end > arm.end {
 			return null
 		}
-		if read.start > arm.at {
-			also.push(CheckEditPart { span: Span { start: arm.at, end: read.start }, text: "" })
-		}
+		also.push(CheckEditPart {
+			span: Span { start: arm.at, end: read.start },
+			text: "",
+			line: 1,
+		})
 		if arm.end > read.end {
-			also.push(CheckEditPart { span: Span { start: read.end, end: arm.end }, text: "" })
+			also.push(CheckEditPart {
+				span: Span { start: read.end, end: arm.end },
+				text: "",
+				line: -1,
+			})
 		}
 	}
 	if gives > 0 && drops > 0 {
 		return null
 	}
+	also.push(CheckEditPart {
+		span: Span { start: at.end - 1, end: at.end - 1 },
+		text: "",
+		line: 0,
+	})
 	return CheckEdit {
 		span: Span { start: at.start, end: at.start + "select".len() as u32 },
 		text: "async(race)",

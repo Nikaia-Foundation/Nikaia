@@ -39,12 +39,16 @@ pub struct FixPlan {
 /// One edit planned: the bytes `start` to `end` of the file replaced by
 /// `text`, for the finding `code`; `group` counts the findings, so the
 /// parts of one edit (`CheckEdit.also`, ADR-async-v7 D39) share it.
+/// `broke` says the part begins a line of its own (`CheckEditPart.line`):
+/// `text` holds the line break and the indent, `asked` the part's own text.
 struct FixEdit {
 	start: i64,
 	end: i64,
 	text: String,
 	code: String,
 	group: i64,
+	broke: bool,
+	asked: String,
 }
 
 /// **`nikaia fix`**: the exit code. Each file is written where it changes and
@@ -160,14 +164,32 @@ fn fix_planned(
 			text: edit.text.clone(),
 			code: shown.code.clone(),
 			group: group,
+			broke: false,
+			asked: edit.text.clone(),
 		}]
 		for part in edit.also {
+			let mut start = part.span.start as i64
+			let mut text = part.text.clone()
+			let mut broke = false
+			if part.line >= 0 && start <= size {
+				let from = fix_blanks_before(source, start)
+				if from > 0 && source.bytes[from - 1] != 10 {
+					text = f"\n{fix_indent(source, edit.span.start as i64, part.line)}{part.text}"
+					start = from
+					broke = true
+				}
+			}
+			if !broke && text.is_empty() && start == part.span.end as i64 {
+				continue
+			}
 			parts.push(FixEdit {
-				start: part.span.start as i64,
+				start: start,
 				end: part.span.end as i64,
-				text: part.text.clone(),
+				text: text,
 				code: shown.code.clone(),
 				group: group,
+				broke: broke,
+				asked: part.text.clone(),
 			})
 		}
 		if parts.iter().any(fn(one) { one.start > one.end || one.end > size }) {
@@ -213,7 +235,18 @@ fn fix_planned(
 		out.push_str(kept)
 		out.push_str(edit.text)
 		at = edit.end
-		if edit.text.is_empty() {
+		if edit.broke {
+			let gone = old.trim_start()
+			if edit.asked.is_empty() && gone.is_empty() {
+				said.push(f"{path}:{line}: {edit.code}: began a new line")
+			} else if edit.asked.is_empty() {
+				said.push(f"{path}:{line}: {edit.code}: deleted `{gone}` and began a new line")
+			} else if gone.is_empty() {
+				said.push(f"{path}:{line}: {edit.code}: inserted `{edit.asked}` on a new line")
+			} else {
+				said.push(f"{path}:{line}: {edit.code}: replaced `{gone}` with `{edit.asked}` on a new line")
+			}
+		} else if edit.text.is_empty() {
 			said.push(f"{path}:{line}: {edit.code}: deleted `{old}`")
 		} else if old.is_empty() {
 			said.push(f"{path}:{line}: {edit.code}: inserted `{edit.text}`")
@@ -292,6 +325,31 @@ fn fix_same_from(was: ref Vec[ref String], a: i64, now: ref Vec[ref String], b: 
 }
 
 // The 1-based line byte `at` of `source` stands on.
+// Where the run of blanks (spaces and tabs) that ends at `at` starts.
+fn fix_blanks_before(source: ref String, at: i64) -> i64 sync {
+	let mut from = at
+	while from > 0 && (source.bytes[from - 1] == 32 || source.bytes[from - 1] == 9) {
+		from -= 1
+	}
+	return from
+}
+
+// The indent of the line `at` stands on, `deeper` levels deeper: a level is a
+// tab, or four spaces where that line is indented with spaces.
+fn fix_indent(source: ref String, at: i64, deeper: i64) -> String sync {
+	let mut begin = at
+	while begin > 0 && source.bytes[begin - 1] != 10 {
+		begin -= 1
+	}
+	let mut end = begin
+	while end < at && (source.bytes[end] == 32 || source.bytes[end] == 9) {
+		end += 1
+	}
+	let lead = fix_cut(source, begin, end) ?? ""
+	let level = if lead.starts_with(" ") { "    " } else { "\t" }
+	return f"{lead}{level.repeat(deeper)}"
+}
+
 fn fix_line_of(source: ref String, at: i64) -> i64 sync {
 	let mut line = 1
 	for b in source.bytes[0..<at] {

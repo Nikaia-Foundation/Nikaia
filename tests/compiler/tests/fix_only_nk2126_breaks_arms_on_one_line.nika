@@ -1,0 +1,25 @@
+// #3507: `nikaia fix --only NK2126` on a `select` whose arms share a line
+// begins each arm's call on a line of its own, one level deeper than
+// `select`'s, and the closing `}` on one of `select`'s level: two statements
+// on one line are a parse error (Part I 3.1). The fixed file runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let file = f"{tmp.path().to_text()}/main.nika"
+    fs::write("main.nika", tmp, "fn a() -> i64 { return 1 }\nfn b() -> i64 { return 2 }\nfn main() throws {\n\tlet x = select { v = a() => { v }  w = b() => { w } }\n\tprintln(f\"{x > 0}\")\n\tselect {\n\t\t_ = a() => {}  _ = b() => {}\n\t}\n}\n")
+    let fixed = process::run(nikaia, ["fix", "--only", "NK2126", file.clone()])
+    print(f"--only NK2126: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
+    print(fs::read_to_string("main.nika", tmp))
+    let ran = process::run(nikaia, ["run", file])
+    print(f"run: {ran.stdout}{ran.stderr}".replace(tmp.path().to_text(), "TMP"))
+}

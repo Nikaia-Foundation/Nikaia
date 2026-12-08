@@ -515,7 +515,7 @@ pub(crate) fn reread_walk_edit(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     let start = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start;
     let end = nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })).span.start;
     if end <= start { return None; }
-    Some(CheckEdit { span: Span { start: over.start, end: over.end }, text: nikaia_std::block::Text::from(chain.to_string()), also: vec![CheckEditPart { span: Span { start, end }, text: String::from("") }] })
+    Some(CheckEdit { span: Span { start: over.start, end: over.end }, text: nikaia_std::block::Text::from(chain.to_string()), also: vec![CheckEditPart { span: Span { start, end }, text: String::from(""), line: -1 }] })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
