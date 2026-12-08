@@ -94,6 +94,15 @@ fn visited_in_expr_into(expr: ref Expr, mut out: Vec[ref Expr]) {
 	match expr {
 		Expr::Block(block, _) => visited_in_block_into(block, out),
 		Expr::AsyncGroup(block, _, _, _, _) => visited_in_block_into(block, out),
+		// **A `select` arm, and each statement of `async(race)`, is an
+		// expression of the tree too** (ADR-055, ADR-async-v7 D44): a call
+		// that closes a pausing cycle there is boxed like one in a group.
+		Expr::Select(arms, _, _, _, _, _) => {
+			for arm in arms {
+				visited_in_expr_into(arm.value, out)
+				visited_in_block_into(arm.body, out)
+			}
+		},
 		Expr::Unsafe(block, _) => visited_in_block_into(block, out),
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			visited_in_expr_into(cond, out)

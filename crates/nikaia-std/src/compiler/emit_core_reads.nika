@@ -1470,8 +1470,11 @@ impl EmitState {
 			// an arm's **body** does is the function's, and the body is emitted
 			// below with the flow it was called with.
 			let inside = EmitFlow::plain() with { can_throw: fallible, statement: arm.at as i64 }
+			// The function stays the one written around the arm: a call in
+			// it that closes a pausing cycle is boxed (ADR-055).
 			let inside_scope = EmitScope::plain() with {
 				origin: scope.origin.clone(),
+				function: scope.function.clone(),
 				channel: channel.clone(),
 			}
 			if fallible {
@@ -1658,8 +1661,11 @@ impl EmitState {
 				out.push("let _nikaia_place = __nikaia_race_gate.place().await; ")
 			}
 			let inside = EmitFlow::plain() with { can_throw: fallible, statement: arm.at as i64 }
+			// The function stays the one written around the arm: a call in
+			// it that closes a pausing cycle is boxed (ADR-055).
 			let inside_scope = EmitScope::plain() with {
 				origin: scope.origin.clone(),
+				function: scope.function.clone(),
 				channel: channel.clone(),
 			}
 			if fallible {

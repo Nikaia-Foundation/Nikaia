@@ -676,6 +676,15 @@ impl EmitState {
 						return true
 					}
 				},
+				// **An assignment fails where its value or its place can**:
+				// `total += one()` as a task of `async(race)` (ADR-async-v7
+				// D44) is a block of this one statement.
+				Stmt::Assign { target, value, .. } => {
+					if self.branch_can_fail(world, statement, value)
+						|| self.branch_can_fail(world, statement, target) {
+							return true
+						}
+				},
 				else => {},
 			}
 		}

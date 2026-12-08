@@ -1,0 +1,38 @@
+// A behaviour tree's tick: a method that recurses into a child inside a
+// match arm, as a task of `async(race)` (ADR-async-v7 D44). The call closes
+// a cycle of pausing methods and is boxed (ADR-055). `total += self.tick(..)`
+// is a task whose call can fail, so the race carries the failure through.
+use std::time
+
+enum Node {
+	Leaf(i64),
+	Seq(Vec[Node]),
+}
+
+struct Tree {
+	depth: i64,
+}
+
+impl Tree {
+	fn tick(ref self, node: ref Node) -> i64 throws {
+		return match node {
+			Node::Leaf(v) => v,
+			Node::Seq(children) => {
+				let mut total = 0
+				for child in children {
+					async(race) {
+						total += self.tick(child)
+						time::sleep(1000.millis())
+					}
+				}
+				total
+			},
+		}
+	}
+}
+
+fn main() throws {
+	let tree = Tree { depth: 2 }
+	let root = Node::Seq([Node::Leaf(1), Node::Seq([Node::Leaf(2), Node::Leaf(3)])])
+	println(f"{tree.tick(root)} {tree.depth}")
+}
