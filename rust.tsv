@@ -1,11 +1,18 @@
 # b9137642f40b27940a5c8109b1856c868416086d1b90c0d18923aaf0a368be36 rustc 1.100.1 (20ddd0171 2026-11-25)
 game	n-body	rust	195370722	6757
+game	n-body	rust-safe	403375523	6837
 game	spectral-norm	rust	401973505	36584
+game	spectral-norm	rust-safe	659771330	56238
 game	fannkuch-redux	rust	272764637	6372508
+game	fannkuch-redux	rust-safe	794384412	20073123
 game	binary-trees	rust	647862570	7059212
+game	binary-trees	rust-safe	647862570	7059212
 game	fasta	rust	623027891	342985
+game	fasta	rust-safe	968343420	18946370
 game	k-nucleotide	rust	366422057	251888
+game	k-nucleotide	rust-safe	366422057	251888
 game	reverse-complement	rust	48660374	11289
+game	reverse-complement	rust-safe	191260161	373895
 game	json-small	rust	467350	8320
 game	json-large	rust	1357043774	10935259
 game	json-deep	rust	312423879	738573
