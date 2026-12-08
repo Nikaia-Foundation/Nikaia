@@ -1188,7 +1188,7 @@ fn answer() -> i64 throws {
 ```
 Each statement is one task. The block has a value only where every task gives the same type; otherwise it gives nothing, and a statement such as `got = slow()` works for itself. `race:` takes a `task::Race`: `FirstEnds`, the default, lets the first task to end win, a value or a failure, and a failure that ends first is the block's failure, so the block throws what any task throws. `FirstOk` lets the first value win and passes a failure over; only where every task fails does the block fail, with `task::AllFailed`, which keeps each failure in the order the tasks are written. `within:` and `limit:` combine with it as on `async { … }`.
 
-The losers are cancelled through the group: a loser stops at its current pause point, its fallback does not run, and a group it started is cancelled with it, so a race against a stop signal cancels a server's tasks. A handle's `cancel()` (Part I 8.1.2, 8.2) is the same mechanism; a task is cancelled only through a handle, by its group, or by losing. `5.seconds()` is a `std::time::Duration`, made by a `std` extension on the integers; there is no suffix literal. `sleep` lives in `std::time` and is written with it; nothing in the prelude pauses (Part I 1.3). A race needs at least two tasks and at most eight.
+The losers are cancelled through the group: a loser stops at its current pause point, its fallback does not run, and a group it started is cancelled with it, so a race against a stop signal cancels a server's tasks. A handle's `cancel()` (Part I 8.1.2, 8.2) is the same mechanism; a task is cancelled only through a handle, by its group, or by losing. `5.seconds()` is a `std::time::Duration`, made by a `std` extension on the integers; there is no suffix literal. `sleep` lives in `std::time` and is written with it; nothing in the prelude pauses (Part I 1.3). A race needs at least two tasks. A race over a collection whose length is known only at run time is `par_iter(race:)` (12.6).
 
 `select { a = f() => { … } … }`, the earlier form, still runs and draws the warning `NK2126`; `nikaia fix --only NK2126` writes `async(race)` where every arm is a call whose value the block gives or drops. An arm that binds its value for a body of its own becomes a statement of the block by hand (`x = f()`).
 
@@ -1255,8 +1255,15 @@ let summary = rows.par_iter().fold(Summary, fn(acc, r) { acc.record(r) }, Summar
 | `order: par::Order` | `fold`, `par_fold` | `Kept` | as above |
 | `limit: i64` | `par_iter`, `fold`, `par_fold` | `task::cores()` for a chain that computes; admission for one that pauses | at most this many pieces, accumulators or tasks at once |
 | `within: time::Duration` | `par_iter` | none | when it runs out, the call's running tasks are cancelled and the step that ends the walk throws `task::TimedOut`; a walk handed to `zip` or `chain` takes its deadline into what they make |
+| `race: task::Race` | `par_iter` | none | the walk is a race: one task per element, the first to end wins (`FirstEnds`) or the first value (`FirstOk`), as in 12.4 |
 | `admission: task::Admission` | `par_iter` | `std`'s | who decides when the next task starts, for a chain that pauses (Chapter 12) |
 | `piece: i64` | `par_iter`, `par_pieces`, `par_fold` | the runtime's | the size a piece is cut near: elements of a list, bytes of `Bytes` or of a grammar's input |
+
+**A race over a collection.** `xs.par_iter(race: p)` runs one task per element and keeps one end, with the policies of `async(race)` (12.4): under `FirstEnds` the first element to end wins, a value or a failure; under `FirstOk` the first value wins, and only where every element fails does the walk throw `task::AllFailed`, the failures in the order of the elements. The walk ends in `map` or `for_each` directly after `par_iter`: `map` gives the winner's value, `for_each` nothing; any other step on it is refused (`NK2130`). `limit:` bounds how many run at once; an element not started when the race is decided never starts, and the losers are cancelled as in 12.4. Over no elements the walk throws `task::AllFailed` holding no failure ([ADR-async-v7](adr/adr-async-v7.md) D48).
+
+```nika
+let page = mirrors.par_iter(limit: 4, race: task::Race::FirstOk).map fn(m) { fetch(f"{m}/index.html") }
+```
 
 `limit:` and `piece:` change no result of a fold that keeps its order's promise. A value below `1` panics, naming the option. `limit:` replaces `workers:`, which is gone ([ADR-async-v7](adr/adr-async-v7.md) D27).
 

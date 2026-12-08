@@ -3,7 +3,7 @@
 > **Note (ADR-threads-v1, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v1](adr-threads-v1.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D20 is reworded: a task runs in parallel only at more than one worker. The text below keeps the switch as it stood.
 
 **Status:** Accepted
-**Date:** December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
+**Date:** December 8, 2026 (D48 added, owner, #3505); December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); D1-D42 keep their numbers; read them only for how the decision was reached
 **Answers:** what a program writes to run work beside the code that follows it - one value, a task it may wait for, cancel or let go, work over every element of a collection - without coloring functions and without `await`; and what rules every such task follows, whatever form started it
 **Supersedes / Related:**
@@ -1175,3 +1175,45 @@ crash of a task that never pauses or a sibling's I/O keeps the outcome a matter
 of timing all the same; ordering a crash after the siblings written before it
 (they run to their end first): it makes a crash wait for work that only delays
 the failure, and fixes nothing for the siblings after it.
+
+### D48 - A race over a collection is `par_iter(race:)`; a race has no upper count (owner, 2026-12-08, by D24, D30 and D44; #3505).
+
+*Extends D44 to a collection; lifts the count of eight Part II 12.4 named.*
+
+D30 counts a group's tasks in the source, so `async(race) { … }` races only the
+statements written in it. A race over a collection whose length is known only
+at run time - the first mirror that answers, the first of several resolvers -
+is fan-out over a collection, which D24 gives to the `par_iter` chain alone. So
+the race is an option of that chain, as `limit:` and `within:` are:
+`xs.par_iter(limit: n, race: task::Race::FirstOk)`. It takes the same
+`task::Race` as `async(race:)`, with the same meanings:
+
+* Each element is one task (D25), whether its lambda pauses or not; `limit:`
+  still bounds how many run at once, so later elements start as earlier ones
+  end, and an element not yet started when the race is decided never starts.
+* A walk made with `race:` ends in `map` or `for_each`, directly after
+  `par_iter`. `map` ends it with the winner's value, `for_each` with nothing.
+  Any other step on it (`filter`, `collect`, `fold`, `zip`, `chain`) is refused
+  (`NK2130`): a race keeps one end, so a step that combines several has
+  nothing to combine.
+* The losers are cancelled through the call's group, as in D44; it is not a
+  failure and runs no fallback. Under `FirstOk` a failure waits; only where
+  every element fails does the walk throw `task::AllFailed`, with the failures
+  in the order of the elements.
+* Over no elements nothing can win: the walk throws `task::AllFailed` holding
+  no failure, under either policy. An empty race is "every task failed",
+  vacuously, and a caller that handles `AllFailed` handles it.
+
+D44's race had at most eight tasks. That count came from the vehicles `std`
+once wrote for each number of arms, not from a rule; a race needs at least two
+tasks, and the compiler lays out a group of any fixed count (D30).
+
+**Rejected:** `async(race) for x in xs { … }`, which brings back the `async`
+loop D30 removed and a group whose count is not in the source; collecting
+handles and a `task::first(handles)`, which needs a handle form in a loop
+(`NK2120`) and a second decision on what `first` cancels; a terminal `.race`
+after the walk, which says the same with one more step and separates the
+policy from the options that shape the same tasks (`limit:`, `within:`);
+an empty race that gives `None`, which makes every race's value an `Option`
+for a case that is a failure of the input; no form at all, which leaves a
+common case to a hand-written loop of handles and cancels.
