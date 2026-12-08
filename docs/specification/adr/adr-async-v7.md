@@ -976,11 +976,26 @@ left of it; that is not a failure (D22) and runs no fallback. There is no
 `cancel_on:`: only a handle cancels a task (D14), and a race's policy is the one
 place the block says when its others stop.
 
-The block has a value only where every task gives the same type: `let x =
-async(race) { fetch_a()  fetch_b() }`. Where the types differ the block gives
-nothing and each statement works for itself, as in `async { … }`: `async(race) {
-x = fetch_a()  timer::after(1s) }`. `within:` and `limit:` keep their meaning on
-it (D15, D16).
+The block has a value only where every task gives the same type:
+
+```nika
+let x = async(race) {
+	fetch_a()
+	fetch_b()
+}
+```
+
+Where the types differ the block gives nothing and each statement works for
+itself, as in `async { … }`; each task is a statement of its own line (Part I 3.1):
+
+```nika
+async(race) {
+	x = fetch_a()
+	time::sleep(1000.millis())
+}
+```
+
+`within:` and `limit:` keep their meaning on it (D15, D16).
 
 `select` goes the way of `spawn`, `overlap` and `task::scope` (D39): the checker
 warns at each `select` with the edit that writes `async(race) { … }` where its
