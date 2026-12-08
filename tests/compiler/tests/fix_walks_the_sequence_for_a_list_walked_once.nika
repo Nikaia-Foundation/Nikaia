@@ -1,0 +1,28 @@
+// #1932: `nikaia fix` makes the edits of `NK1372` for a list collected only
+// to be walked once: the `for` walks the sequence, and the `let` is gone.
+// The file then checks with no `NK1372` and runs with the output it had.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let source = "fn spaced(s: String) -> String {\n    let cs: Vec[scalar] = s.scalars.collect()\n    let mut out = String(capacity: 2 * s.len())\n    for c in cs {\n        out.push(c)\n        out.push(' ')\n    }\n    return out\n}\n\nfn main() throws {\n    println(spaced(\"abc\"))\n}\n"
+    fs::write("main.nika", tmp, source)
+    let before = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
+    let fixed = process::run(nikaia, ["fix", "--only", "NK1372", f"{tmp.path().to_text()}/main.nika"])
+    print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
+    print(fs::read_to_string("main.nika", tmp))
+    let checked = process::run(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"])
+    print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
+    let after = process::run(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"])
+    println(f"same output: {after.stdout == before.stdout}")
+    print(after.stdout)
+}

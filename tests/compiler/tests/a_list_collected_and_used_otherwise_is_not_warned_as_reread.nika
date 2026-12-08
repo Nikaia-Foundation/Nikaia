@@ -1,0 +1,93 @@
+// **No `NK1372` where the list buys something** (#1932): it is changed,
+// kept, handed on, read at `v[i+1]` beside a non-ASCII comparison, has an
+// item copied out by a `push`, or is read from an index that starts after a
+// prefix of `s` that is not ASCII or that a caller does not answer for.
+fn changed(s: String) -> i64 {
+    let cs: Vec[scalar] = s.scalars.collect()
+    let mut more = cs
+    more.push('x')
+    return more.len() as i64
+}
+
+fn kept(s: String) -> Vec[scalar] {
+    let cs: Vec[scalar] = s.scalars.collect()
+    for c in cs {
+        if c == 'a' {
+            return []
+        }
+    }
+    return cs
+}
+
+fn count(cs: ref Vec[scalar]) -> i64 {
+    return cs.len() as i64
+}
+
+fn handed(s: String) -> i64 {
+    let cs: Vec[scalar] = s.scalars.collect()
+    return count(cs)
+}
+
+fn ahead(s: String) -> i64 {
+    let cs: Vec[scalar] = s.scalars.collect()
+    let mut n = 0
+    let mut i = 0
+    while i + 1 < cs.len() {
+        if cs[i] == 'a' && cs[i + 1] == 'é' {
+            n += 1
+        }
+        i += 1
+    }
+    return n
+}
+
+fn copied(s: String) -> Vec[scalar] {
+    let cs: Vec[scalar] = s.scalars.collect()
+    let mut out: Vec[scalar] = []
+    let mut i = 0
+    while i < cs.len() {
+        if cs[i] != ' ' {
+            out.push(cs[i])
+        }
+        i += 1
+    }
+    return out
+}
+
+fn after_wide(s: String) -> bool {
+    let cs: Vec[scalar] = s.scalars.collect()
+    let mut i = 0
+    if s.starts_with("é") {
+        i = 1
+    }
+    while i < cs.len() {
+        if cs[i] != '0' {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+fn zeros_from(s: String, from: i64) -> bool {
+    let cs: Vec[scalar] = s.scalars.collect()
+    let mut i = from
+    while i < cs.len() {
+        if cs[i] != '0' {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+fn main() throws {
+    println(changed("ab"))
+    println(kept("bc").len())
+    println(handed("abc"))
+    println(ahead("aé"))
+    println(copied("a b").len())
+    println(after_wide("é0"))
+    println(zeros_from("é0", 1))
+    println(zeros_from("-0", if "-0".starts_with("-") { 1 } else { 0 }))
+}

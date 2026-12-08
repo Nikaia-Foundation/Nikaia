@@ -1,0 +1,1661 @@
+// crates/nikaia-std/src/compiler/check_collect_reread.nika
+//
+// **`NK1372`: a list collected only to read again what the sequence already
+// offers** (#1932). A `let v = SEQ.collect()` copies every item into a new
+// list; where `v` is afterwards only
+//
+// (a) walked once, by a `for` over it, the `for` can walk `SEQ` itself
+//     (Part I 3.3), and `nikaia fix` writes it;
+// (b) read by `v.len()` and once each, front to back, by an index that starts
+//     at 0 and grows by 1 at the end of one `while` loop, the same `for` over
+//     `SEQ` reads every item once;
+// (c) read only to be compared with ASCII characters, of a `s.scalars`
+//     collected, the byte view `s.bytes` (ADR-320 D11) reads the same in
+//     place: every byte of a scalar beyond ASCII is `0x80` or more and fails
+//     each ASCII comparison as the scalar does, so the reads stop at the same
+//     places and `i == v.len()` holds where it held. Its index starts at 0 or
+//     after a prefix of `s` known to be ASCII: a `starts_with` of an ASCII
+//     literal the start stands under, in the function, or, for a start that
+//     is a parameter, at every caller in the package.
+//
+// **Only where it is evident, as data**: a list changed, handed on, kept,
+// handed back, read out of order or at an index computed otherwise says
+// nothing, since the copy then buys something; so does a lookahead `v[i+1]`,
+// until a text view with lookahead exists. A use this pass does not know
+// keeps the list.
+
+use std::collections
+
+// What the uses of a collected list showed.
+struct RereadUses {
+	// Every use is one this check knows.
+	ok: bool,
+	lens: i64,
+	// Index reads; a `let c = v[i]` counts once.
+	reads: i64,
+	// Every read is only compared with an ASCII character.
+	ascii: bool,
+	// The names the reads index with; "" for an index that is no plain name.
+	indices: collections::BTreeSet[String],
+	// `for x in v`.
+	walks: i64,
+	// The names a `let c = v[i]` binds.
+	aliases: collections::BTreeSet[String],
+}
+
+// What the uses of the indices showed (case c, b).
+struct RereadIndex {
+	ok: bool,
+	// The index names, and the parameters an index starts from.
+	names: collections::BTreeSet[String],
+	// The parameters of the function a start may be.
+	parameters: collections::BTreeSet[String],
+	// The parameters an index starts from, which every caller answers for.
+	starts: collections::BTreeSet[String],
+	// `let mut i = …` of an index, at the block's own level.
+	lets: i64,
+	// `i += 1`.
+	steps: i64,
+	// Every start is a literal 0.
+	zero: bool,
+	root: String,
+	list: String,
+	// The ASCII prefixes the walk stands under: the text, and its length.
+	under: Vec[(String, i64)],
+	// What each `let` of a start allows: "" always, `s` where `s` is the
+	// source.
+	facts: collections::BTreeMap[String, String],
+}
+
+// What the callers of a function hand its start (case c).
+struct RereadCalls {
+	ok: bool,
+	count: i64,
+	name: String,
+	arity: i64,
+	start: i64,
+	source: i64,
+	under: Vec[(String, i64)],
+	facts: collections::BTreeMap[String, String],
+}
+
+impl CheckState {
+	/// **Each `let` of a collected list in `block`**, asked as the block's
+	/// walk ends.
+	fn a_collect_only_reread(ref mut self, world: ref CheckWorld, block: ref Block) sync {
+		if self.reading_only || self.task_bindings.len() > 0 {
+			return
+		}
+		let mut at = 0
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, mutable, value, .. } => {
+					if !mutable && names.len() == 1 {
+						let chain = a_collect_of_a_chain(world, value)
+						if chain != null
+							&& self.flow.listed_collects.contains(id_of(value) as i64) {
+								self.a_collect_only_reread_at(
+									world,
+									block,
+									at,
+									world.words.resolve(names[0]).clone(),
+									chain ?? return,
+									stmt.span,
+								)
+							}
+					}
+				},
+				else => {},
+			}
+			at += 1
+		}
+	}
+
+	// The `let` of `list` at `at`, over `chain`.
+	fn a_collect_only_reread_at(
+		ref mut self,
+		world: ref CheckWorld,
+		block: ref Block,
+		at: i64,
+		list: String,
+		chain: ref Expr,
+		span: ref Span,
+	) sync {
+		for said in self.findings {
+			if said.code == "NK1372" && said.span.start == span.start {
+				return
+			}
+		}
+		let words = world.words
+		let root = reread_root(words, chain)
+		if root == "" {
+			return
+		}
+		let held = self.binding(root) ?? return
+		if held.written_mut || held.changing {
+			return
+		}
+		let mut uses = RereadUses {
+			ok: true,
+			lens: 0,
+			reads: 0,
+			ascii: true,
+			indices: collections::BTreeSet(),
+			walks: 0,
+			aliases: collections::BTreeSet(),
+		}
+		let count = block.stmts.len() as i64
+		let mut later = at + 1
+		while later < count {
+			reread_stmt(words, block.stmts[later].node, list, uses)
+			later += 1
+		}
+		if !uses.ok {
+			return
+		}
+		let text = reread_chain_text(words, chain)
+		let shown = match text {
+			null => "the sequence",
+			written => written.clone(),
+		}
+		let labels = reread_labels(words, block, at, list)
+		// (a) one walk.
+		if uses.walks == 1 && uses.reads == 0 && uses.lens == 0 {
+			let walk = reread_the_walk(words, block, at, list)
+			if walk < 0 {
+				return
+			}
+			let item = reread_walk_item(words, block.stmts[walk].node)
+			self.a_collect_reread_said(
+				span,
+				f"`{list}` copies `{shown}` into a list only to walk it once: the `for` can walk the sequence itself.",
+				[f"A `for` walks a sequence one item at a time (Part I 3.3), and `{list}` is read nowhere else, so the copy buys nothing."],
+				f"Write `for {item} in {shown}` and delete the `let`; `nikaia fix` makes both edits.",
+				labels,
+				reread_walk_edit(world, block, at, walk, text),
+			)
+			return
+		}
+		if uses.walks != 0 || uses.reads == 0 || uses.indices.contains("") {
+			return
+		}
+		let mut index = RereadIndex {
+			ok: true,
+			names: collections::BTreeSet(),
+			parameters: collections::BTreeSet(),
+			starts: collections::BTreeSet(),
+			lets: 0,
+			steps: 0,
+			zero: true,
+			root: root.clone(),
+			list: list.clone(),
+			under: [],
+			facts: collections::BTreeMap(),
+		}
+		for name in uses.indices {
+			index.names.insert(name.clone())
+		}
+		let at_fn = reread_function_at(world, span)
+		match at_fn {
+			null => {},
+			found => {
+				for arg in found.args {
+					index.parameters.insert(words.resolve(arg.name).clone())
+				}
+			},
+		}
+		reread_start_parameters(words, block, index)
+		reread_index_block(words, block, 0, index)
+		if !index.ok || index.lets != uses.indices.len() as i64 {
+			return
+		}
+		let mut first = "i"
+		for name in uses.indices {
+			first = name
+			break
+		}
+		// (b) once each, front to back.
+		if uses.indices.len() == 1
+			&& uses.reads == 1
+			&& index.zero
+			&& index.starts.len() == 0
+			&& index.steps == 1
+			&& reread_one_walk_by_index(words, block, at, list, first) {
+				let mut item = "c"
+				for alias in uses.aliases {
+					item = alias
+				}
+				self.a_collect_reread_said(
+					span,
+					f"`{list}` copies `{shown}` into a list only to read each item once, front to back: the sequence reads them so itself.",
+					[f"`{list}` is only counted and read at `{first}`, which starts at 0 and grows by 1 at the end of the one loop that reads it, so every item is read once, in order."],
+					f"Write `for {item} in {shown}` and read `{item}` for `{list}[{first}]`; the loop ends where `{list}.len()` items are read.",
+					labels,
+					null,
+				)
+				return
+			}
+		// (c) only compared with ASCII characters.
+		if !uses.ascii || !reread_scalars_of_text(self, words, chain) {
+			return
+		}
+		if index.starts.len() > 0 {
+			let function = at_fn ?? return
+			if !reread_callers_answer(world, function, index.starts, root) {
+				return
+			}
+		}
+		let bytes = f"{root}.bytes"
+		self.a_collect_reread_said(
+			span,
+			f"`{list}` copies the scalars of `{root}` into a list, and every item read from it is only compared with an ASCII character: `{bytes}` reads the same in place.",
+			[f"Every byte of a scalar beyond ASCII is 0x80 or more and fails each comparison with an ASCII character as the scalar does, so the reads stop at the same places and `{first} == {list}.len()` holds at the end where it holds now (ADR-320 D11); `{first}` starts at 0 or after a prefix of `{root}` known to be ASCII."],
+			f"Read `{bytes}[{first}]` for `{list}[{first}]` and `{bytes}.len()` for `{list}.len()`, and delete the `let`.",
+			labels,
+			null,
+		)
+	}
+
+	// `NK1372`, said once per site.
+	fn a_collect_reread_said(
+		ref mut self,
+		span: ref Span,
+		message: String,
+		notes: Vec[String],
+		help: String,
+		labels: Vec[CheckLabel],
+		edit: CheckEdit?,
+	) sync {
+		let mut warned = check_refusal("NK1372", span, message, notes, help)
+		warned.severity = CheckSeverity::Warning
+		warned.labels = labels
+		warned.edit = edit
+		self.findings.push(warned)
+	}
+}
+
+// Whether `chain` is `s.scalars` of a text `s`.
+fn reread_scalars_of_text(
+	state: ref CheckState,
+	words: ref winnow_grammar::InternerContext,
+	chain: ref Expr,
+) -> bool sync {
+	match chain {
+		Expr::Field { base, name, .. } => {
+			if words.resolve(name) != "scalars" {
+				return false
+			}
+			let source = reread_named(words, base)
+			if source == "" {
+				return false
+			}
+			let held = state.binding(source) ?? return false
+			return is_text_type(held.ty)
+		},
+		else => {},
+	}
+	return false
+}
+
+// A plain name, as written; else "".
+fn reread_named(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> String sync {
+	match expr {
+		Expr::Variable(symbol, _) => return words.resolve(symbol).clone(),
+		Expr::Path(segments, _) => {
+			if segments.len() == 1 {
+				return words.resolve(segments[0]).clone()
+			}
+		},
+		else => {},
+	}
+	return ""
+}
+
+// The name a chain starts from, through fields and calls without arguments;
+// "" where it starts otherwise.
+fn reread_root(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> String sync {
+	return match expr {
+		Expr::Variable(..) => reread_named(words, expr),
+		Expr::Field { base, .. } => reread_root(words, base),
+		Expr::MethodCall { receiver, args, config, .. } => {
+			if args.len() == 0 && config.len() == 0 { reread_root(words, receiver) } else { "" }
+		},
+		else => "",
+	}
+}
+
+// The chain as written, where it is a name, fields and calls without
+// arguments; else `null`.
+fn reread_chain_text(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> String? sync {
+	match expr {
+		Expr::Variable(..) => {
+			let name = reread_named(words, expr)
+			if name != "" {
+				return name
+			}
+		},
+		Expr::Field { base, name, .. } => {
+			let before = reread_chain_text(words, base) ?? return null
+			return f"{before}.{words.resolve(name)}"
+		},
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if args.len() != 0 || config.len() != 0 {
+				return null
+			}
+			let before = reread_chain_text(words, receiver) ?? return null
+			return f"{before}.{words.resolve(method)}()"
+		},
+		else => {},
+	}
+	return null
+}
+
+// Whether `expr` names `name`.
+fn reread_mentions(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	name: ref String,
+) -> bool sync {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(expr, words, named)
+	return named.contains(name)
+}
+
+// Whether `stmt` names `name`.
+fn reread_stmt_mentions(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	name: ref String,
+) -> bool sync {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in_statement(stmt, words, named)
+	return named.contains(name)
+}
+
+// Whether `expr` names any of `names`.
+fn reread_mentions_any(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	names: ref collections::BTreeSet[String],
+) -> bool sync {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(expr, words, named)
+	for name in names {
+		if named.contains(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether `stmt` names any of `names`.
+fn reread_stmt_mentions_any(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	names: ref collections::BTreeSet[String],
+) -> bool sync {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in_statement(stmt, words, named)
+	for name in names {
+		if named.contains(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// A comparison: `==`, `!=`, `<`, `<=`, `>`, `>=`.
+fn reread_compares(op: ref BinaryOp) -> bool sync {
+	return match op {
+		BinaryOp::Eq => true,
+		BinaryOp::Ne => true,
+		BinaryOp::Lt => true,
+		BinaryOp::Le => true,
+		BinaryOp::Gt => true,
+		BinaryOp::Ge => true,
+		else => false,
+	}
+}
+
+// A character literal below `0x80`: one ASCII byte, or a short escape.
+fn reread_ascii_char(expr: ref Expr) -> bool sync {
+	match expr {
+		Expr::LitChar(text, _) => {
+			if text.len() == 1 {
+				return text.bytes[0] < 128
+			}
+			return text.len() == 2 && text.starts_with("\\")
+		},
+		else => {},
+	}
+	return false
+}
+
+// A text literal of ASCII bytes only: its length, else -1.
+fn reread_ascii_text(expr: ref Expr) -> i64 sync {
+	match expr {
+		Expr::LitStr { text, .. } => {
+			for b in text.bytes {
+				if b >= 128 {
+					return -1
+				}
+			}
+			return text.len() as i64
+		},
+		else => {},
+	}
+	return -1
+}
+
+// ---------------------------------------------------------------------------
+// The uses of the list.
+// ---------------------------------------------------------------------------
+
+fn reread_block(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	list: ref String,
+	mut uses: RereadUses,
+) sync {
+	for stmt in block.stmts {
+		reread_stmt(words, stmt.node, list, uses)
+	}
+}
+
+fn reread_stmt(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	list: ref String,
+	mut uses: RereadUses,
+) sync {
+	if !uses.ok {
+		return
+	}
+	match stmt {
+		Stmt::Let { names, mutable, value, .. } => {
+			for one in names {
+				let name = words.resolve(one)
+				if name == list {
+					uses.ok = false
+					return
+				}
+				if uses.aliases.contains(name) {
+					uses.ascii = false
+				}
+			}
+			// `let c = v[i]`: one read, and `c` stands for it.
+			if !mutable && names.len() == 1 {
+				match value {
+					Expr::Index { base, index, .. } => {
+						if reread_named(words, base) == list {
+							uses.reads += 1
+							uses.aliases.insert(words.resolve(names[0]).clone())
+							reread_index_of(words, index, list, uses)
+							return
+						}
+					},
+					else => {},
+				}
+			}
+			reread_expr(words, value, list, uses)
+		},
+		Stmt::Assign { target, value, .. } => {
+			if reread_mentions(words, target, list) {
+				uses.ok = false
+				return
+			}
+			reread_expr(words, target, list, uses)
+			reread_expr(words, value, list, uses)
+		},
+		Stmt::For { bindings, iter, body, handler, mutable, .. } => {
+			for one in bindings {
+				if words.resolve(one) == list {
+					uses.ok = false
+					return
+				}
+			}
+			if reread_named(words, iter) == list {
+				if mutable {
+					uses.ok = false
+					return
+				}
+				uses.walks += 1
+			} else {
+				reread_expr(words, iter, list, uses)
+			}
+			reread_block(words, body, list, uses)
+			match handler {
+				null => {},
+				caught => {
+					let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+					names_in_block(caught, words, named)
+					if named.contains(list) {
+						uses.ok = false
+					}
+				},
+			}
+		},
+		Stmt::While { cond, body } => {
+			reread_expr(words, cond, list, uses)
+			reread_block(words, body, list, uses)
+		},
+		Stmt::Return(value) => {
+			match value {
+				null => {},
+				given => reread_expr(words, given, list, uses),
+			}
+		},
+		Stmt::Expr(value) => reread_expr(words, value, list, uses),
+		Stmt::Break => {},
+		Stmt::Continue => {},
+		else => {
+			if reread_stmt_mentions(words, stmt, list) {
+				uses.ok = false
+			}
+		},
+	}
+}
+
+// The index of a read: a plain name, else "" and its own uses walked.
+fn reread_index_of(
+	words: ref winnow_grammar::InternerContext,
+	index: ref Expr,
+	list: ref String,
+	mut uses: RereadUses,
+) sync {
+	let name = reread_named(words, index)
+	if name != "" {
+		uses.indices.insert(name)
+		return
+	}
+	uses.indices.insert("")
+	reread_expr(words, index, list, uses)
+}
+
+// An item of the list compared with an ASCII character: a read `v[i]` or a
+// name a `let c = v[i]` binds, on one side, the literal on the other.
+fn reread_ascii_compared(
+	words: ref winnow_grammar::InternerContext,
+	item: ref Expr,
+	other: ref Expr,
+	list: ref String,
+	mut uses: RereadUses,
+) -> bool sync {
+	if !reread_ascii_char(other) {
+		return false
+	}
+	match item {
+		Expr::Index { base, index, .. } => {
+			if reread_named(words, base) == list {
+				uses.reads += 1
+				reread_index_of(words, index, list, uses)
+				return true
+			}
+		},
+		Expr::Variable(..) => return uses.aliases.contains(reread_named(words, item)),
+		else => {},
+	}
+	return false
+}
+
+fn reread_expr(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	list: ref String,
+	mut uses: RereadUses,
+) sync {
+	if !uses.ok {
+		return
+	}
+	match expr {
+		Expr::Variable(..) => {
+			let name = reread_named(words, expr)
+			if name == list {
+				// The list itself: handed on, kept or handed back.
+				uses.ok = false
+			} else if uses.aliases.contains(name) {
+				uses.ascii = false
+			}
+		},
+		Expr::Index { base, index, .. } => {
+			if reread_named(words, base) == list {
+				uses.reads += 1
+				uses.ascii = false
+				reread_index_of(words, index, list, uses)
+				return
+			}
+			reread_expr(words, base, list, uses)
+			reread_expr(words, index, list, uses)
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if reread_compares(op) {
+				if reread_ascii_compared(words, lhs, rhs, list, uses) {
+					return
+				}
+				if reread_ascii_compared(words, rhs, lhs, list, uses) {
+					return
+				}
+			}
+			reread_expr(words, lhs, list, uses)
+			reread_expr(words, rhs, list, uses)
+		},
+		Expr::Unary { expr, .. } => reread_expr(words, expr, list, uses),
+		Expr::Cast { expr, .. } => reread_expr(words, expr, list, uses),
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if reread_named(words, receiver) == list {
+				if words.resolve(method) == "len" && args.len() == 0 && config.len() == 0 {
+					uses.lens += 1
+				} else {
+					uses.ok = false
+				}
+				return
+			}
+			for setting in config {
+				if reread_mentions(words, setting.value, list) {
+					uses.ok = false
+				}
+			}
+			reread_expr(words, receiver, list, uses)
+			for arg in args {
+				reread_expr(words, arg, list, uses)
+			}
+		},
+		Expr::Call { func, args, config, .. } => {
+			for setting in config {
+				if reread_mentions(words, setting.value, list) {
+					uses.ok = false
+				}
+			}
+			reread_expr(words, func, list, uses)
+			for arg in args {
+				reread_expr(words, arg, list, uses)
+			}
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			reread_expr(words, cond, list, uses)
+			reread_block(words, then_branch, list, uses)
+			match else_branch {
+				null => {},
+				other => reread_block(words, other, list, uses),
+			}
+		},
+		Expr::Block(block, _) => reread_block(words, block, list, uses),
+		Expr::Coalesce { value, fallback, .. } => {
+			reread_expr(words, value, list, uses)
+			reread_expr(words, fallback, list, uses)
+		},
+		Expr::Return(value, _) => {
+			match value {
+				null => {},
+				given => reread_expr(words, given, list, uses),
+			}
+		},
+		Expr::LitInt { .. } => {},
+		Expr::LitChar(..) => {},
+		Expr::LitStr { .. } => {},
+		Expr::LitBool(..) => {},
+		Expr::LitFloat(..) => {},
+		Expr::LitNull(..) => {},
+		Expr::Break(..) => {},
+		Expr::Continue(..) => {},
+		else => {
+			if reread_mentions(words, expr, list) {
+				uses.ok = false
+			}
+			if reread_mentions_any(words, expr, uses.aliases) {
+				uses.ascii = false
+			}
+		},
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Case (a): the one `for` over the list, at the block's own level.
+// ---------------------------------------------------------------------------
+
+// Where the one statement after `at` that names `list` stands, where it is a
+// `for` over it whose body does not name it; else -1.
+fn reread_the_walk(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	at: i64,
+	list: ref String,
+) -> i64 sync {
+	let mut found = -1
+	let count = block.stmts.len() as i64
+	let mut later = at + 1
+	while later < count {
+		let node = block.stmts[later].node
+		if reread_stmt_mentions(words, node, list) {
+			if found >= 0 {
+				return -1
+			}
+			match node {
+				Stmt::For { iter, body, .. } => {
+					if reread_named(words, iter) != list {
+						return -1
+					}
+					let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+					names_in_block(body, words, named)
+					if named.contains(list) {
+						return -1
+					}
+				},
+				else => return -1,
+			}
+			found = later
+		}
+		later += 1
+	}
+	return found
+}
+
+// The name a `for` binds, or `c`.
+fn reread_walk_item(words: ref winnow_grammar::InternerContext, stmt: ref Stmt) -> String sync {
+	match stmt {
+		Stmt::For { bindings, .. } => {
+			if bindings.len() == 1 {
+				return words.resolve(bindings[0]).clone()
+			}
+		},
+		else => {},
+	}
+	return "c"
+}
+
+// **The edit of case (a)**: the `for` walks the chain, and the `let` is
+// deleted up to the statement after it.
+fn reread_walk_edit(
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	walk: i64,
+	text: ref String?,
+) -> CheckEdit? sync {
+	let chain = text ?? return null
+	let iter = match block.stmts[walk].node {
+		Stmt::For { iter, .. } => iter,
+		else => return null,
+	}
+	let over = world.here.spans.get(id_of(iter)) ?? return null
+	let start = block.stmts[at].span.start
+	let end = block.stmts[at + 1].span.start
+	if end <= start {
+		return null
+	}
+	return CheckEdit {
+		span: Span { start: over.start, end: over.end },
+		text: chain.clone(),
+		also: [CheckEditPart { span: Span { start: start, end: end }, text: "" }],
+	}
+}
+
+// The labels: the `let`, and each statement after it that names the list.
+fn reread_labels(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	at: i64,
+	list: ref String,
+) -> Vec[CheckLabel] sync {
+	let mut labels: Vec[CheckLabel] = [
+		CheckLabel {
+			span: block.stmts[at].span.clone(),
+			word: "collect",
+			text: "copied here",
+			main: true,
+		},
+	]
+	let count = block.stmts.len() as i64
+	let mut later = at + 1
+	while later < count {
+		let stmt = block.stmts[later]
+		if reread_stmt_mentions(words, stmt.node, list) {
+			labels.push(CheckLabel {
+				span: stmt.span.clone(),
+				word: list.clone(),
+				text: "only read here",
+				main: false,
+			})
+		}
+		later += 1
+	}
+	return labels
+}
+
+// ---------------------------------------------------------------------------
+// Case (b): one `while` that reads each item once.
+// ---------------------------------------------------------------------------
+
+// Whether the list is read in one `while` at the block's level, under
+// `i < v.len()`, whose body ends in `i += 1`, holds no `continue` and no loop
+// that names the list, and whether nothing else after the `let` names `i`.
+fn reread_one_walk_by_index(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	at: i64,
+	list: ref String,
+	index: ref String,
+) -> bool sync {
+	let mut found = -1
+	let count = block.stmts.len() as i64
+	let mut later = at + 1
+	while later < count {
+		let node = block.stmts[later].node
+		if reread_stmt_mentions(words, node, list) {
+			if found >= 0 {
+				return false
+			}
+			found = later
+		} else if reread_stmt_mentions(words, node, index) {
+			match node {
+				Stmt::Let { .. } => {},
+				else => return false,
+			}
+		}
+		later += 1
+	}
+	if found < 0 {
+		return false
+	}
+	return match block.stmts[found].node {
+		Stmt::While { cond, body } => reread_bounded_by(words, cond, list, index)
+			&& reread_ends_in_a_step(words, body, index)
+			&& !reread_continues(words, body, list),
+		else => false,
+	}
+}
+
+// `i < v.len()`, alone or first of an `&&`.
+fn reread_bounded_by(
+	words: ref winnow_grammar::InternerContext,
+	cond: ref Expr,
+	list: ref String,
+	index: ref String,
+) -> bool sync {
+	match cond {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			match op {
+				BinaryOp::And => return reread_bounded_by(words, lhs, list, index),
+				BinaryOp::Lt => return reread_named(words, lhs) == index
+					&& reread_length_of(words, rhs) == list,
+				else => {},
+			}
+		},
+		else => {},
+	}
+	return false
+}
+
+// The list whose `len()` `expr` is, through a cast; else "".
+fn reread_length_of(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> String sync {
+	match expr {
+		Expr::Cast { expr, .. } => return reread_length_of(words, expr),
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.len() == 0 && words.resolve(method) == "len" {
+				return reread_named(words, receiver)
+			}
+		},
+		else => {},
+	}
+	return ""
+}
+
+// Whether the body's last statement is `i += 1`.
+fn reread_ends_in_a_step(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	index: ref String,
+) -> bool sync {
+	if body.stmts.len() == 0 {
+		return false
+	}
+	return match body.stmts[body.stmts.len() - 1].node {
+		Stmt::Assign { target, op, value } => reread_named(words, target) == index
+			&& reread_adds(op)
+			&& reread_literal(value) == 1,
+		else => false,
+	}
+}
+
+// `+=`.
+fn reread_adds(op: ref BinaryOp?) -> bool sync {
+	let given = op ?? return false
+	return match given {
+		BinaryOp::Add => true,
+		else => false,
+	}
+}
+
+// A non-negative integer literal, through a cast; else -1.
+fn reread_literal(expr: ref Expr) -> i64 sync {
+	return match expr {
+		Expr::LitInt { value, negative, .. } => if negative { -1 } else { value as i64 },
+		Expr::Cast { expr, .. } => reread_literal(expr),
+		else => -1,
+	}
+}
+
+// Whether the body holds a `continue` of its own, or a loop that names the
+// list: either reads an item more or less than once a turn.
+fn reread_continues(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	list: ref String,
+) -> bool sync {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Continue => return true,
+			Stmt::For { .. } => {
+				if reread_stmt_mentions(words, stmt.node, list) {
+					return true
+				}
+			},
+			Stmt::While { .. } => {
+				if reread_stmt_mentions(words, stmt.node, list) {
+					return true
+				}
+			},
+			Stmt::Expr(value) => {
+				if reread_expr_continues(words, value, list) {
+					return true
+				}
+			},
+			Stmt::Let { value, .. } => {
+				if reread_expr_continues(words, value, list) {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+fn reread_expr_continues(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	list: ref String,
+) -> bool sync {
+	return match expr {
+		Expr::Continue(..) => true,
+		Expr::Coalesce { value, fallback, .. } => reread_expr_continues(words, value, list)
+			|| reread_expr_continues(words, fallback, list),
+		Expr::If { then_branch, else_branch, .. } => {
+			if reread_continues(words, then_branch, list) {
+				true
+			} else {
+				match else_branch {
+					null => false,
+					other => reread_continues(words, other, list),
+				}
+			}
+		},
+		Expr::Block(block, _) => reread_continues(words, block, list),
+		Expr::Match { .. } => true,
+		else => false,
+	}
+}
+
+// ---------------------------------------------------------------------------
+// The indices: where they start and how they move (cases b, c).
+// ---------------------------------------------------------------------------
+
+// The function `span` stands in, at the file's top level; else `null`.
+fn reread_function_at(world: ref CheckWorld, span: ref Span) -> RereadFunction? sync {
+	for item in world.here.items {
+		if item.span.start <= span.start && span.end <= item.span.end {
+			match item.node {
+				Item::Fn { name, args, is_public, receiver, .. } => {
+					if receiver != null || is_public {
+						return null
+					}
+					let mut names: Vec[String] = []
+					for arg in args {
+						names.push(world.words.resolve(arg.name).clone())
+					}
+					return RereadFunction {
+						name: world.words.resolve(name ?? return null).clone(),
+						args: args.clone(),
+						names: names,
+					}
+				},
+				else => return null,
+			}
+		}
+	}
+	return null
+}
+
+// A function of the file's top level, neither public nor a method: its name
+// and its parameters.
+struct RereadFunction {
+	name: String,
+	args: Vec[FnArg],
+	names: Vec[String],
+}
+
+// The parameters an index's `let mut i = p` starts from join the names
+// followed.
+fn reread_start_parameters(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	mut index: RereadIndex,
+) sync {
+	let mut more: Vec[String] = []
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 && index.names.contains(words.resolve(names[0])) {
+					let from = reread_named(words, value)
+					if from != "" && index.parameters.contains(from) {
+						more.push(from)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	for name in more {
+		index.names.insert(name.clone())
+	}
+}
+
+// The ASCII prefix a condition proves: `s.starts_with("-")` proves 1 byte
+// of `s`; of an `||` the shorter, where both test the same text; of an `&&`
+// the longer. ("", 0) where it proves none.
+fn reread_prefix(words: ref winnow_grammar::InternerContext, cond: ref Expr) -> (String, i64) sync {
+	match cond {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if words.resolve(method) == "starts_with" && args.len() == 1 && config.len() == 0 {
+				let length = reread_ascii_text(args[0])
+				let of = reread_named(words, receiver)
+				if length > 0 && of != "" {
+					return (of, length)
+				}
+			}
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			let left = reread_prefix(words, lhs)
+			let right = reread_prefix(words, rhs)
+			match op {
+				BinaryOp::Or => {
+					if left.0 != "" && left.0 == right.0 {
+						return (left.0, if left.1 < right.1 { left.1 } else { right.1 })
+					}
+				},
+				BinaryOp::And => {
+					if left.0 != "" && (right.0 == "" || left.1 >= right.1) {
+						return left
+					}
+					return right
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+	return ("", 0)
+}
+
+// **What a start allows**: "" where it is 0 whatever the source, `s` where
+// it lies within an ASCII prefix of `s`, `null` where it is neither. A
+// literal, a name a `let` gave such a value, or an `if` whose branches are.
+fn reread_start(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	mut under: Vec[(String, i64)],
+	facts: ref collections::BTreeMap[String, String],
+) -> String? sync {
+	match expr {
+		Expr::Cast { expr, .. } => return reread_start(words, expr, under, facts),
+		Expr::LitInt { .. } => {
+			let value = reread_literal(expr)
+			if value == 0 {
+				return ""
+			}
+			if value < 0 {
+				return null
+			}
+			let mut at = under.len() as i64
+			while at > 0 {
+				at -= 1
+				if under[at].1 >= value {
+					return under[at].0.clone()
+				}
+			}
+		},
+		Expr::Variable(..) => {
+			let known = facts.get(reread_named(words, expr)) ?? return null
+			return known.clone()
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			let then = reread_tail(then_branch) ?? return null
+			let other = reread_tail(else_branch ?? return null) ?? return null
+			let depth = under.len()
+			under.push(reread_prefix(words, cond))
+			let first = reread_start(words, then, under, facts)
+			under.truncate(depth)
+			let second = reread_start(words, other, under, facts)
+			let a = first ?? return null
+			let b = second ?? return null
+			if a == "" {
+				return b
+			}
+			if b == "" || a == b {
+				return a
+			}
+		},
+		else => {},
+	}
+	return null
+}
+
+// The value of a block that is one expression.
+fn reread_tail(block: ref Block) -> ref Expr? sync {
+	if block.stmts.len() != 1 {
+		return null
+	}
+	match block.stmts[0].node {
+		Stmt::Expr(value) => return value,
+		else => {},
+	}
+	return null
+}
+
+fn reread_index_block(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	depth: i64,
+	mut index: RereadIndex,
+) sync {
+	for stmt in block.stmts {
+		reread_index_stmt(words, stmt.node, depth, index)
+	}
+}
+
+// A start the index takes: allowed where it is 0, within an ASCII prefix of
+// the source, or a parameter the callers answer for.
+fn reread_index_starts(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	mut index: RereadIndex,
+) sync {
+	let from = reread_named(words, value)
+	if from != "" && index.parameters.contains(from) && index.names.contains(from) {
+		index.starts.insert(from)
+		index.zero = false
+		return
+	}
+	if reread_literal(value) != 0 {
+		index.zero = false
+	}
+	let allowed = reread_start(words, value, index.under, index.facts)
+	match allowed {
+		null => index.ok = false,
+		given => {
+			if given != "" && given != index.root {
+				index.ok = false
+			}
+		},
+	}
+}
+
+fn reread_index_stmt(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	depth: i64,
+	mut index: RereadIndex,
+) sync {
+	if !index.ok {
+		return
+	}
+	match stmt {
+		Stmt::Let { names, mutable, value, .. } => {
+			if names.len() == 1 && index.names.contains(words.resolve(names[0])) {
+				if depth != 0 || !mutable || index.parameters.contains(words.resolve(names[0])) {
+					index.ok = false
+					return
+				}
+				index.lets += 1
+				reread_index_starts(words, value, index)
+				return
+			}
+			for one in names {
+				if index.names.contains(words.resolve(one)) {
+					index.ok = false
+					return
+				}
+			}
+			reread_index_expr(words, value, depth, index)
+			if names.len() == 1 {
+				let name = words.resolve(names[0]).clone()
+				let allowed = if mutable { null } else {
+					reread_start(words, value, index.under, index.facts)
+				}
+				match allowed {
+					null => index.facts.remove(name),
+					given => index.facts.insert(name, given),
+				}
+			}
+		},
+		Stmt::Assign { target, op, value } => {
+			let name = reread_named(words, target)
+			if name != "" && index.names.contains(name) {
+				if reread_adds(op) && reread_literal(value) == 1 {
+					index.steps += 1
+				} else if op == null {
+					reread_index_starts(words, value, index)
+				} else {
+					index.ok = false
+				}
+				return
+			}
+			if name != "" {
+				index.facts.remove(name)
+			}
+			reread_index_expr(words, target, depth, index)
+			reread_index_expr(words, value, depth, index)
+		},
+		Stmt::For { bindings, iter, body, handler, .. } => {
+			for one in bindings {
+				if index.names.contains(words.resolve(one)) {
+					index.ok = false
+					return
+				}
+			}
+			reread_index_expr(words, iter, depth, index)
+			reread_index_block(words, body, depth + 1, index)
+			match handler {
+				null => {},
+				caught => {
+					let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+					names_in_block(caught, words, named)
+					for name in index.names {
+						if named.contains(name) {
+							index.ok = false
+						}
+					}
+				},
+			}
+		},
+		Stmt::While { cond, body } => {
+			reread_index_expr(words, cond, depth, index)
+			reread_index_block(words, body, depth + 1, index)
+		},
+		Stmt::Return(value) => {
+			match value {
+				null => {},
+				given => reread_index_expr(words, given, depth, index),
+			}
+		},
+		Stmt::Expr(value) => reread_index_expr(words, value, depth, index),
+		Stmt::Break => {},
+		Stmt::Continue => {},
+		else => {
+			if reread_stmt_mentions_any(words, stmt, index.names) {
+				index.ok = false
+			}
+		},
+	}
+}
+
+// An index is read only as `v[i]` and in a comparison with `v.len()`.
+fn reread_index_expr(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	depth: i64,
+	mut index: RereadIndex,
+) sync {
+	if !index.ok {
+		return
+	}
+	match expr {
+		Expr::Variable(..) => {
+			if index.names.contains(reread_named(words, expr)) {
+				index.ok = false
+			}
+		},
+		Expr::Index { base, index: at, .. } => {
+			if reread_named(words, base) == index.list
+				&& index.names.contains(reread_named(words, at)) {
+					return
+				}
+			reread_index_expr(words, base, depth, index)
+			reread_index_expr(words, at, depth, index)
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if reread_compares(op) {
+				if index.names.contains(reread_named(words, lhs))
+					&& reread_length_of(words, rhs) == index.list {
+						return
+					}
+				if index.names.contains(reread_named(words, rhs))
+					&& reread_length_of(words, lhs) == index.list {
+						return
+					}
+			}
+			reread_index_expr(words, lhs, depth, index)
+			reread_index_expr(words, rhs, depth, index)
+		},
+		Expr::Unary { expr, .. } => reread_index_expr(words, expr, depth, index),
+		Expr::Cast { expr, .. } => reread_index_expr(words, expr, depth, index),
+		Expr::MethodCall { receiver, args, config, .. } => {
+			for setting in config {
+				if reread_mentions_any(words, setting.value, index.names) {
+					index.ok = false
+				}
+			}
+			reread_index_expr(words, receiver, depth, index)
+			for arg in args {
+				reread_index_expr(words, arg, depth, index)
+			}
+		},
+		Expr::Call { func, args, config, .. } => {
+			for setting in config {
+				if reread_mentions_any(words, setting.value, index.names) {
+					index.ok = false
+				}
+			}
+			reread_index_expr(words, func, depth, index)
+			for arg in args {
+				reread_index_expr(words, arg, depth, index)
+			}
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			reread_index_expr(words, cond, depth, index)
+			let under = index.under.len()
+			index.under.push(reread_prefix(words, cond))
+			reread_index_block(words, then_branch, depth + 1, index)
+			index.under.truncate(under)
+			match else_branch {
+				null => {},
+				other => reread_index_block(words, other, depth + 1, index),
+			}
+		},
+		Expr::Block(block, _) => reread_index_block(words, block, depth + 1, index),
+		Expr::Coalesce { value, fallback, .. } => {
+			reread_index_expr(words, value, depth, index)
+			reread_index_expr(words, fallback, depth, index)
+		},
+		Expr::Return(value, _) => {
+			match value {
+				null => {},
+				given => reread_index_expr(words, given, depth, index),
+			}
+		},
+		Expr::LitInt { .. } => {},
+		Expr::LitChar(..) => {},
+		Expr::LitStr { .. } => {},
+		Expr::LitBool(..) => {},
+		Expr::LitFloat(..) => {},
+		Expr::LitNull(..) => {},
+		Expr::Break(..) => {},
+		Expr::Continue(..) => {},
+		else => {
+			if reread_mentions_any(words, expr, index.names) {
+				index.ok = false
+			}
+		},
+	}
+}
+
+// ---------------------------------------------------------------------------
+// The callers of a start that is a parameter (case c).
+// ---------------------------------------------------------------------------
+
+// **Whether every caller in the package hands each start a value within an
+// ASCII prefix of what it hands as the source**: 0, or a literal under a
+// `starts_with` of that text, or a name a `let` gave such a value. The
+// source must be a parameter too.
+fn reread_callers_answer(
+	world: ref CheckWorld,
+	function: ref RereadFunction,
+	starts: ref collections::BTreeSet[String],
+	root: ref String,
+) -> bool sync {
+	let mut source = -1
+	let mut at = 0
+	for name in function.names {
+		if name == root {
+			source = at
+		}
+		at += 1
+	}
+	if source < 0 {
+		return false
+	}
+	for start in starts {
+		let mut position = -1
+		let mut k = 0
+		for name in function.names {
+			if name == start {
+				position = k
+			}
+			k += 1
+		}
+		if position < 0 {
+			return false
+		}
+		let mut calls = RereadCalls {
+			ok: true,
+			count: 0,
+			name: function.name.clone(),
+			arity: function.names.len() as i64,
+			start: position,
+			source: source,
+			under: [],
+			facts: collections::BTreeMap(),
+		}
+		if world.beside.len() > 0 {
+			for view in world.beside {
+				reread_calls_in(view.words, view.items, calls)
+			}
+		} else {
+			reread_calls_in(world.here.words, world.here.items, calls)
+		}
+		if !calls.ok || calls.count == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// Each body of the file: its functions', its methods', its tests' and
+// benches'. A grammar's actions are not read.
+fn reread_calls_in(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	mut calls: RereadCalls,
+) sync {
+	for item in items {
+		match item.node {
+			Item::Fn { body, .. } => reread_calls_body(words, body, calls),
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { body, .. } => reread_calls_body(words, body, calls),
+						else => {},
+					}
+				}
+			},
+			Item::Test { body, .. } => reread_calls_body(words, body, calls),
+			Item::Bench { body, .. } => reread_calls_body(words, body, calls),
+			else => {},
+		}
+	}
+}
+
+fn reread_calls_body(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	mut calls: RereadCalls,
+) sync {
+	calls.under.truncate(0)
+	calls.facts.clear()
+	reread_calls_block(words, body, calls)
+}
+
+fn reread_calls_block(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	mut calls: RereadCalls,
+) sync {
+	for stmt in block.stmts {
+		reread_calls_stmt(words, stmt.node, calls)
+	}
+}
+
+fn reread_calls_stmt(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	mut calls: RereadCalls,
+) sync {
+	if !calls.ok {
+		return
+	}
+	match stmt {
+		Stmt::Let { names, mutable, value, .. } => {
+			reread_calls_expr(words, value, calls)
+			for one in names {
+				calls.facts.remove(words.resolve(one).clone())
+			}
+			if names.len() == 1 && !mutable {
+				match reread_start(words, value, calls.under, calls.facts) {
+					null => {},
+					given => calls.facts.insert(words.resolve(names[0]).clone(), given),
+				}
+			}
+		},
+		Stmt::Assign { target, value, .. } => {
+			let name = reread_named(words, target)
+			if name != "" {
+				calls.facts.remove(name)
+			}
+			reread_calls_expr(words, target, calls)
+			reread_calls_expr(words, value, calls)
+		},
+		Stmt::For { iter, body, handler, .. } => {
+			reread_calls_expr(words, iter, calls)
+			reread_calls_block(words, body, calls)
+			match handler {
+				null => {},
+				caught => reread_calls_block(words, caught, calls),
+			}
+		},
+		Stmt::While { cond, body } => {
+			reread_calls_expr(words, cond, calls)
+			reread_calls_block(words, body, calls)
+		},
+		Stmt::Return(value) => {
+			match value {
+				null => {},
+				given => reread_calls_expr(words, given, calls),
+			}
+		},
+		Stmt::Expr(value) => reread_calls_expr(words, value, calls),
+		Stmt::Break => {},
+		Stmt::Continue => {},
+		else => {
+			if reread_stmt_mentions(words, stmt, calls.name) {
+				calls.ok = false
+			}
+		},
+	}
+}
+
+fn reread_calls_expr(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	mut calls: RereadCalls,
+) sync {
+	if !calls.ok {
+		return
+	}
+	match expr {
+		Expr::Call { func, args, config, .. } => {
+			if reread_named(words, func) == calls.name {
+				calls.count += 1
+				if args.len() as i64 != calls.arity || config.len() != 0 {
+					calls.ok = false
+					return
+				}
+				let source = reread_named(words, args[calls.source])
+				match reread_start(words, args[calls.start], calls.under, calls.facts) {
+					null => calls.ok = false,
+					given => {
+						if given != "" && (source == "" || given != source) {
+							calls.ok = false
+						}
+					},
+				}
+			} else {
+				reread_calls_expr(words, func, calls)
+			}
+			for arg in args {
+				reread_calls_expr(words, arg, calls)
+			}
+			for setting in config {
+				reread_calls_expr(words, setting.value, calls)
+			}
+		},
+		Expr::Variable(..) => {
+			// The function named, not called: handed on.
+			if reread_named(words, expr) == calls.name {
+				calls.ok = false
+			}
+		},
+		Expr::Path(..) => {
+			if reread_named(words, expr) == calls.name {
+				calls.ok = false
+			}
+		},
+		Expr::Binary { lhs, rhs, .. } => {
+			reread_calls_expr(words, lhs, calls)
+			reread_calls_expr(words, rhs, calls)
+		},
+		Expr::Unary { expr, .. } => reread_calls_expr(words, expr, calls),
+		Expr::Cast { expr, .. } => reread_calls_expr(words, expr, calls),
+		Expr::Try(inner, _) => reread_calls_expr(words, inner, calls),
+		Expr::MethodCall { receiver, args, config, .. } => {
+			reread_calls_expr(words, receiver, calls)
+			for arg in args {
+				reread_calls_expr(words, arg, calls)
+			}
+			for setting in config {
+				reread_calls_expr(words, setting.value, calls)
+			}
+		},
+		Expr::Field { base, .. } => reread_calls_expr(words, base, calls),
+		Expr::Index { base, index, .. } => {
+			reread_calls_expr(words, base, calls)
+			reread_calls_expr(words, index, calls)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			reread_calls_expr(words, cond, calls)
+			let under = calls.under.len()
+			calls.under.push(reread_prefix(words, cond))
+			reread_calls_block(words, then_branch, calls)
+			calls.under.truncate(under)
+			match else_branch {
+				null => {},
+				other => reread_calls_block(words, other, calls),
+			}
+		},
+		Expr::Block(block, _) => reread_calls_block(words, block, calls),
+		Expr::Coalesce { value, fallback, .. } => {
+			reread_calls_expr(words, value, calls)
+			reread_calls_expr(words, fallback, calls)
+		},
+		Expr::Return(value, _) => {
+			match value {
+				null => {},
+				given => reread_calls_expr(words, given, calls),
+			}
+		},
+		else => {
+			if reread_mentions(words, expr, calls.name) {
+				calls.ok = false
+			}
+		},
+	}
+}

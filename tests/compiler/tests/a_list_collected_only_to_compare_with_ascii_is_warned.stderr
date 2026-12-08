@@ -1,0 +1,41 @@
+warning[NK1372]: `cs` copies the scalars of `s` into a list, and every item read from it is only compared with an ASCII character: `s.bytes` reads the same in place.
+   --> tests/a_list_collected_only_to_compare_with_ascii_is_warned.nika:7:37
+    |
+  7 |     let cs: Vec[scalar] = s.scalars.collect()
+    |                                     ^^^^^^^ copied here
+    ...
+ 10 |     while i < cs.len() {
+    |               -- only read here
+    |
+    = note: Every byte of a scalar beyond ASCII is 0x80 or more and fails each comparison with an ASCII character as the scalar does, so the reads stop at the same places and `i == cs.len()` holds at the end where it holds now (ADR-320 D11); `i` starts at 0 or after a prefix of `s` known to be ASCII.
+    = help: Read `s.bytes[i]` for `cs[i]` and `s.bytes.len()` for `cs.len()`, and delete the `let`.
+warning[NK1372]: `cs` copies the scalars of `s` into a list, and every item read from it is only compared with an ASCII character: `s.bytes` reads the same in place.
+   --> tests/a_list_collected_only_to_compare_with_ascii_is_warned.nika:18:37
+    |
+ 18 |     let cs: Vec[scalar] = s.scalars.collect()
+    |                                     ^^^^^^^ copied here
+    ...
+ 24 |     while i < cs.len() && cs[i] >= '0' && cs[i] <= '9' {
+    |               -- only read here
+    ...
+ 28 |     if i < cs.len() && cs[i] == '.' {
+    |            -- only read here
+    ...
+ 35 |     return digits > 0 && i == cs.len()
+    |                               -- only read here
+    |
+    = note: Every byte of a scalar beyond ASCII is 0x80 or more and fails each comparison with an ASCII character as the scalar does, so the reads stop at the same places and `i == cs.len()` holds at the end where it holds now (ADR-320 D11); `i` starts at 0 or after a prefix of `s` known to be ASCII.
+    = help: Read `s.bytes[i]` for `cs[i]` and `s.bytes.len()` for `cs.len()`, and delete the `let`.
+warning[NK1372]: `cs` copies the scalars of `s` into a list, and every item read from it is only compared with an ASCII character: `s.bytes` reads the same in place.
+   --> tests/a_list_collected_only_to_compare_with_ascii_is_warned.nika:39:37
+    |
+ 39 |     let cs: Vec[scalar] = s.scalars.collect()
+    |                                     ^^^^^^^ copied here
+ 40 |     if from >= cs.len() {
+    |                -- only read here
+    ...
+ 44 |     while i < cs.len() {
+    |               -- only read here
+    |
+    = note: Every byte of a scalar beyond ASCII is 0x80 or more and fails each comparison with an ASCII character as the scalar does, so the reads stop at the same places and `i == cs.len()` holds at the end where it holds now (ADR-320 D11); `i` starts at 0 or after a prefix of `s` known to be ASCII.
+    = help: Read `s.bytes[i]` for `cs[i]` and `s.bytes.len()` for `cs.len()`, and delete the `let`.

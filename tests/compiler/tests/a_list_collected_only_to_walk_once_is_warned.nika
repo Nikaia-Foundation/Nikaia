@@ -1,0 +1,30 @@
+// **`NK1372` on a list collected only to be walked once** (#1932): by a
+// `for` over it, which can walk the sequence itself, or by an index from 0
+// that grows by 1 at the end of the one loop that reads each item once.
+fn shout(s: String) -> String {
+    let parts: Vec[scalar] = s.scalars.collect()
+    let mut out = String()
+    for g in parts {
+        out.push(g)
+    }
+    return out
+}
+
+fn widths(s: String) -> i64 {
+    let cs: Vec[scalar] = s.scalars.collect()
+    let mut wide = 0
+    let mut i = 0
+    while i < cs.len() {
+        let c = cs[i]
+        if c == 'é' {
+            wide += 1
+        }
+        i += 1
+    }
+    return wide
+}
+
+fn main() throws {
+    println(shout("a b"))
+    println(widths("aéb"))
+}
