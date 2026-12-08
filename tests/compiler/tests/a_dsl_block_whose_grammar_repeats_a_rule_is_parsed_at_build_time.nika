@@ -1,0 +1,19 @@
+// A `dsl` block whose grammar repeats a rule (`rest:More*`) is parsed at build
+// time like one without (Part II 10.5): the repetition collects into the
+// grammar's list. Before winnow-grammar 3a1f20e the parser generated for the
+// build failed in rustc on `List<_>: winnow_grammar::Collect<_>` (NK1178),
+// while the same grammar called at runtime ran.
+
+@text
+grammar Tree {
+	entry rule node -> String = s:Seq -> { s }
+	rule Seq -> String = "seq(" a:Name rest:More* ")" -> { f"seq[{a}{rest.join("")}]" }
+	rule More -> String = "," n:Name -> { f",{n}" }
+	rule Name -> String = n:text(Ch+) -> { n.clone() }
+	rule Ch = not(",") not(")") any -> { }
+}
+
+fn main() throws {
+	let t = dsl Tree { seq(walk,enter) } eod
+	println(f"{t}")
+}
