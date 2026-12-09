@@ -53,7 +53,7 @@ pub use gate::{
     admitted_sent, asked, limit,
 };
 pub use group::{
-    ChildHandle, Deferred, Ended, Here, Polled, Read, Receiver, Rest, Settles, settled_after,
+    ChildHandle, Deferred, Ended, Here, Polled, Read, Receiver, Rest, Rests, Settles, settled_after,
 };
 use group::{Group, ended, ran};
 pub use moved::{Moved, moved};

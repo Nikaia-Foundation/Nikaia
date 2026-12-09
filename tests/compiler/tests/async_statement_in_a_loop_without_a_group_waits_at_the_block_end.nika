@@ -1,0 +1,24 @@
+// With no `async { }` around it, a loop's statement tasks join the block that
+// holds the outermost loop (ADR-async-v7 D49, #3508): here the `if` block,
+// which waits for them at its end, before the line after it.
+use std::task
+
+fn work(n: i64, ended: SharedMut[i64]) throws {
+	task::yield()
+	ended.update fn(mut v) { v += n }
+}
+
+fn total(ended: SharedMut[i64]) throws {
+	if ended.get() == 0 {
+		for i in 1..4 {
+			async work(i, ended)
+		}
+	}
+	println(f"after the if, {ended.get()}")
+}
+
+fn main() throws {
+	let ended = SharedMut(0)
+	total(ended)
+	println("done")
+}

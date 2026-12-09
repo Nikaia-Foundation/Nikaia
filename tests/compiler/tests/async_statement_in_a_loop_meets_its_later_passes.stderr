@@ -1,0 +1,11 @@
+error[NK2104]: This statement changes `s`, which a task before it reads.
+   --> tests/async_statement_in_a_loop_meets_its_later_passes.nika:13:4
+    |
+ 13 | 			s.push_str("x")
+    |    ^ changed here
+ 14 | 			async show(s)
+    |               - the task reads it
+    |
+    = note: The task reads `s` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.
+    = help: Change `s` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.
+1 branch that cannot run beside the others

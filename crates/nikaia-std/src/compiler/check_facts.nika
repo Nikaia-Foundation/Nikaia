@@ -493,6 +493,11 @@ pub struct CheckFacts {
 	/// on the pool where no statement between its start and its first use
 	/// pauses.
 	pub async_pooled_lent: collections::BTreeSet[i64],
+	/// **The statement tasks a loop starts** (ADR-async-v7 D49), by the
+	/// `async` node: one per pass, into the group around the loop, which
+	/// grows at run time and bounds its queue of unstarted tasks. The value
+	/// is where the outermost loop around it in its group begins.
+	pub async_in_loop: collections::BTreeMap[i64, i64],
 	/// **The `async(race) { … }` blocks that give a value** (ADR-async-v7
 	/// D44, #1237), by the node: every task gives the same type.
 	pub race_values: collections::BTreeSet[i64],
@@ -1407,6 +1412,7 @@ impl CheckFacts {
 			async_lone: collections::BTreeSet(),
 			async_pooled: collections::BTreeSet(),
 			async_pooled_lent: collections::BTreeSet(),
+			async_in_loop: collections::BTreeMap(),
 			race_values: collections::BTreeSet(),
 			race_first_ok: collections::BTreeSet(),
 			async_pool_shared: collections::BTreeMap(),

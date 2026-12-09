@@ -1212,7 +1212,7 @@ let msg = rx.recv() // Waits (non-blocking yield) for the message
 ```
 
 ### 12.6. Data Parallelism (`par_iter`)
-`par_iter` (parallel iterator) runs the work per element of a list at once: computation on all CPU cores, and work that waits one task per element. It is the one form for fan-out over a collection ([ADR-async-v7](adr/adr-async-v7.md) D24); `async` starts only tasks whose number stands in the source (Part I 8.1.2).
+`par_iter` (parallel iterator) runs the work per element of a list at once: computation on all CPU cores, and work that waits one task per element. It is the one form for fan-out over a collection whose values come back ([ADR-async-v7](adr/adr-async-v7.md) D24); a loop starts statement tasks only, which give no value (12.7, Part I 8.1.2).
 
 ```nika
 let pixels = [/* 1 million pixels */]
@@ -1281,6 +1281,17 @@ At one worker, `fold` is one sequential fold: one accumulator, every element in 
 ### 12.7. Work That Borrows: `async`
 
 Work that runs beside the code after it and borrows what the function holds is a child task of an `async` form (Part I 8.1.2). Its group waits for it, so nothing it borrows ends before it does; a child handle, `async(handle)`, points at the task's slot in its group and needs no `Send` and no heap. A task that never pauses (12.1) runs on the pool beside the main line at more than one worker: from its start where its captured values can be copied, moved or shared with it for its run, or where the main line does not pause before its value is first needed; otherwise from the start of the part of the main line that needs its value, and the group's thread waits for it where its value is first needed ([ADR-async-v7](adr/adr-async-v7.md) D20). A task that may pause and **shares nothing** (it borrows nothing, and no holder of a plain-counted value it holds stays outside it) is polled on the pool as a whole at more than one worker: it pauses and resumes on any thread of the pool, one thread at a time, also when it only waits and also when it may fail; one whose body starts a group of its own stays, since that group's tasks take their places in the gates around it ([ADR-async-v7](adr/adr-async-v7.md) D45). A moved task carries the gates around it, so a group a function it calls starts on the pool is under the same `limit:`; a gate counts atomically where a task under it moves, and a task started under a gate that counts plainly stays where it is ([ADR-async-v7](adr/adr-async-v7.md) D15, D18, D45). Any other task that may pause is run by its group. At more than one worker, the pausing tasks of one group that stay take turns on one thread: they run at the same time as each other, but not on separate cores, so such a task that computes long between its pauses holds back the others. Computation over a list that should use the cores is a `par_iter` chain whose lambdas do not pause (12.6); a lambda that starts to pause turns it into one task per element, and `NK2119` says so.
+
+**A statement `async e` in a loop** starts one task per pass, beside the passes after it ([ADR-async-v7](adr/adr-async-v7.md) D49). Its group is the innermost `async { }` around the loop in the same function, else the block that holds the outermost loop, so nested loops add to one group; it is never the loop's body, which would wait at the end of each pass. An `async { }` in a loop's body is a group per pass and waits at the end of it. Only a group a loop adds to has a size known at run time and pays an allocation for its tasks; a group whose tasks are counted in the source is laid out without one. Its unstarted tasks are bounded: it holds at most as many as its form may run at once, `limit: n` where written, else the strategy's window (D50). Where that queue is full, the loop pauses at the `async` until one of the group's tasks ends and the next queued one starts; meanwhile its thread polls the group's tasks, as a group's end does, so waiting tasks take at most as much memory as running ones. Such a task runs beside its own later passes, so it is checked against itself as two tasks are (`NK2104`), leaving out a lock it changes, as a `par_iter` lambda's runs combine through one (12.6); and the statements of the loop's later passes, those before the `async` too, are in its window (8.1.2 of Part I). The value form, `async(handle)` and `async(deferred)` stay refused in a loop (`NK2120`): values over a collection are a `par_iter` chain's (12.6).
+
+```nika
+async(limit: 4) {
+    for path in paths {
+        let text = fs::read(path)       // the loop's own work, on the main line
+        async index::add(path, text)    // one task per element, at most 4 at once
+    }
+}                                       // every task has ended here
+```
 
 ### 12.8. Supervision Trees
 A **supervisor** runs tasks and restarts them when they end ([ADR-328](adr/adr-328.md)).

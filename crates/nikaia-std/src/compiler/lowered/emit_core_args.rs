@@ -1513,6 +1513,13 @@ impl EmitState {
                 let mut kept = format!("start_kept_gated(&{}, &{}, ", cell, line);
                 if admission != "" { kept = format!("start_kept_admitted(&{}, &{}, nikaia_std::task::admitted({}), ", cell, line, admission); }
                 let kept_body = format!("{}async || -> {}<(), {}> {{ {}let _ = {}; Ok(()) }}{}", open, self.rust_result(), channel, unpack, mark, close);
+                if self.facts.async_in_loop.contains_key(&id) {
+                    let store = format!("__rests_{}", id);
+                    out.push_around(&format!("{{ {}.queue_room().await; let {} = nikaia_std::task::Rest::new(); let _ = {}.{}{}).await; {}.keep_rest(&{}); {}.push({}); }}", line, cell, name, kept, emit_async_erased(&walk, &line, takes_inner, &kept_body), line, cell, store, cell), &mark, &body);
+                    walk.async_kept.push(nikaia_std::block::Text::from(store.to_string()));
+                    walk.async_gated.insert(store);
+                    return Ok(());
+                }
                 out.push_around(&format!("{{ let _ = {}.keep({}.{}{}).await); }}", line, name, kept, emit_async_erased(&walk, &line, takes_inner, &kept_body)), &mark, &body);
                 walk.async_kept.push(nikaia_std::block::Text::from(cell.to_string()));
                 walk.async_gated.insert(cell);

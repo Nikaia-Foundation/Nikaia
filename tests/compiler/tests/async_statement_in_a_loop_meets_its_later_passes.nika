@@ -1,0 +1,17 @@
+// A loop's statement task runs beside the loop's later passes (ADR-async-v7
+// D49, D8, #3508): a statement of the body changes a name the task reads,
+// written before the `async` as after it, `NK2104`.
+
+fn show(s: String) throws {
+	println(s)
+}
+
+fn main() throws {
+	let mut s = String()
+	async {
+		for _ in 0..<3 {
+			s.push_str("x")
+			async show(s)
+		}
+	}
+}

@@ -1,0 +1,22 @@
+// The value form of `async` in a loop's body stays refused (ADR-async-v7
+// D49, D30, `NK2120`, #3508): a loop would hand out one value each time
+// round, and nothing counts them; the statement form beside it is allowed.
+
+fn work(n: i64) -> i64 sync {
+	return n * 2
+}
+
+fn note(n: i64) throws {
+	println(f"note {n}")
+}
+
+fn main() throws {
+	async {
+		for i in [1, 2] {
+			async note(i)
+			let x = async work(i)
+			println("beside")
+			println(x)
+		}
+	}
+}

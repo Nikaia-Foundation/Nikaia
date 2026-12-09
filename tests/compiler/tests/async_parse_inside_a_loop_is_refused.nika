@@ -1,9 +1,9 @@
-// An `async` form that starts a task of a group, inside a loop's body, is
-// refused (ADR-async-v7 D30, `NK2120`), in a nested block of it too: the
-// value form, `async { }`, `async(handle)` and `async(deferred)`. A lambda is
-// a function of its own, so one written in a loop may hold the form; a free
-// task, `async(detached)`, belongs to no group of the function and is not
-// asked (D42).
+// An `async` form that hands a value or a handle out of a loop's body is
+// refused (ADR-async-v7 D30, D49, `NK2120`), in a nested block of it too: the
+// value form, `async(handle)` and `async(deferred)`. An `async { }` there is a
+// group per pass and allowed (D49). A lambda is a function of its own, so one
+// written in a loop may hold the form; a free task, `async(detached)`,
+// belongs to no group of the function and is not asked (D42).
 
 fn work(n: i64) -> i64 sync {
 	return n * 2

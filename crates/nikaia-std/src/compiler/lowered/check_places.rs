@@ -64,7 +64,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_async_inside_a_loop(&mut self, span: &Span) { self.findings.push(check_refusal("NK2120", span, String::from("This `async` stands inside a loop's body, but `async` starts only tasks whose number stands in the source."), vec![String::from("A loop would start one task each time round, and a group's tasks are counted where they are written.")], Some(String::from("To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.")))); }
+    pub(crate) fn an_async_inside_a_loop(&mut self, span: &Span) { self.findings.push(check_refusal("NK2120", span, String::from("This `async` hands a value out of a loop's body, but there `async` starts only statement tasks."), vec![String::from("A loop would hand out one value, handle or deferred task each time round, and nothing counts them."), String::from("A statement `async e` in a loop starts one task per pass into the group around the loop.")], Some(String::from("To run the body for every element beside the others, write `xs.par_iter().for_each fn(x) { … }`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_select_replaced(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, arms: &[SelectArm], span: &Span) {

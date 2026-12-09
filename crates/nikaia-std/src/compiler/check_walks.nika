@@ -47,12 +47,19 @@ struct CheckWalksTask {
 	/// describes, that call (`NK2127`, ADR-async-v7 D46).
 	untouched: String?,
 	names: Vec[(String, i64)],
+	/// **A loop's statement task** (ADR-async-v7 D49): it runs beside its
+	/// own later passes, so it is checked against itself too (D7).
+	repeats: bool,
+	/// Where the loop it repeats in begins, its own start for a task that
+	/// does not repeat: the statements of the loop before it run beside its
+	/// earlier passes (D8, D49).
+	again: i64,
 }
 
 /// The `async` nodes of `group` started in `block`, lent from it: in its own
-/// statements, and for an `async { }` (a group's node is never negative) in
-/// the blocks nested in it too, by the group `check_async_block` recorded for
-/// each.
+/// statements, and for an `async { }` (a group's node is never negative), or
+/// a block a loop's tasks join (D49), in the blocks nested in it too, by the
+/// group `check_async_block` recorded for each.
 fn check_walks_tasks_in(
 	state: ref CheckState,
 	block: ref Block,
@@ -78,7 +85,7 @@ fn check_walks_tasks_in(
 				else => {},
 			}
 		}
-		if group >= 0 {
+		if group >= 0 || state.facts.async_in_loop.len() > 0 {
 			for nested in check_visit_stmt_blocks(stmt.node) {
 				check_walks_tasks_in(state, nested, group, out)
 			}
@@ -345,6 +352,8 @@ fn check_walks_task(
 		operations: check_walks_task_operations(state, inner, world.words, walking),
 		untouched: check_walks_task_untouched(state, inner, world.words, walking),
 		names: names,
+		repeats: state.facts.async_in_loop.contains_key(id as i64),
+		again: state.facts.async_in_loop.get(id as i64) ?? (at.start as i64),
 	}
 }
 
@@ -1158,6 +1167,44 @@ fn check_walks_a_lambda_against_itself(
 	))
 }
 
+/// **A loop's task as it meets its own later passes** (ADR-async-v7 D49):
+/// without its locks, as a `par_iter` lambda meets its own other runs (D26):
+/// a `SharedMut` changed through `update` is the way runs of one body combine
+/// (ADR-235 D2).
+fn check_walks_without_locks(task: ref CheckWalksTask) -> CheckWalksTask sync {
+	let mut operations: Vec[Operation]? = null
+	match task.operations {
+		null => {},
+		all => {
+			let mut kept: Vec[Operation] = []
+			for operation in all {
+				let mut reaches: Vec[Reached] = []
+				for reached in operation.reaches {
+					if reached.kind != "lock" {
+						reaches.push(reached.clone())
+					}
+				}
+				kept.push(Operation {
+					binds: operation.binds?.clone(),
+					mentions: operation.mentions.clone(),
+					reaches: reaches,
+					callee: operation.callee.clone(),
+				})
+			}
+			operations = kept
+		},
+	}
+	return CheckWalksTask {
+		span: task.span.clone(),
+		until: task.until,
+		operations: operations,
+		untouched: task.untouched?.clone(),
+		names: task.names.clone(),
+		repeats: task.repeats,
+		again: task.again,
+	}
+}
+
 /// Whether two tasks meet on a resource one of them writes, and the verdict
 /// that says so; `null` where either cannot be accounted for or they meet on
 /// nothing. The streams they write lines of in any order go into `free`.
@@ -1491,7 +1538,7 @@ fn check_walks_window(
 		// (ADR-races-v1 D2).
 		check_walks_note_handle(stmt.node, handles, world.words, walking)
 		if holds {
-			if group >= 0 {
+			if group >= 0 || state.facts.async_in_loop.len() > 0 {
 				for nested in check_visit_stmt_blocks(stmt.node) {
 					let mut inner = handles.clone()
 					check_walks_window(
@@ -1516,9 +1563,13 @@ fn check_walks_window(
 		let mut read = false
 		let mut main: Vec[Operation] = []
 		for task in tasks {
-			if stmt.span.start < task.span.end || stmt.span.start as i64 >= task.until {
-				continue
-			}
+			// A loop's task runs beside the statements of the loop's later
+			// passes before it too (D49).
+			let again = task.repeats && stmt.span.start as i64 >= task.again
+			if (stmt.span.start < task.span.end && !again)
+				|| stmt.span.start as i64 >= task.until {
+					continue
+				}
 			let changed = check_walks_changes_a_name(state, stmt.span, task.names)
 			if changed != null {
 				let (name, moved) = changed ?? ("", false)
@@ -1727,12 +1778,15 @@ impl CheckState {
 				Expr::Spawn { body, .. } => {
 					let window = check_walks_child_window(world, block, id_of(each)) ?? continue
 					let names = self.flow.task_names.get(id_of(each) as i64)?.clone() ?? []
+					let again = window.span.start as i64
 					tasks.push(CheckWalksTask {
 						span: window.span,
 						until: window.until,
 						operations: check_walks_task_operations(self, body, world.words, walking),
 						untouched: check_walks_task_untouched(self, body, world.words, walking),
 						names: names,
+						repeats: false,
+						again: again,
 					})
 				},
 				else => {},
@@ -1759,11 +1813,13 @@ impl CheckState {
 		}
 		for j in 0..<tasks.len() {
 			for i in 0..<tasks.len() {
-				if i == j {
-					continue
-				}
 				let earlier = tasks[i]
 				let later = tasks[j]
+				// A loop's task beside its own next pass (D49).
+				let itself = i == j && earlier.repeats
+				if i == j && !itself {
+					continue
+				}
 				// Only a task started before this one, still running where
 				// this one starts, and not holding it.
 				let before = earlier.span.start < later.span.start
@@ -1772,11 +1828,18 @@ impl CheckState {
 					&& later.span.end <= earlier.span.end
 				let held = earlier.span.start >= later.span.start
 					&& earlier.span.end <= later.span.end
-				if !before || inside || held || later.span.start as i64 >= earlier.until {
-					continue
-				}
+				if !itself
+					&& (!before || inside || held || later.span.start as i64 >= earlier.until) {
+						continue
+					}
 				let noted = rows.len()
-				let clash = check_walks_task_clash(world, earlier, later, free, rows)
+				let mut clash: Verdict? = null
+				if itself {
+					let own = check_walks_without_locks(earlier)
+					clash = check_walks_task_clash(world, own, own, free, rows)
+				} else {
+					clash = check_walks_task_clash(world, earlier, later, free, rows)
+				}
 				check_walks_race_warnings(
 					world,
 					earlier.span,

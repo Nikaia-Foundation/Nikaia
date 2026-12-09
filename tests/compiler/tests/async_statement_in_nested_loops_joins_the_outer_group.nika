@@ -1,0 +1,23 @@
+// Tasks started in an inner loop join the `async { }` around the outer loop
+// (ADR-async-v7 D49, #3508), not a pass of either loop: under `limit: 1` the
+// passes go on while the tasks run, and every task has ended at the group's
+// end.
+use std::task
+
+fn work(n: i64) throws {
+	task::yield()
+	println(f"task {n}")
+}
+
+fn main() throws {
+	async(limit: 1) {
+		for i in 0..<2 {
+			for j in 0..<3 {
+				async work(i * 10 + j)
+			}
+			println(f"pass {i}")
+		}
+		println("loops done")
+	}
+	println("done")
+}

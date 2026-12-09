@@ -3111,6 +3111,10 @@ pub(crate) fn check_core_stmt_code_parameter(world: &CheckWorld<'_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_is_a_loop(stmt: &Stmt) -> bool { matches!(stmt, Stmt::For { .. } | Stmt::While { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, block: &Block) -> Ty {
     let ends_group = check_async_group_ended(&state, block);
     check_async_block(state, world, block);
@@ -3131,7 +3135,22 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
         let typed_by_use = by_use.is_some();
         state.flow.let_lambda_use = by_use;
         let changes_from = state.flow.changes_bound.len() as i64;
+        let group = state.flow.async_group;
+        let group_frame = state.flow.async_group_frame;
+        let joins = group.is_none() && check_core_stmt_is_a_loop(&stmt.node);
+        let outermost = state.flow.loops == 0 && check_core_stmt_is_a_loop(&stmt.node);
+        let loop_start = state.flow.async_loop_start;
+        if outermost { state.flow.async_loop_start = stmt.span.start as i64; }
+        if joins {
+            state.flow.async_group = Some(unsafe { nikaia_std::proven::sub::<i64>(-1, nikaia_std::proven::read(&block.stmts, (0) as usize).span.start as i64) });
+            state.flow.async_group_frame = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
+        }
         let ty = check_core_stmt(state, world, host, &stmt.node, &stmt.span);
+        if joins {
+            state.flow.async_group = group;
+            state.flow.async_group_frame = group_frame;
+        }
+        if outermost { state.flow.async_loop_start = loop_start; }
         if !typed_by_use { check_core_stmt_lambda_untyped(state, world, host, &stmt.node, &stmt.span, block, at); }
         state.flow.statement_changes.insert(stmt.span.start as i64, (stmt.span.end as i64, changes_from, state.flow.changes_bound.len() as i64));
         state.coalesces_not_lent_are_taken(world);
@@ -4123,6 +4142,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                     Expr::TryCatch { expr: guarded, .. } if { let guarded = nikaia_std::boxed::peek(&guarded); check_an_async_task(guarded) } => {
                         let guarded = nikaia_std::boxed::open(guarded);
                         state.facts.async_waits.insert(id_of(guarded) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::GroupEnd, group });
+                        if state.flow.loops > 0 { state.facts.async_in_loop.insert(id_of(guarded) as i64, state.flow.async_loop_start); }
                         if last && beside == 0 { state.a_task_with_nothing_beside_it(&stmt.span, "it is the last statement of its group, which waits for it at once"); }
                         pending.push(count);
                         match guarded {
@@ -4133,6 +4153,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                     Expr::Async(inner, _, _, _) => {
                         let inner = nikaia_std::boxed::open(inner);
                         state.facts.async_waits.insert(id_of(value) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::GroupEnd, group });
+                        if state.flow.loops > 0 { state.facts.async_in_loop.insert(id_of(value) as i64, state.flow.async_loop_start); }
                         if last && beside == 0 { state.a_task_with_nothing_beside_it(&stmt.span, "it is the last statement of its group, which waits for it at once"); }
                         pending.push(count);
                         check_async_in(state, world.words, inner, group, &stmt.span);

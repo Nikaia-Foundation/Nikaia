@@ -282,6 +282,14 @@ impl Gate {
         matches!(self.inner, Counted::Sent(_))
     }
 
+    /// Its `limit:`, `usize::MAX` where the form writes none.
+    fn limit(&self) -> usize {
+        match &self.inner {
+            Counted::Plain(gate) => gate.limit,
+            Counted::Sent(gate) => gate.limit,
+        }
+    }
+
     fn same(&self, other: &Gate) -> bool {
         match (&self.inner, &other.inner) {
             (Counted::Plain(a), Counted::Plain(b)) => Rc::ptr_eq(a, b),
@@ -935,6 +943,31 @@ impl<'x> Waiting<'x> {
         .await
     }
 
+    /// **A loop pauses here before it starts the group's next task**
+    /// (ADR-async-v7 D49): while the group holds as many unstarted tasks as
+    /// its form may run at once - its own gate's `limit:`, else the tasks
+    /// running now (the strategy's window, D50), at least one - the main
+    /// line waits as at a `join`: the running tasks are polled, the waiting
+    /// ones start as places free (D37).
+    pub async fn queue_room(&self) {
+        self.during(std::future::poll_fn(|_| {
+            if self.queued_members() < self.queue_bound() {
+                return std::task::Poll::Ready(());
+            }
+            std::task::Poll::Pending
+        }))
+        .await;
+    }
+
+    /// The most unstarted tasks a group a loop adds to holds (D49).
+    fn queue_bound(&self) -> i64 {
+        let limit = self.gates.last().map_or(usize::MAX, Gate::limit);
+        if limit != usize::MAX {
+            return i64::try_from(limit).unwrap_or(i64::MAX);
+        }
+        self.running_members().max(1)
+    }
+
     /// **A failure that leaves the group early waits for its tasks first**
     /// (ADR-async-v7 D21, "Early exit waits; it does not cancel", #2981):
     /// where `end`, the outcome of a join on the main line, is a failure,
@@ -984,7 +1017,12 @@ impl<'x> Waiting<'x> {
         &self,
         handle: super::ChildHandle<'h, T, E>,
     ) -> super::ChildHandle<'h, T, E> {
-        let cell: Weak<dyn Pollable + 'x> = handle.pollable();
+        self.keep_cell(handle.pollable());
+        handle
+    }
+
+    /// The cell of a task started under the gate joins its members.
+    fn keep_cell(&self, cell: Weak<dyn Pollable + 'x>) {
         let admission = Rc::new(RefCell::new(self.admitting.borrow_mut().take()));
         let id = self.first.get() + self.members.borrow().len() as u64;
         if let Some(kept) = cell.upgrade() {
@@ -996,7 +1034,15 @@ impl<'x> Waiting<'x> {
         self.members
             .borrow_mut()
             .push_back(Some(Member { cell, admission }));
-        handle
+    }
+}
+
+impl<'x> Waiting<'x> {
+    /// **A task a loop started under the gate** (ADR-async-v7 D49): as
+    /// [`Waiting::keep`], from its cell, which the pass then hands to the
+    /// group's [`super::Rests`], so it outlives the handle.
+    pub fn keep_rest<'b: 'x>(&self, rest: &super::Rest<'b>) {
+        self.keep_cell(rest.cell());
     }
 }
 

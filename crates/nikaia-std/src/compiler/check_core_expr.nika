@@ -682,7 +682,9 @@ fn check_core_value_of[H: CheckHost](
 			if state.an_async_inside_a_door(span) {
 				state.inside_a_door = false
 			}
-			if state.flow.loops > 0 {
+			// **A statement `async e` in a loop starts one task per pass**
+			// (ADR-async-v7 D49); only the value form is refused there.
+			if state.flow.loops > 0 && !state.facts.async_in_loop.contains_key(id_of(expr) as i64) {
 				state.an_async_inside_a_loop(span)
 			}
 			let loops = state.flow.loops
@@ -802,9 +804,7 @@ fn check_core_value_of[H: CheckHost](
 			if state.an_async_inside_a_door(span) {
 				state.inside_a_door = false
 			}
-			if state.flow.loops > 0 {
-				state.an_async_inside_a_loop(span)
-			}
+			// An `async { }` in a loop's body is a group per pass (D49).
 			let loops = state.flow.loops
 			let barrier = state.flow.barrier?.clone()
 			let group = state.flow.async_group

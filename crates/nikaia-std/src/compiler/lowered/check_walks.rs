@@ -17,6 +17,8 @@ pub(crate) struct CheckWalksTask {
     pub(crate) operations: Option<Vec<Operation>>,
     pub(crate) untouched: Option<String>,
     pub(crate) names: Vec<(String, i64)>,
+    pub(crate) repeats: bool,
+    pub(crate) again: i64,
 }
 
 pub(crate) fn check_walks_tasks_in<'a>(state: &CheckState, block: &'a Block, group: i64, out: &mut Vec<&'a Expr>) {
@@ -34,7 +36,7 @@ pub(crate) fn check_walks_tasks_in<'a>(state: &CheckState, block: &'a Block, gro
                 _ => { },
             }
         }
-        if group >= 0 { for nested in check_visit_stmt_blocks(&stmt.node) { check_walks_tasks_in(state, nested, group, out); } }
+        if group >= 0 || !state.facts.async_in_loop.is_empty() { for nested in check_visit_stmt_blocks(&stmt.node) { check_walks_tasks_in(state, nested, group, out); } }
     }
 }
 
@@ -200,7 +202,7 @@ pub(crate) fn check_walks_task(state: &CheckState, world: &CheckWorld<'_, '_, '_
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || vec![].into());
-    Some(CheckWalksTask { span: Span { start: at.start, end: at.end }, until, operations: check_walks_task_operations(state, inner, world.words, walking), untouched: check_walks_task_untouched(state, inner, world.words, walking), names })
+    Some(CheckWalksTask { span: Span { start: at.start, end: at.end }, until, operations: check_walks_task_operations(state, inner, world.words, walking), untouched: check_walks_task_untouched(state, inner, world.words, walking), names, repeats: state.facts.async_in_loop.contains_key(&(id as i64)), again: nikaia_std::index::or(state.facts.async_in_loop.get(&(id as i64)), || (at.start as i64).into()) })
 }
 
 pub(crate) fn check_walks_task_untouched(state: &CheckState, inner: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> Option<String> {
@@ -652,6 +654,31 @@ pub(crate) fn check_walks_a_lambda_against_itself(state: &mut CheckState, world:
     state.findings.push(check_refusal("NK2104", &at, String::from("This lambda can't run beside its own other runs."), vec![format!("{}.", why), String::from("`par_iter()` runs the lambda once for every element, and those runs happen at the same time.")], Some(String::from("To run it one element at a time, write `par_iter(limit: 1)`, or walk with `iter()`."))));
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_walks_without_locks(task: &CheckWalksTask) -> CheckWalksTask {
+    let mut operations: Option<Vec<Operation>> = None;
+    match &task.operations {
+        None => { },
+        Some(all) => {
+            let mut kept: Vec<Operation> = vec![];
+            kept.reserve(all.iter().size_hint().0); for operation in all.iter() {
+                let mut reaches: Vec<Reached> = vec![];
+                for reached in operation.reaches.iter() { if reached.kind != "lock" { reaches.push(reached.clone()); } }
+                kept.push(Operation { binds: match operation.binds.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, mentions: operation.mentions.copy_owned(), reaches, callee: nikaia_std::block::Text::from(operation.callee.to_string()) });
+            }
+            operations = Some(kept);
+        },
+    }
+    CheckWalksTask { span: task.span.clone(), until: task.until, operations, untouched: match task.untouched.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, names: task.names.copy_owned(), repeats: task.repeats, again: task.again }
+}
+
 pub(crate) fn check_walks_task_clash(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, earlier: &CheckWalksTask, later: &CheckWalksTask, free: &mut collections::BTreeSet<String>, rows: &mut Vec<CheckRace>) -> Option<Verdict> {
     if earlier.operations.is_none() || later.operations.is_none() {
         let call = match match earlier.untouched.as_ref() {
@@ -825,7 +852,7 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
         if inside { continue; }
         check_walks_note_handle(&stmt.node, handles, world.words, walking);
         if holds {
-            if group >= 0 {
+            if group >= 0 || !state.facts.async_in_loop.is_empty() {
                 for nested in check_visit_stmt_blocks(&stmt.node) {
                     let mut inner = handles.copy_owned();
                     check_walks_window(state, world, walking, nested, group, tasks, out, free, rows, &mut inner);
@@ -837,7 +864,8 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
         let mut read = false;
         let mut main: Vec<Operation> = vec![];
         for task in tasks.iter() {
-            if stmt.span.start < task.span.end || (stmt.span.start as i64) >= task.until { continue; }
+            let again = task.repeats && (stmt.span.start as i64) >= task.again;
+            if stmt.span.start < task.span.end && !again || (stmt.span.start as i64) >= task.until { continue; }
             let changed = check_walks_changes_a_name(state, &stmt.span, &task.names);
             if changed.is_some() {
                 let (name, moved) = nikaia_std::index::or(changed, || ("".into(), false.into()));
@@ -959,7 +987,8 @@ impl CheckState {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into());
-                    tasks.push(CheckWalksTask { span: window.span, until: window.until, operations: check_walks_task_operations(self, body, world.words, &walking), untouched: check_walks_task_untouched(self, body, world.words, &walking), names });
+                    let again = window.span.start as i64;
+                    tasks.push(CheckWalksTask { span: window.span, until: window.until, operations: check_walks_task_operations(self, body, world.words, &walking), untouched: check_walks_task_untouched(self, body, world.words, &walking), names, repeats: false, again });
                 },
                 _ => { },
             }
@@ -977,15 +1006,20 @@ impl CheckState {
         if self.flow.async_one_at_a_time.contains(&group) { return; }
         for j in 0..tasks.len() as i64 {
             for i in 0..tasks.len() as i64 {
-                if i == j { continue; }
                 let earlier = unsafe { nikaia_std::proven::read(&tasks, (i) as usize) };
                 let later = unsafe { nikaia_std::proven::read(&tasks, (j) as usize) };
+                let itself = i == j && earlier.repeats;
+                if i == j && !itself { continue; }
                 let before = earlier.span.start < later.span.start || earlier.span.start == later.span.start && i < j;
                 let inside = later.span.start >= earlier.span.start && later.span.end <= earlier.span.end;
                 let held = earlier.span.start >= later.span.start && earlier.span.end <= later.span.end;
-                if !before || inside || held || (later.span.start as i64) >= earlier.until { continue; }
+                if !itself && (!before || inside || held || (later.span.start as i64) >= earlier.until) { continue; }
                 let noted = rows.len() as i64;
-                let clash = check_walks_task_clash(world, earlier, later, &mut free, &mut rows);
+                let mut clash: Option<Verdict> = None;
+                if itself {
+                    let own = check_walks_without_locks(earlier);
+                    clash = check_walks_task_clash(world, &own, &own, &mut free, &mut rows);
+                } else { clash = check_walks_task_clash(world, earlier, later, &mut free, &mut rows); }
                 check_walks_race_warnings(world, &earlier.span, &later.span, &rows, noted, &mut self.findings);
                 if clash.is_some() {
                     let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);

@@ -274,7 +274,7 @@ impl EmitState {
                 let mut at = st;
                 if walk.async_declared != "" {
                     let cell = nikaia_std::block::Text::from(walk.async_declared.to_string());
-                    let declared = format!("let {} = nikaia_std::task::Rest::new(); ", cell);
+                    let declared = format!("let {} = {}::new(); ", cell, emit_stmt_rest_kind(&cell));
                     match nikaia_std::text::find_first(&out.buf, &declared) {
                         None => { },
                         Some(found) => { if (out.buf.before(found.start).as_bytes().len() as i64) >= st { at = out.buf.before(found.end).as_bytes().len() as i64; } },
@@ -1768,9 +1768,13 @@ pub(crate) fn emit_stmt_declare_rests(walk: &mut EmitWalk, out: &mut EmitOut, ma
     walk.async_declared = String::from("");
     while (walk.async_kept.len() as i64) > kept {
         let cell = match walk.async_kept.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if below && walk.async_gated.contains(nikaia_std::index::as_text(&cell)) { walk.async_hoisted.push(nikaia_std::block::Text::from(cell.to_string())); } else {
-            declared = format!("let {} = nikaia_std::task::Rest::new(); {}", cell, declared);
-            walk.async_declared = nikaia_std::block::Text::from(cell.to_string());
+        let grows = cell.starts_with("__rests_");
+        if below && walk.async_gated.contains(nikaia_std::index::as_text(&cell)) {
+            walk.async_hoisted.push(nikaia_std::block::Text::from(cell.to_string()));
+            if grows { continue; }
+        } else {
+            declared = format!("let {} = {}::new(); {}", cell, emit_stmt_rest_kind(&cell), declared);
+            if walk.async_declared == "" { walk.async_declared = nikaia_std::block::Text::from(cell.to_string()); }
         }
         walk.async_rests.push(cell);
     }
@@ -1778,7 +1782,8 @@ pub(crate) fn emit_stmt_declare_rests(walk: &mut EmitWalk, out: &mut EmitOut, ma
         let mut brought = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
         let mut last = String::new();
         for cell in walk.async_hoisted.iter() {
-            brought = format!("{}let {} = nikaia_std::task::Rest::new(); ", brought, cell);
+            brought = format!("{}let {} = {}::new(); ", brought, cell, emit_stmt_rest_kind(cell));
+            if cell.starts_with("__rests_") { walk.async_rests.push(nikaia_std::block::Text::from(cell.to_string())); }
             last = nikaia_std::block::Text::from(cell.to_string());
         }
         walk.async_hoisted.clear();
@@ -1786,6 +1791,11 @@ pub(crate) fn emit_stmt_declare_rests(walk: &mut EmitWalk, out: &mut EmitOut, ma
         if walk.async_declared == "" { walk.async_declared = last; }
     }
     if declared != "" { out.insert_at(mark, &declared); }
+}
+
+pub(crate) fn emit_stmt_rest_kind(cell: &str) -> &'static str {
+    if cell.starts_with("__rests_") { return "nikaia_std::task::Rests"; }
+    "nikaia_std::task::Rest"
 }
 
 pub(crate) fn emit_stmt_declare_slots(walk: &mut EmitWalk, out: &mut EmitOut, mark: i64, slots: i64) {

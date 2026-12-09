@@ -5421,6 +5421,16 @@ fn check_core_stmt_code_parameter(world: ref CheckWorld, func: ref Expr, at: i64
 	}
 }
 
+/// Whether a statement is a loop, whose statement tasks join the group around
+/// it (ADR-async-v7 D49).
+fn check_core_stmt_is_a_loop(stmt: ref Stmt) -> bool sync {
+	return match stmt {
+		Stmt::For { .. } => true,
+		Stmt::While { .. } => true,
+		else => false,
+	}
+}
+
 fn check_core_block[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -5450,7 +5460,29 @@ fn check_core_block[H: CheckHost](
 		let typed_by_use = by_use != null
 		state.flow.let_lambda_use = by_use
 		let changes_from = state.flow.changes_bound.len() as i64
+		// **A loop's statement tasks join the group around it** (ADR-async-v7
+		// D49): the innermost `async { }` in the function, else this block,
+		// which holds the outermost loop. The group grows with the passes.
+		let group = state.flow.async_group
+		let group_frame = state.flow.async_group_frame
+		let joins = group == null && check_core_stmt_is_a_loop(stmt.node)
+		let outermost = state.flow.loops == 0 && check_core_stmt_is_a_loop(stmt.node)
+		let loop_start = state.flow.async_loop_start
+		if outermost {
+			state.flow.async_loop_start = stmt.span.start as i64
+		}
+		if joins {
+			state.flow.async_group = -1 - block.stmts[0].span.start as i64
+			state.flow.async_group_frame = state.scope.len() as i64 - 1
+		}
 		let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
+		if joins {
+			state.flow.async_group = group
+			state.flow.async_group_frame = group_frame
+		}
+		if outermost {
+			state.flow.async_loop_start = loop_start
+		}
 		if !typed_by_use {
 			check_core_stmt_lambda_untyped(state, world, host, stmt.node, stmt.span, block, at)
 		}
@@ -7165,6 +7197,12 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 							id_of(guarded) as i64,
 							CheckAsyncWait { at: CheckAsyncWaitAt::GroupEnd, group: group },
 						)
+						if state.flow.loops > 0 {
+							state.facts.async_in_loop.insert(
+								id_of(guarded) as i64,
+								state.flow.async_loop_start,
+							)
+						}
 						if last && beside == 0 {
 							state.a_task_with_nothing_beside_it(
 								stmt.span,
@@ -7188,6 +7226,12 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 							id_of(value) as i64,
 							CheckAsyncWait { at: CheckAsyncWaitAt::GroupEnd, group: group },
 						)
+						if state.flow.loops > 0 {
+							state.facts.async_in_loop.insert(
+								id_of(value) as i64,
+								state.flow.async_loop_start,
+							)
+						}
 						if last && beside == 0 {
 							state.a_task_with_nothing_beside_it(
 								stmt.span,

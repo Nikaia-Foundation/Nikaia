@@ -209,6 +209,10 @@ pub struct CheckFlow {
 	/// frame above it lives in a block that ends before the group (async-3
 	/// D2, #986).
 	pub async_group_frame: i64,
+	/// **Where the outermost loop around the code begins**, from the nearest
+	/// boundary (ADR-async-v7 D49): a statement task there runs beside every
+	/// statement of that loop's later passes.
+	pub async_loop_start: i64,
 	/// How many tasks the innermost `async { }` started so far (`NK2111`).
 	pub async_started: i64,
 	/// **The bindings a bare `let x = async e` holds**, by the binding's id,
@@ -702,6 +706,7 @@ impl CheckFlow {
 			async_group: null,
 			async_group_block: null,
 			async_group_frame: 0,
+			async_loop_start: 0,
 			async_started: 0,
 			pending_tasks: collections::BTreeMap(),
 			any_order_locks: collections::BTreeSet(),

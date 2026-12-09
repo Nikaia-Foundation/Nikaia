@@ -1,0 +1,31 @@
+// 10,000 passes of a loop under `limit: 4` (ADR-async-v7 D49, D15, #3508):
+// at most four of the loop's tasks run at once, the loop pauses while the
+// queue of unstarted ones is full, and every task has ended at the group's
+// end. A task combines with its own other passes through a lock (ADR-235 D2).
+use std::time
+
+fn work(running: SharedMut[i64], most: SharedMut[i64], ended: SharedMut[i64]) throws {
+	running.update fn(mut v) { v += 1 }
+	let now = running.get()
+	most.update fn(mut m) {
+		if now > m {
+			m = now
+		}
+	}
+	time::sleep(50.micros())
+	running.update fn(mut v) { v -= 1 }
+	ended.update fn(mut v) { v += 1 }
+}
+
+fn main() throws {
+	let running = SharedMut(0)
+	let most = SharedMut(0)
+	let ended = SharedMut(0)
+	async(limit: 4) {
+		for _ in 0..<10000 {
+			async work(running, most, ended)
+		}
+	}
+	println(f"ended {ended.get()}, still running {running.get()}")
+	println(f"at most four at once: {most.get() <= 4}")
+}

@@ -1,0 +1,15 @@
+// An `async { }` in a loop's body is a group per pass (ADR-async-v7 D49,
+// #3508): of the fixed size its statements count, waited for at the end of
+// its pass.
+
+fn work(n: i64) -> i64 {
+	return n * 2
+}
+
+fn main() throws {
+	for i in 0..<3 {
+		let (a, b) = async { (async work(i), async work(i + 1)) }
+		println(f"pass {i}: {a + b}")
+	}
+	println("done")
+}

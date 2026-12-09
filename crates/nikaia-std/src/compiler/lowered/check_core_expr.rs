@@ -418,7 +418,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             check_core_async_admission(state, world, host, (admission).as_ref(), span);
             let held = state.inside_a_door;
             if state.an_async_inside_a_door(span) { state.inside_a_door = false; }
-            if state.flow.loops > 0 { state.an_async_inside_a_loop(span); }
+            if state.flow.loops > 0 && !state.facts.async_in_loop.contains_key(&(id_of(expr) as i64)) { state.an_async_inside_a_loop(span); }
             let loops = state.flow.loops;
             let barrier = match state.flow.barrier.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -503,7 +503,6 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             if check_core_async_one_at_a_time((limit).as_ref()) { state.flow.async_one_at_a_time.insert(id_of(expr) as i64); }
             let held = state.inside_a_door;
             if state.an_async_inside_a_door(span) { state.inside_a_door = false; }
-            if state.flow.loops > 0 { state.an_async_inside_a_loop(span); }
             let loops = state.flow.loops;
             let barrier = match state.flow.barrier.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

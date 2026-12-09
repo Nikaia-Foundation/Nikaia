@@ -3211,6 +3211,21 @@ impl EmitState {
 					kept = f"start_kept_admitted(&{cell}, &{line}, nikaia_std::task::admitted({admission}), "
 				}
 				let kept_body = f"{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}"
+				// **A loop's statement task joins the group around the loop**
+				// (ADR-async-v7 D49): the loop pauses while the group's queue
+				// is full; each pass's cell goes to the group's store, which
+				// its block declares and finishes at the group's end.
+				if self.facts.async_in_loop.contains_key(id) {
+					let store = f"__rests_{id}"
+					out.push_around(
+						f"{{ {line}.queue_room().await; let {cell} = nikaia_std::task::Rest::new(); let _ = {name}.{kept}{emit_async_erased(walk, line, takes_inner, kept_body)}).await; {line}.keep_rest(&{cell}); {store}.push({cell}); }}",
+						mark,
+						body,
+					)
+					walk.async_kept.push(store.clone())
+					walk.async_gated.insert(store)
+					return
+				}
 				out.push_around(
 					f"{{ let _ = {line}.keep({name}.{kept}{emit_async_erased(walk, line, takes_inner, kept_body)}).await); }}",
 					mark,

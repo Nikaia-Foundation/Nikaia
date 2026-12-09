@@ -833,6 +833,52 @@ impl Rest<'_> {
     }
 }
 
+/// **The cells of the tasks a loop adds to its group** (ADR-async-v7 D49):
+/// declared where the group is; each pass makes its [`Rest`], starts its
+/// task in it, has the gate keep it ([`super::Waiting::keep_rest`]) and hands
+/// it here, so it lives to the group's end. The group grows at run time; only
+/// a group with a statement `async` inside a loop pays for this store (D28).
+pub struct Rests<'b> {
+    cells: std::cell::RefCell<Vec<Rest<'b>>>,
+}
+
+impl<'b> Rest<'b> {
+    /// Its cell, for a gate to poll while the cell lives (D49): as long as
+    /// what the task borrows, not as long as this borrow of the `Rest`.
+    pub(super) fn cell(&self) -> std::rc::Weak<dyn super::Pollable + 'b> {
+        let cell: std::rc::Weak<Rested<'b>> = std::rc::Rc::downgrade(&self.held);
+        cell
+    }
+}
+
+impl<'b> Rests<'b> {
+    pub fn new() -> Self {
+        Rests {
+            cells: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+
+    /// The cell of one pass's task, kept to the group's end.
+    pub fn push(&self, rest: Rest<'b>) {
+        self.cells.borrow_mut().push(rest);
+    }
+
+    /// **The group's end**: each task still running is waited for, in the
+    /// order they started, as [`Rest::finish`] waits for one.
+    pub async fn finish(&self) {
+        let cells = self.cells.take();
+        for rest in &cells {
+            rest.finish().await;
+        }
+    }
+}
+
+impl Default for Rests<'_> {
+    fn default() -> Self {
+        Rests::new()
+    }
+}
+
 impl Default for Rest<'_> {
     fn default() -> Self {
         Rest::new()
