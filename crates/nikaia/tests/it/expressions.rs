@@ -157,8 +157,9 @@ fn a_number_is_not_an_identifier() {
     );
 
     // What it looked like when it was one: the field access printed back the
-    // same, and the exponent did not.
-    assert!(emit("fn main() { let a = 1.5e-4 }").contains("let a = 1.5e-4;"));
+    // same, and the exponent did not. (The `let` may carry `: f64` since the
+    // fix for #3316; the literal itself is what this checks.)
+    assert!(emit("fn main() { let a = 1.5e-4 }").contains(" = 1.5e-4;"));
 }
 
 /// An `if` in statement position is not a value, so a `return` in one of its
