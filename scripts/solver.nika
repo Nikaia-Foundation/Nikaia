@@ -613,6 +613,11 @@ fn solver_run(repo: String, nikaia: String, args: Vec[String]) throws {
 	if bin == "" { process::exit(1) }
 	let mut rows: Vec[SolverRow] = []
 	for (group, path) in files {
+		// A path the binary would read as an option is refused (NK1308).
+		if !process::is_operand(path.clone()) {
+			eprintln(f"not a file the solver reads: {path}")
+			process::exit(2)
+		}
 		let (answer, work, shown, counted) = solver_answer_stats(
 			bin,
 			answering.clone(),
@@ -713,7 +718,10 @@ fn solver_status(source: String) -> String {
 	for raw in source.lines() {
 		let line = raw.trim()
 		if line.starts_with("(set-info :status ") {
-			let rest = (line.strip_prefix("(set-info :status ") ?? "").replace(")", "").trim().clone()
+			let rest = (line.strip_prefix("(set-info :status ") ?? "").replace(
+				")",
+				"",
+			).trim().clone()
 			if rest == "sat" || rest == "unsat" { return rest }
 		}
 		if line.starts_with("; EXPECT: ") {
