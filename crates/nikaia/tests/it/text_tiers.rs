@@ -1573,16 +1573,13 @@ fn main() throws {
 
 /// **A map's `String` key is decided by what flows into it** (#659): the
 /// examples that wrote `HashMap[ref String, ...]` lower byte for byte as they
-/// did. In `1brc` and `access-log` a key walked out of the map whole and
-/// entered again adds nothing to it, so the keys stay views of the input;
-/// in `k-nucleotide` the fragments are cuts of the text's bytes, views too.
+/// did. In `access-log` a key walked out of the map whole and entered again
+/// adds nothing to it, so the keys stay views of the input; in `k-nucleotide`
+/// the fragments are cuts of the text's bytes, views too. (`1brc` keys its
+/// map by `ref Bytes` now and has no `String` key.)
 #[test]
 fn the_map_examples_without_ref_on_their_keys_lower_as_their_ref_twins() {
-    for example in [
-        "1brc.nika",
-        "access-log/src/main.nika",
-        "k-nucleotide/src/main.nika",
-    ] {
+    for example in ["access-log/src/main.nika", "k-nucleotide/src/main.nika"] {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples")
             .join(example);
