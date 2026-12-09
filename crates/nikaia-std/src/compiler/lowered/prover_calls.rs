@@ -378,6 +378,9 @@ pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String
             }
             return None;
         },
+        Expr::ListLit { items, .. } => { return outside_source_in(items, tainted, sources, words, library, state, &mut &mut *holes_of); },
+        Expr::Tuple(parts, _) => { return outside_source_in(parts, tainted, sources, words, library, state, &mut &mut *holes_of); },
+        Expr::ListRepeat { value, .. } => { let value = nikaia_std::boxed::open(value); return outside_source(value, tainted, sources, words, library, state, &mut &mut *holes_of); },
         _ => { },
     }
     outside_source_in(&holes_of(expr), tainted, sources, words, library, state, &mut &mut *holes_of)
@@ -1192,7 +1195,7 @@ impl OutsideProof {
             },
             _ => { },
         }
-        let __keep_68367 = nikaia_std::tether::Keep::new();
+        let __keep_68933 = nikaia_std::tether::Keep::new();
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.operand_start(first, outside, words)
     }

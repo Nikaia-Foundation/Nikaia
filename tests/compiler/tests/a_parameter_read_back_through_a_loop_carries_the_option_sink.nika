@@ -1,0 +1,49 @@
+// A parameter put into a list and read back from it, each element at the
+// start of its own `process::run` argument list, carries the sink to the
+// callers as one passed straight on does (ADR-raw-sinks-1 D18, #3354;
+// here warnings, `raw-sinks = "warn"`, the default): `looped` pushes it
+// and reads it back in a `for`, `literal` loops over a list literal
+// holding it, `bound` over a bound one, and `first` reads the list's
+// first item. Each call with a word from outside draws NK1308; the call
+// with a word the program wrote draws nothing.
+use std::cli
+use std::process
+
+fn looped(name: String) throws {
+	let mut args: Vec[String] = []
+	args.push(name)
+	for a in args {
+		print(process::run("echo", [a.clone()]).stdout)
+	}
+}
+
+fn literal(name: String) throws {
+	for a in [name] {
+		print(process::run("echo", [a.clone()]).stdout)
+	}
+}
+
+fn bound(name: String) throws {
+	let args: Vec[String] = [name]
+	for a in args {
+		print(process::run("echo", [a.clone()]).stdout)
+	}
+}
+
+fn first(name: String) throws {
+	let mut args: Vec[String] = []
+	args.push(name)
+	print(process::run("echo", [args[0].clone()]).stdout)
+}
+
+fn main() throws {
+	let word = cli::args().nth(1) ?? "abc"
+	if cli::args().nth(5) != null {
+		looped(word.clone())
+		literal(word.clone())
+		bound(word.clone())
+		first(word.clone())
+		looped("./" + word)
+	}
+	println("built")
+}
