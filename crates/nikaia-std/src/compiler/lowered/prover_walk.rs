@@ -376,9 +376,25 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
             if returned.is_some() { walk.state.before_return.insert(stmt.span.start as i64, nikaia_std::index::or(returned, || "".into())); }
         }
         let looped = matches!(stmt.node, Stmt::For { .. } | Stmt::While { .. });
+        let mut fills: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+        let mut carried_fills: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+        let mut kept = false;
+        let mut tainted: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let mut sources: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+        let mut carried_kept = false;
+        let mut carried: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let mut carried_from: collections::BTreeMap<String, String> = collections::BTreeMap::new();
         if looped {
-            ({ let __nikaia_arg1 = &outside_fills(&stmt.node, &scope.tainted, &scope.sources, words, library, &walk.state, &mut &mut *holes_of); prover_filled(scope, __nikaia_arg1) });
-            prover_carried_fills(&walk, &stmt.node, scope, words, library, &mut &mut *holes_of);
+            tainted = scope.tainted.copy_owned();
+            sources = scope.sources.copy_owned();
+            fills = outside_fills(&stmt.node, &scope.tainted, &scope.sources, words, library, &walk.state, &mut &mut *holes_of);
+            prover_filled(scope, &fills);
+            kept = tainted == scope.tainted && sources == scope.sources;
+            carried = scope.carried.copy_owned();
+            carried_from = scope.carried_from.copy_owned();
+            carried_fills = prover_carried_found(&walk, &stmt.node, &scope, words, library, &mut &mut *holes_of);
+            prover_carry_fills(scope, &carried_fills);
+            carried_kept = carried == scope.carried && carried_from == scope.carried_from;
         }
         raw_sink_option_list(walk, &stmt.node, &scope, words, library, &mut &mut *holes_of, &mut &mut *ask, &mut &mut *written_of);
         if prover_stmt(walk, stmt, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition) { return true; }
@@ -391,8 +407,10 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
             _ => false,
         };
         if changes {
-            ({ let __nikaia_arg1 = &outside_fills(&stmt.node, &scope.tainted, &scope.sources, words, library, &walk.state, &mut &mut *holes_of); prover_filled(scope, __nikaia_arg1) });
-            prover_carried_fills(&walk, &stmt.node, scope, words, library, &mut &mut *holes_of);
+            if !(kept && tainted == scope.tainted && sources == scope.sources) { fills = outside_fills(&stmt.node, &scope.tainted, &scope.sources, words, library, &walk.state, &mut &mut *holes_of); }
+            prover_filled(scope, &fills);
+            if !(carried_kept && carried == scope.carried && carried_from == scope.carried_from) { carried_fills = prover_carried_found(&walk, &stmt.node, &scope, words, library, &mut &mut *holes_of); }
+            prover_carry_fills(scope, &carried_fills);
         }
         prover_follow_mutables(walk, &stmt.node, &stmt.span, scope, &untracked, &pinned, program, words);
         if !prover_a_branch(&stmt.node) && leaves_stmt(&stmt.node, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, true) { scope.exact = false; }
@@ -1344,10 +1362,13 @@ pub(crate) fn prover_filled(scope: &mut ProverScope, fills: &collections::BTreeM
     }
 }
 
+pub(crate) fn prover_carried_found(walk: &ProverWalk, stmt: &Stmt, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> collections::BTreeMap<String, String> {
+    if scope.carried.is_empty() { return collections::BTreeMap::new(); }
+    outside_fills(stmt, &scope.carried, &scope.carried_from, words, library, &walk.state, &mut *holes_of)
+}
+
 #[inline(always)]
-pub(crate) fn prover_carried_fills(walk: &ProverWalk, stmt: &Stmt, scope: &mut ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
-    if scope.carried.is_empty() { return; }
-    let fills = outside_fills(stmt, &scope.carried, &scope.carried_from, words, library, &walk.state, &mut *holes_of);
+pub(crate) fn prover_carry_fills(scope: &mut ProverScope, fills: &collections::BTreeMap<String, String>) {
     for (n, from) in fills.iter() {
         let parameter = match *nikaia_std::index::get(&scope.carried_from, from) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if parameter == from { scope.carry(n, Some(from)); }
