@@ -1,0 +1,43 @@
+// A `Shared` of a word that copies, handed to a parameter of that word, is
+// copied out of its handle (Part I 6.2, #3334): the parameter reads the value
+// inside, and the handle is used again after the call.
+
+struct Meter {
+	reading: i64,
+}
+
+impl Meter {
+	fn above(ref self, floor: i64) -> bool {
+		return self.reading > floor
+	}
+}
+
+fn peek(c: i64) -> bool {
+	return c >= 0
+}
+
+fn tiny(c: u8) -> u8 {
+	return c + 1
+}
+
+fn flip(on: bool) -> bool {
+	return !on
+}
+
+fn go(n: i64) -> String throws {
+	let c = Shared(n)
+	let a = peek(c)
+	return f"{a} {c}"
+}
+
+fn main() throws {
+	println(go(3))
+	let on = Shared(true)
+	println(f"{flip(on)} {on}")
+	// A hull of a number nothing typed holds the number the parameter asks for.
+	let open = Shared(7)
+	println(tiny(open))
+	let meter = Meter { reading: 5 }
+	let floor = Shared(go(2).len() as i64)
+	println(meter.above(floor))
+}

@@ -1,0 +1,10 @@
+// A hull of an open number handed to a lent `String` (#3334): it holds a
+// number, so the checker refuses it, not rustc.
+fn say(s: String) -> String {
+	s
+}
+
+fn main() throws {
+	let c = Shared(3)
+	println(say(c))
+}

@@ -1,0 +1,9 @@
+error[NK1102]: `say` expects `s` to be a view of a `String`, but you're passing `Shared[?]`.
+  --> tests/a_shared_open_number_handed_to_a_lent_string_is_refused.nika:9:14
+   |
+ 9 | 	println(say(c))
+   |              ^
+   |
+   = note: It's declared as `say(s: String) -> String`.
+   = help: Make it a view of a `String` that something else keeps, or change the declaration to `Shared[?]`.
+1 type error
