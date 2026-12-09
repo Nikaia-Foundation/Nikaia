@@ -1,0 +1,10 @@
+error[NK1138]: You're changing the parameter `b`, but it wasn't declared as mutable.
+   --> tests/a_lambda_parameter_not_mut_is_not_changed_by_a_method.nika:20:14
+    |
+ 20 | 	ask(fn(b) { b.bump() })
+    |         - declared here without `mut`
+    |              ^ changed here, by `bump`
+    |
+    = note: A parameter declared `mut b` is changed in place, so the caller sees the change too.
+    = help: Write `mut b` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut b_own = b`.
+1 type error

@@ -268,6 +268,7 @@ pub(crate) fn check_defaults_fold_part<H: CheckHost>(state: &mut CheckState, wor
     let mut found: Ty = Ty::Unknown;
     match part {
         Expr::Closure { params, mutable, body, .. } => {
+            state.flow.at_a_std_lambda = true;
             let (tail, paused) = check_core_lambda(state, world, host, params, mutable, body, &given, &promised, span);
             found = Ty::Fn { params: given.copy_owned(), result: nikaia_std::block::Boxed::new(Some(tail)), is_sync: true, can_throw: false, spelled: CodeNames::none() };
         },

@@ -1,0 +1,14 @@
+// #3335: a lambda bound to a declared `fn(Box)` takes `b` without `mut`, so
+// assigning its field is refused as a named function's would be (ADR-094 D3).
+struct Box {
+	n: i64,
+}
+
+fn main() throws {
+	let f: fn(Box) -> i64 = fn(b) {
+		b.n = 5
+		b.n
+	}
+	let b = Box { n: 1 }
+	println(f(b))
+}

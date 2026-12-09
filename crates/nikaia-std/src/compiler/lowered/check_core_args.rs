@@ -182,7 +182,10 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     let bound_from = state.flow.changes_bound.len() as i64;
                     let floor = state.next_binding;
                     if result.is_none() { check_core_stmt_tail_catches_unused(state, body); }
+                    let outer_std = state.flow.at_a_std_lambda;
+                    state.flow.at_a_std_lambda = !declared_here && callee.is_some();
                     let (came_to, paused) = check_core_lambda(state, world, host, params, mutable, body, given, &CheckPromises { may_pause: pauses, may_fail: fails }, span);
+                    state.flow.at_a_std_lambda = outer_std;
                     if runs { check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from); } else {
                         let outer: Option<String> = state.an_outer_binding_changed(bound_from, floor);
                         if outer.is_some() { state.a_kept_lambda_changes_a_capture(nikaia_std::index::or(outer.as_deref(), || ""), &check_span_at(world, arg, span)); }

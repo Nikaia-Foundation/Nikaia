@@ -889,6 +889,8 @@ fn check_core_lambda[H: CheckHost](
 		frame.push(local)
 		at += 1
 	}
+	// A lambda in its body is asked again where it is handed (#3335).
+	state.flow.at_a_std_lambda = false
 	let first = if frame.len() > 0 { frame[0].id } else { -1 }
 	let depth = state.scope.len() as i64
 	state.repeats.push(CheckRepeats::a_lambda(depth))

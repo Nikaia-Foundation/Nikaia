@@ -298,6 +298,10 @@ fn check_core_args_lambda[H: CheckHost](
 					if result == null {
 						check_core_stmt_tail_catches_unused(state, body)
 					}
+					// **A lambda handed to a `std` method** is typed by its
+					// contract, which may hand what it changes (#684, #3335).
+					let outer_std = state.flow.at_a_std_lambda
+					state.flow.at_a_std_lambda = !declared_here && callee != null
 					let (came_to, paused) = check_core_lambda(
 						state,
 						world,
@@ -309,6 +313,7 @@ fn check_core_args_lambda[H: CheckHost](
 						CheckPromises { may_pause: pauses, may_fail: fails },
 						span,
 					)
+					state.flow.at_a_std_lambda = outer_std
 					if runs {
 						check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from)
 					} else {

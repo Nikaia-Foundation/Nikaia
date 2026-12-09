@@ -1,0 +1,17 @@
+// #3335: a lambda's parameter typed by a `fn(Box)` is not `mut`, so assigning
+// its field is refused as a named function's would be (ADR-094 D3).
+struct Box {
+	n: i64,
+}
+
+fn ask(f: fn(Box) -> i64) throws {
+	let b = Box { n: 1 }
+	println(f(b))
+}
+
+fn main() throws {
+	ask(fn(b) {
+		b.n = 5
+		b.n
+	})
+}

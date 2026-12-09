@@ -1,0 +1,11 @@
+error[NK1138]: You're changing the parameter `b`, but it wasn't declared as mutable.
+   --> tests/a_lambda_handed_to_code_does_not_change_its_parameter.nika:14:3
+    |
+ 13 | 	println(g(fn(b) {
+    |               - declared here without `mut`
+ 14 | 		b.n = 3
+    |   ^ one of its parts is changed here
+    |
+    = note: A parameter declared `mut b` is changed in place, so the caller sees the change too.
+    = help: Write `mut b` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut b_own = b`.
+1 type error

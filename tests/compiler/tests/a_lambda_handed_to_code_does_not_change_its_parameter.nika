@@ -1,0 +1,21 @@
+// #3335: a lambda handed to code of type `fn(fn(Box) -> i64)` takes `b` without
+// `mut`, so assigning its field is refused (ADR-094 D3).
+struct Box {
+	n: i64,
+}
+
+fn run(f: fn(Box) -> i64) -> i64 {
+	let b = Box { n: 1 }
+	return f(b)
+}
+
+fn ask(g: fn(fn(Box) -> i64) -> i64) throws {
+	println(g(fn(b) {
+		b.n = 3
+		b.n
+	}))
+}
+
+fn main() throws {
+	ask(fn(f) { run(f) })
+}

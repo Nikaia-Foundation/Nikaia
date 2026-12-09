@@ -574,6 +574,10 @@ pub struct CheckFlow {
 	pub unsigned_slots: collections::BTreeMap[i64, Vec[CheckUnsignedSlot]],
 	/// Whether the lambda being walked is a write door's block (ADR-281 D12).
 	pub at_a_write_door: bool,
+	/// Whether the lambda whose parameters are being bound is handed to a
+	/// `std` method, whose contract may hand a value the lambda changes
+	/// (`and_modify`, #684), not to the program's own code (#3335).
+	pub at_a_std_lambda: bool,
 	/// The name of an empty list a `push` is being walked on (#523).
 	pub pushed_into: String?,
 	/// The receiver of the call `pushed_into` was held for, by its node: a
@@ -827,6 +831,7 @@ impl CheckFlow {
 			widening_casts: collections::BTreeSet(),
 			unsigned_slots: collections::BTreeMap(),
 			at_a_write_door: false,
+			at_a_std_lambda: false,
 			pushed_into: null,
 			pushed_receiver: -1,
 			clones: [],

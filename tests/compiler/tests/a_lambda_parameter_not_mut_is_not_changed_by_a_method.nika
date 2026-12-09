@@ -1,0 +1,21 @@
+// #3335: a lambda's parameter typed by a `fn(Box)` is not `mut`, so a method
+// that changes it is refused as a named function's would be (ADR-094 D3).
+struct Box {
+	n: i64,
+}
+
+impl Box {
+	fn bump(ref mut self) -> i64 {
+		self.n += 1
+		return self.n
+	}
+}
+
+fn ask(f: fn(Box) -> i64) throws {
+	let b = Box { n: 1 }
+	println(f(b))
+}
+
+fn main() throws {
+	ask(fn(b) { b.bump() })
+}

@@ -481,6 +481,9 @@ fn check_defaults_fold_part[H: CheckHost](
 	let mut found: Ty = Ty::Unknown
 	match part {
 		Expr::Closure { params, mutable, body, .. } => {
+			// **A fold's parts are handed the accumulator by the engine**, which
+			// a step changes in place (Part II 12.6), as a `std` method's (#3335).
+			state.flow.at_a_std_lambda = true
 			let (tail, paused) = check_core_lambda(
 				state,
 				world,

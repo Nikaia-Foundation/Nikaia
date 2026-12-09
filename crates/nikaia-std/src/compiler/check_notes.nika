@@ -420,11 +420,16 @@ impl CheckState {
 				written = true
 			}
 		}
-		let asked = self.flow.at_a_write_door && !written
 		// **Handed a `mut` parameter of a function type** (#1134), the name is
 		// the `&mut` a named function's `mut` parameter is.
 		let changed: Ty? = lent_mut(ty)
 		let changes = changed != null
+		// **A parameter not written `mut` is not changed** (ADR-094 D3), as a
+		// named function's is not: a write door's block, and a lambda not
+		// handed to a `std` method whose parameter has a known type that is
+		// not a `mut` one (#3335).
+		let own = !self.flow.at_a_std_lambda && !changes && !ty.is_unknown()
+		let asked = !written && (self.flow.at_a_write_door || own)
 		let mut local = CheckLocal::free(
 			world.words.resolve(name).clone(),
 			changed ?? ty,
