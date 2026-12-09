@@ -160,7 +160,8 @@
 20-nikaia-advance.md #33 refused (a body) [NK1117]  let page = mirrors.par_iter(limit: 4, race: task::Race:…
 20-nikaia-advance.md #34 fragment (as written)  let table = b.par_pieces(b'\n').fold(Table, fn(t, piece…
 20-nikaia-advance.md #35 refused (a body) [NK1101,NK1117,NK1181,NK2127]  async(limit: 4) {
-20-nikaia-advance.md #36 fragment (as written) [sketch]  use std::supervisor
+20-nikaia-advance.md #36 refused (a body) [NK1117]  let s = task::Steps()
+20-nikaia-advance.md #37 fragment (as written) [sketch]  use std::supervisor
 30-nikaia-tooling.md #1 lowered (as written)  extern(library: "sqlite3") {
 30-nikaia-tooling.md #2 refused (as written) [NK1117]  test "a blank line is counted" {
 30-nikaia-tooling.md #3 lowered (as written)  fn divide(a: i64, b: i64) -> i64 sync {
