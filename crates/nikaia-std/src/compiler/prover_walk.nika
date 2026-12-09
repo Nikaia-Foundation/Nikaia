@@ -853,20 +853,36 @@ fn prover_block(
 			Stmt::While { .. } => true,
 			else => false,
 		}
+		// **A loop's fills read again past it are the same** where neither
+		// they nor its walk changed the sets they read: the walk reads only
+		// the statement, the sets and what `prove_run` fixed before it.
+		let mut fills: collections::BTreeMap[String, String] = collections::BTreeMap()
+		let mut carried_fills: collections::BTreeMap[String, String] = collections::BTreeMap()
+		let mut kept = false
+		let mut tainted: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut sources: collections::BTreeMap[String, String] = collections::BTreeMap()
+		let mut carried_kept = false
+		let mut carried: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut carried_from: collections::BTreeMap[String, String] = collections::BTreeMap()
 		if looped {
-			prover_filled(
-				scope,
-				outside_fills(
-					stmt.node,
-					scope.tainted,
-					scope.sources,
-					words,
-					library,
-					walk.state,
-					holes_of,
-				),
+			tainted = scope.tainted.clone()
+			sources = scope.sources.clone()
+			fills = outside_fills(
+				stmt.node,
+				scope.tainted,
+				scope.sources,
+				words,
+				library,
+				walk.state,
+				holes_of,
 			)
-			prover_carried_fills(walk, stmt.node, scope, words, library, holes_of)
+			prover_filled(scope, fills)
+			kept = tainted == scope.tainted && sources == scope.sources
+			carried = scope.carried.clone()
+			carried_from = scope.carried_from.clone()
+			carried_fills = prover_carried_found(walk, stmt.node, scope, words, library, holes_of)
+			prover_carry_fills(scope, carried_fills)
+			carried_kept = carried == scope.carried && carried_from == scope.carried_from
 		}
 		raw_sink_option_list(walk, stmt.node, scope, words, library, holes_of, ask, written_of)
 		if prover_stmt(
@@ -897,9 +913,8 @@ fn prover_block(
 			else => false,
 		}
 		if changes {
-			prover_filled(
-				scope,
-				outside_fills(
+			if !(kept && tainted == scope.tainted && sources == scope.sources) {
+				fills = outside_fills(
 					stmt.node,
 					scope.tainted,
 					scope.sources,
@@ -907,9 +922,20 @@ fn prover_block(
 					library,
 					walk.state,
 					holes_of,
-				),
-			)
-			prover_carried_fills(walk, stmt.node, scope, words, library, holes_of)
+				)
+			}
+			prover_filled(scope, fills)
+			if !(carried_kept && carried == scope.carried && carried_from == scope.carried_from) {
+				carried_fills = prover_carried_found(
+					walk,
+					stmt.node,
+					scope,
+					words,
+					library,
+					holes_of,
+				)
+			}
+			prover_carry_fills(scope, carried_fills)
 		}
 		prover_follow_mutables(walk, stmt.node, stmt.span, scope, untracked, pinned, program, words)
 		// A statement that may leave for some states and not for others
@@ -3054,18 +3080,18 @@ fn prover_filled(mut scope: ProverScope, fills: ref collections::BTreeMap[String
 /// **A list a statement fills from a parameter reads that parameter**
 /// (#3354): `args.push(p.clone())` hands the option sink of `p` to an
 /// element read back from `args`, as `prover_filled` hands its taint.
-fn prover_carried_fills(
+fn prover_carried_found(
 	walk: ref ProverWalk,
 	stmt: ref Stmt,
-	mut scope: ProverScope,
+	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
 	library: ref Ledger,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-) {
+) -> collections::BTreeMap[String, String] {
 	if scope.carried.is_empty() {
-		return
+		return collections::BTreeMap()
 	}
-	let fills = outside_fills(
+	return outside_fills(
 		stmt,
 		scope.carried,
 		scope.carried_from,
@@ -3074,6 +3100,11 @@ fn prover_carried_fills(
 		walk.state,
 		holes_of,
 	)
+}
+
+/// The names `prover_carried_found` found filled carry the parameter of
+/// their source.
+fn prover_carry_fills(mut scope: ProverScope, fills: ref collections::BTreeMap[String, String]) {
 	for (n, from) in fills {
 		let parameter = scope.carried_from[from] ?? continue
 		if parameter == from {

@@ -496,7 +496,11 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
                     if !source.is_empty() { named.insert(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::Text::from(source.to_string())); }
                 } else { seen.remove(nikaia_std::index::as_text(&n)); }
             }
-            for _ in 0..2 { outside_fills_block(body, &mut seen, &mut named, &inner, fills, words, library, state, &mut &mut *holes_of, blocks); }
+            for turn in 0..2 {
+                let before = seen.len() as i64;
+                outside_fills_block(body, &mut seen, &mut named, &inner, fills, words, library, state, &mut &mut *holes_of, blocks);
+                if turn == 0 && (seen.len() as i64) == before { break; }
+            }
             for n in seen.iter() {
                 if !inner.contains(nikaia_std::index::as_text(&n)) || locals.contains(nikaia_std::index::as_text(&n)) {
                     if !tainted.contains(nikaia_std::index::as_text(&n)) {
@@ -512,7 +516,11 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
             return;
         },
         Stmt::While { body, .. } => {
-            for _ in 0..2 { outside_fills_block(body, tainted, sources, &locals, fills, words, library, state, &mut &mut *holes_of, blocks); }
+            for turn in 0..2 {
+                let before = tainted.len() as i64;
+                outside_fills_block(body, tainted, sources, &locals, fills, words, library, state, &mut &mut *holes_of, blocks);
+                if turn == 0 && (tainted.len() as i64) == before { break; }
+            }
             return;
         },
         Stmt::Assign { target, value, .. } => {
@@ -1195,7 +1203,7 @@ impl OutsideProof {
             },
             _ => { },
         }
-        let __keep_68933 = nikaia_std::tether::Keep::new();
+        let __keep_69369 = nikaia_std::tether::Keep::new();
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.operand_start(first, outside, words)
     }
