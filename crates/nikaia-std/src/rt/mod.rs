@@ -346,6 +346,25 @@ fn report(why: String) -> Config {
     crate::runtime::run_config::config_default()
 }
 
+/// **`main`'s body, and standard output emptied when a panic leaves it**
+/// (ADR-output-buffering-v1 D3.5, "on every end"; ADR-platform-layer-v1:
+/// the unwind is a platform primitive, no decision in it).
+///
+/// The panic hook empties the buffer before the unwind (D3.3), but what the
+/// unwind's drops print comes after it, and [`Started::finish`] is not
+/// reached. So the emitted `main` runs its body here: on a panic the buffer is
+/// emptied as a step of this path, not a `Drop` (ADR-348 D2), and the panic
+/// goes on as it would have.
+pub fn main_body<T>(body: impl FnOnce() -> T) -> T {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+        Ok(outcome) => outcome,
+        Err(panic) => {
+            crate::io::out_point();
+            std::panic::resume_unwind(panic)
+        }
+    }
+}
+
 /// What [`start`] hands back: the drain, as a value a generated `main` holds.
 ///
 /// Not a `Drop` guard, deliberately. ADR-297 D6's drain has an outcome - it

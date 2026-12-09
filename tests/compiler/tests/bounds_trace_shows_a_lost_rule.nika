@@ -1,0 +1,37 @@
+// #3491: `check --bounds --bounds-trace LINE` names a found rule the type
+// does not hold where a goal on that line needs it: the rule, the method
+// whose check walk lost it, the line of the statement that broke it and the
+// goals left open there. `insert` writes `place[v]` on line 10 without
+// `place[v] < 0`, so a value inserted twice breaks the pair of `heap` and
+// `place` (the goal `... || v != -1 && self.place[v] < 0`), and line 24's
+// `self.heap[self.place[v]]` stays checked.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let program = "struct H { heap: Vec[i64], place: Vec[i64] }\n\nimpl H {\n\tfn grow(mut self) sync {\n\t\tself.place.push(-1)\n\t}\n\n\tfn insert(mut self, v: i64) sync {\n\t\tif v >= 0 && v < self.place.len() {\n\t\t\tself.place[v] = self.heap.len()\n\t\t\tself.heap.push(v)\n\t\t}\n\t}\n\n\tfn put(mut self, i: i64, u: i64) sync {\n\t\tif i >= 0 && i < self.heap.len() && u >= 0 && u < self.place.len() {\n\t\t\tself.heap[i] = u\n\t\t\tself.place[u] = i\n\t\t}\n\t}\n\n\tfn at(self, v: i64) -> i64 sync {\n\t\tif v >= 0 && v < self.place.len() && self.place[v] >= 0 {\n\t\t\treturn self.heap[self.place[v]]\n\t\t}\n\t\treturn -1\n\t}\n}\n\nfn main() throws {\n\tlet mut h = H { heap: [], place: [] }\n\th.grow()\n\th.grow()\n\th.insert(1)\n\th.put(0, 1)\n\tprintln(f\"{h.at(1)}\")\n}\n"
+    fs::write("main.nika", tmp, program)
+    let out = process::run(nikaia, ["check", "--bounds", "--bounds-trace", "24", "main.nika"]; dir: tmp.path().to_text()).stdout.clone()
+    // The pair rule's row from `insert` and the goals under it, not the
+    // other rows, which other prover work changes.
+    let mut shown = false
+    for line in out.lines() {
+        if line.starts_with("  lost rule H: pair heap place in `insert`") {
+            shown = true
+        } else if !line.starts_with("    goal") {
+            shown = false
+        }
+        if shown {
+            println(line)
+        }
+    }
+}

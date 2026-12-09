@@ -487,6 +487,21 @@ struct BoundsWalk {
 	/// failed may then be the cap's, and `rules_holding` checks it again
 	/// with fewer rules (#2786).
 	rule_evicted: bool,
+	/// **Where a checking walk lost each rule, under `--bounds-trace`**
+	/// (#3491): by the rule's index, the row `rules_lost` wrote at the
+	/// statement that broke it, the goals left open there with it; the
+	/// open goals of the statement being walked are `rule_open`, and the
+	/// method checked is `rule_method`. Never put back by `bounding_back`:
+	/// `rules_check` keeps the rows of the rules still failed at the end.
+	rule_lost_rows: collections::BTreeMap[i64, String],
+	rule_open: Vec[i64],
+	rule_open_at: i64,
+	rule_method: String,
+	/// **The rules the settle found lost, with the row of the walk that
+	/// lost them** (#3491): filled only where `--bounds-trace` asks about a
+	/// line of this body; `bounding_traced` shows those a goal left open
+	/// names the lists of.
+	rule_lost: Vec[(BoundsRule, String)],
 	/// **The rules each loop around the walk was given at its head**, as
 	/// the value they hold of (`self` or a value a builder builds) and the
 	/// rule's index, innermost last (`rules_loop_entry`, #1925, #2063):
@@ -1117,6 +1132,11 @@ fn bounding_new(
 		rule_failed: collections::BTreeSet(),
 		rule_given: collections::BTreeSet(),
 		rule_evicted: false,
+		rule_lost_rows: collections::BTreeMap(),
+		rule_open: [],
+		rule_open_at: -1,
+		rule_method: String(),
+		rule_lost: [],
 		rule_loops: [],
 		pair_pending: [],
 		pair_extra: [],
@@ -2050,9 +2070,7 @@ fn bounding_traced(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64, prov
 	}
 	let mut rules: Vec[String] = []
 	for rule in walk.rules {
-		rules.push(if rule.times == 1 { f"{rule.owner}: {rule.kind} {rule.a} {rule.b}" } else {
-			f"{rule.owner}: {rule.kind} {rule.a} {rule.times}*{rule.b}"
-		})
+		rules.push(bounding_rule_text(rule))
 	}
 	let held = if known.is_empty() { "none" } else { known.join(", ") }
 	let found = if rules.is_empty() { "none" } else { rules.join(", ") }
@@ -2063,6 +2081,39 @@ fn bounding_traced(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64, prov
 		walk,
 		f"  goal {walk.arena.text(goal)}: {verdict}\n    facts ({known.len()} asked; {connected} connected of {facts.facts.len()} held, {facts.evicted} evicted by the cap of {most_held()}): {held}\n    rules: {found}",
 	)
+	if proved {
+		return
+	}
+	// **The found rules this goal names that the type does not hold**
+	// (#3491): each with where the walk that checked it lost it.
+	let text = walk.arena.text(goal)
+	for (rule, row) in walk.rule_lost.clone() {
+		if bounding_rule_named(text, rule)
+			&& !walk.rules.iter().any(fn(held) {
+				held.owner == rule.owner && rules_key(held) == rules_key(rule)
+			}) {
+				bounding_trace_row(walk, row)
+			}
+	}
+}
+
+/// A rule as `--bounds-trace` writes it: its type, kind and lists.
+fn bounding_rule_text(rule: ref BoundsRule) -> String {
+	return if rule.times == 1 { f"{rule.owner}: {rule.kind} {rule.a} {rule.b}" } else {
+		f"{rule.owner}: {rule.kind} {rule.a} {rule.times}*{rule.b}"
+	}
+}
+
+/// Whether the text of a goal reads one of the lists `rule` is about, by
+/// an element or its length.
+fn bounding_rule_named(text: ref String, rule: ref BoundsRule) -> bool {
+	for list in [rule.a.clone(), rule.b.clone()] {
+		if !list.is_empty()
+			&& (text.contains(f".{list}[") || text.contains(f".{list}.len()")) {
+				return true
+			}
+	}
+	return false
 }
 
 /// **A row of a loop's invariant search** (#1669), where `--bounds-trace`
@@ -2181,6 +2232,33 @@ fn bounding_proves(
 /// (`bounding_proves_goal`): kept whatever it comes to, another only where
 /// proved (ADR-270 D19 as amended on #2977).
 fn bounding_proves_as(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	goal: i64,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	check: bool,
+) -> bool {
+	let proved = bounding_proves_asked(walk, facts, goal, ask, check)
+	if !proved && walk.checking && walk.trace.len() == 2 {
+		bounding_rule_open(walk, goal)
+	}
+	return proved
+}
+
+/// **A goal a checking walk left open, under `--bounds-trace`** (#3491):
+/// kept in `rule_open` for the statement being walked, which `rules_lost`
+/// names where that statement loses a rule.
+fn bounding_rule_open(mut walk: BoundsWalk, goal: i64) {
+	if walk.rule_open_at != walk.at {
+		walk.rule_open.clear()
+		walk.rule_open_at = walk.at
+	}
+	if !walk.rule_open.contains(goal) {
+		walk.rule_open.push(goal)
+	}
+}
+
+fn bounding_proves_asked(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
 	goal: i64,
