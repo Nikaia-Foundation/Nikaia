@@ -1026,6 +1026,7 @@ dependencies = [
  "proven-index",
  "rayon",
  "tether",
+ "text-key",
  "winnow-grammar",
 ]
 
@@ -1048,6 +1049,7 @@ name = "tether"
 version = "0.1.0"
 dependencies = [
  "hashbrown 0.17.1",
+ "text-key",
 ]
 
 [[package]]

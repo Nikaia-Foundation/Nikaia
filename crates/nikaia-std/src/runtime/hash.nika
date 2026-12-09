@@ -117,27 +117,14 @@ pub fn text_words(bytes: Bytes) -> (i64, u64, u64) sync {
     return (TEXT_EMPTY, 0, 0)
 }
 
-/// `hash_short` of a key of `len` bytes whose words `text_words` gave.
+/// **`hash_short` of a key of `len` bytes whose words `text_words` gave**:
+/// the map's hash of a short text or byte-run key under the fast hasher
+/// (`map.rs`), worked out from what the compare reads too (#3346). The map
+/// reads every such key it stores the same way, so this is the whole hash:
+/// no Fx round after it, and no `0xff` or length before it.
 @inline(always)
-fn short_mix(len: i64, first: u64, last: u64) -> u64 sync {
+pub fn short_mix(len: i64, first: u64, last: u64) -> u64 sync {
     return multiply_mix(SEED1 ^ first, SEED2 ^ last) ^ (len as u64)
-}
-
-/// **`fx_text` of a key of up to 16 bytes, from its words** (`text_words`):
-/// the map's hash of a short text key under the fast hasher, worked out from
-/// what the compare reads too (#3346).
-@inline(always)
-pub fn text_hash(len: i64, first: u64, last: u64) -> u64 sync {
-    return fx_finish(fx_add(fx_add(0, short_mix(len, first, last)), 0xff))
-}
-
-/// **`fx_slice` of a key of up to 16 bytes, from its words**: the map's hash
-/// of a short byte-run key (`[u8]`, `Vec[u8]`) under the fast hasher. A run
-/// of bytes is hashed as Rust's `[u8]` is, its length first, then its bytes,
-/// so the map's own hash of such a key is the hasher's (`hash_one`).
-@inline(always)
-pub fn slice_hash(len: i64, first: u64, last: u64) -> u64 sync {
-    return fx_finish(fx_add(fx_add(0, len as u64), short_mix(len, first, last)))
 }
 
 /// **Whether `stored` is the key of `len` bytes whose class and words
@@ -207,8 +194,7 @@ pub fn hash_long(bytes: Bytes) -> u64 sync {
     return long_mix(bytes)
 }
 
-/// `hash_long`'s work, inline, so the long hashes of the map (`long_text_hash`,
-/// `long_slice_hash`) are one call, not two.
+/// `hash_long`'s work, inline in it, so a long hash is one call, not two.
 @inline(always)
 fn long_mix(bytes: Bytes) -> u64 sync {
     let len = bytes.len()
@@ -228,55 +214,6 @@ fn long_mix(bytes: Bytes) -> u64 sync {
     s0 ^= bytes.u64_le(len - 16)
     s1 ^= bytes.u64_le(len - 8)
     return multiply_mix(s0, s1) ^ (len as u64)
-}
-
-/// **What `FxHasher` gives a text** (`str`'s `Hash`: the bytes, then the
-/// byte `0xff`), worked out without a hasher: the map's hash of a text key
-/// under the fast hasher (`map.rs`'s `hash_of`). A key of up to 16 bytes is
-/// hashed inline, a longer one by the call.
-///
-/// **It has to be `FxHasher`'s value** (#3347): a program's `String` key is a
-/// block's text (`block::Text`), which the map cannot read as bytes, so the
-/// map hashes it through `FxHasher` and the `str`'s `Hash`, while a `str`
-/// looked up in the same map comes here. Without the `0xff` round the two
-/// differ and the lookup misses (`a_cloned_get_over_either_map_gives_the_value`
-/// and 13 more tests of `tests/compiler`). The round cannot leave `FxHasher`
-/// either: `Hasher::write_str`, the one hook for it, is unstable (ADR-001 D1).
-@inline(always)
-pub fn fx_text(bytes: Bytes) -> u64 sync {
-    if bytes.len() <= 16 {
-        let (_, first, last) = text_words(bytes)
-        return text_hash(bytes.len(), first, last)
-    }
-    return long_text_hash(bytes)
-}
-
-/// `fx_text` of a key of more than 16 bytes, for a caller that knows the
-/// length class already (`map.rs`'s long arm), so the length is not asked
-/// twice. Out of line: inlined into a map's loop it holds registers every
-/// key pays for (1BRC: 2 instructions a row more), and one call does the
-/// whole hash.
-@inline(never)
-pub fn long_text_hash(bytes: Bytes) -> u64 sync {
-    return fx_finish(fx_add(fx_add(0, long_mix(bytes)), 0xff))
-}
-
-/// **The fast hasher's hash of a byte-run key** (`[u8]`, `Vec[u8]`): its
-/// length, then its bytes, as Rust's `[u8]` writes them; the value
-/// `hash_one` gives a `Bytes` key too, so a view looked up among owned keys
-/// finds them.
-pub fn fx_slice(bytes: Bytes) -> u64 sync {
-    if bytes.len() <= 16 {
-        let (_, first, last) = text_words(bytes)
-        return slice_hash(bytes.len(), first, last)
-    }
-    return long_slice_hash(bytes)
-}
-
-/// `fx_slice` of a key of more than 16 bytes, as `long_text_hash`.
-@inline(never)
-pub fn long_slice_hash(bytes: Bytes) -> u64 sync {
-    return fx_finish(fx_add(fx_add(0, bytes.len() as u64), long_mix(bytes)))
 }
 
 /// What the fast hasher gives a run of bytes written alone: one step from a
@@ -308,7 +245,7 @@ fn key_changed(len: i64, at: i64) -> Bytes sync {
 }
 
 /// **The map's one branch on a text key's length** (#3346) gives what the two
-/// it replaced gave: the hash `fx_text` gives, and a compare that holds for
+/// it replaced gave: the hash `hash_bytes` gives, and a compare that holds for
 /// the key itself and fails for a key one byte different, at every position,
 /// and for a key one byte longer or shorter, in every length class.
 test "a text key's words give its hash and its compare" {
@@ -318,9 +255,7 @@ test "a text key's words give its hash and its compare" {
         let longer = key_of(len + 1, 1, 1)
         if len > 16 {
             assert(class == TEXT_LONG)
-            assert(fx_slice(key) == fx_finish(fx_add(fx_add(0, len as u64), hash_long(key))))
-            assert(long_slice_hash(key) == fx_slice(key))
-            assert(long_text_hash(key) == fx_text(key))
+            assert(hash_bytes(key) == hash_long(key))
             assert(same_long(key, key_of(len, 1, 1)))
             assert(!same_long(key, longer))
             assert(!same_long(longer, key))
@@ -328,12 +263,7 @@ test "a text key's words give its hash and its compare" {
                 assert(!same_long(key, key_changed(len, at)))
             }
         } else {
-            let hash = fx_finish(fx_add(fx_add(0, hash_short(key)), 0xff))
-            assert(text_hash(len, first, last) == hash)
-            assert(fx_text(key) == hash)
-            let as_slice = fx_finish(fx_add(fx_add(0, len as u64), hash_short(key)))
-            assert(slice_hash(len, first, last) == as_slice)
-            assert(fx_slice(key) == as_slice)
+            assert(short_mix(len, first, last) == hash_bytes(key))
             assert(same_text(class, key_of(len, 1, 1), len, first, last))
             assert(!same_text(class, longer, len, first, last))
             for shorter in 0..<len {

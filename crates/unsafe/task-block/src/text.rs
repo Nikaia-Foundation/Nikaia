@@ -200,6 +200,23 @@ impl Text {
         &self.bytes
     }
 
+    /// **The bytes of `x` where `T` is `Text`**, `None` for every other type
+    /// (`text_key::same`, a constant once inlined): how a map that holds keys
+    /// of any type reads a text key's bytes to hash them itself (`nikaia-std`'s
+    /// `map.rs`). They are the bytes `Text`'s `Hash` and `==` read, as its
+    /// `str`'s.
+    #[inline(always)]
+    pub fn bytes_of<T: ?Sized>(x: &T) -> Option<&[u8]> {
+        if text_key::same::<T, Text>() {
+            // SAFETY: `T`'s id is `Text`'s, and `Text` has no lifetime that
+            // the id could have left out, so `T` is `Text`: sized, and a thin
+            // cast keeps the address. The bytes are borrowed for the borrow of
+            // `x`.
+            return Some(unsafe { &*(x as *const T as *const Text) }.as_bytes());
+        }
+        None
+    }
+
     /// Its bytes, as the list they are.
     #[inline]
     pub fn into_bytes(self) -> List<u8> {
@@ -1085,5 +1102,15 @@ mod tests {
         );
         assert_eq!(format(at, format_args!("plain")), "plain");
         assert!(!format(at, format_args!("{n}")).is_outside());
+    }
+
+    #[test]
+    fn bytes_of_reads_the_bytes_of_a_text_and_of_nothing_else() {
+        let block = Block::default();
+        let _in = enter(&block);
+        let text = Text::from_str_in("Grüße", Place::Block);
+        assert_eq!(Text::bytes_of(&text), Some("Grüße".as_bytes()));
+        assert_eq!(Text::bytes_of("Grüße"), None);
+        assert_eq!(Text::bytes_of(&String::from("Grüße")), None);
     }
 }
