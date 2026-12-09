@@ -90,12 +90,16 @@ impl Admission for Adaptive {
 		self.window = self.window.saturating_add(load.ended.max(0))
 		// Rule 3: no more than twice the rate times the shortest time,
 		// both read over the tasks that ended since the last decision;
-		// never below the start.
+		// never below the start. The product is rounded up: tasks that
+		// run one after another give one task in flight, a product just
+		// under two, and rounded down that would hold a window of one
+		// shut although rule 2 opens it.
 		if load.ended > 0 {
 			let elapsed = load.elapsed.in_nanos().max(1)
-			let product = load.ended
+			let product = (load.ended
 				.saturating_mul(2)
 				.saturating_mul(load.shortest.in_nanos().max(0))
+				.saturating_add(elapsed - 1))
 				/ elapsed
 			self.window = self.window.min(product).max(self.opened)
 		}
