@@ -38,12 +38,14 @@ grammar Measurements {
     // An uppercase rule is *lexical*: nothing is skipped between its parts, so
     // "Hamburg " with a trailing blank is a station of its own.
     //
-    // The `String` is a slice of the input, never a copy.
+    // `bytes(...)` hands over the name as a slice of the input's bytes, never
+    // a copy, and not checked as UTF-8: that happens once per station, where
+    // it is printed (`text()` in `main`), not once per row.
     //
     // The scan stops at the `;` or at `frame_end`, the line end that
     // MEASUREMENT below declares. A plain `until(";")` could run into the next
     // line, and the compiler rejects it here.
-    rule NAME -> String = s:until(";" | frame_end) -> { s }
+    rule NAME -> ref Bytes = s:bytes(until(";" | frame_end)) -> { s }
 
     // Temperatures always carry exactly one decimal, so they are parsed as
     // tenths and all the arithmetic stays in integers until printing.
@@ -81,7 +83,7 @@ grammar Measurements {
 }
 
 struct Reading {
-    name: String,
+    name: ref Bytes,
     temp: i32,
 }
 
@@ -127,7 +129,7 @@ impl Stats {
 // The stations seen so far and their statistics. The keys are slices of the
 // input too.
 struct Summary {
-    stations: collections::HashMap[String, Stats],
+    stations: collections::HashMap[ref Bytes, Stats],
 }
 
 impl Summary {
@@ -135,7 +137,7 @@ impl Summary {
         return Summary { stations: collections::HashMap() }
     }
 
-    fn record(mut self, m: Reading) {
+    fn record(mut self, keep m: Reading) {
         self.stations
             .entry(m.name)
             .and_modify fn (stats) { stats.add(m.temp) }
@@ -179,7 +181,10 @@ fn main() throws {
     // The whole parse. With no `catch`, a bad line leaves `main` through
     // `throws` and ends the program with an error that gives its line number
     // in the whole file, even when the file was parsed in pieces.
-    let totals = Measurements::file(data)
+    // The grammar reads the mapped file as `Bytes`, so the file is not checked
+    // as UTF-8 as a whole.
+    let bytes: Bytes = data
+    let totals = Measurements::file(bytes)
 
     let mut names = totals.stations.keys().collect()
     names.sort()
@@ -188,8 +193,10 @@ fn main() throws {
         .map fn(name) {
             // A map lookup gives a `Stats?` that may be absent. `??` supplies
             // the other case; the key came from this map, so it cannot happen.
-            let s = totals.stations[name] ?? panic(f"{name} was a key a moment ago")
-            f"{name}={tenths(s.min as i64)}/{tenths(s.mean())}/{tenths(s.max as i64)}"
+            // `text()` checks the name as UTF-8 and fails, leaving `main`,
+            // where it is not.
+            let s = totals.stations[name] ?? panic(f"{name.text_lossy()} was a key a moment ago")
+            f"{name.text()}={tenths(s.min as i64)}/{tenths(s.mean())}/{tenths(s.max as i64)}"
         }
         .join(", ")
 

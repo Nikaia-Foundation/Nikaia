@@ -1,5 +1,5 @@
-//! **Whether a key type is text, decided per type when compiling**, and the
-//! key's bytes where it is ([ADR-grammar-lowering-v1](../../../../docs/specification/adr/adr-grammar-lowering-v1.md)
+//! **Whether a key type is text or a run of bytes, decided per type when
+//! compiling**, and the key's bytes where it is ([ADR-grammar-lowering-v1](../../../../docs/specification/adr/adr-grammar-lowering-v1.md)
 //! D5).
 //!
 //! The caller is `nikaia-std`'s map (`map.rs`): one type for every key, which
@@ -27,6 +27,7 @@ use alloc::boxed::Box;
 use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::any::TypeId;
 use core::marker::PhantomData;
 
@@ -124,6 +125,49 @@ pub fn bytes<T: ?Sized>(x: &T) -> Option<&[u8]> {
     None
 }
 
+/// Whether `T` is one of the byte-run types [`slice_bytes`] reads.
+#[inline(always)]
+pub fn is_slice<T: ?Sized>() -> bool {
+    same::<T, [u8]>()
+        || same::<T, &[u8]>()
+        || same::<T, Vec<u8>>()
+        || same::<T, &Vec<u8>>()
+        || same::<T, Box<[u8]>>()
+}
+
+/// The bytes of `x` where `T` is a run of bytes: `[u8]`, `&[u8]`, `Vec<u8>`,
+/// `&Vec<u8>` or `Box<[u8]>`. `None` for every other type, text included.
+/// They are the bytes `[u8]`'s `Hash` and `==` read; its `Hash` writes the
+/// length first, which a caller hashing them itself must do too.
+#[inline(always)]
+pub fn slice_bytes<T: ?Sized>(x: &T) -> Option<&[u8]> {
+    if same::<T, [u8]>() {
+        // SAFETY: `T` is `[u8]`, so `&T` is `&[u8]`: the same reference, the
+        // same length in its metadata. Never reached for a sized `T`.
+        return Some(unsafe { core::mem::transmute_copy::<&T, &[u8]>(&x) });
+    }
+    // The rest are sized: a thin cast keeps the address, as in `bytes`.
+    let p = x as *const T;
+    if same::<T, &[u8]>() {
+        // SAFETY: `T` is `&[u8]` up to its lifetime; the bytes it points to
+        // outlive the borrow of `x` that the result is tied to.
+        return Some(unsafe { *(p as *const &[u8]) });
+    }
+    if same::<T, Vec<u8>>() {
+        // SAFETY: `T` is `Vec<u8>`.
+        return Some(unsafe { &*(p as *const Vec<u8>) }.as_slice());
+    }
+    if same::<T, &Vec<u8>>() {
+        // SAFETY: `T` is `&Vec<u8>` up to its lifetime, as for `&[u8]`.
+        return Some(unsafe { *(p as *const &Vec<u8>) }.as_slice());
+    }
+    if same::<T, Box<[u8]>>() {
+        // SAFETY: `T` is `Box<[u8]>`.
+        return Some(unsafe { &**(p as *const Box<[u8]>) });
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,6 +201,24 @@ mod tests {
         assert_eq!(bytes(&'a'), None);
         assert!(!is_text::<&&str>());
         assert!(is_text::<&'static str>());
+    }
+
+    #[test]
+    fn every_byte_run_type_gives_its_bytes() {
+        let owned: Vec<u8> = b"Hamburg".to_vec();
+        let view: &[u8] = &owned;
+        assert_eq!(slice_bytes(view), Some(&b"Hamburg"[..]));
+        assert_eq!(slice_bytes(&view), Some(&b"Hamburg"[..]));
+        assert_eq!(slice_bytes(&owned), Some(&b"Hamburg"[..]));
+        assert_eq!(slice_bytes(&&owned), Some(&b"Hamburg"[..]));
+        let boxed: Box<[u8]> = view.into();
+        assert_eq!(slice_bytes(&boxed), Some(&b"Hamburg"[..]));
+        assert_eq!(slice_bytes(&b""[..]), Some(&b""[..]));
+        assert_eq!(slice_bytes("Hamburg"), None);
+        assert_eq!(slice_bytes(&7_i64), None);
+        assert!(is_slice::<&'static [u8]>());
+        assert!(!is_slice::<&&[u8]>());
+        assert!(!is_text::<[u8]>());
     }
 
     #[test]
