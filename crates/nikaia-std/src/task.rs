@@ -58,7 +58,7 @@ impl Admission for Adaptive {
         self.window = self.window.saturating_add(load.ended.max(0));
         if load.ended > 0 {
             let elapsed = load.elapsed.in_nanos().max(1);
-            let product = load.ended.saturating_mul(2).saturating_mul(load.shortest.in_nanos().max(0)) / elapsed;
+            let product = load.ended.saturating_mul(2).saturating_mul(load.shortest.in_nanos().max(0)).saturating_add(elapsed - 1) / elapsed;
             self.window = self.window.min(product).max(self.opened);
         }
         let room = (self.window - load.running.max(0)).max(0);

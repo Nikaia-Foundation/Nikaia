@@ -1,0 +1,67 @@
+// A list whose elements the lowering lends from a place, filled by pushes
+// or a literal, ends at its last use, so the place may change after it
+// (#3319, ADR-views-v4 D9): a block's `List` has no `#[may_dangle]` drop.
+struct N { raw: String }
+struct E { v: String }
+
+fn make(word: ref String) -> String {
+	let mut s = String()
+	s.push_str(word)
+	return s
+}
+
+fn structs_pushed() throws {
+	let mut ns = [N { raw: make("abc def") }]
+	let mut es: Vec[E] = []
+	es.push(E { v: ns[0].raw })
+	println(es[0].v)
+	ns[0].raw = make("ghi")
+	println(ns[0].raw)
+}
+
+fn structs_in_a_literal() throws {
+	let mut ns = [N { raw: make("jkl") }]
+	let es = [E { v: ns[0].raw }]
+	println(es[0].v)
+	ns[0].raw = make("mno")
+	println(ns[0].raw)
+}
+
+fn texts_pushed() throws {
+	let mut ns = [N { raw: make("pqr") }]
+	let mut es: Vec[String] = []
+	es.push(ns[0].raw)
+	println(es[0])
+	ns[0].raw = make("stu")
+	println(ns[0].raw)
+}
+
+fn views_pushed() throws {
+	let mut ns = [N { raw: make("vwx") }]
+	let mut es: Vec[ref String] = []
+	es.push(ns[0].raw)
+	println(es[0])
+	ns[0].raw = make("yz")
+	println(ns[0].raw)
+}
+
+// Moved in an `if` at its last use, the list is not dropped after it.
+fn moved_in_an_if(mut all: Vec[String], go: bool) throws {
+	let mut ns = [N { raw: make("moved") }]
+	let es: Vec[String] = [make("own")]
+	if go {
+		all.extend(es)
+	}
+	ns[0].raw = make("after")
+	println(ns[0].raw)
+}
+
+fn main() throws {
+	structs_pushed()
+	structs_in_a_literal()
+	texts_pushed()
+	views_pushed()
+	let mut all: Vec[String] = []
+	moved_in_an_if(all, true)
+	println(all.len())
+}

@@ -1,7 +1,9 @@
 // A group that writes neither `limit:` nor `admission:` is under std's
-// strategy too (ADR-async-v7 D18, D37, #986): while the main line waits for one
-// task, the others of the group run, so the short task has ended when the long
-// one is joined.
+// strategy too (ADR-async-v7 D18, D37, D50, #986): while the main line waits
+// for one task, the others the window admits run, so the short task has ended
+// when the long one is joined. The short one is started first: the window
+// starts at `task::cores()` (D50 rule 1), which is one place on one core, and
+// its end opens the long one's place.
 use std::time
 
 fn long(n: i64) -> i64 {
@@ -18,8 +20,8 @@ fn short(done: SharedMut[i64]) -> i64 {
 fn main() throws {
 	let done = SharedMut(0)
 	let total = async {
-		let a = async long(1)
 		let b = async short(done)
+		let a = async long(1)
 		let first = a
 		println(f"after the long one, {done.get()} short ended")
 		first + b

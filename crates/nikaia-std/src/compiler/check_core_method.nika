@@ -239,6 +239,14 @@ fn check_core_method_literal(mut state: CheckState, receiver: ref Expr, on: Ty) 
 		else => false,
 	}
 	if !unknown {
+		// **A float written as a receiver is an `f64`** (Part I 2.2), and
+		// the language below names no method on a float it cannot type:
+		// the type is written on its literals.
+		if on == check_core_method_named("f64") {
+			for literal in check_core_method_float_literals(receiver) ?? [] {
+				state.facts.unsigned_literals.insert(literal, "f64")
+			}
+		}
 		return on
 	}
 	match receiver {
@@ -258,6 +266,27 @@ fn check_core_method_literal(mut state: CheckState, receiver: ref Expr, on: Ty) 
 		else => {},
 	}
 	return on
+}
+
+/// The float literals of a value written in float literals only (`2.0`,
+/// `-(2.0 + 1.5)`), whose type nothing below writes; `null` where any other
+/// part stands in it.
+pub fn check_core_method_float_literals(value: ref Expr) -> Vec[i64]? sync {
+	return match value {
+		Expr::LitFloat(_, _) => [id_of(value) as i64],
+		Expr::Unary { op, expr, .. } if op == UnaryOp::Neg => check_core_method_float_literals(
+			expr,
+		),
+		Expr::Binary { op, lhs, rhs, .. } if an_operation_of_one_type(op) => {
+			let mut left = check_core_method_float_literals(lhs) ?? return null
+			let right = check_core_method_float_literals(rhs) ?? return null
+			for literal in right {
+				left.push(literal)
+			}
+			left
+		},
+		else => null,
+	}
 }
 
 /// **A length `std` counts**: of a list, a run, text, a `Bytes` or a map.

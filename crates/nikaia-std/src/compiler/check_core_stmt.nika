@@ -2024,6 +2024,16 @@ fn check_core_stmt_let[H: CheckHost](
 		state.open_number_given(world, span.start as i64, value, span)
 		open = span.start as i64
 	}
+	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
+	// type is written (ADR-285 D4): the language below names no method on a
+	// float it cannot type (#3316).
+	let a_float = match bound {
+		Ty::Named { name, args, .. } => name == "f64" && args.len() == 0,
+		else => false,
+	}
+	if ty == null && a_float && check_core_method_float_literals(value) != null {
+		state.facts.number_lets.insert(span.start as i64, "f64")
+	}
 	// **A list written in numbers has one open number for its elements**
 	// (ADR-285 D34).
 	let mut element_at: i64? = null
@@ -5559,7 +5569,13 @@ fn check_core_block[H: CheckHost](
 /// - where a later statement than its last use reads what its value was made
 ///   of (moves, returns or writes it), the statement of the last use is
 ///   recorded in `facts.view_list_drops`, and the emitter drops the list
-///   right after it;
+///   right after it. What its value was made of is what its `let` reads and
+///   what method calls on it put in (`check_core_list_filled_from`, #3319).
+///   So is a list whose elements the lowering may make hold views
+///   (`check_core_a_list_of_lent_parts`: text, a struct with a text field)
+///   bound from a list literal (`check_core_a_fresh_list`), at a last use
+///   that is a call or a `let` (`check_core_stmt_a_plain_one`),
+///   unless a statement reads it into something that outlives it;
 /// - where a later `let` binds what it may view (a name read by a statement
 ///   that also reads the list), that `let` is recorded in
 ///   `facts.view_list_rebinds`, and the emitter binds the list again right
@@ -5582,20 +5598,39 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 				if names.len() == 1 {
 					let name = f"{world.words.resolve(names[0])}"
 					let views = check_core_a_list_of_views(state, name)
+					let text_list = check_core_holds_a_list_of_text(state, name)
+					let lent = !views
+						&& check_core_a_fresh_list(value)
+						&& check_core_a_list_of_lent_parts(state, name)
 					if check_core_view_list_bound_once(world, block, name)
-						&& (views || check_core_holds_a_list_of_text(state, name)) {
+						&& (views || lent || text_list) {
 							let mut last = at
 							let mut sources: collections::BTreeSet[String] = collections::BTreeSet()
 							names_in(value, world.words, sources)
+							let mut read_into_another = false
 							let mut later = at + 1
 							while later < count {
 								let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 								names_in_statement(block.stmts[later].node, world.words, read)
 								if read.contains(name) {
 									last = later
+									check_core_list_filled_from(
+										world,
+										block.stmts[later].node,
+										name,
+										sources,
+									)
+									if check_core_list_read_into_another(
+										world,
+										block.stmts[later].node,
+										name,
+									) {
+										read_into_another = true
+									}
 								}
 								later += 1
 							}
+							sources.remove(name)
 							let mut needed = false
 							later = last + 1
 							while later < count {
@@ -5608,7 +5643,10 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 								}
 								later += 1
 							}
-							if views
+							if (views
+									|| lent
+									&& !read_into_another
+									&& check_core_stmt_a_plain_one(block.stmts[last].node))
 								&& needed
 								&& !check_core_stmt_is_a_jump(block.stmts[last].node)
 								&& !check_core_stmt_hands_on(
@@ -5623,19 +5661,23 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 									ended.push(name.clone())
 									state.facts.view_list_drops.insert(key, ended)
 								}
-							let viewed_ty = if views { check_core_viewed_name(state, name) } else {
-								"String"
+							if views || text_list {
+								let viewed_ty = if views {
+									check_core_viewed_name(state, name)
+								} else {
+									"String"
+								}
+								check_core_view_list_rebound(
+									state,
+									world,
+									block,
+									name,
+									at,
+									last,
+									stmt.span.start as i64,
+									viewed_ty,
+								)
 							}
-							check_core_view_list_rebound(
-								state,
-								world,
-								block,
-								name,
-								at,
-								last,
-								stmt.span.start as i64,
-								viewed_ty,
-							)
 						}
 				}
 			},
@@ -7000,6 +7042,137 @@ fn check_core_a_list_of_views(state: ref CheckState, name: ref String) -> bool s
 			},
 		else => false,
 	}
+}
+
+/// **Whether `name` is bound to a list whose elements the lowering may make
+/// hold views** (#3319): `Vec[String]`, a tuple with a text part, or a
+/// struct with a text or view field (`struct E { v: String }` filled from a
+/// lent place is `E<'a> { v: &'a str }`). Such a list, a block's `List`,
+/// keeps what its elements view borrowed to its scope's end, as a list of
+/// views does (`check_core_view_lists_end`).
+fn check_core_a_list_of_lent_parts(state: ref CheckState, name: ref String) -> bool sync {
+	let found = state.binding(name) ?? return false
+	return match found.ty {
+		Ty::Named { name, args, view } => !view
+			&& name == "Vec"
+			&& args.len() == 1
+			&& check_core_ty_may_lend(state, args[0], 2),
+		else => false,
+	}
+}
+
+/// **Whether a statement is a call or a `let`** (#3319), the two
+/// whose handing on of a list `check_core_stmt_hands_on` reads whole: an
+/// `if` or a loop may move the list in its body (`guarded.thrown.extend(
+/// fails)`), and a drop after it would read a moved value.
+fn check_core_stmt_a_plain_one(stmt: ref Stmt) -> bool sync {
+	return match stmt {
+		Stmt::Expr(value) => match value {
+			Expr::Call { .. } => true,
+			Expr::MethodCall { .. } => true,
+			else => false,
+		},
+		Stmt::Let { value, .. } => match value {
+			Expr::If { .. } => false,
+			Expr::Match { .. } => false,
+			Expr::Block(_, _) => false,
+			else => true,
+		},
+		else => false,
+	}
+}
+
+/// Whether a `let`'s value is a list literal, a list the block makes and
+/// owns (`[]`, `[E { v: ns[0].raw }]`), not one a call or a lookup hands it.
+fn check_core_a_fresh_list(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::ListLit { .. } => true,
+		Expr::ListRepeat { .. } => true,
+		else => false,
+	}
+}
+
+/// Whether a value of `ty` may hold a view once lowered: text, a view, or a
+/// tuple or struct with such a part, `depth` structs deep.
+fn check_core_ty_may_lend(state: ref CheckState, ty: ref Ty, depth: i64) -> bool sync {
+	if check_core_ty_text_or_parts(ty) {
+		return true
+	}
+	match ty {
+		Ty::Named { name, view, .. } => {
+			if view {
+				return true
+			}
+			if depth == 0 {
+				return false
+			}
+			for field in state.structs.get(name)?.clone() ?? [] {
+				if check_core_ty_may_lend(state, field.ty, depth - 1) {
+					return true
+				}
+			}
+			return false
+		},
+		Ty::Tuple(parts) => return parts.iter().any(fn(part) {
+			check_core_ty_may_lend(state, part, depth)
+		}),
+		Ty::Nullable(inner) => return check_core_ty_may_lend(state, inner, depth),
+		else => return false,
+	}
+}
+
+/// **What a statement puts into the list `name`** (#3319): the names its
+/// arguments read where it is a method call on the list (`es.push(E { v:
+/// ns[0].raw })`), added to `sources`, the places the list may view besides
+/// those of its `let`.
+fn check_core_list_filled_from(
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	name: ref String,
+	mut sources: collections::BTreeSet[String],
+) sync {
+	match stmt {
+		Stmt::Expr(value) => match value {
+			Expr::MethodCall { receiver, args, .. } => {
+				if check_core_is_the_name(world, receiver, name) {
+					for arg in args {
+						names_in(arg, world.words, sources)
+					}
+				}
+			},
+			else => {},
+		},
+		else => {},
+	}
+}
+
+/// **Whether a statement reads the list `name` into something that outlives
+/// it** (#3319): a `let`, an assignment's value or the arguments of a method
+/// of another receiver. An element of a list of own text read so may be a
+/// view of the list, which a drop at the list's last use would end too
+/// early.
+fn check_core_list_read_into_another(
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	name: ref String,
+) -> bool sync {
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	match stmt {
+		Stmt::Let { value, .. } => names_in(value, world.words, read),
+		Stmt::Assign { value, .. } => names_in(value, world.words, read),
+		Stmt::Expr(value) => match value {
+			Expr::MethodCall { receiver, args, .. } => {
+				if !check_core_is_the_name(world, receiver, name) {
+					for arg in args {
+						names_in(arg, world.words, read)
+					}
+				}
+			},
+			else => {},
+		},
+		else => {},
+	}
+	return read.contains(name)
 }
 
 /// The group a block is, read before `check_async_block` takes the mark:
