@@ -399,6 +399,235 @@ impl<'a, T: 'a + Copy, I: Iterator<Item = &'a T>> Fanned for std::iter::Copied<I
 
 impl<'a, T: 'a + Clone, I: Iterator<Item = &'a T>> Fanned for std::iter::Cloned<I> {}
 
+/// **A slot's waker** (#3511): rung, it puts its slot on the list of woken
+/// slots once and wakes whoever polled the set last. A waker may ring on any
+/// thread, so the list is behind a lock.
+struct SlotWake {
+    slot: usize,
+    queued: AtomicBool,
+    woken: Arc<WokenSlots>,
+}
+
+/// The slots whose waker rang since the set last looked, and the waker of
+/// the task that polls the set.
+#[derive(Default)]
+struct WokenSlots {
+    slots: Mutex<Vec<usize>>,
+    parent: Mutex<Option<std::task::Waker>>,
+}
+
+fn held<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl std::task::Wake for SlotWake {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        // Already on the list: the set was woken when it was put there and
+        // polls the slot after taking it off, so this wake is seen.
+        if self.queued.swap(true, Atomic::AcqRel) {
+            return;
+        }
+        held(&self.woken.slots).push(self.slot);
+        let parent = held(&self.woken.parent).clone();
+        if let Some(parent) = parent {
+            parent.wake();
+        }
+    }
+}
+
+/// **The running tasks of a fan or a race, each polled only when it is due**
+/// (#3511): a slot per running task with a waker of its own, so a round polls
+/// the tasks whose waker rang, not every running one, and a step of n
+/// elements costs polls in n whatever its `limit`. A task polls once where it
+/// starts. `std`'s timers and I/O store no waker (`time::Sleeping`): as a
+/// task that runs in place does (`task::group`, #3251), a slot keeps the time
+/// its task asked for and whether it waits on I/O, and is due when that time
+/// has come, at every round while it waits on I/O, and at every round after a
+/// group crashed, so its cancel is seen. What the slots wait for is asked of
+/// the executor again after each round, as if they were polled themselves.
+/// A slot that ends is used again by the next start; a late wake of the task
+/// that held it polls its successor once more, which a future allows.
+struct Slots<K, F> {
+    tasks: Vec<Option<(K, std::pin::Pin<Box<F>>)>>,
+    wakers: Vec<(Arc<SlotWake>, std::task::Waker)>,
+    /// The time each slot's task asked for at its last poll.
+    until: Vec<Option<Instant>>,
+    /// The round each slot was last polled in: a slot due twice polls once.
+    polled: Vec<u64>,
+    round: u64,
+    free: Vec<usize>,
+    due: Vec<usize>,
+    taken: Vec<usize>,
+    times: std::collections::BinaryHeap<std::cmp::Reverse<(Instant, usize)>>,
+    io: Vec<usize>,
+    woken: Arc<WokenSlots>,
+    crashes: u64,
+    running: usize,
+}
+
+impl<K, F: std::future::Future> Slots<K, F> {
+    fn new() -> Self {
+        Slots {
+            tasks: Vec::new(),
+            wakers: Vec::new(),
+            until: Vec::new(),
+            polled: Vec::new(),
+            round: 0,
+            free: Vec::new(),
+            due: Vec::new(),
+            taken: Vec::new(),
+            times: std::collections::BinaryHeap::new(),
+            io: Vec::new(),
+            woken: Arc::default(),
+            crashes: crate::task::crashes(),
+            running: 0,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.running
+    }
+
+    fn is_empty(&self) -> bool {
+        self.running == 0
+    }
+
+    /// A task starts: it is polled at the next [`Slots::poll_due`].
+    fn push(&mut self, key: K, task: F) {
+        let slot = match self.free.pop() {
+            Some(slot) => slot,
+            None => {
+                let slot = self.tasks.len();
+                let wake = Arc::new(SlotWake {
+                    slot,
+                    queued: AtomicBool::new(false),
+                    woken: self.woken.clone(),
+                });
+                self.wakers
+                    .push((wake.clone(), std::task::Waker::from(wake)));
+                self.tasks.push(None);
+                self.until.push(None);
+                self.polled.push(0);
+                slot
+            }
+        };
+        self.tasks[slot] = Some((key, Box::pin(task)));
+        self.until[slot] = None;
+        self.running += 1;
+        self.due.push(slot);
+    }
+
+    /// Drops every running task, which cancels it.
+    fn clear(&mut self) {
+        for (slot, task) in self.tasks.iter_mut().enumerate() {
+            if task.take().is_some() {
+                self.free.push(slot);
+            }
+        }
+        self.running = 0;
+        self.due.clear();
+        self.times.clear();
+        self.io.clear();
+    }
+
+    /// Polls the tasks that are due, each once, and hands each that ended to
+    /// `ended`, which stops the round by returning `false`. Returns how many
+    /// ended.
+    fn poll_due(
+        &mut self,
+        cx: &mut std::task::Context<'_>,
+        mut ended: impl FnMut(K, F::Output) -> bool,
+    ) -> usize {
+        {
+            let mut parent = held(&self.woken.parent);
+            if !parent.as_ref().is_some_and(|w| w.will_wake(cx.waker())) {
+                *parent = Some(cx.waker().clone());
+            }
+        }
+        self.round += 1;
+        std::mem::swap(&mut self.taken, &mut *held(&self.woken.slots));
+        self.due.append(&mut self.taken);
+        self.due.append(&mut self.io);
+        let now = Instant::now();
+        while let Some(&std::cmp::Reverse((at, slot))) = self.times.peek() {
+            if at > now {
+                break;
+            }
+            self.times.pop();
+            if self.until[slot] == Some(at) {
+                self.due.push(slot);
+            }
+        }
+        let crashes = crate::task::crashes();
+        if crashes != self.crashes {
+            self.crashes = crashes;
+            self.due.extend(0..self.tasks.len());
+        }
+        // What the poller itself asked for before this round, told again
+        // after it.
+        let earlier = crate::rt::timer::taken();
+        let mut untold = crate::rt::timer::took_untold();
+        let mut count = 0;
+        let mut at = 0;
+        while at < self.due.len() {
+            let slot = self.due[at];
+            at += 1;
+            if self.polled[slot] == self.round {
+                continue;
+            }
+            let (wake, waker) = &self.wakers[slot];
+            wake.queued.store(false, Atomic::Release);
+            let Some((_, task)) = self.tasks[slot].as_mut() else {
+                continue;
+            };
+            self.polled[slot] = self.round;
+            let mut here = std::task::Context::from_waker(waker);
+            let poll = task.as_mut().poll(&mut here);
+            let until = crate::rt::timer::taken();
+            let waits = crate::rt::timer::took_untold();
+            match poll {
+                std::task::Poll::Ready(value) => {
+                    let key = self.tasks[slot].take().map(|(key, _)| key);
+                    self.until[slot] = None;
+                    count += 1;
+                    self.running -= 1;
+                    self.free.push(slot);
+                    if let Some(key) = key
+                        && !ended(key, value)
+                    {
+                        break;
+                    }
+                }
+                std::task::Poll::Pending => {
+                    self.until[slot] = until;
+                    if let Some(until) = until {
+                        self.times.push(std::cmp::Reverse((until, slot)));
+                    }
+                    if waits {
+                        self.io.push(slot);
+                        untold = true;
+                    }
+                }
+            }
+        }
+        self.due.drain(..at);
+        if let Some(earlier) = earlier {
+            crate::rt::timer::wake_at(earlier);
+        }
+        if let Some(std::cmp::Reverse((soonest, _))) = self.times.peek() {
+            crate::rt::timer::wake_at(*soonest);
+        }
+        if untold {
+            crate::rt::timer::untold();
+        }
+        count
+    }
+}
+
 /// **The tasks of a `par_iter` step whose lambda pauses, run to their ends**
 /// (ADR-async-v7 D24, D25, D26; ADR-platform-layer-v1): one task per
 /// element, polled on the thread that awaits the call until each has ended,
@@ -430,7 +659,7 @@ pub async fn fanned<T, U>(
     let mut gate = Admitting::new(tasks.limit.unwrap_or(usize::MAX).max(1), admission);
     let mut items = items.peekable();
     let mut out: Vec<Option<U>> = Vec::new();
-    let mut running = Vec::new();
+    let mut running = Slots::new();
     std::future::poll_fn(|cx| {
         loop {
             while items.peek().is_some() {
@@ -439,29 +668,22 @@ pub async fn fanned<T, U>(
                 };
                 crate::block::ungranted();
                 if let Some(item) = items.next() {
-                    running.push((out.len(), started, Box::pin(f(item))));
+                    running.push((out.len(), started), f(item));
                     out.push(None);
                 }
             }
-            let before = running.len();
-            let mut at = 0;
-            while at < running.len() {
-                let (slot, started, task) = &mut running[at];
-                if let std::task::Poll::Ready(value) = task.as_mut().poll(cx) {
-                    out[*slot] = Some(value);
-                    // Its place is given back, for the strategy (D50).
-                    gate.ended(*started);
-                    drop(running.swap_remove(at));
-                } else {
-                    at += 1;
-                }
-            }
+            let ended = running.poll_due(cx, |(slot, started), value| {
+                out[slot] = Some(value);
+                // Its place is given back, for the strategy (D50).
+                gate.ended(started);
+                true
+            });
             let more = items.peek().is_some();
             if running.is_empty() && !more {
                 return std::task::Poll::Ready(());
             }
             // A task that ended makes room: start the next ones at once.
-            if running.len() == before || !more {
+            if ended == 0 || !more {
                 return std::task::Poll::Pending;
             }
         }
@@ -497,7 +719,7 @@ async fn raced<W: Fanned, R, V, L>(
     let mut items = walk.into_iter();
     let mut more = true;
     let mut lost: Vec<Option<L>> = Vec::new();
-    let mut running = Vec::new();
+    let mut running = Slots::new();
     let mut late = deadline.map(|at| Box::pin(crate::time::sleep_until(at)));
     std::future::poll_fn(|cx| {
         loop {
@@ -510,36 +732,33 @@ async fn raced<W: Fanned, R, V, L>(
             while more && running.len() < cap {
                 match items.next() {
                     Some(item) => {
-                        running.push((lost.len(), Box::pin(f(item))));
+                        running.push(lost.len(), f(item));
                         lost.push(None);
                     }
                     None => more = false,
                 }
             }
-            let before = running.len();
-            let mut at = 0;
-            while at < running.len() {
-                let (slot, task) = &mut running[at];
-                if let std::task::Poll::Ready(value) = task.as_mut().poll(cx) {
-                    let slot = *slot;
-                    drop(running.swap_remove(at));
-                    match accept(value) {
-                        Ok(won) => {
-                            running.clear();
-                            return std::task::Poll::Ready(Raced::Won(won));
-                        }
-                        Err(end) => lost[slot] = Some(end),
-                    }
-                } else {
-                    at += 1;
+            let mut won = None;
+            let ended = running.poll_due(cx, |slot, value| match accept(value) {
+                Ok(value) => {
+                    won = Some(value);
+                    false
                 }
+                Err(end) => {
+                    lost[slot] = Some(end);
+                    true
+                }
+            });
+            if let Some(won) = won {
+                running.clear();
+                return std::task::Poll::Ready(Raced::Won(won));
             }
             if running.is_empty() && !more {
                 let ends = std::mem::take(&mut lost).into_iter().flatten().collect();
                 return std::task::Poll::Ready(Raced::Lost(ends));
             }
             // A task that ended makes room: start the next ones at once.
-            if running.len() == before || !more {
+            if ended == 0 || !more {
                 return std::task::Poll::Pending;
             }
         }

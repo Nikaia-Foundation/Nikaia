@@ -541,7 +541,7 @@ pub(super) struct Rested<'b> {
 /// their next poll, so a move of this makes every task that runs in place due.
 static CRASHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-pub(super) fn crashes() -> u64 {
+pub(crate) fn crashes() -> u64 {
     CRASHES.load(std::sync::atomic::Ordering::Relaxed)
 }
 

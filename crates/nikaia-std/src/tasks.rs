@@ -30,6 +30,7 @@
 pub(crate) mod gate;
 #[path = "task/group.rs"]
 mod group;
+pub(crate) use group::crashes;
 #[path = "task/moved.rs"]
 mod moved;
 

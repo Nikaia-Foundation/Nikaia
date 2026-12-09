@@ -1,0 +1,53 @@
+// **A `par_iter` step whose lambda pauses polls only the tasks that are due**
+// (ADR-async-v7 D24-D26, D48, #3511): a wake polls the task it names, and a
+// task that waits on `std`'s clock, which stores no waker, is polled when its
+// time has come. Here three tasks hold their places, each waking on the clock
+// until the 97 others have passed through the fourth place, each pausing
+// once; and a race is won by the element whose sleep ends first. Before, each
+// wake polled every running task, so a step cost polls in n x limit; a fan
+// that polled only woken tasks and forgot the clock never ended. The
+// admission lets four run at both `user-pool` settings: `std`'s strategy
+// would hold a held task alone at `user-pool = 1`, and it would wait for ever.
+use std::task
+use std::time
+
+struct Done {
+	count: SharedMut[i64],
+}
+
+fn held_or_passing(n: i64, d: ref Done) -> i64 {
+	if n < 3 {
+		while d.count.get() < 97 {
+			time::sleep(5.millis())
+		}
+	} else {
+		task::yield()
+		d.count.update fn(mut c) { c += 1 }
+	}
+	return n
+}
+
+struct Four {}
+
+impl task::Admission for Four {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 4 - load.running, budget: 1000000 }
+	}
+}
+
+fn visit(n: i64) -> i64 throws {
+	time::sleep(n.millis())
+	return n
+}
+
+fn main() throws {
+	let mut xs = [0]
+	for i in 1..<100 {
+		xs.push(i)
+	}
+	let d = Done { count: SharedMut(0) }
+	let s = xs.par_iter(limit: 4, admission: Four {}).map(fn(x) { held_or_passing(x, d) }).sum()
+	println(f"sum {s}, passed {d.count.get()}")
+	let won = [300, 20, 200].par_iter(race: task::Race::FirstEnds).map fn(n) { visit(n) }
+	println(f"won {won}")
+}
