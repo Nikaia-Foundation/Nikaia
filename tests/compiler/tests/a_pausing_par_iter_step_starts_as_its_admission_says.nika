@@ -1,0 +1,73 @@
+// **A `par_iter` stage whose lambda pauses asks the walk's admission before
+// each start** (ADR-async-v7 D18, D37, D50, #3510): a strategy given by
+// `admission:` that lets three run holds 10,000 tasks to three at once, and
+// without `admission:` or `limit:`, `std`'s strategy holds them to
+// `task::cores()` before the first ends. Before, every element started at
+// once, and `admission:` was dropped.
+use std::task
+use std::time
+
+struct Three {
+	inner: task::Adaptive,
+}
+
+impl task::Admission for Three {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		let inner = self.inner.decide(load)
+		let mut start = 0
+		if load.running < 3 {
+			start = 1
+		}
+		return task::Decision { start: start, budget: inner.budget }
+	}
+}
+
+struct Count {
+	running: SharedMut[i64],
+	most: SharedMut[i64],
+	most_before_an_end: SharedMut[i64],
+	ended: SharedMut[i64],
+}
+
+fn counted(c: ref Count, n: i64) -> i64 {
+	c.running.update fn(mut r) { r += 1 }
+	let now = c.running.get()
+	c.most.update fn(mut m) { m = m.max(now) }
+	if c.ended.get() == 0 {
+		c.most_before_an_end.update fn(mut m) { m = m.max(now) }
+	}
+	time::sleep(1.millis())
+	c.running.update fn(mut r) { r -= 1 }
+	c.ended.update fn(mut e) { e += 1 }
+	return n
+}
+
+fn fresh() -> Count {
+	return Count {
+		running: SharedMut(0),
+		most: SharedMut(0),
+		most_before_an_end: SharedMut(0),
+		ended: SharedMut(0),
+	}
+}
+
+fn main() throws {
+	let xs: Vec[i64] = (1..10000).collect()
+	let c = fresh()
+	let s = xs.par_iter(admission: Three { inner: task::Adaptive() }).map(fn(x) {
+		counted(c, x)
+	}).fold(
+		fn() { 0 },
+		fn(acc, x) { acc + x },
+		fn(a, b) { a + b },
+	)
+	println(f"admission: sum {s}, most running {c.most.get()}")
+	let d = fresh()
+	let t = xs.par_iter().map(fn(x) { counted(d, x) }).fold(
+		fn() { 0 },
+		fn(acc, x) { acc + x },
+		fn(a, b) { a + b },
+	)
+	let cores = task::cores()
+	println(f"no options: sum {t}, at most cores before an end {d.most_before_an_end.get() <= cores}, fewer than all {d.most.get() < 10000}")
+}

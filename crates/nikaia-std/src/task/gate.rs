@@ -502,6 +502,50 @@ fn room_in(
     false
 }
 
+/// **One owner's admission** (D15, D18, D50): a gate's count and strategy
+/// held by the one future that starts and polls the tasks itself, a
+/// `par_iter` step's ([`crate::par::fanned`]), so nothing is shared and it
+/// moves with that future. It is asked as a gate is ([`room_in`]).
+pub struct Admitting {
+    limit: usize,
+    admission: Box<dyn Admission + Send>,
+    state: GateState,
+}
+
+impl Admitting {
+    /// At most `limit` at once, each start as `admission` decides.
+    pub fn new(limit: usize, admission: Box<dyn Admission + Send>) -> Self {
+        Admitting {
+            limit,
+            admission,
+            state: GateState::new(),
+        }
+    }
+
+    /// **Whether the next task may start now**, as [`Gate::room`]: where it
+    /// may, it is counted as running, started now, and the start returned
+    /// for [`Admitting::ended`].
+    pub fn start(&mut self) -> Option<Instant> {
+        let admission = &mut self.admission;
+        if !room_in(&mut self.state, self.limit, 1, |load| {
+            admission.decide(load)
+        }) {
+            return None;
+        }
+        self.state.running += 1;
+        let at = Instant::now();
+        self.state.started(at);
+        Some(at)
+    }
+
+    /// **A task that started at `from` ended now**: its place is free, and
+    /// the strategy sees it (D50).
+    pub fn ended(&mut self, from: Instant) {
+        self.state.ended(from, Instant::now());
+        self.state.running = self.state.running.saturating_sub(1);
+    }
+}
+
 /// **A place held**: given back where the task ends, is cancelled or
 /// crashes.
 pub struct Placed<'a> {

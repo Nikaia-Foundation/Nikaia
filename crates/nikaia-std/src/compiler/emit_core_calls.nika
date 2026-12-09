@@ -347,9 +347,10 @@ fn emit_call_eager_entry(entry: ref String) -> String {
 /// (ADR-async-v7 D24-D26, ADR-chain-loop-v2 D7, #2927): the items the
 /// call's block declares for `entry` (`fan_map`, `fan_filter`,
 /// `fan_for_each`), or `""` where `entry` is none of them. The walk and its
-/// `limit:` are kept until the first item is asked for; then every
-/// element's task runs at once under that limit (`par::fanned`, the one
-/// platform part, ADR-platform-layer-v1), and `next` hands the results out
+/// `limit:` and `admission:` (`par::Tasks`) are kept until the first item is
+/// asked for; then each element's task starts as that strategy admits it,
+/// under that limit (`par::fanned`, the one platform part,
+/// ADR-platform-layer-v1, #3510), and `next` hands the results out
 /// in input order. A filter keeps an element where its lambda says yes,
 /// and hands on its failure where it fails (`__NikaiaKeep`, D26, #2984), so
 /// `par::kept_failures` sees every one. Its walks are the loops of
@@ -358,21 +359,21 @@ fn emit_call_eager_entry(entry: ref String) -> String {
 fn emit_call_fan_entry(entry: ref String) -> String {
 	if entry == "fan_map" {
 		let consumers = emit_paused_consumers("U")
-		let state = "struct __NikaiaFan<W, F, U> { walk: Option<(W, Option<usize>)>, f: F, done: ::std::collections::VecDeque<U> } "
-		let next = "async fn next(&mut self) -> Option<U> { if let Some((walk, limit)) = self.walk.take() { self.done = nikaia_std::par::fanned(walk, limit, &self.f).await; } self.done.pop_front() } "
-		let make = "fn __nikaia_fan_map<W: nikaia_std::par::Fanned, U, F: AsyncFn(W::Item) -> U>(walk: W, f: F) -> __NikaiaFan<W::IntoIter, F, U> { let limit = walk.task_limit(); __NikaiaFan { walk: Some((walk.into_iter(), limit)), f, done: ::std::collections::VecDeque::new() } }"
+		let state = "struct __NikaiaFan<W, F, U> { walk: Option<(W, nikaia_std::par::Tasks)>, f: F, done: ::std::collections::VecDeque<U> } "
+		let next = "async fn next(&mut self) -> Option<U> { if let Some((walk, tasks)) = self.walk.take() { self.done = nikaia_std::par::fanned(walk, tasks, &self.f).await; } self.done.pop_front() } "
+		let make = "fn __nikaia_fan_map<W: nikaia_std::par::Fanned, U, F: AsyncFn(W::Item) -> U>(mut walk: W, f: F) -> __NikaiaFan<W::IntoIter, F, U> { let tasks = walk.tasks(); __NikaiaFan { walk: Some((walk.into_iter(), tasks)), f, done: ::std::collections::VecDeque::new() } }"
 		return f"{state}#[allow(dead_code)] impl<W: Iterator, F: AsyncFn(W::Item) -> U, U> __NikaiaFan<W, F, U> {{ {next}{consumers}}} {make}"
 	}
 	if entry == "fan_filter" {
 		let consumers = emit_paused_consumers("K::Kept")
 		let keep = "trait __NikaiaKeep<T> { type Kept; fn kept(self, item: T) -> Option<Self::Kept>; } impl<T> __NikaiaKeep<T> for bool { type Kept = T; fn kept(self, item: T) -> Option<T> { if self { Some(item) } else { None } } } impl<T, E> __NikaiaKeep<T> for Result<bool, E> { type Kept = Result<T, E>; fn kept(self, item: T) -> Option<Result<T, E>> { match self { Ok(true) => Some(Ok(item)), Ok(false) => None, Err(error) => Some(Err(error)) } } } "
-		let state = "struct __NikaiaFanFilter<W: Iterator, F, K: __NikaiaKeep<W::Item>> { walk: Option<(W, Option<usize>)>, f: F, done: ::std::collections::VecDeque<Option<K::Kept>> } "
-		let next = "async fn next(&mut self) -> Option<K::Kept> { if let Some((walk, limit)) = self.walk.take() { let f = &self.f; self.done = nikaia_std::par::fanned(walk, limit, &async |item: W::Item| -> Option<K::Kept> { let keep = f(&item).await; keep.kept(item) }).await; } loop { if let Some(item) = self.done.pop_front()? { return Some(item); } } } "
-		let make = "fn __nikaia_fan_filter<W: nikaia_std::par::Fanned, K: __NikaiaKeep<W::Item>, F: AsyncFn(&W::Item) -> K>(walk: W, f: F) -> __NikaiaFanFilter<W::IntoIter, F, K> { let limit = walk.task_limit(); __NikaiaFanFilter { walk: Some((walk.into_iter(), limit)), f, done: ::std::collections::VecDeque::new() } }"
+		let state = "struct __NikaiaFanFilter<W: Iterator, F, K: __NikaiaKeep<W::Item>> { walk: Option<(W, nikaia_std::par::Tasks)>, f: F, done: ::std::collections::VecDeque<Option<K::Kept>> } "
+		let next = "async fn next(&mut self) -> Option<K::Kept> { if let Some((walk, tasks)) = self.walk.take() { let f = &self.f; self.done = nikaia_std::par::fanned(walk, tasks, &async |item: W::Item| -> Option<K::Kept> { let keep = f(&item).await; keep.kept(item) }).await; } loop { if let Some(item) = self.done.pop_front()? { return Some(item); } } } "
+		let make = "fn __nikaia_fan_filter<W: nikaia_std::par::Fanned, K: __NikaiaKeep<W::Item>, F: AsyncFn(&W::Item) -> K>(mut walk: W, f: F) -> __NikaiaFanFilter<W::IntoIter, F, K> { let tasks = walk.tasks(); __NikaiaFanFilter { walk: Some((walk.into_iter(), tasks)), f, done: ::std::collections::VecDeque::new() } }"
 		return f"{keep}{state}#[allow(dead_code)] impl<W: Iterator, F: AsyncFn(&W::Item) -> K, K: __NikaiaKeep<W::Item>> __NikaiaFanFilter<W, F, K> {{ {next}{consumers}}} {make}"
 	}
 	if entry == "fan_for_each" {
-		return "async fn __nikaia_fan_for_each<W: nikaia_std::par::Fanned, F: AsyncFn(W::Item)>(walk: W, f: F) { let limit = walk.task_limit(); nikaia_std::par::fanned(walk.into_iter(), limit, &f).await; }"
+		return "async fn __nikaia_fan_for_each<W: nikaia_std::par::Fanned, F: AsyncFn(W::Item)>(mut walk: W, f: F) { let tasks = walk.tasks(); nikaia_std::par::fanned(walk.into_iter(), tasks, &f).await; }"
 	}
 	return ""
 }
@@ -819,6 +820,9 @@ fn emit_paused_consumers(item: ref String) -> String {
 	let count = "async fn count(mut self) -> i64 { let mut __nikaia_count = 0_i64; while self.next().await.is_some() { __nikaia_count += 1; } __nikaia_count } "
 	let nth = f"async fn nth(mut self, at: i64) -> Option<{item}> {{ if at < 0 {{ return None; }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ if __nikaia_seen == at {{ return Some(__nikaia_item); }} __nikaia_seen += 1; }} None }} "
 	let join = f"async fn join(mut self, separator: &str) -> nikaia_std::block::Text where {item}: ::core::fmt::Display {{ let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; while let Some(__nikaia_item) = self.next().await {{ if !__nikaia_first {{ __nikaia_out.push_str(separator); }} __nikaia_first = false; {{ use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{{}}\", __nikaia_item); }} }} __nikaia_out }} "
+	// **The items added up**, in order as they come, as the general walk's
+	// `sum` does (`xs.par_iter().map(slow).sum()`, #3510).
+	let sum = f"async fn sum<S: ::core::iter::Sum<{item}>>(mut self) -> S {{ let mut __nikaia_all = ::std::vec::Vec::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_all.push(__nikaia_item); }} __nikaia_all.into_iter().sum() }} "
 	// **Every item** (#2984): the same as `collect` where none fails.
 	let results = f"async fn results(self) -> nikaia_std::block::List<{item}> {{ self.collect().await }} "
 	// **A `par_iter`'s `fold` of three after a step that pauses**
@@ -826,7 +830,7 @@ fn emit_paused_consumers(item: ref String) -> String {
 	// one accumulator, the items in order as they come, `merge` never
 	// called; the options are checked and do nothing else.
 	let fold = f"#[track_caller] fn fold_merged<A, M: Fn() -> A, G: FnMut(A, {item}) -> A, J: Fn(A, A) -> A>(mut self, init: M, mut step: G, merge: J, order: nikaia_std::par::Order, limit: i64) -> impl ::core::future::Future<Output = A> {{ nikaia_std::par::FoldOptions::new(order, Some(limit), None); drop(merge); async move {{ let mut acc = init(); while let Some(item) = self.next().await {{ acc = step(acc, item); }} acc }} }} "
-	return f"{collect}{count}{nth}{join}{results}{fold}"
+	return f"{collect}{count}{nth}{join}{sum}{results}{fold}"
 }
 
 /// Whether `func` names a function whose ledger entry says `iterates =
@@ -2534,7 +2538,19 @@ impl EmitState {
 	) sync throws {
 		let name = emit_text(world, method)
 		// **The end of a race over a walk** (ADR-async-v7 D48).
-		if self.emit_walk_race(world, walk, out, host, receiver, on_node, name, args, depth, flow, scope) {
+		if self.emit_walk_race(
+			world,
+			walk,
+			out,
+			host,
+			receiver,
+			on_node,
+			name,
+			args,
+			depth,
+			flow,
+			scope,
+		) {
 			return
 		}
 		// **A chain over a stream's lines is one loop** (ADR-chain-loop-v2
@@ -3389,7 +3405,7 @@ impl EmitState {
 						}
 					}
 					if !strategy {
-						out.push("::<()>")
+						out.push("::<nikaia_std::task::Adaptive>")
 					}
 					out.push(")")
 					if boxed {

@@ -69,6 +69,13 @@ pub(crate) fn granted(budget: i64) {
     NEXT.with(|next| next.set(budget.max(0)));
 }
 
+/// **No task takes the budget a decision granted** (ADR-327 D15): the
+/// admitted work runs in the block it is polled in, a `par_iter` step's
+/// element ([`crate::par::fanned`]).
+pub(crate) fn ungranted() {
+    NEXT.with(|next| next.set(-1));
+}
+
 /// The running task's block takes the decision's budget (a detached task,
 /// whose strategy is asked inside it before its body runs).
 pub(crate) fn budget_running(budget: i64) {

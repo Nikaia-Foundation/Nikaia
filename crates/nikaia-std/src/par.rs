@@ -22,6 +22,9 @@ use std::sync::atomic::{AtomicBool, Ordering as Atomic};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::task::gate::Admitting;
+use crate::task::{Adaptive, Admission};
+
 /// **Whether a fold keeps the input's order**
 /// ([ADR-372](../../../docs/specification/adr/adr-372.md) D5): `Kept` merges
 /// runs that lie together in input order; `Any` keeps one accumulator per
@@ -167,14 +170,16 @@ impl<I: Iterator> SeqFold for I {}
 /// step that ends it.
 pub struct Par<I>(I, Run);
 
-/// **What a walk's `limit:` and `within:` ask of the step that ends it**
-/// (ADR-async-v7 D15, D27): at most `limit` workers run its elements, and once
-/// the deadline has passed no element starts and the walk ends with
-/// `task::TimedOut`. A walk with neither carries an open one.
+/// **What a walk's `limit:`, `within:` and `admission:` ask of the step that
+/// ends it** (ADR-async-v7 D15, D18, D27): at most `limit` workers run its
+/// elements, and once the deadline has passed no element starts and the walk
+/// ends with `task::TimedOut`. A walk with neither carries an open one. The
+/// strategy waits for a step whose lambda pauses ([`Fanned`]), which takes it.
 #[derive(Clone, Default)]
 pub struct Run {
     limit: Option<usize>,
     deadline: Option<Instant>,
+    admission: Arc<Mutex<Option<Box<dyn Admission + Send>>>>,
     /// Set by the first element that finds the deadline passed.
     expired: Arc<AtomicBool>,
 }
@@ -189,7 +194,11 @@ thread_local! {
 impl Run {
     /// The options as written; a `limit:` below 1 panics, naming it.
     #[track_caller]
-    fn gated(limit: Option<i64>, within: Option<Duration>) -> Run {
+    fn gated(
+        limit: Option<i64>,
+        within: Option<Duration>,
+        admission: Option<Box<dyn Admission + Send>>,
+    ) -> Run {
         // Checked here and not in a closure, which would hide the caller.
         let mut cap = None;
         if let Some(n) = limit {
@@ -198,6 +207,7 @@ impl Run {
         Run {
             limit: cap,
             deadline: within.map(|span| Instant::now() + span),
+            admission: Arc::new(Mutex::new(admission)),
             expired: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -246,17 +256,16 @@ impl Run {
 /// **The elements of `items` on every core at once, under the walk's
 /// options** (`xs.par_iter(limit:, within:, admission:, piece:)`,
 /// ADR-async-v7 D15, D27, ADR-372 D6). `admission:` names the strategy of a
-/// walk whose lambdas pause; its tasks ([`Fanned`]) run under `limit:` alone
-/// so far, so the strategy is read and does nothing else.
+/// walk whose lambdas pause: it decides when each of its tasks starts
+/// ([`fanned`], D18, D37).
 #[track_caller]
-pub fn gated<'a, T: Sync, A>(
+pub fn gated<'a, T: Sync, A: Admission + Send + 'static>(
     items: &'a [T],
     piece: Option<i64>,
     limit: Option<i64>,
     within: Option<Duration>,
     admission: Option<A>,
 ) -> Par<impl ParallelIterator<Item = &'a T> + 'a> {
-    drop(admission);
     let (least, most) = match piece {
         Some(n) => {
             let piece = at_least_one("piece", n);
@@ -264,7 +273,7 @@ pub fn gated<'a, T: Sync, A>(
         }
         None => (1, usize::MAX),
     };
-    let run = Run::gated(limit, within);
+    let run = Run::gated(limit, within, admission.map(crate::task::gate::admitted));
     TIMED_OUT.with(|t| t.set(false));
     let held = run.clone();
     Par(
@@ -281,14 +290,13 @@ pub fn gated<'a, T: Sync, A>(
 /// in order on this thread; the options are checked, and once the deadline
 /// has passed no element starts and the walk ends with `task::TimedOut`.
 #[track_caller]
-pub fn gated_in_order<I: Iterator, A>(
+pub fn gated_in_order<I: Iterator, A: Admission + Send + 'static>(
     walk: I,
     piece: Option<i64>,
     limit: Option<i64>,
     within: Option<Duration>,
     admission: Option<A>,
 ) -> InOrder<I> {
-    drop(admission);
     if let Some(n) = piece {
         at_least_one("piece", n);
     }
@@ -302,6 +310,7 @@ pub fn gated_in_order<I: Iterator, A>(
         deadline: within.map(|span| Instant::now() + span),
         done: false,
         limit: cap,
+        admission: admission.map(crate::task::gate::admitted),
     }
 }
 
@@ -312,6 +321,16 @@ pub struct InOrder<I> {
     done: bool,
     /// The `limit:` written, for a step whose lambda pauses ([`Fanned`]).
     limit: Option<usize>,
+    /// The `admission:` written, for that step.
+    admission: Option<Box<dyn Admission + Send>>,
+}
+
+/// **What the tasks of a step whose lambda pauses run under** (ADR-async-v7
+/// D15, D18, D50): the walk's `limit:`, open where it is not written, and its
+/// `admission:`, `std`'s strategy where it is not written.
+pub struct Tasks {
+    limit: Option<usize>,
+    admission: Option<Box<dyn Admission + Send>>,
 }
 
 /// **A `par_iter` walk handed to a step whose lambda pauses**
@@ -329,6 +348,20 @@ pub trait Fanned: IntoIterator {
     fn deadline(&self) -> Option<Instant> {
         None
     }
+
+    /// The strategy written as `admission:`, taken: none where it is not
+    /// written.
+    fn take_admission(&mut self) -> Option<Box<dyn Admission + Send>> {
+        None
+    }
+
+    /// **What its tasks run under** ([`Tasks`]), the strategy taken.
+    fn tasks(&mut self) -> Tasks {
+        Tasks {
+            limit: self.task_limit(),
+            admission: self.take_admission(),
+        }
+    }
 }
 
 impl<I: ParallelIterator> Fanned for Par<I> {
@@ -338,6 +371,11 @@ impl<I: ParallelIterator> Fanned for Par<I> {
 
     fn deadline(&self) -> Option<Instant> {
         self.1.deadline
+    }
+
+    fn take_admission(&mut self) -> Option<Box<dyn Admission + Send>> {
+        let mut held = self.1.admission.lock().unwrap_or_else(|e| e.into_inner());
+        held.take()
     }
 }
 
@@ -349,6 +387,10 @@ impl<I: Iterator> Fanned for InOrder<I> {
     fn deadline(&self) -> Option<Instant> {
         self.deadline
     }
+
+    fn take_admission(&mut self) -> Option<Box<dyn Admission + Send>> {
+        self.admission.take()
+    }
 }
 
 impl<'a, T> Fanned for std::slice::Iter<'a, T> {}
@@ -359,10 +401,17 @@ impl<'a, T: 'a + Clone, I: Iterator<Item = &'a T>> Fanned for std::iter::Cloned<
 
 /// **The tasks of a `par_iter` step whose lambda pauses, run to their ends**
 /// (ADR-async-v7 D24, D25, D26; ADR-platform-layer-v1): one task per
-/// element, at most `limit` at once, polled on the thread that awaits the
-/// call until each has ended, and their results in input order, whatever
-/// order they end in. The call is their group (D4): it returns when every
-/// one has ended, and `user-pool` changes the duration only (D25).
+/// element, polled on the thread that awaits the call until each has ended,
+/// and their results in input order, whatever order they end in. The call is
+/// their group (D4): it returns when every one has ended, and `user-pool`
+/// changes the duration only (D25).
+///
+/// **Each start is admitted** (D15, D18, D37, D50): the tasks are counted
+/// against the walk's `limit:` and asked of its strategy ([`Admitting`]), `std`'s `task::Adaptive` where
+/// `admission:` is not written, so without `limit:` they run in its window,
+/// and the strategy is asked before an element starts as at any form's start.
+/// An element runs in the block of the frame that awaits the call, so the
+/// budget a decision gives is no task's and is not kept for the next.
 ///
 /// The platform part of such a step, and the whole of it here: polling
 /// futures is the language below's, and this is the one call that does it.
@@ -371,36 +420,43 @@ impl<'a, T: 'a + Clone, I: Iterator<Item = &'a T>> Fanned for std::iter::Cloned<
 /// it (ADR-chain-loop-v2 D7, `emit_call_fan_entry`).
 pub async fn fanned<T, U>(
     items: impl Iterator<Item = T>,
-    limit: Option<usize>,
+    tasks: Tasks,
     f: &impl AsyncFn(T) -> U,
 ) -> std::collections::VecDeque<U> {
-    let cap = limit.unwrap_or(usize::MAX).max(1);
-    let mut items = items;
-    let mut more = true;
+    let admission: Box<dyn Admission + Send> = match tasks.admission {
+        Some(strategy) => strategy,
+        None => Box::new(Adaptive::new()),
+    };
+    let mut gate = Admitting::new(tasks.limit.unwrap_or(usize::MAX).max(1), admission);
+    let mut items = items.peekable();
     let mut out: Vec<Option<U>> = Vec::new();
     let mut running = Vec::new();
     std::future::poll_fn(|cx| {
         loop {
-            while more && running.len() < cap {
-                match items.next() {
-                    Some(item) => {
-                        running.push((out.len(), Box::pin(f(item))));
-                        out.push(None);
-                    }
-                    None => more = false,
+            while items.peek().is_some() {
+                let Some(started) = gate.start() else {
+                    break;
+                };
+                crate::block::ungranted();
+                if let Some(item) = items.next() {
+                    running.push((out.len(), started, Box::pin(f(item))));
+                    out.push(None);
                 }
             }
             let before = running.len();
             let mut at = 0;
             while at < running.len() {
-                let (slot, task) = &mut running[at];
+                let (slot, started, task) = &mut running[at];
                 if let std::task::Poll::Ready(value) = task.as_mut().poll(cx) {
                     out[*slot] = Some(value);
+                    // Its place is given back, for the strategy (D50).
+                    gate.ended(*started);
                     drop(running.swap_remove(at));
                 } else {
                     at += 1;
                 }
             }
+            let more = items.peek().is_some();
             if running.is_empty() && !more {
                 return std::task::Poll::Ready(());
             }
@@ -556,6 +612,7 @@ impl<'a, T: 'a, I: Iterator<Item = &'a T>> InOrder<I> {
             deadline: self.deadline,
             done: self.done,
             limit: self.limit,
+            admission: self.admission,
         }
     }
 
@@ -569,6 +626,7 @@ impl<'a, T: 'a, I: Iterator<Item = &'a T>> InOrder<I> {
             deadline: self.deadline,
             done: self.done,
             limit: self.limit,
+            admission: self.admission,
         }
     }
 }
@@ -978,6 +1036,15 @@ impl<I: ParallelIterator> Par<I> {
     pub fn count(self) -> usize {
         let Par(walk, run) = self;
         run.end(move || walk.count())
+    }
+
+    /// The elements added up, in pieces on every core (#3510).
+    pub fn sum<S>(self) -> S
+    where
+        S: Send + std::iter::Sum<I::Item> + std::iter::Sum<S>,
+    {
+        let Par(walk, run) = self;
+        run.end(move || walk.sum())
     }
 
     /// The element at a position, or nothing where there are fewer.
