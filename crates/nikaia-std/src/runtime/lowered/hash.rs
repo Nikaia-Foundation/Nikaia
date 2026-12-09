@@ -105,7 +105,7 @@ pub fn same_text(class: i64, stored: &[u8], len: i64, first: u64, last: u64) -> 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub fn same_long(query: &[u8], stored: &[u8]) -> bool { (stored.len() as i64) == query.len() as i64 && long_eq(&query, &stored) }
+pub fn same_long(query: &[u8], stored: &[u8]) -> bool { long_eq(&query, &stored) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -124,7 +124,12 @@ pub(crate) fn long_eq(a: &[u8], b: &[u8]) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub fn hash_long(bytes: &[u8]) -> u64 {
+pub fn hash_long(bytes: &[u8]) -> u64 { long_mix(&bytes) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn long_mix(bytes: &[u8]) -> u64 {
     let len = bytes.len() as i64;
     let mut s0 = SEED1;
     let mut s1 = SEED2;
@@ -150,8 +155,13 @@ pub fn fx_text(bytes: &[u8]) -> u64 {
         let (_, first, last) = text_words(&bytes);
         return text_hash(bytes.len() as i64, first, last);
     }
-    fx_finish(fx_add(fx_add(0u64, hash_long(&bytes)), 255u64))
+    long_text_hash(&bytes)
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(never)]
+pub fn long_text_hash(bytes: &[u8]) -> u64 { fx_finish(fx_add(fx_add(0u64, long_mix(&bytes)), 255u64)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -160,8 +170,13 @@ pub fn fx_slice(bytes: &[u8]) -> u64 {
         let (_, first, last) = text_words(&bytes);
         return slice_hash(bytes.len() as i64, first, last);
     }
-    fx_finish(fx_add(fx_add(0u64, u64::try_from(bytes.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))), hash_long(&bytes)))
+    long_slice_hash(&bytes)
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(never)]
+pub fn long_slice_hash(bytes: &[u8]) -> u64 { fx_finish(fx_add(fx_add(0u64, u64::try_from(bytes.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))), long_mix(&bytes))) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -195,6 +210,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         if len > 16 {
             if !(class == TEXT_LONG) { nikaia_std::abort::assertion_failed("assert(class == TEXT_LONG)", None, &[("class", (&&nikaia_std::abort::Operand(&(class))).shown()), ("TEXT_LONG", (&&nikaia_std::abort::Operand(&(TEXT_LONG))).shown()), ]) };
             if !(fx_slice(&key) == fx_finish(fx_add(fx_add(0u64, u64::try_from(len).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))), hash_long(&key)))) { nikaia_std::abort::assertion_failed("assert(fx_slice(key) == fx_finish(fx_add(fx_add(0, …), hash_long(key))))", None, &[("fx_slice(key)", (&&nikaia_std::abort::Operand(&(fx_slice(&key)))).shown()), ("fx_finish(fx_add(fx_add(0, …), hash_long(key)))", (&&nikaia_std::abort::Operand(&(fx_finish(fx_add(fx_add(0u64, u64::try_from(len).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))), hash_long(&key)))))).shown()), ]) };
+            if !(long_slice_hash(&key) == fx_slice(&key)) { nikaia_std::abort::assertion_failed("assert(long_slice_hash(key) == fx_slice(key))", None, &[("long_slice_hash(key)", (&&nikaia_std::abort::Operand(&(long_slice_hash(&key)))).shown()), ("fx_slice(key)", (&&nikaia_std::abort::Operand(&(fx_slice(&key)))).shown()), ]) };
+            if !(long_text_hash(&key) == fx_text(&key)) { nikaia_std::abort::assertion_failed("assert(long_text_hash(key) == fx_text(key))", None, &[("long_text_hash(key)", (&&nikaia_std::abort::Operand(&(long_text_hash(&key)))).shown()), ("fx_text(key)", (&&nikaia_std::abort::Operand(&(fx_text(&key)))).shown()), ]) };
             if !(same_long(&key, &key_of(len, 1, 1))) { nikaia_std::abort::assertion_failed("assert(same_long(key, key_of(len, 1, 1)))", None, &[]) };
             if !(!same_long(&key, &longer)) { nikaia_std::abort::assertion_failed("assert(!same_long(key, longer))", None, &[]) };
             if !(!same_long(&longer, &key)) { nikaia_std::abort::assertion_failed("assert(!same_long(longer, key))", None, &[]) };

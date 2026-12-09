@@ -174,14 +174,17 @@ pub fn same_text(class: i64, stored: Bytes, len: i64, first: u64, last: u64) -> 
 }
 
 /// **Whether `stored` is `query`, a key of more than 16 bytes**: the lengths,
-/// then the words.
+/// then the words. The call checks the lengths itself: a stored key the
+/// probe compares against has the query's tag, and almost always is the
+/// query, so a length check before the call would only be paid twice.
 @inline(always)
 pub fn same_long(query: Bytes, stored: Bytes) -> bool sync {
-    return stored.len() == query.len() && long_eq(query, stored)
+    return long_eq(query, stored)
 }
 
-/// More than 16 bytes of equal length, word by word, the last word
-/// overlapping the one before.
+/// Whether `b` is `a`: the lengths, then word by word, the last word
+/// overlapping the one before. A run of fewer than 8 bytes is never one of
+/// these keys; the check proves the reads.
 @inline(never)
 fn long_eq(a: Bytes, b: Bytes) -> bool sync {
     let n = a.len()
@@ -201,6 +204,13 @@ fn long_eq(a: Bytes, b: Bytes) -> bool sync {
 /// `hash_bytes` of more than 16 bytes.
 @inline(never)
 pub fn hash_long(bytes: Bytes) -> u64 sync {
+    return long_mix(bytes)
+}
+
+/// `hash_long`'s work, inline, so the long hashes of the map (`long_text_hash`,
+/// `long_slice_hash`) are one call, not two.
+@inline(always)
+fn long_mix(bytes: Bytes) -> u64 sync {
     let len = bytes.len()
     let mut s0 = SEED1
     let mut s1 = SEED2
@@ -238,7 +248,17 @@ pub fn fx_text(bytes: Bytes) -> u64 sync {
         let (_, first, last) = text_words(bytes)
         return text_hash(bytes.len(), first, last)
     }
-    return fx_finish(fx_add(fx_add(0, hash_long(bytes)), 0xff))
+    return long_text_hash(bytes)
+}
+
+/// `fx_text` of a key of more than 16 bytes, for a caller that knows the
+/// length class already (`map.rs`'s long arm), so the length is not asked
+/// twice. Out of line: inlined into a map's loop it holds registers every
+/// key pays for (1BRC: 2 instructions a row more), and one call does the
+/// whole hash.
+@inline(never)
+pub fn long_text_hash(bytes: Bytes) -> u64 sync {
+    return fx_finish(fx_add(fx_add(0, long_mix(bytes)), 0xff))
 }
 
 /// **The fast hasher's hash of a byte-run key** (`[u8]`, `Vec[u8]`): its
@@ -250,7 +270,13 @@ pub fn fx_slice(bytes: Bytes) -> u64 sync {
         let (_, first, last) = text_words(bytes)
         return slice_hash(bytes.len(), first, last)
     }
-    return fx_finish(fx_add(fx_add(0, bytes.len() as u64), hash_long(bytes)))
+    return long_slice_hash(bytes)
+}
+
+/// `fx_slice` of a key of more than 16 bytes, as `long_text_hash`.
+@inline(never)
+pub fn long_slice_hash(bytes: Bytes) -> u64 sync {
+    return fx_finish(fx_add(fx_add(0, bytes.len() as u64), long_mix(bytes)))
 }
 
 /// What the fast hasher gives a run of bytes written alone: one step from a
@@ -293,6 +319,8 @@ test "a text key's words give its hash and its compare" {
         if len > 16 {
             assert(class == TEXT_LONG)
             assert(fx_slice(key) == fx_finish(fx_add(fx_add(0, len as u64), hash_long(key))))
+            assert(long_slice_hash(key) == fx_slice(key))
+            assert(long_text_hash(key) == fx_text(key))
             assert(same_long(key, key_of(len, 1, 1)))
             assert(!same_long(key, longer))
             assert(!same_long(longer, key))
