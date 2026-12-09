@@ -9,7 +9,7 @@ bounds in tests/a_list_made_with_one_element_keeps_its_length_past_a_loop_left_b
     52  c + 3 + k                             proved
     52  c + 3                                 proved
     53  k += 1                                proved
-    58  self.seen[v]                          checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    58  self.seen[v]                          checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
     61  self.seen[v]                          proved
     62  self.level[v]                         proved
     67  self.level[v]                         proved
@@ -18,8 +18,8 @@ bounds in tests/a_list_made_with_one_element_keeps_its_length_past_a_loop_left_b
     74  index -= 1                            proved
     76  self.trail[index]                     proved
     77  index -= 1                            proved
-    79  self.seen[v]                          checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
-    84  self.reason[v]                        checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    79  self.seen[v]                          checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    84  self.reason[v]                        checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
     88  lits[0]                               proved
     90  self.seen[v]                          checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
    111  learned[0]                            proved

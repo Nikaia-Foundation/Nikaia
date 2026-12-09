@@ -1,0 +1,7 @@
+bounds in tests/a_counter_reason_names_only_a_loop_that_raises_the_binding_the_site_reads.nika: 3 indexes, 0 proved; 3 operations, 1 proved
+    11  xs[at]   checked: a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)
+    16  at += 1  checked: a counter the loop on line 15 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    24  xs[at]   checked: a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)
+    27  at += 1  checked: a counter the loop on line 26 changes, with no bound tied to its turns or to another counter (ADR-361 D13, #1634)
+    36  at += 1  proved
+    38  xs[at]   checked: a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)

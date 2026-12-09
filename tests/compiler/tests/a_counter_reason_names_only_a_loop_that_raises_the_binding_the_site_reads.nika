@@ -1,0 +1,46 @@
+// #3365 (ADR-361 D7): the reason a check stayed names the loop that raises
+// the binding the site reads, not a loop that raises another binding of the
+// same name. In `pick`, line 11's `at` is `found ?? -1`, which no loop
+// changes; the `at` the `while` raises is a new one inside the `for`. In
+// `later`, the counter comes after the site and is bound anew; in `inner`,
+// the site reads the `at` of its own block, set again on each turn.
+pub fn pick(xs: ref Vec[i64], found: i64?) -> i64 {
+    let at = found ?? -1
+    let mut s = 0
+    if at >= 0 {
+        s = xs[at]
+    }
+    for x in xs {
+        let mut at = 0
+        while at < x {
+            at += 1
+        }
+    }
+    return s
+}
+
+pub fn later(xs: ref Vec[i64], found: i64?) -> i64 {
+    let at = found ?? 0
+    let s = xs[at]
+    let mut at = 0
+    while at < s {
+        at += 1
+    }
+    return at
+}
+
+pub fn inner(xs: ref Vec[i64], found: i64?) -> i64 {
+    let mut at = 0
+    let mut s = 0
+    while at < xs.len() {
+        at += 1
+        let at = found ?? 0
+        s = xs[at]
+    }
+    return s
+}
+
+fn main() throws {
+    let v: Vec[i64] = [3, 1, 2]
+    println(f"{pick(v, 1)} {later(v, 2)} {inner(v, 0)}")
+}
