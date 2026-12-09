@@ -732,6 +732,50 @@ impl EmitState {
 						null => {},
 					}
 				}
+				// **A view handed back out of what `self` views** (#3363): a
+				// method under `impl<'a>` whose result views only the text its
+				// view fields view is over `'a`, as a `mut c: Cursor` parameter
+				// is above (#948); over the `&mut self` loan, a second call
+				// while the first view lives is refused. Text `self` itself
+				// holds stays a borrow of `self` (#3183).
+				let mut self_views = false
+				if emit_is_inner(lifetimes) && !has_kept && !has_declared_by {
+					let lent_self = receiver?.is_ref ?? false
+					let changed_self = receiver?.is_mut ?? false
+					match ret_type {
+						ty => {
+							let mut other = false
+							for each in args {
+								if self.carries_a_view(world, each.ty) {
+									other = true
+								}
+							}
+							if lent_self
+								&& !other
+								&& input_empty
+								&& self.carries_a_view(world, ty) {
+									match emit_struct_named(world, target) {
+										owner => {
+											let mut callers: collections::BTreeSet[String] = collections::BTreeSet()
+											callers.insert(f"S|{key}#self")
+											if changed_self {
+												callers.insert("|mut")
+											}
+											self_views = !emit_lends_own_text(
+												world,
+												body,
+												"self",
+												owner,
+												callers,
+											)
+										},
+										null => {},
+									}
+								}
+						},
+						null => {},
+					}
+				}
 
 				// **A view of a parameter kept in another parameter's place**
 				// (ADR-tether-v1 D27): `v:s` in the ledger's `stores`. Only a place
@@ -1590,7 +1634,7 @@ impl EmitState {
 								result = EmitLifetimes::Shared
 							} else if widens {
 								result = EmitLifetimes::Static
-							} else if !inner_views.is_empty() {
+							} else if !inner_views.is_empty() || self_views {
 								result = EmitLifetimes::Named
 							} else if emit_is_elided(lifetimes) && receiver == null && !walk.either_prelude.is_empty() && !lifetimes_of_args {
 								// **A published parameter's `'e` is the one
@@ -2250,6 +2294,34 @@ fn emit_holds_own_text(
 		}
 	}
 	return false
+}
+
+/// The type of the struct of this file named `target`, without generics;
+/// `null` for any other owner (#3363).
+fn emit_struct_named(world: ref EmitWorld, target: ref String) -> Type? {
+	for item in world.items {
+		match item.node {
+			Item::Struct { name, generics, .. } => {
+				if world.words.resolve(name) == target && generics.is_empty() {
+					return Type {
+						name: name,
+						generics: [],
+						is_view: false,
+						is_tuple: false,
+						is_nullable: false,
+						code: null,
+						count: null,
+						is_mut: false,
+						is_slice: false,
+						either: false,
+						lasting: false,
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }
 
 /// Whether `expr` is the parameter `param` or a chain of fields read off it.
