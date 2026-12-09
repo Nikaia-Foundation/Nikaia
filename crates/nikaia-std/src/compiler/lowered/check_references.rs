@@ -206,6 +206,13 @@ impl CheckState {
             _ => { },
         }
         let wrote_a_reference = check_reference_written(given_expr);
+        if self.an_open_hull(world, given_expr) {
+            let through: Option<Ty> = self.seen_through(world, found);
+            if through.is_some() {
+                let seen = match through { Some(__nikaia_value) => __nikaia_value, None => return false };
+                if seen.is_unknown() { return false; }
+            }
+        }
         let mut fits = false;
         let mut already_a_view = false;
         if want.is_a_view() {

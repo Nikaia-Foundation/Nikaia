@@ -1068,7 +1068,30 @@ fn check_arguments[H: CheckHost](
 			}
 			continue
 		}
-		if state.fits_through_deref(world, found_here, want) {
+		// **A shared value of a word that copies, handed to a parameter of the
+		// word, is copied out of it** (Part I 6.2, #3334): the parameter only
+		// reads the value inside, and a number is read by its copy, `*c`. A
+		// hull of an open number holds the integer the parameter asks for; one
+		// handed to any other type is refused below, not seen through to a
+		// type nothing knows.
+		let through: Ty? = if given_here != null { state.seen_through(world, found_here) } else {
+			null
+		}
+		let mut open = false
+		if through != null {
+			let seen = through ?? continue
+			let value = given_here ?? continue
+			open = seen.is_unknown() && state.an_open_hull(world, value)
+			let copies = !seen.is_unknown()
+				&& state.a_view_that_copies(world, seen)
+				&& unviewed_type(seen).fits(want)
+			if (copies || (open && an_integer_named(want) != null))
+				&& check_arguments_a_variable(given_here) {
+					state.facts.copied_args.insert(id_of(value) as i64)
+					continue
+				}
+		}
+		if !open && state.fits_through_deref(world, found_here, want) {
 			continue
 		}
 		// **A view of a value that copies, where the value is wanted**

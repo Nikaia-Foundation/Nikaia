@@ -547,7 +547,19 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             }
             continue;
         }
-        if state.fits_through_deref(world, &found_here, &want) { continue; }
+        let through: Option<Ty> = if given_here.is_some() { state.seen_through(world, &found_here) } else { None };
+        let mut open = false;
+        if through.is_some() {
+            let seen = match through { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            open = seen.is_unknown() && state.an_open_hull(world, value);
+            let copies = !seen.is_unknown() && state.a_view_that_copies(world, &seen) && unviewed_type(&seen).fits(&want);
+            if (copies || open && an_integer_named(&want).is_some()) && check_arguments_a_variable(given_here) {
+                state.facts.copied_args.insert(id_of(value) as i64);
+                continue;
+            }
+        }
+        if !open && state.fits_through_deref(world, &found_here, &want) { continue; }
         if state.a_view_that_copies(world, &found_here) && unviewed_type(&found_here) == want && check_arguments_a_variable(given_here) {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.facts.copied_args.insert(id_of(value) as i64);

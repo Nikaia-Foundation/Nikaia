@@ -351,6 +351,19 @@ impl CheckState {
 			else => {},
 		}
 		let wrote_a_reference = check_reference_written(given_expr)
+		// **A hull of an open number is not lent through its `deref`**
+		// (#3334): it holds a number, which no lent parameter of another
+		// type takes; seen through, it is a type nothing knows, and that
+		// fits everything.
+		if self.an_open_hull(world, given_expr) {
+			let through: Ty? = self.seen_through(world, found)
+			if through != null {
+				let seen = through ?? return false
+				if seen.is_unknown() {
+					return false
+				}
+			}
+		}
 		// **Only where the call would be right with the reference in it.**
 		// Which fit to ask depends on which of the two kinds this is: a
 		// parameter written `&str` is a view in the declaration already, so
