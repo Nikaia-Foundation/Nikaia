@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1690] — 2026-12-09
+
+**Builders' changes**
+- A function bound by a trait of `std` (`[S: task::Admission]`) can call that trait's methods.
+- `task::Steps`, `task::StepClock`, `time::Clock` and `time::Real` (ADR-steps-v1): a stepper with a game clock, and one trait over the real clock and the game clock. Tasks cannot be started on a stepper yet.
+
 ## [0.0.1689] — 2026-12-09
 
 **Builders' changes (#3508, #3510, #3511)**
