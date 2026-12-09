@@ -9027,8 +9027,10 @@ touches = []
 signature = "(ref self, span: time::Duration)"
 
 # **A group's end moves the game clock straight to the next sleeper's time**
-# (ADR-steps-v1 D8): `true` where one still waits.
+# (ADR-steps-v1 D8): `true` where one still waits and the clock was set to
+# its time, else `false`. Called by the group's end (`task::OnSteps`).
 [fn."task::Steps::to_next_sleeper"]
+pub = false
 panics = false
 sync = true
 touches = []

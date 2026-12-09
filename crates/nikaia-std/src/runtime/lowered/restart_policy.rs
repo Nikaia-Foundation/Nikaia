@@ -7,12 +7,12 @@ pub(crate) fn failure(n: i64, ran: time::Duration, since: time::Duration) -> sup
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut policy = supervisor::Backoff::new();
-    let first = { use nikaia_std::supervisor::Restart as _; policy.decide(failure(1, 0i32.seconds(), 0i32.seconds())) };
+    let first = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(1, 0i32.seconds(), 0i32.seconds())) };
     if !(first == supervisor::Next::Immediate) { nikaia_std::abort::assertion_failed("assert(first == supervisor::Next::Immediate)", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ("supervisor::Next::Immediate", (&&nikaia_std::abort::Operand(&(supervisor::Next::Immediate))).shown()), ]) };
     let ceiling = 30i32.seconds();
     let mut last = 0i32.seconds();
     for n in 0..12 {
-        let next = { use nikaia_std::supervisor::Restart as _; policy.decide(failure(unsafe { nikaia_std::proven::add::<i64>(n, 2) }, 0i32.seconds(), n.seconds())) };
+        let next = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(unsafe { nikaia_std::proven::add::<i64>(n, 2) }, 0i32.seconds(), n.seconds())) };
         match next {
             supervisor::Next::Delay(d) => {
                 if !(d <= ceiling) { nikaia_std::abort::assertion_failed("assert(d <= ceiling)", None, &[("d", (&&nikaia_std::abort::Operand(&(d))).shown()), ("ceiling", (&&nikaia_std::abort::Operand(&(ceiling))).shown()), ]) };
@@ -22,21 +22,21 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
             _ => { if !(false) { nikaia_std::abort::assertion_failed("assert(false; message: \"a delay\")", Some(&("a delay")), &[]) }; },
         }
     }
-    let gave_up = { use nikaia_std::supervisor::Restart as _; policy.decide(failure(14, 0i32.seconds(), 301i32.seconds())) };
+    let gave_up = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(14, 0i32.seconds(), 301i32.seconds())) };
     if !(gave_up == supervisor::Next::Escalate) { nikaia_std::abort::assertion_failed("assert(gave_up == supervisor::Next::Escalate)", None, &[("gave_up", (&&nikaia_std::abort::Operand(&(gave_up))).shown()), ("supervisor::Next::Escalate", (&&nikaia_std::abort::Operand(&(supervisor::Next::Escalate))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut policy = supervisor::Backoff::new();
-    let first = { use nikaia_std::supervisor::Restart as _; policy.decide(failure(1, 0i32.seconds(), 0i32.seconds())) };
+    let first = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(1, 0i32.seconds(), 0i32.seconds())) };
     if !(first == supervisor::Next::Immediate) { nikaia_std::abort::assertion_failed("assert(first == supervisor::Next::Immediate)", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ("supervisor::Next::Immediate", (&&nikaia_std::abort::Operand(&(supervisor::Next::Immediate))).shown()), ]) };
-    let second = { use nikaia_std::supervisor::Restart as _; policy.decide(failure(2, 0i32.seconds(), 0i32.seconds())) };
+    let second = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(2, 0i32.seconds(), 0i32.seconds())) };
     let delayed = matches!(second, supervisor::Next::Delay(_));
     if !(delayed) { nikaia_std::abort::assertion_failed("assert(delayed)", None, &[]) };
-    let healthy = { use nikaia_std::supervisor::Restart as _; policy.decide(failure(3, 61i32.seconds(), 400i32.seconds())) };
+    let healthy = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(3, 61i32.seconds(), 400i32.seconds())) };
     if !(healthy == supervisor::Next::Immediate) { nikaia_std::abort::assertion_failed("assert(healthy == supervisor::Next::Immediate)", None, &[("healthy", (&&nikaia_std::abort::Operand(&(healthy))).shown()), ("supervisor::Next::Immediate", (&&nikaia_std::abort::Operand(&(supervisor::Next::Immediate))).shown()), ]) };
-    let after = { use nikaia_std::supervisor::Restart as _; policy.decide(failure(4, 0i32.seconds(), 401i32.seconds())) };
+    let after = { #[allow(unused_imports)] use nikaia_std::supervisor::Restart as _; policy.decide(failure(4, 0i32.seconds(), 401i32.seconds())) };
     let delayed_again = matches!(after, supervisor::Next::Delay(_));
     if !(delayed_again) { nikaia_std::abort::assertion_failed("assert(delayed_again)", None, &[]) };
     Ok(())

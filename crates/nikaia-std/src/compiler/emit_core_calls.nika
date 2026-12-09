@@ -2131,13 +2131,15 @@ impl EmitState {
 		// receiver that is a place, which nothing is done to evaluate.
 		// **A method of a trait a library's `impl` gives the type** (#2304):
 		// the checker keyed `supervisor::Restart::decide`, and the language
-		// below finds `decide` only with the trait in scope.
+		// below finds `decide` only with the trait in scope. Where the
+		// program's own `use` already brought it in (a top-level `pub use`
+		// for an `impl` of it), the import is redundant, and is allowed so.
 		let in_scope = emit_call_library_trait(
 			world,
 			self.facts.method_callees[on_node]?.clone() ?? "",
 		)
 		if in_scope != "" {
-			out.push(f"{{ use nikaia_std::{in_scope} as _; ")
+			out.push(f"{{ #[allow(unused_imports)] use nikaia_std::{in_scope} as _; ")
 		}
 		self.emit_core_method_call_hoisted(
 			world,
