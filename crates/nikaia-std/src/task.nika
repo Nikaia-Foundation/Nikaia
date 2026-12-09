@@ -96,3 +96,66 @@ impl Admission for Adaptive {
 		return Decision { start: start, budget: budget }
 	}
 }
+
+/// **Tasks run one step at a time** (ADR-steps-v1 D1, D2, D3):
+/// `async(on: s) e` starts a task on `s`, and the task runs only inside
+/// `s.tick()`, on the thread that calls it, never on the pool. `s.advance(d)`
+/// moves the stepper's game clock, which `s.clock()` hands out. The tasks and
+/// one tick of them are the platform's (`task::Stepper`); the clock and what
+/// moves it are this file's.
+pub struct Steps {
+	raw: task::Stepper,
+}
+
+impl Steps {
+	/// `task::Steps()`: a stepper with no task, its game clock at zero.
+	pub fn() -> Steps sync {
+		return Steps { raw: task::Stepper() }
+	}
+
+	/// **Runs every ready task of the stepper until each waits or ends**
+	/// (ADR-steps-v1 D2, D4): in the order they became ready, a task woken
+	/// in the tick running in it, one that yields at the next tick. The
+	/// report says how many ran, how many ended, how many still wait, and
+	/// the messages of the failures that arrived.
+	pub fn tick(self) -> task::TickReport sync {
+		return self.raw.tick()
+	}
+
+	/// **Moves the game clock by `span`** (ADR-steps-v1 D6): the sleepers
+	/// whose time has come run at the next tick.
+	pub fn advance(self, span: time::Duration) sync {
+		self.raw.set_now(self.raw.now().saturating_add(span))
+	}
+
+	/// **The stepper's game clock** (ADR-steps-v1 D6): its time moves only
+	/// with `advance`.
+	pub fn clock(self) -> StepClock sync {
+		return StepClock { raw: self.raw.clone() }
+	}
+}
+
+/// **A stepper's game clock** (ADR-steps-v1 D6, D7): `now()` is the game time
+/// since the stepper was made, `sleep(d)` waits until `advance` has moved it
+/// by `d`. Reading it touches only the clock value, never `clock read`.
+pub struct StepClock {
+	raw: task::Stepper,
+}
+
+impl time::Clock for StepClock {
+	/// The game time since the stepper was made.
+	fn now(self) -> time::Duration sync {
+		return self.raw.now()
+	}
+
+	/// **Waits until the game time has moved by `span`** (ADR-steps-v1 D6):
+	/// a suspension point. The task gives its turn up at each tick until
+	/// `advance` has reached its time, then runs on at the next tick.
+	fn sleep(self, span: time::Duration) {
+		let until = self.raw.now().saturating_add(span)
+		self.raw.note_sleeper(until)
+		while self.raw.now() < until {
+			task::yield()
+		}
+	}
+}

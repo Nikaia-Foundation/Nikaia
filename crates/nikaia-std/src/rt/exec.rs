@@ -697,3 +697,226 @@ impl<T> Future for Waiting<T> {
         self.slot.take(context)
     }
 }
+
+// --- A stepper: tasks run one tick at a time (ADR-steps-v1) ----------------
+
+/// **The tasks a program runs one step at a time**, the platform half of
+/// `task::Steps` (ADR-steps-v1 D2, D3, D9; ADR-platform-layer-v1): it holds
+/// the tasks started `on:` it and polls the ready ones once, on the thread
+/// that calls [`Stepper::tick`], never on the pool. It also keeps the game
+/// clock's reading and the times its sleepers wait for, which it only stores:
+/// what moves them is Nikaia (`task.nika`).
+///
+/// A handle, shared by its clones: `task::Steps` and every `task::StepClock`
+/// of it hold one.
+#[derive(Clone)]
+pub struct Stepper(std::rc::Rc<Stepped>);
+
+/// A stepper's task: its body, which ends with the failure's message or none.
+type Stepping = Pin<Box<dyn Future<Output = Option<crate::block::Text>>>>;
+
+struct Stepped {
+    /// The tasks by number; `None` once one ended, or while it is polled.
+    tasks: RefCell<Vec<Option<Stepping>>>,
+    /// The tasks woken, in the order they woke (D2).
+    woken: Arc<Mutex<VecDeque<usize>>>,
+    /// The tasks that gave their turn up with `task::yield()` (D4): ready at
+    /// the next tick.
+    yielded: RefCell<Vec<usize>>,
+    /// The tasks started and not ended.
+    live: std::cell::Cell<i64>,
+    /// The game time since the stepper was made (D6).
+    now: std::cell::Cell<std::time::Duration>,
+    /// The game times sleepers wait for (D6, D8), soonest first.
+    sleepers: RefCell<std::collections::BinaryHeap<std::cmp::Reverse<std::time::Duration>>>,
+}
+
+/// **What one tick did** (ADR-steps-v1 D2, `task::TickReport`): the tasks
+/// that ran, those that ended, those still waiting after it, and the
+/// messages of the failures that arrived in it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TickReport {
+    pub ran: i64,
+    pub ended: i64,
+    pub waiting: i64,
+    pub failures: crate::block::names::Vec<crate::block::Text>,
+}
+
+/// The waker of one stepper task: it queues the task's number once.
+struct StepWake {
+    task: usize,
+    woken: Arc<Mutex<VecDeque<usize>>>,
+    queued: AtomicBool,
+}
+
+impl std::task::Wake for StepWake {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        if !self.queued.swap(true, Ordering::AcqRel)
+            && let Ok(mut woken) = self.woken.lock()
+        {
+            woken.push_back(self.task);
+        }
+    }
+}
+
+thread_local! {
+    /// Whether this thread is polling a stepper's task right now, and whether
+    /// that task called `task::yield()` in this poll (ADR-steps-v1 D4).
+    static STEPPING: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, false)) };
+}
+
+/// **`task::yield()` inside a stepper's task** (ADR-steps-v1 D4): `true`
+/// where the poll running now is a stepper's, which then puts the task
+/// behind this tick, to run at the next one, instead of waking it.
+pub(crate) fn yielded_to_next_tick() -> bool {
+    STEPPING.with(|s| {
+        let (stepping, _) = s.get();
+        if stepping {
+            s.set((true, true));
+        }
+        stepping
+    })
+}
+
+impl Default for Stepper {
+    fn default() -> Stepper {
+        Stepper::new()
+    }
+}
+
+impl std::fmt::Debug for Stepper {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Stepper({} live)", self.0.live.get())
+    }
+}
+
+impl PartialEq for Stepper {
+    fn eq(&self, other: &Stepper) -> bool {
+        std::rc::Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Stepper {
+    /// A stepper with no task, its game clock at zero.
+    pub fn new() -> Stepper {
+        Stepper(std::rc::Rc::new(Stepped {
+            tasks: RefCell::new(Vec::new()),
+            woken: Arc::new(Mutex::new(VecDeque::new())),
+            yielded: RefCell::new(Vec::new()),
+            live: std::cell::Cell::new(0),
+            now: std::cell::Cell::new(std::time::Duration::ZERO),
+            sleepers: RefCell::new(std::collections::BinaryHeap::new()),
+        }))
+    }
+
+    /// **Starts `body` on the stepper**: ready, it runs at the next tick
+    /// (ADR-steps-v1 D1, D2). Its output is its failure's message, or none.
+    pub fn start(&self, body: impl Future<Output = Option<crate::block::Text>> + 'static) {
+        let mut tasks = self.0.tasks.borrow_mut();
+        let number = tasks.len();
+        tasks.push(Some(Box::pin(body)));
+        drop(tasks);
+        self.0.live.set(self.0.live.get() + 1);
+        if let Ok(mut woken) = self.0.woken.lock() {
+            woken.push_back(number);
+        }
+    }
+
+    /// **One tick** (ADR-steps-v1 D2, D3, D4): the tasks that yielded at the
+    /// last tick are ready again; every ready task is polled, in the order it
+    /// became ready, until each waits or ends, a task woken in the tick
+    /// running in it.
+    pub fn tick(&self) -> TickReport {
+        let yielded = std::mem::take(&mut *self.0.yielded.borrow_mut());
+        if let Ok(mut woken) = self.0.woken.lock() {
+            woken.extend(yielded);
+        }
+        let mut ran = std::collections::BTreeSet::new();
+        let mut ended = 0;
+        let mut failures = crate::block::names::Vec::new();
+        loop {
+            let next = self.0.woken.lock().ok().and_then(|mut w| w.pop_front());
+            let Some(number) = next else { break };
+            let taken = self
+                .0
+                .tasks
+                .borrow_mut()
+                .get_mut(number)
+                .and_then(Option::take);
+            let Some(mut task) = taken else { continue };
+            let wake = Arc::new(StepWake {
+                task: number,
+                woken: self.0.woken.clone(),
+                queued: AtomicBool::new(false),
+            });
+            let waker = Waker::from(wake.clone());
+            let mut context = Context::from_waker(&waker);
+            let before = STEPPING.with(|s| s.replace((true, false)));
+            let polled = task.as_mut().poll(&mut context);
+            let (_, gave_up) = STEPPING.with(|s| s.replace(before));
+            ran.insert(number);
+            match polled {
+                Poll::Ready(failure) => {
+                    ended += 1;
+                    self.0.live.set(self.0.live.get() - 1);
+                    if let Some(message) = failure {
+                        failures.push(message);
+                    }
+                }
+                Poll::Pending => {
+                    self.0.tasks.borrow_mut()[number] = Some(task);
+                    if gave_up {
+                        // Marked queued, so a wake before the next tick does
+                        // not run it in this one too.
+                        wake.queued.store(true, Ordering::Release);
+                        self.0.yielded.borrow_mut().push(number);
+                    }
+                }
+            }
+        }
+        TickReport {
+            ran: ran.len() as i64,
+            ended,
+            waiting: self.0.live.get(),
+            failures,
+        }
+    }
+
+    /// The tasks started on the stepper and not ended.
+    pub fn live(&self) -> i64 {
+        self.0.live.get()
+    }
+
+    /// The game time since the stepper was made (ADR-steps-v1 D6).
+    pub fn now(&self) -> std::time::Duration {
+        self.0.now.get()
+    }
+
+    /// Sets the game time; `advance` decides by how much (ADR-steps-v1 D6).
+    pub fn set_now(&self, now: std::time::Duration) {
+        self.0.now.set(now);
+    }
+
+    /// Keeps `until`, the game time a sleeper waits for (ADR-steps-v1 D6, D8).
+    pub fn note_sleeper(&self, until: std::time::Duration) {
+        self.0.sleepers.borrow_mut().push(std::cmp::Reverse(until));
+    }
+
+    /// The soonest game time a sleeper still waits for, later than now, or
+    /// none (ADR-steps-v1 D8); the times already reached are dropped.
+    pub fn next_sleeper(&self) -> Option<std::time::Duration> {
+        let now = self.0.now.get();
+        let mut sleepers = self.0.sleepers.borrow_mut();
+        while let Some(std::cmp::Reverse(until)) = sleepers.peek().copied() {
+            if until > now {
+                return Some(until);
+            }
+            sleepers.pop();
+        }
+        None
+    }
+}
