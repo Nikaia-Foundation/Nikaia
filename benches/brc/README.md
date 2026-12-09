@@ -11,7 +11,7 @@ the same aggregation written in Rust:
 | [`naive.nika`](naive.nika) | the same in Nikaia: `fs::read_to_string`, `lines`, `find` and `split_at` at the `;`, the temperature read digit by digit as `naive.rs` reads it, over its bytes, `std`'s `HashMap` (its own type over `hashbrown`'s table, with Fx hashing and text keys compared by words) |
 | [`ai1.rs`](src/bin/ai1.rs), AI variant 1 | written by an AI assistant at medium effort, in one request, as an optimised solution; what a 1BRC entry looks like before it is parallelised: `mmap` (`unsafe`), raw bytes with **no UTF-8 validation**, one `memchr` searcher over the whole file, the separator found by walking back from the line's end, integer temperatures, a word-at-a-time hash |
 | [`ai2.rs`](src/bin/ai2.rs), AI variant 2 | written by the same AI assistant over several rounds, each measured with callgrind and improved: a SIMD compare finds the `;` (SSE2; AVX2 where the CPU level has it), a word hash of the name (crc32c where the CPU level has it), a branch-free temperature parse, an own open-addressing table, the end of the input run from a padded copy so that nothing reads past the end; `mmap` and `unsafe` throughout, **no UTF-8 validation** |
-| [`examples/1brc.nika`](../../examples/1brc.nika) | a grammar over the whole file, a `par_fold`, names that are slices of a mapped file, `std`'s `HashMap` |
+| [`examples/1brc.nika`](../../examples/1brc.nika) | a grammar over the whole file read as `Bytes`, a `par_fold`, names that are slices of a mapped file, `std`'s `HashMap` keyed by them, each name checked as UTF-8 once, where it is printed |
 | [`fast.nika`](fast.nika) | the building blocks of AI variant 2 as far as today's `std` has them: the mapped file read as `Bytes`, each row's `;` looked for in the 32 bytes from its start with `simd::Fixed[u8, 32]` (`simd::load`, `eq`, `first()`), each load proved inside the input (the line's end follows from the temperature's shape), the name's first sixteen bytes read as two words with `u64_le`, cut to the name by a mask looked up by its length and no branch, as its hash and key, the temperature from one word without a branch, an own open-addressing table in a `Vec`, the last rows read from a copy with zeros behind them; no `unsafe`, each station's name checked as UTF-8 once, where it is printed. On more than one core it cuts the file with `par_pieces` and folds the pieces with `Par::fold` |
 | [`fast-unsafe.nika`](fast-unsafe.nika) | `fast.nika` with the claims a programmer who knows the 1BRC format vouches for, each in `unsafe { assume(…) }` (ADR-376): the table's index in range, a name of at most 100 bytes inside the input, the `;` at least 16 bytes before the end, the temperature's `.` as its second, third or fourth byte, its value at most 99.9, fewer than 10 000 stations, the sums and counts below 10^15 and 10^12. Every one holds for a valid 1BRC file. Where the CPU level has `crc32` (`x86-64-v3`), it hashes the name's two words with `hash::crc32c`, chosen while it is built |
 | human-written Rust and C++ ([`brc.nika`](brc.nika), [`human/`](human)) | [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), fetched at a fixed commit (it has no licence, so nothing of it is in the repository); [sheplu `1brc`](https://github.com/sheplu/1brc)'s `v12_pairs`, fetched at a fixed commit (MIT, written for aarch64 macOS: [`human/sheplu/x86-64.patch`](human/sheplu/x86-64.patch) compiles its NEON functions on aarch64 only and its Darwin QoS call nowhere else, and changes nothing else; its later stages, `v19` on, are NEON and do not build on x86-64); and automataIA's [`v20_safe`](https://github.com/automataIA/1brc-rs) and `v16_flat_table` (MIT, in [`human/automataia`](human/automataia), `v16` derived and corrected by its patch); and in C++ [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), fetched at a fixed commit (no licence either); all five run on every core |
@@ -115,8 +115,8 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 | Nikaia, `naive.nika`: the same as `naive` in Nikaia, `fs::read_to_string`, `lines`, `find` at the `;`, `std`'s `HashMap` (Fx hash) | 359.0⁴ | 6.41 | 350.3⁴ | 6.71 | 375³ |
 | Rust, AI variant 1 (`ai1`): the file mapped, no UTF-8 check, one `memchr` search for the line ends, integer temperatures, a word hash | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
 | Rust, AI variant 2 (`ai2`): the file mapped, no UTF-8 check, a SIMD search for the `;`, a branch-free temperature, its own table | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
-| **Nikaia safe**, `examples/1brc.nika`: the file described as a grammar and folded with `par_fold`, `std`'s `HashMap`, each row's name checked as UTF-8; every check kept, no `unsafe` in the emitted Rust | 166.6¹³ | 1.13 | 171.5¹³ | 1.83 | 641² |
-| **Nikaia optimized**, `examples/1brc.nika`: the same grammar and fold; proved checks removed in `unsafe` Rust | 163.0¹³ | 1.15 | 168.8¹³ | 1.13 |  |
+| **Nikaia safe**, `examples/1brc.nika`: the mapped file as `Bytes`, described as a grammar and folded with `par_fold`, `std`'s `HashMap` keyed by the names as byte runs, each station's name checked as UTF-8 once, where it is printed; every check kept, no `unsafe` in the emitted Rust | 160.7¹⁴ | 1.08 | 166.9¹⁴ | 1.11 | 654¹⁴ |
+| **Nikaia optimized**, `examples/1brc.nika`: the same grammar and fold; proved checks removed in `unsafe` Rust | 157.7¹⁴ | 1.01 | 163.8¹⁴ | 1.03 |  |
 | Nikaia optimized, `examples/1brc.nika`, overflow checks off: the same, to show what the overflow checks cost | 163.9¹² | 1.13 | 176.7¹² | 1.13 |  |
 | **Nikaia safe**, `fast.nika`: the mapped file as `Bytes`, a SIMD search for the `;`, the name as two words keying its own table, a branch-free temperature, each station's name checked as UTF-8 once; every check kept, no `unsafe` in the emitted Rust | 141.4³ | 0.14 | 145.0³ | 0.14 | 1603³ |
 | **Nikaia optimized**, `fast.nika`: the same program; proved checks removed in `unsafe` Rust | 94.3¹ | 0.14 | 94.3¹ | 0.14 |  |
@@ -174,6 +174,8 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 ¹³ Counted on 2026-12-09 at develop 016abe224 the way `brc.nika` builds and runs it, with winnow-grammar pinned at its main c4833cf: an edge search that may stop short of its byte is no longer taken for an exact one (#75), a sink keeps room for up to 64 KiB (#78), and a fold's loop holds fewer registers (#79). Against the pin 3a1f20e of footnote ¹², counted again just before at the same commit: 0.9 instructions a row fewer optimized and 0.8 more safe at 1 unit, 7.8 fewer optimized and 8.1 fewer safe at 16 units, where the 1.5 a row the guard's removal had cost (#3504) are back and more. The overflow-checks-off row was not counted again. The same output.
 
+¹⁴ Counted on 2026-12-09 on develop after 016abe224's pin, built and run the way `brc.nika` does it, after `examples/1brc.nika` reads the mapped file as `Bytes`: the grammar hands each name over with `bytes(...)` as a slice of the input, unchecked, `std`'s map hashes and compares such a byte-run key the way it does a text key (`runtime/hash.nika`, `fx_slice`), and a name is checked as UTF-8 once per station, where `main` prints it (`text()`), not once per row; a name that is not UTF-8 still stops the program. Against the rows of footnote ¹³, counted again just before (the same figures): 5.2 instructions a row fewer optimized and 5.9 fewer safe at 1 unit, 5.0 and 4.6 at 16 units; the same output. The program is 13 tokens longer. The overflow-checks-off row was not counted again.
+
 lehuyduc's rows and the daily history (`brc.nika --tsv`, 200 000 rows; #3470): lehuyduc's program disagrees with `naive` at 200 000 rows, natively as under callgrind, with or without `--trace-children`, at every build (`v3`, `v3-1`, `authors`), on one station: `Zenxanmivik=-40.0/5.9/50.0` where `naive` prints `6.0`. Its mean is 26894 tenths over 452 rows, exactly 5.95, a tie that the official rounding (`naive`'s, the Java baseline's `Math.round`) takes toward +infinity; lehuyduc computes `std::round((double)sum / 10.0 / cnt * 10.0)`, and the division lands just below 59.5, so it rounds down. Neither valgrind nor the fork is at fault, and the 1 000 000-row input of the table above holds no such tie. In `--tsv` a foreign program (`ai1`, `ai2`, `human-*`) that disagrees is left out of the rows with a `SKIP:` line on standard error, so the history has no `human-lehuyduc` row at 200 000 rows; a Nikaia program or `naive` that disagrees still stops the run.
 
 **Safe against optimized.** In the safe mode the emitted Rust holds no
@@ -184,8 +186,8 @@ optimized, 2 % fewer than AI variant 2 (147.4, `unsafe` Rust) and 5 % fewer
 than sheplu's `v12_pairs` (152.2, no `unsafe` on x86-64), 10 % more than
 beowolx (131.3, `unsafe` Rust); at `x86-64-v3` 138.0 against 88.3. The
 mispredictions stay at 0.14 at 16 units: the checks are never taken.
-`1brc.nika` is the same in both modes within 3 instructions at 16 units
-(171.5 safe, 168.8 optimized) and 4 at 1 unit (166.6, 163.0): the checks
+`1brc.nika` is the same in both modes within 4 instructions at 16 units
+(166.9 safe, 163.8 optimized) and 3 at 1 unit (160.7, 157.7): the checks
 the optimized build drops there are few. Everywhere below, a Nikaia program without a
 mode is the optimized one.
 
@@ -194,7 +196,7 @@ instructions at both settings, from the same algorithm (below). Both read the
 temperature's digits as bytes; read as scalars, `naive.nika` ran 412.8 and
 401.4 a row, with 0.8 more mispredictions.
 
-Against AI variant 1, Nikaia runs 40 % fewer instructions at 1 unit and 46 %
+Against AI variant 1, Nikaia runs 42 % fewer instructions at 1 unit and 48 %
 fewer at 16 units, where AI variant 1 leaves its table's entry out of line.
 The mispredictions are under half of AI variant 1's at both settings. Nikaia's program is a
 quarter fewer tokens, with UTF-8 and every overflow checked
@@ -207,11 +209,11 @@ instructions within one, laid out differently.
 
 The mispredictions depend on where the code lies, the instructions do not:
 callgrind's simulated predictor is indexed by address. Every build of
-`1brc.nika` in the table stays at 1.13 to 1.83, under half of
+`1brc.nika` in the table stays at 1.01 to 1.13, under half of
 AI variant 1's 3.6 to 3.7.
 
-AI variant 2 runs 13 % fewer instructions than `1brc.nika` at 16 units and
-10 % fewer at 1 unit, and 0.38 mispredictions against 1.13 to 1.83, in 2.8 times its
+AI variant 2 runs 10 % fewer instructions than `1brc.nika` at 16 units and
+7 % fewer at 1 unit, and 0.38 mispredictions against 1.01 to 1.13, in 2.8 times its
 tokens, with `unsafe`, target-specific intrinsics and no UTF-8 check.
 
 `fast.nika` runs 36 % fewer instructions than AI variant 2 at both unit
@@ -320,7 +322,7 @@ what `core` inlines into the generated rule is its own row.
 | hashing a name (`nikaia-std`'s byte hash, inline up to 16 bytes) | 25.9 | 0.49 |
 | the generated rules and actions, the stats' update among them | 25.6 | 0.01 |
 | comparing a name with the one in the table (`std`'s map: by words, the query's read once, a search per length class; no `memcmp`) | 16.3 | 0.11 |
-| the UTF-8 check (`simdutf8`) | 10.3 | 0.09 |
+| the UTF-8 check (`simdutf8`; gone since ¹⁴) | 10.3 | 0.09 |
 | the rest: start-up, the output | 3.7 | 0.03 |
 
 The AI variants are one function after inlining, so callgrind cannot split
@@ -414,7 +416,7 @@ chose: the hasher, the UTF-8 check, and Nikaia's one-character pattern as a
 | what | where | issue |
 |---|---|---|
 | the sum's check, proved below a length checked once before the fold (ADR-367 D4; the count's is proved); one branch a row, no instruction in today's layout | the prover, the lowering | [#432](https://github.com/Nikaia-Foundation/Nikaia/issues/432) |
-| no whole-file UTF-8 check (10.3 a row): text checked only where it is new, a mapping as bytes, maybe a type for unchecked text (a grammar over `Bytes` is ADR-grammar-input-v1, #422; a name used only as a key, checked on a miss, is its D5, not built). Today the same program over `data[0..<data.len()]` (a `Bytes`) counts 350.2 and 338.1: the per-name `from_utf8` is 115.6 a row, and the bytes loop 10 more than the text one, so D5 alone would win at most the 10.3 back | language, `winnow-grammar`, `std` | [#664](https://github.com/Nikaia-Foundation/Nikaia/issues/664) |
+| the names checked as UTF-8 only where they are new: `1brc.nika` no longer checks the whole file (¹⁴: the grammar reads `Bytes`, ADR-grammar-input-v1, #422, and the map is keyed by the byte runs; each station's name is checked where it is printed). What is not built is a key checked on a miss as it goes into the map, so that the keys are text (ADR-grammar-input-v1 D5), and maybe a type for text not yet checked | language, `winnow-grammar`, `std` | [#664](https://github.com/Nikaia-Foundation/Nikaia/issues/664) |
 
 ## Why two AI variants
 

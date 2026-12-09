@@ -128,8 +128,8 @@ fn the_1brc_count_is_proved_and_its_sum_checked() {
 fn a_method_also_called_outside_the_fold_keeps_its_checks() {
     let source = changed(
         &brc(),
-        "    let totals = Measurements::file(data)\n",
-        "    let totals = Measurements::file(data)\n    let mut extra = Stats(1)\n    extra.add(2)\n    println(f\"{extra.count}\")\n",
+        "    let totals = Measurements::file(bytes)\n",
+        "    let totals = Measurements::file(bytes)\n    let mut extra = Stats(1)\n    extra.add(2)\n    println(f\"{extra.count}\")\n",
     );
     let out = report(&source);
     assert!(!proved(&out, "self.count += 1"), "{out}");
