@@ -50,22 +50,47 @@ pub struct HashMap<K, V, S = Keyed> {
 // ---------------------------------------------------------------------------
 
 /// The hash of a key, the one `hash_builder.hash_one(key)` gives, worked out
-/// inline for a text key under the fast hasher (`runtime::fx_text`). The two
-/// must agree, not only for the map's own calls: a key the map cannot read as
-/// bytes (`block::Text`, a program's `String`) is hashed by `hash_one`, and a
-/// `str` looked up among such keys by the inline path (#3347).
+/// inline for a text or byte-run key under the fast hasher
+/// (`runtime::fx_text`, `runtime::fx_slice`). The two must agree, not only
+/// for the map's own calls: a key the map cannot read as bytes
+/// (`block::Text`, a program's `String`, `Bytes`) is hashed by `hash_one`,
+/// and a `str` or `[u8]` looked up among such keys by the inline path
+/// (#3347).
 #[inline(always)]
 fn hash_of<Q: Hash + ?Sized, S: BuildHasher>(hash_builder: &S, key: &Q) -> u64 {
     if text_key::same::<S, Fast>()
-        && let Some(bytes) = text_key::bytes(key)
+        && let Some(bytes) = key_bytes(key)
     {
-        return crate::runtime::fx_text(bytes);
+        return if text_key::is_slice::<Q>() {
+            crate::runtime::fx_slice(bytes)
+        } else {
+            crate::runtime::fx_text(bytes)
+        };
     }
     hash_builder.hash_one(key)
 }
 
+/// A key's bytes where its type is text (`text_key::bytes`) or a run of bytes
+/// (`text_key::slice_bytes`); `None` for every other type. Which of the two,
+/// and whether any, is a constant once inlined.
+#[inline(always)]
+fn key_bytes<Q: ?Sized>(key: &Q) -> Option<&[u8]> {
+    match text_key::bytes(key) {
+        Some(bytes) => Some(bytes),
+        None => text_key::slice_bytes(key),
+    }
+}
+
+/// Whether `key`'s type is a run of bytes, which is hashed with its length
+/// first (`[u8]`'s `Hash`) rather than with text's closing byte.
+#[inline(always)]
+fn is_slice<Q: ?Sized>(_: &Q) -> bool {
+    text_key::is_slice::<Q>()
+}
+
 /// **Binds `$hash` to `$key`'s hash and `$eq` to "this stored entry's key
-/// equals `$key`"** and evaluates `$body` with them. A text key's length class
+/// equals `$key`"** and evaluates `$body` with them. A text or byte-run key's
+/// length class
 /// and words come from one call into `runtime::text_words`, before the
 /// search, and serve both (#3346): the hash under the fast hasher is mixed
 /// from them (`runtime::text_hash`, the value `hash_of` gives), and each
@@ -79,7 +104,7 @@ macro_rules! with_key {
     ($hash_builder:expr, $key:expr, |$hash:ident, $eq:ident| $body:expr) => {{
         let query = $key;
         let hash_builder = $hash_builder;
-        match text_key::bytes(query) {
+        match key_bytes(query) {
             None => {
                 let $hash = hash_builder.hash_one(query);
                 let $eq = |(k, _): &(K, V)| query == k.borrow();
@@ -87,12 +112,14 @@ macro_rules! with_key {
             }
             Some(q) => {
                 let fast = text_key::same::<S, Fast>();
+                let slice = is_slice(query);
                 let n = q.len() as i64;
                 let (class, first, last) = runtime::text_words(q);
                 match class {
                     runtime::TEXT_WORDS => {
-                        let $hash =
-                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                        let $hash = short_hash(fast, slice, n, first, last, || {
+                            hash_builder.hash_one(query)
+                        });
                         let $eq = |(k, _): &(K, V)| {
                             runtime::same_text(
                                 runtime::TEXT_WORDS,
@@ -105,8 +132,9 @@ macro_rules! with_key {
                         $body
                     }
                     runtime::TEXT_HALVES => {
-                        let $hash =
-                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                        let $hash = short_hash(fast, slice, n, first, last, || {
+                            hash_builder.hash_one(query)
+                        });
                         let $eq = |(k, _): &(K, V)| {
                             runtime::same_text(
                                 runtime::TEXT_HALVES,
@@ -119,8 +147,9 @@ macro_rules! with_key {
                         $body
                     }
                     runtime::TEXT_BYTES => {
-                        let $hash =
-                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                        let $hash = short_hash(fast, slice, n, first, last, || {
+                            hash_builder.hash_one(query)
+                        });
                         let $eq = |(k, _): &(K, V)| {
                             runtime::same_text(
                                 runtime::TEXT_BYTES,
@@ -133,13 +162,16 @@ macro_rules! with_key {
                         $body
                     }
                     runtime::TEXT_EMPTY => {
-                        let $hash =
-                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                        let $hash = short_hash(fast, slice, n, first, last, || {
+                            hash_builder.hash_one(query)
+                        });
                         let $eq = |(k, _): &(K, V)| stored(k.borrow()).is_empty();
                         $body
                     }
                     _ => {
-                        let $hash = if fast {
+                        let $hash = if fast && slice {
+                            runtime::fx_slice(q)
+                        } else if fast {
                             runtime::fx_text(q)
                         } else {
                             hash_builder.hash_one(query)
@@ -153,22 +185,31 @@ macro_rules! with_key {
     }};
 }
 
-/// A short text key's hash: from its words under the fast hasher, else the
-/// hasher's own.
+/// A short text or byte-run key's hash: from its words under the fast
+/// hasher, else the hasher's own.
 #[inline(always)]
-fn short_hash(fast: bool, n: i64, first: u64, last: u64, keyed: impl FnOnce() -> u64) -> u64 {
-    if fast {
+fn short_hash(
+    fast: bool,
+    slice: bool,
+    n: i64,
+    first: u64,
+    last: u64,
+    keyed: impl FnOnce() -> u64,
+) -> u64 {
+    if fast && slice {
+        runtime::slice_hash(n, first, last)
+    } else if fast {
         runtime::text_hash(n, first, last)
     } else {
         keyed()
     }
 }
 
-/// A stored key's bytes, where the query's type is text and so is it: `K`
-/// borrows as the query's type.
+/// A stored key's bytes, where the query's type is text or a run of bytes
+/// and so is it: `K` borrows as the query's type.
 #[inline(always)]
 fn stored<Q: ?Sized>(key: &Q) -> &[u8] {
-    text_key::bytes(key).unwrap_or_default()
+    key_bytes(key).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------
