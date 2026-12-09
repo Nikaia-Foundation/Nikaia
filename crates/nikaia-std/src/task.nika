@@ -46,11 +46,7 @@ pub trait Admission {
 	fn decide(mut self, load: Load) -> Decision sync
 }
 
-/// **`std`'s strategy** (ADR-async-v7 D18, D50, ADR-327 D15): it keeps a
-/// window of the form's tasks started and not yet ended, which starts at
-/// `task::cores()`, grows by one for each task that ends, and is held at no
-/// more than twice the rate at which tasks end times the shortest time one
-/// took, never below its start. Within the window, tasks start while
+/// **`std`'s strategy** (ADR-async-v7 D18, ADR-327 D15): tasks start while
 /// descriptors are free, a quarter of the free ones at a time, keeping a
 /// reserve for the rest of the program. The memory not held yet is shared
 /// among the tasks running and wanting to start and one share more for the
@@ -60,18 +56,13 @@ pub trait Admission {
 pub struct Adaptive {
 	/// The descriptors kept for the rest of the program.
 	reserve: i64,
-	/// Where the window starts, and the least it holds (D50 rule 1).
-	opened: i64,
-	/// The tasks of the form that may run at once now.
-	window: i64,
 }
 
 impl Adaptive {
 	/// `task::Adaptive()`: `std`'s strategy, the one a form without
 	/// `admission:` has.
 	pub fn() -> Adaptive sync {
-		let cores = task::cores()
-		return Adaptive { reserve: 64, opened: cores, window: cores }
+		return Adaptive { reserve: 64 }
 	}
 }
 
@@ -82,35 +73,17 @@ fn segment() -> i64 sync {
 }
 
 impl Admission for Adaptive {
-	/// **`std`'s decision for `load`** (ADR-async-v7 D18, D50, ADR-327 D15),
-	/// as a task that wants to start asks it.
+	/// **`std`'s decision for `load`** (ADR-async-v7 D18, ADR-327 D15), as a
+	/// task that wants to start asks it.
 	fn decide(mut self, load: Load) -> Decision sync {
-		// D50 rule 2: each task that ended lets two start, its own place
-		// and one more.
-		self.window = self.window.saturating_add(load.ended.max(0))
-		// Rule 3: no more than twice the rate times the shortest time,
-		// both read over the tasks that ended since the last decision;
-		// never below the start. The product is rounded up: tasks that
-		// run one after another give one task in flight, a product just
-		// under two, and rounded down that would hold a window of one
-		// shut although rule 2 opens it.
-		if load.ended > 0 {
-			let elapsed = load.elapsed.in_nanos().max(1)
-			let product = (load.ended
-				.saturating_mul(2)
-				.saturating_mul(load.shortest.in_nanos().max(0))
-				.saturating_add(elapsed - 1))
-				/ elapsed
-			self.window = self.window.min(product).max(self.opened)
-		}
-		let room = (self.window - load.running.max(0)).max(0)
-		// Rule 4: descriptors and memory still bound it (D18).
+		// D50's window of running tasks is not the default (#3517): a task
+		// that pauses would hold its place, and at one core the next task
+		// would not start until it ended. Descriptors and memory bound it.
 		let mut start = load.waiting.max(1)
 		if load.descriptors_allowed > 0 {
 			let free = load.descriptors_allowed - load.descriptors_in_use - self.reserve
 			start = (free / 4).max(0)
 		}
-		start = start.min(room)
 		if load.memory_reported <= 0 {
 			return Decision { start: start, budget: i64::MAX }
 		}

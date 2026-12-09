@@ -1,5 +1,3 @@
-before any end, starts cores: true
-window full, starts: 0
-after 3 ends, starts: 3
-held at its start, starts: 0
-one place free, starts: 1
+before any end, starts: 1000
+cores running, starts: 1000
+after 2 slow ends, starts: 1000
