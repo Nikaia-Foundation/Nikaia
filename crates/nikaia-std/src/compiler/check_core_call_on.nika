@@ -841,7 +841,7 @@ fn check_core_call_on_now_expected(
 	// the contract leaves `value` open (`?`), so a channel made without a type
 	// takes it from its first send (ADR-149 D1), and one that has it builds a
 	// text literal handed to it as `Vec::push` does.
-	if entry == "send" && expected.len() == 1 {
+	if (entry == "send" || entry == "try_send") && expected.len() == 1 {
 		let item: Ty = check_core_call_on_sender_item(state, world, receiver) ?? return expected
 		let unsaid = match expected[0] {
 			Ty::Unknown => true,
@@ -1345,9 +1345,11 @@ fn check_core_call_on_sent(
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
 ) sync {
-	if key != "channel::Sender::send" || found.len() != 1 || args.len() != 1 {
-		return
-	}
+	if (key != "channel::Sender::send" && key != "channel::Sender::try_send")
+		|| found.len() != 1
+		|| args.len() != 1 {
+			return
+		}
 	let name: String = check_core_method_receiver_name(world, receiver) ?? return
 	let local: CheckLocal = state.binding(name) ?? return
 	let pair: i64 = state.flow.channel_ends.get(local.id)?.clone() ?? return

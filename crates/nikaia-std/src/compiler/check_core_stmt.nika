@@ -2696,7 +2696,7 @@ fn check_core_stmt_an_immutable_that_changes(
 	span: ref Span,
 ) sync {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut part: String? = check_core_stmt_a_changing_part(state, world, name, bound, seen)
+	let mut part: String? = check_core_stmt_a_changing_part(state, world, name, bound, seen, false)
 	let mut captured = false
 	if part == null {
 		part = check_core_stmt_a_changing_capture(state, world, value)
@@ -2752,17 +2752,25 @@ fn check_core_stmt_changes_through_another_owner(
 
 /// The first part of `ty`, at `path`, that changes through another owner, as
 /// `path: Type`; `null` where none does. `seen` holds the types of the
-/// program's own already walked, so a recursive type ends.
+/// program's own already walked, so a recursive type ends. With `ends`, the
+/// first part that is a channel end or a join handle instead
+/// (`check_core_stmt_an_end`, ADR-wait-order-v1 D7).
 fn check_core_stmt_a_changing_part(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	path: ref String,
 	ty: ref Ty,
 	mut seen: collections::BTreeSet[String],
+	ends: bool,
 ) -> String? sync {
 	match ty {
 		Ty::Named { name, args, .. } => {
-			if check_core_stmt_changes_through_another_owner(state, world, name) {
+			let found = if ends {
+				check_core_stmt_an_end(state, world, name)
+			} else {
+				check_core_stmt_changes_through_another_owner(state, world, name)
+			}
+			if found {
 				return f"{path}: {ty.shown()}"
 			}
 			// `Shared[T]` and `Box[T]` hold one value at the same path; a
@@ -2772,7 +2780,14 @@ fn check_core_stmt_a_changing_part(
 				inner_path = path.clone()
 			}
 			for arg in args {
-				let inner = check_core_stmt_a_changing_part(state, world, inner_path, arg, seen)
+				let inner = check_core_stmt_a_changing_part(
+					state,
+					world,
+					inner_path,
+					arg,
+					seen,
+					ends,
+				)
 				if inner != null {
 					return inner
 				}
@@ -2782,7 +2797,7 @@ fn check_core_stmt_a_changing_part(
 			}
 			seen.insert(name.clone())
 			let fields = state.fields_of(world, name)
-				?? return check_core_stmt_a_changing_variant(state, world, path, name, seen)
+				?? return check_core_stmt_a_changing_variant(state, world, path, name, seen, ends)
 			for field in fields {
 				let inner = check_core_stmt_a_changing_part(
 					state,
@@ -2790,17 +2805,25 @@ fn check_core_stmt_a_changing_part(
 					f"{path}.{field.name}",
 					field.ty,
 					seen,
+					ends,
 				)
 				if inner != null {
 					return inner
 				}
 			}
-			return check_core_stmt_a_changing_variant(state, world, path, name, seen)
+			return check_core_stmt_a_changing_variant(state, world, path, name, seen, ends)
 		},
 		Ty::Tuple(parts) => {
 			let mut i = 0
 			for part in parts {
-				let inner = check_core_stmt_a_changing_part(state, world, f"{path}.{i}", part, seen)
+				let inner = check_core_stmt_a_changing_part(
+					state,
+					world,
+					f"{path}.{i}",
+					part,
+					seen,
+					ends,
+				)
 				if inner != null {
 					return inner
 				}
@@ -2813,21 +2836,21 @@ fn check_core_stmt_a_changing_part(
 			world,
 			path,
 			item,
-			seen,
+			seen, ends,
 		),
 		Ty::Nullable(inner) => return check_core_stmt_a_changing_part(
 			state,
 			world,
 			path,
 			inner,
-			seen,
+			seen, ends,
 		),
 		Ty::Seq { item, .. } => return check_core_stmt_a_changing_part(
 			state,
 			world,
 			f"{path}[…]",
 			item,
-			seen,
+			seen, ends,
 		),
 		else => return null,
 	}
@@ -2841,9 +2864,10 @@ fn check_core_stmt_a_changing_variant(
 	path: ref String,
 	name: ref String,
 	mut seen: collections::BTreeSet[String],
+	ends: bool,
 ) -> String? sync {
 	let variants = state.enums.get(name)
-		?? return check_core_stmt_a_changing_contract(world, state, path, name, seen)
+		?? return check_core_stmt_a_changing_contract(world, state, path, name, seen, ends)
 	for variant in variants {
 		let key = f"{name}::{variant}"
 		if state.variant_parts.contains_key(key) {
@@ -2856,6 +2880,7 @@ fn check_core_stmt_a_changing_variant(
 					f"{path}.{variant}.{i}",
 					part,
 					seen,
+					ends,
 				)
 				if inner != null {
 					return inner
@@ -2870,7 +2895,7 @@ fn check_core_stmt_a_changing_variant(
 				world,
 				f"{path}.{variant}.{field.name}",
 				field.ty,
-				seen,
+				seen, ends,
 			)
 			if inner != null {
 				return inner
@@ -2888,6 +2913,7 @@ fn check_core_stmt_a_changing_contract(
 	path: ref String,
 	name: ref String,
 	mut seen: collections::BTreeSet[String],
+	ends: bool,
 ) -> String? sync {
 	let contract = world.own.types.get(name) ?? return null
 	for variant in contract.variants {
@@ -2897,7 +2923,7 @@ fn check_core_stmt_a_changing_contract(
 				world,
 				f"{path}.{variant.name}.{field.name}",
 				field.ty,
-				seen,
+				seen, ends,
 			)
 			if inner != null {
 				return inner
@@ -2925,7 +2951,14 @@ fn check_core_stmt_a_changing_capture(
 				}
 				let local = state.binding(captured) ?? continue
 				let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
-				let inner = check_core_stmt_a_changing_part(state, world, captured, local.ty, seen)
+				let inner = check_core_stmt_a_changing_part(
+					state,
+					world,
+					captured,
+					local.ty,
+					seen,
+					false,
+				)
 				if inner != null {
 					return inner
 				}
@@ -5553,6 +5586,8 @@ fn check_core_block[H: CheckHost](
 			}
 	}
 	check_core_view_lists_end(state, world, block)
+	check_core_channel_ends_end(state, world, block)
+	check_core_channel_carries_no_end(state, world, block)
 	check_core_place_in_block(state, world, block)
 	check_core_place_boxes(state, world, block)
 	state.a_text_without_room(world, block)
@@ -5693,6 +5728,396 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 		}
 		at += 1
 	}
+}
+
+/// **A channel end ends at its last use** (ADR-wait-order-v1 D2, #3531): a
+/// `let` of this block that binds a `Sender` or a `Receiver`, read last by a
+/// statement before the block's last one, is dropped right after that
+/// statement (`facts.view_list_drops`), not at the scope's end. An end still
+/// held is owed to the task waiting on it: a receiver that walks the channel
+/// sees `null` only once every sender is gone, so a sender kept to the end of
+/// `main` past a `join` of that receiver's task hangs. The drop is written
+/// only where every read of the end in that statement is a call that lends it
+/// (`check_core_end_only_lent`); one that moves it (a task's capture, an
+/// argument) leaves nothing to drop. A join handle's last use is its `join`,
+/// which takes it.
+fn check_core_channel_ends_end(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+) sync {
+	let count = block.stmts.len() as i64
+	let mut at = 0
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				for one in names {
+					let name = f"{world.words.resolve(one)}"
+					if !check_core_a_channel_end(state, world, name)
+						|| !check_core_view_list_bound_once(world, block, name) {
+							continue
+						}
+					// **The last statement that reads the end** (`names_in` also
+					// counts a method's name, so `w.results.send(1)` names an
+					// end called `send`): walked back from the last that names
+					// it, a statement that only names it is passed over, one
+					// that lends it is its last use, any other keeps it.
+					let mut named: Vec[i64] = []
+					let mut later = at + 1
+					while later < count {
+						let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+						names_in_statement(block.stmts[later].node, world.words, read)
+						if read.contains(name) {
+							named.push(later)
+						}
+						later += 1
+					}
+					let mut last = at
+					let mut kept = false
+					let mut i = named.len() as i64 - 1
+					while i >= 0 {
+						let one = named[i]
+						let node = block.stmts[one].node
+						let leaves = match node {
+							Stmt::Return(_) => true,
+							else => check_core_stmt_is_a_jump(node),
+						}
+						if leaves || !check_core_end_only_lent(world, node, name) {
+							kept = true
+							break
+						}
+						if check_core_end_lends(world, node, name) {
+							last = one
+							break
+						}
+						i -= 1
+					}
+					if kept || last == at || last == count - 1 {
+						continue
+					}
+					let key = block.stmts[last].span.start as i64
+					let mut dropped = state.facts.view_list_drops.get(key)?.clone() ?? []
+					dropped.push(name.clone())
+					state.facts.view_list_drops.insert(key, dropped)
+				}
+			},
+			else => {},
+		}
+		at += 1
+	}
+}
+
+/// Whether `name` is bound, in this scope, to `std`'s `Sender` or `Receiver`.
+fn check_core_a_channel_end(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: ref String,
+) -> bool sync {
+	let found = state.binding(name) ?? return false
+	return match found.ty {
+		Ty::Named { name, view, .. } => !view
+			&& (name == "Sender" || name == "Receiver" || name.starts_with("channel::"))
+			&& check_core_stmt_changes_through_another_owner(state, world, name),
+		else => false,
+	}
+}
+
+/// **Whether every read of the end `name` in `stmt` lends it**: each is the
+/// receiver of a `send`, `recv`, `try_send` or `clone`, none inside a lambda
+/// or a task, which may take it. Fail closed: a form not walked here that
+/// names the end answers no.
+fn check_core_end_only_lent(world: ref CheckWorld, stmt: ref Stmt, name: ref String) -> bool sync {
+	return match stmt {
+		Stmt::Let { value, .. } => check_core_end_only_lent_in(world, value, name),
+		Stmt::Expr(value) => check_core_end_only_lent_in(world, value, name),
+		Stmt::Assign { target, value, .. } => check_core_end_only_lent_in(world, target, name)
+			&& check_core_end_only_lent_in(world, value, name),
+		Stmt::While { cond, body } => check_core_end_only_lent_in(world, cond, name)
+			&& check_core_end_only_lent_block(world, body, name),
+		Stmt::For { iter, body, handler, .. } => check_core_end_only_lent_in(world, iter, name)
+			&& check_core_end_only_lent_block(world, body, name)
+			&& match handler {
+				null => true,
+				caught => check_core_end_only_lent_block(world, caught, name),
+			},
+		else => {
+			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+			names_in_statement(stmt, world.words, read)
+			!read.contains(name)
+		},
+	}
+}
+
+/// **Whether `stmt` lends the end `name`** somewhere in the forms
+/// `check_core_end_only_lent` walks: a `send`, `recv`, `try_send` or `clone`
+/// on it.
+fn check_core_end_lends(world: ref CheckWorld, stmt: ref Stmt, name: ref String) -> bool sync {
+	return match stmt {
+		Stmt::Let { value, .. } => check_core_end_lends_in(world, value, name),
+		Stmt::Expr(value) => check_core_end_lends_in(world, value, name),
+		Stmt::Assign { target, value, .. } => check_core_end_lends_in(world, target, name)
+			|| check_core_end_lends_in(world, value, name),
+		Stmt::While { cond, body } => check_core_end_lends_in(world, cond, name)
+			|| check_core_end_lends_block(world, body, name),
+		Stmt::For { iter, body, handler, .. } => check_core_end_lends_in(world, iter, name)
+			|| check_core_end_lends_block(world, body, name)
+			|| match handler {
+				null => false,
+				caught => check_core_end_lends_block(world, caught, name),
+			},
+		else => false,
+	}
+}
+
+fn check_core_end_lends_block(
+	world: ref CheckWorld,
+	block: ref Block,
+	name: ref String,
+) -> bool sync {
+	return block.stmts.iter().any(fn(one) { check_core_end_lends(world, one.node, name) })
+}
+
+/// The same question of one expression.
+fn check_core_end_lends_in(world: ref CheckWorld, expr: ref Expr, name: ref String) -> bool sync {
+	return match expr {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			let lends = match receiver {
+				Expr::Variable(on, _) => world.words.resolve(on) == name
+					&& check_core_a_lending_end_call(world.words.resolve(method)),
+				else => false,
+			}
+			lends
+				|| check_core_end_lends_in(world, receiver, name)
+				|| args.iter().any(fn(arg) { check_core_end_lends_in(world, arg, name) })
+				|| config.iter().any(fn(setting) {
+					check_core_end_lends_in(world, setting.value, name)
+				})
+		},
+		Expr::Call { func, args, config, .. } => check_core_end_lends_in(world, func, name)
+			|| args.iter().any(fn(arg) { check_core_end_lends_in(world, arg, name) })
+			|| config.iter().any(fn(setting) {
+				check_core_end_lends_in(world, setting.value, name)
+			}),
+		Expr::Binary { lhs, rhs, .. } => check_core_end_lends_in(world, lhs, name)
+			|| check_core_end_lends_in(world, rhs, name),
+		Expr::Unary { expr, .. } => check_core_end_lends_in(world, expr, name),
+		Expr::Try(inner, _) => check_core_end_lends_in(world, inner, name),
+		Expr::Coalesce { value, fallback, .. } => check_core_end_lends_in(world, value, name)
+			|| check_core_end_lends_in(world, fallback, name),
+		Expr::If { cond, then_branch, else_branch, .. } => check_core_end_lends_in(
+			world,
+			cond,
+			name,
+		)
+			|| check_core_end_lends_block(world, then_branch, name)
+			|| match else_branch {
+				null => false,
+				other => check_core_end_lends_block(world, other, name),
+			},
+		Expr::Block(block, _) => check_core_end_lends_block(world, block, name),
+		Expr::LitInterpolated { parts, .. } => parts.iter().any(fn(part) {
+			match part {
+				FPart::Hole { expr, .. } => check_core_end_lends_in(world, expr, name),
+				FPart::Text(_) => false,
+			}
+		}),
+		else => false,
+	}
+}
+
+fn check_core_end_only_lent_block(
+	world: ref CheckWorld,
+	block: ref Block,
+	name: ref String,
+) -> bool sync {
+	return block.stmts.iter().all(fn(one) { check_core_end_only_lent(world, one.node, name) })
+}
+
+/// The same question of one expression.
+fn check_core_end_only_lent_in(
+	world: ref CheckWorld,
+	expr: ref Expr,
+	name: ref String,
+) -> bool sync {
+	return match expr {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			let lends = match receiver {
+				Expr::Variable(on, _) => world.words.resolve(on) == name
+					&& check_core_a_lending_end_call(world.words.resolve(method)),
+				else => false,
+			}
+			(lends || check_core_end_only_lent_in(world, receiver, name))
+				&& args.iter().all(fn(arg) { check_core_end_only_lent_in(world, arg, name) })
+				&& config.iter().all(fn(setting) {
+					check_core_end_only_lent_in(world, setting.value, name)
+				})
+		},
+		Expr::Call { func, args, config, .. } => check_core_end_only_lent_in(world, func, name)
+			&& args.iter().all(fn(arg) { check_core_end_only_lent_in(world, arg, name) })
+			&& config.iter().all(fn(setting) {
+				check_core_end_only_lent_in(world, setting.value, name)
+			}),
+		Expr::Binary { lhs, rhs, .. } => check_core_end_only_lent_in(world, lhs, name)
+			&& check_core_end_only_lent_in(world, rhs, name),
+		Expr::Unary { expr, .. } => check_core_end_only_lent_in(world, expr, name),
+		Expr::Try(inner, _) => check_core_end_only_lent_in(world, inner, name),
+		Expr::Coalesce { value, fallback, .. } => check_core_end_only_lent_in(world, value, name)
+			&& check_core_end_only_lent_in(world, fallback, name),
+		Expr::If { cond, then_branch, else_branch, .. } => check_core_end_only_lent_in(
+			world,
+			cond,
+			name,
+		)
+			&& check_core_end_only_lent_block(world, then_branch, name)
+			&& match else_branch {
+				null => true,
+				other => check_core_end_only_lent_block(world, other, name),
+			},
+		Expr::Block(block, _) => check_core_end_only_lent_block(world, block, name),
+		Expr::LitInterpolated { parts, .. } => parts.iter().all(fn(part) {
+			match part {
+				FPart::Hole { expr, .. } => check_core_end_only_lent_in(world, expr, name),
+				FPart::Text(_) => true,
+			}
+		}),
+		else => {
+			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+			names_in(expr, world.words, read)
+			!read.contains(name)
+		},
+	}
+}
+
+/// A method of a channel end that lends it: `send`, `recv`, `try_send`, `clone`.
+fn check_core_a_lending_end_call(method: ref String) -> bool sync {
+	return method == "send" || method == "recv" || method == "try_send" || method == "clone"
+}
+
+/// **A channel carries no end** (ADR-wait-order-v1 D7, #3531, `NK2721`): a
+/// `let` of this block whose value is a `bounded` call and that binds a
+/// channel end whose value type holds a `Sender`, a `Receiver` or a join
+/// handle, as itself or in a part, is refused at the call. An end reaches a
+/// task at its start; one that came through a channel would leave the task
+/// that received it owing a wait point it cannot know. The filling end of a
+/// reply slot, `channel::Reply`, may travel. Asked at the block's end, so a
+/// value type a later `send` decided is the one asked about.
+fn check_core_channel_carries_no_end(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+) sync {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if !check_core_a_bounded_call(world, value) {
+					continue
+				}
+				for one in names {
+					let name = f"{world.words.resolve(one)}"
+					let found = state.binding(name) ?? continue
+					let item = match found.ty {
+						Ty::Named { name, args, .. } => if (name == "channel::Sender"
+								|| name == "channel::Receiver"
+								|| name == "Sender"
+								|| name == "Receiver")
+							&& args.len() == 1 {
+								args[0].clone()
+							} else {
+								continue
+							},
+						else => continue,
+					}
+					let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+					let part = check_core_stmt_a_changing_part(
+						state,
+						world,
+						"the value",
+						item,
+						seen,
+						true,
+					)
+						?? continue
+					check_core_channel_carries_an_end(state, world, value, stmt.span, item, part)
+					break
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// Whether `value` is a call of `channel::bounded`.
+fn check_core_a_bounded_call(world: ref CheckWorld, value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Call { func, .. } => check_core_the_bounded_callee(world, func),
+		else => false,
+	}
+}
+
+/// Whether `func` names `channel::bounded`, with its item type in brackets
+/// (`channel::bounded[Request]`, an `Index` of the name) or without.
+fn check_core_the_bounded_callee(world: ref CheckWorld, func: ref Expr) -> bool sync {
+	return match func {
+		Expr::Path(segments, _) => segments.len() > 0
+			&& world.words.resolve(segments[segments.len() - 1]) == "bounded",
+		Expr::Variable(called, _) => world.words.resolve(called) == "bounded",
+		Expr::Index { base, .. } => check_core_the_bounded_callee(world, base),
+		else => false,
+	}
+}
+
+/// `NK2721`, at the `bounded` call `value`.
+fn check_core_channel_carries_an_end(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	span: ref Span,
+	item: ref Ty,
+	part: ref String,
+) sync {
+	let at = check_span_at(world, value, span)
+	state.findings.push(CheckFinding {
+		severity: CheckSeverity::Error,
+		span: at.clone(),
+		code: "NK2721",
+		message: f"A channel of `{item.shown()}` would carry a channel end or a join handle: `{part}`.",
+		notes: [
+			"An end reaches a task at its start, as a capture, an argument or a field of what is handed to it (ADR-wait-order-v1 D7): one that came through a channel would leave the task that received it owing a wait point it cannot know.",
+		],
+		help: "Hand the end to the task where it starts; an answer travels as the filling end `channel::Reply`, which `channel::reply[T]()` makes.",
+		labels: [
+			CheckLabel {
+				span: at.clone(),
+				word: "",
+				text: "carries an end",
+				main: true,
+			},
+		],
+		edit: null,
+	})
+}
+
+/// **A channel end or a join handle** of `std`'s, for `NK2721`: `Sender`,
+/// `Receiver`, `TaskHandle` and a child handle. A type of the program's own
+/// that happens to be called `Sender` is none; the filling end
+/// `channel::Reply` is none either (ADR-wait-order-v1 D4).
+fn check_core_stmt_an_end(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: ref String,
+) -> bool sync {
+	if name == "channel::Sender"
+		|| name == "channel::Receiver"
+		|| name == "TaskHandle"
+		|| name == CHILD_HANDLE {
+			return true
+		}
+	if name != "Sender" && name != "Receiver" {
+		return false
+	}
+	return !state.structs.contains_key(name)
+		&& !state.enums.contains_key(name)
+		&& !world.own.types.contains_key(name)
 }
 
 /// **Whether the statement of a list's last use hands the list `name` on by

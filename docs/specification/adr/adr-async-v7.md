@@ -3,7 +3,7 @@
 > **Note (ADR-threads-v1, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v1](adr-threads-v1.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D20 is reworded: a task runs in parallel only at more than one worker. The text below keeps the switch as it stood.
 
 **Status:** Accepted
-**Date:** December 8, 2026 (D48 added, owner, #3505; D49 and D50 added, owner); December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
+**Date:** December 9, 2026 (D51 added, replacing D50, owner, #3517); December 8, 2026 (D48 added, owner, #3505; D49 and D50 added, owner); December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); D1-D42 keep their numbers; read them only for how the decision was reached
 **Answers:** what a program writes to run work beside the code that follows it - one value, a task it may wait for, cancel or let go, work over every element of a collection - without coloring functions and without `await`; and what rules every such task follows, whatever form started it
 **Supersedes / Related:**
@@ -1275,7 +1275,7 @@ forced a detour; the same holds for the statement. So:
 * **The queue is bounded, and the loop pauses where it is full.** A task the
   strategy does not admit yet waits unstarted (D37). A group a loop adds to holds
   at most as many unstarted tasks as its form may run at once: `limit: n` where
-  the form writes it, else the strategy's window (D50). Where the queue is full,
+  the form writes it, else the strategy's current stage (D51). Where the queue is full,
   the loop pauses at the `async` until a task of the group ends and the next
   queued one starts. Memory for waiting tasks is so bounded by twice what runs.
 * **A pause does not idle the thread.** While the loop pauses, its thread polls
@@ -1294,6 +1294,8 @@ keeping D30's refusal, which leaves a common case to a lambda or a `par_iter`
 written only to get around the counting.
 
 ### D50 - `std`'s strategy keeps a window of tasks started and not yet ended, which only ended tasks open (owner, 2026-12-08, by D18, D37 and ADR-326 D2).
+
+> **Replaced by D51 (owner, 2026-12-09, #3517):** a paused task holds its place in the window, so a form can hang at one worker. The text below keeps the decision as it stood.
 
 *Extends D18 and D37's `task::Adaptive()`; extends `task::Load`.*
 
@@ -1349,3 +1351,85 @@ while nothing ends; a target duration in seconds, which has no value that fits
 every kind of task; telling computing from waiting tasks and choosing for each,
 which the window finds without knowing; starting at one task, which leaves the
 cores idle for as many rounds as the window takes to reach them.
+
+### D51 - `std`'s strategy delays starts and never withholds them: a stage of starts sized from the headroom, doubled while tasks show their cost, halved under pressure, never below one start per beat (owner, 2026-12-09, by D18, D37 and ADR-326 D2; #3517).
+
+*Replaces D50. Extends D18 and D37's `task::Adaptive()`; extends `task::Load`.*
+
+D50's window counted the tasks started and not yet ended. A task that pauses
+holds its place there, so a form whose task waits for a later sibling, or for
+work the window keeps from starting, waits forever; at one worker the second
+task never starts (#3517). A strategy may therefore bound **when** a task
+starts, never **whether** it does: what it counts is starts, and a paused task
+holds no place. CPU is bounded by the pool's workers already (D20, D45); what
+the strategy guards is the memory and the descriptors that tasks hold. So
+`task::Adaptive()` admits a form's tasks in **stages**:
+
+1. **The headroom, `M`.** The number of tasks of the form that memory and
+   descriptors carry before they get tight is the smaller of
+   - half the descriptors still allowed (`descriptors_allowed -
+     descriptors_in_use`), divided by the descriptors one task holds, and
+   - half the free memory (`memory_reported - memory_held`), divided by the
+     bytes one task holds.
+
+   What one task holds is read from the run: `descriptors_in_use` and
+   `memory_held` divided by `running`; before a task of the form runs, one
+   descriptor and one segment (64 KiB, ADR-327 D15). A measure the system does
+   not give (`descriptors_allowed` or `memory_reported` zero) drops out; where
+   both drop out, `M` is unbounded. `M` is at least one.
+2. **The first stage is `M / 16` starts at once**, at least `task::cores()`
+   and at most `M`. They start without pacing: while the headroom is ample
+   nothing is braked. For `M = 4096` that is 256.
+3. **The next stage doubles**, capped at `M`, when all three hold:
+   - **demand**: the stage's starts are used up and tasks still wait;
+   - **cost seen**: every task of the stage has reached its first halt - its
+     first pause or its end - so what it holds is counted in `Load`;
+   - **room**: the occupancy is below one half.
+
+   Where the second does not hold one beat `T` after the stage opened, it is
+   waived: a task that computes long without pausing does not hold the form
+   back. `M = 4096` reaches 4096 after four doublings. A stage at `M` is
+   followed by another of `M` on the same three conditions.
+4. **Pressure halves it.** The occupancy is the larger of `descriptors_in_use
+   / descriptors_allowed` and `memory_held / memory_reported`. Above three
+   quarters the next stage is half the last; above one half it does not grow.
+   No stage starts more than `M`.
+5. **The floor is one start per beat.** While a task of the form waits, at
+   least one starts every `T`, whatever rules 3 and 4 say. A waiting task so
+   starts after at most its place in the queue times `T`, beyond the runtime's
+   ceilings. `T` is 10 ms, a field of `task::Adaptive` that a program's own
+   strategy may set otherwise.
+
+`limit: n` caps it on top. The ceilings the runtime keeps whatever a strategy
+says - D18's block budget, ADR-326 D3's descriptor ceiling, a written `limit:`
+- are not this decision's and can still hold a task back; where they can hang a
+program is #3527's.
+
+**Why it cannot deadlock.** The strategy only delays: by rule 5 every waiting
+task starts within a bounded time, and a paused task takes no start from
+another. A task that waits for a sibling not yet started therefore waits at
+most until the floor reaches that sibling; at one worker the paused task gives
+the thread up and the started one runs (D20). Nothing the strategy decides is a
+wait on another task, so it adds no cycle to the ones D8 and D20 rule out.
+
+D49's queue is bounded by the current stage: a loop holds at most as many
+unstarted tasks as the stage allows, at least `task::cores()`, and pauses at
+the `async` where the queue is full.
+
+`task::Load` gains, counted by the runtime for the form since the last decision
+(ADR-326 D2's `Load` grows and never shrinks): `started`, the tasks that
+started, and `halted_first`, the tasks that reached their first pause or their
+end. D50's `ended`, `elapsed` and `shortest` stay; `Adaptive` reads `elapsed`
+for its beat and not `shortest`. The strategy is written in Nikaia and keeps
+its stage, the starts left in it and the time since it opened in its own
+fields; the runtime counts and reads the clock (ADR-platform-layer-v1). The
+clock decides when a task starts, never where code runs (D45), and changes no
+meaning (D20).
+
+**Rejected:** D50's window of tasks started and not ended, which a paused task
+holds and which hangs a form at one worker (#3517); a plain slow start from one
+or from the cores, which takes many rounds to reach headroom that was there at
+the start; no strategy beyond memory and descriptors, which lets ten thousand
+tasks start before the first shows what it holds; a threshold that withholds a
+start outright, which turns a brake into a hang; a default number, which D18
+refused.

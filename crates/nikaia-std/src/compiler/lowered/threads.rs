@@ -128,7 +128,7 @@ pub(crate) fn named_crossing(ty: &Ty, name: &str, args: &[Ty], walking: &Walking
         Going::Foreign => true,
         Going::Ours => false,
     };
-    if one_of(&CONTAINER_TYPES, &base) {
+    if one_of(&CONTAINER_TYPES, &base) || name == "channel::Reply" || name == "channel::Answer" {
         let inside = if args.is_empty() { Crossing::Undecided { part: ty.text() } } else { all_of(args, walking, seen, depth) };
         if foreign && one_of(&CHOSEN_TYPES, name) && inside.refused_part().is_none() { return Crossing::MayNot { part: ty.text(), at: None, why: Refusal::Count }; }
         return inside;

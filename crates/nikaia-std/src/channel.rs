@@ -13,7 +13,7 @@
 
 use std::collections::VecDeque;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
@@ -27,6 +27,9 @@ struct Shared<T> {
     inner: Mutex<Waiting<T>>,
     capacity: usize,
     senders: AtomicUsize,
+    /// Whether the receiving end is still there: `try_send` answers
+    /// `Closed` once it is gone (ADR-wait-order-v1 D5).
+    receiving: AtomicBool,
 }
 
 struct Waiting<T> {
@@ -88,6 +91,7 @@ pub fn bounded<T>(capacity: i64) -> (Sender<T>, Receiver<T>) {
         }),
         capacity: room,
         senders: AtomicUsize::new(1),
+        receiving: AtomicBool::new(true),
     });
     (
         Sender {
@@ -114,6 +118,51 @@ impl<T: crate::block::DeepSize> Sender<T> {
             value: Some(value),
             sender: self,
         }
+    }
+}
+
+/// **What a send that never waits did** ([`Sender::try_send`],
+/// ADR-wait-order-v1 D5): a value that did not go in comes back.
+pub enum TrySend<T> {
+    Sent,
+    Full(T),
+    Closed(T),
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for TrySend<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TrySend::Sent => f.write_str("Sent"),
+            TrySend::Full(v) => f.debug_tuple("Full").field(v).finish(),
+            TrySend::Closed(v) => f.debug_tuple("Closed").field(v).finish(),
+        }
+    }
+}
+
+impl<T: crate::block::DeepSize> Sender<T> {
+    /// **Put a value in where there is room, and never wait** (ADR-wait-order-v1
+    /// D5): one queue operation, so it is no suspension point and a `sync` body
+    /// may call it. A full queue hands the value back as `Full`, a receiver
+    /// that is gone as `Closed`; what to do with it is the program's choice.
+    pub fn try_send(&self, value: T) -> TrySend<T> {
+        let shared = &self.shared;
+        if !shared.receiving.load(Ordering::Acquire) {
+            return TrySend::Closed(value);
+        }
+        let mut inner = shared.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if inner.queue.len() >= shared.capacity {
+            return TrySend::Full(value);
+        }
+        let size = crate::block::deep_size(&value);
+        inner.queue.push_back((value, size));
+        crate::block::hand_over(size);
+        let receiving = inner.receiving.take();
+        drop(inner);
+        // Outside the lock, as `send` wakes: only a receiver that waits.
+        if let Some(waker) = receiving {
+            waker.wake();
+        }
+        TrySend::Sent
     }
 }
 
@@ -197,6 +246,14 @@ impl<T> Drop for Sender<T> {
     }
 }
 
+impl<T> Drop for Receiver<T> {
+    /// **The receiver going away** is what `try_send` answers `Closed` to
+    /// (ADR-wait-order-v1 D5); a `send` keeps its behaviour.
+    fn drop(&mut self) {
+        self.shared.receiving.store(false, Ordering::Release);
+    }
+}
+
 impl<T> Receiver<T> {
     /// **The next value, or `null` where every sender is gone** (D3).
     ///
@@ -244,6 +301,113 @@ impl<T> std::future::Future for Receiving<'_, T> {
             return Poll::Ready(None);
         }
         inner.receiving = Some(context.waker().clone());
+        Poll::Pending
+    }
+}
+
+/// **What the two ends of a reply slot share** (ADR-wait-order-v1 D4): the
+/// value once it is filled, whether the filling end is gone, and who waits.
+struct Slot<T> {
+    /// The value with its deep size (ADR-327 D9), until the answer takes it.
+    value: Option<(T, usize)>,
+    /// The filling end is gone, filled or not.
+    done: bool,
+    waiting: Option<Waker>,
+}
+
+/// **The filling end of a one-shot reply slot** (ADR-wait-order-v1 D4): it
+/// travels with a request, and `fill` answers it once, without waiting.
+pub struct Reply<T> {
+    slot: Arc<Mutex<Slot<T>>>,
+}
+
+/// **The waiting end of a one-shot reply slot**: `wait` hands back the
+/// value, or `null` where the filling end went away unfilled.
+pub struct Answer<T> {
+    slot: Arc<Mutex<Slot<T>>>,
+}
+
+impl<T> std::fmt::Debug for Reply<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("channel::Reply")
+    }
+}
+
+impl<T> std::fmt::Debug for Answer<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("channel::Answer")
+    }
+}
+
+/// **A one-shot reply slot**, its filling end and its waiting end
+/// (ADR-wait-order-v1 D4).
+pub fn reply<T>() -> (Reply<T>, Answer<T>) {
+    let slot = Arc::new(Mutex::new(Slot {
+        value: None,
+        done: false,
+        waiting: None,
+    }));
+    (Reply { slot: slot.clone() }, Answer { slot })
+}
+
+impl<T: crate::block::DeepSize> Reply<T> {
+    /// **Answer the slot**: it takes the slot and never waits. The value's
+    /// deep size leaves the filler as a send's does (ADR-327 D9).
+    pub fn fill(self, value: T) {
+        let size = crate::block::deep_size(&value);
+        self.slot.lock().unwrap_or_else(|e| e.into_inner()).value = Some((value, size));
+        crate::block::hand_over(size);
+        // Dropping `self` marks the slot done and wakes the answer.
+    }
+}
+
+impl<T> Drop for Reply<T> {
+    /// **The filling end going away wakes the answer**, filled or not: an
+    /// unfilled slot answers `null`, and a wait that nothing would answer is
+    /// a program that never ends.
+    fn drop(&mut self) {
+        let waiting = {
+            let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
+            slot.done = true;
+            slot.waiting.take()
+        };
+        if let Some(waker) = waiting {
+            waker.wake();
+        }
+        crate::rt::ring_the_bell();
+    }
+}
+
+impl<T> Answer<T> {
+    /// **The value, or `null` where the slot was dropped unfilled**: a
+    /// suspension point (ADR-wait-order-v1 D4).
+    pub fn wait(&self) -> Answering<'_, T> {
+        Answering { answer: self }
+    }
+}
+
+/// **A wait for a reply** ([`Answer::wait`]).
+#[must_use = "a wait does nothing unless it is awaited"]
+pub struct Answering<'a, T> {
+    answer: &'a Answer<T>,
+}
+
+impl<T> std::future::Future for Answering<'_, T> {
+    type Output = Option<T>;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<T>> {
+        let mut slot = self.answer.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((value, size)) = slot.value.take() {
+            drop(slot);
+            // The answer takes the value's deep size (ADR-327 D9), as a
+            // receive does.
+            crate::block::received(size);
+            return Poll::Ready(Some(value));
+        }
+        if slot.done {
+            return Poll::Ready(None);
+        }
+        slot.waiting = Some(context.waker().clone());
         Poll::Pending
     }
 }

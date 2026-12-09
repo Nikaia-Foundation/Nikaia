@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1691] — 2026-12-09
+
+**Builders' changes (#3530, #3531)**
+- `task::Steps` (new, tick, advance, clock), `task::StepClock` and the trait `time::Clock` with `time::Real` (ADR-steps-v1): a stepper with a game clock, and one trait over both clocks; a function bound by a `std` trait can call its methods. Starting tasks on a stepper (`on:`) is not built yet.
+- Channels: `tx.try_send(v)` never waits and answers `channel::TrySend` (`Sent`, `Full(v)`, `Closed(v)`), callable in a `sync` body; `channel::reply[T]()` gives a one-shot reply slot whose `Reply.fill(v)` never waits and whose `Answer.wait()` returns `T?`, null when the slot is dropped unfilled (ADR-wait-order-v1 D4, D5).
+- Channel ends are dropped right after their last use, so a receiver's loop ends once the sender's last send is done, with no explicit drop. A channel whose value type holds a Sender, a Receiver or a join handle is refused with NK2721 at its `bounded` call; channel::Reply may travel (ADR-wait-order-v1 D2, D7).
+
 ## [0.0.1690] — 2026-12-09
 
 **Builders' changes**
