@@ -7,7 +7,7 @@ impl CheckState {
     pub(crate) fn bound_that_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, member: &str) -> Option<Ty> {
         let bounds = match *nikaia_std::index::get(&self.type_parameters, parameter) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for bound in bounds.iter() {
-            let methods = match *nikaia_std::index::get(&world.own.traits, bound) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let methods = match *nikaia_std::index::get(&world.own.traits, bound) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.traits, bound) { Some(__nikaia_value) => __nikaia_value, None => continue } };
             if methods.contains(nikaia_std::index::as_text(&member)) { return Some(Ty::Named { name: nikaia_std::block::Text::from(bound.to_string()), args: vec![], view: false }); }
         }
         None

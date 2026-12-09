@@ -53,7 +53,9 @@ impl CheckState {
 	) -> Ty? sync {
 		let bounds = self.type_parameters[parameter] ?? return null
 		for bound in bounds {
-			let methods = world.own.traits[bound] ?? continue
+			// **A bound by a trait of `std`** (`[C: time::Clock]`,
+			// ADR-steps-v1 D7) answers by the methods its ledger lists.
+			let methods = world.own.traits[bound] ?? world.library.traits[bound] ?? continue
 			if methods.contains(member) {
 				return Ty::Named { name: bound.clone(), args: [], view: false }
 			}
