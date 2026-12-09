@@ -108,14 +108,44 @@ fn an_empty_file_maps_and_is_empty_text() {
 
 const BRC: &str = include_str!("../../../../examples/1brc.nika");
 
+/// `examples/1brc.nika` with its names read as text: the example reads the
+/// mapping as `Bytes` and checks a name only where it prints it, so the test
+/// of a grammar over text in pieces turns it back.
+fn brc_over_text() -> std::string::String {
+    let mut source = BRC.to_owned();
+    for (bytes, text) in [
+        (
+            "rule NAME -> ref Bytes = s:bytes(until(\";\" | frame_end)) -> { s }",
+            "rule NAME -> String = s:until(\";\" | frame_end) -> { s }",
+        ),
+        ("name: ref Bytes,", "name: String,"),
+        ("HashMap[ref Bytes, Stats]", "HashMap[String, Stats]"),
+        (
+            "fn record(mut self, keep m: Reading)",
+            "fn record(mut self, m: Reading)",
+        ),
+        (
+            "let bytes: Bytes = data\n    let totals = Measurements::file(bytes)",
+            "let totals = Measurements::file(data)",
+        ),
+        ("{name.text_lossy()}", "{name}"),
+        ("{name.text()}", "{name}"),
+    ] {
+        assert!(source.contains(bytes), "1brc.nika no longer has `{bytes}`");
+        source = source.replace(bytes, text);
+    }
+    source
+}
+
 /// A grammar driven in pieces over a mapping reports a byte that is not UTF-8
 /// as an error at its position, one after another and in parallel.
 #[test]
 fn a_grammar_over_a_mapping_reports_the_bad_byte_where_it_is() {
+    let source = brc_over_text();
     for parallel in ["1", "default"] {
         let ran = run(
             &format!("mapped-brc-{parallel}"),
-            BRC,
+            &source,
             &[("measurements.txt", b"Hamburg;12.0\nBa\xffd;1.0\nOslo;3.0\n")],
             parallel,
         );
