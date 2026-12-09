@@ -24,6 +24,9 @@ impl task::Admission for Ceiling {
 			descriptors_allowed: load.descriptors_in_use + 64,
 			memory_reported: load.memory_reported,
 			memory_held: load.memory_held,
+			ended: load.ended,
+			elapsed: load.elapsed,
+			shortest: load.shortest,
 		}
 		return self.inner.decide(tiny)
 	}

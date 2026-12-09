@@ -1,0 +1,75 @@
+// A strategy given by `admission:` is shown what ended since its last
+// decision (ADR-async-v7 D18, D50): before any task ends, `ended` is `0`;
+// as tasks end, it sees them counted, the time that passed and the shortest
+// time from a task's start to its end. This one lets two tasks run at a
+// time, so the later ones wait for the earlier to end.
+use std::task
+use std::time
+
+struct Recorder {
+	inner: task::Adaptive,
+	first_ended: SharedMut[i64],
+	ended: SharedMut[i64],
+	elapsed: SharedMut[i64],
+	shortest: SharedMut[i64],
+}
+
+impl task::Admission for Recorder {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		self.first_ended.update fn(mut n) {
+			if n < 0 {
+				n = load.ended
+			}
+		}
+		self.ended.update fn(mut n) { n += load.ended }
+		self.elapsed.update fn(mut n) { n += load.elapsed.in_nanos() }
+		self.shortest.update fn(mut n) {
+			if load.shortest.in_nanos() > n {
+				n = load.shortest.in_nanos()
+			}
+		}
+		let inner = self.inner.decide(load)
+		let mut start = 0
+		if load.running < 2 {
+			start = 1
+		}
+		return task::Decision { start: start, budget: inner.budget }
+	}
+}
+
+fn work(n: i64) -> i64 {
+	time::sleep(2.millis())
+	return n
+}
+
+fn main() throws {
+	let first_ended = SharedMut(-1)
+	let ended = SharedMut(0)
+	let elapsed = SharedMut(0)
+	let shortest = SharedMut(0)
+	let strategy = Recorder {
+		inner: task::Adaptive(),
+		first_ended: first_ended,
+		ended: ended,
+		elapsed: elapsed,
+		shortest: shortest,
+	}
+	let done = async(admission: strategy) {
+		let a = async work(1)
+		let b = async work(2)
+		let c = async work(3)
+		let d = async work(4)
+		let e = async work(5)
+		let f = async work(6)
+		[a, b, c, d, e, f]
+	}
+	let mut total = 0
+	for n in done {
+		total += n
+	}
+	println(f"total {total}")
+	println(f"first decision, ended: {first_ended.get()}")
+	println(f"ended seen: {ended.get() > 0}")
+	println(f"time passed seen: {elapsed.get() > 0}")
+	println(f"shortest at least the sleep: {shortest.get() >= 2000000}")
+}

@@ -1617,7 +1617,7 @@ impl EmitState {
 		let pad = "    ".repeat(depth)
 		let inner = "    ".repeat(depth + 1)
 		if cap != "" {
-			out.push(f"{{ let __nikaia_race_gate = nikaia_std::task::Gate::new(nikaia_std::task::limit({cap}), nikaia_std::task::admitted(nikaia_std::task::Adaptive())); ")
+			out.push(f"{{ let __nikaia_race_gate = nikaia_std::task::Gate::new(nikaia_std::task::limit({cap}), nikaia_std::task::admitted(nikaia_std::task::Adaptive::new())); ")
 		}
 		if deadline != "" {
 			if flow.handled_here {

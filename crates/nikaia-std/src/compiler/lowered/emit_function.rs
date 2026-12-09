@@ -163,7 +163,7 @@ impl EmitState {
             if pausing != "" {
                 if grouped { out.push(&format!("{{ let {} = &nikaia_std::task::Scope::new(); {}{}nikaia_std::task::group_paused::<_, {}>({}, (async ||{} ", name, narrowing.0, arriving, group_channel, name, group_ret)); } else if raised { out.push(&format!("{{ let {} = &nikaia_std::task::Scope::new(); {}{}nikaia_std::task::group_paused_raised({}, (async ||{} ", name, narrowing.0, arriving, name, group_ret)); } else { out.push(&format!("{{ let {} = &nikaia_std::task::Scope::new(); nikaia_std::task::group_paused_plain({}, (async ||{} ", name, name, group_ret)); }
                 let made = emit_gate_made(&inner.buf);
-                out.push(&format!("{{ let {}_gate = nikaia_std::task::Gate::{}(usize::MAX, nikaia_std::task::admitted(nikaia_std::task::Adaptive())); let {}_waiting = nikaia_std::task::Waiting::new(&{}_gate); ", name, made, name, name));
+                out.push(&format!("{{ let {}_gate = nikaia_std::task::Gate::{}(usize::MAX, nikaia_std::task::admitted(nikaia_std::task::Adaptive::new())); let {}_waiting = nikaia_std::task::Waiting::new(&{}_gate); ", name, made, name, name));
                 out.append(&inner);
                 out.push(&format!(" }})()).await{}{} }}", arrived, narrowing.1));
             } else {

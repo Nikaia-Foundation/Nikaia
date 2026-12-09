@@ -1,0 +1,5 @@
+before any end, starts cores: true
+window full, starts: 0
+after 3 ends, starts: 3
+held at its start, starts: 0
+one place free, starts: 1
