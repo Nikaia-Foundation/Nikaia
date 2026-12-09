@@ -1225,7 +1225,11 @@ impl EmitState {
 				// nothing names): the fallback runs in the task, as a child
 				// task's does, so its failure never reaches the group's end
 				// (D21, D22).
-				Expr::Async(task, aid, within, admission) if self.emit_async_kind(aid.get())
+				Expr::Async(_, _, _, _, on) if on != null => throw EmitRefused {
+					message: "The compiler can't translate `async(on: s) e catch { … }` yet: the task's fallback would run off the stepper.",
+					at: emit_async_at(flow.statement),
+				},
+				Expr::Async(task, aid, within, admission, _) if self.emit_async_kind(aid.get())
 					== "spawn" => {
 						walk.async_within = self.emit_async_deadline(
 							world,
@@ -1394,8 +1398,17 @@ impl EmitState {
 			},
 			// Part I 8.1.2 (ADR-async-v7 D6, D9, #988): a task of its group,
 			// waited for where the checker recorded; and the group.
-			Expr::Async(task, id, within, admission) => {
+			Expr::Async(task, id, within, admission, on) => {
 				let kind = self.emit_async_kind(id.get())
+				// **A task on a stepper is a statement's** (ADR-steps-v1 D1,
+				// D8): its group's end ticks the stepper until it ended.
+				if on != null && kind != "spawn" {
+					throw EmitRefused {
+						message: "The compiler can't translate `async(on: s)` where its value is read yet: write it as a statement.",
+						at: emit_async_at(flow.statement),
+					}
+				}
+				walk.async_on = self.emit_async_option(world, walk, host, on, depth, flow, scope)
 				let joining = walk.async_joining.get(id.get() as i64)
 				if joining != null {
 					out.push(joining ?? "")

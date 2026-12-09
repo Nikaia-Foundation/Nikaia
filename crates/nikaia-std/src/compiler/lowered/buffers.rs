@@ -2396,7 +2396,7 @@ pub(crate) fn spawn_bodies(expr: &Expr, holes_of: &mut dyn FnMut(&Expr) -> Vec<E
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); spawn_bodies(expr, &mut &mut *holes_of, out); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); spawn_bodies(inner, &mut &mut *holes_of, out); },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); spawn_bodies(inner, &mut &mut *holes_of, out); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); spawn_bodies(inner, &mut &mut *holes_of, out); },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); spawn_bodies(inner, &mut &mut *holes_of, out); },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); spawn_bodies(expr, &mut &mut *holes_of, out); },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); spawn_bodies(base, &mut &mut *holes_of, out); },
@@ -2461,7 +2461,7 @@ pub(crate) fn effects(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '
         },
         Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); effects(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
         Expr::Try(expr, _) => { let expr = nikaia_std::boxed::open(expr); effects(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
-        Expr::Async(expr, _, _, _) => { let expr = nikaia_std::boxed::open(expr); effects(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
+        Expr::Async(expr, _, _, _, _) => { let expr = nikaia_std::boxed::open(expr); effects(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
         _ => { origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk); },
     }
 }
@@ -2790,7 +2790,7 @@ pub(crate) fn origins_of(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_
         Expr::Unsafe(block, _) => tail_origins(block, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk),
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); origins_of(inner, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); origins_of(inner, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); origins_of(inner, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk) },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);

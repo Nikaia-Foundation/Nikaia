@@ -399,7 +399,7 @@ pub(crate) fn panics_division(divisor: &Expr, reach: &mut PanicReach) {
 pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
     if facts.placed.contains(&node_key(expr)) { reach.places = true; }
     match expr {
-        Expr::Async(_, _, within, _) => {
+        Expr::Async(_, _, within, _, _) => {
             let within = nikaia_std::boxed::open(within);
             match within {
                 None => { },

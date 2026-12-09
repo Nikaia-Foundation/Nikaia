@@ -1,0 +1,36 @@
+// A group left by a throw still ticks the tasks it started `on: s` to
+// their end before the throw leaves (ADR-steps-v1 D1, D8; async-v7 D21:
+// early exit waits, it does not cancel). The task reads the group's local
+// while it still lives, and a later tick of `s` finds nothing to run.
+
+use std::task
+
+struct Stopped {
+	at: i64,
+}
+
+impl Error for Stopped {
+	fn message(self) -> String {
+		return f"stopped at tick {self.at}"
+	}
+}
+
+fn start(s: task::Steps) throws {
+	let word = "second turn, at the group's end"
+	async(on: s) {
+		println("first turn")
+		task::yield()
+		println(word)
+	}
+	s.tick()
+	throw Stopped { at: 1 }
+}
+
+fn main() throws {
+	let s = task::Steps()
+	start(s) catch {
+		println(f"caught: {error}")
+	}
+	let after = s.tick()
+	println(f"after: {after.ran} ran, {after.waiting} waiting")
+}

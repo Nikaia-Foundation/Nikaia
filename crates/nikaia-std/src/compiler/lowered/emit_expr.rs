@@ -460,7 +460,8 @@ impl EmitState {
                     walk.async_deferred = deferred;
                     self.emit_core_spawn_fallback(world, walk, out, host, expr, body, handler, id.get(), depth, &flow, scope)?;
                 },
-                Expr::Async(task, aid, within, admission) if { let aid = *aid; self.emit_async_kind(i64::from(aid.get())) == "spawn" } => {
+                Expr::Async(_, _, _, _, on) if { let on = nikaia_std::boxed::peek(&on); on.is_some() } => { let on = nikaia_std::boxed::open(on); return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(on: s) e catch { … }` yet: the task's fallback would run off the stepper."), at: emit_async_at(flow.statement) }, &"emit_expr_written")); },
+                Expr::Async(task, aid, within, admission, _) if { let aid = *aid; self.emit_async_kind(i64::from(aid.get())) == "spawn" } => {
                     let task = nikaia_std::boxed::open(task); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let aid = *aid;
                     walk.async_within = self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?;
                     walk.async_admission = self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?;
@@ -492,9 +493,11 @@ impl EmitState {
                 walk.async_deferred = deferred;
                 self.emit_core_spawn(world, walk, out, host, body, id.get() as i64, depth, &flow, scope)?;
             },
-            Expr::Async(task, id, within, admission) => {
-                let task = nikaia_std::boxed::open(task); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
+            Expr::Async(task, id, within, admission, on) => {
+                let task = nikaia_std::boxed::open(task); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let on = nikaia_std::boxed::open(on); let id = *id;
                 let kind = self.emit_async_kind(i64::from(id.get()));
+                if on.is_some() && kind != "spawn" { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(on: s)` where its value is read yet: write it as a statement."), at: emit_async_at(flow.statement) }, &"emit_expr_written")); }
+                walk.async_on = self.emit_async_option(world, walk, host, (on).as_ref(), depth, &flow, scope)?;
                 let joining = walk.async_joining.get(&(id.get() as i64));
                 if joining.is_some() { out.push(nikaia_std::index::or(joining, || "")); } else if kind == "join" || kind == "spawn" {
                     walk.async_within = self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?;

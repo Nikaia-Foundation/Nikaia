@@ -66,7 +66,7 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     check_narrow_reads_of_the_maybe(state, expr);
     let said_before = state.flow.unknown_said;
     let walked = match expr {
-        Expr::Async(_, _, _, _) => check_core_task_walked(state, world, host, expr, span),
+        Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
         _ => check_core_value_of(state, world, host, expr, span),
     };
     let said_inside = state.flow.unknown_said > said_before;
@@ -412,10 +412,11 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             check_core_expr(state, world, host, inner, span);
             Ty::Unknown
         },
-        Expr::Async(inner, _, within, admission) => {
-            let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
+        Expr::Async(inner, _, within, admission, on) => {
+            let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let on = nikaia_std::boxed::open(on);
             check_core_async_within(state, world, host, (within).as_ref(), span);
             check_core_async_admission(state, world, host, (admission).as_ref(), span);
+            check_core_async_on(state, world, host, (on).as_ref(), span);
             let held = state.inside_a_door;
             if state.an_async_inside_a_door(span) { state.inside_a_door = false; }
             if state.flow.loops > 0 && !state.facts.async_in_loop.contains_key(&(id_of(expr) as i64)) { state.an_async_inside_a_loop(span); }
@@ -937,6 +938,15 @@ pub(crate) fn check_core_async_admission<H: CheckHost>(state: &mut CheckState, w
     }
     if !state.structs.contains_key(nikaia_std::index::as_text(&named)) && !state.enums.contains_key(nikaia_std::index::as_text(&named)) { return; }
     state.findings.push(check_refusal("NK1164", span, format!("`admission:` needs a `task::Admission` here, but `{}` isn't one.", named), vec![String::from("The strategy decides when a task of the form starts, through its `decide` method (ADR-async-v7 D18).")], Some(format!("Write `impl task::Admission for {} {{ … }}`, or pass a type that already has one.", named))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_async_on<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: Option<&Expr>, span: &Span) {
+    let s = match on { Some(__nikaia_value) => __nikaia_value, None => return };
+    let walked = check_core_expr(state, world, host, s, span);
+    let want = Ty::Named { name: String::from("task::Steps"), args: vec![], view: false };
+    state.expect_type(world, &walked, &want, span, "argument", &mut |found_text, wanted_text| { format!("This stepper is `{}`, but `on:` takes a `{}`.", found_text, wanted_text) });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

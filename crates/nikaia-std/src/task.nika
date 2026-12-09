@@ -128,6 +128,22 @@ impl Steps {
 		self.raw.set_now(self.raw.now().saturating_add(span))
 	}
 
+	/// **A group's end moves the game clock straight to the next sleeper's
+	/// time** (ADR-steps-v1 D8): where one still waits, the clock is set to
+	/// the soonest time one waits for, and the answer is `true`; else it
+	/// stays, and the answer is `false`. The group's end, which ticks the
+	/// stepper until the tasks it started `on:` it have ended, calls it after
+	/// each tick that left one of them waiting (`task::OnSteps`).
+	fn to_next_sleeper(self) -> bool sync {
+		return match self.raw.next_sleeper() {
+			null => false,
+			until => {
+				self.raw.set_now(until)
+				true
+			},
+		}
+	}
+
 	/// **The stepper's game clock** (ADR-steps-v1 D6): its time moves only
 	/// with `advance`.
 	pub fn clock(self) -> StepClock sync {

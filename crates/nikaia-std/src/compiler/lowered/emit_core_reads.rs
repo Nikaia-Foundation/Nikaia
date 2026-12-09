@@ -18,7 +18,7 @@ pub(crate) fn emit_read_a_counted_length(facts: &CheckFacts, expr: &Expr) -> boo
 pub(crate) fn emit_read_a_call(expr: &Expr) -> bool {
     match expr {
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); emit_read_is_call(inner) },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); emit_read_is_call(inner) },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); emit_read_is_call(inner) },
         _ => emit_read_is_call(expr),
     }
 }

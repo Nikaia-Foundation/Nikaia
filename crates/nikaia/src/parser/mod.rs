@@ -743,6 +743,19 @@ fn async_task_options(
     options
 }
 
+/// The options of `async e` (`async_one_option`): `within:`, `admission:`
+/// and `on:` (ADR-steps-v1 D1), a later one of the same name winning.
+fn async_one_options(
+    head: Vec<(usize, ast::Expr)>,
+    tail: Vec<(usize, ast::Expr)>,
+) -> [Option<ast::Expr>; 3] {
+    let mut options: [Option<ast::Expr>; 3] = [None, None, None];
+    for (which, value) in head.into_iter().chain(tail) {
+        options[which] = Some(value);
+    }
+    options
+}
+
 fn stops_at(input: &str) -> Option<usize> {
     let mut stream = ParseInput::<Trivia> {
         state: ParseContext::<Trivia>::default(),
@@ -4220,13 +4233,21 @@ grammar! {
                 Expr::AsyncGroup(b, NodeId::parsed(), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(limit), nikaia_std::block::Boxed::new(admission))
             }
           | KW_ASYNC "(" async_built_options l:async_one_task_limit -> { l }
-          | KW_ASYNC "(" head:async_task_option t:async_task_tail* ")" not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") not("{") e:unary_expr -> {
-                let [within, admission] = async_task_options(vec![head], t);
-                Expr::Async(nikaia_std::block::Boxed::new(e), NodeId::parsed(), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(admission))
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") not("{") e:unary_expr -> {
+                let [within, admission, on] = async_one_options(vec![head], t);
+                Expr::Async(nikaia_std::block::Boxed::new(e), NodeId::parsed(), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(admission), nikaia_std::block::Boxed::new(on))
             }
-          | KW_ASYNC "(" head:async_task_option t:async_task_tail* ")" peek(KW_FN) l:trailing_lambda -> {
-                let [within, admission] = async_task_options(vec![head], t);
-                Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(admission))
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek(KW_FN) l:trailing_lambda -> {
+                let [within, admission, on] = async_one_options(vec![head], t);
+                Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(admission), nikaia_std::block::Boxed::new(on))
+            }
+            // **`async(on: s) { … }` starts one task on the stepper `s`**
+            // (ADR-steps-v1 D1): the block is the task's body, as `fn { … }`
+            // would be. Without `on:` the options are a group's, read above.
+          | KW_ASYNC "(" head:async_one_option t:async_one_tail* ")" peek("{") body:block -> {
+                let [within, admission, on] = async_one_options(vec![head], t);
+                let l = Expr::Closure { params: Vec::new(), mutable: Vec::new(), body, id: NodeId::parsed() };
+                Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(within), nikaia_std::block::Boxed::new(admission), nikaia_std::block::Boxed::new(on))
             }
           | KW_ASYNC "(" OPT_HANDLE ")" fail(
                 "`async(handle)` takes a lambda. Write `async(handle) fn { … }`."
@@ -4236,17 +4257,17 @@ grammar! {
                 "`async(detached)` takes a lambda. Write `async(detached) fn { … }`."
             ) -> { Expr::ListLit { items: Vec::new(), id: NodeId::parsed() } }
           | KW_ASYNC "(" async_built_options fail(
-                "An `async` option is `handle`, `deferred`, `detached`, `race`, `limit:`, `within:` or \
-                 `admission:`."
+                "An `async` option is `handle`, `deferred`, `detached`, `race`, `limit:`, `within:`, \
+                 `admission:` or `on:`."
             ) -> { Expr::ListLit { items: Vec::new(), id: NodeId::parsed() } }
           | KW_ASYNC peek("{") b:block -> {
                 Expr::AsyncGroup(b, NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None))
             }
           | KW_ASYNC not(KW_FN) not(KW_LET) not(KW_FOR) not(KW_WHILE) not("(") e:unary_expr -> {
-                Expr::Async(nikaia_std::block::Boxed::new(e), NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None))
+                Expr::Async(nikaia_std::block::Boxed::new(e), NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None))
             }
           | KW_ASYNC peek(KW_FN) not(async_named_fn) l:trailing_lambda -> {
-                Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None))
+                Expr::Async(nikaia_std::block::Boxed::new(l), NodeId::parsed(), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None), nikaia_std::block::Boxed::new(None))
             }
 
         // `async` before a function's declaration is `NK2115` (D5,
@@ -4267,7 +4288,7 @@ grammar! {
         // before it, so the scan stops there and its `fail` is the furthest any
         // arm of `async_expr` reaches.
         rule async_built_options = ((OPT_DETACHED | OPT_HANDLE | async_task_option_read) ",")* -> { () }
-        rule async_task_option_read = async_task_option -> { () }
+        rule async_task_option_read = async_one_option -> { () }
 
         // **The options of a form that starts one task** (ADR-async-v7 D15,
         // D16, D18): `within: d` (0) and `admission: s` (1), in any order,
@@ -4278,6 +4299,14 @@ grammar! {
           | OPT_ADMISSION ":" s:expr -> { (1, s) }
         rule async_task_head -> (usize, Expr) = o:async_task_option "," -> { o }
         rule async_task_tail -> (usize, Expr) = "," o:async_task_option -> { o }
+
+        // **The options of `async e` that starts one task and joins it at the
+        // group's end** (ADR-async-v7 D15; ADR-steps-v1 D1): those of
+        // `async_task_option` and `on: s` (2), the stepper it runs on.
+        rule async_one_option -> (usize, Expr) =
+            o:async_task_option -> { o }
+          | OPT_ON ":" s:expr -> { (2, s) }
+        rule async_one_tail -> (usize, Expr) = "," o:async_one_option -> { o }
 
         // **The options of `async { … }`** (ADR-async-v7 D15, D16, D18), in any
         // order: `within:` (0), `limit:` (1), `admission:` (2); a later one of
@@ -4323,6 +4352,7 @@ grammar! {
         rule OPT_WITHIN = "within" not(ident)
         rule OPT_RACE = "race" not(ident)
         rule OPT_ADMISSION = "admission" not(ident)
+        rule OPT_ON = "on" not(ident)
 
         // Part II, 10.2: a named grammar run over an input, which is a call now
         // Part II, 10.5: a DSL block ends with `} eod`, and the end cannot be

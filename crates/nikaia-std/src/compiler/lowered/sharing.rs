@@ -1349,9 +1349,10 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); sharing_expression(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::Async(inner, id, within, admission) => {
-            let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
+        Expr::Async(inner, id, within, admission, on) => {
+            let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let on = nikaia_std::boxed::open(on); let id = *id;
             sharing_option((within).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            sharing_option((on).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             sharing_admission((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             if walk.moves.pooled.contains(&(id.get() as i64)) { for named in names_used_by(inner, asked) { a_crossing_reaches(&named, "a child task that runs on the pool uses it", None, asked, walk); } }
             for named in names_used_by(inner, asked) { if walk.keep_holders.contains(nikaia_std::index::as_text(&named)) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it: a child task borrows it, and a task may run on a thread of its own", named), None); } }

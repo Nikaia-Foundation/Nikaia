@@ -2420,11 +2420,11 @@ fn check_core_flow_tasks_beside(
 	mut out: collections::BTreeSet[i64],
 ) sync {
 	match expr {
-		Expr::Async(_, _, _, _) if !top => {
+		Expr::Async(_, _, _, _, _) if !top => {
 			out.insert(id_of(expr) as i64)
 			return
 		},
-		Expr::Async(_, _, _, _) => return,
+		Expr::Async(_, _, _, _, _) => return,
 		Expr::TryCatch { .. } if !top => return,
 		else => {},
 	}
@@ -2481,7 +2481,7 @@ fn check_core_flow_grouped(world: ref CheckWorld, guarded: ref Expr) -> String s
 			let mut shown: Vec[String] = []
 			for item in items {
 				match item {
-					Expr::Async(task, _, _, _) => shown.push(f"async {written_expression(world.words, task)}"),
+					Expr::Async(task, _, _, _, _) => shown.push(f"async {written_expression(world.words, task)}"),
 					else => shown.push(written_expression(world.words, item)),
 				}
 			}
@@ -2494,7 +2494,7 @@ fn check_core_flow_grouped(world: ref CheckWorld, guarded: ref Expr) -> String s
 
 fn check_core_flow_a_task(expr: ref Expr) -> bool sync {
 	return match expr {
-		Expr::Async(_, _, _, _) => true,
+		Expr::Async(_, _, _, _, _) => true,
 		else => false,
 	}
 }
@@ -2508,7 +2508,7 @@ fn check_core_flow_fallbacks_written(
 	mut out: Vec[String],
 ) sync {
 	match expr {
-		Expr::Async(inner, _, _, _) => {
+		Expr::Async(inner, _, _, _, _) => {
 			let id = id_of(expr) as i64
 			if past.contains(id) && state.flow.fallible_tasks.contains(id) {
 				out.push(f"async {written_expression(world.words, inner)} catch {{ … }}")

@@ -216,7 +216,7 @@ pub(crate) fn from_outside(expr: &Expr, tainted: &collections::BTreeSet<String>,
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); from_outside(lhs, tainted, words, library, state, &mut &mut *holes_of) || from_outside(rhs, tainted, words, library, state, &mut &mut *holes_of) },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); from_outside(expr, tainted, words, library, state, &mut &mut *holes_of) },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); from_outside(inner, tainted, words, library, state, &mut &mut *holes_of) },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); from_outside(inner, tainted, words, library, state, &mut &mut *holes_of) },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); from_outside(inner, tainted, words, library, state, &mut &mut *holes_of) },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); from_outside(inner, tainted, words, library, state, &mut &mut *holes_of) },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); from_outside(expr, tainted, words, library, state, &mut &mut *holes_of) },
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; outside_field(base, name, words, state).is_some() || from_outside(base, tainted, words, library, state, &mut &mut *holes_of) },
@@ -1203,7 +1203,7 @@ impl OutsideProof {
             },
             _ => { },
         }
-        let __keep_69369 = nikaia_std::tether::Keep::new();
+        let __keep_69372 = nikaia_std::tether::Keep::new();
         let first = match raw_sink_first_part(value, &mut |e| { String::from("") }) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.operand_start(first, outside, words)
     }

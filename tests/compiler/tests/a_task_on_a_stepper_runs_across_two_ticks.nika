@@ -1,0 +1,20 @@
+// `async(on: s)` starts a task on the stepper `s` (ADR-steps-v1 D1): it runs
+// only inside `s.tick()` (D2), and its sleep on the game clock waits until
+// `advance` has reached its time (D6). It borrows `name`, a local of main.
+
+use std::task
+use std::time
+
+fn main() throws {
+	let s = task::Steps()
+	let clock = s.clock()
+	let name = "a"
+	async(on: s) {
+		println(name)
+		clock.sleep(10.millis())
+		println("b")
+	}
+	s.tick()
+	s.advance(10.millis())
+	s.tick()
+}

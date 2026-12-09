@@ -695,7 +695,7 @@ pub(crate) fn tasks_in_block(block: &Block, walk: &mut TaskWalk, pauses: &mut dy
         for each in exprs.iter() {
             let each = *each;
             match each {
-                Expr::Async(_, _, _, _) => { walk.sites.insert(id_of(each) as i64, TaskSite { start, end, detached: false, pauses: pauses(each) }); },
+                Expr::Async(_, _, _, _, _) => { walk.sites.insert(id_of(each) as i64, TaskSite { start, end, detached: false, pauses: pauses(each) }); },
                 Expr::Spawn { written_async, child, .. } if { let child = *child; let written_async = *written_async; written_async || child } => {
                     let child = *child;
                     walk.sites.insert(id_of(each) as i64, TaskSite { start, end, detached: !child, pauses: pauses(each) });

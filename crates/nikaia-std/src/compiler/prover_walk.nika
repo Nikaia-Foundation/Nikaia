@@ -5787,7 +5787,7 @@ fn prover_calls_in(
 			written_of,
 			condition,
 		),
-		Expr::Async(inner, _, _, _) => prover_calls_in(
+		Expr::Async(inner, _, _, _, _) => prover_calls_in(
 			walk,
 			inner,
 			span,

@@ -628,8 +628,10 @@ pub enum Expr {
 	/// The third field is `d` of `async(within: d) e`, the task's deadline
 	/// counted from its start (D16); the fourth `s` of `admission: s`, the
 	/// strategy that admits the task (D15, D18): it waits unstarted until
-	/// admitted, and the main line goes on (D37).
-	Async(Expr, node_id::NodeId, Expr?, Expr?),
+	/// admitted, and the main line goes on (D37). The fifth is `s` of
+	/// `on: s`, the `task::Steps` the task runs on, one step per tick
+	/// (ADR-steps-v1 D1); the group's end ticks it until the task ended (D8).
+	Async(Expr, node_id::NodeId, Expr?, Expr?, Expr?),
 
 	/// Part I 8.1.2: `async { … }`, **the group** (ADR-async-v7 D9): its
 	/// statements run on the main line, and the tasks started in it are waited
@@ -891,7 +893,7 @@ pub fn id_of(expr: ref Expr) -> u32 sync {
 		Expr::If { id, .. } => id.get(),
 		Expr::Call { id, .. } => id.get(),
 		Expr::Spawn { id, .. } => id.get(),
-		Expr::Async(_, id, _, _) => id.get(),
+		Expr::Async(_, id, _, _, _) => id.get(),
 		Expr::AsyncGroup(_, id, _, _, _) => id.get(),
 		Expr::Dsl { id, .. } => id.get(),
 		Expr::MethodCall { id, .. } => id.get(),

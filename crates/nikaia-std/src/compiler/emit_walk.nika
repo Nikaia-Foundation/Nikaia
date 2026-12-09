@@ -147,7 +147,7 @@ fn visited_in_expr_into(expr: ref Expr, mut out: Vec[ref Expr]) {
 			visited_in_expr_into(rhs, out)
 		},
 		Expr::Try(inner, _) => visited_in_expr_into(inner, out),
-		Expr::Async(inner, _, _, _) => visited_in_expr_into(inner, out),
+		Expr::Async(inner, _, _, _, _) => visited_in_expr_into(inner, out),
 		Expr::Throw(inner, _) => visited_in_expr_into(inner, out),
 		Expr::Return(value, _) => visited_in_maybe_into(value, out),
 		Expr::Index { base, index, .. } => {

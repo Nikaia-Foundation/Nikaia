@@ -223,7 +223,7 @@ fn leaves_within(
 			|| leaves_within(rhs, throwing, holes_of, with_continue, in_loop),
 		Expr::Unary { expr, .. } => leaves_within(expr, throwing, holes_of, with_continue, in_loop),
 		Expr::Try(inner, _) => leaves_within(inner, throwing, holes_of, with_continue, in_loop),
-		Expr::Async(inner, _, _, _) => leaves_within(
+		Expr::Async(inner, _, _, _, _) => leaves_within(
 			inner,
 			throwing,
 			holes_of,

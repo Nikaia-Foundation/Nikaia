@@ -665,7 +665,7 @@ pub(crate) fn check_deferred_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             if !check_crossings_named_in(world, name, inner) { check_deferred_leave(&paths, found); }
             return check_deferred_none();
         },
-        Expr::Closure { .. } | Expr::Spawn { .. } | Expr::Async(_, _, _, _) => {
+        Expr::Closure { .. } | Expr::Spawn { .. } | Expr::Async(_, _, _, _, _) => {
             if check_crossings_named_in(world, name, expr) { return check_deferred_none(); }
             return paths;
         },

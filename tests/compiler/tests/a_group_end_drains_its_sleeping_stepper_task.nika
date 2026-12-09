@@ -1,0 +1,18 @@
+// A group that reaches its end with a task it started `on: s` still
+// sleeping ticks `s` until the task ended, the game clock moved straight to
+// the next sleeper's time each round (ADR-steps-v1 D8): no tick is written.
+
+use std::task
+use std::time
+
+fn main() throws {
+	let s = task::Steps()
+	let clock = s.clock()
+	async(on: s) {
+		println(f"start at {clock.now().in_millis()}")
+		clock.sleep(250.millis())
+		println(f"woke at {clock.now().in_millis()}")
+		clock.sleep(1000.millis())
+		println(f"woke at {clock.now().in_millis()}")
+	}
+}

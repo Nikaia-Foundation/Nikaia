@@ -1078,6 +1078,15 @@ pub(crate) fn emit_async_during(line: &str, wait: &str) -> String {
     format!("{}.during({}).await", line, wait)
 }
 
+pub(crate) fn emit_async_on_bound(value: &Expr) -> bool {
+    match value {
+        Expr::Async(_, _, _, _, on) => { let on = nikaia_std::boxed::open(on); on.is_some() },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); emit_async_on_bound(expr) },
+        Expr::Tuple(items, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { emit_async_on_bound(item) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+}
+
 pub(crate) fn emit_async_occupy(gates: &[i64]) -> String {
     let mut out: String = String::from("");
     for group in gates.iter() {
@@ -1384,6 +1393,8 @@ impl EmitState {
         walk.async_within = String::from("");
         let admission = nikaia_std::block::Text::from(walk.async_admission.to_string());
         walk.async_admission = String::from("");
+        let on = nikaia_std::block::Text::from(walk.async_on.to_string());
+        walk.async_on = String::from("");
         if deadline == "" && walk.async_deadlines.contains(&group) { deadline = format!("{}_deadline", emit_async_group_name(group)); }
         let mut bound_inside = false;
         match task {
@@ -1446,7 +1457,7 @@ impl EmitState {
         let parks = walk.async_pausing && nikaia_std::index::or(self.facts.settle_fns.get(nikaia_std::index::as_text(&scope.function)), || false);
         let settles = parks && !fallback && own == boxed;
         let mut settled_inside = false;
-        if host.overlaps_user_code() && walk.async_pausing && hold == "" && !body.buf.contains(".await") && !body.buf.contains("__group") && self.emit_async_pools(&walk, id) { body = self.emit_async_on_pool(&walk, &body, id, &own, value_ok); } else if host.overlaps_user_code() && walk.async_pausing && hold == "" && body.buf.contains(".await") && !body.buf.contains("__group") && !body.buf.contains("__task_") && (settles || !parks || !(body.buf.contains('?') || body.buf.contains("return"))) && self.facts.async_pooled.contains(&id) {
+        if host.overlaps_user_code() && on == "" && walk.async_pausing && hold == "" && !body.buf.contains(".await") && !body.buf.contains("__group") && self.emit_async_pools(&walk, id) { body = self.emit_async_on_pool(&walk, &body, id, &own, value_ok); } else if host.overlaps_user_code() && on == "" && walk.async_pausing && hold == "" && body.buf.contains(".await") && !body.buf.contains("__group") && !body.buf.contains("__task_") && (settles || !parks || !(body.buf.contains('?') || body.buf.contains("return"))) && self.facts.async_pooled.contains(&id) {
             let mut inner = body;
             if settles {
                 let kind = emit_settle_kind(host.overlaps_user_code());
@@ -1492,6 +1503,14 @@ impl EmitState {
         let (open, unpack, close) = emit_async_taken(&walk, self.facts.task_takes.get(&id), id, &line);
         let takes_inner = self.facts.task_takes.contains_key(&id);
         if deferred && (kind != "handle" || paused && !walk.async_keeps) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(deferred)` here yet: bind its handle with a `let`, and start it at a later statement."), at: emit_async_at(flow.statement) }, &"emit_async_task")); }
+        if on != "" {
+            if kind != "spawn" || deferred || !walk.async_pausing { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(on: s)` here yet: write it as a statement of a function that may pause."), at: emit_async_at(flow.statement) }, &"emit_async_task")); }
+            let cell = format!("__steps_{}", id);
+            let on_body = format!("{}async || -> {}<(), {}> {{ {}let _ = {}; Ok(()) }}{}", open, self.rust_result(), channel, unpack, mark, close);
+            out.push_around(&format!("{}.start({}, &({}), {})", cell, name, on, emit_async_erased(&walk, "", takes_inner, &on_body)), &mark, &body);
+            walk.async_kept.push(cell);
+            return Ok(());
+        }
         if paused && deferred {
             let cell = format!("__rest_{}", id);
             let mut made = format!("deferred_kept(&{}, ", cell);
@@ -1713,7 +1732,7 @@ impl EmitState {
         for each in block.stmts.iter() {
             match &each.node {
                 Stmt::Let { names, value, .. } => { match value {
-                    Expr::Async(_, id, _, _) => {
+                    Expr::Async(_, id, _, _, _) => {
                         let id = *id;
                         if names.len() == 1 { started.push((emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) }), id.get() as i64, index)); }
                     },
@@ -1871,11 +1890,15 @@ impl EmitState {
         let mut whole = true;
         let mut fallback = false;
         match node {
+            Stmt::Let { value, .. } => { if emit_async_on_bound(value) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `let x = async(on: s) …` yet: write the task as a statement."), at: emit_async_at(flow.statement) }, &"emit_async_binding")); } },
+            _ => { },
+        }
+        match node {
             Stmt::Let { names, value, .. } => {
                 match value {
                     Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); match guarded {
-                        Expr::Async(_, id, _, _) if { let id = *id; self.emit_async_kind(i64::from(id.get())) == "spawn" } => { return Ok(false); },
-                        Expr::Async(inner, id, within, admission) => {
+                        Expr::Async(_, id, _, _, _) if { let id = *id; self.emit_async_kind(i64::from(id.get())) == "spawn" } => { return Ok(false); },
+                        Expr::Async(inner, id, within, admission, _) => {
                             let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
                             if names.len() == 1 {
                                 tasks.push((inner.clone(), id.get() as i64));
@@ -1888,7 +1911,7 @@ impl EmitState {
                         },
                         _ => { },
                     }; },
-                    Expr::Async(inner, id, within, admission) => {
+                    Expr::Async(inner, id, within, admission, _) => {
                         let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
                         if names.len() == 1 {
                             tasks.push((inner.clone(), id.get() as i64));
@@ -1910,7 +1933,7 @@ impl EmitState {
                                 _ => part,
                             };
                             match task {
-                                Expr::Async(inner, id, within, admission) => {
+                                Expr::Async(inner, id, within, admission, _) => {
                                     let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
                                     tasks.push((inner.clone(), id.get() as i64));
                                     deadlines.push(self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?);
@@ -2029,7 +2052,7 @@ impl EmitState {
         for part in parts.iter() {
             let part = *part;
             match part {
-                Expr::Async(_, id, _, _) => {
+                Expr::Async(_, id, _, _, _) => {
                     let id = *id;
                     let wait = match self.facts.async_waits.get(&(id.get() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
                     match wait.at {
@@ -2039,7 +2062,7 @@ impl EmitState {
                     count += 1;
                 },
                 Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); match expr {
-                    Expr::Async(_, _, _, _) => { return Ok(false); },
+                    Expr::Async(_, _, _, _, _) => { return Ok(false); },
                     _ => { },
                 }; },
                 _ => { },
@@ -2055,7 +2078,7 @@ impl EmitState {
         for part in parts.iter() {
             let part = *part;
             match part {
-                Expr::Async(task, id, within, admission) => {
+                Expr::Async(task, id, within, admission, _) => {
                     let task = nikaia_std::boxed::open(task); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
                     let handle = format!("__task_{}", id.get());
                     walk.async_within = self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?;

@@ -81,6 +81,17 @@ impl Steps {
     pub fn advance(&self, span: time::Duration) { self.raw.set_now(nikaia_std::runtime::span_saturating_add(self.raw.now(), span)); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    fn to_next_sleeper(&self) -> bool {
+        match self.raw.next_sleeper() {
+            None => false,
+            Some(until) => {
+                self.raw.set_now(until);
+                true
+            },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn clock(&self) -> StepClock { StepClock { raw: self.raw.copy_owned() } }
 }
 
