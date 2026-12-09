@@ -261,6 +261,7 @@ pub fn gr_manifest(key: ref String, dependencies: ref Vec[(String, String)]) -> 
 	// and the grammar runtime are then the ones a program build compiled in
 	// the same tree, and the parser's own code keeps Cargo's checks.
 	out.push_str(CR_DEPENDENCY_PROFILE)
+	out.push_str(cr_std_profile(dependencies))
 	out.push_str(cr_own_profile(f"p{key}"))
 	return out
 }

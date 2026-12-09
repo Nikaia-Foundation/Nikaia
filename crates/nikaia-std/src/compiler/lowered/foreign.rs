@@ -86,6 +86,15 @@ pub(crate) fn statement_paths(stmt: &Stmt, span: &Span, names: &winnow_grammar::
     }
 }
 
+pub(crate) fn a_raced_walk(receiver: &Expr, method: &winnow_grammar::Symbol, names: &winnow_grammar::InternerContext) -> bool {
+    let step = names.resolve(*method);
+    if step != "map" && step != "for_each" { return false; }
+    match receiver {
+        Expr::MethodCall { method, config, .. } => { let method = *method; names.resolve(method) == "par_iter" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |setting| { names.resolve(setting.name) == "race" }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        _ => false,
+    }
+}
+
 pub(crate) fn maybe_expression_paths(expr: Option<&Expr>, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) { expression_paths(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }
 
 pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) {
@@ -96,6 +105,10 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
         Expr::Async(_, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: span.clone() }); },
         Expr::AsyncGroup(_, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: span.clone() }); },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); a_named_call(func, args, config, span, names, &mut &mut *root_at, found); },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if a_raced_walk(receiver, &method, names) { found.seen.push(Seen::Joins { construct: String::from("race"), span: span.clone() }); }
+        },
         _ => { },
     }
     for hole in holes_of(expr) { expression_paths(&hole, span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); }

@@ -22,7 +22,7 @@
 //! deadlocking.
 
 use std::io;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
@@ -130,37 +130,67 @@ pub(super) struct Workers {
     /// this, and it is what makes the drain bounded rather than hopeful
     /// (ADR-297 D6).
     pending: Arc<AtomicUsize>,
-    threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
+    /// The threads, started by the first operation queued and not before
+    /// (ADR-303 D4 as amended, supervisor, 2026-12-06): a program that never
+    /// queues one never starts a thread.
+    threads: Mutex<Threads>,
+    /// Whether `threads` has been started, read without its lock.
+    started: AtomicBool,
+}
+
+/// The workers not yet started, or the ones that are.
+struct Threads {
+    /// The queue's far end until the threads are started, and dropped by the
+    /// drain, so a send after shutdown fails as it always did.
+    outbox: Option<Arc<Mutex<Receiver<Op>>>>,
+    count: usize,
+    running: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl Workers {
-    /// Start `count` of them. At least one, always (D4).
+    /// Ready `count` of them. At least one, always (D4); none runs before the
+    /// first operation is queued.
     pub(super) fn start(count: usize) -> Workers {
         let (inbox, outbox) = channel::<Op>();
-        let outbox = Arc::new(Mutex::new(outbox));
-        let pending = Arc::new(AtomicUsize::new(0));
-
-        let mut threads = Vec::with_capacity(count.max(1));
-        for n in 0..count.max(1) {
-            let outbox = Arc::clone(&outbox);
-            let pending = Arc::clone(&pending);
-            let thread = std::thread::Builder::new()
-                .name(format!("nikaia-io-{n}"))
-                .spawn(move || run(&outbox, &pending))
-                .expect("the runtime's I/O thread starts");
-            threads.push(thread);
-        }
-
         Workers {
             inbox: Mutex::new(inbox),
-            pending,
-            threads: Mutex::new(threads),
+            pending: Arc::new(AtomicUsize::new(0)),
+            threads: Mutex::new(Threads {
+                outbox: Some(Arc::new(Mutex::new(outbox))),
+                count: count.max(1),
+                running: Vec::new(),
+            }),
+            started: AtomicBool::new(false),
         }
+    }
+
+    /// Start the threads if nobody has.
+    fn running(&self) {
+        if self.started.load(Ordering::Acquire) {
+            return;
+        }
+        let mut held = self.threads.lock().unwrap_or_else(|e| e.into_inner());
+        if self.started.load(Ordering::Acquire) {
+            return;
+        }
+        if let Some(outbox) = held.outbox.clone() {
+            for n in 0..held.count {
+                let outbox = Arc::clone(&outbox);
+                let pending = Arc::clone(&self.pending);
+                let thread = std::thread::Builder::new()
+                    .name(format!("nikaia-io-{n}"))
+                    .spawn(move || run(&outbox, &pending))
+                    .expect("the runtime's I/O thread starts");
+                held.running.push(thread);
+            }
+        }
+        self.started.store(true, Ordering::Release);
     }
 
     /// Queue one operation. `false` if the workers have already stopped, which
     /// is what a caller after shutdown sees.
     pub(super) fn send(&self, op: Op) -> bool {
+        self.running();
         self.pending.fetch_add(1, Ordering::SeqCst);
         let inbox = self.inbox.lock().unwrap_or_else(|e| e.into_inner());
         if inbox.send(op).is_err() {
@@ -224,7 +254,9 @@ impl Workers {
 
         let threads = {
             let mut held = self.threads.lock().unwrap_or_else(|e| e.into_inner());
-            std::mem::take(&mut *held)
+            held.outbox = None;
+            self.started.store(true, Ordering::Release);
+            std::mem::take(&mut held.running)
         };
         {
             let inbox = self.inbox.lock().unwrap_or_else(|e| e.into_inner());

@@ -126,7 +126,7 @@ jobs:
           NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/game/game.nika -- --tsv $from \
             > target/bench-history/run.tsv
           cat target/bench-history/run.tsv
-          { echo "$key"; grep -P '^[^\t]*\t[^\t]*\trust\t' target/bench-history/run.tsv; } > "$H/rust.tsv"
+          { echo "$key"; grep -P '^[^\t]*\t[^\t]*\trust(-safe)?\t' target/bench-history/run.tsv; } > "$H/rust.tsv"
 
       - name: Count the yaml package
         continue-on-error: true

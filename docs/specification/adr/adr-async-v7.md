@@ -3,7 +3,7 @@
 > **Note (ADR-threads-v1, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v1](adr-threads-v1.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D20 is reworded: a task runs in parallel only at more than one worker. The text below keeps the switch as it stood.
 
 **Status:** Accepted
-**Date:** December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
+**Date:** December 8, 2026 (D48 added, owner, #3505; D49 and D50 added, owner); December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); D1-D42 keep their numbers; read them only for how the decision was reached
 **Answers:** what a program writes to run work beside the code that follows it - one value, a task it may wait for, cancel or let go, work over every element of a collection - without coloring functions and without `await`; and what rules every such task follows, whatever form started it
 **Supersedes / Related:**
@@ -683,6 +683,8 @@ chain already.
 
 ### D30 - `async` starts only tasks whose number stands in the source; no loop has a value.
 
+*Narrowed by D49: a statement `async e` and an `async { }` may stand inside a loop's body.*
+
 An `async` form inside a loop's body - the same function, a nested block of it
 included - is refused (`NK2120`), and the help names
 `xs.par_iter().for_each fn(x) { … }`. A lambda's body is a function of its own
@@ -976,11 +978,26 @@ left of it; that is not a failure (D22) and runs no fallback. There is no
 `cancel_on:`: only a handle cancels a task (D14), and a race's policy is the one
 place the block says when its others stop.
 
-The block has a value only where every task gives the same type: `let x =
-async(race) { fetch_a()  fetch_b() }`. Where the types differ the block gives
-nothing and each statement works for itself, as in `async { … }`: `async(race) {
-x = fetch_a()  timer::after(1s) }`. `within:` and `limit:` keep their meaning on
-it (D15, D16).
+The block has a value only where every task gives the same type:
+
+```nika
+let x = async(race) {
+	fetch_a()
+	fetch_b()
+}
+```
+
+Where the types differ the block gives nothing and each statement works for
+itself, as in `async { … }`; each task is a statement of its own line (Part I 3.1):
+
+```nika
+async(race) {
+	x = fetch_a()
+	time::sleep(1000.millis())
+}
+```
+
+`within:` and `limit:` keep their meaning on it (D15, D16).
 
 `select` goes the way of `spawn`, `overlap` and `task::scope` (D39): the checker
 warns at each `select` with the edit that writes `async(race) { … }` where its
@@ -1175,3 +1192,160 @@ crash of a task that never pauses or a sibling's I/O keeps the outcome a matter
 of timing all the same; ordering a crash after the siblings written before it
 (they run to their end first): it makes a crash wait for work that only delays
 the failure, and fixes nothing for the siblings after it.
+
+### D48 - A race over a collection is `par_iter(race:)`; a race has no upper count (owner, 2026-12-08, by D24, D30 and D44; #3505).
+
+*Extends D44 to a collection; lifts the count of eight Part II 12.4 named.*
+
+D30 counts a group's tasks in the source, so `async(race) { … }` races only the
+statements written in it. A race over a collection whose length is known only
+at run time - the first mirror that answers, the first of several resolvers -
+is fan-out over a collection, which D24 gives to the `par_iter` chain alone. So
+the race is an option of that chain, as `limit:` and `within:` are:
+`xs.par_iter(limit: n, race: task::Race::FirstOk)`. It takes the same
+`task::Race` as `async(race:)`, with the same meanings:
+
+* Each element is one task (D25), whether its lambda pauses or not; `limit:`
+  still bounds how many run at once, so later elements start as earlier ones
+  end, and an element not yet started when the race is decided never starts.
+* A walk made with `race:` ends in `map` or `for_each`, directly after
+  `par_iter`. `map` ends it with the winner's value, `for_each` with nothing.
+  Any other step on it (`filter`, `collect`, `fold`, `zip`, `chain`) is refused
+  (`NK2130`): a race keeps one end, so a step that combines several has
+  nothing to combine.
+* The losers are cancelled through the call's group, as in D44; it is not a
+  failure and runs no fallback. Under `FirstOk` a failure waits; only where
+  every element fails does the walk throw `task::AllFailed`, with the failures
+  in the order of the elements.
+* Over no elements nothing can win: the walk throws `task::AllFailed` holding
+  no failure, under either policy. An empty race is "every task failed",
+  vacuously, and a caller that handles `AllFailed` handles it.
+
+D44's race had at most eight tasks. That count came from the vehicles `std`
+once wrote for each number of arms, not from a rule; a race needs at least two
+tasks, and the compiler lays out a group of any fixed count (D30).
+
+**Rejected:** `async(race) for x in xs { … }`, which brings back the `async`
+loop D30 removed and a group whose count is not in the source; collecting
+handles and a `task::first(handles)`, which needs a handle form in a loop
+(`NK2120`) and a second decision on what `first` cancels; a terminal `.race`
+after the walk, which says the same with one more step and separates the
+policy from the options that shape the same tasks (`limit:`, `within:`);
+an empty race that gives `None`, which makes every race's value an `Option`
+for a case that is a failure of the input; no form at all, which leaves a
+common case to a hand-written loop of handles and cancels.
+
+### D49 - A statement `async e` may stand inside a loop's body and joins the group around the loop; the loop pauses where the group's queue is full (owner, 2026-12-08, by D9, D18, D37 and D42).
+
+*Narrows D30: its refusal keeps the value form and the handle forms, not the statement. Changes D9's group for a statement inside a loop.*
+
+```nika
+async {
+    for path in paths {
+        let text = fs::read(path)       // the loop's own work, on the main line
+        async index::add(path, text)    // one task per element, beside the loop
+        log(f"queued {path}")
+    }
+}                                       // every task has ended here
+```
+
+D30 counts a group's tasks in the source so that a group of fixed size is laid
+out without an allocation. That is the compiler's reason, not the programmer's:
+a statement `async e` names work that runs beside what follows and is waited for
+at its group's end (D9), and inside a loop it means the same, once per pass.
+D42 already lets `async(detached)` stand in a loop because its refusal only
+forced a detour; the same holds for the statement. So:
+
+* **The statement is allowed.** A statement `async e` (D9) inside a loop's body
+  starts one task per pass. Its group is the innermost `async { }` around the
+  loop in the same function; where none encloses it, the block that holds the
+  outermost loop around the form. It is never the loop's body: a group per pass
+  would wait at the end of each pass and run nothing beside the next one.
+* **An `async { }` inside a loop's body is a group per pass**, of the fixed size
+  its statements count, and it is allowed: it is waited for at the end of its
+  pass, as anywhere.
+* **What stays refused (`NK2120`):** the value form `async e` inside a loop's
+  body, `async(handle)` and `async(deferred)`, as D30 and D42 say. Values over a
+  collection are the `par_iter` chain's (D24, D31, D48): no loop has a value
+  (ADR-276 D13). The help names `xs.par_iter()` for them, as before.
+* **The group grows.** A group that a loop adds to is laid out as a group of
+  run-time size; the allocation is paid only by a group with a statement `async`
+  inside a loop (D28). A group whose tasks are counted in the source is laid out
+  as before.
+* **The queue is bounded, and the loop pauses where it is full.** A task the
+  strategy does not admit yet waits unstarted (D37). A group a loop adds to holds
+  at most as many unstarted tasks as its form may run at once: `limit: n` where
+  the form writes it, else the strategy's window (D50). Where the queue is full,
+  the loop pauses at the `async` until a task of the group ends and the next
+  queued one starts. Memory for waiting tasks is so bounded by twice what runs.
+* **A pause does not idle the thread.** While the loop pauses, its thread polls
+  the group's tasks, as a group's end does (D20); where the tasks run on the pool
+  (D45), the thread waits only for the first of them to end. The loop's other
+  statements - preparing the next element, cleaning up after the last - run on
+  the main line between its `async` forms, in order, as everywhere (D9); they
+  stop only while the queue is full, which is when starting more would only add
+  waiting work.
+
+**Rejected:** an unbounded queue, which lets a loop over a large collection make
+every task before the first ends and fails at the memory D18 protects; a loop
+that never pauses and drops or fails a task over the bound, which loses work
+the program wrote; a group per pass, which runs nothing beside the next pass;
+keeping D30's refusal, which leaves a common case to a lambda or a `par_iter`
+written only to get around the counting.
+
+### D50 - `std`'s strategy keeps a window of tasks started and not yet ended, which only ended tasks open (owner, 2026-12-08, by D18, D37 and ADR-326 D2).
+
+*Extends D18 and D37's `task::Adaptive()`; extends `task::Load`.*
+
+D18 refused a default number: a count fits tasks of one weight and speed only.
+A form with no `limit:` still needs a bound beside memory and descriptors: ten
+thousand tasks of which none has ended yet say that starting more only adds
+waiting work. What says how many are worth running is what the run shows - how
+fast tasks end and how long one takes - and only tasks that end show it. So
+`task::Adaptive()` bounds a form by a **window**, the tasks of the form started
+and not yet ended:
+
+1. **It starts at `task::cores()`.** Fewer leaves a core without work where the
+   tasks compute. It is where the window starts, not the bound D18 refused: the
+   window leaves it as soon as tasks end.
+2. **Only an ended task opens it.** Each task that ends lets two start, its own
+   place and one more, so the window doubles each time as many tasks end as it
+   holds, and it grows exactly as fast as tasks end. A form none of whose tasks
+   ends does not grow past its start.
+3. **It stops where more running tasks end no more of them.** The tasks in
+   flight are the rate at which they end times how long one takes (Little's
+   law). Tasks beyond that rate times the shortest time a task took do not raise
+   the rate; they only wait. The window is held at no more than **twice** that
+   product: `2 × rate × shortest`, both read over the tasks that ended since the
+   last decision. While tasks only add to the rate, a task's time stays near the
+   shortest, the product follows the window and twice it leaves room to grow by
+   rule 2; once the work is saturated - the cores busy, the far side slower - the
+   rate stays, the times grow, and the window stays at twice the point where
+   adding stopped helping. The factor two is the step by which rule 2 probes for
+   more, and it keeps a task ready where ends come in bunches. Where the rate
+   falls, the window falls with it, never below its start.
+4. **Memory and descriptors still bound it** as D18 says, and the runtime's
+   ceilings stand (ADR-326 D3). `limit: n` caps it on top.
+
+The window is also the bound of D49's queue: a loop pauses where as many tasks
+wait unstarted as the window holds.
+
+`task::Load` gains what rule 3 reads, counted by the runtime for the form since
+the last decision (ADR-326 D2's `Load` grows and never shrinks): `ended`, the
+tasks that ended; `elapsed`, the time since the last decision; and `shortest`,
+the shortest time from start to end among the tasks that ended. A task's start
+and end each read the clock once. A form whose `admission:` names its own
+strategy is shown the same `Load`.
+
+The clock here decides *when* a task starts, which D18 gives the strategy; it
+never decides *where* code runs, which is what D45 refuses to measure, and it
+changes no meaning (D20). The strategy is written in Nikaia; the runtime counts
+and reads the clock (ADR-platform-layer-v1).
+
+**Rejected:** a default number such as ten thousand, which D18 refused for the
+same reason: too many for tasks that each hold much, too few for tasks that each
+take a moment; growth by the clock alone (so many more per beat), which grows
+while nothing ends; a target duration in seconds, which has no value that fits
+every kind of task; telling computing from waiting tasks and choosing for each,
+which the window finds without knowing; starting at one task, which leaves the
+cores idle for as many rounds as the window takes to reach them.

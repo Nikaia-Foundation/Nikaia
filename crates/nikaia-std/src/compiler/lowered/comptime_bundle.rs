@@ -63,10 +63,11 @@ pub trait ComptimeBundleHost {
     fn toolchain(&self) -> String;
     fn target_libdir(&self) -> String;
     fn cpu_level(&self) -> String;
+    fn cpu_arch(&self) -> String;
     fn not_built(&self, key: &str) -> Option<String>;
     fn remember_not_built(&self, key: &str, detail: &str);
     fn unique_beside(&self, path: &std::path::Path) -> fs::Path;
-    fn run_child(&self, binary: &std::path::Path, level: &str, libraries: &[fs::Path], name: &str) -> Result<ComptimeBundleRan, std::boxed::Box<dyn std::error::Error>>;
+    fn run_child(&self, binary: &std::path::Path, level: &str, arch: &str, libraries: &[fs::Path], name: &str) -> Result<ComptimeBundleRan, std::boxed::Box<dyn std::error::Error>>;
 }
 
 pub(crate) const COMPTIME_BUNDLE_RUN_SOURCE: &str = "// GENERATED: the library `nikaia run` links a program against.\npub extern crate nikaia_std;\npub extern crate winnow;\npub extern crate winnow_grammar;\n\n#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;\n";
@@ -343,8 +344,8 @@ pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Opti
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once("=") }).map(|__nikaia_tuple20514| {
-        let (name, rlib) = __nikaia_tuple20514;
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once("=") }).map(|__nikaia_tuple20719| {
+        let (name, rlib) = __nikaia_tuple20719;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }
@@ -535,11 +536,16 @@ pub(crate) async fn comptime_bundle_bundle_of<H: ComptimeBundleHost>(flavour: &C
 }
 
 pub async fn comptime_bundle_run<H: ComptimeBundleHost>(at: &std::path::Path, bundle: &ComptimeBundle, program: &str, name: &str, host: &H) -> Result<String, nikaia_std::error::Thrown<CheckWall>> {
-    let level = match program.contains("target::has") {
+    let asks = program.contains("target::has");
+    let level = match asks {
         true => host.cpu_level(),
         false => String::from(""),
     };
-    let key = comptime_bundle_digest(&format!("{}\n{}\n{}\n{}", program, host.toolchain(), bundle.stamp, level));
+    let arch = match asks {
+        true => host.cpu_arch(),
+        false => String::from(""),
+    };
+    let key = comptime_bundle_digest(&format!("{}\n{}\n{}\n{}\n{}", program, host.toolchain(), bundle.stamp, level, arch));
     let named = match level.starts_with("native=") {
         true => String::from("native"),
         false => level,
@@ -611,7 +617,7 @@ pub async fn comptime_bundle_run<H: ComptimeBundleHost>(at: &std::path::Path, bu
         libraries.push(nikaia_std::fs::path::clone(&(dir)));
     } } } }
     libraries.push(comptime_bundle_path(nikaia_std::either_text::either(host.target_libdir())));
-    let ran = match host.run_child(&binary, &named, &libraries, name) {
+    let ran = match host.run_child(&binary, &named, &arch, &libraries, name) {
         Ok(value) => value,
         Err(error) => {
             comptime_bundle_tidy(&binary, &dir, &scratch);

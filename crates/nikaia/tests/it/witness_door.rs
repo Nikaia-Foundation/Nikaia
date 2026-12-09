@@ -154,8 +154,15 @@ fn it_lowers_to_one_call_with_the_witness_as_an_argument() {
         "{rust}"
     );
     // The witness is an argument of the door and never also an option, so the
-    // one `after` in the emitted file is the door's own name.
-    assert_eq!(rust.matches("after").count(), 1, "{rust}");
+    // one `after` in the program's body is the door's own name. The body is
+    // counted, not the whole file: the runtime's wrapper around it is prose
+    // and code of its own (ADR-303 D4).
+    let body = rust
+        .split("async fn __nikaia_main")
+        .nth(1)
+        .and_then(|rest| rest.split("\n}\n").next())
+        .expect("the program's body");
+    assert_eq!(body.matches("after").count(), 1, "{rust}");
 }
 
 /// **The door opens a lock like any other**, so a program that reaches it with

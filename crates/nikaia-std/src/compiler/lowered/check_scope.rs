@@ -23,6 +23,18 @@ impl CheckState {
         }
         None
     }
+    pub fn binding_view(&self, name: &str) -> Option<&CheckLocal> {
+        let mut frame_at = self.scope.len() as i64;
+        while frame_at > 0 {
+            frame_at = unsafe { nikaia_std::proven::sub::<i64>(frame_at, 1) };
+            let mut at = (*unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }).len() as i64;
+            while at > 0 {
+                at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
+                if nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }, nikaia_std::index::at(at)).name == name { return Some(nikaia_std::index::get(unsafe { nikaia_std::proven::read(&self.scope, (frame_at) as usize) }, nikaia_std::index::at(at))); }
+            }
+        }
+        None
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn frame_holding(&self, name: &str) -> i64 {
@@ -77,7 +89,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn lookup(&self, name: &str) -> Option<Ty> {
-        let found = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let found = match self.binding_view(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(found.ty.clone())
     }
 }

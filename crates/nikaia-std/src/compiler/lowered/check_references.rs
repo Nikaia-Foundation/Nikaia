@@ -86,7 +86,7 @@ impl CheckState {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
                 let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
-                let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let found = match self.binding_view(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.flow.mut_view_bindings.contains(&found.id)
             },
             _ => false,
@@ -99,7 +99,7 @@ impl CheckState {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
                 let name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
-                let found = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let found = match self.binding_view(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.flow.text_slot_bindings.contains(&found.id)
             },
             _ => false,

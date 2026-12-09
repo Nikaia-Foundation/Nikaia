@@ -1,0 +1,173 @@
+// The Benchmarks Game's `fannkuch-redux`, written for speed with one `unsafe`:
+// the program of `speed.nika`, with an `assume` (ADR-376) that the first item
+// of the permutation indexes the table of flips, which the prover does not
+// see, so the flip loop drops its bounds check: about 12 % fewer instructions
+// at n 10 (2026-12-08, #3476).
+//
+//     nikaia run speed-unsafe.nika -- 7
+//     228
+//     Pfannkuchen(7) = 16
+use std::cli
+use std::simd
+use std::target
+use std::text
+
+// Whether the level the program is built for looks up sixteen bytes in one
+// instruction: decided while it is built, so the path not taken is not in
+// the binary.
+comptime BYTE_LOOKUP: bool = target::has(target::Instruction::ByteLookup)
+
+struct Counts {
+	checksum: i64,
+	flips: i64,
+}
+
+fn fannkuch(n: i64) -> Counts sync {
+	// `reverse[k]` reverses the first k + 1 items; `rotate[r]` moves the
+	// first item behind the next r.
+	let mut reverse: Vec[simd::Fixed[u8, 16]] = []
+	let mut rotate: Vec[simd::Fixed[u8, 16]] = []
+	for k in 0..<16 {
+		let mut flipped: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+		let mut turned: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+		for i in 0..<k + 1 {
+			flipped[i] = (k - i) as u8
+		}
+		for i in 0..<k {
+			turned[i] = (i + 1) as u8
+		}
+		turned[k] = 0
+		reverse.push(simd::Fixed::from(flipped))
+		rotate.push(simd::Fixed::from(turned))
+	}
+	// `& simd::splat(15)` proves each index below the 16 lanes.
+	let low: simd::Fixed[u8, 16] = simd::splat(15)
+	let mut perm: simd::Fixed[u8, 16] = simd::Fixed::from([
+		0,
+		1,
+		2,
+		3,
+		4,
+		5,
+		6,
+		7,
+		8,
+		9,
+		10,
+		11,
+		12,
+		13,
+		14,
+		15,
+	])
+	let mut count: Array[i64, 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+	let mut checksum = 0
+	let mut most = 0
+	let mut even = true
+	let mut r = n
+	while true {
+		while r != 1 {
+			count[r - 1] = r
+			r = r - 1
+		}
+		let mut k = perm.lane(0) as i64
+		if k != 0 {
+			let mut flip = perm
+			let mut flips = 0
+			while k != 0 {
+				// Claims `k` indexes `reverse`: it is the first item of the
+				// permutation, below n, and n below the table's 16 entries.
+				unsafe { assume(k < reverse.len()) }
+				flip = flip.lookup(reverse[k] & low)
+				flips = flips + 1
+				k = flip.lane(0) as i64
+			}
+			if flips > most {
+				most = flips
+			}
+			if even {
+				checksum = checksum + flips
+			} else {
+				checksum = checksum - flips
+			}
+		}
+		while true {
+			if r == n {
+				return Counts { checksum: checksum, flips: most }
+			}
+			perm = perm.lookup(rotate[r] & low)
+			count[r] = count[r] - 1
+			if count[r] > 0 {
+				break
+			}
+			r = r + 1
+		}
+		even = !even
+	}
+}
+
+// `fannkuch` with the permutation in an array of 16 bytes, a flip reversing
+// the prefix item by item and the next permutation rotating it the same way:
+// the path at a level without a lookup of sixteen bytes.
+fn fannkuch_bytes(n: i64) -> Counts sync {
+	let mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	let mut count: Array[i64, 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+	let mut checksum = 0
+	let mut most = 0
+	let mut even = true
+	let mut r = n
+	while true {
+		while r != 1 {
+			count[r - 1] = r
+			r = r - 1
+		}
+		let mut k = perm[0] as i64
+		if k != 0 {
+			let mut flip = perm
+			let mut flips = 0
+			while k != 0 {
+				let mut i = 0
+				let mut j = k
+				while i < j {
+					let t = flip[i]
+					flip[i] = flip[j]
+					flip[j] = t
+					i = i + 1
+					j = j - 1
+				}
+				flips = flips + 1
+				k = flip[0] as i64
+			}
+			if flips > most {
+				most = flips
+			}
+			if even {
+				checksum = checksum + flips
+			} else {
+				checksum = checksum - flips
+			}
+		}
+		while true {
+			if r == n {
+				return Counts { checksum: checksum, flips: most }
+			}
+			let first = perm[0]
+			for i in 0..<r {
+				perm[i] = perm[i + 1]
+			}
+			perm[r] = first
+			count[r] = count[r] - 1
+			if count[r] > 0 {
+				break
+			}
+			r = r + 1
+		}
+		even = !even
+	}
+}
+
+fn main() throws {
+	let n = text::parse_i64(cli::args().nth(1) ?? "7") ?? 7
+	let result = if BYTE_LOOKUP { fannkuch(n) } else { fannkuch_bytes(n) }
+	println(f"{result.checksum}\nPfannkuchen({n}) = {result.flips}")
+}

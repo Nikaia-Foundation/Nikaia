@@ -1,0 +1,9 @@
+error[NK2130]: `filter` can't follow `par_iter(race:)`.
+  --> tests/par_race_refuses_any_other_step.nika:7:2
+   |
+ 7 | 	let kept: Vec[i64] = xs.par_iter(race: task::Race::FirstOk).filter(fn(n) { n > 1 }).collect()
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A walk made with `race:` keeps one end, the winner's, so a step that combines several has nothing to combine (Part II 12.6, ADR-async-v7 D48).
+   = help: Write `map` directly after `par_iter(race: …)` for the winner's value, or `for_each` for nothing: `xs.par_iter(race: task::Race::FirstOk).map fn(x) { … }`.
+

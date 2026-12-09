@@ -183,8 +183,11 @@ pub struct Runtime {
     /// ([`pool`] says why at length). The worker count is the same one.
     user_pool: OnceLock<std::sync::Arc<pool::Pool>>,
     /// How many workers run user code (`pool_size` in `run_config.nika`): the
-    /// size the pool starts at, and one where it never starts.
-    pool_size: usize,
+    /// size the pool starts at, and one where it never starts. Worked out
+    /// when first asked, not at the start: at `user-pool = 0` it reads the
+    /// CPU affinity and quota, which a program that never spawns never needs
+    /// (ADR-303 D4 as amended, supervisor, 2026-12-06).
+    pool_size: OnceLock<usize>,
 }
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
@@ -266,6 +269,11 @@ pub fn handle() -> &'static Runtime {
     })
 }
 
+/// The runtime where it has started, without starting it.
+pub(crate) fn started() -> Option<&'static Runtime> {
+    RUNTIME.get()
+}
+
 /// What [`on_demand`] recorded, for the start [`handle`] does when something
 /// first asks for the runtime.
 static ON_DEMAND: OnceLock<UserCode> = OnceLock::new();
@@ -281,6 +289,12 @@ static ON_DEMAND: OnceLock<UserCode> = OnceLock::new();
 /// the solver's kernels two per cent against the same loops in Rust
 /// (`docs/solver-workload.md` §8). Here nothing starts until [`handle`] is
 /// asked, which such a program normally never does.
+///
+/// **Every emitted `main` now starts so** (ADR-303 D4 as amended, supervisor,
+/// 2026-12-06): the runtime is built at the first operation that asks for
+/// it, its I/O threads at the first operation queued to them, and `main`'s
+/// budget is decided when its block first needs one; a program that does
+/// neither pays for none of it.
 pub fn on_demand(user_code: UserCode) -> Started {
     let _ = ON_DEMAND.set(user_code);
     Started::new()
@@ -551,8 +565,6 @@ impl Runtime {
         #[cfg(not(all(target_os = "linux", feature = "async-io")))]
         let files = Files::Blocking;
 
-        let pool_size = pool_size(user_code, &config);
-
         // Read out of the ring before the lock closes over it: a `write` may
         // not wait for a park (D1), so the number lives beside the lock.
         #[cfg(all(target_os = "linux", feature = "async-io"))]
@@ -574,7 +586,7 @@ impl Runtime {
             #[cfg(all(target_os = "linux", feature = "async-io"))]
             parkers: std::sync::atomic::AtomicUsize::new(0),
             user_pool: OnceLock::new(),
-            pool_size,
+            pool_size: OnceLock::new(),
         }
     }
 
@@ -593,6 +605,13 @@ impl Runtime {
         self.user_code
     }
 
+    /// How many workers run user code, worked out the first time it is asked.
+    fn pool_size(&self) -> usize {
+        *self
+            .pool_size
+            .get_or_init(|| pool_size(self.user_code, &self.config))
+    }
+
     /// The executor for user tasks **where it has started**: asking does not
     /// start it. What the drain, the park and the idle read ask, since a pool
     /// that has not started holds no task.
@@ -604,12 +623,12 @@ impl Runtime {
     /// one needs it (ADR-threads-v1 D2): at a `user-pool` above 1 with more
     /// than one worker. `None` is the program's own thread (D6).
     pub fn pool_for_tasks(&self) -> Option<&std::sync::Arc<pool::Pool>> {
-        if self.user_code != UserCode::Concurrent || self.pool_size <= 1 {
+        if self.user_code != UserCode::Concurrent || self.pool_size() <= 1 {
             return None;
         }
         Some(
             self.user_pool
-                .get_or_init(|| pool::Pool::start(self.pool_size)),
+                .get_or_init(|| pool::Pool::start(self.pool_size())),
         )
     }
 
@@ -619,7 +638,7 @@ impl Runtime {
     pub fn cores(&self) -> usize {
         match self.user_pool() {
             Some(pool) => pool.threads().max(1),
-            None => self.pool_size,
+            None => self.pool_size(),
         }
     }
 
@@ -641,7 +660,7 @@ impl Runtime {
             self.config.io_workers,
             crate::runtime::run_config::method_spelled(&self.config.io_method),
             self.files.as_str(),
-            match (self.user_pool(), self.pool_size) {
+            match (self.user_pool(), self.pool_size()) {
                 (Some(pool), _) => pool.threads().to_string(),
                 (None, 1) => "none".to_string(),
                 (None, size) => format!("{size} (not started)"),

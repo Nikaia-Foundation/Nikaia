@@ -1,0 +1,29 @@
+// #3506: a race has no upper count (ADR-async-v7 D48, Part II 12.4): a race
+// of more than eight tasks is lowered as a race of races, and the block still
+// gives the winner's value. Here only the ninth task ends at once, so it is
+// the one that wins, through the nesting.
+use std::time
+
+fn slow(n: i64) -> i64 {
+	time::sleep(200.millis())
+	return n
+}
+
+fn now(n: i64) -> i64 {
+	return n
+}
+
+fn main() throws {
+	let x = async(race) {
+		slow(1)
+		slow(2)
+		slow(3)
+		slow(4)
+		slow(5)
+		slow(6)
+		slow(7)
+		slow(8)
+		now(9)
+	}
+	println(f"won {x}")
+}

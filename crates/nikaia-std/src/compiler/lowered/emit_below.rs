@@ -370,6 +370,7 @@ impl EmitState {
             match &stmt.node {
                 Stmt::Expr(value) => { if self.branch_can_fail(world, statement, value) { return true; } },
                 Stmt::Let { value, .. } => { if self.branch_can_fail(world, statement, value) { return true; } },
+                Stmt::Assign { target, value, .. } => { if self.branch_can_fail(world, statement, value) || self.branch_can_fail(world, statement, target) { return true; } },
                 _ => { },
             }
         }

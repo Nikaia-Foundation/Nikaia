@@ -598,8 +598,12 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !caught && names.resolve(method) == "par_iter" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |setting| { names.resolve(setting.name) == "within" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.direct.insert(String::from("task::TimedOut")); }
+            let policy: Option<Expr> = raced_walk_policy(receiver, names);
+            let raced = policy.is_some() && (names.resolve(method) == "map" || names.resolve(method) == "for_each");
+            if raced && !caught { out.direct.insert(String::from("task::AllFailed")); }
+            let first_ok = raced && raced_first_ok((policy).as_ref(), names);
             thrown_in(receiver, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
-            for arg in args.iter() { thrown_in(arg, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); }
+            for arg in args.iter() { thrown_in(arg, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught || first_ok, out); }
             for setting in config.iter() { thrown_in(&setting.value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); }
         },
         Expr::SafeMethod { receiver, args, config, .. } => {
@@ -855,6 +859,18 @@ pub(crate) fn pattern_path(pattern: &MatchPattern) -> Option<Vec<winnow_grammar:
         _ => { },
     }
     None
+}
+
+pub(crate) fn raced_walk_policy(walk: &Expr, names: &winnow_grammar::InternerContext) -> Option<Expr> {
+    match walk {
+        Expr::MethodCall { method, config, .. } => {
+            let method = *method;
+            if names.resolve(method) != "par_iter" { return None; }
+            for setting in config.iter() { if names.resolve(setting.name) == "race" { return Some(setting.value.clone()); } }
+            None
+        },
+        _ => None,
+    }
 }
 
 pub(crate) fn raced_first_ok(policy: Option<&Expr>, names: &winnow_grammar::InternerContext) -> bool {

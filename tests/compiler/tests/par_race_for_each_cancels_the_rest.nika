@@ -1,0 +1,15 @@
+// #3505: `for_each` after `par_iter(race:)` (ADR-async-v7 D48) gives
+// nothing, and the first element that ends cancels the rest.
+use std::task
+use std::time
+
+fn touch(n: i64) throws {
+	time::sleep((n * 20).millis())
+	println(f"{n} touched")
+}
+
+fn main() throws {
+	[1, 2, 3].par_iter(race: task::Race::FirstEnds).for_each fn(n) { touch(n) }
+	time::sleep(100.millis())
+	println("end")
+}

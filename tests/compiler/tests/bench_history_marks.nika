@@ -1,0 +1,70 @@
+// tools/bench-history.nika page (#3475) on two days: the x axis spans those
+// two days, not the whole 30-day window, so each line of two days is a path
+// from the left edge of its panel to the right; a ratio below 1/2 (0.30) and
+// one above 32 (40.00) widen their panel's scale to 1/4 and 64, so neither is
+// clipped to the edge; a case counted on one day only is a larger marker at
+// the newest day with its ratio beside it. The table marks a ratio below 1 as
+// `bench-win`, above 1 as `bench-loss`, within 2 % as `bench-even`, and the
+// Rust entry's 1.00 not at all.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	let mut history = String()
+	for day in ["2026-12-06", "2026-12-07"] {
+		let head = f"{day}\t123456789\t0.0.1700\tgame"
+		history.push_str(f"{head}\tn-body\trust\t100\t1\n")
+		history.push_str(f"{head}\tn-body\trust-safe\t100\t1\n")
+		history.push_str(f"{head}\tn-body\tspeed-unsafe\t30\t1\n")
+		history.push_str(f"{head}\tn-body\tspeed\t4000\t1\n")
+	}
+	let head = "2026-12-07\t123456789\t0.0.1700\tgame"
+	history.push_str(f"{head}\tfasta\trust\t1000\t1\n")
+	history.push_str(f"{head}\tfasta\trust-safe\t1000\t1\n")
+	history.push_str(f"{head}\tfasta\tspeed\t1010\t1\n")
+	fs::write("history.tsv", tmp, history)
+	fs::create_dir("out", tmp)
+	let r = process::run(
+		nikaia,
+		[
+			"run",
+			f"{repo}/tools/bench-history.nika",
+			"--",
+			"page",
+			"--history",
+			"history.tsv",
+			"--out",
+			"out",
+		]; dir: dir,
+	)
+	if !r.ok { println(f"page failed: {r.stderr}") }
+	println("chart.svg, the lines, points and scale labels:")
+	for line in fs::read_to_string("out/chart.svg", tmp).split("\n") {
+		if line.starts_with("<path")
+			|| line.starts_with("<circle")
+			|| (line.starts_with("<text") && line.contains("font-size=\"11\""))
+			|| line.contains("font-size=\"13\"")
+		{
+			println(line)
+		}
+	}
+	println("table.md, the rows:")
+	for line in fs::read_to_string("out/table.md", tmp).split("\n") {
+		if line.starts_with("<tr>") { println(line) }
+	}
+}

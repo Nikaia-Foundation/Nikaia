@@ -176,6 +176,10 @@ pub struct Shape {
 	/// turn, so a walk of it copies no line. Two arms meet with it only where
 	/// both have it. Not a word a program writes.
 	pub lends: bool,
+	/// **A walk that is a race** (`par_iter(race: p)`, ADR-async-v7 D48):
+	/// it ends in `map` or `for_each` directly after `par_iter`, and any
+	/// other step on it is refused (`NK2130`). Not a word a program writes.
+	pub raced: bool,
 }
 
 impl Shape {
@@ -190,6 +194,7 @@ impl Shape {
 			one_at_a_time: false,
 			failing_items: false,
 			lends: false,
+			raced: false,
 		}
 	}
 
@@ -1356,6 +1361,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
 		one_at_a_time: false,
 		failing_items: false,
 		lends: false,
+		raced: false,
 	}
 	return Ty::Seq {
 		item: item,

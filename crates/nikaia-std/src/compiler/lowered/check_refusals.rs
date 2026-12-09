@@ -55,7 +55,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&target))),
             None => None,
         }, || false) { return; }
-        self.findings.push(check_refusal("NK1164", span, format!("`{}` is made `Fatal`, but it has no `impl Error`.", target), vec![String::from("A fatal error is an error first (ADR-345 D1): it is thrown, travels with `throws` and is caught like any other, and only an `Error` can be.")], Some(format!("Add `impl Error for {} {{ fn message(ref self) -> String {{ … }} }}` beside it.", target))));
+        self.findings.push(check_refusal("NK1164", span, format!("`{}` is made `Fatal`, but it has no `impl Error`.", target), vec![String::from("A fatal error is an error first (ADR-345 D1): it is thrown, travels with `throws` and is caught like any other, and only an `Error` can be.")], Some(format!("Add `impl Error for {} {{ fn message(self) -> String {{ … }} }}` beside it.", target))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -148,7 +148,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_cleanup_shaped(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, target: &str, methods: &[Spanned<Item>], span: &Span) {
         let mut wrote_cleanup = false;
-        let note: &'static str = "`impl Cleanup` has exactly one method, `fn cleanup(ref mut self)`, and it may pause and may fail.";
+        let note: &'static str = "`impl Cleanup` has exactly one method, `fn cleanup(mut self)`, and it may pause and may fail.";
         for method in methods.iter() {
             match &method.node {
                 Item::Fn { name, receiver, args, config, spread, ret_type, .. } => {
@@ -165,24 +165,24 @@ impl CheckState {
                             shaped = held.is_ref && held.is_mut && args.is_empty() && config.is_empty() && spread.is_none() && ret_type.is_none();
                         }
                         if shaped { continue; }
-                        message = format!("`cleanup` of `{}` has to take `ref mut self`, nothing else, and return nothing.", target);
-                        help = String::from("Write it as `fn cleanup(ref mut self)`, with `throws` if it can fail.");
+                        message = format!("`cleanup` of `{}` has to take `mut self`, nothing else, and return nothing.", target);
+                        help = String::from("Write it as `fn cleanup(mut self)`, with `throws` if it can fail.");
                     } else if written == "drop" {
                         message = format!("`drop` doesn't belong in `impl Cleanup for {}`.", target);
-                        help = format!("Put it in its own `impl Drop for {} {{ fn drop(ref mut self) {{ … }} }}`, which runs after `cleanup`, or alone where `cleanup` can't run.", target);
+                        help = format!("Put it in its own `impl Drop for {} {{ fn drop(mut self) {{ … }} }}`, which runs after `cleanup`, or alone where `cleanup` can't run.", target);
                     }
                     self.findings.push(check_refusal("NK2601", &method.span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(help)));
                 },
                 _ => { },
             }
         }
-        if !wrote_cleanup { self.findings.push(check_refusal("NK2601", span, format!("`impl Cleanup for {}` is missing its `cleanup` method.", target), vec![nikaia_std::block::Text::from(note.to_string())], Some(String::from("Add `fn cleanup(ref mut self) { … }`.")))); }
+        if !wrote_cleanup { self.findings.push(check_refusal("NK2601", span, format!("`impl Cleanup for {}` is missing its `cleanup` method.", target), vec![nikaia_std::block::Text::from(note.to_string())], Some(String::from("Add `fn cleanup(mut self) { … }`.")))); }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn drop_help(target: &str) -> String { format!("Handle the failure in the body (`… catch {{ }}`), or move teardown that can fail to `impl Cleanup for {} {{ fn cleanup(ref mut self) throws {{ … }} }}`.", target) }
+pub(crate) fn drop_help(target: &str) -> String { format!("Handle the failure in the body (`… catch {{ }}`), or move teardown that can fail to `impl Cleanup for {} {{ fn cleanup(mut self) throws {{ … }} }}`.", target) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

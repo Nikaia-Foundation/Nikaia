@@ -1225,9 +1225,19 @@ fn thrown_in(
 				&& config.iter().any(fn(setting) { names.resolve(setting.name) == "within" }) {
 					out.direct.insert("task::TimedOut")
 				}
+			// **`xs.par_iter(race: p).map(f)`** (ADR-async-v7 D48): the race
+			// throws `task::AllFailed` over no elements, and under `FirstOk`
+			// where every element fails; there a lambda's failure waits.
+			let policy: Expr? = raced_walk_policy(receiver, names)
+			let raced = policy != null
+				&& (names.resolve(method) == "map" || names.resolve(method) == "for_each")
+			if raced && !caught {
+				out.direct.insert("task::AllFailed")
+			}
+			let first_ok = raced && raced_first_ok(policy, names)
 			thrown_in(receiver, names, holes_of, contribution_of, in_a_handler, caught, out)
 			for arg in args {
-				thrown_in(arg, names, holes_of, contribution_of, in_a_handler, caught, out)
+				thrown_in(arg, names, holes_of, contribution_of, in_a_handler, caught || first_ok, out)
 			}
 			for setting in config {
 				thrown_in(
@@ -1823,6 +1833,25 @@ fn pattern_path(pattern: ref MatchPattern) -> Vec[winnow_grammar::Symbol]? {
 		else => {},
 	}
 	return null
+}
+
+// The `race:` policy of a `par_iter` call (ADR-async-v7 D48), `null` for
+// any other receiver.
+fn raced_walk_policy(walk: ref Expr, names: ref winnow_grammar::InternerContext) -> Expr? {
+	return match walk {
+		Expr::MethodCall { method, config, .. } => {
+			if names.resolve(method) != "par_iter" {
+				return null
+			}
+			for setting in config {
+				if names.resolve(setting.name) == "race" {
+					return setting.value.clone()
+				}
+			}
+			null
+		},
+		else => null,
+	}
 }
 
 // `race: task::Race::FirstOk` written as the path (ADR-async-v7 D44).

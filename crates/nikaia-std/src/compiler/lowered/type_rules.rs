@@ -302,141 +302,140 @@ pub(crate) fn tr_item_blocks(item: &Item) -> Vec<&Block> {
 
 pub(crate) fn tr_in_block(block: &Block, targets: bool) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
-    for stmt in block.stmts.iter() { out.extend(tr_in_stmt(&stmt.node, targets)); }
+    tr_in_block_into(block, targets, &mut out);
     out
 }
 
 pub(crate) fn tr_in_stmt(stmt: &Stmt, targets: bool) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
+    tr_in_stmt_into(stmt, targets, &mut out);
+    out
+}
+
+pub(crate) fn tr_in_block_into<'a>(block: &'a Block, targets: bool, out: &mut Vec<&'a Expr>) { for stmt in block.stmts.iter() { tr_in_stmt_into(&stmt.node, targets, out); } }
+
+pub(crate) fn tr_in_stmt_into<'a>(stmt: &'a Stmt, targets: bool, out: &mut Vec<&'a Expr>) {
     match stmt {
-        Stmt::Let { value, .. } => { out.extend(tr_in_expr(value, targets)); },
+        Stmt::Let { value, .. } => { tr_in_expr_into(value, targets, out); },
         Stmt::Assign { target, value, .. } => {
             if targets { out.push(target); }
-            out.extend(tr_in_expr(target, targets));
-            out.extend(tr_in_expr(value, targets));
+            tr_in_expr_into(target, targets, out);
+            tr_in_expr_into(value, targets, out);
         },
         Stmt::For { iter, body, .. } => {
-            out.extend(tr_in_expr(iter, targets));
-            out.extend(tr_in_block(body, targets));
+            tr_in_expr_into(iter, targets, out);
+            tr_in_block_into(body, targets, out);
         },
         Stmt::While { cond, body } => {
-            out.extend(tr_in_expr(cond, targets));
-            out.extend(tr_in_block(body, targets));
+            tr_in_expr_into(cond, targets, out);
+            tr_in_block_into(body, targets, out);
         },
-        Stmt::Return(value) => { out.extend(tr_in_maybe((value).as_ref(), targets)); },
-        Stmt::Expr(value) => { out.extend(tr_in_expr(value, targets)); },
+        Stmt::Return(value) => { tr_in_maybe_into((value).as_ref(), targets, out); },
+        Stmt::Expr(value) => { tr_in_expr_into(value, targets, out); },
         _ => { },
     }
-    out
 }
 
-pub(crate) fn tr_in_maybe(expr: Option<&Expr>, targets: bool) -> Vec<&Expr> { tr_in_expr(match expr { Some(__nikaia_value) => __nikaia_value, None => return vec![] }, targets) }
-
-pub(crate) fn tr_in_all(all: &[Expr], targets: bool) -> Vec<&Expr> {
-    let mut out: Vec<&Expr> = vec![];
-    for each in all.iter() { out.extend(tr_in_expr(each, targets)); }
-    out
+pub(crate) fn tr_in_maybe_into<'a>(expr: Option<&'a Expr>, targets: bool, out: &mut Vec<&'a Expr>) {
+    let present = match expr { Some(__nikaia_value) => __nikaia_value, None => return };
+    tr_in_expr_into(present, targets, out);
 }
 
-pub(crate) fn tr_in_config(config: &[ConfigArg], targets: bool) -> Vec<&Expr> {
-    let mut out: Vec<&Expr> = vec![];
-    for option in config.iter() { out.extend(tr_in_expr(&option.value, targets)); }
-    out
-}
+pub(crate) fn tr_in_all_into<'a>(all: &'a Vec<Expr>, targets: bool, out: &mut Vec<&'a Expr>) { for each in all.iter() { tr_in_expr_into(each, targets, out); } }
 
-pub(crate) fn tr_in_expr(expr: &Expr, targets: bool) -> Vec<&Expr> {
-    let mut out: Vec<&Expr> = vec![];
+pub(crate) fn tr_in_config_into<'a>(config: &'a Vec<ConfigArg>, targets: bool, out: &mut Vec<&'a Expr>) { for option in config.iter() { tr_in_expr_into(&option.value, targets, out); } }
+
+pub(crate) fn tr_in_expr_into<'a>(expr: &'a Expr, targets: bool, out: &mut Vec<&'a Expr>) {
     if !targets { out.push(expr); }
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            out.extend(tr_in_expr(func, targets));
-            out.extend(tr_in_all(args, targets));
-            out.extend(tr_in_config(config, targets));
+            tr_in_expr_into(func, targets, out);
+            tr_in_all_into(args, targets, out);
+            tr_in_config_into(config, targets, out);
         },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            out.extend(tr_in_expr(receiver, targets));
-            out.extend(tr_in_all(args, targets));
-            out.extend(tr_in_config(config, targets));
+            tr_in_expr_into(receiver, targets, out);
+            tr_in_all_into(args, targets, out);
+            tr_in_config_into(config, targets, out);
         },
         Expr::SafeMethod { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
-            out.extend(tr_in_expr(receiver, targets));
-            out.extend(tr_in_all(args, targets));
-            out.extend(tr_in_config(config, targets));
+            tr_in_expr_into(receiver, targets, out);
+            tr_in_all_into(args, targets, out);
+            tr_in_config_into(config, targets, out);
         },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            out.extend(tr_in_expr(lhs, targets));
-            out.extend(tr_in_expr(rhs, targets));
+            tr_in_expr_into(lhs, targets, out);
+            tr_in_expr_into(rhs, targets, out);
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); out.extend(tr_in_expr(inner, targets)); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); out.extend(tr_in_expr(inner, targets)); },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); out.extend(tr_in_expr(inner, targets)); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); out.extend(tr_in_expr(inner, targets)); },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); out.extend(tr_in_expr(inner, targets)); },
-        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); out.extend(tr_in_maybe((value).as_ref(), targets)); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); out.extend(tr_in_expr(base, targets)); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); out.extend(tr_in_expr(base, targets)); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
+        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
+        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); tr_in_maybe_into((value).as_ref(), targets, out); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tr_in_expr_into(base, targets, out); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); tr_in_expr_into(base, targets, out); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-            out.extend(tr_in_expr(base, targets));
-            out.extend(tr_in_expr(index, targets));
+            tr_in_expr_into(base, targets, out);
+            tr_in_expr_into(index, targets, out);
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
-            out.extend(tr_in_expr(start, targets));
-            out.extend(tr_in_expr(end, targets));
+            tr_in_expr_into(start, targets, out);
+            tr_in_expr_into(end, targets, out);
         },
-        Expr::Tuple(items, _) => { out.extend(tr_in_all(items, targets)); },
-        Expr::ListLit { items, .. } => { out.extend(tr_in_all(items, targets)); },
+        Expr::Tuple(items, _) => { tr_in_all_into(items, targets, out); },
+        Expr::ListLit { items, .. } => { tr_in_all_into(items, targets, out); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
-            out.extend(tr_in_expr(value, targets));
-            out.extend(tr_in_expr(count, targets));
+            tr_in_expr_into(value, targets, out);
+            tr_in_expr_into(count, targets, out);
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            out.extend(tr_in_expr(value, targets));
-            out.extend(tr_in_expr(fallback, targets));
+            tr_in_expr_into(value, targets, out);
+            tr_in_expr_into(fallback, targets, out);
         },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
-            out.extend(tr_in_expr(inner, targets));
-            out.extend(tr_in_block(handler, targets));
+            tr_in_expr_into(inner, targets, out);
+            tr_in_block_into(handler, targets, out);
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
-            out.extend(tr_in_expr(cond, targets));
-            out.extend(tr_in_block(then_branch, targets));
+            tr_in_expr_into(cond, targets, out);
+            tr_in_block_into(then_branch, targets, out);
             match else_branch {
-                Some(other) => { out.extend(tr_in_block(other, targets)); },
+                Some(other) => { tr_in_block_into(other, targets, out); },
                 None => { },
             }
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
-            out.extend(tr_in_expr(value, targets));
+            tr_in_expr_into(value, targets, out);
             for arm in arms.iter() {
-                out.extend(tr_in_maybe((arm.guard).as_ref(), targets));
-                out.extend(tr_in_expr(&arm.body, targets));
+                tr_in_maybe_into((arm.guard).as_ref(), targets, out);
+                tr_in_expr_into(&arm.body, targets, out);
             }
         },
-        Expr::StructLit { fields, .. } => { for field in fields.iter() { out.extend(tr_in_maybe((field.value).as_ref(), targets)); } },
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { tr_in_maybe_into((field.value).as_ref(), targets, out); } },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
-            out.extend(tr_in_expr(base, targets));
-            for field in fields.iter() { out.extend(tr_in_maybe((field.value).as_ref(), targets)); }
+            tr_in_expr_into(base, targets, out);
+            for field in fields.iter() { tr_in_maybe_into((field.value).as_ref(), targets, out); }
         },
-        Expr::Block(block, _) => { out.extend(tr_in_block(block, targets)); },
-        Expr::AsyncGroup(block, _, _, _, _) => { out.extend(tr_in_block(block, targets)); },
-        Expr::Unsafe(block, _) => { out.extend(tr_in_block(block, targets)); },
-        Expr::Closure { body, .. } => { out.extend(tr_in_block(body, targets)); },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); out.extend(tr_in_expr(body, targets)); },
+        Expr::Block(block, _) => { tr_in_block_into(block, targets, out); },
+        Expr::AsyncGroup(block, _, _, _, _) => { tr_in_block_into(block, targets, out); },
+        Expr::Unsafe(block, _) => { tr_in_block_into(block, targets, out); },
+        Expr::Closure { body, .. } => { tr_in_block_into(body, targets, out); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); tr_in_expr_into(body, targets, out); },
         _ => { },
     }
-    out
 }
 
 pub(crate) fn tr_reader(name: &str) -> bool { matches!(name, "len" | "is_empty" | "get" | "contains" | "contains_key" | "iter" | "clone" | "first" | "last" | "keys" | "values" | "text") }

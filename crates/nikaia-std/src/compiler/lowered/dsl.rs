@@ -349,7 +349,7 @@ pub(crate) fn a_parameter_call(callee: &str, passed: &[String], subject: Option<
         let shown: String = if callee.is_empty() { String::from("this call") } else { nikaia_std::block::Text::from(callee.to_string()) };
         let first: String = if !passed.is_empty() { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passed, (0) as usize) }).to_string()) } else { String::from("") };
         let reached = parameter_list(&passed);
-        found.push(refusal("NK1109", span.clone(), format!("`{}` has no option called `{}`.", shown, first), vec![format!("`{}` is a `dsl` statement, and its parameters go to a driver: a function declared with `...args: Self::dsl`. Nothing in this file declares `{}` that way, so {} would reach nothing.", name, shown, reached)], format!("Hand `{}` to a driver, a method declared `run(ref self, statement: ref String; ...args: Self::dsl)`, and pass the parameters there: `driver.run({}; {}: …)`.", name, name, first)));
+        found.push(refusal("NK1109", span.clone(), format!("`{}` has no option called `{}`.", shown, first), vec![format!("`{}` is a `dsl` statement, and its parameters go to a driver: a function declared with `...args: Self::dsl`. Nothing in this file declares `{}` that way, so {} would reach nothing.", name, shown, reached)], format!("Hand `{}` to a driver, a method declared `run(self, statement: String; ...args: Self::dsl)`, and pass the parameters there: `driver.run({}; {}: …)`.", name, name, first)));
         return;
     }
     let listed = parameter_list(declared);

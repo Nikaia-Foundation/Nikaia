@@ -1,0 +1,37 @@
+// What `target::has` answers in a `comptime` of a build that names no CPU
+// level (ADR-371 D6): the baseline of the target's architecture. AArch64's
+// baseline has the byte lookup (`tbl`), x86-64's has none of the named
+// instructions. The level table once knew only x86-64's names, so an AArch64
+// build without `--cpu` answered no byte lookup and fannkuch-redux took its
+// slow path there. The line is printed the same on either host when the
+// answer is the architecture's.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"baseline\"\nversion = \"0.1.0\"\n")
+    fs::write("src/main.nika", tmp, "use std::target\n\ncomptime LOOKUP: bool = target::has(target::Instruction::ByteLookup)\ncomptime BMI: bool = target::has(target::Instruction::Bmi2)\n\nfn main() throws {\n    println(f\"byte lookup {LOOKUP}, bmi2 {BMI}\")\n}\n")
+    let arch = process::run("uname", ["-m"]).stdout.trim().clone()
+    let expected = match arch == "aarch64" || arch == "arm64" {
+        true => "byte lookup true, bmi2 false",
+        false => "byte lookup false, bmi2 false",
+    }
+    let out = process::run(nikaia, ["run"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+    if out.code != 0 {
+        println(f"exit {out.code}: {out.stderr}")
+    } else if out.stdout.trim() == expected {
+        println("the baseline answers as the architecture has it")
+    } else {
+        println(f"{arch}: {out.stdout.trim()}, expected {expected}")
+    }
+}

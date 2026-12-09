@@ -114,9 +114,9 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 | Nikaia, `naive.nika` | 359.0⁴ | 6.41 | 350.3⁴ | 6.71 | 375³ |
 | Rust, AI variant 1 (`ai1`) | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
 | Rust, AI variant 2 (`ai2`) | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
-| **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 168.4¹¹ | 1.12 | 178.1¹¹ | 1.13 | 641² |
-| **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 166.4¹¹ | 1.13 | 175.1¹¹ | 1.12 |  |
-| Nikaia optimized, `examples/1brc.nika`, overflow checks off | 166.4¹¹ | 1.13 | 175.2¹¹ | 1.13 |  |
+| **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 165.8¹² | 1.13 | 179.7¹² | 1.13 | 641² |
+| **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 163.9¹² | 1.13 | 176.7¹² | 1.13 |  |
+| Nikaia optimized, `examples/1brc.nika`, overflow checks off | 163.9¹² | 1.13 | 176.7¹² | 1.13 |  |
 | **Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust | 141.4³ | 0.14 | 145.0³ | 0.14 | 1603³ |
 | **Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust | 94.3¹ | 0.14 | 94.3¹ | 0.14 |  |
 | Nikaia optimized, `fast.nika`, overflow checks off | 91.3³ | 0.14 | 91.3³ | 0.14 |  |
@@ -169,6 +169,10 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 ¹¹ Counted at Nikaia 0.0.1655 the way `brc.sh` builds and runs it, with the grammar runtime of footnote ⁹ and the map of footnote ¹⁰ together. Measured once; against footnote ⁹ 3.9 instructions a row fewer safe and 1.9 fewer optimized at 1 unit, 4.0 and 3.8 at 16 units; the same output.
 
+¹² Counted on 2026-12-08 at Nikaia 0.0.1688 (4779a06f6) the way `brc.nika` builds and runs it, after a `par_fold` whose item always consumes input leaves out the zero-progress guard, a compare and a branch an item (winnow-grammar `may_be_empty`, pinned at its main 3a1f20e; #3345). Against the rows of footnote ¹¹, counted again just before at the pin 8fdaf9c (the same figures): 2.5 instructions a row fewer optimized and 2.6 fewer safe at 1 unit, one conditional branch a row fewer; at 16 units 1.5 more in both modes, the branch count the same, though the guard is gone from the loop there too: LLVM lays the 16-unit loop out otherwise. The same output.
+
+lehuyduc's rows and the daily history (`brc.nika --tsv`, 200 000 rows; #3470): lehuyduc's program disagrees with `naive` at 200 000 rows, natively as under callgrind, with or without `--trace-children`, at every build (`v3`, `v3-1`, `authors`), on one station: `Zenxanmivik=-40.0/5.9/50.0` where `naive` prints `6.0`. Its mean is 26894 tenths over 452 rows, exactly 5.95, a tie that the official rounding (`naive`'s, the Java baseline's `Math.round`) takes toward +infinity; lehuyduc computes `std::round((double)sum / 10.0 / cnt * 10.0)`, and the division lands just below 59.5, so it rounds down. Neither valgrind nor the fork is at fault, and the 1 000 000-row input of the table above holds no such tie. In `--tsv` a foreign program (`ai1`, `ai2`, `human-*`) that disagrees is left out of the rows with a `SKIP:` line on standard error, so the history has no `human-lehuyduc` row at 200 000 rows; a Nikaia program or `naive` that disagrees still stops the run.
+
 **Safe against optimized.** In the safe mode the emitted Rust holds no
 `unsafe`; every check of the row stays, each a compare and a branch: the
 word and vector loads from the input, the table's indexes, and each `+` and
@@ -178,7 +182,7 @@ than sheplu's `v12_pairs` (152.2, no `unsafe` on x86-64), 10 % more than
 beowolx (131.3, `unsafe` Rust); at `x86-64-v3` 138.0 against 88.3. The
 mispredictions stay at 0.14 at 16 units: the checks are never taken.
 `1brc.nika` is the same in both modes within 3 instructions at 16 units
-(178.1 safe, 175.1 optimized) and 2 at 1 unit (168.4, 166.4): the checks
+(179.7 safe, 176.7 optimized) and 2 at 1 unit (165.8, 163.9): the checks
 the optimized build drops there are few. Everywhere below, a Nikaia program without a
 mode is the optimized one.
 
@@ -203,8 +207,8 @@ callgrind's simulated predictor is indexed by address. Every build of
 `1brc.nika` in the table stays at 1.13 to 1.79, under half of
 AI variant 1's 3.6 to 3.7.
 
-AI variant 2 runs 21 % fewer instructions than `1brc.nika` at 16 units and
-18 % fewer at 1 unit, and 0.38 mispredictions against 1.13 to 1.79, in 2.8 times its
+AI variant 2 runs 17 % fewer instructions than `1brc.nika` at 16 units and
+10 % fewer at 1 unit, and 0.38 mispredictions against 1.13 to 1.79, in 2.8 times its
 tokens, with `unsafe`, target-specific intrinsics and no UTF-8 check.
 
 `fast.nika` runs 36 % fewer instructions than AI variant 2 at both unit

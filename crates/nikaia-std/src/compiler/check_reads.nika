@@ -611,7 +611,7 @@ impl CheckState {
 		}
 		self.read_seq = self.read_seq + 1
 		self.flow.read_index.insert(key, self.reads_on_paths.len())
-		let binding = self.binding(path)?.id
+		let binding = self.binding_view(path)?.id
 		self.reads_on_paths.push(CheckRead {
 			path: path.clone(),
 			at: span.start as i64,

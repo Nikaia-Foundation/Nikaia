@@ -8,6 +8,38 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1688] — 2026-12-08
+
+**The compiler allocates less: one list for the type-rule walk, an else-less if copies no scope, binding views**
+- The compiler allocates 4 % less on a bounds check: the type-rule walk fills one list, an `if` without `else` copies no scope for the side it does not read, and the checker reads bindings as views.
+
+## [0.0.1687] — 2026-12-08
+
+**emit: a list map walked by its iter runs element by element; a float map keeps its own pass (ADR-chain-loop-v2 D1, D5) (#595)**
+- Chains over a list: a list's `map` walked by its `iter` now runs element by element with the rest of the chain, and a map that yields floats keeps its own vectorized pass (ADR-chain-loop-v2 D1, D5).
+
+## [0.0.1686] — 2026-12-08
+
+**Builders' changes (#1932, #3476)**
+- NK1372 warns on a list collected only to be walked once, read once front to back, or (of `s.scalars`) only compared with ASCII characters; `nikaia fix` rewrites the walk-once case to walk the sequence.
+- Benchmarks Game: safe against safe, unsafe against unsafe | Each problem now has two rows: safe Nikaia over the fastest Rust entry with no unsafe, and unsafe Nikaia over the fastest entry, with each program's tokens and unsafe blocks; the "as first written" programs leave the tables and the chart, and the YAML, json and 1BRC tables say which programs use unsafe.
+
+## [0.0.1685] — 2026-12-08
+
+**Builders' changes (#3472, #3475)**
+- fannkuch-redux for speed at the baseline x86-64 (no pshufb) flips an array of bytes instead of a byte-by-byte lookup: 2.25x Rust #6 instead of 11.38x; x86-64-v3 stays 1.28x.
+- The performance page draws a small panel per problem whose axes follow its data (no clipped point, a line from two days on), and its tables set Nikaia's ratios below 1 on green and above 1 on red.
+
+## [0.0.1684] — 2026-12-08
+
+**brc.nika --tsv leaves out a foreign program that disagrees with naive instead of ending the count (#3470)**
+- Benchmarks: the daily 1BRC count no longer ends when a foreign program disagrees with naive; its row is left out with a SKIP line (lehuyduc rounds a mean that ties at x.x5 down, at 200000 rows).
+
+## [0.0.1683] — 2026-12-08
+
+**Start the runtime and decide main's budget on first need, not before main (#3337)**
+- The runtime starts on first need: a program that queues no I/O starts no thread, and main's memory budget is decided only when its block outgrows one segment (about 50k fewer instructions per run, 7.5 % of a small YAML parse)
+
 ## [0.0.1682] — 2026-12-07
 
 **bounds: --bounds-trace names a found rule a check walk lost, the statement that broke it and the goals left open there (#3491)**

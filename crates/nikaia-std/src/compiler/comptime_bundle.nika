@@ -108,6 +108,9 @@ pub trait ComptimeBundleHost {
 	fn target_libdir(ref self) -> String sync
 	/// The CPU level this process builds for (ADR-371 D6).
 	fn cpu_level(ref self) -> String sync
+	/// The architecture of the target this process builds for (`x86_64`,
+	/// `aarch64`), whose table names the level (ADR-371 D6).
+	fn cpu_arch(ref self) -> String sync
 	/// What `rustc` said of the program under `key`, where it did not compile
 	/// in this process.
 	fn not_built(ref self, key: ref String) -> String? sync
@@ -115,12 +118,13 @@ pub trait ComptimeBundleHost {
 	fn remember_not_built(ref self, key: ref String, detail: ref String) sync
 	/// A path beside `path` that no other build writes at the same time.
 	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
-	/// Runs `binary` with the level it reads and the libraries it loads, and
-	/// names it while it takes long (ADR-321 D12).
+	/// Runs `binary` with the level and architecture it reads and the
+	/// libraries it loads, and names it while it takes long (ADR-321 D12).
 	fn run_child(
 		ref self,
 		binary: ref fs::Path,
 		level: ref String,
+		arch: ref String,
 		libraries: ref Vec[fs::Path],
 		name: ref String,
 	) -> ComptimeBundleRan sync throws
@@ -604,7 +608,9 @@ fn comptime_bundle_pin_of(manifest: ref String, named: ref String, dir: ref fs::
 	while true {
 		let at = above ?? return null
 		let text = fs::read_to_string(at.join("Cargo.toml"), fs::Root::Anywhere) catch { "" }
-		if text.lines().any(fn(line) { line.trim() == "[workspace]" || line.trim() == "[workspace.dependencies]" }) {
+		if text.lines().any(fn(line) {
+			line.trim() == "[workspace]" || line.trim() == "[workspace.dependencies]"
+		}) {
 			return comptime_bundle_declared(text, "[workspace.dependencies]", named)
 		}
 		above = at.parent()
@@ -847,13 +853,18 @@ pub fn comptime_bundle_run[H: ComptimeBundleHost](
 	host: ref H,
 ) -> String throws {
 	// **A program that asks `target::has` answers for the build's level**
-	// (ADR-371 D6): the level is in its key and handed to it; one that does
-	// not keeps one answer for every level.
-	let level = match program.contains("target::has") {
+	// (ADR-371 D6): the level and the target's architecture are in its key
+	// and handed to it; one that does not keeps one answer for every level.
+	let asks = program.contains("target::has")
+	let level = match asks {
 		true => host.cpu_level(),
 		false => "",
 	}
-	let key = comptime_bundle_digest(f"{program}\n{host.toolchain()}\n{bundle.stamp}\n{level}")
+	let arch = match asks {
+		true => host.cpu_arch(),
+		false => "",
+	}
+	let key = comptime_bundle_digest(f"{program}\n{host.toolchain()}\n{bundle.stamp}\n{level}\n{arch}")
 	// What the run reads: the level's name, `native` for this machine's.
 	let named = match level.starts_with("native=") {
 		true => "native",
@@ -941,7 +952,7 @@ pub fn comptime_bundle_run[H: ComptimeBundleHost](
 		libraries.push(dir.clone())
 	}
 	libraries.push(comptime_bundle_path(host.target_libdir()))
-	let ran = host.run_child(binary, named, libraries, name) catch {
+	let ran = host.run_child(binary, named, arch, libraries, name) catch {
 		comptime_bundle_tidy(binary, dir, scratch)
 		throw CheckWall::DidNotBuild { detail: f"running {binary.display()}: {error}" }
 	}

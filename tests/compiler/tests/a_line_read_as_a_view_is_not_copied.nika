@@ -2,15 +2,19 @@
 // (ADR-stream-buffers-v1 D1, D3, D5): a line asks for no memory of its own,
 // the lines kept as the previous two are held where they lie, and a line the end
 // of a buffer cuts is moved to the next buffer's start (D8), whole. The input
-// is longer than one buffer of 64 KiB, so the loop refills its pool.
+// is longer than one buffer of 64 KiB, so the loop refills its pool. The
+// first line is read before the count: that first read of standard input
+// starts the runtime's I/O workers (ADR-303 D4 as amended by #3337), a cost
+// paid once per program and not by the lines.
 use std::io
 use std::mem
 
 fn main() throws {
-    let mut lines = 0
-    let mut bytes = 0
+    let first = io::read_line() ?? ""
+    let mut lines = 1
+    let mut bytes = first.len()
     let mut repeated = 0
-    let mut longest = 0
+    let mut longest = first.len()
     let mut before: String = ""
     let mut prev: String = ""
     let start = mem::allocations()

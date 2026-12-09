@@ -1559,6 +1559,14 @@ fn check_core_method_text_extend(
 	}
 }
 
+/// Whether a list's elements are floats, `f32` or `f64`.
+fn check_core_method_float_list(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { args, .. } => args.len() == 1 && a_float_type(args[0]),
+		else => false,
+	}
+}
+
 /// A walk's method whose lambda is handed one item, and nothing beside it.
 fn check_core_method_one_item(name: ref String) -> bool {
 	return name == "filter"
@@ -1638,6 +1646,7 @@ fn check_core_method[H: CheckHost](
 	// **A position moves, cuts and searches in its own text** (ADR-text-positions-v3 D4, D5).
 	check_pos_call(state, world, expr, receiver, args, config, span)
 	let listed = mapped && check_core_stmt_a_list_type(walked)
+	let floats = listed && check_core_method_float_list(walked)
 	let found = check_core_method_deadline(state, world, receiver, config, walked)
 	state.flow.method_passed.remove(id_of(receiver) as i64)
 	// **What an option keeps, it is given** (#1595), as at a function's.
@@ -1655,7 +1664,22 @@ fn check_core_method[H: CheckHost](
 	if mapped {
 		let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
 		if listed && state.a_lambda_touching_nothing(world, host, frame, args[0]) {
-			state.facts.fused_maps.insert(id_of(expr) as i64)
+			// **A map that yields floats keeps its own pass** (D5, #595):
+			// fused with another float step into a `for` or a `sum`, the
+			// loop is not vectorized and counted more than two passes
+			// (`map(x * 2.0 + 1.0).map(g)` with a branch in `g` 14.2 M
+			// against 10.6 M instructions; `map(sqrt).map(ln)` 262 k
+			// mispredicted branches against 1.1 k); fused into a `map` that
+			// yields integers, which their overflow checks keep from
+			// being vectorized, it counted fewer (19.9 M against 25.2 M).
+			if floats {
+				state.facts.float_maps.insert(id_of(expr) as i64)
+			} else {
+				state.facts.fused_maps.insert(id_of(expr) as i64)
+				if state.facts.float_maps.contains(id_of(receiver) as i64) {
+					state.facts.fused_maps.insert(id_of(receiver) as i64)
+				}
+			}
 		}
 	}
 	check_core_method_stream_kept(state, world, receiver, name, found, span)
@@ -1938,17 +1962,21 @@ fn check_core_method_deadline(
 	}
 	let mut within = false
 	let mut one = false
+	let mut raced = false
 	for option in config {
 		let named = world.words.resolve(option.name)
 		if named == "within" {
 			within = true
+		}
+		if named == "race" {
+			raced = true
 		}
 		if named == "limit" {
 			let value: Expr? = option.value.clone()
 			one = check_core_async_one_at_a_time(value)
 		}
 	}
-	if !within && !one {
+	if !within && !one && !raced {
 		return found
 	}
 	return match found {
@@ -1967,6 +1995,7 @@ fn check_core_method_deadline(
 				one_at_a_time: shape.one_at_a_time || one,
 				failing_items: shape.failing_items,
 				lends: shape.lends,
+				raced: shape.raced || raced,
 			},
 		},
 		else => found,
@@ -2391,6 +2420,7 @@ fn check_core_method_walked[H: CheckHost](
 					one_at_a_time: false,
 					failing_items: false,
 					lends: false,
+					raced: false,
 				},
 			}
 		}

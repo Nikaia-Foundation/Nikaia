@@ -262,7 +262,7 @@ fn the_emitted_main_starts_the_runtime_before_the_program() {
 
     let entry = &rust[start..];
     assert!(
-        entry.contains("nikaia_std::rt::start"),
+        entry.contains("nikaia_std::rt::on_demand"),
         "the entry point does not start the runtime: {entry}"
     );
     assert!(
@@ -270,7 +270,7 @@ fn the_emitted_main_starts_the_runtime_before_the_program() {
         "the entry point does not call the program: {entry}"
     );
     assert!(
-        entry.find("rt::start").unwrap() < entry.find("__nikaia_main()").unwrap(),
+        entry.find("rt::on_demand").unwrap() < entry.find("__nikaia_main()").unwrap(),
         "the runtime has to be up before the program's first statement (D4)"
     );
     assert!(
@@ -323,7 +323,7 @@ fn only_a_plain_main_is_wrapped() {
 
     let no_main = lower(&dir, "fn double(n: i64) -> i64 { return n * 2 }", &[]);
     assert!(
-        !no_main.contains("rt::start"),
+        !no_main.contains("rt::on_demand"),
         "a file with no entry point must not gain one: {no_main}"
     );
 

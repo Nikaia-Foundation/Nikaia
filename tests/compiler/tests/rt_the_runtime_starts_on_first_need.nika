@@ -1,0 +1,29 @@
+// **The runtime starts on first need, not before `main`** (ADR-303 D4 as
+// amended, supervisor, 2026-12-06, #3337). `main` pauses (the yield), which
+// used to start the I/O thread before its first statement. Now no thread
+// named `nikaia-io-N` (read from /proc/self/task) runs until the first
+// operation queued to one: a read of standard input. After it one runs, and
+// the program still ends: the wrapper's drain at exit stops it (ADR-297 D6).
+use std::fs
+use std::io
+use std::task
+
+fn io_threads() -> i64 throws {
+	let mut n = 0
+	let tasks = fs::Root::Dir("/proc/self/task")
+	for name in fs::read_dir(".", tasks) {
+		let comm = fs::read_to_string(f"{name.display()}/comm", tasks)
+		if comm.starts_with("nikaia-io") {
+			n = n + 1
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	task::yield()
+	println(f"I/O threads before any input: {io_threads()}")
+	let line = io::read_line() ?? ""
+	println(f"read: {line}")
+	println(f"I/O threads after reading input: {io_threads()}")
+}

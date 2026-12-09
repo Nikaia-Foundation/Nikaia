@@ -1116,6 +1116,15 @@ impl ComptimeBundleHost for BundleHost {
             .unwrap_or_default()
     }
 
+    fn cpu_arch(&self) -> String {
+        CPU_ARCH
+            .lock()
+            .ok()
+            .map(|held| held.clone())
+            .filter(|held| !held.is_empty())
+            .unwrap_or_else(|| std::env::consts::ARCH.to_text())
+    }
+
     fn not_built(&self, key: &str) -> Option<String> {
         NOT_BUILT
             .lock()
@@ -1137,6 +1146,7 @@ impl ComptimeBundleHost for BundleHost {
         &self,
         binary: &Path,
         level: &str,
+        arch: &str,
         libraries: &[PathBuf],
         name: &str,
     ) -> Result<ComptimeBundleRan, Box<dyn std::error::Error>> {
@@ -1147,6 +1157,7 @@ impl ComptimeBundleHost for BundleHost {
         let child = Command::new(binary)
             .env("RUST_BACKTRACE", "0")
             .env(nikaia_std::target::LEVEL_VAR, level)
+            .env(nikaia_std::target::ARCH_VAR, arch)
             .env(LIBRARY_PATH, std::env::join_paths(libraries)?)
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -1166,10 +1177,19 @@ impl ComptimeBundleHost for BundleHost {
 /// this machine. Set by the lowering before it checks a program.
 static CPU_LEVEL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
-/// The lowering that follows builds for the CPU level `key`.
-pub(crate) fn build_for_cpu(key: String) {
+/// **The architecture of the target this process builds for** (ADR-371 D6),
+/// the first part of its triple: the table the level is read in. Empty for
+/// this machine's.
+static CPU_ARCH: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The lowering that follows builds for the CPU level `key` of the target
+/// `triple`.
+pub(crate) fn build_for_cpu(key: String, triple: &str) {
     if let Ok(mut held) = CPU_LEVEL.lock() {
         *held = key;
+    }
+    if let Ok(mut held) = CPU_ARCH.lock() {
+        *held = triple.split('-').next().unwrap_or_default().to_text();
     }
 }
 

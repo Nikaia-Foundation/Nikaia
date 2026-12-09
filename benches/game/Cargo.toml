@@ -1,6 +1,7 @@
-# The Rust half of the Benchmarks Game programs (#1611): each the fastest Rust
-# entry the game lists for its problem, copied with its header, a binary of its
-# own. A workspace of its own, out of the repository's; `game.nika` builds it.
+# The Rust half of the Benchmarks Game programs (#1611): for each problem the
+# fastest Rust entry the game lists and the fastest with no `unsafe` (#3476),
+# copied with its header, a binary of its own. A workspace of its own, out of
+# the repository's; `game.nika` builds it.
 [package]
 name = "game-bench"
 version = "0.0.0"
@@ -34,6 +35,28 @@ path = "k-nucleotide/rust-3.rs"
 [[bin]]
 name = "reverse-complement"
 path = "reverse-complement/rust-1.rs"
+
+# The fastest entries with no `unsafe` in their own source, for the safe rows
+# (#3476); binary-trees' and k-nucleotide's entries above serve both rows.
+[[bin]]
+name = "n-body-safe"
+path = "n-body/rust-safe-3.rs"
+
+[[bin]]
+name = "spectral-norm-safe"
+path = "spectral-norm/rust-safe-5.rs"
+
+[[bin]]
+name = "fannkuch-redux-safe"
+path = "fannkuch-redux/rust-safe-4.rs"
+
+[[bin]]
+name = "fasta-safe"
+path = "fasta/rust-safe-9.rs"
+
+[[bin]]
+name = "reverse-complement-safe"
+path = "reverse-complement/rust-safe-2.rs"
 
 # Not a game entry: the library people use against the json package (#1620),
 # one binary for the three inputs.

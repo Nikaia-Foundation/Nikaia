@@ -5069,13 +5069,15 @@ signature = "[T](self: Seq[T], step: i64) -> Seq[T] ends sized"
 # the strategy of a walk whose lambdas pause, and these never do, so it is
 # read and ignored (ADR-async-v7 D15, D27). Where one is left out the runtime
 # decides, and the default written here is never read: the call is lowered
-# without it.
+# without it. `race:` makes the walk a race (ADR-async-v7 D48): `map` or
+# `for_each` directly after it gives the first end the policy accepts and
+# cancels the rest, and any other step is refused (`NK2130`).
 [fn."Vec::par_iter"]
 pub = true
 panics = true
 sync = true
 touches = []
-signature = "[T, S: task::Admission](self: ref Vec[T]; piece: i64 = 0, limit: i64 = 0, within: time::Duration = 0.seconds(), admission: S = task::Adaptive()) -> Par[ref(self) T] sync ends sized"
+signature = "[T, S: task::Admission](self: ref Vec[T]; piece: i64 = 0, limit: i64 = 0, within: time::Duration = 0.seconds(), admission: S = task::Adaptive(), race: task::Race = task::Race::FirstEnds) -> Par[ref(self) T] sync ends sized"
 
 # **A fold with nothing shared** ([ADR-372](../../docs/specification/adr/adr-372.md)
 # D2, D5, D6): `init` is called once per accumulator, never copied; the three

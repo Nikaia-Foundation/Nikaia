@@ -5,5 +5,5 @@ error[NK1140]: `File::drop` says `throws`, but a `drop` cannot fail.
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: `drop` also runs while a panic unwinds or a task is cancelled, and there no failure can come out (Part I 6.4).
-   = help: Handle the failure in the body (`… catch { }`), or move teardown that can fail to `impl Cleanup for File { fn cleanup(ref mut self) throws { … } }`.
+   = help: Handle the failure in the body (`… catch { }`), or move teardown that can fail to `impl Cleanup for File { fn cleanup(mut self) throws { … } }`.
 1 type error

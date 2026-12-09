@@ -71,6 +71,7 @@ fn cr_bundle_manifest(name: ref String, dependencies: ref Vec[(String, String)])
 		manifest.push_str(f"{dependency} = {value}\n")
 	}
 	manifest.push_str(CR_DEPENDENCY_PROFILE)
+	manifest.push_str(cr_std_profile(dependencies))
 	return manifest
 }
 
@@ -88,6 +89,23 @@ debug-assertions = false
 debug = 0
 panic = \"unwind\"
 "
+
+/// **`std` optimized, as a program's own build compiles it** (ADR-002 D7):
+/// the root manifest of `orchestrator::project` gives `nikaia-std`
+/// `opt-level = 3`, so a sub-build that left it at `dev`'s 0 compiled `std`
+/// a second time in the shared tree (#1705). Written only where `std` is a
+/// dependency, since Cargo warns about a package spec that matches nothing.
+fn cr_std_profile(dependencies: ref Vec[(String, String)]) -> String {
+	for (dependency, _) in dependencies {
+		if dependency == "nikaia-std" || dependency == "\"nikaia-std\"" {
+			return "
+[profile.dev.package.nikaia-std]
+opt-level = 3
+"
+		}
+	}
+	return ""
+}
 
 /// **Cargo's own `dev` profile for the crate `name`**, over
 /// `CR_DEPENDENCY_PROFILE`: a sub-build's own code - a parser, the

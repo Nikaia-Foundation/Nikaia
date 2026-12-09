@@ -6,7 +6,7 @@
 //
 //     nikaia run benches/brc/brc.nika            1 000 000 rows
 //     nikaia run benches/brc/brc.nika -- 200000  quicker, the same table at a smaller size
-//     nikaia run benches/brc/brc.nika -- 200000 --tsv [--rust-from FILE] [--dry-run]
+//     nikaia run benches/brc/brc.nika -- 200000 --tsv [--rust-from FILE] [--dry-run [--dry-disagree A,B]]
 //
 // `--tsv` prints, instead of the table, the rows of the daily history
 // (`tools/bench-history.nika`, #3292): `suite case variant instructions
@@ -19,7 +19,12 @@
 // `x86-64-v3`, its one count in both cases). `--rust-from FILE` takes the
 // rows of the other programs from FILE (rows of that form) instead of
 // building and counting them. `--dry-run` builds and counts nothing and
-// gives every program a fixed count, for the test of the rows.
+// gives every program a fixed count, for the test of the rows;
+// `--dry-disagree A,B` with it counts the programs named as disagreeing with
+// `naive`. A foreign program (`ai1`, `ai2`, `human-*`) whose output under
+// callgrind disagrees with `naive`'s is left out of the rows, with a `SKIP:`
+// line on standard error; a Nikaia program or `naive` that disagrees stops
+// the run (#3470).
 //
 // Counts, not a clock: on a shared machine the same binaries swap places
 // from one round to the next, and a count does not.
@@ -314,33 +319,60 @@ fn summed(lines: String) -> Count {
 	return c
 }
 
-// One run of `bin` under callgrind, its output compared with `naive`'s.
-fn count(work: String, rows: i64, bin: String, env: String) -> Count throws {
-	let file = f"{work}/cg.out"
+// One run of `bin` under callgrind into `{work}/cg.out`: whether its output
+// is `naive`'s.
+fn callgrind(work: String, rows: i64, bin: String, env: String) -> bool throws {
 	must(
-		f"cd {work} && {env}{env_of(work, bin)}valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file={file} {bin} {input_name(rows)} >out.counted 2>valgrind.log",
+		f"cd {work} && {env}{env_of(work, bin)}valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file={work}/cg.out {bin} {input_name(rows)} >out.counted 2>valgrind.log",
 		f"callgrind of {bin} (log in {work}/valgrind.log)",
 	)
-	if sh(f"cmp -s {work}/out.counted {work}/out.naive").code != 0 {
+	return sh(f"cmp -s {work}/out.counted {work}/out.naive").code == 0
+}
+
+// One run of `bin` under callgrind, its output compared with `naive`'s.
+fn count(work: String, rows: i64, bin: String, env: String) -> Count throws {
+	if !callgrind(work, rows, bin, env) {
 		println(f"FAIL: {bin} under callgrind disagrees with naive")
 		process::exit(1)
 	}
-	return summed(sh(f"grep '^summary:' {file}").stdout)
+	return summed(sh(f"grep '^summary:' {work}/cg.out").stdout)
 }
 
-// lehuyduc's run under callgrind: its `result.txt` compared, and the counts
-// of the process it forks summed with its own.
-fn count_lehuyduc(work: String, rows: i64, bin: String) -> Count throws {
+// `count`, but null where the output differs.
+fn counted(work: String, rows: i64, bin: String, env: String) -> Count? throws {
+	if !callgrind(work, rows, bin, env) { return null }
+	return summed(sh(f"grep '^summary:' {work}/cg.out").stdout)
+}
+
+// lehuyduc's run under callgrind, the process it forks traced too, in
+// `{work}/lehuyduc`: whether its `result.txt` is `naive`'s answer.
+// lehuyduc rounds a mean that lies exactly on a tie (5.95) down, where the
+// official rounding (`naive`'s) goes toward +infinity, so on an input that
+// holds such a mean it disagrees, natively too: at 200 000 rows, `gen`'s
+// station `Zenxanmivik` has 26894 tenths in 452 rows (#3470).
+fn lehuyduc_callgrind(work: String, rows: i64, bin: String) -> bool throws {
 	let dir = f"{work}/lehuyduc"
 	must(
 		f"rm -rf {dir} && mkdir -p {dir} && cd {dir} && valgrind --tool=callgrind --branch-sim=yes --trace-children=yes --callgrind-out-file={dir}/cg.%p {bin} {work}/{input_name(rows)} >/dev/null 2>&1",
 		f"callgrind of {bin}",
 	)
-	if sh(f"cmp -s {dir}/result.txt {work}/out.naive").code != 0 {
+	return sh(f"cmp -s {dir}/result.txt {work}/out.naive").code == 0
+}
+
+// lehuyduc's run under callgrind: its `result.txt` compared, and the counts
+// of the process it forks summed with its own.
+fn count_lehuyduc(work: String, rows: i64, bin: String) -> Count throws {
+	if !lehuyduc_callgrind(work, rows, bin) {
 		println(f"FAIL: {bin} under callgrind disagrees with naive")
 		process::exit(1)
 	}
-	return summed(sh(f"cat {dir}/cg.* | grep '^summary:'").stdout)
+	return summed(sh(f"cat {work}/lehuyduc/cg.* | grep '^summary:'").stdout)
+}
+
+// `count_lehuyduc`, but null where `result.txt` differs.
+fn lehuyduc_counted(work: String, rows: i64, bin: String) -> Count? throws {
+	if !lehuyduc_callgrind(work, rows, bin) { return null }
+	return summed(sh(f"cat {work}/lehuyduc/cg.* | grep '^summary:'").stdout)
 }
 
 // `n / rows` to `places` decimals (1 or 2), rounded.
@@ -685,12 +717,54 @@ fn history_programs() -> Vec[(String, String, String)] {
 	]
 }
 
+// A program not written for this bench: Rust by the AI assistant, or by a
+// human (`human-*`). Where such a program's run disagrees with `naive`, the
+// history leaves its row out; where `naive` or a Nikaia program does, the
+// run stops (#3470).
+fn foreign(variant: String) -> bool {
+	return variant.starts_with("human-") || variant == "ai1" || variant == "ai2"
+}
+
+// The row of `variant` at `units`, counted as `c`. Where its run disagreed
+// with `naive` (`c` null), a foreign program's row is left out with a
+// `SKIP:` line on standard error, and any other program stops the run.
+fn history_row(units: String, variant: String, c: Count?) -> String throws {
+	match c {
+		null => {
+			if !foreign(variant) {
+				println(f"FAIL: {variant} ({units} units) under callgrind disagrees with naive")
+				process::exit(1)
+			}
+			eprintln(f"SKIP: {variant} ({units} units) under callgrind disagrees with naive")
+			return String()
+		},
+		c => return tsv_row(units, variant, c),
+	}
+}
+
+// The count `dry` gives `variant`: none where `disagree` names it, as if its
+// run had disagreed with `naive`, else `c`.
+fn dry_count(variant: String, disagree: Vec[String], c: Count) -> Count? {
+	for d in disagree {
+		if d == variant { return null }
+	}
+	return c
+}
+
 // The rows of `--tsv`. Unless `dry`, the programs are built and every count
 // compared with `naive`'s answer; the human programs are fetched and built
 // only where `from` lacks a row of theirs. `dry` counts nothing: every
 // Nikaia row counts as one fixed `Count` and every other row counted as
-// another, which shows which rows a run counts.
-fn history_rows(repo: String, work: String, rows: i64, from: String, dry: bool) -> String throws {
+// another, which shows which rows a run counts; a program `disagree` names
+// counts as disagreeing with `naive`.
+fn history_rows(
+	repo: String,
+	work: String,
+	rows: i64,
+	from: String,
+	dry: bool,
+	disagree: Vec[String],
+) -> String throws {
 	let mut lacking = false
 	for u in units() {
 		for (_, variant) in humans() {
@@ -718,22 +792,16 @@ fn history_rows(repo: String, work: String, rows: i64, from: String, dry: bool) 
 	let bin = f"{human_out(repo)}/bin"
 	let threads = if dry { "" } else { human_env(cores()) }
 	let mut lehuyduc: Count? = null
+	let mut lehuyduc_run = false
 	let mut out = String()
 	for u in units() {
 		for (variant, name, _) in history_programs() {
-			if dry {
-				out.push_str(tsv_row(
-					u,
-					variant,
-					Count { instructions: 20000000, mispredicted: 30000 },
-				))
+			let c = if dry {
+				dry_count(variant, disagree, Count { instructions: 20000000, mispredicted: 30000 })
 			} else {
-				out.push_str(tsv_row(
-					u,
-					variant,
-					count(work, rows, f"{work}/nikaia.{name}.cu{u}", ""),
-				))
+				counted(work, rows, f"{work}/nikaia.{name}.cu{u}", "")
 			}
+			out.push_str(history_row(u, variant, c))
 		}
 		let mut others: Vec[(String, String, String)] = []
 		for p in ["naive", "ai1", "ai2"] {
@@ -747,31 +815,38 @@ fn history_rows(repo: String, work: String, rows: i64, from: String, dry: bool) 
 			if taken.len() > 0 {
 				out.push_str(taken)
 			} else if dry {
-				out.push_str(tsv_row(
+				out.push_str(history_row(
 					u,
 					variant,
-					Count { instructions: 40000000, mispredicted: 80000 },
+					dry_count(
+						variant,
+						disagree,
+						Count { instructions: 40000000, mispredicted: 80000 },
+					),
 				))
 			} else {
-				out.push_str(tsv_row(u, variant, count(work, rows, path, env)))
+				out.push_str(history_row(u, variant, counted(work, rows, path, env)))
 			}
 		}
 		let taken = rust_row(from, u, "human-lehuyduc")
 		if taken.len() > 0 {
 			out.push_str(taken)
 		} else if dry {
-			out.push_str(tsv_row(
+			out.push_str(history_row(
 				u,
 				"human-lehuyduc",
-				Count { instructions: 40000000, mispredicted: 80000 },
+				dry_count(
+					"human-lehuyduc",
+					disagree,
+					Count { instructions: 40000000, mispredicted: 80000 },
+				),
 			))
 		} else {
-			let c = match lehuyduc {
-				null => count_lehuyduc(work, rows, f"{bin}/lehuyduc.v3"),
-				c => c,
+			if !lehuyduc_run {
+				lehuyduc = lehuyduc_counted(work, rows, f"{bin}/lehuyduc.v3")
+				lehuyduc_run = true
 			}
-			lehuyduc = c
-			out.push_str(tsv_row(u, "human-lehuyduc", c))
+			out.push_str(history_row(u, "human-lehuyduc", lehuyduc))
 		}
 	}
 	return out
@@ -787,12 +862,18 @@ fn main() throws {
 	let mut tsv = false
 	let mut dry = false
 	let mut rust_from = String()
+	let mut disagree: Vec[String] = []
 	let mut i = 1
 	while i < words.len() {
 		if words[i] == "--tsv" {
 			tsv = true
 		} else if words[i] == "--dry-run" {
 			dry = true
+		} else if words[i] == "--dry-disagree" && i + 1 < words.len() {
+			i += 1
+			for d in words[i].split(",") {
+				disagree.push(d.clone())
+			}
 		} else if words[i] == "--rust-from" && i + 1 < words.len() {
 			i += 1
 			rust_from = words[i].clone()
@@ -811,7 +892,7 @@ fn main() throws {
 		if rust_from.len() > 0 {
 			from = fs::read_to_string(rust_from, fs::Root::Dir("."))
 		}
-		print(history_rows(repo, work, rows, from, dry))
+		print(history_rows(repo, work, rows, from, dry, disagree))
 		return
 	}
 	the_table(repo, work, rows)

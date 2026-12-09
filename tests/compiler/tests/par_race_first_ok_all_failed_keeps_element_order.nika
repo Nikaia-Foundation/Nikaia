@@ -1,0 +1,32 @@
+// #3505: where every element of a `FirstOk` race over a walk fails
+// (ADR-async-v7 D48), it throws `task::AllFailed` with the failures in the
+// order of the elements, not the order they ended in: the first fail last.
+use std::task
+use std::time
+
+struct Boom {
+	n: i64,
+}
+
+impl Error for Boom {
+	fn message(ref self) -> String {
+		return f"boom {self.n}"
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	time::sleep(((5 - n) * 10).millis())
+	throw Boom { n: n }
+}
+
+fn first(xs: Vec[i64]) -> i64 throws {
+	return xs.par_iter(race: task::Race::FirstOk).map fn(n) { fails(n) }
+}
+
+fn main() throws {
+	let x = first([1, 2, 3, 4]) catch {
+		println(f"all: {error.message()}")
+			-1
+	}
+	println(f"handled {x}")
+}

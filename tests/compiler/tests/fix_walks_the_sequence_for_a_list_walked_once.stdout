@@ -1,0 +1,18 @@
+fix: TMP/main.nika:2: NK1372: deleted `let cs: Vec[scalar] = s.scalars.collect()
+    `
+TMP/main.nika:4: NK1372: replaced `cs` with `s.scalars`
+fn spaced(s: String) -> String {
+    let mut out = String(capacity: 2 * s.len())
+    for c in s.scalars {
+        out.push(c)
+        out.push(' ')
+    }
+    return out
+}
+
+fn main() throws {
+    println(spaced("abc"))
+}
+check: Checked TMP/main.nika
+same output: true
+a b c 

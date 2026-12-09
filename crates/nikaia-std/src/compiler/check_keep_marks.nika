@@ -382,50 +382,341 @@ fn keep_marks_keeping_statement(
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Span? {
-	let settling: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	match item.node {
-		Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => {
+		Item::Fn { body, .. } => {
 			let mut stmts: Vec[Spanned[Stmt]] = []
 			for stmt in body.stmts {
 				stmts.push(stmt.clone())
-				let prefix = Item::Fn {
-					name: name,
-					generics: generics.clone(),
-					receiver: receiver?.clone(),
-					args: args.clone(),
-					config: config.clone(),
-					spread: spread,
-					ret_type: ret_type?.clone(),
-					body: Block { stmts: stmts.clone() },
-					is_sync: is_sync,
-					sync_by: sync_by.clone(),
-					is_public: is_public,
-					can_throw: can_throw,
-					is_extern: is_extern,
-					ret_from: ret_from.clone(),
-				}
-				let found = keeps_uses_of(
+				if keep_marks_prefix_keeps(
 					view,
-					prefix,
+					item,
 					target?.clone(),
+					parameter,
+					stmts,
 					own,
 					library,
 					indexes,
 					resolved,
 					holes_of,
-				)
-					?? continue
-				if found.uses.kept.contains(parameter)
-					|| found.counted.contains(parameter)
-					|| found.uses.passed.iter().any(fn(passed) {
-						passed.parameter == parameter
-							&& keeps_its(passed.callee, passed.at, settling, own, library)
-					}) {
-						return stmt.span.clone()
-					}
+				) {
+					return stmt.span.clone()
+				}
 			}
 		},
 		else => {},
 	}
 	return null
+}
+
+/// Whether the body cut to `stmts` keeps `parameter` on its own evidence:
+/// what it keeps itself, and what it hands to a callee the ledger says keeps.
+fn keep_marks_prefix_keeps(
+	view: ref ParsedView,
+	item: ref Spanned[Item],
+	target: String?,
+	parameter: ref String,
+	stmts: ref Vec[Spanned[Stmt]],
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	let settling: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	match item.node {
+		Item::Fn { name, generics, receiver, args, config, spread, ret_type, is_sync, sync_by, is_public, can_throw, is_extern, ret_from, .. } => {
+			let prefix = Item::Fn {
+				name: name,
+				generics: generics.clone(),
+				receiver: receiver?.clone(),
+				args: args.clone(),
+				config: config.clone(),
+				spread: spread,
+				ret_type: ret_type?.clone(),
+				body: Block { stmts: stmts.clone() },
+				is_sync: is_sync,
+				sync_by: sync_by.clone(),
+				is_public: is_public,
+				can_throw: can_throw,
+				is_extern: is_extern,
+				ret_from: ret_from.clone(),
+			}
+			let found = keeps_uses_of(
+				view,
+				prefix,
+				target?.clone(),
+				own,
+				library,
+				indexes,
+				resolved,
+				holes_of,
+			)
+				?? return false
+			return found.uses.kept.contains(parameter)
+				|| found.counted.contains(parameter)
+				|| found.uses.passed.iter().any(fn(passed) {
+					passed.parameter == parameter
+						&& keeps_its(passed.callee, passed.at, settling, own, library)
+				})
+		},
+		else => return false,
+	}
+}
+
+/// **Where the body keeps `parameter`**: the statement
+/// `keep_marks_keeping_statement` finds, and where that statement is a
+/// `match`, the first arm whose taking keeps it (the arms before it with
+/// it), named by the arm's body.
+fn keep_marks_keeping_site(
+	view: ref ParsedView,
+	item: ref Spanned[Item],
+	target: String?,
+	parameter: ref String,
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Span? {
+	let body: Block = match item.node {
+		Item::Fn { body, .. } => body.clone(),
+		else => return null,
+	}
+	let mut stmts: Vec[Spanned[Stmt]] = []
+	for stmt in body.stmts {
+		let before = stmts.clone()
+		stmts.push(stmt.clone())
+		if !keep_marks_prefix_keeps(
+			view,
+			item,
+			target?.clone(),
+			parameter,
+			stmts,
+			own,
+			library,
+			indexes,
+			resolved,
+			holes_of,
+		) {
+			continue
+		}
+		match stmt.node {
+			Stmt::Expr(value) => match value {
+				Expr::Match { value: subject, arms, id } => {
+					let mut taken: Vec[MatchArm] = []
+					for arm in arms {
+						taken.push(arm.clone())
+						let mut cut = before.clone()
+						cut.push(Spanned(
+							Stmt::Expr(Expr::Match {
+								value: subject.clone(),
+								arms: taken.clone(),
+								id: id,
+							}),
+							stmt.span.clone(),
+						))
+						if keep_marks_prefix_keeps(
+							view,
+							item,
+							target?.clone(),
+							parameter,
+							cut,
+							own,
+							library,
+							indexes,
+							resolved,
+							holes_of,
+						) {
+							let at = view.spans.get(id_of(arm.body)) ?? return stmt.span.clone()
+							return Span { start: at.start, end: at.end }
+						}
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+		return stmt.span.clone()
+	}
+	return null
+}
+
+/// **The parameters a function's signature writes `keep`**, by its ledger
+/// key, where one of the program's files declares it: what the declaration
+/// note of a message prints (#851), so an inferred keep is not shown as
+/// written. `keeps` as they are where no file declares it (`std`'s).
+fn keep_marks_as_written(
+	world: ref CheckWorld,
+	key: ref String,
+	keeps: ref Vec[String],
+) -> Vec[String] sync {
+	if !world.own.functions.contains_key(key) {
+		return keeps.clone()
+	}
+	if world.here_at < 0 {
+		let found = keep_marks_written_in(world.here, key)
+		if found != null {
+			return found ?? keeps.clone()
+		}
+	}
+	for view in world.beside {
+		let found = keep_marks_written_in(view, key)
+		if found != null {
+			return found ?? keeps.clone()
+		}
+	}
+	return keeps.clone()
+}
+
+/// The parameters `key`'s signature writes `keep`, where `view` declares it.
+fn keep_marks_written_in(view: ref ParsedView, key: ref String) -> Vec[String]? sync {
+	let callee = keep_marks_callee_in(view, key) ?? return null
+	return match callee.item.node {
+		Item::Fn { receiver, args, .. } => {
+			let mut written: Vec[String] = []
+			let consumes = match receiver {
+				null => false,
+				r => r.is_keep,
+			}
+			if consumes {
+				written.push("self")
+			}
+			for arg in args {
+				if arg.keep {
+					written.push(view.text(arg.name))
+				}
+			}
+			written
+		},
+		else => null,
+	}
+}
+
+/// A function of a file, by its ledger key, and the type an `impl` of it
+/// names.
+struct KeepMarksCallee {
+	item: Spanned[Item],
+	target: String?,
+}
+
+/// The function `view` declares under `key`: a free function by its name, a
+/// method of an `impl` as `Target::name`.
+fn keep_marks_callee_in(view: ref ParsedView, key: ref String) -> KeepMarksCallee? sync {
+	for item in view.items {
+		match item.node {
+			Item::Fn { name, .. } => {
+				let called = match name {
+					null => "new",
+					n => view.text(n),
+				}
+				if called == key {
+					return KeepMarksCallee { item: item.clone(), target: null }
+				}
+			},
+			Item::Impl { target, methods, .. } => {
+				let target_name = view.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							let called = match name {
+								null => "new",
+								n => view.text(n),
+							}
+							if f"{target_name}::{called}" == key {
+								return KeepMarksCallee {
+									item: method.clone(),
+									target: target_name.clone(),
+								}
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// **What keeps a parameter a call is refused for handing a view** (#851):
+/// each `NK1102` the walk filed in `kept_by_calls` whose callee's signature
+/// does not write `keep` gets a note that the keep is inferred, and, where
+/// the callee is in `units[here]`, a label on the statement (or `match` arm)
+/// of its body that keeps the parameter. `units` are the program's files.
+pub fn keep_marks_sites[H: KeepsHost](
+	mut findings: Vec[CheckFinding],
+	kept_by_calls: ref collections::BTreeMap[i64, (String, String)],
+	units: ref Vec[ParsedView],
+	here: i64,
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	host: ref H,
+) {
+	if kept_by_calls.is_empty() {
+		return
+	}
+	for mut finding in findings {
+		if finding.code != "NK1102" {
+			continue
+		}
+		let called = kept_by_calls[finding.span.start as i64] ?? continue
+		let key = called.0.clone()
+		let parameter = called.1.clone()
+		let mut unit = 0
+		for view in units {
+			let at_unit = unit
+			unit += 1
+			let callee = keep_marks_callee_in(view, key) ?? continue
+			let written = keep_marks_written_in(view, key) ?? []
+			if written.contains(parameter) {
+				break
+			}
+			let site = keep_marks_keeping_site(
+				view,
+				callee.item,
+				callee.target?.clone(),
+				parameter,
+				own,
+				library,
+				indexes,
+				resolved,
+				fn(e) { host.holes(at_unit, e) },
+			)
+				?? break
+			let mut notes: Vec[String] = []
+			let mut first = true
+			for note in finding.notes {
+				notes.push(note.clone())
+				if first {
+					first = false
+					if at_unit == here {
+						notes.push(f"`{parameter}` is not written `keep`: `{key}` keeps it because of the line marked `-`.")
+					} else {
+						notes.push(f"`{parameter}` is not written `keep`: `{key}` keeps it because of what its body, in another file of the program, does with it.")
+					}
+				}
+			}
+			finding.notes = notes
+			if at_unit == here {
+				if finding.labels.is_empty() {
+					finding.labels.push(CheckLabel {
+						span: finding.span.clone(),
+						word: "",
+						text: "",
+						main: true,
+					})
+				}
+				finding.labels.push(CheckLabel {
+					span: site,
+					word: "",
+					text: f"`{key}` keeps `{parameter}` here",
+					main: false,
+				})
+			}
+			break
+		}
+	}
 }

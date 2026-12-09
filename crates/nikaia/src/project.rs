@@ -1282,7 +1282,10 @@ fn with_lower_host<R>(
     // ([ADR-310](../../docs/specification/adr/adr-310.md) D4, D5).
     let reads = reads_for(&layout, allowlist)?;
     // **The level `target::has` answers for in a `comptime`** (ADR-371 D6).
-    crate::comptime_run::build_for_cpu(settings.cpu_key().unwrap_or_default());
+    crate::comptime_run::build_for_cpu(
+        settings.cpu_key().unwrap_or_default(),
+        settings.build.target.triple(),
+    );
     let choices = match reads.list_digest() {
         Some(digest) => settings.choices().reading(digest),
         None => settings.choices(),

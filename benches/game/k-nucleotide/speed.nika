@@ -1,15 +1,14 @@
-// The Benchmarks Game's `k-nucleotide`, written for speed: the same output as
-// `main.nika`. Each letter of the `THREE`
-// section becomes its two-bit code (A 0, C 1, T 2, G 3: bits 1 and 2 of its
-// ASCII, in either case), and a fragment of up to 32 letters is the number its
-// codes make, so a map is keyed by a `u64`, rolled one letter at a time,
-// instead of by text.
+// The Benchmarks Game's `k-nucleotide`, written for speed. Each letter of the
+// `THREE` section becomes its two-bit code (A 0, C 1, T 2, G 3: bits 1 and 2
+// of its ASCII, in either case), and a fragment of up to 32 letters is the
+// number its codes make, so a map is keyed by a `u64`, rolled one letter at a
+// time, instead of by text.
 //
 //     nikaia run speed.nika < fasta-output.txt
 //
 // The input is the one fasta wrote for this run, so the harness's manifest
 // says `stdin = true` under `[trust]` and the maps keyed by it take the fast
-// hash (ADR-trust-v1 D1), as in `main.nika`.
+// hash (ADR-trust-v1 D1).
 use std::io
 use std::collections
 

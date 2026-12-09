@@ -259,7 +259,10 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
     // D5), started when `main`'s value arrives and not before: what it bounds is
     // the wait for the tasks nobody joined, and `main` itself may legitimately
     // run for as long as it likes.
-    let deadline = crate::rt::handle().config().cleanup_deadline;
+    // Read when the drain begins, not here: asking starts the runtime, which
+    // a `main` that never needs it does not (ADR-303 D4 as amended,
+    // supervisor, 2026-12-06).
+    let deadline = || crate::rt::handle().config().cleanup_deadline;
     let mut draining_since: Option<std::time::Instant> = None;
     let alarm = Alarm::woken();
     let waker = waker_for(alarm.clone());
@@ -350,8 +353,8 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
         // rather than to this queue, and D5's *"a task nobody joins still
         // runs"* is the same promise there. So the drain below waits for both,
         // and the number it reports is both.
-        let on_the_pool = crate::rt::handle()
-            .user_pool()
+        let on_the_pool = crate::rt::started()
+            .and_then(|runtime| runtime.user_pool())
             .map(|pool| pool.live())
             .unwrap_or(0)
             // …and a body handed to the pool by `task::on_pool`, whose wake
@@ -374,18 +377,18 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
             // decision's own word for it - so a program configured that way
             // leaves the moment `main` is done and its unjoined tasks do not
             // finish. Otherwise the clock starts here.
-            if deadline.is_zero() {
+            if deadline().is_zero() {
                 return outcome.take().expect("checked just above");
             }
             let since = *draining_since.get_or_insert_with(std::time::Instant::now);
-            if since.elapsed() >= deadline {
+            if since.elapsed() >= deadline() {
                 // **A cleanup the deadline cut off is a failure of the
                 // program**, and each is named
                 // ([ADR-297](../../../../docs/specification/adr/adr-297.md)
                 // D5, ADR-297 D7 and D8): exit 70, on the panic path.
                 let cut = crate::cleanup::unfinished();
                 if !cut.is_empty() {
-                    crate::rt::cleanups_expired(&cut, deadline);
+                    crate::rt::cleanups_expired(&cut, deadline());
                 }
                 // D5: the remainder are abandoned, and the program says so
                 // rather than exiting quietly. A task has no name to give, so
@@ -393,7 +396,7 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
                 eprintln!(
                     "nikaia: {waiting} background task(s) did not finish within the \
                      {}s cleanup deadline and were abandoned",
-                    deadline.as_secs_f64()
+                    deadline().as_secs_f64()
                 );
                 return outcome.take().expect("checked just above");
             }
@@ -432,7 +435,7 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
         // While draining, the park takes what is left of the deadline with it:
         // a worker that never answers must not become a program that never
         // exits (D5).
-        let left = draining_since.map(|since| deadline.saturating_sub(since.elapsed()));
+        let left = draining_since.map(|since| deadline().saturating_sub(since.elapsed()));
 
         // **Something is waiting for the clock rather than for a completion**
         // ([ADR-150](../../../../docs/specification/adr/adr-150.md) D1): a
@@ -520,7 +523,7 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
         // I/O operation that never answers (a FIFO nobody writes to) is what
         // the deadline bounds, and the round above abandons it and says so.
         // It is no future without a waker, so it must not reach the panic.
-        if draining_since.is_some_and(|since| since.elapsed() >= deadline) {
+        if draining_since.is_some_and(|since| since.elapsed() >= deadline()) {
             continue;
         }
 

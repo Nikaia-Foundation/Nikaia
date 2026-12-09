@@ -66,3 +66,6 @@ together with the specification section and an example test.
 * moving the winnow-grammar rev in only the root `Cargo.toml` builds two engine copies, and nikaia-std then fails with E0277 `List<_>: Collect<_>`. (issue-3436)
 * A winnow-grammar change is a separate repo commit plus a pin bump in Cargo.toml and crates/unsafe/task-block/Cargo.toml. (issue-3468)
 * Once the checkout's winnow-grammar pin moves, a saved old binary under `target/bins/` cannot build grammar tests (NK1343 `Collect`), so record the old-engine output before moving the pin. (issue-3468)
+* nikaia build always goes through Cargo (issue-3490)
+* The generated root manifest of a project build is `target/nikaia/build/Cargo.toml`, written before Cargo runs, so a test can read its profile tables after `nikaia build`. (issue-3490)
+* Cargo profiles of program builds (`[profile.dev]`, per-package entries) are written by Rust `Workspace::render` in crates/orchestrator/src/project.rs; only comptime_driver.nika writes its own in Nikaia. (issue-3490)

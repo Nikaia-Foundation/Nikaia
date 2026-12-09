@@ -1,0 +1,44 @@
+// #3506: where every task of a ten-task `FirstOk` race fails (ADR-async-v7
+// D48, D44), `task::AllFailed` holds each failure in the order the tasks are
+// written, across the nested races, not the order they ended in: the first
+// tasks fail last.
+use std::task
+use std::time
+
+struct Boom {
+	n: i64,
+}
+
+impl Error for Boom {
+	fn message(ref self) -> String {
+		return f"boom {self.n}"
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	throw Boom { n: n }
+}
+
+fn fails_late(n: i64) -> i64 throws {
+	time::sleep(20.millis())
+	throw Boom { n: n }
+}
+
+fn main() throws {
+	let x = async(race: task::Race::FirstOk) {
+		fails_late(1)
+		fails_late(2)
+		fails(3)
+		fails(4)
+		fails(5)
+		fails(6)
+		fails(7)
+		fails(8)
+		fails_late(9)
+		fails(10)
+	} catch {
+		println(f"all: {error.message()}")
+			-1
+	}
+	println(f"handled {x}")
+}

@@ -2,7 +2,11 @@
 // one per program counted, `game case variant instructions mispredicted`.
 // `--dry-run` counts nothing and gives every Nikaia program one fixed count
 // and every Rust entry counted another; `--rust-from FILE` takes the `rust`
-// rows FILE holds, here every problem's but fasta's, which is counted.
+// and `rust-safe` rows FILE holds, here every problem's `rust` but fasta's,
+// which is counted, and n-body's `rust-safe`. Each problem has a safe row
+// (`speed`, `rust-safe`, copied from `rust` where one entry serves both) and
+// an unsafe one (`speed-unsafe` where it exists, `rust`), and a `size:` row
+// per program with its tokens and `unsafe` blocks (#3476).
 use std::env
 use std::fs
 use std::process
@@ -35,6 +39,7 @@ fn main() throws {
 	] {
 		rows.push_str(f"game\t{case}\trust\t{case.len() * 1000}\t{case.len()}\n")
 	}
+	rows.push_str("game\tn-body\trust-safe\t7000\t7\n")
 	fs::write("rust.tsv", tmp, rows)
 	let dir = tmp.path().to_text()
 	let all = process::run(

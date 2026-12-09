@@ -270,6 +270,23 @@ fn statement_paths(
 	}
 }
 
+// `xs.par_iter(…, race: p).map(f)` or `.for_each(f)` (ADR-async-v7 D48).
+fn a_raced_walk(
+	receiver: ref Expr,
+	method: ref winnow_grammar::Symbol,
+	names: ref winnow_grammar::InternerContext,
+) -> bool {
+	let step = names.resolve(method)
+	if step != "map" && step != "for_each" {
+		return false
+	}
+	return match receiver {
+		Expr::MethodCall { method, config, .. } => names.resolve(method) == "par_iter"
+			&& config.iter().any(fn(setting) { names.resolve(setting.name) == "race" }),
+		else => false,
+	}
+}
+
 fn maybe_expression_paths(
 	expr: ref Expr?,
 	span: ref Span,
@@ -321,6 +338,13 @@ fn expression_paths(
 			root_at,
 			found,
 		),
+		// A race over a walk (ADR-async-v7 D48) waits for the first of its
+		// tasks to end, which is a pause, whatever its lambda does.
+		Expr::MethodCall { receiver, method, .. } => {
+			if a_raced_walk(receiver, method, names) {
+				found.seen.push(Seen::Joins { construct: "race", span: span.clone() })
+			}
+		}
 		else => {},
 	}
 	for hole in holes_of(expr) {

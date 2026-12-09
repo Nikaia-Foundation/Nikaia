@@ -921,6 +921,13 @@ pub(crate) fn check_core_method_text_extend(state: &mut CheckState, world: &Chec
     if owned && (item.text() == "String" || item.text() == "str") { state.facts.text_extends.insert(id_of(arg) as i64); }
 }
 
+pub(crate) fn check_core_method_float_list(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { args, .. } => args.len() == 1 && a_float_type(unsafe { nikaia_std::proven::read(&args, (0) as usize) }),
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_method_one_item(name: &str) -> bool { name == "filter" || name == "find" || name == "take_while" || name == "skip_while" || name == "map" || name == "any" || name == "all" || name == "for_each" || name == "filter_map" || name == "flat_map" || name == "position" || name == "inspect" || name == "max_by_key" || name == "min_by_key" }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -938,6 +945,7 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     let walked = check_core_method_walked(state, world, host, expr, safe, receiver, method, args, config, span);
     check_pos_call(state, world, expr, receiver, args, config, span);
     let listed = mapped && check_core_stmt_a_list_type(&walked);
+    let floats = listed && check_core_method_float_list(&walked);
     let found = check_core_method_deadline(&state, world, receiver, config, walked);
     state.flow.method_passed.remove(&(id_of(receiver) as i64));
     for (name, ty, to) in nikaia_std::index::or(state.flow.method_moved.remove(&(id_of(receiver) as i64)), || vec![].into()) { for option in config.iter() { if world.words.resolve(option.name) == name { state.hands_over(world, &option.value, &ty, &to, span); } } }
@@ -947,7 +955,12 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     }
     if mapped {
         let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
-        if listed && state.a_lambda_touching_nothing(world, host, &frame, nikaia_std::index::get(&args, 0)) { state.facts.fused_maps.insert(id_of(expr) as i64); }
+        if listed && state.a_lambda_touching_nothing(world, host, &frame, nikaia_std::index::get(&args, 0)) {
+            if floats { state.facts.float_maps.insert(id_of(expr) as i64); } else {
+                state.facts.fused_maps.insert(id_of(expr) as i64);
+                if state.facts.float_maps.contains(&(id_of(receiver) as i64)) { state.facts.fused_maps.insert(id_of(receiver) as i64); }
+            }
+        }
     }
     check_core_method_stream_kept(state, world, receiver, &name, &found, span);
     check_core_method_stream_stored(state, world, receiver, &name, args);
@@ -1097,17 +1110,19 @@ pub(crate) fn check_core_method_deadline(state: &CheckState, world: &CheckWorld<
     if key != "Vec::par_iter" { return found; }
     let mut within = false;
     let mut one = false;
+    let mut raced = false;
     for option in config.iter() {
         let named = world.words.resolve(option.name);
         if named == "within" { within = true; }
+        if named == "race" { raced = true; }
         if named == "limit" {
             let value: Option<Expr> = Some(option.value.clone());
             one = check_core_async_one_at_a_time((value).as_ref());
         }
     }
-    if !within && !one { return found; }
+    if !within && !one && !raced { return found; }
     match found {
-        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { ends: shape.ends, sized: shape.sized, replays: shape.replays, timed: shape.timed || within, one_at_a_time: shape.one_at_a_time || one, failing_items: shape.failing_items, lends: shape.lends } } },
+        Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { ends: shape.ends, sized: shape.sized, replays: shape.replays, timed: shape.timed || within, one_at_a_time: shape.one_at_a_time || one, failing_items: shape.failing_items, lends: shape.lends, raced: shape.raced || raced } } },
         _ => found,
     }
 }
@@ -1329,7 +1344,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     }
     if name == "chars" && args.is_empty() && config.is_empty() && check_core_method_text_receiver(&on) {
         state.a_chars_call(world, expr, receiver, span);
-        return Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_method_named("scalar")), is_sync: true, pauses: false, fails: vec![], resumes: vec![], parallel: false, shape: Shape { ends: true, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false } };
+        return Ty::Seq { item: nikaia_std::block::Boxed::new(check_core_method_named("scalar")), is_sync: true, pauses: false, fails: vec![], resumes: vec![], parallel: false, shape: Shape { ends: true, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false, raced: false } };
     }
     if state.check_core_method_on_a_text_slot(world, receiver, &on) { return check_core_method_called(state, world, host, expr, Ty::Named { name: nikaia_std::block::Text::from(TEXT.to_string()), args: vec![], view: true }, receiver, method, args, &name, span); }
     check_core_method_a_handle_taken(state, world, &on, receiver, &name, args, config, span);

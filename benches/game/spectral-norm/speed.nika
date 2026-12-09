@@ -1,8 +1,8 @@
-// The Benchmarks Game's `spectral-norm` written for speed: `main.nika`'s
-// power method with two neighbouring entries of a vector in one
-// `simd::Fixed[f64, 2]`, as the fastest Rust entry holds them, so each step of
-// the inner loop divides two lanes at once for each of two rows. The matrix
-// entry is kept as its denominator and divided by, which saves the reciprocal.
+// The Benchmarks Game's `spectral-norm` written for speed: the power method
+// with two neighbouring entries of a vector in one `simd::Fixed[f64, 2]`, as
+// the fastest Rust entry holds them, so each step of the inner loop divides
+// two lanes at once for each of two rows. The matrix entry is kept as its
+// denominator and divided by, which saves the reciprocal.
 //
 //     nikaia run speed.nika -- 100
 //     1.274219991

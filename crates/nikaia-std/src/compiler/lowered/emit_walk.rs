@@ -69,6 +69,12 @@ pub(crate) fn visited_in_expr_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) 
     match expr {
         Expr::Block(block, _) => { visited_in_block_into(block, out); },
         Expr::AsyncGroup(block, _, _, _, _) => { visited_in_block_into(block, out); },
+        Expr::Select(arms, _, _, _, _, _) => {
+            for arm in arms.iter() {
+                visited_in_expr_into(&arm.value, out);
+                visited_in_block_into(&arm.body, out);
+            }
+        },
         Expr::Unsafe(block, _) => { visited_in_block_into(block, out); },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);

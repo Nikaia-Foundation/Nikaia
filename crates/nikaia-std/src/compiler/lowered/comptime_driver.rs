@@ -51,10 +51,23 @@ pub(crate) fn cr_bundle_manifest(name: &str, dependencies: &[(String, String)]) 
     manifest.push_str("version = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\npath = \"src/lib.rs\"\n\n[dependencies]\n");
     for (dependency, value) in dependencies.iter() { { use ::core::fmt::Write as _; let _ = manifest.write_fmt(format_args!("{} = {}\n", dependency, value)); }; }
     manifest.push_str(CR_DEPENDENCY_PROFILE);
+    manifest.push_str(&cr_std_profile(dependencies));
     manifest
 }
 
 pub const CR_DEPENDENCY_PROFILE: &str = "\n[profile.dev]\noverflow-checks = false\ndebug-assertions = false\ndebug = 0\npanic = \"unwind\"\n";
+
+pub(crate) fn cr_std_profile(dependencies: &[(String, String)]) -> String {
+    for (dependency, _) in dependencies.iter() {
+        if dependency == "nikaia-std" || dependency == "\"nikaia-std\"" {
+            return String::from("
+[profile.dev.package.nikaia-std]
+opt-level = 3
+");
+        }
+    }
+    String::from("")
+}
 
 pub(crate) fn cr_own_profile(name: &str) -> String {
     format!("

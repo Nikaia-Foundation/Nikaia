@@ -34,7 +34,7 @@ pub use task_block::{
 };
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 thread_local! {
     /// **The budget of the next task this thread starts** (ADR-327 D15), as
@@ -49,6 +49,10 @@ thread_local! {
 /// decision of its own admitted, `std`'s strategy deciding it before `main`
 /// runs and again on the beat. Unbounded until the first decision.
 static PROGRAM: AtomicI64 = AtomicI64::new(i64::MAX);
+
+/// Whether the program's budget has been decided once: `main`'s block
+/// decides when it first needs to, so the first task may be the first to ask.
+static DECIDED: AtomicBool = AtomicBool::new(false);
 
 /// How many task blocks a thread makes between two decisions of the
 /// program's budget.
@@ -72,18 +76,29 @@ pub(crate) fn budget_running(budget: i64) {
 }
 
 /// **The program's budget, decided now by `std`'s strategy** (ADR-327 D14,
-/// D15): before `main` runs, its block's, and on the beat.
+/// D15): when `main`'s block first needs it, and on the beat.
 pub fn decide_program() -> i64 {
     let tasks = i64::try_from(held() / BLOCK).unwrap_or(i64::MAX);
     let decision = crate::task::Adaptive().decide(crate::task::gate::load_of(tasks, 1));
     PROGRAM.store(decision.budget, Ordering::Relaxed);
+    DECIDED.store(true, Ordering::Relaxed);
     decision.budget
 }
 
-/// **`main`'s block** (ADR-327 D14): the first decision's budget, taken
-/// before `main` runs.
+/// The program's budget, decided first where nothing has decided it yet.
+fn program() -> i64 {
+    if !DECIDED.load(Ordering::Relaxed) {
+        return decide_program();
+    }
+    PROGRAM.load(Ordering::Relaxed)
+}
+
+/// **`main`'s block** (ADR-327 D14, D15 as amended, supervisor,
+/// 2026-12-06): the first decision's budget, taken when the block first
+/// needs more than its first segment, not before `main` runs. A program
+/// that stays in one segment never pays for the decision.
 pub fn for_main() -> Block {
-    Block::with_budget(bytes(decide_program()))
+    Block::deciding(|| bytes(program()))
 }
 
 /// **A new task's block** (ADR-327 D15): the budget of the decision that
@@ -101,7 +116,7 @@ pub fn for_a_task() -> Block {
     if beat.is_multiple_of(BEAT_EVERY) {
         decide_program();
     }
-    Block::with_budget(bytes(PROGRAM.load(Ordering::Relaxed)))
+    Block::with_budget(bytes(program()))
 }
 
 /// **A `par_iter` piece's block** (ADR-async-v7 D28): the program's budget,
@@ -109,7 +124,7 @@ pub fn for_a_task() -> Block {
 /// [`for_a_task`], it leaves the budget a decision granted the next task to
 /// that task.
 pub fn for_a_piece() -> Block {
-    Block::with_budget(bytes(PROGRAM.load(Ordering::Relaxed)))
+    Block::with_budget(bytes(program()))
 }
 
 /// **A map whose table may be refused**: `std`'s own map

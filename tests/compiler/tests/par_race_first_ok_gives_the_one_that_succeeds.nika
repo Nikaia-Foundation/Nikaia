@@ -1,0 +1,29 @@
+// #3505: a race over a walk (ADR-async-v7 D48) under `FirstOk` gives the
+// value of the first element that succeeds; a failure waits. Here only the
+// last mirror answers, four run at once (`limit: 4`).
+use std::task
+use std::time
+
+struct Down {
+	url: String,
+}
+
+impl Error for Down {
+	fn message(ref self) -> String {
+		return f"{self.url} is down"
+	}
+}
+
+fn fetch(url: String) -> String throws {
+	time::sleep(5.millis())
+	if url.starts_with("m6") {
+		return f"page from {url}"
+	}
+	throw Down { url: url }
+}
+
+fn main() throws {
+	let mirrors = ["m1", "m2", "m3", "m4", "m5", "m6"]
+	let page = mirrors.par_iter(limit: 4, race: task::Race::FirstOk).map fn(m) { fetch(f"{m}/index.html") }
+	println(page)
+}

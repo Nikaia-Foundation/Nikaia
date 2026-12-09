@@ -141,7 +141,7 @@ impl CheckState {
 			span,
 			f"`{target}` is made `Fatal`, but it has no `impl Error`.",
 			["A fatal error is an error first (ADR-345 D1): it is thrown, travels with `throws` and is caught like any other, and only an `Error` can be."],
-			f"Add `impl Error for {target} {{ fn message(ref self) -> String {{ … }} }}` beside it.",
+			f"Add `impl Error for {target} {{ fn message(self) -> String {{ … }} }}` beside it.",
 		))
 	}
 
@@ -434,7 +434,7 @@ impl CheckState {
 		}
 	}
 
-	/// **`NK2601`: an `impl Cleanup` is the one method `fn cleanup(ref mut
+	/// **`NK2601`: an `impl Cleanup` is the one method `fn cleanup(mut
 	/// self)`** ([ADR-297](../../docs/specification/adr/adr-297.md) D1). The
 	/// synchronous fallback a type may also have is its own `impl Drop`, which
 	/// runs after the cleanup, or alone where the cleanup cannot run - so a
@@ -447,7 +447,7 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		let mut wrote_cleanup = false
-		let note: String = "`impl Cleanup` has exactly one method, `fn cleanup(ref mut self)`, and it may pause and may fail."
+		let note: String = "`impl Cleanup` has exactly one method, `fn cleanup(mut self)`, and it may pause and may fail."
 		for method in methods {
 			match method.node {
 				Item::Fn { name, receiver, args, config, spread, ret_type, .. } => {
@@ -472,11 +472,11 @@ impl CheckState {
 						if shaped {
 							continue
 						}
-						message = f"`cleanup` of `{target}` has to take `ref mut self`, nothing else, and return nothing."
-						help = "Write it as `fn cleanup(ref mut self)`, with `throws` if it can fail."
+						message = f"`cleanup` of `{target}` has to take `mut self`, nothing else, and return nothing."
+						help = "Write it as `fn cleanup(mut self)`, with `throws` if it can fail."
 					} else if written == "drop" {
 						message = f"`drop` doesn't belong in `impl Cleanup for {target}`."
-						help = f"Put it in its own `impl Drop for {target} {{ fn drop(ref mut self) {{ … }} }}`, which runs after `cleanup`, or alone where `cleanup` can't run."
+						help = f"Put it in its own `impl Drop for {target} {{ fn drop(mut self) {{ … }} }}`, which runs after `cleanup`, or alone where `cleanup` can't run."
 					}
 					self.findings.push(check_refusal(
 						"NK2601",
@@ -495,7 +495,7 @@ impl CheckState {
 				span,
 				f"`impl Cleanup for {target}` is missing its `cleanup` method.",
 				[note.clone()],
-				"Add `fn cleanup(ref mut self) { … }`.",
+				"Add `fn cleanup(mut self) { … }`.",
 			))
 		}
 	}
@@ -504,7 +504,7 @@ impl CheckState {
 /// What a `drop` that would fail is told (Part I 6.4): catch it there, or
 /// make the teardown a `Cleanup`, which may fail.
 fn drop_help(target: ref String) -> String sync {
-	return f"Handle the failure in the body (`… catch {{ }}`), or move teardown that can fail to `impl Cleanup for {target} {{ fn cleanup(ref mut self) throws {{ … }} }}`."
+	return f"Handle the failure in the body (`… catch {{ }}`), or move teardown that can fail to `impl Cleanup for {target} {{ fn cleanup(mut self) throws {{ … }} }}`."
 }
 
 fn a_known_maybe(ty: ref Ty) -> bool sync {

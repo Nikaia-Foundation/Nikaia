@@ -30,20 +30,37 @@ the method and the open items, and the
 the newest count of every row; this page does not copy them.
 
 The [Benchmarks Game table](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/game)
-counts seven programs of the Computer Language Benchmarks Game against the
-fastest Rust entry published for each (for k-nucleotide the fastest that
-links no unmaintained crate), and the `json` package against `serde_json`,
-again in instructions. Three Nikaia programs written for speed do less work
-than their Rust entry, and `json` less than `serde_json` on its two larger
-inputs. Most rows count more, often several times more. The table says what
-is known of the cause of each loss, keeps every row and names the commit
-whose lock its Rust was built with.
+counts seven programs of the Computer Language Benchmarks Game, each written
+for speed on both sides, and the `json` package against `serde_json`, again
+in instructions. A safe program has no `unsafe` in its own source: Nikaia's
+default build drops only the checks the compiler proves (ADR-prover-checks-v1
+D11). An unsafe program may use `unsafe`, in Nikaia an `assume` that lets
+the build drop a check it could not prove. So each problem has two rows:
+safe Nikaia against the fastest Rust entry published with no `unsafe`, and
+unsafe Nikaia against the fastest entry published (for k-nucleotide the
+fastest that links no unmaintained crate). Where Nikaia needs no `unsafe`,
+both rows count the same safe program. The table gives each program's
+tokens and `unsafe` blocks, says what is known of the cause of each loss and
+names the commit whose lock its Rust was built with.
 
-A workflow counts the same programs every day on the newest tested state.
-The chart shows each one's instructions divided by those of its Rust entry
-over the last 30 days, on a scale that doubles at each line. Below 1 a Nikaia
-program does less work than its Rust entry. A dashed line is the program as
-first written, a solid one the program written for speed.
+A workflow counts the same programs once a day on the newest tested state,
+under callgrind on `x86-64-v3`, and the chart and the tables below show those
+counts. A ratio is a Nikaia program's instructions divided by those of the
+Rust program it is counted against, so lower is better: below 1, set on green
+in the tables, the Nikaia program does less work, and above 1, set on red, it
+does more. The Benchmarks Game rows count as above, the YAML rows against the
+fastest Rust YAML library on the same input, the 1BRC rows against the
+fastest Rust program at the same codegen setting and the solver against z3
+and cvc5, as each table says. The YAML and json tables say whether each
+library's own source uses `unsafe`, and the 1BRC table whether each program
+is safe or unsafe.
+
+The chart has a small panel for each problem, on a scale that doubles at each
+line and spans that panel's ratios, with the line at 1 marked "as fast as
+Rust" and the newest ratio written at the end of each line. For the
+Benchmarks Game the dashed line is the safe row and the solid one the unsafe
+row; for YAML they are overflow checks on and off, for 1BRC one and 16
+codegen units.
 
 <!-- bench-history -->
 

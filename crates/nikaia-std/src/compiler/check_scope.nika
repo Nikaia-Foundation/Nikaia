@@ -31,6 +31,24 @@ impl CheckState {
 		return null
 	}
 
+	/// **The innermost binding of a name, read in place** (#2382): what
+	/// `binding` gives, without copying its type and names, for a caller
+	/// that reads a field of it.
+	pub fn binding_view(ref self, name: String) -> ref CheckLocal? from self {
+		let mut frame_at = self.scope.len()
+		while frame_at > 0 {
+			frame_at = frame_at - 1
+			let mut at = self.scope[frame_at].len()
+			while at > 0 {
+				at = at - 1
+				if self.scope[frame_at][at].name == name {
+					return self.scope[frame_at][at]
+				}
+			}
+		}
+		return null
+	}
+
 	/// The innermost frame a name is bound in, or -1.
 	fn frame_holding(ref self, name: ref String) -> i64 sync {
 		let mut frame_at = self.scope.len()
@@ -110,7 +128,7 @@ impl CheckState {
 
 	/// The type of the innermost binding of a name.
 	pub fn lookup(ref self, name: ref String) -> Ty? sync {
-		let found = self.binding(name) ?? return null
+		let found = self.binding_view(name) ?? return null
 		return found.ty.clone()
 	}
 }

@@ -503,6 +503,17 @@ mod check_collect_lowered {
 pub use check_collect_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_collect_reread_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/check_collect_reread.rs");
+}
+#[allow(unused_imports)]
+pub use check_collect_reread_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_compare_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3212,6 +3223,7 @@ pub mod check_claims {
     pub use super::{check_claims_unproved, check_claims_assumes_in_std};
 }
 pub mod check_collect {}
+pub mod check_collect_reread {}
 pub mod check_compare {
     #[allow(unused_imports)]
     pub use super::{CompareStrength, CheckComparable, CompareDeclared};
@@ -3297,7 +3309,7 @@ pub mod check_items {
 }
 pub mod check_keep_marks {
     #[allow(unused_imports)]
-    pub use super::{keep_marks_check};
+    pub use super::{keep_marks_check, keep_marks_sites};
 }
 pub mod check_kinds {
     #[allow(unused_imports)]
@@ -4000,4 +4012,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7106ca7ace3718e6beef52189f696656ea6b7024ebcc79cebc08d3fb6382fbd3";
+pub const LOWERED_DIGEST: &str = "496143dc1b0fbf2676f14a60867ccf3d89f28684b84e2fe1f39a54e184710a68";

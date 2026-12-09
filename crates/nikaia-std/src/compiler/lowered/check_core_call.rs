@@ -578,7 +578,7 @@ pub(crate) fn check_core_call_a_method_by_its_path(state: &mut CheckState, world
     let owner: String = nikaia_std::block::Text::from(nikaia_std::index::or(name.strip_suffix(&*format!("::{}", method)), || std::convert::AsRef::<str>::as_ref(name)).to_string());
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-    notes.push(format!("It's declared as `{}{}`.", name, signature.shown(&contract.keeps)));
+    notes.push(format!("It's declared as `{}{}`.", name, signature.shown(&keep_marks_as_written(world, name, &contract.keeps))));
     let mut help: String = format!("Call it on a `{}`: `value.{}()`.", owner, method); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if !args.is_empty() {
         #[allow(unused_mut)] let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);

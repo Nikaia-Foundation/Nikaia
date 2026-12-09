@@ -176,6 +176,7 @@ pub fn gr_manifest(key: &str, dependencies: &[(String, String)]) -> String {
     }
     if traced { out.push_str("\n[features]\ntrace = [\"winnow-grammar/trace\"]\n"); }
     out.push_str(CR_DEPENDENCY_PROFILE);
+    out.push_str(&cr_std_profile(dependencies));
     out.push_str(&cr_own_profile(&format!("p{}", key)));
     out
 }

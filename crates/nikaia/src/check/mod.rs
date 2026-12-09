@@ -848,6 +848,29 @@ pub fn check_keep_marks(
         &mut |expr: &Expr| crate::emit::literal_expressions(parsed, expr),
     );
     checked.findings.extend(found);
+    // **What keeps a parameter an `NK1102` names** (#851): the callee's body
+    // may be in any of the program's files, each with its own holes.
+    let here_at = beside.iter().position(|other| std::ptr::eq(*other, parsed));
+    let mut units: Vec<&Parsed> = Vec::new();
+    if here_at.is_none() {
+        units.push(parsed);
+    }
+    units.extend(beside.iter().copied());
+    let views: Vec<_> = units.iter().map(|unit| parsed_view_of(unit)).collect();
+    nikaia_std::compiler::check_keep_marks::keep_marks_sites(
+        &mut checked.findings,
+        &checked.facts.kept_by_calls,
+        &views,
+        here_at.map_or(0, |at| at as i64),
+        own,
+        library,
+        &nikaia_std::compiler::keeps::KeepsIndexes {
+            own: &own_methods,
+            library: &library_methods,
+        },
+        &checked.methods,
+        &crate::contracts::keeps::Host { units: &units },
+    );
 }
 
 /// **A result's written `from` against the body** (`NK1335`, `NK1336`,

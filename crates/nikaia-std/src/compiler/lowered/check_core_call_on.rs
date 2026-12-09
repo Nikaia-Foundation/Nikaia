@@ -1107,6 +1107,13 @@ pub(crate) fn check_core_call_on_joined(state: &mut CheckState, key: &str, set: 
 pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, key: &str, contract: &FnContract, span: &Span) -> Ty {
     let node = id_of(receiver) as i64;
     state.facts.method_callees.insert(node, nikaia_std::block::Text::from(key.to_string()));
+    let raced_end = shape_raced(on);
+    if raced_end && !check_core_call_on_race_ends(&state, key, receiver) {
+        let named = world.words.resolve(method);
+        state.findings.push(check_refusal("NK2130", span, format!("`{}` can't follow `par_iter(race:)`.", named), vec![String::from("A walk made with `race:` keeps one end, the winner's, so a step that combines several has nothing to combine (Part II 12.6, ADR-async-v7 D48).")], Some(String::from("Write `map` directly after `par_iter(race: …)` for the winner's value, or `for_each` for nothing: `xs.par_iter(race: task::Race::FirstOk).map fn(x) { … }`."))));
+        return Ty::Unknown;
+    }
+    let race_first_ok_end = raced_end && check_core_call_on_race_first_ok(world, receiver);
     if check_core_expr_makes_a_value(check_peeled(receiver)) && !nikaia_std::list::contains(&contract.keeps, &"self") { check_crossings_a_value_with_a_cleanup_dies_here(state, world, on, span); }
     let joined_set: Option<collections::BTreeSet<String>> = check_core_call_on_joined_set(&state, on, key);
     if joined_set.is_some() && state.flow.caught && !state.flow.task_held {
@@ -1199,12 +1206,12 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         }, || collections::BTreeSet::new().into()).is_empty()
     } else { !contract.fails_with.is_empty() };
     let fails = !known_text && (declared_fails || state.walks_a_failing_sequence(on, contract));
-    let timed_end = walks && shape_timed(on) && !check_core_call_on_hands_back_a_sequence(contract);
+    let timed_end = walks && shape_timed(on) && (raced_end || !check_core_call_on_hands_back_a_sequence(contract));
     if timed_end {
         state.facts.timed_ends.insert(node);
         check_core_walk_timed_out(state, span);
     }
-    state.method_propagates(node, fails || timed_end);
+    state.method_propagates(node, fails || timed_end || raced_end);
     let chained = a_paused_chain(key, on);
     let seq_pauses = match on {
         Ty::Seq { pauses, .. } => { let pauses = *pauses; pauses },
@@ -1229,7 +1236,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let a_step = nikaia_std::list::contains(&vec!["Seq::map", "Seq::filter", "Seq::then", "Seq::then_filter", "Seq::take", "Seq::skip", "Seq::step_by", "Seq::cloned", "Seq::zip"], &key);
     if fails_and_pauses && a_step { state.facts.kept_stream_steps.insert(node); }
     if only_pauses && a_step { state.facts.kept_paused_steps.insert(node); }
-    let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract);
+    let hands_back_a_sequence = check_core_call_on_hands_back_a_sequence(contract) && !raced_end;
     if shape_failing_items(on) {
         state.facts.failing_item_receivers.insert(node, sequence_failures(on));
         if shape_parallel(on) { state.facts.kept_failure_ends.insert(node); }
@@ -1348,6 +1355,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         state.flow.guarded = Some(CheckGuarded::nothing());
         state.flow.last_lambda_fails = false;
         if hands_back_a_sequence { state.flow.caught = true; }
+        if race_first_ok_end { state.flow.caught = true; }
     }
     let callee: Option<FnContract> = Some(contract.clone());
     state.call_keepers = nikaia_std::index::or(match world.keepers.get(nikaia_std::index::as_text(&key)) {
@@ -1378,7 +1386,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         }
         state.flow.caught = outer_caught;
         state.flow.guarded = outer_guarded;
-        failed_through = check_core_call_on_failed_through(state, args, &through, &seen, key, on, node, hands_back_a_sequence);
+        failed_through = check_core_call_on_failed_through(state, args, &through, &seen, key, on, node, hands_back_a_sequence || race_first_ok_end);
     }
     if world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { check_core_call_code_args(state, world, (callee).as_ref(), key, args, span); } else { check_core_call_std_code_args(state, world, (callee).as_ref(), key, args, parallel, span); }
     if parallel && (entry == "map" || entry == "filter" || entry == "for_each") && args.len() == 1 { check_walks_a_lambda_against_itself(state, world, on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span); }
@@ -1526,9 +1534,60 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         }
     }
     if walks && !hands_back_a_sequence && shape_lends(on) { state.facts.lent_walks.insert(node); }
-    let paused = check_crossings_a_lambda_that_pauses_at_an_entry(state, key, receiver, on, args, lambda_at, shaped, span);
+    let paused = if raced_end { check_core_call_on_raced(state, key, receiver, args, shaped, span) } else { check_crossings_a_lambda_that_pauses_at_an_entry(state, key, receiver, on, args, lambda_at, shaped, span) };
     let receiver_seen = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64));
     state.stamped_through(contract, &found, receiver_seen, paused)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_race_ends(state: &CheckState, key: &str, receiver: &Expr) -> bool {
+    if key != "Seq::map" && key != "Seq::for_each" { return false; }
+    match receiver {
+        Expr::MethodCall { receiver: walked, .. } => { let walked = nikaia_std::boxed::open(walked); nikaia_std::index::or(match state.facts.method_callees.get(&(id_of(walked) as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()) == "Vec::par_iter" },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_race_first_ok(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+    match receiver {
+        Expr::MethodCall { config, .. } => {
+            let mut first_ok = false;
+            for option in config.iter() {
+                if world.words.resolve(option.name) == "race" {
+                    let value: Option<Expr> = Some(option.value.clone());
+                    first_ok = race_first_ok(world, (value).as_ref());
+                }
+            }
+            first_ok
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_raced(state: &mut CheckState, key: &str, receiver: &Expr, args: &[Expr], result: Ty, span: &Span) -> Ty {
+    if args.len() == 1 { state.facts.pausing_lambdas.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, FactPausing::Function(String::from("race"))); }
+    let written = id_of(receiver) as i64;
+    state.flow.settled_methods.remove(&written);
+    state.flow.pausing_methods.insert(written);
+    state.a_call_that_may_pause(key, true, false, span);
+    let function = nikaia_std::index::or(match state.current.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    check_core_async_fails(state, span, "task::AllFailed", "This function can fail, because a race over a walk (`par_iter(race:)`) can fail.", "Over no elements nothing wins, and under `task::Race::FirstOk` every element can fail: the walk then throws `task::AllFailed` (ADR-async-v7 D48).", &format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function));
+    if key == "Seq::for_each" { return Ty::Tuple(vec![]); }
+    match result {
+        Ty::Seq { ref item, .. } => { let item = nikaia_std::boxed::open(item); item.clone() },
+        _ => result,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

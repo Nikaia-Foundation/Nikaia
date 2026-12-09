@@ -621,6 +621,12 @@ pub struct CheckEdit {
 pub struct CheckEditPart {
 	pub span: Span,
 	pub text: String,
+	/// **A part that begins a line of its own** (#3507), `line` levels deeper
+	/// than the line the edit's `span` starts on, where something other than
+	/// blanks stands before it on its line: `nikaia fix`, which holds the
+	/// text, puts the line break and the indent in front of `text` and drops
+	/// the blanks before it. -1 for a part made as written.
+	pub line: i64,
 }
 
 /// A refusal at `span`: an error with no labels.

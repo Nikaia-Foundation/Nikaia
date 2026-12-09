@@ -565,7 +565,7 @@ fn a_parameter_call(
 			span.clone(),
 			f"`{shown}` has no option called `{first}`.",
 			[f"`{name}` is a `dsl` statement, and its parameters go to a driver: a function declared with `...args: Self::dsl`. Nothing in this file declares `{shown}` that way, so {reached} would reach nothing."],
-			f"Hand `{name}` to a driver, a method declared `run(ref self, statement: ref String; ...args: Self::dsl)`, and pass the parameters there: `driver.run({name}; {first}: …)`.",
+			f"Hand `{name}` to a driver, a method declared `run(self, statement: String; ...args: Self::dsl)`, and pass the parameters there: `driver.run({name}; {first}: …)`.",
 		))
 		return
 	}

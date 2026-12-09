@@ -69,8 +69,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_select_replaced(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, arms: &[SelectArm], span: &Span) {
         let edit = select_rewritten(world, whole, arms);
-        let mut help: String = String::from("Write `async(race) { a()  b() }`: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win.");
-        if edit.is_some() { help = format!("{} `nikaia fix --only NK2126` makes the edit.", help); } else { help = format!("{} An arm whose body uses its value becomes a statement of the block: `async(race) {{ x = a()  b() }}`.", help); }
+        let mut help: String = String::from("Write `async(race) { … }` with each arm's call as a statement of its own line: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win.");
+        if edit.is_some() { help = format!("{} `nikaia fix --only NK2126` makes the edit.", help); } else { help = format!("{} An arm whose body uses its value becomes a statement of the block on its own line: `x = a()`.", help); }
         let mut warned = check_refusal("NK2126", span, String::from("`select` is replaced by `async(race)`, which races each statement as a task."), vec![String::from("A race starts every task like `async { … }` and differs only in its policy: `async(race) { … }` lets the first task that ends win and cancels the others (ADR-async-v7 D44). `select` is removed once every use is rewritten.")], Some(help));
         warned.severity = CheckSeverity::Warning;
         warned.edit = edit;
@@ -185,7 +185,7 @@ pub(crate) fn select_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     let mut gives = 0;
     let mut drops = 0;
     let mut also: Vec<CheckEditPart> = vec![];
-    for arm in arms.iter() {
+    also.reserve(arms.iter().size_hint().0); for arm in arms.iter() {
         match &arm.value {
             Expr::Call { .. } => { },
             Expr::MethodCall { .. } => { },
@@ -194,10 +194,11 @@ pub(crate) fn select_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
         let read = match world.here.spans.get(&id_of(&arm.value)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if arm.body.stmts.is_empty() { drops += 1; } else if select_gives_its_binding(world, arm) { gives += 1; } else { return None; }
         if arm.at <= at.start || arm.end > at.end || read.start < arm.at || read.end > arm.end { return None; }
-        if read.start > arm.at { also.push(CheckEditPart { span: Span { start: arm.at, end: read.start }, text: String::from("") }); }
-        if arm.end > read.end { also.push(CheckEditPart { span: Span { start: read.end, end: arm.end }, text: String::from("") }); }
+        also.push(CheckEditPart { span: Span { start: arm.at, end: read.start }, text: String::from(""), line: 1 });
+        if arm.end > read.end { also.push(CheckEditPart { span: Span { start: read.end, end: arm.end }, text: String::from(""), line: -1 }); }
     }
     if gives > 0 && drops > 0 { return None; }
+    also.push(CheckEditPart { span: Span { start: at.end - 1u32, end: at.end - 1u32 }, text: String::from(""), line: 0 });
     Some(CheckEdit { span: Span { start: at.start, end: at.start + u32::try_from("select".len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, text: String::from("async(race)"), also })
 }
 

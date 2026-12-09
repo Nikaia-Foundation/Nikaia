@@ -129,7 +129,7 @@ impl CheckState {
 		return match expr {
 			Expr::Variable(symbol, _) => {
 				let name = world.words.resolve(symbol).clone()
-				let found = self.binding(name) ?? return false
+				let found = self.binding_view(name) ?? return false
 				self.flow.mut_view_bindings.contains(found.id)
 			},
 			else => false,
@@ -142,7 +142,7 @@ impl CheckState {
 		return match expr {
 			Expr::Variable(symbol, _) => {
 				let name = world.words.resolve(symbol).clone()
-				let found = self.binding(name) ?? return false
+				let found = self.binding_view(name) ?? return false
 				self.flow.text_slot_bindings.contains(found.id)
 			},
 			else => false,
