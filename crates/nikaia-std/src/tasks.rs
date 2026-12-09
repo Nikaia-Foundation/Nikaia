@@ -44,10 +44,16 @@ mod moved;
 #[allow(unsafe_code, clippy::new_without_default)]
 mod lowered {
     #[allow(unused_imports)]
+    use crate::block::names::CopyOwned;
+    #[allow(unused_imports)]
     use crate::time::{DurationExt, DurationIn};
     include!("task.rs");
 }
-pub use lowered::{Adaptive, Admission, Decision, Load};
+pub use lowered::{Adaptive, Admission, Decision, Load, StepClock, Steps};
+
+/// **The platform half of `task::Steps`** (ADR-steps-v1 D9): the stepper's
+/// tasks and one tick of them, and what a tick reports.
+pub use crate::rt::exec::{Stepper, TickReport};
 
 pub use gate::{
     Gate, Line, OnLine, Placed, Pollable, SettledOn, Waiting, admission_first, admitted,
@@ -491,6 +497,11 @@ impl std::future::Future for Yield {
             return std::task::Poll::Ready(());
         }
         self.0 = true;
+        // In a stepper's task the turn ends with this tick, and the stepper
+        // queues the task for the next one (ADR-steps-v1 D4).
+        if crate::rt::exec::yielded_to_next_tick() {
+            return std::task::Poll::Pending;
+        }
         // Wake at once: this is not a wait, it is a place to be interrupted.
         context.waker().wake_by_ref();
         std::task::Poll::Pending
