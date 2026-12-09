@@ -355,6 +355,29 @@ impl EmitState {
                         None => { },
                     }
                 }
+                let mut self_views = false;
+                if emit_is_inner(&lifetimes) && !has_kept && !has_declared_by {
+                    let lent_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false);
+                    let changed_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
+                    match ret_type {
+                        Some(ty) => {
+                            let mut other = false;
+                            for each in args.iter() { if self.carries_a_view(world, &each.ty) { other = true; } }
+                            if lent_self && !other && input_empty && self.carries_a_view(world, ty) {
+                                match emit_struct_named(world, &target) {
+                                    Some(ref owner) => {
+                                        let mut callers: collections::BTreeSet<String> = collections::BTreeSet::new();
+                                        callers.insert(format!("S|{}#self", key));
+                                        if changed_self { callers.insert(String::from("|mut")); }
+                                        self_views = !emit_lends_own_text(world, body, "self", owner, &mut callers);
+                                    },
+                                    None => { },
+                                }
+                            }
+                        },
+                        None => { },
+                    }
+                }
                 let mut stores: Vec<EmitPair> = vec![];
                 if emit_is_elided(&lifetimes) {
                     for entry in self.emit_fn_stores(&key) {
@@ -692,7 +715,7 @@ impl EmitState {
                             let mut lifetimes_of_args = false;
                             for each in args.iter() { if self.carries_a_view(world, &each.ty) && !(each.ty.either && each.ty.generics.is_empty()) { lifetimes_of_args = true; } }
                             let mut result: EmitLifetimes = lifetimes;
-                            if has_kept && self.tethered_position(&key, "<result>") { result = kept_lt; } else if lifted_whole { result = EmitLifetimes::SharedIn; } else if shared { result = EmitLifetimes::Shared; } else if widens { result = EmitLifetimes::Static; } else if !inner_views.is_empty() { result = EmitLifetimes::Named; } else if emit_is_elided(&lifetimes) && receiver.is_none() && !walk.either_prelude.is_empty() && !lifetimes_of_args { result = EmitLifetimes::Each; }
+                            if has_kept && self.tethered_position(&key, "<result>") { result = kept_lt; } else if lifted_whole { result = EmitLifetimes::SharedIn; } else if shared { result = EmitLifetimes::Shared; } else if widens { result = EmitLifetimes::Static; } else if !inner_views.is_empty() || self_views { result = EmitLifetimes::Named; } else if emit_is_elided(&lifetimes) && receiver.is_none() && !walk.either_prelude.is_empty() && !lifetimes_of_args { result = EmitLifetimes::Each; }
                             let fast = standalone && self.fast_slots.contains(nikaia_std::index::as_text(&(format!("r:{}", own_name))));
                             let outer = walk.trusting;
                             walk.trusting = fast;
@@ -1039,6 +1062,19 @@ pub(crate) fn emit_holds_own_text(world: &EmitWorld<'_, '_, '_, '_>, ty: &Type, 
         }
     }
     false
+}
+
+pub(crate) fn emit_struct_named(world: &EmitWorld<'_, '_, '_, '_>, target: &str) -> Option<Type> {
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Struct { name, generics, .. } => {
+                let name = *name;
+                if world.words.resolve(name) == target && generics.is_empty() { return Some(Type { name, generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false }); }
+            },
+            _ => { },
+        }
+    }
+    None
 }
 
 pub(crate) fn emit_rooted_at(world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr, param: &str) -> bool {
