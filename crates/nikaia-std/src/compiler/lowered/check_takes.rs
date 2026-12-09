@@ -140,7 +140,20 @@ impl CheckState {
         if !self.task_bindings.is_empty() || !self.takes_away(world, &ty.unseen()) { return false; }
         let mut list: String = String::from("");
         let mut at: String = String::from("");
-        match value {
+        let mut element = value;
+        let mut fields: String = String::from("");
+        let mut peeling = to.starts_with("stored in") || to.starts_with("passed to");
+        while peeling {
+            match element {
+                Expr::Field { base, name, .. } => {
+                    let base = nikaia_std::boxed::open(base); let name = *name;
+                    fields = format!(".{}{}", world.words.resolve(name), fields);
+                    element = base;
+                },
+                _ => { peeling = false; },
+            }
+        }
+        match element {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 if !self.facts.list_indices.contains(&node_key(base)) { return false; }
@@ -153,11 +166,13 @@ impl CheckState {
             },
             _ => { return false; },
         }
-        let root = match self.rooted_at(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if root == "self" || self.lent_here(&root) { return false; }
-        let read = format!("{}[{}]", list, at);
-        let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", read, list, list, list, list)];
-        self.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is an element of `{}`, which keeps it.", read, list), notes, Some(format!("Write `{}.clone()` for a copy.", read))));
+        let element_read = format!("{}[{}]", list, at);
+        let read = format!("{}{}", element_read, fields);
+        let whose = if fields == "" { "an element" } else { "part of an element" };
+        let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", element_read, list, list, list, list)];
+        self.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {} of `{}`, which keeps it.", read, whose, list), notes, Some(format!("Write `{}.clone()` for a copy.", read))));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

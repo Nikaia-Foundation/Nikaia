@@ -1,0 +1,20 @@
+// #3320: a field of a list's element moved into a field that must own its
+// text (the program changes it in place) gives away a part of what the list
+// keeps, as the whole element does: NK1131 with a `.clone()` help, not a
+// move out of a reference that rustc refuses (NK1343).
+struct N { raw: String }
+struct E { v: String }
+
+fn make() -> String {
+	let mut s = String()
+	s.push_str("ab")
+	return s
+}
+
+fn main() throws {
+	let mut ns = [N { raw: make() }]
+	let mut e = E { v: ns[0].raw }
+	e.v.push_str("x")
+	ns[0].raw = make()
+	println(e.v)
+}

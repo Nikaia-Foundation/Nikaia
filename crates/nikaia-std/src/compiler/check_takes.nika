@@ -366,7 +366,24 @@ impl CheckState {
 		}
 		let mut list: String = ""
 		let mut at: String = ""
-		match value {
+		// **A field of the element is the element's** (#3320): `E { v:
+		// ns[0].raw }` where `E.v` must own its text gives away a part of
+		// what `ns` keeps, as `E { v: ns[0] }` gives away the whole.
+		let mut element = value
+		let mut fields: String = ""
+		let mut peeling = to.starts_with("stored in") || to.starts_with("passed to")
+		while peeling {
+			match element {
+				Expr::Field { base, name, .. } => {
+					fields = f".{world.words.resolve(name)}{fields}"
+					element = base
+				},
+				else => {
+					peeling = false
+				},
+			}
+		}
+		match element {
 			Expr::Index { base, index, .. } => {
 				if !self.facts.list_indices.contains(node_key(base)) {
 					return false
@@ -382,17 +399,19 @@ impl CheckState {
 			},
 			else => return false,
 		}
-		let root = self.rooted_at(world, value) ?? return false
+		let root = self.rooted_at(world, element) ?? return false
 		// A lent list's element is `NK1131`'s already (#738).
 		if root == "self" || self.lent_here(root) {
 			return false
 		}
-		let read = f"{list}[{at}]"
-		let notes: Vec[String] = [f"`{read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
+		let element_read = f"{list}[{at}]"
+		let read = f"{element_read}{fields}"
+		let whose = if fields == "" { "an element" } else { "part of an element" }
+		let notes: Vec[String] = [f"`{element_read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
 		self.findings.push(check_refusal(
 			"NK1131",
 			span,
-			f"You can't give away `{read}` here: it is an element of `{list}`, which keeps it.",
+			f"You can't give away `{read}` here: it is {whose} of `{list}`, which keeps it.",
 			notes,
 			f"Write `{read}.clone()` for a copy.",
 		))
