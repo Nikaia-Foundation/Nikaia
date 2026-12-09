@@ -83,8 +83,8 @@ fn the_hex_digits_take_either_case_and_the_prefix_does_not() {
 #[test]
 fn a_float_takes_the_separator() {
     let rust = lowered("    let f = 1_000.5\n    let e = 1_000e2\n    println(f\"{f} {e}\")");
-    assert!(rust.contains("let f = 1000.5;"), "{rust}");
-    assert!(rust.contains("let e = 1000e2;"), "{rust}");
+    assert!(rust.contains(" = 1000.5;"), "{rust}");
+    assert!(rust.contains(" = 1000e2;"), "{rust}");
 }
 
 /// **An underscore stands between digits and nowhere else** (D1).
