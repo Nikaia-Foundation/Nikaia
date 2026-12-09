@@ -1359,13 +1359,81 @@ fn bounding_return_relations(
 	if walk.return_scalars.is_empty() && walk.return_lens.is_empty() {
 		return
 	}
-	let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
-	let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
-	let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
 	let term = match returned {
 		null => null,
 		value => bounding_lin(walk, value, facts, context, program, words),
 	}
+	// **An element handed back keeps its list's ends** (#3312), as a `let`
+	// of it would (`bounding_let`).
+	match returned {
+		null => {},
+		value => {
+			let read = bounding_returned_read(walk, facts, value, term, words)
+			if read != null {
+				let known = read ?? return
+				let v = walk.arena.var("returned#")
+				bounding_return_relations_with(
+					walk,
+					known,
+					v,
+					returned,
+					context,
+					program,
+					words,
+					ask,
+				)
+				return
+			}
+		},
+	}
+	bounding_return_relations_with(walk, facts, term, returned, context, program, words, ask)
+}
+
+/// **An element of a list whose ends bound its values, handed back**
+/// (ADR-prover-found-facts-v1 D2, D4, D8, #3312): the facts with `returned#` bound to it,
+/// `0 <= returned# < e.len()` for each end `e` and equal to `term` where
+/// there is one; nothing where `value` is no such element.
+fn bounding_returned_read(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	value: ref Expr,
+	term: i64?,
+	words: ref winnow_grammar::InternerContext,
+) -> BoundsFacts? {
+	let read_from = bounding_read_out_of(value, words) ?? return null
+	let key = elements_key(walk.shape, read_from, words) ?? return null
+	if !walk.assumed_ends.contains_key(key) {
+		return null
+	}
+	let mut known = BoundsFacts {
+		ints: facts.ints.clone(),
+		facts: facts.facts.clone(),
+		evicted: facts.evicted,
+	}
+	bounding_end_facts(walk, known, "returned#", key)
+	if term != null {
+		let n = walk.arena.var("returned#")
+		let same = walk.arena.equal(n, term ?? 0)
+		bounding_push(walk, known, same)
+	}
+	return known
+}
+
+/// `bounding_return_relations` of the value's linear `term`, where it has
+/// one.
+fn bounding_return_relations_with(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	term: i64?,
+	returned: ref Expr?,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
 	if term != null {
 		let v = term ?? 0
 		for k in 0..<walk.return_scalars.len() {
@@ -16360,7 +16428,15 @@ fn bounding_returned_value(
 		return
 	}
 	let called = bounding_returned_below(walk, value, false, context, words)
-	let term = bounding_lin(walk, value, facts, context, program, words)
+	let lin = bounding_lin(walk, value, facts, context, program, words)
+	// An element handed back keeps its list's ends (#3312).
+	let read = bounding_returned_read(walk, facts, value, lin, words)
+	let reads = read != null
+	let mut term = lin
+	if reads {
+		term = walk.arena.var("returned#")
+	}
+	let known = read ?? BoundsFacts { ints: collections::BTreeSet(), facts: [], evicted: 0 }
 	let mut below: collections::BTreeSet[i64] = collections::BTreeSet()
 	for k in 0..<walk.return_params.len() {
 		let param = walk.return_params[k].clone()
@@ -16377,7 +16453,10 @@ fn bounding_returned_value(
 		let low = walk.arena.ge(v, zero)
 		let high = walk.arena.lt(v, len)
 		let goal = walk.arena.and([low, high])
-		if bounding_proves(walk, facts, goal, ask) {
+		let proved = if reads { bounding_proves(walk, known, goal, ask) } else {
+			bounding_proves(walk, facts, goal, ask)
+		}
+		if proved {
 			below.insert(k)
 		}
 	}

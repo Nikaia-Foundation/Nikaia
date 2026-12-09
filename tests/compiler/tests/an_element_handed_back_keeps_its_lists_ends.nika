@@ -1,0 +1,45 @@
+/// An element of a list handed back keeps the bound the list's values have
+/// (ADR-prover-found-facts-v1 D2, D4, D8, #3312): `pick` returns a position
+/// kept in `found`, whose every value lies below `xs.len()`, or `-1`; the
+/// caller's `xs[at]` past `at < 0` is proved, as it is where the callee
+/// returns a `let` of the element. `last` always hands back such an element,
+/// so its bound is found too.
+fn pick(xs: Vec[String], w: String) -> i64 {
+	let mut found: Vec[i64] = []
+	for at in 0..<xs.len() {
+		if xs[at] == w {
+			found.push(at)
+		}
+	}
+	if found.len() == 1 {
+		return found[0]
+	}
+	return -1
+}
+
+fn last(xs: Vec[String]) -> i64 {
+	assert(xs.len() > 0)
+	let mut found: Vec[i64] = [0]
+	for at in 0..<xs.len() {
+		if xs[at] == "b" {
+			found.push(at)
+		}
+	}
+	return found[found.len() - 1]
+}
+
+fn main() throws {
+	let xs: Vec[String] = ["a", "b", "c"]
+	for w in ["b", "z"] {
+		let at = pick(xs, w)
+		if at < 0 {
+			println("none")
+			continue
+		}
+		println(xs[at])
+	}
+	for k in 0..<2 {
+		let at = last(xs)
+		println(f"{k} {xs[at]}")
+	}
+}

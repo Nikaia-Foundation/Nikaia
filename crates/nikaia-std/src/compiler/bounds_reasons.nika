@@ -59,9 +59,95 @@ fn blocked_index(
 		return reason_from_the_end()
 	}
 	if found == unbounded() && reads_a_field(index, words) {
+		// Under a loop guard `index < list.len()` the walk holds the upper
+		// half: what it lacks is the field's floor (#3313).
+		if guarded_above(
+			body,
+			id_of(base),
+			written_expression(words, index),
+			written_expression(words, base),
+			words,
+		) {
+			return reason_field_floor()
+		}
 		return reason_field_index()
 	}
 	return found
+}
+
+/// **A loop guarded by the site's own bound**: a `while` around the site (in
+/// its body or later in its condition) whose condition holds `index <
+/// list.len()`, both written as at the site (#3313).
+fn guarded_above(
+	block: ref Block,
+	site: u32,
+	index: ref String,
+	list: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for stmt in block.stmts {
+		let guarded = match stmt.node {
+			Stmt::While { cond, body } => (holds_site(body, site) || in_expr(cond, site))
+				&& capped_by_length(cond, index, list, words),
+			else => false,
+		}
+		if guarded {
+			return true
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if guarded_above(inner, site, index, list, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+fn in_expr(expr: ref Expr, site: u32) -> bool {
+	for e in check_visit_preorder(expr) {
+		if id_of(e) == site {
+			return true
+		}
+	}
+	return false
+}
+
+/// `index < list.len()` or `list.len() > index` among the parts of `cond`.
+fn capped_by_length(
+	cond: ref Expr,
+	index: ref String,
+	list: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for e in check_visit_preorder(cond) {
+		let found = match e {
+			Expr::Binary { op, lhs, rhs, .. } => (op == BinaryOp::Lt
+					&& written_expression(words, lhs) == index
+					&& length_of_list(rhs, list, words))
+				|| (op == BinaryOp::Gt
+						&& written_expression(words, rhs) == index
+						&& length_of_list(lhs, list, words)),
+			else => false,
+		}
+		if found {
+			return true
+		}
+	}
+	return false
+}
+
+/// `list.len()`, `list` written as at the site.
+fn length_of_list(
+	expr: ref Expr,
+	list: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return match expr {
+		Expr::MethodCall { receiver, method, args, .. } => args.is_empty()
+			&& words.resolve(method) == "len"
+			&& written_expression(words, receiver) == list,
+		else => false,
+	}
 }
 
 /// Whether `index` reads a field of a name or of a path of fields from one,
@@ -448,6 +534,10 @@ fn reason_from_the_end() -> String {
 
 fn reason_field_index() -> String {
 	return "an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would"
+}
+
+fn reason_field_floor() -> String {
+	return "an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-369 D4) would"
 }
 
 fn reason_call() -> String {
