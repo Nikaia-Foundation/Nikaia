@@ -1,9 +1,8 @@
 // **A `par_iter` stage whose lambda pauses asks the walk's admission before
 // each start** (ADR-async-v7 D18, D37, D50, #3510): a strategy given by
-// `admission:` that lets three run holds 10,000 tasks to three at once, and
-// without `admission:` or `limit:`, `std`'s strategy holds them to
-// `task::cores()` before the first ends. Before, every element started at
-// once, and `admission:` was dropped.
+// `admission:` that lets three run holds 10,000 tasks to three at once.
+// Without `admission:` or `limit:`, `std`'s strategy binds no window by
+// default (#3517), so every task starts. Before, `admission:` was dropped.
 use std::task
 use std::time
 
@@ -68,6 +67,5 @@ fn main() throws {
 		fn(acc, x) { acc + x },
 		fn(a, b) { a + b },
 	)
-	let cores = task::cores()
-	println(f"no options: sum {t}, at most cores before an end {d.most_before_an_end.get() <= cores}, fewer than all {d.most.get() < 10000}")
+	println(f"no options: sum {t}, all started before an end {d.most_before_an_end.get() == 10000}, all at once {d.most.get() == 10000}")
 }
