@@ -1,0 +1,37 @@
+// #3325: an arm that only reads the parts of `stmt.node` lends them, and an
+// arm that keeps one where `stmt` is not used again takes the field
+// without a refusal; another field of `stmt` stays readable.
+struct Ty { name: String }
+enum Node { Let { names: Vec[String], ty: Ty? }, Other }
+struct Sp { node: Node, label: String }
+
+fn make() -> String {
+	let mut s = String()
+	s.push_str("x")
+	s
+}
+
+fn sp() -> Sp {
+	Sp { node: Node::Let { names: [make()], ty: Ty { name: make() } }, label: make() }
+}
+
+fn main() throws {
+	let mut out: Vec[Sp] = []
+	let stmt = sp()
+	match stmt.node {
+		Node::Let { names, ty } => println(f"{names.len()} {ty == null}"),
+		else => {},
+	}
+	out.push(stmt)
+	let other = sp()
+	let mut kept: Vec[Ty] = []
+	match other.node {
+		Node::Let { ty, .. } => {
+			let t = ty ?? return
+			kept.push(t)
+		},
+		else => {},
+	}
+	println(other.label)
+	println(f"{out.len()} {kept.len()}")
+}
