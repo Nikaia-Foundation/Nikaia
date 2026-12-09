@@ -110,40 +110,41 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 1 000 000 rows, per row:
 
 | | instructions, 1 unit | mispredictions, 1 unit | instructions, 16 units | mispredictions, 16 units | tokens |
-| Rust, `naive` | 841.0 | 9.24 | 859.0 | 8.61 | 556 |
-| Nikaia, `naive.nika` | 359.0⁴ | 6.41 | 350.3⁴ | 6.71 | 375³ |
-| Rust, AI variant 1 (`ai1`) | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
-| Rust, AI variant 2 (`ai2`) | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
-| **Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust | 165.8¹² | 1.13 | 179.7¹² | 1.13 | 641² |
-| **Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust | 163.9¹² | 1.13 | 176.7¹² | 1.13 |  |
-| Nikaia optimized, `examples/1brc.nika`, overflow checks off | 163.9¹² | 1.13 | 176.7¹² | 1.13 |  |
-| **Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust | 141.4³ | 0.14 | 145.0³ | 0.14 | 1603³ |
-| **Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust | 94.3¹ | 0.14 | 94.3¹ | 0.14 |  |
-| Nikaia optimized, `fast.nika`, overflow checks off | 91.3³ | 0.14 | 91.3³ | 0.14 |  |
-| **Nikaia optimized**, `fast-unsafe.nika`: assumes believed, proved checks removed in `unsafe` Rust | 86.4¹ | 0.14 | 86.4¹ | 0.14 | 1981 |
-| Rust, AI variant 2 (`ai2`), `x86-64-v3` | 132.7 | 0.27 | 132.7 | 0.27 |  |
-| Nikaia safe, `fast.nika`, `x86-64-v3` | 136.4³ | 0.13 | 138.0³ | 0.14 |  |
-| Nikaia optimized, `fast.nika`, `x86-64-v3` | 88.2³ | 0.14 | 88.3³ | 0.14 |  |
-| Nikaia optimized, `fast-unsafe.nika`, `x86-64-v3` | 78.4³ | 0.14 | 78.4³ | 0.14 |  |
-| Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), 4 threads | 133.7 | 0.47 | 131.3 | 0.47 | 12907 |
+|---|---|---|---|---|---|
+| Rust, `naive`: the file read into a `String`, line by line, `split_once` at the `;`, `std`'s `HashMap` with its default hasher | 841.0 | 9.24 | 859.0 | 8.61 | 556 |
+| Nikaia, `naive.nika`: the same as `naive` in Nikaia, `fs::read_to_string`, `lines`, `find` at the `;`, `std`'s `HashMap` (Fx hash) | 359.0⁴ | 6.41 | 350.3⁴ | 6.71 | 375³ |
+| Rust, AI variant 1 (`ai1`): the file mapped, no UTF-8 check, one `memchr` search for the line ends, integer temperatures, a word hash | 270.9 | 3.70 | 312.4 | 3.61 | 879 |
+| Rust, AI variant 2 (`ai2`): the file mapped, no UTF-8 check, a SIMD search for the `;`, a branch-free temperature, its own table | 147.4 | 0.38 | 147.4 | 0.38 | 1775 |
+| **Nikaia safe**, `examples/1brc.nika`: the file described as a grammar and folded with `par_fold`, `std`'s `HashMap`, each row's name checked as UTF-8; every check kept, no `unsafe` in the emitted Rust | 166.6¹³ | 1.13 | 171.5¹³ | 1.83 | 641² |
+| **Nikaia optimized**, `examples/1brc.nika`: the same grammar and fold; proved checks removed in `unsafe` Rust | 163.0¹³ | 1.15 | 168.8¹³ | 1.13 |  |
+| Nikaia optimized, `examples/1brc.nika`, overflow checks off: the same, to show what the overflow checks cost | 163.9¹² | 1.13 | 176.7¹² | 1.13 |  |
+| **Nikaia safe**, `fast.nika`: the mapped file as `Bytes`, a SIMD search for the `;`, the name as two words keying its own table, a branch-free temperature, each station's name checked as UTF-8 once; every check kept, no `unsafe` in the emitted Rust | 141.4³ | 0.14 | 145.0³ | 0.14 | 1603³ |
+| **Nikaia optimized**, `fast.nika`: the same program; proved checks removed in `unsafe` Rust | 94.3¹ | 0.14 | 94.3¹ | 0.14 |  |
+| Nikaia optimized, `fast.nika`, overflow checks off: the same, to show what the overflow checks cost | 91.3³ | 0.14 | 91.3³ | 0.14 |  |
+| **Nikaia optimized**, `fast-unsafe.nika`: `fast.nika` plus the 1BRC format's guarantees as `assume`s (lengths, ranges, station count), crc32c where the CPU has it; assumes believed, proved checks removed in `unsafe` Rust | 86.4¹ | 0.14 | 86.4¹ | 0.14 | 1981 |
+| Rust, AI variant 2 (`ai2`), `x86-64-v3`: the same program, AVX2 and crc32c | 132.7 | 0.27 | 132.7 | 0.27 |  |
+| Nikaia safe, `fast.nika`, `x86-64-v3`: the same program built for AVX2 | 136.4³ | 0.13 | 138.0³ | 0.14 |  |
+| Nikaia optimized, `fast.nika`, `x86-64-v3`: the same program built for AVX2 | 88.2³ | 0.14 | 88.3³ | 0.14 |  |
+| Nikaia optimized, `fast-unsafe.nika`, `x86-64-v3`: the same program built for AVX2, hashing with crc32c | 78.4³ | 0.14 | 78.4³ | 0.14 |  |
+| Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), 4 threads: a piece of the mapped file per thread (`unsafe`), the `;` found a word at a time, the name's words as key into its own table, each station's name checked as UTF-8 once | 133.7 | 0.47 | 131.3 | 0.47 | 12907 |
 | Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), 1 thread | 133.1 | 0.47 | 130.8 | 0.48 | |
 | Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), `x86-64-v3`, 4 threads | 93.4 | 0.69 | 91.5 | 0.30 | |
 | Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), as its authors build it (`native`, fat LTO, 1 unit, `panic = "abort"`) | not countable with callgrind (AVX-512) | | | | |
 | Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc), its authors' profile at `x86-64-v3` | 92.2 | 0.69 | | | |
-| Rust, human: [sheplu `v12_pairs`](https://github.com/sheplu/1brc), on x86-64, 4 threads | 149.2 | 0.76 | 152.2 | 0.57 | at most 17654 |
+| Rust, human: [sheplu `v12_pairs`](https://github.com/sheplu/1brc), on x86-64, 4 threads: `pread` into a buffer per thread, two rows parsed interleaved, the `;` looked for in a fixed 16-byte window, its own table that grows | 149.2 | 0.76 | 152.2 | 0.57 | at most 17654 |
 | Rust, human: [sheplu `v12_pairs`](https://github.com/sheplu/1brc), on x86-64, 1 thread | 147.6 | 0.73 | 150.6 | 0.54 | |
 | Rust, human: [sheplu `v12_pairs`](https://github.com/sheplu/1brc), on x86-64, `x86-64-v3`, 4 threads | 132.0 | 0.57 | 131.3 | 0.69 | |
 | Rust, human: [sheplu `v12_pairs`](https://github.com/sheplu/1brc), on x86-64, as its authors build it (`native`, fat LTO, 1 unit, `panic = "abort"`) | not countable with callgrind (AVX-512) | | | | |
 | Rust, human: [sheplu `v12_pairs`](https://github.com/sheplu/1brc), on x86-64, its authors' profile at `x86-64-v3` | 131.7 | 0.57 | | | |
-| Rust, human: [automataIA `v20_safe`](https://github.com/automataIA/1brc-rs), 4 threads | 210.4 | 1.60 | 216.1 | 1.60 | 5961 |
+| Rust, human: [automataIA `v20_safe`](https://github.com/automataIA/1brc-rs), 4 threads: no `unsafe` (`forbid`), the file copied in through `std::io`, a piece per thread, `memchr`, `hashbrown` with `rapidhash` | 210.4 | 1.60 | 216.1 | 1.60 | 5961 |
 | Rust, human: [automataIA `v20_safe`](https://github.com/automataIA/1brc-rs), `x86-64-v3`, 4 threads | 185.2 | 1.60 | 190.9 | 1.60 | |
 | Rust, human: [automataIA `v20_safe`](https://github.com/automataIA/1brc-rs), as its authors build it (`native`, fat LTO, 1 unit, `panic = "abort"`) | not countable with callgrind (AVX-512) | | | | |
 | Rust, human: [automataIA `v20_safe`](https://github.com/automataIA/1brc-rs), its authors' profile at `x86-64-v3` | 187.7 | 1.60 | | | |
-| Rust, human: [automataIA `v16_flat_table`](https://github.com/automataIA/1brc-rs), derived and corrected, 4 threads | 208.0 | 0.57 | 208.0 | 0.57 | 3963 |
+| Rust, human: [automataIA `v16_flat_table`](https://github.com/automataIA/1brc-rs), derived and corrected, 4 threads: a piece of the mapped file per thread, its own flat table with the names inline as 32 bytes compared in one SIMD step | 208.0 | 0.57 | 208.0 | 0.57 | 3963 |
 | Rust, human: [automataIA `v16_flat_table`](https://github.com/automataIA/1brc-rs), derived and corrected, `x86-64-v3`, 4 threads | 197.7 | 0.57 | 197.7 | 0.57 | |
 | Rust, human: [automataIA `v16_flat_table`](https://github.com/automataIA/1brc-rs), derived and corrected, as its authors build it (`native`, fat LTO, 1 unit, `panic = "abort"`) | not countable with callgrind (AVX-512) | | | | |
 | Rust, human: [automataIA `v16_flat_table`](https://github.com/automataIA/1brc-rs), derived and corrected, its authors' profile at `x86-64-v3` | 198.6 | 0.57 | | | |
-| C++, human: [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), `g++ -O3`, `x86-64-v3`, 4 threads | 86.6 | 0.48 | 86.6 | 0.48 | 5412 |
+| C++, human: [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), `g++ -O3`, `x86-64-v3`, 4 threads: AVX2 throughout, a piece of the mapped file per thread, its own hash table comparing names as 32-byte vectors | 86.6 | 0.48 | 86.6 | 0.48 | 5412 |
 | C++, human: [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), `g++ -O3`, `x86-64-v3`, 1 thread | 81.4 | 0.46 | 81.4 | 0.46 | |
 | C++, human: [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), `g++ -O3`, as its authors build it (`native`) | not countable with callgrind (AVX-512) | | | | |
 
@@ -171,6 +172,8 @@ Nikaia 0.0.1194, rustc 1.97.0, Intel Xeon @ 2.10 GHz, 4 cores; callgrind,
 
 ¹² Counted on 2026-12-08 at Nikaia 0.0.1688 (4779a06f6) the way `brc.nika` builds and runs it, after a `par_fold` whose item always consumes input leaves out the zero-progress guard, a compare and a branch an item (winnow-grammar `may_be_empty`, pinned at its main 3a1f20e; #3345). Against the rows of footnote ¹¹, counted again just before at the pin 8fdaf9c (the same figures): 2.5 instructions a row fewer optimized and 2.6 fewer safe at 1 unit, one conditional branch a row fewer; at 16 units 1.5 more in both modes, the branch count the same, though the guard is gone from the loop there too: LLVM lays the 16-unit loop out otherwise. The same output.
 
+¹³ Counted on 2026-12-09 at develop 016abe224 the way `brc.nika` builds and runs it, with winnow-grammar pinned at its main c4833cf: an edge search that may stop short of its byte is no longer taken for an exact one (#75), a sink keeps room for up to 64 KiB (#78), and a fold's loop holds fewer registers (#79). Against the pin 3a1f20e of footnote ¹², counted again just before at the same commit: 0.9 instructions a row fewer optimized and 0.8 more safe at 1 unit, 7.8 fewer optimized and 8.1 fewer safe at 16 units, where the 1.5 a row the guard's removal had cost (#3504) are back and more. The overflow-checks-off row was not counted again. The same output.
+
 lehuyduc's rows and the daily history (`brc.nika --tsv`, 200 000 rows; #3470): lehuyduc's program disagrees with `naive` at 200 000 rows, natively as under callgrind, with or without `--trace-children`, at every build (`v3`, `v3-1`, `authors`), on one station: `Zenxanmivik=-40.0/5.9/50.0` where `naive` prints `6.0`. Its mean is 26894 tenths over 452 rows, exactly 5.95, a tie that the official rounding (`naive`'s, the Java baseline's `Math.round`) takes toward +infinity; lehuyduc computes `std::round((double)sum / 10.0 / cnt * 10.0)`, and the division lands just below 59.5, so it rounds down. Neither valgrind nor the fork is at fault, and the 1 000 000-row input of the table above holds no such tie. In `--tsv` a foreign program (`ai1`, `ai2`, `human-*`) that disagrees is left out of the rows with a `SKIP:` line on standard error, so the history has no `human-lehuyduc` row at 200 000 rows; a Nikaia program or `naive` that disagrees still stops the run.
 
 **Safe against optimized.** In the safe mode the emitted Rust holds no
@@ -182,7 +185,7 @@ than sheplu's `v12_pairs` (152.2, no `unsafe` on x86-64), 10 % more than
 beowolx (131.3, `unsafe` Rust); at `x86-64-v3` 138.0 against 88.3. The
 mispredictions stay at 0.14 at 16 units: the checks are never taken.
 `1brc.nika` is the same in both modes within 3 instructions at 16 units
-(179.7 safe, 176.7 optimized) and 2 at 1 unit (165.8, 163.9): the checks
+(171.5 safe, 168.8 optimized) and 4 at 1 unit (166.6, 163.0): the checks
 the optimized build drops there are few. Everywhere below, a Nikaia program without a
 mode is the optimized one.
 
@@ -191,7 +194,7 @@ instructions at both settings, from the same algorithm (below). Both read the
 temperature's digits as bytes; read as scalars, `naive.nika` ran 412.8 and
 401.4 a row, with 0.8 more mispredictions.
 
-Against AI variant 1, Nikaia runs 34 % fewer instructions at 1 unit and 41 %
+Against AI variant 1, Nikaia runs 40 % fewer instructions at 1 unit and 46 %
 fewer at 16 units, where AI variant 1 leaves its table's entry out of line.
 The mispredictions are under half of AI variant 1's at both settings. Nikaia's program is a
 quarter fewer tokens, with UTF-8 and every overflow checked
@@ -204,11 +207,11 @@ instructions within one, laid out differently.
 
 The mispredictions depend on where the code lies, the instructions do not:
 callgrind's simulated predictor is indexed by address. Every build of
-`1brc.nika` in the table stays at 1.13 to 1.79, under half of
+`1brc.nika` in the table stays at 1.13 to 1.83, under half of
 AI variant 1's 3.6 to 3.7.
 
-AI variant 2 runs 17 % fewer instructions than `1brc.nika` at 16 units and
-10 % fewer at 1 unit, and 0.38 mispredictions against 1.13 to 1.79, in 2.8 times its
+AI variant 2 runs 13 % fewer instructions than `1brc.nika` at 16 units and
+10 % fewer at 1 unit, and 0.38 mispredictions against 1.13 to 1.83, in 2.8 times its
 tokens, with `unsafe`, target-specific intrinsics and no UTF-8 check.
 
 `fast.nika` runs 36 % fewer instructions than AI variant 2 at both unit
@@ -406,41 +409,6 @@ The same algorithm on both sides; what differs is the default each language
 chose: the hasher, the UTF-8 check, and Nikaia's one-character pattern as a
 `char` (#617).
 
-## The scan alone
-
-`scan.nika` and `src/bin/scan.rs` find the separators of every row and nothing
-else: Nikaia by `find_all` over `bytes::ByteSet([';', '\n'])`, Rust the way
-`ai2.rs` does (the `;` by a vector compare, the `\n` from the temperature's
-shape). Both print the count of separators and the xor of their positions,
-the same bytes. Counted by hand, not by `brc.sh`: `cargo build --release -p
-brc-bench` with `RUSTFLAGS="-C target-cpu=..."`, `scan.nika` as a project's
-`src/main.nika` with `brc.sh`'s `nikaia.toml` at 16 units, `nikaia build
---cpu=...`, then `valgrind --tool=callgrind --branch-sim=yes` over 1 000 000
-rows.
-
-| per row | instructions | mispredictions |
-|---|---:|---:|
-| Rust, `scan.rs`, `x86-64` | 31.3 | 0.12 |
-| Nikaia, `scan.nika`, `x86-64` | 38.2 | 0.26 |
-| Rust, `scan.rs`, `x86-64-v3` | 29.4 | 0.01 |
-| Nikaia, `scan.nika`, `x86-64-v3` | 34.2 | 0.26 |
-
-The Nikaia rows are counted on the commit that fixes
-[#780](https://github.com/Nikaia-Foundation/Nikaia/issues/780); the Rust rows
-are from an earlier count of the same program. `scan.nika` takes
-`find_all`'s default, `Scan::ByBlock`. Its set is held in a variable, so each
-block looks up the set's way; the same set written at `find_all` counted 36.7
-at `x86-64` and 32.2 at `x86-64-v3` (Nikaia 0.0.1185).
-
-Per separator `find_all`'s `next` is a `tzcnt`, an add, the lowest bit cleared
-and the loop's test; per 64-byte block one length test, the set's kind (a
-jump table) and the compares. The rest of Nikaia's row is the program's: `n
-+= 1` keeps its overflow check, and `n` and `x` are stored at every
-separator because `println` takes their address. The mispredictions are one
-a block, where the separators of a block run out: their number varies, so
-the loop's exit is not predicted. `scan.rs` does not search for the `\n` at
-all, which a set search cannot know to skip.
-
 ## What is left to build
 
 | what | where | issue |
@@ -480,7 +448,6 @@ given machine, and `fast.nika` on every core is checked for its output only.
   programs, each a binary of its own.
 * `naive.nika` - the naive Nikaia program; `examples/1brc.nika` is the other.
 * `fast.nika` - the Nikaia program written for speed, against `ai2.rs`.
-* `scan.nika`, `src/bin/scan.rs` - the scan alone (above).
 * `src/bin/gen.rs` - the input: `gen <rows> <file>`.
 * `brc.nika` - builds everything, checks the outputs agree, counts, prints the
   table, or with `--tsv` the rows of the daily history (`tools/bench-history.nika`).

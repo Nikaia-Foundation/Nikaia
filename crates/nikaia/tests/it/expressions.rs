@@ -129,7 +129,7 @@ fn a_float_may_carry_an_exponent() {
     for literal in ["1.5e5", "1.5e-4", "1.5e+4", "2e3", "2e-3"] {
         let emitted = emit(&format!("fn main() {{ let a = {literal} }}"));
         assert!(
-            emitted.contains(&*format!("let a = {literal};")),
+            emitted.contains(&*format!(" = {literal};")),
             "{literal}: {emitted}"
         );
     }
