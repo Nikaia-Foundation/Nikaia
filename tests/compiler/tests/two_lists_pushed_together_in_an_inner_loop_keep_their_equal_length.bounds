@@ -1,0 +1,12 @@
+bounds in tests/two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length.nika: 7 indexes, 7 proved; 4 operations, 3 proved
+    12  queue[next]  proved
+    13  ways[next]   proved
+    14  next += 1    proved
+    16  calls[at]    proved
+    19  s + 1        checked: a name the loop on line 11 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    31  queue[next]  proved
+    32  ways[next]   proved
+    33  next += 1    proved
+    35  calls[at]    proved
+    38  row[j]       proved
+    39  j += 1       proved
