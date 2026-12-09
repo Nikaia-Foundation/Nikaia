@@ -1211,6 +1211,10 @@ async(detached) fn {
 let msg = rx.recv() // Waits (non-blocking yield) for the message
 ```
 
+**A send that never waits.** `tx.try_send(v)` puts the value in where there is room and never pauses: it is one queue operation, no wait point, so a `sync` body may call it. It answers `channel::TrySend[T]`: `Sent`, `Full(v)` where the channel had no room, or `Closed(v)` where the receiver is gone; a value that did not go in comes back, and the program decides what to do with it (keep it in a local list, drop it, count it). It is the way out of every feedback loop: a task that feeds its own queue, or one edge of a ring (ADR-wait-order-v1 D5).
+
+**A one-shot reply slot.** `let (slot, answer) = channel::reply[T]()` makes a filling end `channel::Reply[T]` and a waiting end `channel::Answer[T]`. `slot.fill(v)` takes the slot and never waits; `answer.wait()` is a wait point and hands back a `T?`, `null` where the slot was dropped unfilled. The filling end travels with a request (`requests.send(Request { key: 7, reply: slot })`), so a server answers each request without a channel back to every client (ADR-wait-order-v1 D4).
+
 ### 12.6. Data Parallelism (`par_iter`)
 `par_iter` (parallel iterator) runs the work per element of a list at once: computation on all CPU cores, and work that waits one task per element. It is the one form for fan-out over a collection whose values come back ([ADR-async-v7](adr/adr-async-v7.md) D24); a loop starts statement tasks only, which give no value (12.7, Part I 8.1.2).
 

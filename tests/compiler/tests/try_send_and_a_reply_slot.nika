@@ -1,0 +1,21 @@
+// `Sender.try_send` never waits: a full channel hands the value back, and a
+// one-shot reply slot answers its value, or `null` when its filling end is
+// dropped unfilled (ADR-wait-order-v1 D4, D5; #3530).
+use std::channel
+
+fn main() throws {
+    let (tx, rx) = channel::bounded[i64](1)
+    tx.send(1)
+    match tx.try_send(2) {
+        channel::TrySend::Sent => println("sent"),
+        channel::TrySend::Full(v) => println(f"full {v}"),
+        channel::TrySend::Closed(v) => println(f"closed {v}"),
+    }
+    let (slot, answer) = channel::reply[i64]()
+    async(detached) fn { slot.fill(42) }
+    println(f"{answer.wait() ?? 0}")
+    let (s2, a2) = channel::reply[i64]()
+    async(detached) fn { let _unfilled = s2 }
+    println(f"{a2.wait() ?? -1}")
+    println(f"{rx.recv() ?? 0}")
+}

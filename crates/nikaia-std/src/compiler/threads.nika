@@ -252,7 +252,10 @@ fn named_crossing(
 		Going::Foreign => true,
 		Going::Ours => false,
 	}
-	if one_of(CONTAINER_TYPES, base) {
+	// The two ends of a reply slot are containers too (ADR-wait-order-v1
+	// D4), by their qualified names, so a type of the program's own called
+	// `Reply` is not one.
+	if one_of(CONTAINER_TYPES, base) || name == "channel::Reply" || name == "channel::Answer" {
 		// A container with no arguments said nothing about what it holds.
 		let inside = if args.len() == 0 { Crossing::Undecided { part: ty.text() } } else {
 			all_of(args, walking, seen, depth)

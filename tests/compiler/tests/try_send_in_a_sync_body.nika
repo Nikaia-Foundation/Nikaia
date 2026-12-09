@@ -1,0 +1,20 @@
+// `try_send` is no suspension point, so a `sync` body may call it
+// (ADR-wait-order-v1 D5; #3530).
+use std::channel
+
+fn offer(tx: channel::Sender[i64], value: i64) -> String sync {
+    return match tx.try_send(value) {
+        channel::TrySend::Sent => "sent",
+        channel::TrySend::Full(back) => f"full {back}",
+        channel::TrySend::Closed(back) => f"closed {back}",
+    }
+}
+
+fn main() throws {
+    let (tx, rx) = channel::bounded[i64](2)
+    println(offer(tx, 1))
+    println(offer(tx, 2))
+    println(offer(tx, 3))
+    println(f"{rx.recv() ?? 0}")
+    println(offer(tx, 4))
+}

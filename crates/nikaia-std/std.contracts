@@ -7671,6 +7671,78 @@ panics = true
 touches = ["channel(self) write"]
 signature = "[T](self: ref channel::Receiver[T]) -> T?"
 
+# **A send that never waits** (ADR-wait-order-v1 D5): one queue operation, so
+# it is no suspension point and carries `sync`, and a `sync` body may call it.
+# A value that does not go in comes back in the answer, `Full` or `Closed`.
+# Put a value in where there is room, and never wait.
+#
+# A full channel hands the value back as `Full`, a channel whose receiver is
+# gone as `Closed`: the program decides what to do with it.
+[fn."channel::Sender::try_send"]
+pub = true
+panics = false
+sync = true
+keeps = ["value"]
+touches = ["channel(self) write"]
+signature = "[T](self: ref channel::Sender[T], value: ?) -> channel::TrySend[T]"
+
+# The payload is `?` for the reason `send`'s `value` is: the entry names no
+# type parameter for a variant, and the channel's item reaches it from the
+# matched value.
+# What a send that never waits did.
+#
+# `Sent`, or the value back: `Full` where the channel had no room, `Closed`
+# where its receiver is gone.
+[type."channel::TrySend"]
+pub = true
+variants = ["Sent", "Full(?)", "Closed(?)"]
+
+# **A one-shot reply slot** (ADR-wait-order-v1 D4): the filling end travels
+# with a request, the waiting end stays with whoever asked.
+# A one-shot reply slot: the end that fills it and the end that waits for it.
+[fn."channel::reply"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T]() -> (channel::Reply[T], channel::Answer[T])"
+
+# The filling end of a reply slot.
+#
+# It may travel inside a request; `fill` answers it once, and dropping it
+# unfilled answers `null`.
+[type."channel::Reply"]
+pub = true
+
+# The waiting end of a reply slot.
+#
+# `wait` hands back the value, or `null` where the slot was dropped unfilled.
+[type."channel::Answer"]
+pub = true
+
+# **Never waits** (D4), so `sync`; it takes the slot, so `self` is given, and
+# the value leaves the giver as a send's does (ADR-327 D9). No `touches`: what
+# the fill orders against is whatever the waiting end does, so it keeps its
+# place (fail closed).
+# Answer the slot, once, without waiting.
+[fn."channel::Reply::fill"]
+pub = true
+panics = false
+sync = true
+keeps = ["value"]
+signature = "[T](self: channel::Reply[T], value: ?)"
+
+# **A suspension point** (D4), so no `sync`; `panics` as `recv`'s, for the
+# value's deep size taken into the waiter's budget (ADR-327 D9).
+# The reply, or `null` where the slot was dropped unfilled.
+#
+# It gives the thread up rather than holding it, so other work runs while this
+# waits.
+[fn."channel::Answer::wait"]
+pub = true
+panics = true
+signature = "[T](self: ref channel::Answer[T]) -> T?"
+
 # --- The collections outside the prelude (ADR-313 D3) ------------------------
 #
 # **`HashMap` is the first thing outside the list**, and it is the name that

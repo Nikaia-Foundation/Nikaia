@@ -467,7 +467,7 @@ pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckW
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, expected: Vec<Ty>) -> Vec<Ty> {
-    if entry == "send" && expected.len() == 1 {
+    if (entry == "send" || entry == "try_send") && expected.len() == 1 {
         let item: Ty = match check_core_call_on_sender_item(state, world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return expected };
         let unsaid = matches!(*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }, Ty::Unknown | Ty::Var { .. });
         if unsaid { return vec![item]; }
@@ -787,7 +787,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_sent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, key: &str, args: &[Expr], found: &[Ty]) {
-    if key != "channel::Sender::send" || found.len() != 1 || args.len() != 1 { return; }
+    if key != "channel::Sender::send" && key != "channel::Sender::try_send" || found.len() != 1 || args.len() != 1 { return; }
     let name: String = match check_core_method_receiver_name(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
     let pair: i64 = match match state.flow.channel_ends.get(&local.id) {

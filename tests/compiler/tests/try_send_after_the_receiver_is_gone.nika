@@ -1,0 +1,21 @@
+// `try_send` answers `Closed`, with the value, once the receiving end is gone
+// (ADR-wait-order-v1 D5; #3530).
+use std::channel
+
+fn main() throws {
+    let (tx, rx) = channel::bounded[i64](4)
+    match tx.try_send(1) {
+        channel::TrySend::Sent => println("sent 1"),
+        channel::TrySend::Full(v) => println(f"full {v}"),
+        channel::TrySend::Closed(v) => println(f"closed {v}"),
+    }
+    if true {
+        let gone = rx
+        println(f"read {gone.recv() ?? 0}")
+    }
+    match tx.try_send(2) {
+        channel::TrySend::Sent => println("sent 2"),
+        channel::TrySend::Full(v) => println(f"full {v}"),
+        channel::TrySend::Closed(v) => println(f"closed {v}"),
+    }
+}

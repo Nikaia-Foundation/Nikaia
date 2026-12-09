@@ -1,0 +1,23 @@
+// A reply slot sent inside a request struct and filled by a server task
+// (ADR-wait-order-v1 D4; #3530).
+use std::channel
+
+struct Request {
+    key: i64,
+    reply: channel::Reply[i64],
+}
+
+fn main() throws {
+    let (requests, inbox) = channel::bounded[Request](4)
+    async(detached) fn {
+        while true {
+            let request = inbox.recv() ?? break
+            request.reply.fill(request.key * 10)
+        }
+    }
+    for key in [1, 2, 3] {
+        let (slot, answer) = channel::reply[i64]()
+        requests.send(Request { key: key, reply: slot })
+        println(f"{key} -> {answer.wait() ?? -1}")
+    }
+}
