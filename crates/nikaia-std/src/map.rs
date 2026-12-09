@@ -170,9 +170,9 @@ macro_rules! with_key {
                     }
                     _ => {
                         let $hash = if fast && slice {
-                            runtime::fx_slice(q)
+                            runtime::long_slice_hash(q)
                         } else if fast {
-                            runtime::fx_text(q)
+                            runtime::long_text_hash(q)
                         } else {
                             hash_builder.hash_one(query)
                         };
