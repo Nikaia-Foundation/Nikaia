@@ -10,7 +10,7 @@ fn work(n: i64, ended: SharedMut[i64]) throws {
 
 fn total(ended: SharedMut[i64]) throws {
 	if ended.get() == 0 {
-		for i in 1..4 {
+		for i in 1..<5 {
 			async work(i, ended)
 		}
 	}
