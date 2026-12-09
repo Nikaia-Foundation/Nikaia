@@ -121,10 +121,6 @@ fn brc_over_text() -> std::string::String {
         ("name: ref Bytes,", "name: String,"),
         ("HashMap[ref Bytes, Stats]", "HashMap[String, Stats]"),
         (
-            "fn record(mut self, keep m: Reading)",
-            "fn record(mut self, m: Reading)",
-        ),
-        (
             "let bytes: Bytes = data\n    let totals = Measurements::file(bytes)",
             "let totals = Measurements::file(data)",
         ),

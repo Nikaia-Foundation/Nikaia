@@ -137,7 +137,7 @@ impl Summary {
         return Summary { stations: collections::HashMap() }
     }
 
-    fn record(mut self, keep m: Reading) {
+    fn record(mut self, m: Reading) {
         self.stations
             .entry(m.name)
             .and_modify fn (stats) { stats.add(m.temp) }
