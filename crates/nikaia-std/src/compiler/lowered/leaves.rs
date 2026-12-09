@@ -73,7 +73,7 @@ pub(crate) fn leaves_within(expr: &Expr, throwing: &mut dyn FnMut(&Expr) -> bool
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); leaves_within(lhs, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) || leaves_within(rhs, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); leaves_within(expr, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); leaves_within(inner, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); leaves_within(inner, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); leaves_within(inner, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); leaves_within(inner, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); leaves_within(expr, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); leaves_within(base, &mut &mut *throwing, &mut &mut *holes_of, with_continue, in_loop) },

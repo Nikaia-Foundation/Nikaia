@@ -1296,7 +1296,7 @@ fn check_deferred_expr(
 		},
 		// A lambda or a task that names the handle hands it on; one that
 		// does not leaves the paths as they are, a `return` in it being its own.
-		Expr::Closure { .. } | Expr::Spawn { .. } | Expr::Async(_, _, _, _) => {
+		Expr::Closure { .. } | Expr::Spawn { .. } | Expr::Async(_, _, _, _, _) => {
 			if check_crossings_named_in(world, name, expr) {
 				return check_deferred_none()
 			}

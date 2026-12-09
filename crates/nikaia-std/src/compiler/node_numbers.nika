@@ -845,11 +845,12 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			let id2 = numbers_id(id, st)
 			return Expr::Try(numbers_expr(inner, st), id2)
 		},
-		Expr::Async(inner, id, within, admission) => {
+		Expr::Async(inner, id, within, admission, on) => {
 			let id2 = numbers_id(id, st)
 			let within2 = numbers_maybe_expr(within, st)
 			let admission2 = numbers_maybe_expr(admission, st)
-			return Expr::Async(numbers_expr(inner, st), id2, within2, admission2)
+			let on2 = numbers_maybe_expr(on, st)
+			return Expr::Async(numbers_expr(inner, st), id2, within2, admission2, on2)
 		},
 		Expr::Throw(inner, id) => {
 			let id2 = numbers_id(id, st)

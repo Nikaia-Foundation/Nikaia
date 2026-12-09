@@ -69,7 +69,7 @@ pub(crate) fn call_callee_name(words: &winnow_grammar::InternerContext, aliases:
             let inner = nikaia_std::boxed::open(inner);
             return call_callee_name(words, aliases, inner);
         },
-        Expr::Async(inner, _, _, _) => {
+        Expr::Async(inner, _, _, _, _) => {
             let inner = nikaia_std::boxed::open(inner);
             return call_callee_name(words, aliases, inner);
         },

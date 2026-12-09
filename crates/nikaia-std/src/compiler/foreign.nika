@@ -321,7 +321,7 @@ fn expression_paths(
 		}),
 		// An `async` form waits for the tasks it starts (ADR-288 D1, D32, as
 		// ADR-async-v7 cites them), so a body holding one is not `sync`.
-		Expr::Async(_, _, _, _) => found.seen.push(Seen::Joins {
+		Expr::Async(_, _, _, _, _) => found.seen.push(Seen::Joins {
 			construct: "async",
 			span: span.clone(),
 		}),
@@ -410,7 +410,7 @@ fn expression_paths(
 			root_at,
 			found,
 		),
-		Expr::Async(inner, _, _, _) => expression_paths(
+		Expr::Async(inner, _, _, _, _) => expression_paths(
 			inner,
 			span,
 			names,
@@ -684,7 +684,7 @@ fn expression_blocks(
 			found,
 		),
 		Expr::Try(inner, _) => expression_blocks(inner, names, unaliased, holes_of, root_at, found),
-		Expr::Async(inner, _, _, _) => expression_blocks(
+		Expr::Async(inner, _, _, _, _) => expression_blocks(
 			inner,
 			names,
 			unaliased,

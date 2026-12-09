@@ -124,7 +124,7 @@ fn call_callee_name(
 		Expr::Try(inner, _) => {
 			return call_callee_name(words, aliases, inner)
 		},
-		Expr::Async(inner, _, _, _) => {
+		Expr::Async(inner, _, _, _, _) => {
 			return call_callee_name(words, aliases, inner)
 		},
 		else => {},

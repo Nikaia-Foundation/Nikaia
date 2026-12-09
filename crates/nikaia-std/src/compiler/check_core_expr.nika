@@ -115,7 +115,7 @@ fn check_core_expr[H: CheckHost](
 	check_narrow_reads_of_the_maybe(state, expr)
 	let said_before = state.flow.unknown_said
 	let walked = match expr {
-		Expr::Async(_, _, _, _) => check_core_task_walked(state, world, host, expr, span),
+		Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
 		else => check_core_value_of(state, world, host, expr, span),
 	}
 	let said_inside = state.flow.unknown_said > said_before
@@ -673,9 +673,10 @@ fn check_core_value_of[H: CheckHost](
 		// **`async e`** (ADR-async-v7 D6, D10): the value is `e`'s, a lambda's
 		// the lambda's result, since the lambda is run as the task; no jump
 		// leaves it (`NK1132`). Its wait point is the block's (`check_async_block`).
-		Expr::Async(inner, _, within, admission) => {
+		Expr::Async(inner, _, within, admission, on) => {
 			check_core_async_within(state, world, host, within, span)
 			check_core_async_admission(state, world, host, admission, span)
+			check_core_async_on(state, world, host, on, span)
 			// **Not inside a door** (Part I 8.1.2, `NK2203`): said once, at
 			// the outermost form.
 			let held = state.inside_a_door
@@ -1572,6 +1573,31 @@ fn check_core_async_admission[H: CheckHost](
 		["The strategy decides when a task of the form starts, through its `decide` method (ADR-async-v7 D18)."],
 		f"Write `impl task::Admission for {named} {{ … }}`, or pass a type that already has one.",
 	))
+}
+
+/// **`on: s` is a `task::Steps`** (ADR-steps-v1 D1): the stepper the task
+/// runs on, one step per tick. The task holds a handle to it, so the stepper
+/// lives as long as the group's end needs it to tick (D8).
+fn check_core_async_on[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	on: ref Expr?,
+	span: ref Span,
+) sync {
+	let s = on ?? return
+	let walked = check_core_expr(state, world, host, s, span)
+	let want = Ty::Named { name: "task::Steps", args: [], view: false }
+	state.expect_type(
+		world,
+		walked,
+		want,
+		span,
+		"argument",
+		fn(found_text, wanted_text) {
+			f"This stepper is `{found_text}`, but `on:` takes a `{wanted_text}`."
+		},
+	)
 }
 
 /// Whether `limit:` is the literal `1`: the tasks run one at a time (D15).

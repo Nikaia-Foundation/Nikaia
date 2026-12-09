@@ -1501,7 +1501,7 @@ impl EmitState {
 		// the task's value or its failure, in the box.
 		let mut fallback = false
 		match guarded_expr {
-			Expr::Async(_, _, _, _) => {
+			Expr::Async(_, _, _, _, _) => {
 				fallback = true
 			},
 			else => {},

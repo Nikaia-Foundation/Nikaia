@@ -619,7 +619,7 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); thrown_in(expr, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); thrown_in(inner, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
-        Expr::Async(inner, _, within, _) => {
+        Expr::Async(inner, _, within, _, _) => {
             let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within);
             let waited = out.task_caught;
             if !waited { out.direct.extend(contribution_of(expr).errors.iter().cloned()); }
@@ -655,7 +655,7 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
             if !caught { out.named = fatal_named(handler, names); }
             let task_outer = out.task_caught;
             out.task_caught = match expr {
-                Expr::Async(_, _, _, _) => into_the_handler,
+                Expr::Async(_, _, _, _, _) => into_the_handler,
                 _ => caught,
             };
             thrown_in(expr, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, into_the_handler, out);
@@ -706,7 +706,7 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
         Expr::Unsafe(block, _) => { thrown_in_block(block, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::Closure { body, .. } => { thrown_in_block(body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::Spawn { .. } => { },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); thrown_in_blocks(inner, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); thrown_in_blocks(inner, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::Tuple(parts, _) => { for part in parts.iter() { thrown_in_blocks(part, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -733,7 +733,7 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             let fallback_of_a_value_task = match expr {
-                Expr::Async(_, _, _, _) => !passes_on(handler, names, &mut &mut *holes_of, &mut &mut *contribution_of),
+                Expr::Async(_, _, _, _, _) => !passes_on(handler, names, &mut &mut *holes_of, &mut &mut *contribution_of),
                 _ => false,
             };
             if !fallback_of_a_value_task { thrown_in_blocks(expr, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); }

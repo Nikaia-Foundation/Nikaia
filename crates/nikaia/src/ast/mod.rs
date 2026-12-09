@@ -84,7 +84,7 @@ fn id_slot(expr: &mut Expr) -> &mut NodeId {
         | Expr::Select(_, slot, _, _, _, _)
         | Expr::Path(_, slot)
         | Expr::Try(_, slot)
-        | Expr::Async(_, slot, _, _)
+        | Expr::Async(_, slot, _, _, _)
         | Expr::AsyncGroup(_, slot, _, _, _)
         | Expr::Throw(_, slot)
         | Expr::Return(_, slot)

@@ -48,6 +48,23 @@ mod lowered {
     #[allow(unused_imports)]
     use crate::time::{DurationExt, DurationIn};
     include!("task.rs");
+
+    /// What the emitted guard of a group's stepper tasks reads of a
+    /// `task::Steps` (ADR-steps-v1 D1, D8, `super::OnSteps`).
+    impl Steps {
+        /// The platform stepper the tasks start on.
+        #[doc(hidden)]
+        pub fn on_stepper(&self) -> &crate::rt::exec::Stepper {
+            &self.raw
+        }
+
+        /// The game clock moved straight to the next sleeper's time, where
+        /// one waits (the group-end rule, `task.nika`).
+        #[doc(hidden)]
+        pub fn on_next_sleeper(&self) -> bool {
+            self.to_next_sleeper()
+        }
+    }
 }
 pub use lowered::{Adaptive, Admission, Decision, Load, StepClock, Steps};
 
@@ -2354,6 +2371,122 @@ impl<E: From<Crashed>> Receiver<E> for Scope<'_, '_, E> {
 
     fn unread(&self, at: usize, error: E) {
         self.seen.borrow_mut().failed.push((at, error));
+    }
+}
+
+/// **The tasks a statement started `on:` a stepper** (ADR-steps-v1 D1, D3,
+/// D8; ADR-platform-layer-v1): a cell of the block the emitted code
+/// declares before the statement, after what the tasks borrow. Each is a
+/// child of the group (async-v7 D1): it takes its place in start order, and
+/// its failure or crash reaches the group as an unread one, after the tick
+/// that reported it. [`OnSteps::finish`], at the block's end, ticks the
+/// stepper until the tasks have ended, the game clock moved straight to the
+/// next sleeper's time after each tick (`task::Steps::to_next_sleeper`);
+/// a throw out of the block still reaches it (async-v7 D21: early exit
+/// waits), and only a panic's unwind drops the cell unfinished, which takes
+/// the tasks off the stepper first, while what they borrow still lives.
+pub struct OnSteps<'g, E> {
+    group: std::cell::Cell<Option<&'g dyn Receiver<E>>>,
+    /// The stepper of each task started, and its number there.
+    started: std::cell::RefCell<Vec<(Steps, usize)>>,
+    /// The failures the tasks ended with, by their place in the group.
+    failed: OnStepsFailed<E>,
+}
+
+/// The failures of an [`OnSteps`]' tasks, by their place in the group: a
+/// thrown error, or a crash.
+type OnStepsFailed<E> = std::rc::Rc<std::cell::RefCell<Vec<(usize, Result<E, Crashed>)>>>;
+
+impl<'g, E: std::fmt::Display + 'static> OnSteps<'g, E> {
+    /// A cell with no task.
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        OnSteps {
+            group: std::cell::Cell::new(None),
+            started: std::cell::RefCell::new(Vec::new()),
+            failed: std::rc::Rc::new(std::cell::RefCell::new(Vec::new())),
+        }
+    }
+
+    /// **`async(on: s) e`** (ADR-steps-v1 D1): `body`, its lifetime erased
+    /// as a group task's (ADR-218 D4), starts on `steps`; it runs at the
+    /// next tick. A crash in the group before cancels it unstarted.
+    pub fn start(
+        &self,
+        group: &'g dyn Receiver<E>,
+        steps: &Steps,
+        body: crate::joined::Body<Result<(), E>>,
+    ) {
+        self.group.set(Some(group));
+        let Some(at) = group.place() else { return };
+        let failed = self.failed.clone();
+        let number = steps.on_stepper().start(async move {
+            let (message, failure) = match caught_paused(body).await {
+                Ok(Ok(())) => return None,
+                Ok(Err(error)) => (error.to_string(), Ok(error)),
+                Err(crash) => (crash.to_string(), Err(crash)),
+            };
+            failed.borrow_mut().push((at, failure));
+            Some(crate::block::Text::from(message))
+        });
+        self.started.borrow_mut().push((steps.clone(), number));
+    }
+
+    /// **The block's end** (ADR-steps-v1 D8): ticks the stepper until the
+    /// tasks have ended, moving the game clock straight to the next
+    /// sleeper's time after each tick that left one waiting. Where nothing
+    /// on the stepper can move them on, they wait for something outside it,
+    /// and are polled again after a short real pause. Then their failures
+    /// reach the group.
+    pub async fn finish(&self) {
+        loop {
+            let next = self
+                .started
+                .borrow()
+                .iter()
+                .find(|(steps, number)| steps.on_stepper().running(*number))
+                .map(|(steps, _)| steps.clone());
+            let Some(steps) = next else { break };
+            let stepper = steps.on_stepper();
+            let report = stepper.tick();
+            let waiting: Vec<usize> = self
+                .started
+                .borrow()
+                .iter()
+                .filter(|(own, number)| own.on_stepper() == stepper && stepper.running(*number))
+                .map(|(_, number)| *number)
+                .collect();
+            if waiting.is_empty() || steps.on_next_sleeper() || report.ran > 0 {
+                continue;
+            }
+            for number in waiting {
+                stepper.wake(number);
+            }
+            crate::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+        self.started.borrow_mut().clear();
+        let Some(group) = self.group.get() else {
+            return;
+        };
+        for (at, failure) in self.failed.borrow_mut().drain(..) {
+            match failure {
+                Ok(error) => group.unread(at, error),
+                Err(crash) => {
+                    group.crashed(at);
+                    group.unread_crash(at, crash);
+                }
+            }
+        }
+    }
+}
+
+/// Leaving the block early takes the tasks off their stepper (ADR-steps-v1
+/// D8): none runs again once what it borrows is gone.
+impl<E> Drop for OnSteps<'_, E> {
+    fn drop(&mut self) {
+        for (steps, number) in self.started.get_mut().drain(..) {
+            steps.on_stepper().forget(number);
+        }
     }
 }
 

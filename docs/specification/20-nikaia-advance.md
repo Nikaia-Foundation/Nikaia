@@ -841,7 +841,7 @@ The syntax is identical at every number of workers. A function definition carrie
 
 User code is written in direct style: nothing marks where it pauses. The compiler places the suspension points. `await` is not a word of the language, and `async` never marks a function: it starts a task (Part I 8.1.2).
 
-**`task::yield()`** gives the thread up once without waiting for anything. It is a suspension point: the calling task goes behind the tasks that are ready and goes on when it is polled again. It takes no time and says nothing about which task runs in between. At one worker the other ready tasks of the thread run first; at more than one it hands its worker only to the tasks ready on that worker, and a task on another worker runs at the same time anyway.
+**`task::yield()`** gives the thread up once without waiting for anything. It is a suspension point: the calling task goes behind the tasks that are ready and goes on when it is polled again. It takes no time and says nothing about which task runs in between. At one worker the other ready tasks of the thread run first; at more than one it hands its worker only to the tasks ready on that worker, and a task on another worker runs at the same time anyway. Inside a task started on a stepper (12.7) it ends the task's turn in the current tick, and the task goes on at the next `s.tick()` ([ADR-steps-v1](adr/adr-steps-v1.md) D4).
 
 ### 11.2. Parallelism via `async`
 Calling a function runs it now. A task that runs concurrently or in parallel is started with `async` (Part I 8.1.2). This section is about the free task, `async(detached)` (Part I 8.2), which may outlive the function that starts it; a child task borrows and is waited for by its group, so the crossing rules below ask only what it hands back (Part III C.5).
@@ -1299,6 +1299,23 @@ async(limit: 4) {
         async index::add(path, text)    // one task per element, at most 4 at once
     }
 }                                       // every task has ended here
+```
+
+**A task on a stepper, `async(on: s)`**, runs one step at a time ([ADR-steps-v1](adr/adr-steps-v1.md)). `s` is a `task::Steps`, made by `task::Steps()`; `on:` is one more option of `async`, beside `limit:`, `within:` and `admission:`, and its operand must outlive the group. The task is an ordinary child of the group it is written in: it may borrow the group's locals, and its failure reaches the group's receiver. It runs only inside `s.tick()`, on the thread that calls it, never on the pool: a tick polls each ready task of `s` in the order they became ready until each waits or ends, a task woken in the tick runs in it, and the tick returns a `task::TickReport` (`ran`, `ended`, `waiting`, and the messages of the `failures` that arrived in it, which still go to the group as well). `task::yield()` in such a task waits for the next tick. The game clock, `s.clock()`, a `task::StepClock`, moves only by `s.advance(d)`; `clock.sleep(d)` waits until it has moved by `d`, and the real clock stays real. Where a group reaches its end while tasks it started `on:` a stepper still wait, its end ticks the stepper until they have ended, moving the game clock each time straight to the next sleeper's time; a group left by a throw does the same before the throw leaves (early exit waits, [ADR-async-v7](adr/adr-async-v7.md) D21), and only a panic's unwind takes its tasks off the stepper instead, so none runs again once what it borrows is gone. `async(on: s)` is written as a statement, `async(on: s) e` or `async(on: s) { ... }` (the block is the task's body); its value form, `async(deferred)` with it, and a function that never pauses refuse it for now.
+
+```nika
+let s = task::Steps()
+let clock = s.clock()
+async(on: s) {
+    println("a")
+    task::yield()                 // the rest runs at the next tick
+    clock.sleep(500.millis())     // waits for the game clock, not the real one
+    println("b")
+}
+s.tick()                          // prints a
+s.advance(500.millis())
+s.tick()                          // the task sleeps from here
+                                  // the group's end ticks it on: prints b
 ```
 
 ### 12.8. Supervision Trees

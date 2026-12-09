@@ -752,7 +752,7 @@ impl EmitState {
 				block,
 			),
 			Expr::Try(inner, _) => return self.branch_can_fail(world, statement, inner),
-			Expr::Async(inner, _, _, _) => return self.branch_can_fail(world, statement, inner),
+			Expr::Async(inner, _, _, _, _) => return self.branch_can_fail(world, statement, inner),
 			Expr::Unary { expr, .. } => return self.branch_can_fail(world, statement, expr),
 			Expr::Binary { lhs, rhs, .. } => {
 				return self.branch_can_fail(world, statement, lhs)
@@ -1062,7 +1062,7 @@ fn emit_choice_leaves(value: ref Expr, mut out: Vec[ref Expr]) {
 /// `lets`, outermost first.
 fn either_catch_value(value: ref Expr, mut lets: Vec[ref Block]) -> ref Expr {
 	match value {
-		Expr::Async(inner, _, _, _) => return either_catch_value(inner, lets),
+		Expr::Async(inner, _, _, _, _) => return either_catch_value(inner, lets),
 		Expr::AsyncGroup(block, _, _, _, _) => {
 			let tail = tail_value_of(block) ?? return value
 			lets.push(block)

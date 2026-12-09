@@ -774,7 +774,7 @@ impl EmitState {
         }
         let mut fallback = false;
         match guarded_expr {
-            Expr::Async(_, _, _, _) => { fallback = true; },
+            Expr::Async(_, _, _, _, _) => { fallback = true; },
             _ => { },
         }
         let nested = !joined && !fallback && (self.emit_catch_nests_a_failure(world, guarded_expr) || emit_catch_reads_a_pending(world, &walk, guarded_expr));

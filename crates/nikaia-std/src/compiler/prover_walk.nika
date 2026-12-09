@@ -3350,6 +3350,11 @@ fn prover_for(
 		inner.rebind(walk.arena, n)
 		inner.maps.remove(n)
 		inner.carry(n, carried)
+		// A tuple pattern binds a part of each element, not the element the
+		// whole list is checked by (D18 item 3, #3131).
+		if carried != null && bindings.len() == 1 {
+			inner.carried_each.insert(n.clone())
+		}
 		if tainted {
 			let source = outside_source(
 				iter,
@@ -5787,7 +5792,7 @@ fn prover_calls_in(
 			written_of,
 			condition,
 		),
-		Expr::Async(inner, _, _, _) => prover_calls_in(
+		Expr::Async(inner, _, _, _, _) => prover_calls_in(
 			walk,
 			inner,
 			span,
@@ -7249,6 +7254,7 @@ fn raw_sink_through(
 			match raw_sink_carried_param(
 				walk,
 				sink.guard,
+				sink.kind,
 				part,
 				scope,
 				at,
@@ -7538,6 +7544,7 @@ fn raw_sink_checked_part(
 		match raw_sink_carried_param(
 			walk,
 			sink.guard,
+			sink.kind,
 			part,
 			scope,
 			at,
@@ -7571,10 +7578,13 @@ fn raw_sink_option_checked(walk: ref ProverWalk, at: ref ProverWhere) -> bool {
 /// **The function and the parameter's place a sink's part reads**
 /// (#2354, #2773): a part that is not from outside here, not a whole number
 /// the walk follows, and not passed by the sink's guard, that reads a
-/// parameter of the free function it stands in.
+/// parameter of the free function it stands in. The start of one argument
+/// that picks an element of a list parameter is left out
+/// (`raw_sink_picked_element`, #3131).
 fn raw_sink_carried_param(
 	mut walk: ProverWalk,
 	guard: ref String,
+	kind: ref String,
 	part: ref Expr,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -7605,10 +7615,32 @@ fn raw_sink_carried_param(
 	let function = free_function(program, words, owner) ?? return null
 	for (k, name) in function.params.iter().enumerate() {
 		if name == from {
+			if raw_sink_picked_element(kind, function.texts.get(k) ?? false, part, scope, words) {
+				return null
+			}
 			return (owner, k)
 		}
 	}
 	return null
+}
+
+/// **The start of one argument that picks an element of a list
+/// parameter** (#3131): `e = args[i + 1]`, `let e = args[1]`. Checked at
+/// the call it would be that whole list, the elements the function never
+/// puts in too, so it is left out; an element a `for` binds stands for
+/// each element, and the whole list is checked (`ProverScope::carried_each`).
+fn raw_sink_picked_element(
+	kind: ref String,
+	text: bool,
+	part: ref Expr,
+	scope: ref ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	if kind != "option" || text {
+		return false
+	}
+	let name = raw_sink_name(part, words) ?? return true
+	return !scope.carried_each.contains(name)
 }
 
 /// **The note of an `NK1308` no run-time check can stand for**
@@ -7703,6 +7735,15 @@ fn raw_sink_part(
 		}
 	}
 	if index < 0 {
+		return
+	}
+	if raw_sink_picked_element(
+		sink.kind,
+		function.texts.get(index) ?? false,
+		part,
+		scope,
+		words,
+	) {
 		return
 	}
 	let carried = ParamSink {
@@ -7898,6 +7939,41 @@ fn raw_sink_finding(
 /// the walk saw every value from outside pushed into it proved
 /// (`ProverState::option_lists`). `through` follows the sink's name where
 /// the list reaches it through a call (`, through `f``).
+/// The items of a list literal, or of the list literals every branch of an
+/// `if` gives (`if s { [a, b] } else { [b] }`, `else if` too); `null` for
+/// any other value (D18 item 3, #3131).
+fn raw_sink_literal_items(value: ref Expr) -> Vec[ref Expr]? {
+	match value {
+		Expr::ListLit { items, .. } => {
+			let mut all: Vec[ref Expr] = []
+			for item in items {
+				all.push(item)
+			}
+			return all
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return null
+			let mut all: Vec[ref Expr] = []
+			for branch in [then_branch, other] {
+				if branch.stmts.len() != 1 {
+					return null
+				}
+				match branch.stmts[0].node {
+					Stmt::Expr(tail) => {
+						let inner = raw_sink_literal_items(tail) ?? return null
+						for item in inner {
+							all.push(item)
+						}
+					},
+					else => return null,
+				}
+			}
+			return all
+		},
+		else => return null,
+	}
+}
+
 fn raw_sink_options(
 	mut walk: ProverWalk,
 	list: ref Expr,
@@ -8939,33 +9015,33 @@ fn raw_sink_option_list(
 			if names.len() != 1 {
 				return
 			}
-			match value {
-				Expr::ListLit { items, .. } => {
-					let mut state = 0
-					for item in items {
-						if state == 0 {
-							state = raw_sink_option_pushed(
-								walk,
-								words.resolve(names[0]),
-								item,
-								scope,
-								words,
-								library,
-								holes_of,
-								ask,
-								written_of,
-							)
-						}
+			// A list literal, or an `if` whose branches each give one
+			// (`if s { ["--stats", engine, path] } else { [engine, path] }`),
+			// is judged item by item (D18 item 3, #3131).
+			let found = raw_sink_literal_items(value)
+			if found != null {
+				let items = found ?? []
+				let mut state = 0
+				for item in items {
+					if state == 0 {
+						state = raw_sink_option_pushed(
+							walk,
+							words.resolve(names[0]),
+							item,
+							scope,
+							words,
+							library,
+							holes_of,
+							ask,
+							written_of,
+						)
 					}
-					walk.state.option_lists.insert(words.resolve(names[0]).clone(), state)
-				},
-				else => {
-					// A call of a function that hands back a list whose
-					// every element starts proved (`OutsideProof::lists`).
-					if raw_sink_operand_call(walk, value, words) {
-						walk.state.option_lists.insert(words.resolve(names[0]).clone(), 0)
-					}
-				},
+				}
+				walk.state.option_lists.insert(words.resolve(names[0]).clone(), state)
+			} else if raw_sink_operand_call(walk, value, words) {
+				// A call of a function that hands back a list whose
+				// every element starts proved (`OutsideProof::lists`).
+				walk.state.option_lists.insert(words.resolve(names[0]).clone(), 0)
 			}
 		},
 		Stmt::Assign { target, op, value, .. } => {

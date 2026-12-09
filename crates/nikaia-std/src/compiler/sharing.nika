@@ -2229,8 +2229,9 @@ fn sharing_expression(
 		}
 		Expr::Unary { expr, .. } => sharing_expression(expr, asked, holes_of, ty_of, walk),
 		Expr::Try(inner, _) => sharing_expression(inner, asked, holes_of, ty_of, walk),
-		Expr::Async(inner, id, within, admission) => {
+		Expr::Async(inner, id, within, admission, on) => {
 			sharing_option(within, asked, holes_of, ty_of, walk)
+			sharing_option(on, asked, holes_of, ty_of, walk)
 			sharing_admission(admission, asked, holes_of, ty_of, walk)
 			// **A child task that may run on the pool is a crossing**
 			// (ADR-async-v7 D20, #3040, #3042): what it uses, a thread of the

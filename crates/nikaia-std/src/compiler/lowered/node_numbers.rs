@@ -533,12 +533,13 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let id2 = numbers_id(id, st);
             return Expr::Try(nikaia_std::block::Boxed::new(numbers_expr(inner, st)), id2);
         },
-        Expr::Async(inner, id, within, admission) => {
-            let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
+        Expr::Async(inner, id, within, admission, on) => {
+            let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let on = nikaia_std::boxed::open(on);
             let id2 = numbers_id(id, st);
             let within2 = numbers_maybe_expr(within, st);
             let admission2 = numbers_maybe_expr(admission, st);
-            return Expr::Async(nikaia_std::block::Boxed::new(numbers_expr(inner, st)), id2, nikaia_std::block::Boxed::new(within2), nikaia_std::block::Boxed::new(admission2));
+            let on2 = numbers_maybe_expr(on, st);
+            return Expr::Async(nikaia_std::block::Boxed::new(numbers_expr(inner, st)), id2, nikaia_std::block::Boxed::new(within2), nikaia_std::block::Boxed::new(admission2), nikaia_std::block::Boxed::new(on2));
         },
         Expr::Throw(inner, id) => {
             let inner = nikaia_std::boxed::open(inner);

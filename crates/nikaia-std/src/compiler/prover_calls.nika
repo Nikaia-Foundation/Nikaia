@@ -421,7 +421,7 @@ fn from_outside(
 			|| from_outside(rhs, tainted, words, library, state, holes_of),
 		Expr::Unary { expr, .. } => from_outside(expr, tainted, words, library, state, holes_of),
 		Expr::Try(inner, _) => from_outside(inner, tainted, words, library, state, holes_of),
-		Expr::Async(inner, _, _, _) => from_outside(
+		Expr::Async(inner, _, _, _, _) => from_outside(
 			inner,
 			tainted,
 			words,

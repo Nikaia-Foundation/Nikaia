@@ -468,6 +468,9 @@ pub struct EmitWalk {
 	/// that starts one task, ADR-async-v7 D15, D18): its value as written,
 	/// `""` for none.
 	pub async_admission: String,
+	/// **The stepper of the task being written** (`on: s`, ADR-steps-v1
+	/// D1): its text, `""` for none.
+	pub async_on: String,
 	/// **The task started now is deferred** (`async(deferred)`,
 	/// ADR-async-v7 D12): its handle starts it at `start()`.
 	pub async_deferred: bool,
@@ -627,6 +630,7 @@ impl EmitWalk {
 			async_hold: "",
 			async_within: "",
 			async_admission: "",
+			async_on: "",
 			async_deferred: false,
 			async_bound: "",
 			async_fell: "",

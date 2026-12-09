@@ -715,7 +715,7 @@ fn panics_expr(
 	match expr {
 		// **A task runs elsewhere** (D35): its panic reaches this function as
 		// `task::Crashed`, a failure; only a deadline is read here.
-		Expr::Async(_, _, within, _) => {
+		Expr::Async(_, _, within, _, _) => {
 			match within {
 				null => {}
 				deadline => panics_expr(
