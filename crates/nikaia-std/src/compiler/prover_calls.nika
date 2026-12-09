@@ -908,7 +908,8 @@ fn outside_filled(
 /// with its source (empty where none is named): an assignment or a
 /// changing call (`outside_filled`) inside its blocks, to a name no `let`
 /// or `for` inside the statement binds. A loop's body is read twice, so a
-/// value a later turn reads is seen. A walk that reads a block in a scope
+/// value a later turn reads is seen, unless its first reading filled
+/// no new name, which leaves the second the same. A walk that reads a block in a scope
 /// of its own carries these out of it.
 fn outside_fills(
 	stmt: ref Stmt,
@@ -1075,7 +1076,11 @@ fn outside_fills_stmt(
 					seen.remove(n)
 				}
 			}
-			for _ in 0..<2 {
+			// A second turn reads what the first filled; a first turn that
+			// filled nothing new leaves it the same walk (`seen` only grows,
+			// `named` only with it).
+			for turn in 0..<2 {
+				let before = seen.len()
 				outside_fills_block(
 					body,
 					seen,
@@ -1087,6 +1092,9 @@ fn outside_fills_stmt(
 					state,
 					holes_of, blocks,
 				)
+				if turn == 0 && seen.len() == before {
+					break
+				}
 			}
 			for n in seen {
 				if !inner.contains(n) || locals.contains(n) {
@@ -1102,7 +1110,8 @@ fn outside_fills_stmt(
 			return
 		},
 		Stmt::While { body, .. } => {
-			for _ in 0..<2 {
+			for turn in 0..<2 {
+				let before = tainted.len()
 				outside_fills_block(
 					body,
 					tainted,
@@ -1114,6 +1123,9 @@ fn outside_fills_stmt(
 					state,
 					holes_of, blocks,
 				)
+				if turn == 0 && tainted.len() == before {
+					break
+				}
 			}
 			return
 		},
