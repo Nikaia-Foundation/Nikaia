@@ -3,12 +3,15 @@
 // so throwing and catching it requests no memory, which `mem::allocations()`
 // counts (ADR-400 D1). The control joins a second error beside it in an
 // `overlap`: that moves the tail into a box, and requests more than the same
-// `overlap` where both halves succeed. Both halves pause first, so the group
-// polls them on its own thread at every `user-pool` setting (ADR-async-v7
-// D20) and each call requests the same: halves that never paused ran on the
-// pool, whose hand-over requested up to seven more at some calls than at
-// others, more than the joined error's five, so even the fewest of ten calls
-// each compared that noise (#3137). And the success path of a call that can
+// `overlap` where both halves succeed. Both halves pause first and read the
+// caller's `row`, so they share something and the group polls them on its
+// own thread at every `user-pool` setting (ADR-328 D10, ADR-async-v7 D20,
+// D45), and each call requests the same. Halves that share nothing move to
+// the pool (D45, since #3389 also where they may fail), and then a call
+// requested 27 fewer when the first half had ended before the second
+// started: the gate starts a task beside none without asking its strategy,
+// whose look at the load requests 27 (D15, D18), more than the joined
+// error's six (#3525, after #3137). And the success path of a call that can
 // fail holds no memory more (`mem::usage()`). Each count is read before and
 // after its operation and printed after both (#2319, the pattern of #2215).
 use std::mem
@@ -42,20 +45,28 @@ fn deny(n: i64) -> i64 throws {
 	return n
 }
 
-/// `load(n)` after a pause, so that its task stays on the group's thread.
-fn load_paused(n: i64) -> i64 throws {
+/// `load(n)` after a pause; it reads `row`, which its sibling reads too, so
+/// its task stays on the group's thread.
+fn load_paused(n: i64, row: String) -> i64 throws {
 	task::yield()
+	if row.len() == 0 {
+		return 0
+	}
 	return load(n)
 }
 
 /// `deny(n)` after a pause, as `load_paused`.
-fn deny_paused(n: i64) -> i64 throws {
+fn deny_paused(n: i64, row: String) -> i64 throws {
 	task::yield()
+	if row.len() == 0 {
+		return 0
+	}
 	return deny(n)
 }
 
 fn both(n: i64) -> i64 throws {
-	let pair = (async load_paused(n), async deny_paused(n))
+	let row = f"row {n}"
+	let pair = (async load_paused(n, row), async deny_paused(n, row))
 	return pair.0 + pair.1
 }
 
