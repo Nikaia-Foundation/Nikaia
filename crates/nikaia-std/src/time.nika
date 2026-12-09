@@ -1,0 +1,43 @@
+// crates/nikaia-std/src/time.nika
+//
+// `std::time`'s clocks, written in Nikaia: the trait a clock implements and
+// the real clock (ADR-steps-v1 D5, D7). The span of time, the readings and
+// the waits are Rust, in `time_platform.rs`, which includes what this lowers
+// to (ADR-platform-layer-v1).
+
+use std::time
+
+/// **A clock: what code that needs some clock takes** (ADR-steps-v1 D7). The
+/// real clock, `time::Real`, and a stepper's game clock, `task::StepClock`,
+/// implement it, so a function written `[C: time::Clock](c: C)` runs in a game
+/// and outside one. `now` is the span since the clock's origin, never a
+/// `time::Instant`, so a reading of one clock is not compared with a reading
+/// of the other by mistake.
+pub trait Clock {
+	fn now(self) -> time::Duration sync
+	fn sleep(self, span: time::Duration)
+}
+
+/// **The real clock** (ADR-steps-v1 D5, D7): `now` is the span since the
+/// run's first reading of it, on the monotonic clock, and `sleep` is
+/// `time::sleep`.
+pub struct Real {}
+
+impl Real {
+	/// `time::Real()`: the real clock.
+	pub fn() -> Real sync {
+		return Real {}
+	}
+}
+
+impl Clock for Real {
+	/// The span since the run's first reading of the real clock.
+	fn now(self) -> time::Duration sync {
+		return time::since_start()
+	}
+
+	/// Waits out `span` of real time, as `time::sleep` does.
+	fn sleep(self, span: time::Duration) {
+		time::sleep(span)
+	}
+}

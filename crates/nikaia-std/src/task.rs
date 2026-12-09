@@ -64,3 +64,39 @@ impl Admission for Adaptive {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct Steps {
+    raw: task::Stepper,
+}
+
+impl Steps {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn new() -> Steps { Steps { raw: task::Stepper::new() } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn tick(&self) -> task::TickReport { self.raw.tick() }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn advance(&self, span: time::Duration) { self.raw.set_now(nikaia_std::runtime::span_saturating_add(self.raw.now(), span)); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn clock(&self) -> StepClock { StepClock { raw: self.raw.copy_owned() } }
+}
+
+#[derive(Debug, Clone)]
+pub struct StepClock {
+    raw: task::Stepper,
+}
+
+impl time::Clock for StepClock {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn now(&self) -> time::Duration { self.raw.now() }
+    async fn sleep(&self, span: time::Duration) {
+        let until = nikaia_std::runtime::span_saturating_add(self.raw.now(), span);
+        self.raw.note_sleeper(until);
+        while self.raw.now() < until { task::r#yield().await; }
+    }
+}
+

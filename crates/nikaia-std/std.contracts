@@ -7484,6 +7484,15 @@ sync = true
 touches = ["clock read"]
 signature = "() -> time::Duration"
 
+# The span since the run's first reading of the monotonic clock: what
+# `time::Real`'s `now` reads (ADR-steps-v1 D5). `std`'s own.
+[fn."time::since_start"]
+pub = false
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> time::Duration"
+
 # How long ago the reading was: the span from it to now.
 [fn."time::Instant::elapsed"]
 pub = true
@@ -7525,6 +7534,53 @@ pub = true
 panics = false
 touches = []
 signature = "(span: time::Duration)"
+
+# **A clock: what code that needs some clock takes** (ADR-steps-v1 D7,
+# `src/time.nika`): the real clock and a stepper's game clock implement it.
+# `now` is the span since the clock's origin; `sleep` waits out a span of the
+# clock's time.
+[trait."time::Clock"]
+
+[fn."time::Clock::now"]
+pub = true
+sync = true
+# No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
+signature = "(ref self) -> time::Duration"
+
+[fn."time::Clock::sleep"]
+pub = true
+# No `touches` line (ADR-touch-kinds-v1 D6), and no `sync`: a suspension point.
+signature = "(ref self, span: time::Duration)"
+
+# **The real clock** (ADR-steps-v1 D5, D7): `now` is the span since the run's
+# first reading of it, on the monotonic clock, and `sleep` is `time::sleep`.
+[type."time::Real"]
+pub = true
+compares = true
+equates = true
+hashes = true
+copies = true
+
+# `time::Real()`: the real clock.
+[fn."time::Real::new"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> time::Real"
+
+[fn."time::Real::now"]
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "(ref self) -> time::Duration"
+
+[fn."time::Real::sleep"]
+panics = false
+touches = []
+signature = "(ref self, span: time::Duration)"
+
+[impl."time::Clock for time::Real"]
 
 # --- Message passing (ADR-149) -----------------------------------------------
 #
@@ -8783,6 +8839,149 @@ signature = "(ref mut self, load: task::Load) -> task::Decision"
 keeps = ["load"]
 
 [impl."task::Admission for task::Adaptive"]
+
+# **The platform half of `task::Steps`** (ADR-steps-v1 D3, D9,
+# ADR-platform-layer-v1): the tasks started on a stepper, the ones ready, and
+# one tick of them, polled on the calling thread and never on the pool, with
+# the game clock and the times its sleepers wait for. `std`'s own: a program
+# holds a `task::Steps`, which is Nikaia (`src/task.nika`).
+[type."task::Stepper"]
+pub = false
+
+[fn."task::Stepper::new"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "() -> task::Stepper"
+
+# Another handle to the same stepper, as a `task::StepClock` holds one.
+[fn."task::Stepper::clone"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref task::Stepper) -> task::Stepper"
+
+# Polls each ready task once, in the order it became ready (ADR-steps-v1 D2).
+[fn."task::Stepper::tick"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref task::Stepper) -> task::TickReport"
+
+# The tasks started on the stepper that have not ended.
+[fn."task::Stepper::live"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref task::Stepper) -> i64"
+
+# The game clock's time since the stepper was made (ADR-steps-v1 D6).
+[fn."task::Stepper::now"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref task::Stepper) -> time::Duration"
+
+# Sets the game clock (ADR-steps-v1 D6).
+[fn."task::Stepper::set_now"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref task::Stepper, now: time::Duration)"
+
+# Notes the game time a sleeper waits for, so the group's end can jump the
+# clock to it (ADR-steps-v1 D8).
+[fn."task::Stepper::note_sleeper"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref task::Stepper, until: time::Duration)"
+
+# The earliest game time a sleeper waits for that the clock has not reached.
+[fn."task::Stepper::next_sleeper"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(self: ref task::Stepper) -> time::Duration?"
+
+# **What one tick did** (ADR-steps-v1 D2): how many tasks ran, how many of
+# them ended, how many still wait, and the message of each failure that
+# arrived, in the order it arrived.
+[type."task::TickReport"]
+pub = true
+crosses = true
+compares = true
+fields = ["pub ran: i64", "pub ended: i64", "pub waiting: i64", "pub failures: Vec[String]"]
+
+# **Tasks run one step at a time** (ADR-steps-v1 D1, D2, D3, `src/task.nika`):
+# `async(on: s) e` starts a task on `s`, which runs only inside `s.tick()`, on
+# the thread that calls it, never on the pool.
+[type."task::Steps"]
+pub = true
+fields = ["raw: task::Stepper"]
+
+# `task::Steps()`: a stepper with no task, its game clock at zero.
+[fn."task::Steps::new"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> task::Steps"
+
+# **Runs every ready task until each waits or ends** (ADR-steps-v1 D2, D4),
+# and says what the tick did.
+[fn."task::Steps::tick"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self) -> task::TickReport"
+
+# **Moves the game clock by `span`** (ADR-steps-v1 D6): the sleepers whose
+# time has come run at the next tick.
+[fn."task::Steps::advance"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, span: time::Duration)"
+
+# **The stepper's game clock** (ADR-steps-v1 D6).
+[fn."task::Steps::clock"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self) -> task::StepClock"
+
+# **A stepper's game clock** (ADR-steps-v1 D6, D7): its time moves only with
+# `advance`; reading it touches only the clock value, never `clock read`.
+[type."task::StepClock"]
+pub = true
+fields = ["raw: task::Stepper"]
+
+[fn."task::StepClock::now"]
+panics = false
+sync = true
+touches = []
+signature = "(ref self) -> time::Duration"
+
+# **Waits until the game time has moved by `span`** (ADR-steps-v1 D6): a
+# suspension point, what the missing `sync` line says.
+[fn."task::StepClock::sleep"]
+panics = false
+touches = []
+signature = "(ref self, span: time::Duration)"
+
+[impl."time::Clock for task::StepClock"]
 
 # --- `simd`: vectors a program holds (ADR-377, provisional) ------------------
 #

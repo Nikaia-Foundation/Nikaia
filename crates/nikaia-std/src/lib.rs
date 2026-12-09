@@ -117,6 +117,9 @@ pub use moved_task;
 /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D4). The generated code
 /// calls it inside `unsafe`, at an index its proof covers, and nowhere else.
 pub use proven_index as proven;
+/// `std::time`: its platform half is Rust (`time_platform.rs`), its clocks
+/// Nikaia (`time.nika`, lowered to `time.rs`, ADR-steps-v1 D7, D9).
+#[path = "time_platform.rs"]
 pub mod time;
 
 /// The parser backend a generated program's grammars run on.

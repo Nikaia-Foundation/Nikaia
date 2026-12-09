@@ -1,0 +1,26 @@
+// A type parameter bound by a trait of `std` reaches the methods that trait's
+// ledger lists (ADR-295 D8): `S: task::Admission` gives `decide`, as a bound
+// by a trait of the program's own does.
+
+use std::task
+use std::time
+
+fn first_starts[S: task::Admission](mut s: S) -> i64 {
+	let load = task::Load {
+		running: 0,
+		waiting: 1,
+		descriptors_in_use: 0,
+		descriptors_allowed: 0,
+		memory_reported: 0,
+		memory_held: 0,
+		ended: 0,
+		elapsed: 0.seconds(),
+		shortest: 0.seconds(),
+	}
+	return s.decide(load).start
+}
+
+fn main() throws {
+	let starts = first_starts(task::Adaptive())
+	println(f"std's strategy lets a task start: {starts > 0}")
+}
