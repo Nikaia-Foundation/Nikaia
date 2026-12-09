@@ -1259,7 +1259,7 @@ fn tasks_in_block(block: ref Block, mut walk: TaskWalk, pauses: fn(ref Expr) -> 
 		let exprs = visited_in_stmt(stmt.node)
 		for each in exprs {
 			match each {
-				Expr::Async(_, _, _, _) => {
+				Expr::Async(_, _, _, _, _) => {
 					walk.sites.insert(
 						id_of(each) as i64,
 						TaskSite { start: start, end: end, detached: false, pauses: pauses(each) },

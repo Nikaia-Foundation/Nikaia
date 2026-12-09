@@ -279,7 +279,7 @@ fn taken_from(names: ref winnow_grammar::InternerContext, value: ref Expr) -> St
 			null
 		},
 		Expr::Try(inner, _) => taken_from(names, inner),
-		Expr::Async(inner, _, _, _) => taken_from(names, inner),
+		Expr::Async(inner, _, _, _, _) => taken_from(names, inner),
 		Expr::TryCatch { expr, .. } => taken_from(names, expr),
 		else => null,
 	}

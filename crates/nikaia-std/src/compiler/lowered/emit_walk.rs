@@ -120,7 +120,7 @@ pub(crate) fn visited_in_expr_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) 
             visited_in_expr_into(rhs, out);
         },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); visited_in_expr_into(inner, out); },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); visited_in_expr_into(inner, out); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); visited_in_expr_into(inner, out); },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); visited_in_expr_into(inner, out); },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); visited_in_maybe_into((value).as_ref(), out); },
         Expr::Index { base, index, .. } => {

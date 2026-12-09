@@ -37,7 +37,7 @@ pub fn names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut 
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); names_in(expr, words, out); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); names_in(inner, words, out); },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); names_in(inner, words, out); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); names_in(inner, words, out); },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); names_in(expr, words, out); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -220,7 +220,7 @@ pub fn received_reads(block: &Block, words: &winnow_grammar::InternerContext) ->
 pub(crate) fn diamond_bare_binding(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Option<String> {
     match stmt {
         Stmt::Let { names, value, .. } => match value {
-            Expr::Async(_, _, _, _) if names.len() == 1 => Some(nikaia_std::block::Text::from(words.resolve(*nikaia_std::index::get(&names, 0)).to_string())),
+            Expr::Async(_, _, _, _, _) if names.len() == 1 => Some(nikaia_std::block::Text::from(words.resolve(*nikaia_std::index::get(&names, 0)).to_string())),
             _ => None,
         },
         _ => None,
@@ -234,8 +234,8 @@ pub(crate) fn diamond_starts_a_task(stmt: &Stmt) -> bool {
         _ => return false,
     };
     match value {
-        Expr::Async(_, _, _, _) => true,
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); matches!(expr, Expr::Async(_, _, _, _)) },
+        Expr::Async(_, _, _, _, _) => true,
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); matches!(expr, Expr::Async(_, _, _, _, _)) },
         _ => false,
     }
 }

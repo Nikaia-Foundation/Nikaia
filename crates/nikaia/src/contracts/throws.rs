@@ -65,7 +65,7 @@ pub fn infer(
             &mut |expr: &Expr| match expr {
                 // **A task's crash, where the task can panic** (ADR-async-v7
                 // D35): the walk is `tools/panics.nika`'s.
-                Expr::Async(task, _, _, _) => crashed(parsed, task, &facts, own, library),
+                Expr::Async(task, _, _, _, _) => crashed(parsed, task, &facts, own, library),
                 _ => contribution(parsed, expr, own, library, &fatal),
             },
             own,

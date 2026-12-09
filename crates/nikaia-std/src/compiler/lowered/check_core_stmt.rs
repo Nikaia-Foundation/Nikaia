@@ -2773,7 +2773,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
 pub(crate) fn check_core_stmt_a_pending_task(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr) {
     if names.len() != 1 { return; }
     match value {
-        Expr::Async(inner, _, _, _) if state.flow.fallible_tasks.contains(&(id_of(value) as i64)) => {
+        Expr::Async(inner, _, _, _, _) if state.flow.fallible_tasks.contains(&(id_of(value) as i64)) => {
             let inner = nikaia_std::boxed::open(inner);
             let name = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
             match state.binding(&name) {
@@ -4432,7 +4432,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
             Stmt::Let { names, value, .. } => {
                 match value {
                     Expr::Spawn { child, .. } if { let child = *child; child } => { pending.push(check_child_binding(state, world, block, at, names, value, group)); },
-                    Expr::Async(inner, _, _, _) => {
+                    Expr::Async(inner, _, _, _, _) => {
                         let inner = nikaia_std::boxed::open(inner);
                         pending.push(check_async_binding(state, world, block, at, names, value, group, beside, last, &stmt.span));
                         check_async_in(state, world.words, inner, group, &stmt.span);
@@ -4441,7 +4441,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                         let guarded = nikaia_std::boxed::open(guarded);
                         match guarded {
                             Expr::Spawn { child, .. } if { let child = *child; child } => { pending.push(check_child_binding(state, world, block, at, names, guarded, group)); },
-                            Expr::Async(inner, _, _, _) => {
+                            Expr::Async(inner, _, _, _, _) => {
                                 let inner = nikaia_std::boxed::open(inner);
                                 pending.push(check_async_binding(state, world, block, at, names, guarded, group, beside, last, &stmt.span));
                                 check_async_in(state, world.words, inner, group, &stmt.span);
@@ -4458,7 +4458,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                                 _ => part,
                             };
                             match task {
-                                Expr::Async(inner, _, _, _) => {
+                                Expr::Async(inner, _, _, _, _) => {
                                     let inner = nikaia_std::boxed::open(inner);
                                     pending.push(check_async_binding(state, world, block, at, names, task, group, unsafe { nikaia_std::proven::sub::<i64>(beside + computed, 1) }, last, &stmt.span));
                                     check_async_in(state, world.words, inner, group, &stmt.span);
@@ -4489,15 +4489,15 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
                         if last && beside == 0 { state.a_task_with_nothing_beside_it(&stmt.span, "it is the last statement of its group, which waits for it at once"); }
                         pending.push(count);
                         match guarded {
-                            Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); check_async_in(state, world.words, inner, group, &stmt.span); },
+                            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); check_async_in(state, world.words, inner, group, &stmt.span); },
                             _ => { },
                         }
                     },
-                    Expr::Async(inner, _, _, _) => {
-                        let inner = nikaia_std::boxed::open(inner);
+                    Expr::Async(inner, _, _, _, on) => {
+                        let inner = nikaia_std::boxed::open(inner); let on = nikaia_std::boxed::open(on);
                         state.facts.async_waits.insert(id_of(value) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::GroupEnd, group });
                         if state.flow.loops > 0 { state.facts.async_in_loop.insert(id_of(value) as i64, state.flow.async_loop_start); }
-                        if last && beside == 0 { state.a_task_with_nothing_beside_it(&stmt.span, "it is the last statement of its group, which waits for it at once"); }
+                        if last && beside == 0 && on.is_none() { state.a_task_with_nothing_beside_it(&stmt.span, "it is the last statement of its group, which waits for it at once"); }
                         pending.push(count);
                         check_async_in(state, world.words, inner, group, &stmt.span);
                     },
@@ -4595,19 +4595,19 @@ pub(crate) fn check_a_child_task(expr: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_an_async_task(expr: &Expr) -> bool { matches!(expr, Expr::Async(_, _, _, _)) }
+pub(crate) fn check_an_async_task(expr: &Expr) -> bool { matches!(expr, Expr::Async(_, _, _, _, _)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn starts_a_task(stmt: &Stmt) -> bool {
     match stmt {
         Stmt::Let { value, .. } => match value {
-            Expr::Async(_, _, _, _) => true,
-            Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); matches!(expr, Expr::Async(_, _, _, _)) },
+            Expr::Async(_, _, _, _, _) => true,
+            Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); matches!(expr, Expr::Async(_, _, _, _, _)) },
             _ => false,
         },
         Stmt::Expr(value) => match value {
-            Expr::Async(_, _, _, _) => true,
+            Expr::Async(_, _, _, _, _) => true,
             Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); check_an_async_task(expr) },
             _ => false,
         },
@@ -4652,7 +4652,7 @@ pub(crate) fn check_async_in(state: &mut CheckState, words: &winnow_grammar::Int
             check_async_operands(state, words, &parts, id_of(expr) as i64, group, span);
         },
         Expr::Spawn { child, .. } if { let child = *child; child } => { state.facts.async_waits.insert(id_of(expr) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::Handle, group }); },
-        Expr::Async(inner, _, _, _) => {
+        Expr::Async(inner, _, _, _, _) => {
             let inner = nikaia_std::boxed::open(inner);
             state.facts.async_waits.insert(id_of(expr) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::Before(id_of(expr) as i64), group });
             state.a_task_with_nothing_beside_it(span, "where it stands, its value is needed at once");
@@ -4678,7 +4678,7 @@ pub(crate) fn check_async_operands(state: &mut CheckState, words: &winnow_gramma
             _ => bare,
         };
         match task {
-            Expr::Async(inner, _, _, _) => {
+            Expr::Async(inner, _, _, _, _) => {
                 let inner = nikaia_std::boxed::open(inner);
                 state.facts.async_waits.insert(id_of(task) as i64, CheckAsyncWait { at: CheckAsyncWaitAt::Before(at), group });
                 if computed < 2 { state.a_task_with_nothing_beside_it(span, "nothing beside it in the same call or operation is computed while it runs"); }

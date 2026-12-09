@@ -869,7 +869,7 @@ fn tally_expr(
 		},
 		Expr::Unary { expr, .. } => tally_expr(expr, ask, readers, deferred, words, tally),
 		Expr::Try(inner, _) => tally_expr(inner, ask, readers, deferred, words, tally),
-		Expr::Async(inner, _, _, _) => tally_expr(inner, ask, readers, deferred, words, tally),
+		Expr::Async(inner, _, _, _, _) => tally_expr(inner, ask, readers, deferred, words, tally),
 		Expr::Throw(inner, _) => tally_expr(inner, ask, readers, deferred, words, tally),
 		Expr::Cast { expr, .. } => tally_expr(expr, ask, readers, deferred, words, tally),
 		Expr::TryCatch { expr, handler, .. } => {

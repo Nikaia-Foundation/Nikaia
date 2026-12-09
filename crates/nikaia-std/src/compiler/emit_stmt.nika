@@ -3725,6 +3725,10 @@ fn emit_stmt_rest_kind(cell: ref String) -> String {
 	if cell.starts_with("__rests_") {
 		return "nikaia_std::task::Rests"
 	}
+	// A task on a stepper (ADR-steps-v1 D8): its end ticks the stepper.
+	if cell.starts_with("__steps_") {
+		return "nikaia_std::task::OnSteps"
+	}
 	return "nikaia_std::task::Rest"
 }
 

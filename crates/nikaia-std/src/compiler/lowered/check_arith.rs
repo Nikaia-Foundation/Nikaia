@@ -206,7 +206,7 @@ pub(crate) fn arith_structural(expr: &Expr) -> bool { matches!(expr, Expr::Binar
 
 pub(crate) fn arith_a_bare_task(expr: &Expr) -> bool {
     match expr {
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); !matches!(inner, Expr::Closure { .. }) },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); !matches!(inner, Expr::Closure { .. }) },
         _ => false,
     }
 }

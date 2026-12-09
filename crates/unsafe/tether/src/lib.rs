@@ -669,6 +669,32 @@ impl<K: Counted> Held<K> {
     }
 }
 
+/// **The text of `x` where `T` is a [`Held`]**, counted by [`Arc`], [`Rc`]
+/// or a [`Turn`]; `None` for every other type (`text_key::same`, a constant
+/// once inlined): how a map that holds keys of any type reads a held key's
+/// bytes to hash them itself (`nikaia-std`'s `map.rs`). It is the text
+/// `Held`'s `Hash` and `==` read.
+#[inline(always)]
+pub fn held_text<T: ?Sized>(x: &T) -> Option<&str> {
+    let p = x as *const T;
+    if text_key::same::<T, Held<Arc<Keep>>>() {
+        // SAFETY: `T`'s id is `Held<Arc<Keep>>`'s, and that type has no
+        // lifetime the id could have left out, so `T` is it: sized, and a
+        // thin cast keeps the address. The text is borrowed for the borrow of
+        // `x`, which the held keep outlives.
+        return Some(unsafe { &*(p as *const Held<Arc<Keep>>) }.text());
+    }
+    if text_key::same::<T, Held<Rc<Keep>>>() {
+        // SAFETY: as for `Held<Arc<Keep>>`.
+        return Some(unsafe { &*(p as *const Held<Rc<Keep>>) }.text());
+    }
+    if text_key::same::<T, Held<Turn>>() {
+        // SAFETY: as for `Held<Arc<Keep>>`.
+        return Some(unsafe { &*(p as *const Held<Turn>) }.text());
+    }
+    None
+}
+
 impl<K: Counted> Held<K> {
     /// `text`, held by the keep it points into: the first of `keeps` that
     /// holds it, or - where none does - a copy of it put into the first.
@@ -2155,6 +2181,21 @@ mod tests {
         }
         assert_eq!(seen.len(), 1);
         assert!(seen.contains("Hamburg"));
+    }
+
+    #[test]
+    fn held_text_reads_the_text_of_a_held_view_and_of_nothing_else() {
+        let keep = Arc::new(Keep::new());
+        let text = keep.put_viewed("one two".to_string());
+        let held = Held::new([Arc::clone(&keep)], &text[4..]);
+        assert_eq!(held_text(&held), Some("two"));
+        let local = Rc::new(Keep::new());
+        let text = local.put_viewed("three".to_string());
+        let held = Held::new([Rc::clone(&local)], text);
+        assert_eq!(held_text(&held), Some("three"));
+        assert_eq!(held_text("two"), None);
+        assert_eq!(held_text(&"two"), None);
+        assert_eq!(held_text(&String::from("two")), None);
     }
 }
 

@@ -1294,7 +1294,7 @@ fn thrown_in(
 		// 12.7, ADR-328 D8): the function that starts it throws
 		// `task::Crashed` where the task can
 		// panic (ADR-async-v7 D35); the host's answer for the form says so.
-		Expr::Async(inner, _, within, _) => {
+		Expr::Async(inner, _, within, _, _) => {
 			let waited = out.task_caught
 			if !waited {
 				out.direct.extend(contribution_of(expr).errors.clone())
@@ -1386,7 +1386,7 @@ fn thrown_in(
 			}
 			let task_outer = out.task_caught
 			out.task_caught = match expr {
-				Expr::Async(_, _, _, _) => into_the_handler,
+				Expr::Async(_, _, _, _, _) => into_the_handler,
 				else => caught,
 			}
 			thrown_in(expr, names, holes_of, contribution_of, in_a_handler, into_the_handler, out)
@@ -1560,7 +1560,7 @@ fn thrown_in_blocks(
 		// D6, D21, D22): in this function, as `async e`'s call does, so its
 		// body is walked as a lambda's is; a `let` beside a failing cleanup
 		// in it no longer hides the rest of its set.
-		Expr::Async(inner, _, _, _) => thrown_in_blocks(
+		Expr::Async(inner, _, _, _, _) => thrown_in_blocks(
 			inner,
 			names,
 			holes_of,
@@ -1616,7 +1616,7 @@ fn thrown_in_blocks(
 			// **A value task's fallback takes its failures** (ADR-async-v7
 			// D22 step 3), unless its handler passes them on.
 			let fallback_of_a_value_task = match expr {
-				Expr::Async(_, _, _, _) => !passes_on(handler, names, holes_of, contribution_of),
+				Expr::Async(_, _, _, _, _) => !passes_on(handler, names, holes_of, contribution_of),
 				else => false,
 			}
 			if !fallback_of_a_value_task {

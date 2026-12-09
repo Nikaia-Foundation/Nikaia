@@ -2151,7 +2151,7 @@ fn rules_built(
 			words,
 		),
 		Expr::Try(inner, _) => rules_built(inner, owner, lists, defaults, built, dropped, words),
-		Expr::Async(inner, _, _, _) => rules_built(
+		Expr::Async(inner, _, _, _, _) => rules_built(
 			inner,
 			owner,
 			lists,

@@ -14,6 +14,9 @@ proven-index = { path = "../proven-index" }
 # `Vec<T, A>` on stable Rust, with an allocator that may refuse. Only `alloc`,
 # as `nikaia-std`'s hashbrown has it.
 allocator-api2 = { version = "0.2", default-features = false, features = ["alloc"] }
+# `Text::bytes_of`: whether a key type is `Text`, by its type id. No
+# dependencies.
+text-key = { path = "../text-key" }
 # `collect`: a grammar's repetitions collect into a `List` (`collect L;`,
 # winnow-grammar 0.2). Optional, so the checks of this crate need none of it;
 # the same pin as Nikaia's workspace, no default features (the seed source

@@ -111,6 +111,7 @@ trace 2LfR`Iy/MW4SK=6Da9^u-ZGt6VnFyK`*lU-VZoj+
 3WgA(PjYx)*ubKX`%/0PBDq/GsnkV]Zz@WM1cd_Q proved R(h1,h15,c1:1:0:1)
 3Xy?yo.GEAwqDgScO[L_35s}itbPXFzfVvJ`+#T% proved R(h22,h26,c0:1:1:1)
 3Z~m3bv+#4]{c[:4`)SWzTUmjDo!rmCra7#Difgq proved R(h13,h42,c1:1:0:1)
+3iES{SE`#~3pB%ziH4OALc%hP:?5}q`Lg+PI3EW_ proved R(h1)
 3lrr*Q18~=U8u[mNW%j}tmN6_U+G+a2}~.w`*7@Y proved R(h5,h23,c1:1:0:1)
 4(Z0m[Oa{.12+J[k6nB+Ztg4{zjWYDo[G2!lZdSG proved S0[R(h1,h8,c1:1:0:1)|R(h0,h4,h7,h9,c0:1:3:1,c1:1:4:1,c5:1:2:1)]
 4)Oj)y3!(^nWGBjVfV{7nfWdZ%0m0*xVw^sC=p*8 proved S0[R(h5,h11,c1:1:0:1)|R(h1,h12,c0:1:1:1)]
@@ -289,6 +290,7 @@ IPBPm[aoaBexDS=m.^V~?o#L!mjr@!0~3{9)JU9d proved R(h9,h28,c1:1:0:1)
 I])mYzc6A=rx2lQTN_W:ay^Lv*$W2yiG?yDh39wA proved R(h0,h11,h28,c2:1:1:1,c3:1:0:1)
 trace I{*X}O_TxAI^$~[B)gg7iJ]NLk:[S.=mdN+E$8YB
 J/Z`gjyi1@OW5OIjVtD_-$`]:5IcP[@H)WGIvO^[ refuted d0,1,64,0,0,0,64,1
+J2Bv/BEA@%3f8%noYa!r3F~8eGRwJqn!{r7VGR3] proved R(h1)
 JGybVn*hri~WT2l%kf3Cv@(-BxV:H0en-Spf%P*N proved R(h1,h15,c1:1:0:1)
 JR4OcB#mnx(IBJqzMUW5h^3nCvo[`}TUqdvObfB. proved S0[R(h2,h3,c1:1:0:1)|R(h1,h4,c1:1:0:1)]
 JvxO%raW3OrpK9a?!:-1YgtX[pE:VGSGBJN1kZ-j proved R(h9,h15,c1:1:0:1)
@@ -501,7 +503,6 @@ a@wg63]rB6VCXhYJ4Q:qUP){-.l(dW%3IvJdIGn] refuted d0,64,0,0,0,0,0,0,0
 aKHRul5lbiot3I=kSw2M+W_.b4^[/qN3OI=O$@T{ proved R(h13,h43,c1:1:0:1)
 aPD$7[bfFMQPf`Vh2aS[SkVKIfzZ*OH_%y[*bZ!h refuted d64,0,1
 aT$Y.MEdIFnlv0qjDg)#eOxnZ]`uwZ55jtYNXxEd unknown fourier-motzkin-1+sv-1
-trace aTcSsA/41}om}$B*?}RUOIlfL4Al(Ohm4L+MgXN!
 a`#9J?oJJt9s4qGbt29$xDzL+ZI^}RRA0?Oi.F-a refuted d4,1,0,0,4
 aa`x8cQb]zhG=H:/ev0bQZ19x^${0Hqq6(OHR.yw proved R(h1,h10,c1:1:0:1)
 aeEar^8$d_[Gan3f6Lcqqn_(dr{w!Zn!C6=W3_dG proved R(h3,h6,c0:1:1:1)
@@ -559,6 +560,7 @@ i?(NqqI-@4s]H-svF2Cz`m}~Cm[u]MQ++7ggEQae proved S0[R(h2,h3,c1:1:0:1)|R(h1,h4,c1:
 iO!okIZHg[`hubnk!uYnJTyUP5T6Z(@k-0cwW:w: proved S0[R(h1,h4,h12,h19,c0:1:1:16,c4:1:2:1,c3:1:5:1)|R(h0,h17,h20,c1:1:0:1,c3:1:2:1)]
 iOguoock#GQh[AG=cSvtILP1ar}%RhirCh*BqIfS refuted b3.0
 iTRE%eNAxqj5T6bp.+ltsj0{g={ZIR?{c?PD$hqd proved R(h1,h15,c1:1:0:1)
+trace iZ}_3-cVGgCjVJYz@k@9s:VvAoB!4j!$bWe%0H23
 im3OM}Dp}7U$n5vGBa$y*H0mMeG@xobSa%`XD-ib unknown fourier-motzkin-2+sv-1
 ioeK{^))DdsOoG^^4_O7jSZP@l$1f8g$6l55v{Q! refuted d8,8,8,0,1
 iokkXuK6{+~2%)a*72FcaasH6O7*F7hcY+vTR73m proved R(h9,h15,c1:1:0:1)

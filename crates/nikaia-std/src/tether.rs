@@ -7,5 +7,5 @@
 
 pub use ::tether::{
     At, Cursor, Dangling, Held, Hold, Holding, Keep, Keeps, Place, Pooled, Rebase, Ring, Spare,
-    Turn, Viewed, Views,
+    Turn, Viewed, Views, held_text,
 };

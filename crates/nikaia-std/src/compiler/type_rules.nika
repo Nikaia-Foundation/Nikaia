@@ -612,7 +612,7 @@ fn tr_in_expr_into(expr: ref Expr, targets: bool, mut out: Vec[ref Expr]) {
 		},
 		Expr::Unary { expr: inner, .. } => tr_in_expr_into(inner, targets, out),
 		Expr::Try(inner, _) => tr_in_expr_into(inner, targets, out),
-		Expr::Async(inner, _, _, _) => tr_in_expr_into(inner, targets, out),
+		Expr::Async(inner, _, _, _, _) => tr_in_expr_into(inner, targets, out),
 		Expr::Throw(inner, _) => tr_in_expr_into(inner, targets, out),
 		Expr::Cast { expr: inner, .. } => tr_in_expr_into(inner, targets, out),
 		Expr::Return(value, _) => tr_in_maybe_into(value, targets, out),
@@ -2471,7 +2471,7 @@ fn tr_walk_expr(
 			job,
 		),
 		Expr::Try(inner, _) => tr_walk_expr(inner, words, intern, renew, ruled, spans, span, job),
-		Expr::Async(inner, _, _, _) => tr_walk_expr(
+		Expr::Async(inner, _, _, _, _) => tr_walk_expr(
 			inner,
 			words,
 			intern,

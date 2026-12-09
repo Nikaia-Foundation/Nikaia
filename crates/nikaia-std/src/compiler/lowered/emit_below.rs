@@ -404,7 +404,7 @@ impl EmitState {
             Expr::Block(block, _) => { return self.emit_block_can_fail(world, statement, block); },
             Expr::AsyncGroup(block, _, _, _, _) => { return self.emit_block_can_fail(world, statement, block); },
             Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.branch_can_fail(world, statement, inner); },
-            Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return self.branch_can_fail(world, statement, inner); },
+            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return self.branch_can_fail(world, statement, inner); },
             Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return self.branch_can_fail(world, statement, expr); },
             Expr::Binary { lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -578,7 +578,7 @@ pub(crate) fn emit_choice_leaves<'a>(value: &'a Expr, out: &mut Vec<&'a Expr>) {
 
 pub(crate) fn either_catch_value<'r: 'a, 'a>(value: &'r Expr, lets: &mut Vec<&'a Block>) -> &'r Expr {
     match value {
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return either_catch_value(inner, lets) },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return either_catch_value(inner, lets) },
         Expr::AsyncGroup(block, _, _, _, _) => {
             let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return value };
             lets.push(block);

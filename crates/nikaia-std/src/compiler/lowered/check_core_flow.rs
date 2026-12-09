@@ -1426,11 +1426,11 @@ pub(crate) fn check_core_flow_widened_by_null(value: &Ty, answers: &Ty) -> bool 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_tasks_beside(expr: &Expr, top: bool, out: &mut collections::BTreeSet<i64>) {
     match expr {
-        Expr::Async(_, _, _, _) if !top => {
+        Expr::Async(_, _, _, _, _) if !top => {
             out.insert(id_of(expr) as i64);
             return;
         },
-        Expr::Async(_, _, _, _) => { return; },
+        Expr::Async(_, _, _, _, _) => { return; },
         Expr::TryCatch { .. } if !top => { return; },
         _ => { },
     }
@@ -1468,7 +1468,7 @@ pub(crate) fn check_core_flow_grouped(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
             let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
             for item in items.iter() {
                 match item {
-                    Expr::Async(task, _, _, _) => { let task = nikaia_std::boxed::open(task); shown.push(format!("async {}", written_expression(world.words, task))); },
+                    Expr::Async(task, _, _, _, _) => { let task = nikaia_std::boxed::open(task); shown.push(format!("async {}", written_expression(world.words, task))); },
                     _ => { shown.push(written_expression(world.words, item)); },
                 }
             }
@@ -1481,13 +1481,13 @@ pub(crate) fn check_core_flow_grouped(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_flow_a_task(expr: &Expr) -> bool { matches!(expr, Expr::Async(_, _, _, _)) }
+pub(crate) fn check_core_flow_a_task(expr: &Expr) -> bool { matches!(expr, Expr::Async(_, _, _, _, _)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_fallbacks_written(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, past: &collections::BTreeSet<i64>, out: &mut Vec<String>) {
     match expr {
-        Expr::Async(inner, _, _, _) => {
+        Expr::Async(inner, _, _, _, _) => {
             let inner = nikaia_std::boxed::open(inner);
             let id = id_of(expr) as i64;
             if past.contains(&id) && state.flow.fallible_tasks.contains(&id) { out.push(format!("async {} catch {{ … }}", written_expression(world.words, inner))); }

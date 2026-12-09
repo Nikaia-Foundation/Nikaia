@@ -76,7 +76,7 @@ pub fn names_in(
 		}
 		Expr::Unary { expr, .. } => names_in(expr, words, out),
 		Expr::Try(inner, _) => names_in(inner, words, out),
-		Expr::Async(inner, _, _, _) => names_in(inner, words, out),
+		Expr::Async(inner, _, _, _, _) => names_in(inner, words, out),
 		Expr::Cast { expr, .. } => names_in(expr, words, out),
 		Expr::Index { base, index, .. } => {
 			names_in(base, words, out)
@@ -320,7 +320,7 @@ pub fn received_reads(
 fn diamond_bare_binding(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> String? {
 	return match stmt {
 		Stmt::Let { names, value, .. } => match value {
-			Expr::Async(_, _, _, _) if names.len() == 1 => words.resolve(names[0]).clone(),
+			Expr::Async(_, _, _, _, _) if names.len() == 1 => words.resolve(names[0]).clone(),
 			else => null,
 		},
 		else => null,
@@ -336,9 +336,9 @@ fn diamond_starts_a_task(stmt: ref Stmt) -> bool {
 		else => return false,
 	}
 	return match value {
-		Expr::Async(_, _, _, _) => true,
+		Expr::Async(_, _, _, _, _) => true,
 		Expr::TryCatch { expr, .. } => match expr {
-			Expr::Async(_, _, _, _) => true,
+			Expr::Async(_, _, _, _, _) => true,
 			else => false,
 		},
 		else => false,

@@ -4940,7 +4940,13 @@ fn check_core_stmt_a_pending_task(
 		return
 	}
 	match value {
-		Expr::Async(inner, _, _, _) if state.flow.fallible_tasks.contains(id_of(value) as i64) => {
+		Expr::Async(
+			inner,
+			_,
+			_,
+			_,
+			_,
+		) if state.flow.fallible_tasks.contains(id_of(value) as i64) => {
 			let name = world.words.resolve(names[0]).clone()
 			match state.binding(name) {
 				bound => {
@@ -7694,7 +7700,7 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 						value,
 						group,
 					)),
-					Expr::Async(inner, _, _, _) => {
+					Expr::Async(inner, _, _, _, _) => {
 						pending.push(check_async_binding(
 							state,
 							world,
@@ -7723,7 +7729,7 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 								guarded,
 								group,
 							)),
-							Expr::Async(inner, _, _, _) => {
+							Expr::Async(inner, _, _, _, _) => {
 								pending.push(check_async_binding(
 									state,
 									world,
@@ -7756,7 +7762,7 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 								else => part,
 							}
 							match task {
-								Expr::Async(inner, _, _, _) => {
+								Expr::Async(inner, _, _, _, _) => {
 									pending.push(check_async_binding(
 										state,
 										world,
@@ -7819,7 +7825,7 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 						}
 						pending.push(count)
 						match guarded {
-							Expr::Async(inner, _, _, _) => check_async_in(
+							Expr::Async(inner, _, _, _, _) => check_async_in(
 								state,
 								world.words,
 								inner,
@@ -7829,7 +7835,7 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 							else => {},
 						}
 					},
-					Expr::Async(inner, _, _, _) => {
+					Expr::Async(inner, _, _, _, on) => {
 						state.facts.async_waits.insert(
 							id_of(value) as i64,
 							CheckAsyncWait { at: CheckAsyncWaitAt::GroupEnd, group: group },
@@ -7840,7 +7846,10 @@ fn check_async_block(mut state: CheckState, world: ref CheckWorld, block: ref Bl
 								state.flow.async_loop_start,
 							)
 						}
-						if last && beside == 0 {
+						// A task `on:` a stepper is never the same as its
+						// body on the main line: its turns are the ticks,
+						// and the group's end ticks it (ADR-steps-v1 D4, D8).
+						if last && beside == 0 && on == null {
 							state.a_task_with_nothing_beside_it(
 								stmt.span,
 								"it is the last statement of its group, which waits for it at once",
@@ -8006,7 +8015,7 @@ fn check_a_child_task(expr: ref Expr) -> bool sync {
 /// Whether `expr` is `async e`, a task of its group.
 fn check_an_async_task(expr: ref Expr) -> bool sync {
 	return match expr {
-		Expr::Async(_, _, _, _) => true,
+		Expr::Async(_, _, _, _, _) => true,
 		else => false,
 	}
 }
@@ -8017,15 +8026,15 @@ fn check_an_async_task(expr: ref Expr) -> bool sync {
 fn starts_a_task(stmt: ref Stmt) -> bool sync {
 	return match stmt {
 		Stmt::Let { value, .. } => match value {
-			Expr::Async(_, _, _, _) => true,
+			Expr::Async(_, _, _, _, _) => true,
 			Expr::TryCatch { expr, .. } => match expr {
-				Expr::Async(_, _, _, _) => true,
+				Expr::Async(_, _, _, _, _) => true,
 				else => false,
 			},
 			else => false,
 		},
 		Stmt::Expr(value) => match value {
-			Expr::Async(_, _, _, _) => true,
+			Expr::Async(_, _, _, _, _) => true,
 			Expr::TryCatch { expr, .. } => check_an_async_task(expr),
 			else => false,
 		},
@@ -8087,7 +8096,7 @@ fn check_async_in(
 				CheckAsyncWait { at: CheckAsyncWaitAt::Handle, group: group },
 			)
 		},
-		Expr::Async(inner, _, _, _) => {
+		Expr::Async(inner, _, _, _, _) => {
 			state.facts.async_waits.insert(
 				id_of(expr) as i64,
 				CheckAsyncWait { at: CheckAsyncWaitAt::Before(id_of(expr) as i64), group: group },
@@ -8133,7 +8142,7 @@ fn check_async_operands(
 			else => bare,
 		}
 		match task {
-			Expr::Async(inner, _, _, _) => {
+			Expr::Async(inner, _, _, _, _) => {
 				state.facts.async_waits.insert(
 					id_of(task) as i64,
 					CheckAsyncWait { at: CheckAsyncWaitAt::Before(at), group: group },

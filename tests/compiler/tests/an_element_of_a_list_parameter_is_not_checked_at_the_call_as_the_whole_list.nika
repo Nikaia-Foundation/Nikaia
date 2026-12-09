@@ -1,0 +1,52 @@
+// An element of a list parameter at the start of a `process::run`
+// argument is not carried to the callers as an option sink (ADR-raw-sinks-1
+// D18, #3131): it would be checked at the call as that whole list, the
+// elements the function never puts in too. `assigned` reads the element
+// after its flag in a loop (`scripts/solver.nika`'s `--engine`), `bound`
+// reads one by index; both are called with every word of the command
+// line, the program's own path first, which starts with `/` and must not
+// stop the run. `paired` binds a part of each element of a list of
+// tuples (`scripts/solver.nika`'s `solver_tune_rows`): the whole list,
+// whose elements are not texts, is not what is checked either.
+use std::cli
+use std::process
+
+fn assigned(args: Vec[String]) throws {
+	let mut e: String = "true"
+	let mut i = 0
+	while i < args.len() {
+		if args[i] == "--engine" && i + 1 < args.len() {
+			e = args[i + 1].clone()
+		}
+		i = i + 1
+	}
+	process::run("true", [e])
+}
+
+fn bound(args: Vec[String]) throws {
+	if args.len() > 1 {
+		let e = args[1].clone()
+		process::run("true", [e])
+	}
+}
+
+fn paired(files: Vec[(String, String)]) throws {
+	for (group, path) in files {
+		process::run("true", [path.clone()])
+	}
+}
+
+fn main() throws {
+	let mut rest: Vec[String] = []
+	for a in cli::args() {
+		rest.push(a)
+	}
+	let mut pairs: Vec[(String, String)] = []
+	for a in rest {
+		pairs.push(("group", a.clone()))
+	}
+	paired(pairs)
+	assigned(rest.clone())
+	bound(rest)
+	println("ran")
+}

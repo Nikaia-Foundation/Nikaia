@@ -2177,6 +2177,17 @@ fn emit_async_during(line: ref String, wait: ref String) -> String {
 	return f"{line}.during({wait}).await"
 }
 
+/// **Whether a `let` binds a task started `on: s`** (ADR-steps-v1 D1), alone,
+/// with its fallback or as a part of a tuple: its value form is not built.
+fn emit_async_on_bound(value: ref Expr) -> bool {
+	return match value {
+		Expr::Async(_, _, _, _, on) => on != null,
+		Expr::TryCatch { expr, .. } => emit_async_on_bound(expr),
+		Expr::Tuple(items, _) => items.iter().any(fn(item) { emit_async_on_bound(item) }),
+		else => false,
+	}
+}
+
 /// The places a task holds from its start to its end, one per gate.
 fn emit_async_occupy(gates: ref Vec[i64]) -> String {
 	let mut out: String = ""
@@ -2852,6 +2863,9 @@ impl EmitState {
 		// **Its own strategy** (`admission: s`, D15, D18): `""` for none.
 		let admission = walk.async_admission.clone()
 		walk.async_admission = ""
+		// **Its stepper** (`on: s`, ADR-steps-v1 D1): `""` for none.
+		let on = walk.async_on.clone()
+		walk.async_on = ""
 		if deadline == "" && walk.async_deadlines.contains(group) {
 			deadline = f"{emit_async_group_name(group)}_deadline"
 		}
@@ -2993,6 +3007,7 @@ impl EmitState {
 		let settles = parks && !fallback && own == boxed
 		let mut settled_inside = false
 		if host.overlaps_user_code()
+			&& on == ""
 			&& walk.async_pausing
 			&& hold == ""
 			&& !body.buf.contains(".await")
@@ -3000,6 +3015,7 @@ impl EmitState {
 			&& self.emit_async_pools(walk, id) {
 				body = self.emit_async_on_pool(walk, body, id, own, value_ok)
 			} else if host.overlaps_user_code()
+			&& on == ""
 			&& walk.async_pausing
 			&& hold == ""
 			&& body.buf.contains(".await")
@@ -3163,6 +3179,30 @@ impl EmitState {
 				message: "The compiler can't translate `async(deferred)` here yet: bind its handle with a `let`, and start it at a later statement.",
 				at: emit_async_at(flow.statement),
 			}
+		}
+		// **A task on a stepper runs in its ticks** (ADR-steps-v1 D1, D3,
+		// D8): a child of the group like any (async-v7 D1), its lifetime
+		// erased as a group task's (ADR-218 D4), it is started on `s` and
+		// kept in a cell of its block. The cell is declared before the
+		// statement, after what the task borrows, and the block's end ticks
+		// `s` until the task ended (`OnSteps::finish`); leaving the block
+		// early drops the cell, which takes the task off `s` first.
+		if on != "" {
+			if kind != "spawn" || deferred || !walk.async_pausing {
+				throw EmitRefused {
+					message: "The compiler can't translate `async(on: s)` here yet: write it as a statement of a function that may pause.",
+					at: emit_async_at(flow.statement),
+				}
+			}
+			let cell = f"__steps_{id}"
+			let on_body = f"{open}async || -> {self.rust_result()}<(), {channel}> {{ {unpack}let _ = {mark}; Ok(()) }}{close}"
+			out.push_around(
+				f"{cell}.start({name}, &({on}), {emit_async_erased(walk, "", takes_inner, on_body)})",
+				mark,
+				body,
+			)
+			walk.async_kept.push(cell)
+			return
 		}
 		if paused && deferred {
 			// **A deferred task's rest lives in a cell of its block** (D12,
@@ -3694,7 +3734,7 @@ impl EmitState {
 		for each in block.stmts {
 			match each.node {
 				Stmt::Let { names, value, .. } => match value {
-					Expr::Async(_, id, _, _) => {
+					Expr::Async(_, id, _, _, _) => {
 						if names.len() == 1 {
 							started.push((emit_text(world, names[0]), id.get() as i64, index))
 						}
@@ -3968,14 +4008,23 @@ impl EmitState {
 		let mut whole = true
 		let mut fallback = false
 		match node {
+			Stmt::Let { value, .. } => if emit_async_on_bound(value) {
+				throw EmitRefused {
+					message: "The compiler can't translate `let x = async(on: s) …` yet: write the task as a statement.",
+					at: emit_async_at(flow.statement),
+				}
+			},
+			else => {},
+		}
+		match node {
 			Stmt::Let { names, value, .. } => {
 				match value {
 					Expr::TryCatch { expr: guarded, .. } => match guarded {
 						// Nothing names it: a statement's task, whose fallback
 						// runs in it (D21, D22).
-						Expr::Async(_, id, _, _) if self.emit_async_kind(id.get())
+						Expr::Async(_, id, _, _, _) if self.emit_async_kind(id.get())
 							== "spawn" => return false,
-						Expr::Async(inner, id, within, admission) => {
+						Expr::Async(inner, id, within, admission, _) => {
 							if names.len() == 1 {
 								tasks.push((inner.clone(), id.get() as i64))
 								deadlines.push(self.emit_async_deadline(
@@ -4003,7 +4052,7 @@ impl EmitState {
 						},
 						else => {},
 					},
-					Expr::Async(inner, id, within, admission) => {
+					Expr::Async(inner, id, within, admission, _) => {
 						if names.len() == 1 {
 							tasks.push((inner.clone(), id.get() as i64))
 							deadlines.push(self.emit_async_deadline(
@@ -4040,7 +4089,7 @@ impl EmitState {
 								else => part,
 							}
 							match task {
-								Expr::Async(inner, id, within, admission) => {
+								Expr::Async(inner, id, within, admission, _) => {
 									tasks.push((inner.clone(), id.get() as i64))
 									deadlines.push(self.emit_async_deadline(
 										world,
@@ -4287,7 +4336,7 @@ impl EmitState {
 		let mut count = 0
 		for part in parts {
 			match part {
-				Expr::Async(_, id, _, _) => {
+				Expr::Async(_, id, _, _, _) => {
 					let wait = self.facts.async_waits.get(id.get() as i64) ?? return false
 					match wait.at {
 						CheckAsyncWaitAt::Before(op) => {
@@ -4300,7 +4349,7 @@ impl EmitState {
 					count += 1
 				},
 				Expr::TryCatch { expr, .. } => match expr {
-					Expr::Async(_, _, _, _) => return false,
+					Expr::Async(_, _, _, _, _) => return false,
 					else => {},
 				},
 				else => {},
@@ -4322,7 +4371,7 @@ impl EmitState {
 		out.push("{ ")
 		for part in parts {
 			match part {
-				Expr::Async(task, id, within, admission) => {
+				Expr::Async(task, id, within, admission, _) => {
 					let handle = f"__task_{id.get()}"
 					walk.async_within = self.emit_async_deadline(
 						world,

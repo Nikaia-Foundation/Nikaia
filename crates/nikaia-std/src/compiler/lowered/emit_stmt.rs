@@ -1795,6 +1795,7 @@ pub(crate) fn emit_stmt_declare_rests(walk: &mut EmitWalk, out: &mut EmitOut, ma
 
 pub(crate) fn emit_stmt_rest_kind(cell: &str) -> &'static str {
     if cell.starts_with("__rests_") { return "nikaia_std::task::Rests"; }
+    if cell.starts_with("__steps_") { return "nikaia_std::task::OnSteps"; }
     "nikaia_std::task::Rest"
 }
 

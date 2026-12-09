@@ -368,7 +368,7 @@ fn arith_structural(expr: ref Expr) -> bool {
 /// `check_core_value_of` takes without asking it.
 fn arith_a_bare_task(expr: ref Expr) -> bool {
 	return match expr {
-		Expr::Async(inner, _, _, _) => match inner {
+		Expr::Async(inner, _, _, _, _) => match inner {
 			Expr::Closure { .. } => false,
 			else => true,
 		},

@@ -13,4 +13,9 @@ name = "tether"
 version = "0.1.0"
 dependencies = [
  "hashbrown",
+ "text-key",
 ]
+
+[[package]]
+name = "text-key"
+version = "0.1.0"

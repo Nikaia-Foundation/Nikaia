@@ -382,7 +382,7 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); keeps_expression(expr, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
-        Expr::Async(inner, _, _, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); keeps_expression(inner, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); keeps_expression(expr, interner, &mut &mut *holes_of, context, own, library, walk); },
         Expr::Field { base, .. } => {
@@ -526,7 +526,7 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
             if parameter.is_none() || !a_field_that_copies(nikaia_std::index::or(parameter.as_deref(), || ""), interner.resolve(name), context) { keep_named(base, interner, context, own, library, walk); }
         },
         Expr::Try(value, _) => { let value = nikaia_std::boxed::open(value); keep_named(value, interner, context, own, library, walk); },
-        Expr::Async(value, _, _, _) => { let value = nikaia_std::boxed::open(value); keep_named(value, interner, context, own, library, walk); },
+        Expr::Async(value, _, _, _, _) => { let value = nikaia_std::boxed::open(value); keep_named(value, interner, context, own, library, walk); },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             keep_named(base, interner, context, own, library, walk);

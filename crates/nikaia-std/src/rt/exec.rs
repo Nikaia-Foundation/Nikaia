@@ -815,12 +815,46 @@ impl Stepper {
 
     /// **Starts `body` on the stepper**: ready, it runs at the next tick
     /// (ADR-steps-v1 D1, D2). Its output is its failure's message, or none.
-    pub fn start(&self, body: impl Future<Output = Option<crate::block::Text>> + 'static) {
+    /// The task's number, which [`Stepper::running`] and [`Stepper::forget`]
+    /// take.
+    pub fn start(&self, body: impl Future<Output = Option<crate::block::Text>> + 'static) -> usize {
         let mut tasks = self.0.tasks.borrow_mut();
         let number = tasks.len();
         tasks.push(Some(Box::pin(body)));
         drop(tasks);
         self.0.live.set(self.0.live.get() + 1);
+        self.wake(number);
+        number
+    }
+
+    /// Whether the task `number` has not ended (outside a tick, where none is
+    /// being polled).
+    pub fn running(&self, number: usize) -> bool {
+        self.0
+            .tasks
+            .borrow()
+            .get(number)
+            .is_some_and(Option::is_some)
+    }
+
+    /// **Takes the task `number` off the stepper**, unfinished: its group
+    /// left early (ADR-steps-v1 D8), so it never runs again; its body is
+    /// dropped here, while what it borrows still lives.
+    pub fn forget(&self, number: usize) {
+        let taken = self
+            .0
+            .tasks
+            .borrow_mut()
+            .get_mut(number)
+            .and_then(Option::take);
+        if taken.is_some() {
+            self.0.live.set(self.0.live.get() - 1);
+        }
+        drop(taken);
+    }
+
+    /// Queues the task `number` to run at the next tick, as its waker would.
+    pub fn wake(&self, number: usize) {
         if let Ok(mut woken) = self.0.woken.lock() {
             woken.push_back(number);
         }
