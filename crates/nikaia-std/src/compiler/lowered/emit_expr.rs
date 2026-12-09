@@ -285,7 +285,10 @@ impl EmitState {
                     out.push(&format!("{}{}", emit_expr_int_text(value, negative), ty));
                 } else { out.push(&emit_expr_integer_literal(value, negative, flow.widen)); }
             },
-            Expr::LitFloat(v, _) => { out.push(v); },
+            Expr::LitFloat(v, _) => {
+                out.push(v);
+                out.push(nikaia_std::index::or(self.facts.unsigned_literals.get(&at), || ""));
+            },
             Expr::LitStr { .. } => { self.emit_core_string(world, walk, out, host, node, depth, flow, scope)?; },
             Expr::LitInterpolated { .. } => { self.emit_core_string(world, walk, out, host, node, depth, flow, scope)?; },
             Expr::LitChar(c, _) => { if self.facts.byte_literals.contains(&at) { out.push(&check_byte_literal(c)); } else { out.push(&host.char_literal(c)); } },

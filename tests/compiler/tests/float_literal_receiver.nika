@@ -1,0 +1,19 @@
+// A float written in literals only is an `f64` (Part I 2.2), and a method
+// called on it, on the literal itself or on a name bound to it, is typed
+// (#3316): rustc refused `2.0.ln()` as an ambiguous `{float}`.
+fn half(x: f32) -> f32 {
+	return x / 2.0
+}
+
+fn main() throws {
+	println(f"{2.0.ln()}")
+	println(f"{2.5.floor()}")
+	println(f"{(2.0 + 2.0).sqrt()}")
+	println(f"{(-1.5).abs()}")
+	let y = 2.0
+	println(f"{y.ln()}")
+	let mut z = 9.0
+	z = z + 7.0
+	println(f"{z.sqrt()}")
+	println(f"{half(3.0)}")
+}

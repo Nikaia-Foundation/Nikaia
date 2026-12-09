@@ -1242,6 +1242,11 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         state.open_number_given(world, span.start as i64, value, span);
         open = Some(span.start as i64);
     }
+    let a_float = match bound {
+        Ty::Named { ref name, ref args, .. } => name == "f64" && args.is_empty(),
+        _ => false,
+    };
+    if ty.is_none() && a_float && check_core_method_float_literals(value).is_some() { state.facts.number_lets.insert(span.start as i64, String::from("f64")); }
     let mut element_at: Option<i64> = None;
     let mut element_constants: Option<Vec<CheckConstant>> = None;
     let mut element_levels: i64 = 1;

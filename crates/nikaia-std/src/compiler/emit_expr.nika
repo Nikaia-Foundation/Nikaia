@@ -551,7 +551,10 @@ impl EmitState {
 					out.push(emit_expr_integer_literal(value, negative, flow.widen))
 				}
 			},
-			Expr::LitFloat(v, _) => out.push(v),
+			Expr::LitFloat(v, _) => {
+				out.push(v)
+				out.push(self.facts.unsigned_literals.get(at) ?? "")
+			},
 			Expr::LitStr { .. } => self.emit_core_string(
 				world,
 				walk,

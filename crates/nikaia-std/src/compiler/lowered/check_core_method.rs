@@ -153,7 +153,10 @@ pub(crate) fn check_core_method_on_timeout(world: &CheckWorld<'_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_literal(state: &mut CheckState, receiver: &Expr, on: Ty) -> Ty {
     let unknown = matches!(on, Ty::Unknown);
-    if !unknown { return on; }
+    if !unknown {
+        if on == check_core_method_named("f64") { for literal in nikaia_std::index::or(check_core_method_float_literals(receiver), || vec![].into()) { state.facts.unsigned_literals.insert(literal, String::from("f64")); } }
+        return on;
+    }
     match receiver {
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
@@ -166,6 +169,26 @@ pub(crate) fn check_core_method_literal(state: &mut CheckState, receiver: &Expr,
         _ => { },
     }
     on
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn check_core_method_float_literals(value: &Expr) -> Option<Vec<i64>> {
+    match value {
+        Expr::LitFloat(_, _) => Some(vec![id_of(value) as i64]),
+        Expr::Unary { op, expr, .. } if *op == UnaryOp::Neg => { let expr = nikaia_std::boxed::open(expr); check_core_method_float_literals(expr) },
+        Expr::Binary { op, lhs, rhs, .. } if an_operation_of_one_type(op) => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            let mut left = match check_core_method_float_literals(lhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let right = match check_core_method_float_literals(rhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            left.reserve(right.iter().size_hint().0); for literal in right.iter() {
+                let literal = nikaia_std::num::value(literal);
+                left.push(literal);
+            }
+            Some(left)
+        },
+        _ => None,
+    }
 }
 
 pub(crate) fn check_core_method_counted(on: &Ty) -> bool {

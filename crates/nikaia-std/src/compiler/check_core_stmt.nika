@@ -2024,6 +2024,16 @@ fn check_core_stmt_let[H: CheckHost](
 		state.open_number_given(world, span.start as i64, value, span)
 		open = span.start as i64
 	}
+	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
+	// type is written (ADR-285 D4): the language below names no method on a
+	// float it cannot type (#3316).
+	let a_float = match bound {
+		Ty::Named { name, args, .. } => name == "f64" && args.len() == 0,
+		else => false,
+	}
+	if ty == null && a_float && check_core_method_float_literals(value) != null {
+		state.facts.number_lets.insert(span.start as i64, "f64")
+	}
 	// **A list written in numbers has one open number for its elements**
 	// (ADR-285 D34).
 	let mut element_at: i64? = null
