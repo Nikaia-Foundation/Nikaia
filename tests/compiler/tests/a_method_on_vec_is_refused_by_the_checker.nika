@@ -1,0 +1,7 @@
+// #3352: `Vec` named as a value is its constructor, `Vec()`, so a method
+// called on it is refused by the checker (NK1171, Part III C.1), as on
+// `String`, not by rustc (NK1343).
+fn main() throws {
+    let b: Vec[u8] = Vec.filled(0 as u8, 4)
+    println(f"{b.len()}")
+}

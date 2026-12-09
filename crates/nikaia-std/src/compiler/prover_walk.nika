@@ -866,6 +866,7 @@ fn prover_block(
 					holes_of,
 				),
 			)
+			prover_carried_fills(walk, stmt.node, scope, words, library, holes_of)
 		}
 		raw_sink_option_list(walk, stmt.node, scope, words, library, holes_of, ask, written_of)
 		if prover_stmt(
@@ -908,6 +909,7 @@ fn prover_block(
 					holes_of,
 				),
 			)
+			prover_carried_fills(walk, stmt.node, scope, words, library, holes_of)
 		}
 		prover_follow_mutables(walk, stmt.node, stmt.span, scope, untracked, pinned, program, words)
 		// A statement that may leave for some states and not for others
@@ -3049,6 +3051,37 @@ fn prover_filled(mut scope: ProverScope, fills: ref collections::BTreeMap[String
 	}
 }
 
+/// **A list a statement fills from a parameter reads that parameter**
+/// (#3354): `args.push(p.clone())` hands the option sink of `p` to an
+/// element read back from `args`, as `prover_filled` hands its taint.
+fn prover_carried_fills(
+	walk: ref ProverWalk,
+	stmt: ref Stmt,
+	mut scope: ProverScope,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	if scope.carried.is_empty() {
+		return
+	}
+	let fills = outside_fills(
+		stmt,
+		scope.carried,
+		scope.carried_from,
+		words,
+		library,
+		walk.state,
+		holes_of,
+	)
+	for (n, from) in fills {
+		let parameter = scope.carried_from[from] ?? continue
+		if parameter == from {
+			scope.carry(n, from)
+		}
+	}
+}
+
 /// **A whole-number element is a whole number** (ADR-prover-refusals-v1 D7, #2393): `for
 /// j in at` over a `Vec[i64]` reads `j`, so a guard `j < xs.len()` proves
 /// `xs[j]`; nothing pins its value more, and an unsigned one is not negative.
@@ -3432,9 +3465,33 @@ fn prover_for(
 	// for the body only.
 	let mut element: String = ""
 	let mut was: i64? = null
+	// Its values that start with a text parameter go with the element,
+	// whose start is then judged as theirs (#3354).
+	let mut kept: Vec[Expr]? = null
 	if bindings.len() == 1 && raw_sink_proved_list(walk, iter, words) {
 		element = words.resolve(bindings[0]).clone()
 		was = walk.state.option_lists[element]
+		let list = raw_sink_name(iter, words) ?? ""
+		let mut carried: Vec[Expr] = []
+		for item in walk.state.option_carried[list]?.clone() ?? [] {
+			if raw_sink_text_param_item(
+				walk,
+				item,
+				scope,
+				at,
+				program,
+				words,
+				library,
+				holes_of,
+				written_of,
+			) {
+				carried.push(item.clone())
+			}
+		}
+		kept = walk.state.option_carried.remove(element)
+		if !carried.is_empty() {
+			walk.state.option_carried.insert(element.clone(), carried)
+		}
 		walk.state.option_lists.insert(element.clone(), 0)
 	}
 	prover_block(
@@ -3456,8 +3513,12 @@ fn prover_for(
 	)
 	if element != "" {
 		walk.state.option_lists.remove(element)
+		walk.state.option_carried.remove(element)
 		if was != null {
-			walk.state.option_lists.insert(element, was ?? 2)
+			walk.state.option_lists.insert(element.clone(), was ?? 2)
+		}
+		if kept != null {
+			walk.state.option_carried.insert(element, kept ?? [])
 		}
 	}
 	scope.path = null
@@ -7941,6 +8002,30 @@ fn raw_sink_option_items(
 	}
 	let shown = f"{sink.sink}{through}"
 	for item in items {
+		// **An element of a followed list starts as the values that start
+		// with a parameter** (#3354, `prover_for`): judged as they are.
+		let start = raw_sink_first_part(item, written_of)
+		let carried = match start {
+			part => raw_sink_element_carried(walk, part, words),
+			null => [],
+		}
+		if !carried.is_empty() {
+			raw_sink_option_items(
+				walk,
+				carried,
+				through,
+				span,
+				scope,
+				at,
+				program,
+				words,
+				library,
+				holes_of,
+				ask,
+				written_of,
+			)
+			continue
+		}
 		let first = raw_sink_option_judged(walk, item, scope, words, ask, written_of) ?? continue
 		raw_sink_checked_part(
 			walk,
@@ -7962,6 +8047,21 @@ fn raw_sink_option_items(
 			written_of,
 		)
 	}
+}
+
+/// **The values that start with a parameter a proved element stands for**
+/// (#3354): an element `prover_for` binds from a followed list keeps them
+/// under its name in `option_carried`.
+fn raw_sink_element_carried(
+	walk: ref ProverWalk,
+	part: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[Expr] {
+	if !raw_sink_proved_list(walk, part, words) {
+		return []
+	}
+	let name = raw_sink_name(part, words) ?? return []
+	return walk.state.option_carried[name]?.clone() ?? []
 }
 
 /// **A value put into a followed list that starts with a text parameter**

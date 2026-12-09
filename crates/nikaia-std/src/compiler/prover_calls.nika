@@ -807,6 +807,35 @@ fn outside_source(
 			}
 			return null
 		},
+		// **A list or a tuple is as outside as an item of it** (#3354), as
+		// `from_outside` reads it: `for a in [p.clone()]` binds `a` from `p`.
+		Expr::ListLit { items, .. } => return outside_source_in(
+			items,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::Tuple(parts, _) => return outside_source_in(
+			parts,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		),
+		Expr::ListRepeat { value, .. } => return outside_source(
+			value,
+			tainted,
+			sources,
+			words,
+			library,
+			state,
+			holes_of,
+		),
 		else => {},
 	}
 	return outside_source_in(holes_of(expr), tainted, sources, words, library, state, holes_of)
