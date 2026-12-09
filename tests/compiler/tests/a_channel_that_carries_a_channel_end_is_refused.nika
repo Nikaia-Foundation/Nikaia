@@ -1,0 +1,19 @@
+// A channel whose value type holds a channel end, here in a case of an enum,
+// is refused at the `bounded` call: an end reaches a task at its start, never
+// through a channel (ADR-wait-order-v1 D7, #3531).
+use std::channel
+
+enum Message {
+    Value(i64),
+    Inbox(channel::Receiver[i64]),
+}
+
+fn main() throws {
+    let (tx, rx) = channel::bounded[Message](1)
+    tx.send(Message::Value(1))
+    let got = rx.recv() ?? return
+    match got {
+        Message::Value(n) => println(f"{n}"),
+        Message::Inbox(_) => println("inbox"),
+    }
+}

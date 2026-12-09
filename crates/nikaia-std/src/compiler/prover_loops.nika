@@ -919,6 +919,18 @@ fn loop_block(
 				moved.push(name.clone())
 			}
 		}
+		// An inner loop follows the lengths it changes itself (#3364), as
+		// names it assigns; the arm forgets them only where it does not.
+		let mut lengths: Vec[String] = []
+		let inner_loop = match stmt.node {
+			Stmt::While { .. } => true,
+			Stmt::For { .. } => true,
+			else => false,
+		}
+		if inner_loop {
+			lengths = moved
+			moved = []
+		}
 		for path in live {
 			let mut p = path.clone()
 			let mut ended: String = ""
@@ -1052,11 +1064,15 @@ fn loop_block(
 					if leaves_stmt(stmt.node, throwing, holes_of, true) {
 						return null
 					}
+					let none: Vec[winnow_grammar::Symbol] = []
 					if loop_inner_while(
 						arena,
 						stmt.node,
 						cond,
+						false,
+						none,
 						body,
+						lengths,
 						p,
 						next,
 						state,
@@ -1077,7 +1093,48 @@ fn loop_block(
 								loop_forget(arena, p, n)
 							}
 						}
+						for name in lengths {
+							loop_forget(arena, p, name)
+						}
 					}
+				},
+				Stmt::For { bindings, iter, body, handler, .. } => {
+					if leaves_stmt(stmt.node, throwing, holes_of, true) {
+						return null
+					}
+					if handler == null
+						&& loop_inner_while(
+							arena,
+							stmt.node,
+							iter,
+							true,
+							bindings,
+							body,
+							lengths,
+							p,
+							next,
+							state,
+							ints,
+							pinned,
+							words,
+							claims,
+							throwing,
+							holes_of,
+							gone,
+							appended,
+							typed,
+						) {
+							keep = false
+						} else {
+							for n in assigned_in_statement(stmt.node, words) {
+								if p.values.contains_key(n) {
+									loop_forget(arena, p, n)
+								}
+							}
+							for name in lengths {
+								loop_forget(arena, p, name)
+							}
+						}
 				},
 				else => {
 					if leaves_stmt(stmt.node, throwing, holes_of, true) {
@@ -1115,17 +1172,22 @@ fn loop_block(
 	return live
 }
 
-/// **An inner `while` on a path of the outer turn** (#2889): its last turn
-/// starts where each name it assigns has a value nothing follows; the paths
-/// past it are that turn's `break`s and, but for `while true`, its condition
-/// failing, each pushed to `next`. `false` where the inner body binds a
-/// followed name again or is not followed, and the caller forgets what it
-/// assigns.
+/// **An inner `while` or `for` on a path of the outer turn** (#2889,
+/// #3364): its last turn starts where each name it assigns, and each length
+/// of `lengths` it changes, has a value nothing follows; the paths past it are
+/// that turn's `break`s and, but for `while true`, its condition failing (for
+/// a `for`, its walk ending), each pushed to `next`. `walk` says `cond` is a
+/// `for`'s iterable, never read as a test, and `bindings` its names. `false`
+/// where the inner body binds a followed name again or is not followed, and
+/// the caller forgets what it assigns.
 fn loop_inner_while(
 	mut arena: logic::TermArena,
 	stmt: ref Stmt,
 	cond: ref Expr,
+	walk: bool,
+	bindings: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
+	lengths: ref Vec[String],
 	path: ref LoopPath,
 	mut next: Vec[LoopPath],
 	state: ref Vec[String],
@@ -1149,7 +1211,28 @@ fn loop_inner_while(
 			return false
 		}
 	}
-	let assigned = assigned_in_statement(stmt, words)
+	// A `for`'s names are the body's own: none may hide a followed name.
+	for b in bindings {
+		let n = words.resolve(b)
+		if path.values.contains_key(n) || state.contains(n) || state.contains(f"{n}.len()") {
+			return false
+		}
+	}
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	if walk {
+		// The iterable is read once, before the first turn: a length it
+		// changes is no turn's.
+		for name in lengths {
+			let list = (name.strip_suffix(".len()") ?? "").clone()
+			if changes_length_in_expr(cond, list, none, words) {
+				return false
+			}
+		}
+	}
+	let mut assigned = assigned_in_statement(stmt, words)
+	for name in lengths {
+		assigned.insert(name.clone())
+	}
 	let mut head = path.clone()
 	for n in assigned {
 		if head.values.contains_key(n) {
@@ -1157,8 +1240,16 @@ fn loop_inner_while(
 		}
 	}
 	let mut entered = head.clone()
-	for part in loop_read_parts(arena, cond, head, ints, pinned, words, true) {
-		entered.constraints.push(part)
+	if walk {
+		for b in bindings {
+			let n = words.resolve(b).clone()
+			entered.values.remove(n)
+			entered.unread.insert(n)
+		}
+	} else {
+		for part in loop_read_parts(arena, cond, head, ints, pinned, words, true) {
+			entered.constraints.push(part)
+		}
 	}
 	let mut inner: Vec[LoopEnd] = []
 	let live = loop_block(
@@ -1178,7 +1269,19 @@ fn loop_inner_while(
 		typed,
 	)
 		?? return false
-	let kept = loop_inner_facts(arena, cond, path, head, live, inner, assigned, ints, pinned, words)
+	let kept = loop_inner_facts(
+		arena,
+		cond,
+		walk,
+		path,
+		head,
+		live,
+		inner,
+		assigned,
+		ints,
+		pinned,
+		words,
+	)
 	for fact in kept {
 		head.constraints.push(fact)
 	}
@@ -1197,7 +1300,9 @@ fn loop_inner_while(
 		out.asserted = end.path.asserted.clone()
 		next.push(out)
 	}
-	if !(match cond {
+	if walk {
+		next.push(head)
+	} else if !(match cond {
 		Expr::LitBool(true, _) => true,
 		else => false,
 	}) {
@@ -1222,6 +1327,7 @@ fn loop_inner_while(
 fn loop_inner_facts(
 	mut arena: logic::TermArena,
 	cond: ref Expr,
+	walk: bool,
 	before: ref LoopPath,
 	head: ref LoopPath,
 	live: ref Vec[LoopPath],
@@ -1251,8 +1357,10 @@ fn loop_inner_facts(
 		})
 	}
 	let mut guards: Vec[i64] = []
-	for part in loop_read_parts(arena, cond, head, ints, pinned, words, true) {
-		loop_atoms(arena, part, false, guards)
+	if !walk {
+		for part in loop_read_parts(arena, cond, head, ints, pinned, words, true) {
+			loop_atoms(arena, part, false, guards)
+		}
 	}
 	if guards.is_empty() {
 		let mut met: Vec[Vec[i64]] = []
@@ -1261,6 +1369,9 @@ fn loop_inner_facts(
 		}
 		guards = loop_common_atoms(arena, met)
 	}
+	// Each name every turn moves by a constant, with those constants turn by
+	// turn: two that move alike on every turn moved alike in all (#3364).
+	let mut alike: Vec[(i64, i64, Vec[i64])] = []
 	for n in assigned {
 		let old = before.values[n] ?? continue
 		let at_head = head.values[n] ?? continue
@@ -1278,6 +1389,17 @@ fn loop_inner_facts(
 		}
 		if deltas.len() != turns.len() {
 			continue
+		}
+		if deltas.iter().any(fn(d) { d != 0 }) {
+			// `n - n@ == m - m@` where `m` moved as `n` on every turn.
+			for (other_head, other_old, other) in alike {
+				if other == deltas {
+					let mine = arena.sub(at_head, old)
+					let theirs = arena.sub(other_head, other_old)
+					facts.push(arena.equal(mine, theirs))
+				}
+			}
+			alike.push((at_head, old, deltas.clone()))
 		}
 		if deltas.iter().all(fn(d) { d >= 0 }) {
 			facts.push(arena.ge(at_head, old))
@@ -1727,6 +1849,7 @@ fn loop_candidates(
 		found.push((guess, "tail test"))
 	}
 	found.extend(loop_octagons(arena, record))
+	found.extend(loop_alike(arena, record))
 	found.extend(loop_flagged(arena, record))
 	found.extend(loop_unrolled(arena, record, steady, proved, asked))
 	return found
@@ -2018,6 +2141,48 @@ fn loop_octagons(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i6
 			if at_least {
 				found.push((arena.ge(left, right), origin.clone()))
 			}
+		}
+	}
+	return found
+}
+
+/// **Two state names a turn moves alike where its steps are no constant**
+/// (ADR-prover-found-facts-v1 D4, #3364): two lists pushed together inside
+/// an inner loop. Where on every turn either both step by the same constant
+/// or neither steps by one, and on some turn neither does, `x - x@ == y - y@`
+/// is a guess, proved or dropped as any is (ADR-361 D4): the inner loop's
+/// facts say whether the made-up steps agree.
+fn loop_alike(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64, String)] sync {
+	let mut found: Vec[(i64, String)] = []
+	let origin: String = "closed forms"
+	let names = record.problem.state.clone()
+	for a in 0..<names.len() {
+		for b in (a + 1)..<names.len() {
+			let x = names[a].clone()
+			let y = names[b].clone()
+			if record.steps.contains_key(x) && record.steps.contains_key(y) {
+				continue
+			}
+			let mut fits = !record.turns.is_empty()
+			let mut made_up = false
+			for turn in record.turns {
+				let vx = turn.values[x] ?? arena.var(x)
+				let vy = turn.values[y] ?? arena.var(y)
+				let dx = loop_constant_step(arena, x, vx)
+				let dy = loop_constant_step(arena, y, vy)
+				if dx == null && dy == null {
+					made_up = true
+				} else if dx == null || dy == null || dx != dy {
+					fits = false
+					break
+				}
+			}
+			if !fits || !made_up {
+				continue
+			}
+			let left = loop_scaled_offset(arena, record, x, 1)
+			let right = loop_scaled_offset(arena, record, y, 1)
+			found.push((arena.equal(left, right), origin.clone()))
 		}
 	}
 	return found

@@ -1,0 +1,9 @@
+error[NK2721]: A channel of `Request` would carry a channel end or a join handle: `the value.answer: channel::Sender[i64]`.
+   --> tests/a_channel_of_requests_holding_a_sender_is_refused.nika:11:29
+    |
+ 11 |     let (requests, inbox) = channel::bounded[Request](4)
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ carries an end
+    |
+    = note: An end reaches a task at its start, as a capture, an argument or a field of what is handed to it (ADR-wait-order-v1 D7): one that came through a channel would leave the task that received it owing a wait point it cannot know.
+    = help: Hand the end to the task where it starts; an answer travels as the filling end `channel::Reply`, which `channel::reply[T]()` makes.
+1 other error

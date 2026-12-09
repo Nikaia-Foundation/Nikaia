@@ -1,0 +1,68 @@
+// A method whose result views the text a view field of `self` views is
+// written over the `impl`'s `'a`, not over the `&mut self` loan, so a second
+// call while the first view lives is accepted (#3363), as it is for a
+// `mut c: Cursor` parameter (#948). Text `self` itself owns stays a borrow
+// of `self` (#3183). Before, rustc refused the second call: "cannot borrow
+// `c` as mutable more than once at a time" (NK1343).
+
+struct Cursor {
+	input: String,
+	pos: i64,
+}
+
+impl Cursor {
+	fn next_item(mut self) -> String? {
+		let rest = self.input.lines().skip(self.pos).collect()
+		if rest.len() == 0 {
+			return null
+		}
+		self.pos += 1
+		return rest[0].trim()
+	}
+}
+
+struct Lines {
+	rest: String,
+	own: String,
+}
+
+impl Lines {
+	fn next(mut self) -> String? {
+		if self.rest.is_empty() {
+			return null
+		}
+		let r = self.rest
+		let m = r.find("\n") ?? return null
+		let line = r.before(m.start)
+		self.rest = r.after(m.end)
+		return line
+	}
+
+	fn peek(self) -> String {
+		return self.rest
+	}
+
+	fn own_part(self) -> String {
+		return self.own.trim()
+	}
+}
+
+fn make(s: String) -> String {
+	let mut t = String()
+	t.push_str(s)
+	return t
+}
+
+fn main() throws {
+	let text = make("a: 1\n  b: two\n- x\n")
+	let mut c = Cursor { input: text, pos: 0 }
+	let a = c.next_item() ?? ""
+	let b = c.next_item() ?? ""
+	println(f"[{a}][{b}]")
+
+	let mut l = Lines { rest: text, own: make(" own ") + "!" }
+	let x = l.next() ?? ""
+	let p = l.peek()
+	let y = l.next() ?? ""
+	println(f"[{x}][{p}][{y}][{l.own_part()}]")
+}

@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1690 (Draft)
+**Version:** 0.0.1691 (Draft)
 **Date:** 2026-12-09
 
 ---
@@ -1210,6 +1210,14 @@ async(detached) fn {
 
 let msg = rx.recv() // Waits (non-blocking yield) for the message
 ```
+
+**A send that never waits.** `tx.try_send(v)` puts the value in where there is room and never pauses: it is one queue operation, no wait point, so a `sync` body may call it. It answers `channel::TrySend[T]`: `Sent`, `Full(v)` where the channel had no room, or `Closed(v)` where the receiver is gone; a value that did not go in comes back, and the program decides what to do with it (keep it in a local list, drop it, count it). It is the way out of every feedback loop: a task that feeds its own queue, or one edge of a ring (ADR-wait-order-v1 D5).
+
+**A one-shot reply slot.** `let (slot, answer) = channel::reply[T]()` makes a filling end `channel::Reply[T]` and a waiting end `channel::Answer[T]`. `slot.fill(v)` takes the slot and never waits; `answer.wait()` is a wait point and hands back a `T?`, `null` where the slot was dropped unfilled. The filling end travels with a request (`requests.send(Request { key: 7, reply: slot })`), so a server answers each request without a channel back to every client (ADR-wait-order-v1 D4).
+
+**An end ends at its last use.** A `Sender` or a `Receiver` bound by a `let` is dropped right after the statement that uses it last, not at the end of its scope; so is a join handle, whose last use is the `join` that takes it. A receiver that walks a channel sees `null` once every sender is gone, so `tx.send(1)`, `tx.send(2)` and then `w.join()` of the task that sums what `rx` receives ends: `tx` is gone before the `join` waits. An end a task captures or a call keeps moves there, and is dropped where that one stops using it (ADR-wait-order-v1 D2).
+
+**No end travels through a channel.** A `Sender`, a `Receiver` or a join handle reaches a task at its start, as a capture, an argument or a field of what is handed to it. A channel whose value type holds one, itself or in a part, is refused at the `bounded` call (`NK2721`): the task that received it would owe a wait point it cannot know. The filling end `channel::Reply` is the exception and travels with a request (ADR-wait-order-v1 D7).
 
 ### 12.6. Data Parallelism (`par_iter`)
 `par_iter` (parallel iterator) runs the work per element of a list at once: computation on all CPU cores, and work that waits one task per element. It is the one form for fan-out over a collection whose values come back ([ADR-async-v7](adr/adr-async-v7.md) D24); a loop starts statement tasks only, which give no value (12.7, Part I 8.1.2).

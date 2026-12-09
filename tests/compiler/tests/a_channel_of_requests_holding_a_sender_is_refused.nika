@@ -1,0 +1,16 @@
+// A channel end in a field of the channel's value type is refused too, at the
+// `bounded` call (ADR-wait-order-v1 D7, #3531).
+use std::channel
+
+struct Request {
+    key: i64,
+    answer: channel::Sender[i64],
+}
+
+fn main() throws {
+    let (requests, inbox) = channel::bounded[Request](4)
+    let (answers, _) = channel::bounded[i64](1)
+    requests.send(Request { key: 1, answer: answers })
+    let request = inbox.recv() ?? return
+    request.answer.send(request.key)
+}

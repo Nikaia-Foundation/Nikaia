@@ -1,0 +1,9 @@
+error[NK2721]: A channel of `Message` would carry a channel end or a join handle: `the value.Inbox.0: channel::Receiver[i64]`.
+   --> tests/a_channel_that_carries_a_channel_end_is_refused.nika:12:20
+    |
+ 12 |     let (tx, rx) = channel::bounded[Message](1)
+    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ carries an end
+    |
+    = note: An end reaches a task at its start, as a capture, an argument or a field of what is handed to it (ADR-wait-order-v1 D7): one that came through a channel would leave the task that received it owing a wait point it cannot know.
+    = help: Hand the end to the task where it starts; an answer travels as the filling end `channel::Reply`, which `channel::reply[T]()` makes.
+1 other error
