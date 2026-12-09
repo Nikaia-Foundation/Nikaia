@@ -1836,8 +1836,11 @@ fn check_core_flow_arm[H: CheckHost](
 		by_reference,
 		a_list,
 	)
-	if mut_subject == null && !by_reference && name != "" && !typed.is_a_view() {
-		check_core_flow_subject_taken(state, world, name, parts, arm.body, span)
+	// **So does a field matched** (#3325): `match stmt.node` whose arm keeps a
+	// part takes `stmt.node` out of `stmt`, as `let node = stmt.node` would.
+	let place = if name != "" { name.clone() } else { dotted_path(world, value) ?? "" }
+	if mut_subject == null && !by_reference && place != "" && !typed.is_a_view() {
+		check_core_flow_subject_taken(state, world, place, typed, parts, arm.body, span)
 	}
 	check_core_flow_unlend_views(state, world, arm.pattern, typed, arm.body)
 	let leaves = state.exits(world, arm.body)
@@ -1876,6 +1879,7 @@ fn check_core_flow_subject_taken(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	subject: ref String,
+	typed: ref Ty,
 	parts: ref collections::BTreeMap[String, Ty],
 	body: ref Expr,
 	span: ref Span,
@@ -1886,7 +1890,19 @@ fn check_core_flow_subject_taken(
 		?? collections::BTreeSet()
 	for (name, part) in parts {
 		if state.takes_away(world, part) && !part.is_a_view() && !lent.contains(name) {
-			state.hands_over_name(world, subject, "taken apart by `match`", span)
+			if subject.contains(".") {
+				let seq = state.read_seq
+				state.hands_over_path(
+					world,
+					subject.clone(),
+					typed,
+					seq,
+					"taken apart by `match`",
+					span,
+				)
+			} else {
+				state.hands_over_name(world, subject, "taken apart by `match`", span)
+			}
 			return
 		}
 	}

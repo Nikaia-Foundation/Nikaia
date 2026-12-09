@@ -1,0 +1,10 @@
+error[NK2105]: You're using `stmt`, but `stmt.node` was taken apart by `match`.
+   --> tests/a_part_a_match_on_a_field_keeps_takes_the_field.nika:26:3
+    |
+ 26 | 		out.push(stmt)
+    |   ^
+    |
+    = note: `stmt.node` is a `Node`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `stmt.node.clone()`.
+

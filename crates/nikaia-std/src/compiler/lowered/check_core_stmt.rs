@@ -4127,6 +4127,7 @@ pub(crate) fn check_core_list_read_into_another(world: &CheckWorld<'_, '_, '_, '
                 let receiver = nikaia_std::boxed::open(receiver);
                 if !check_core_is_the_name(world, receiver, name) { for arg in args.iter() { names_in(arg, world.words, &mut read); } }
             },
+            Expr::Call { args, .. } => { if args.len() > 1 { for arg in args.iter() { names_in(arg, world.words, &mut read); } } },
             _ => { },
         }; },
         _ => { },

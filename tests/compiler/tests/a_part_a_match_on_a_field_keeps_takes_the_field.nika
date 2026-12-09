@@ -1,0 +1,29 @@
+// #3325: an arm that keeps a part of `stmt.node` takes the field out of
+// `stmt`, so `stmt` is not whole afterwards (Part II, ownership), as after
+// `let node = stmt.node`. Rustc refused the code it became (NK1343).
+struct Ty { name: String }
+enum Node { Let { names: Vec[String], ty: Ty? }, Other }
+struct Sp { node: Node }
+
+fn make() -> String {
+	let mut s = String()
+	s.push_str("x")
+	s
+}
+
+fn main() throws {
+	let mut stmts: Vec[Sp] = []
+	stmts.push(Sp { node: Node::Let { names: [make()], ty: Ty { name: make() } } })
+	let mut out: Vec[Sp] = []
+	for stmt in stmts.drain() {
+		match stmt.node {
+			Node::Let { ty, .. } => {
+				let t = ty
+				println(t == null)
+			},
+			else => {},
+		}
+		out.push(stmt)
+	}
+	println(out.len())
+}

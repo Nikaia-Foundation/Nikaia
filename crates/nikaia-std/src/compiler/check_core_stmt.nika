@@ -7147,8 +7147,8 @@ fn check_core_list_filled_from(
 }
 
 /// **Whether a statement reads the list `name` into something that outlives
-/// it** (#3319): a `let`, an assignment's value or the arguments of a method
-/// of another receiver. An element of a list of own text read so may be a
+/// it** (#3319): a `let`, an assignment's value, the arguments of a method
+/// of another receiver or of a call with more than one argument. An element of a list of own text read so may be a
 /// view of the list, which a drop at the list's last use would end too
 /// early.
 fn check_core_list_read_into_another(
@@ -7163,6 +7163,16 @@ fn check_core_list_read_into_another(
 		Stmt::Expr(value) => match value {
 			Expr::MethodCall { receiver, args, .. } => {
 				if !check_core_is_the_name(world, receiver, name) {
+					for arg in args {
+						names_in(arg, world.words, read)
+					}
+				}
+			},
+			// A call that takes the list and another argument may put views
+			// of its elements into that one (`walk_text(ss, ts)` with `mut
+			// out: Vec[E]`), which outlives the call.
+			Expr::Call { args, .. } => {
+				if args.len() > 1 {
 					for arg in args {
 						names_in(arg, world.words, read)
 					}
