@@ -3363,7 +3363,7 @@ impl EmitState {
 		if n != "" {
 			cap = f"nikaia_std::task::limit({n})"
 		}
-		let mut strategy: String = "nikaia_std::task::Adaptive()"
+		let mut strategy: String = "nikaia_std::task::Adaptive::new()"
 		if s != "" {
 			strategy = s
 		}

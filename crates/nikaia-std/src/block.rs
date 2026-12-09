@@ -79,7 +79,10 @@ pub(crate) fn budget_running(budget: i64) {
 /// D15): when `main`'s block first needs it, and on the beat.
 pub fn decide_program() -> i64 {
     let tasks = i64::try_from(held() / BLOCK).unwrap_or(i64::MAX);
-    let decision = crate::task::Adaptive().decide(crate::task::gate::load_of(tasks, 1));
+    let decision = crate::task::Admission::decide(
+        &mut crate::task::Adaptive::new(),
+        crate::task::gate::load_of(tasks, 1),
+    );
     PROGRAM.store(decision.budget, Ordering::Relaxed);
     DECIDED.store(true, Ordering::Relaxed);
     decision.budget

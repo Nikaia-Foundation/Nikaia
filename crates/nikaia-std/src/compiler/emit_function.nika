@@ -344,7 +344,7 @@ impl EmitState {
 					// the rests they keep never outlive what they
 					// borrow.
 					let made = emit_gate_made(inner.buf)
-					out.push(f"{{ let {name}_gate = nikaia_std::task::Gate::{made}(usize::MAX, nikaia_std::task::admitted(nikaia_std::task::Adaptive())); let {name}_waiting = nikaia_std::task::Waiting::new(&{name}_gate); ")
+					out.push(f"{{ let {name}_gate = nikaia_std::task::Gate::{made}(usize::MAX, nikaia_std::task::admitted(nikaia_std::task::Adaptive::new())); let {name}_waiting = nikaia_std::task::Waiting::new(&{name}_gate); ")
 					out.append(inner)
 					out.push(f" }})()).await{arrived}{narrowing.1} }}")
 				} else {

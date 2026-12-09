@@ -1573,7 +1573,7 @@ impl EmitState {
         if n == "" && s == "" && !walk.async_pausing { return Ok(String::from("")); }
         let mut cap: String = String::from("usize::MAX");
         if n != "" { cap = format!("nikaia_std::task::limit({})", n); }
-        let mut strategy: String = String::from("nikaia_std::task::Adaptive()");
+        let mut strategy: String = String::from("nikaia_std::task::Adaptive::new()");
         if s != "" { strategy = s; }
         Ok(format!("let {}_limit = {}; let {}_admission = nikaia_std::task::admitted({}); ", name, cap, name, strategy))
     }

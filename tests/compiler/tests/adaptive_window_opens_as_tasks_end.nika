@@ -1,0 +1,39 @@
+// `std`'s strategy keeps a window of running tasks that ended tasks open
+// (ADR-async-v7 D50): before any task ends, no more than `task::cores()`
+// start; each task that ends lets one more start; and the window is held at
+// twice the rate tasks end times the shortest time one took, never below its
+// start. No descriptor or memory bound applies here (both report `0`).
+use std::task
+use std::time
+
+fn load(running: i64, ended: i64, elapsed: time::Duration, shortest: time::Duration) -> task::Load {
+	return task::Load {
+		running: running,
+		waiting: 1000,
+		descriptors_in_use: 0,
+		descriptors_allowed: 0,
+		memory_reported: 0,
+		memory_held: 0,
+		ended: ended,
+		elapsed: elapsed,
+		shortest: shortest,
+	}
+}
+
+fn main() throws {
+	let cores = task::cores()
+	let mut strategy = task::Adaptive()
+	let first = strategy.decide(load(0, 0, 0.seconds(), 0.seconds()))
+	println(f"before any end, starts cores: {first.start == cores}")
+	let full = strategy.decide(load(cores, 0, 1.seconds(), 0.seconds()))
+	println(f"window full, starts: {full.start}")
+	// Three tasks ended, each quickly against the time passed: three more.
+	let three = strategy.decide(load(cores, 3, 1.millis(), 1.seconds()))
+	println(f"after 3 ends, starts: {three.start}")
+	// Two more ended, after 1 s, the shortest of them in 1 ms: the rate times
+	// the shortest time is far below the start, so the window is its start.
+	let held = strategy.decide(load(cores, 2, 1.seconds(), 1.millis()))
+	println(f"held at its start, starts: {held.start}")
+	let below = strategy.decide(load(cores - 1, 0, 1.seconds(), 0.seconds()))
+	println(f"one place free, starts: {below.start}")
+}

@@ -17,96 +17,9 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-/// **What the runtime counts for a strategy** (D18, ADR-327 D15): the tasks
-/// of the form running and waiting, the descriptors the process holds and may
-/// hold (`0` allowed where the system does not say), and the memory: what the
-/// system reports (the cgroup's limit where one is set, else the memory
-/// available; `0` where it does not say) and what the tasks' blocks hold.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Load {
-    pub running: i64,
-    pub waiting: i64,
-    pub descriptors_in_use: i64,
-    pub descriptors_allowed: i64,
-    pub memory_reported: i64,
-    pub memory_held: i64,
-}
-
-/// **How many tasks may start until the next decision, and the budget each
-/// of them gets** (D18, ADR-327 D7, D15): the bytes a task starting now may
-/// hold, which it keeps until it ends; less than a segment is a segment.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Decision {
-    pub start: i64,
-    pub budget: i64,
-}
-
-/// **Who decides when the next task of a form starts** (D18,
-/// `admission:`): asked on the runtime's beat, where a task wants to start
-/// and the last decision's starts are used up.
-pub trait Admission {
-    fn decide(&mut self, load: Load) -> Decision;
-}
-
-/// **`std`'s strategy** (D18, ADR-327 D15): tasks start while descriptors
-/// are free, a quarter of the free ones at a time, and keep a reserve for the
-/// rest of the program. The memory not held yet is shared among the tasks
-/// running and wanting to start, and one share more for the rest of the
-/// program: that share is a starting task's budget, and none starts where it
-/// is less than a segment. Where the system reports no memory, the budget is
-/// not bounded.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Adaptive {
-    reserve: i64,
-}
-
-/// `task::Adaptive()`: `std`'s strategy, the one a form without
-/// `admission:` has.
-#[allow(non_snake_case)]
-pub fn Adaptive() -> Adaptive {
-    Adaptive { reserve: 64 }
-}
-
-impl Default for Adaptive {
-    fn default() -> Self {
-        Adaptive()
-    }
-}
-
-impl Admission for Adaptive {
-    fn decide(&mut self, load: Load) -> Decision {
-        Adaptive::decide(self, load)
-    }
-}
-
-impl Adaptive {
-    /// **`std`'s decision for `load`** (ADR-async-v7 D18, ADR-327 D15), as a
-    /// task that wants to start asks it; inherent as well, so a program that
-    /// calls `.decide` on the strategy reaches it without the trait in scope.
-    pub fn decide(&mut self, load: Load) -> Decision {
-        let start = if load.descriptors_allowed <= 0 {
-            load.waiting.max(1)
-        } else {
-            let free = load.descriptors_allowed - load.descriptors_in_use - self.reserve;
-            (free / 4).max(0)
-        };
-        if load.memory_reported <= 0 {
-            return Decision {
-                start,
-                budget: i64::MAX,
-            };
-        }
-        let free = (load.memory_reported - load.memory_held).max(0);
-        let shares = load.running.max(0) + load.waiting.max(1) + 1;
-        let budget = free / shares;
-        let segment = crate::block::BLOCK as i64;
-        Decision {
-            start: if budget < segment { 0 } else { start },
-            budget: budget.max(segment),
-        }
-    }
-}
+use super::{Admission, Decision, Load};
 
 /// **`limit: n` as the gate takes it**: a value below `1` panics where the
 /// group starts, naming the option (D15), as a fold's does (ADR-372 D6).
@@ -166,6 +79,9 @@ pub(crate) fn load_of(running: i64, waiting: i64) -> Load {
         descriptors_allowed: descriptors_allowed(),
         memory_reported: memory_reported(),
         memory_held: i64::try_from(crate::block::held()).unwrap_or(i64::MAX),
+        ended: 0,
+        elapsed: Duration::ZERO,
+        shortest: Duration::ZERO,
     }
 }
 
@@ -262,6 +178,17 @@ struct GateState {
     budget: i64,
     /// What waits for a place to free: woken where one does.
     wanting: Vec<std::task::Waker>,
+    /// **What the strategy reads of the tasks that ended** since the last
+    /// decision (ADR-async-v7 D50): how many ended, and the shortest time
+    /// one took from its start to its end.
+    ended: i64,
+    shortest: Option<Duration>,
+    /// Where the last decision's time starts: the clock as the gate last
+    /// read it before that decision, a task's start or end. No decision
+    /// reads the clock; `elapsed` runs from here to the newest reading.
+    since: Option<Instant>,
+    /// The newest reading: a task's start or end.
+    latest: Option<Instant>,
 }
 
 impl GateState {
@@ -271,7 +198,40 @@ impl GateState {
             allowance: 0,
             budget: 0,
             wanting: Vec::new(),
+            ended: 0,
+            shortest: None,
+            since: None,
+            latest: None,
         }
+    }
+
+    /// A task of the gate started at `at`.
+    fn started(&mut self, at: Instant) {
+        self.since.get_or_insert(at);
+        self.latest = Some(at);
+    }
+
+    /// A task of the gate that started at `from` ended at `at`.
+    fn ended(&mut self, from: Instant, at: Instant) {
+        let took = at.saturating_duration_since(from);
+        self.ended = self.ended.saturating_add(1);
+        self.shortest = Some(self.shortest.map_or(took, |s| s.min(took)));
+        self.since.get_or_insert(from);
+        self.latest = Some(at);
+    }
+
+    /// **The load a decision is shown** (D18, D50): the tasks running and
+    /// `waiting`, and what ended since the last decision, which this one
+    /// takes, so the next counts from here.
+    fn load(&mut self, waiting: i64) -> Load {
+        let mut load = load_of(self.running as i64, waiting);
+        load.ended = std::mem::take(&mut self.ended);
+        load.shortest = self.shortest.take().unwrap_or(Duration::ZERO);
+        if let (Some(since), Some(latest)) = (self.since, self.latest) {
+            load.elapsed = latest.saturating_duration_since(since);
+        }
+        self.since = self.latest;
+        load
     }
 }
 
@@ -360,7 +320,30 @@ impl Gate {
 
     /// A place freed: what waits for one is woken.
     fn give_place(&self) {
+        self.give_place_ended(None);
+    }
+
+    /// **A task of the gate started now**, at `at`: the clock read once for
+    /// every gate it starts under (D50).
+    fn started(&self, at: Instant) {
+        self.with_state(|state| state.started(at));
+    }
+
+    /// **A task ended**: `ended` holds its start and end, counted for the
+    /// strategy (D50); its place, where `give` says it holds one, is freed.
+    fn task_ended(&self, from: Instant, at: Instant, give: bool) {
+        if give {
+            self.give_place_ended(Some((from, at)));
+        } else {
+            self.with_state(|state| state.ended(from, at));
+        }
+    }
+
+    fn give_place_ended(&self, ended: Option<(Instant, Instant)>) {
         let wanting = self.with_state(|state| {
+            if let Some((from, at)) = ended {
+                state.ended(from, at);
+            }
             state.running = state.running.saturating_sub(1);
             std::mem::take(&mut state.wanting)
         });
@@ -393,7 +376,12 @@ impl Gate {
     /// its crash; taken where the task starts.
     pub fn occupy(&self) -> Placed<'_> {
         self.claim();
-        Placed { gate: self }
+        let started = Instant::now();
+        self.started(started);
+        Placed {
+            gate: self,
+            started,
+        }
     }
 
     /// **A place waited for** by a task of `async(race, limit: n)`
@@ -494,7 +482,7 @@ fn room_in(
         return true;
     }
     if state.allowance <= 0 {
-        let decision = decide(load_of(state.running as i64, waiting));
+        let decision = decide(state.load(waiting));
         state.allowance = decision.start;
         state.budget = decision.budget.max(1);
     }
@@ -510,11 +498,13 @@ fn room_in(
 /// crashes.
 pub struct Placed<'a> {
     gate: &'a Gate,
+    /// Where the task started, for the strategy (D50).
+    started: Instant,
 }
 
 impl Drop for Placed<'_> {
     fn drop(&mut self) {
-        self.gate.give_place();
+        self.gate.task_ended(self.started, Instant::now(), true);
     }
 }
 
@@ -533,6 +523,8 @@ impl Drop for Placed<'_> {
 pub struct Frame {
     gates: Vec<Gate>,
     holds: AtomicBool,
+    /// Where the task started, for its gates' strategies (D50).
+    started: Instant,
 }
 
 thread_local! {
@@ -543,12 +535,15 @@ impl Frame {
     // A frame holding a plain gate never leaves its thread (`carried`).
     #[allow(clippy::arc_with_non_send_sync)]
     fn holding(gates: Vec<Gate>) -> Arc<Frame> {
+        let started = Instant::now();
         for gate in &gates {
             gate.claim();
+            gate.started(started);
         }
         Arc::new(Frame {
             gates,
             holds: AtomicBool::new(true),
+            started,
         })
     }
 
@@ -602,8 +597,14 @@ impl Frame {
 }
 
 impl Drop for Frame {
+    /// **The task ended**, was cancelled or crashed: each gate counts it
+    /// (D50), and gets its place back where it still holds one.
     fn drop(&mut self) {
-        self.give_back();
+        let held = self.holds.swap(false, Ordering::AcqRel);
+        let at = Instant::now();
+        for gate in &self.gates {
+            gate.task_ended(self.started, at, held);
+        }
     }
 }
 

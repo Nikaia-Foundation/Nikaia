@@ -86,6 +86,10 @@ pub mod simd;
 #[path = "supervision.rs"]
 pub mod supervisor;
 pub mod target;
+/// `std::task`: the runtime in Rust, `tasks.rs`, which includes `src/task.nika`
+/// lowered to `src/task.rs` - the admission strategy's types and `std`'s
+/// strategy (ADR-async-v7 D18, D50).
+#[path = "tasks.rs"]
 pub mod task;
 pub mod tether;
 pub mod thread;

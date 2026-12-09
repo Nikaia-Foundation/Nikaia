@@ -714,7 +714,7 @@ impl EmitState {
         } ::core::mem::drop(values);
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
-        if cap != "" { out.push(&format!("{{ let __nikaia_race_gate = nikaia_std::task::Gate::new(nikaia_std::task::limit({}), nikaia_std::task::admitted(nikaia_std::task::Adaptive())); ", cap)); }
+        if cap != "" { out.push(&format!("{{ let __nikaia_race_gate = nikaia_std::task::Gate::new(nikaia_std::task::limit({}), nikaia_std::task::admitted(nikaia_std::task::Adaptive::new())); ", cap)); }
         if deadline != "" { if flow.handled_here { out.push(&format!("{}.bound(async {{ ", deadline)); } else { out.push(&format!("{}.bound(async {{ Ok::<_, {}>(", deadline, scope.channel)); } }
         if ok_race { out.push(&format!("match nikaia_std::task::race_ok{}(\n", emit_race_groups(count))); } else { out.push(&format!("match nikaia_std::task::race{}(\n", emit_race_groups(count))); }
         let mut task: i64 = 0;
