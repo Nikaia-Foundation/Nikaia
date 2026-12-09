@@ -620,7 +620,13 @@ fn the_grammar_half_of_the_1brc_example_lowers() {
         whole.contains("par_fold(MEASUREMENT, Summary::new,"),
         "the constructor is the key where the type is declared"
     );
-    assert!(emitted.contains("s:until(\";\" | frame_end)"), "{emitted}");
+    // `bytes(...)` is the cut as a slice of the input's bytes, unchecked:
+    // winnow-grammar's `text` over a byte grammar, typed `&[u8]`.
+    assert!(emitted.contains("rule NAME -> &'a [u8] ="), "{emitted}");
+    assert!(
+        emitted.contains("s:text(until(\";\" | frame_end))"),
+        "{emitted}"
+    );
     assert!(emitted.contains("whole:dec<i32>(digit{1,2})"), "{emitted}");
 }
 
