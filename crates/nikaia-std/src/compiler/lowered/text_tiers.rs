@@ -1350,7 +1350,7 @@ pub(crate) fn flow_payload(callee: &str, args: &[Expr], given: &[Kinds], ask: &T
     let mut at: i64 = 0;
     while at < args.len() as i64 && at < given.len() as i64 && at < parts.len() as i64 {
         let owner = TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at);
-        flow_value(&going_into(&owner, nikaia_std::index::get(&parts, nikaia_std::index::at(at)), vec![], true), Some(nikaia_std::index::get(&args, nikaia_std::index::at(at))), nikaia_std::index::get(&given, nikaia_std::index::at(at)), ask, walk);
+        flow_value(&going_into(&owner, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, vec![], true), Some(unsafe { nikaia_std::proven::read(&args, (at) as usize) }), unsafe { nikaia_std::proven::read(&given, (at) as usize) }, ask, walk);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
 }
@@ -1506,7 +1506,7 @@ pub(crate) fn bind_static_payloads(pattern: &MatchPattern, ask: &TierAsk<'_, '_,
             let mut at: i64 = 0;
             for part in parts.iter() {
                 if at >= declared.len() as i64 || pattern_is_rest(part) { return bound; }
-                if bind_a_payload(part, TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at), nikaia_std::index::get(&declared, nikaia_std::index::at(at)), ask, walk) { bound = true; }
+                if bind_a_payload(part, TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at), unsafe { nikaia_std::proven::read(&declared, (at) as usize) }, ask, walk) { bound = true; }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         },
@@ -2898,7 +2898,7 @@ pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut at: i64 = 0;
     while at < args.len() as i64 && at < function.params.len() as i64 {
-        for tie in ties_of(nikaia_std::index::get(&args, nikaia_std::index::at(at)), ask, walk) { out.push(tie); }
+        for tie in ties_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask, walk) { out.push(tie); }
         if a_text_or_maybe(ask.names, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }) {
             let root = tie_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask);
             if root.is_some() {
@@ -2917,7 +2917,7 @@ pub(crate) fn call_ties(callee: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '
                 }
             }
         }
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
 }
 
@@ -3527,13 +3527,13 @@ pub(crate) fn flow_args(key: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk
     while at < args.len() as i64 && at < given.len() as i64 {
         if at < function.params.len() as i64 {
             let owner = TextOwner::Param(nikaia_std::block::Text::from(key.to_string()), at);
-            elements_handed(nikaia_std::index::get(&args, nikaia_std::index::at(at)), nikaia_std::index::get(&function.params, nikaia_std::index::at(at)), ask, walk);
+            elements_handed(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }, ask, walk);
             kept_through_a_call(key, at, args, ask, walk);
-            if tier_a_choice(unsafe { nikaia_std::proven::read(&args, (at) as usize) }) && mixed(&tier_of_kinds(nikaia_std::index::get(&given, nikaia_std::index::at(at)))) && plain_string(ask.names, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }) {
+            if tier_a_choice(unsafe { nikaia_std::proven::read(&args, (at) as usize) }) && mixed(&tier_of_kinds(unsafe { nikaia_std::proven::read(&given, (at) as usize) })) && plain_string(ask.names, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }) {
                 let word = seen(&owner, &no_path(), walk);
                 walk.unlent.insert(word);
             }
-            if mixed(&tier_of_kinds(nikaia_std::index::get(&given, nikaia_std::index::at(at)))) && plain_string(ask.names, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }) && field_of_an_owned_parameter(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask, walk) {
+            if mixed(&tier_of_kinds(unsafe { nikaia_std::proven::read(&given, (at) as usize) })) && plain_string(ask.names, unsafe { nikaia_std::proven::read(&function.params, (at) as usize) }) && field_of_an_owned_parameter(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask, walk) {
                 let word = seen(&owner, &no_path(), walk);
                 walk.unlent.insert(word);
             }
@@ -6372,7 +6372,7 @@ pub(crate) fn a_parameter_itself(word: &str, flows: &Flows) -> bool {
 #[inline(always)]
 pub(crate) fn outlived_by_a_keeper(key: &str, at: i64, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> bool {
     let word = position_word(&TextOwner::Param(nikaia_std::block::Text::from(key.to_string()), at), &no_path());
-    let source = match tie_root(nikaia_std::index::get(&args, nikaia_std::index::at(at)), ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let source = match tie_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let held = tie_depth(&source, walk);
     for (from, other) in walk.kept_into.iter() {
         let other = nikaia_std::num::value(other);

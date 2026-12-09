@@ -95,6 +95,15 @@ fn bounds_around(
 			else => {},
 		}
 	}
+	// **A variant's constructor changes none of its arguments** (#3371): a
+	// counter handed to `Owner::Variant(name, at)` keeps its bound, the
+	// file's own enums and those of the files beside it alike.
+	bounds_constructors(program, words, around.functions)
+	for other in beside {
+		for (name, params) in other.constructors {
+			around.functions.insert(name.clone(), params.clone())
+		}
+	}
 	let mut context = frame_context(around, std_receivers, simd_loads)
 	// The search starts from every function writing nothing: a call to one
 	// not found yet would write what it wrote before, and a recursion
@@ -645,6 +654,36 @@ pub struct BoundsBeside {
 	/// The last name of the type each function of the file declares as its
 	/// result, where that is one plain type ([`fields_returns`]).
 	pub returns: collections::BTreeMap[String, String],
+	/// Each variant of its enums that carries values, as `Enum::Variant`,
+	/// with a `false` for each value: it changes none of them (#3371).
+	pub constructors: collections::BTreeMap[String, Vec[bool]],
+}
+
+/// **The constructors of `program`'s enums**, as [`Around`]'s functions
+/// hold a callee's parameters: `Enum::Variant`, no value `mut` (#3371).
+fn bounds_constructors(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeMap[String, Vec[bool]],
+) {
+	for item in program.items {
+		match item.node {
+			Item::Enum { name, variants, .. } => {
+				for variant in variants {
+					let count = match variant.fields {
+						VariantFields::Tuple(types) => types.len(),
+						else => continue,
+					}
+					let mut params: Vec[bool] = []
+					for _ in 0..<count {
+						params.push(false)
+					}
+					out.insert(f"{words.resolve(name)}::{words.resolve(variant.name)}", params)
+				}
+			},
+			else => {},
+		}
+	}
 }
 
 /// [`BoundsBeside`] of one file, `words` its words.
@@ -680,6 +719,8 @@ pub fn bounds_beside(
 	for item in program.items {
 		fields_item(item, words, scan, ignored)
 	}
+	let mut constructors: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	bounds_constructors(program, words, constructors)
 	return BoundsBeside {
 		names,
 		declared,
@@ -688,6 +729,7 @@ pub fn bounds_beside(
 		lost: scan.lost,
 		changed: scan.changed,
 		returns: fields_returns(program, words),
+		constructors,
 	}
 }
 

@@ -1,0 +1,27 @@
+/// A counter handed to an enum variant's constructor keeps its bound
+/// (#3371): `Owner::Named(name, at)` changes none of its values, so the
+/// loop's guard still bounds `at` and `parts[at]` is proved, as when the
+/// constructor is handed a constant.
+enum Owner {
+	Named(String, i64),
+	Nobody,
+}
+
+fn owners(parts: Vec[String]) -> Vec[Owner] {
+	let mut out: Vec[Owner] = []
+	let mut at = 0
+	while at < parts.len() {
+		out.push(Owner::Named(parts[at], at))
+		at += 1
+	}
+	return out
+}
+
+fn main() throws {
+	for owner in owners(["a", "b"]) {
+		match owner {
+			Owner::Named(name, at) => println(f"{name} {at}"),
+			Owner::Nobody => println("nobody"),
+		}
+	}
+}

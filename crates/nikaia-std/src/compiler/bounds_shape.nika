@@ -555,6 +555,18 @@ fn callee_params(
 			let params = around.functions.get(words.resolve(name)) ?? return null
 			params.clone()
 		},
+		// A variant's constructor, `Enum::Variant` (#3371).
+		Expr::Path(segments, _) => {
+			let mut joined: String = ""
+			for segment in segments {
+				if !joined.is_empty() {
+					joined.push_str("::")
+				}
+				joined.push_str(words.resolve(segment))
+			}
+			let params = around.functions.get(joined) ?? return null
+			params.clone()
+		},
 		else => null,
 	}
 }

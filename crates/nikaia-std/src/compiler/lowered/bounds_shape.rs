@@ -298,6 +298,16 @@ pub(crate) fn callee_params(func: &Expr, around: &Around, words: &winnow_grammar
             let params = match around.functions.get(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(params.copy_owned())
         },
+        Expr::Path(segments, _) => {
+            let mut joined: String = String::from("");
+            for segment in segments.iter() {
+                let segment = *segment;
+                if !joined.is_empty() { joined.push_str("::"); }
+                joined.push_str(words.resolve(segment));
+            }
+            let params = match around.functions.get(nikaia_std::index::as_text(&joined)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(params.copy_owned())
+        },
         _ => None,
     }
 }

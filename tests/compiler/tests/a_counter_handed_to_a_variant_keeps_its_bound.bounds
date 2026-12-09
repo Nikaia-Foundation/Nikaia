@@ -1,0 +1,3 @@
+bounds in tests/a_counter_handed_to_a_variant_keeps_its_bound.nika: 1 indexes, 1 proved; 1 operations, 1 proved
+    14  parts[at]  proved
+    15  at += 1    proved

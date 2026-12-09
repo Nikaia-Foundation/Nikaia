@@ -30,6 +30,11 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], ledgers
             _ => { },
         }
     }
+    bounds_constructors(program, words, &mut around.functions);
+    for other in beside.iter() {
+        let other = *other;
+        for (name, params) in other.constructors.iter() { around.functions.insert(nikaia_std::block::Text::from(name.to_string()), params.copy_owned()); }
+    }
     let mut context = frame_context(around, std_receivers, simd_loads);
     for (key, _) in frames_round(program, &context, words) { context.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), nothing_changed()); }
     let mut round: i64 = 0;
@@ -320,6 +325,27 @@ pub struct BoundsBeside {
     pub lost: collections::BTreeSet<String>,
     pub changed: collections::BTreeSet<String>,
     pub returns: collections::BTreeMap<String, String>,
+    pub constructors: collections::BTreeMap<String, Vec<bool>>,
+}
+
+pub(crate) fn bounds_constructors(program: &Program, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeMap<String, Vec<bool>>) {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Enum { name, variants, .. } => {
+                let name = *name;
+                for variant in variants.iter() {
+                    let count = match &variant.fields {
+                        VariantFields::Tuple(types) => types.len() as i64,
+                        _ => continue,
+                    };
+                    let mut params: Vec<bool> = vec![];
+                    for _ in 0..count { params.push(false); }
+                    out.insert(format!("{}::{}", words.resolve(name), words.resolve(variant.name)), params);
+                }
+            },
+            _ => { },
+        }
+    }
 }
 
 pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext) -> BoundsBeside {
@@ -332,7 +358,9 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
     for (name, _) in scan.live.iter() { declared.insert(nikaia_std::block::Text::from(name.to_string())); }
     let mut ignored: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for item in program.items.iter() { fields_item(item, words, &mut scan, &mut ignored); }
-    BoundsBeside { names, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words) }
+    let mut constructors: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
+    bounds_constructors(program, words, &mut constructors);
+    BoundsBeside { names, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words), constructors }
 }
 
 pub(crate) fn fields_plain(ty: &Type, words: &winnow_grammar::InternerContext) -> String {

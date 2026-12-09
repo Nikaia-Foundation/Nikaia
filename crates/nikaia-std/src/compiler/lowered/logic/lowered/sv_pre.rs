@@ -52,7 +52,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
                 let negation = if l % 2u32 == 0u32 { l + 1u32 } else { l - 1u32 };
                 if lemma.lits.contains(&negation) && !hinted.contains(&l) {
                     hinted.push(l);
-                    hints.push(*nikaia_std::index::get(&unit_ids, (i) as usize));
+                    hints.push(*unsafe { nikaia_std::proven::read(&unit_ids, (i) as usize) });
                 }
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             }
