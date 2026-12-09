@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1689] — 2026-12-09
+
+**Builders' changes (#3508, #3510, #3511)**
+- Async statements in loops — a statement `async e` or an `async { }` inside a loop is allowed now and joins the group around the loop (the innermost `async { }`, else the block holding the outermost loop), with at most `limit:` or the window started at once; NK2120 keeps refusing the value forms (ADR-async-v7 D49).
+- Admission - a par_iter step whose lambda pauses starts each element's task as the walk's `admission:` strategy decides, and without `admission:` as task::Adaptive does, so without `limit:` it runs in the D50 window instead of starting every element at once; `.sum()` ends a par_iter walk, pausing or not (ADR-async-v7 D18, D37, D50).
+- A pausing par_iter or race step polls only the tasks that woke or are due, so its cost grows with n and no longer with n times the limit.
+
 ## [0.0.1688] — 2026-12-08
 
 **The compiler allocates less: one list for the type-rule walk, an else-less if copies no scope, binding views**
