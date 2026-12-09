@@ -34,17 +34,12 @@ pub trait Admission {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Adaptive {
     reserve: i64,
-    opened: i64,
-    window: i64,
 }
 
 impl Adaptive {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn new() -> Adaptive {
-        let cores = task::cores();
-        Adaptive { reserve: 64, opened: cores, window: cores }
-    }
+    pub fn new() -> Adaptive { Adaptive { reserve: 64 } }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -55,19 +50,11 @@ impl Admission for Adaptive {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn decide(&mut self, load: Load) -> Decision {
-        self.window = self.window.saturating_add(load.ended.max(0));
-        if load.ended > 0 {
-            let elapsed = load.elapsed.in_nanos().max(1);
-            let product = load.ended.saturating_mul(2).saturating_mul(load.shortest.in_nanos().max(0)).saturating_add(elapsed - 1) / elapsed;
-            self.window = self.window.min(product).max(self.opened);
-        }
-        let room = (self.window - load.running.max(0)).max(0);
         let mut start = load.waiting.max(1);
         if load.descriptors_allowed > 0 {
             let free = load.descriptors_allowed - load.descriptors_in_use - self.reserve;
             start = (free / 4).max(0);
         }
-        start = start.min(room);
         if load.memory_reported <= 0 { return Decision { start, budget: i64::MAX }; }
         let free = (load.memory_reported - load.memory_held).max(0);
         let shares = load.running.max(0) + load.waiting.max(1) + 1;
