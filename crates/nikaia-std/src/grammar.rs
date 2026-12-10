@@ -76,6 +76,15 @@ impl Source for String {
     }
 }
 
+/// **The text a program holds** (`block::Text`, the lowering's `String`):
+/// a loop over a `Vec[String]` hands each element by reference, and the
+/// entry is given `&Text`; it is read as the `str` it derefs to.
+impl Source for crate::block::Text {
+    fn text(&self) -> Result<&str, ParseError> {
+        Ok(self)
+    }
+}
+
 impl<T: Source + ?Sized> Source for &T {
     fn text(&self) -> Result<&str, ParseError> {
         (**self).text()
