@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1692] — 2026-12-10
+
+**Builders' changes (#3544)**
+- none in Nikaia until the pin moves; winnow-grammar CHANGELOG entry "A cut's cold pop no longer lets a fold's local input escape (Nikaia #3504)" is in the PR
+- 1BRC table from the daily count: `brc.nika --tsv` counts 16 units at x86-64-v3, the every-check-kept builds of fast.nika and examples/1brc.nika, and each program's tokens and `unsafe` blocks; bench-history's 1BRC table carries Table 1's columns per row at x86-64 and x86-64-v3 with style, language and mode, UTF-8 check and tokens
+
 ## [0.0.1691] — 2026-12-09
 
 **Builders' changes (#3530, #3531)**
