@@ -303,31 +303,6 @@ lehuyduc's `1brc-simd`, in C++ with AVX2 throughout, is the closest: at
 mispredicts three times as often as either Nikaia program (0.45 to 0.48
 against 0.14), in 5412 tokens, 2.7 times `fast-unsafe.nika`'s.
 
-## Where Nikaia's instructions go
-
-Callgrind's attribution per row for `1brc.nika`'s optimized row **at 16 units**
-as counted at 0.0.1194 (208.8), built again with `debug = 1` (line tables) to
-have one: its instructions and its mispredictions were the table's then. Since
-0.0.1637 the search for the `;` and the line's end looks at a field's first 16
-bytes inline (²), which moved instructions out of the `memchr` and runtime rows. Each instruction goes to the innermost crate it
-was inlined from that is not `core`, `alloc` or `std` (by `addr2line -i`);
-what `core` inlines into the generated rule is its own row.
-
-| | instructions | mispredictions |
-|---|---:|---:|
-| the byte reads, cuts, digit tests and arithmetic `core` inlines into the generated rules | 42.4 | 0.26 |
-| the grammar's runtime (`winnow-grammar` 21.0, `winnow` 9.0) | 30.0 | 0.00 |
-| the hash table's probe (`hashbrown`, inlined into the fold through `std`'s map) | 27.6 | 0.05 |
-| finding the `;` and the line's end (`memchr`, with its SIMD intrinsics) | 27.0 | 0.00 |
-| hashing a name (`nikaia-std`'s byte hash, inline up to 16 bytes) | 25.9 | 0.49 |
-| the generated rules and actions, the stats' update among them | 25.6 | 0.01 |
-| comparing a name with the one in the table (`std`'s map: by words, the query's read once, a search per length class; no `memcmp`) | 16.3 | 0.11 |
-| the UTF-8 check (`simdutf8`; gone since ¹⁴) | 10.3 | 0.09 |
-| the rest: start-up, the output | 3.7 | 0.03 |
-
-The AI variants are one function after inlining, so callgrind cannot split
-them the same way.
-
 ## Where `fast.nika` differs from AI variant 2
 
 **A station's first row is `@inline(never)`** (ADR-370): `claim`, which
