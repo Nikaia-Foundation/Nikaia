@@ -413,7 +413,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let mut lent = if own { lends_in_own(contract, at + offset, &vec![world.library]) } else { lends_in(contract, at + offset, &vec![world.library]) };
         lent = lent || at == 0 && is_a_lookup(key) || check_arguments_a_print(key);
         let text_method: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix("str::"), || "").to_string());
-        lent = lent || text_method != "" && check_core_method_pattern_at(&text_method) == at;
+        lent = lent || text_method != "" && check_core_method_pattern_at(world, &text_method) == at;
         let kept = !lent;
         if own && lent && check_arguments_plain_option(&want) { want = view_of_type(&want); }
         let read_field = match given_here {

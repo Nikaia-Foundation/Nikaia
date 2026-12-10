@@ -648,7 +648,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         let own_type = check_core_method_own_type(world, &on, written);
         if own_type != "" { state.facts.std_receivers.insert(id_of(expr) as i64, own_type); } else if is_text_type(&on) && resolve_method(world, &format!("str::{}", written)).is_some() { state.facts.std_receivers.insert(id_of(expr) as i64, String::from("str")); }
     }
-    let pattern_at = check_core_method_pattern_at(&name);
+    let pattern_at = check_core_method_pattern_at(world, &name);
     if text && pattern_at >= 0 && pattern_at < args.len() as i64 {
         match unsafe { nikaia_std::proven::read(&args, (pattern_at) as usize) } {
             Expr::LitStr { text: written, .. } => {
@@ -1392,10 +1392,18 @@ pub(crate) fn check_core_method_a_handle_taken(state: &mut CheckState, world: &C
     state.hands_over(world, receiver, on, &format!("taken by its `{}()`", name), span);
 }
 
-pub(crate) fn check_core_method_pattern_at(name: &str) -> i64 {
-    if name == "splitn" { return 1; }
-    let first: Vec<&'static str> = vec!["split", "rsplit", "replace", "replacen", "find", "rfind", "contains", "starts_with", "ends_with", "matches", "trim_start_matches", "trim_end_matches", "strip_prefix", "strip_suffix"];
-    if nikaia_std::list::contains(&first, &name) { return 0; }
+pub(crate) fn check_core_method_pattern_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> i64 {
+    let found = match resolve_method(world, &format!("str::{}", name)) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let signature = match found.contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let mut at: i64 = -1;
+    for (param, ty) in signature.params.iter() {
+        if param == "self" { continue; }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        match ty {
+            Ty::Unknown => { return at; },
+            _ => { },
+        }
+    }
     -1
 }
 

@@ -1050,7 +1050,7 @@ fn check_core_method_called[H: CheckHost](
 	// **A pattern of one scalar is that character** (#617): the same match, and
 	// the language below searches a `char` with `memchr` where it builds a
 	// two-way searcher for every `&str`.
-	let pattern_at = check_core_method_pattern_at(name)
+	let pattern_at = check_core_method_pattern_at(world, name)
 	if text && pattern_at >= 0 && pattern_at < args.len() {
 		match args[pattern_at] {
 			Expr::LitStr { text: written, .. } => {
@@ -2532,15 +2532,24 @@ fn check_core_method_a_handle_taken(
 	state.hands_over(world, receiver, on, f"taken by its `{name}()`", span)
 }
 
-/// Which argument of a text method is its pattern, or -1 (#617).
-fn check_core_method_pattern_at(name: ref String) -> i64 {
-	if name == "splitn" {
-		return 1
-	}
-	let first: Vec[String] = ["split", "rsplit", "replace", "replacen", "find", "rfind", "contains", "starts_with", "ends_with",
-		"matches", "trim_start_matches", "trim_end_matches", "strip_prefix", "strip_suffix"]
-	if first.contains(name) {
-		return 0
+/// **Which argument of a text method is its pattern**, or -1 (#617): the
+/// one parameter after the receiver that its contract in `std.contracts`
+/// takes as any pattern (`sep: ?`, a `&str`, a `char` or a test of one), as
+/// that contract says, not a list of names kept beside it: a method the list
+/// missed (`split_once`) counted its pattern as kept (`NK2105`).
+fn check_core_method_pattern_at(world: ref CheckWorld, name: ref String) -> i64 {
+	let found = resolve_method(world, f"str::{name}") ?? return -1
+	let signature = found.contract.signature ?? return -1
+	let mut at = -1
+	for (param, ty) in signature.params {
+		if param == "self" {
+			continue
+		}
+		at += 1
+		match ty {
+			Ty::Unknown => return at,
+			else => {},
+		}
 	}
 	return -1
 }

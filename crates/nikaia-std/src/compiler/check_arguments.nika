@@ -731,7 +731,7 @@ fn check_arguments[H: CheckHost](
 		lent = lent || (at == 0 && is_a_lookup(key)) || check_arguments_a_print(key)
 		// Every text method's pattern, `strip_prefix`'s among them (D41).
 		let text_method: String = (key.strip_prefix("str::") ?? "").clone()
-		lent = lent || (text_method != "" && check_core_method_pattern_at(text_method) == at)
+		lent = lent || (text_method != "" && check_core_method_pattern_at(world, text_method) == at)
 		let kept = !lent
 		// **A `T?` this program's function only reads is a `ref T?`** (#1256):
 		// the callee lowers it the option of a view, as its frame reads it.

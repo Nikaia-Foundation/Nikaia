@@ -1,0 +1,15 @@
+/// **`split_once` and `rsplit_once` only read their pattern**, as `split`
+/// does: a `String` handed as the separator is used again after the call.
+/// Which argument is the pattern is read from the method's contract, not
+/// from a list of names beside it, which missed these two (`NK2105`).
+fn main() throws {
+	let text = "a-b;c-d"
+	for sep in ["-", ";"] {
+		let own: String = sep.clone()
+		let first = text.split_once(own)
+		let last = text.rsplit_once(own)
+		let (a, b) = first ?? ("", "")
+		let (c, d) = last ?? ("", "")
+		println(f"{own}: {a} | {b} / {c} | {d}")
+	}
+}
