@@ -751,6 +751,10 @@ own driver run:
   own issue (the job files none): a wrong expectation for the solver lane,
   a wrong verdict as a `solver` defect, each with the file from the run's
   `z3-findings` artifact, and `fuzz N SEED` where the fuzzer found it.
+  It checks the daily run on `main` with debug assertions on
+  (`.github/workflows/main-checks.yml`, ADR-proof-kani-v1 D7) the same way:
+  a test that stops at a `proven::` assertion is a `prover` defect, filed
+  with the test and the run.
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the
   red session, is the only one that files and repairs them (*Watching CI*);

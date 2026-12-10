@@ -1,0 +1,84 @@
+name: main checks
+
+# **The suite once more with debug assertions on, once a day on `main`**
+# (ADR-proof-kani-v1 D7; owner, 2026-12-10: once a day, and only when `main`
+# moved since the last run, so that neither `develop`'s CI nor `promote`
+# waits for it or pays for it). A check the prover proved is written without
+# its check, behind a `debug_assert!` (`proven::read` and its siblings,
+# `crates/unsafe/proven-index`); ADR-002 D5 keeps debug assertions off in
+# every build, so only this run turns them on, and a wrong proof that a test
+# reaches stops here at its assertion instead of reading past the end.
+#
+# * **When**: every night at 03:17 UTC (the z3 run is at 02:41), on
+#   `main`'s tip. The first job compares that commit with the one the last
+#   finished run of this workflow tested; the same commit ends the run there,
+#   in seconds. A dispatch by hand always runs:
+#   `gh workflow run main-checks.yml --ref main`.
+# * **What**: `suite.yml` for x86-64, with `rustflags` set. The workspace is
+#   built as on every push; only the programs the tests build take the flag,
+#   and `nikaia_std` is rebuilt for it under its own hashes (#2720, item 3).
+#   The suite saves caches on `develop` only, so this run leaves them alone.
+# * **Never in front of anything**: not a required check, started by neither
+#   a push nor `promote`. A failure is looked at by hand: a stop at
+#   `a proved index is outside` or at a `proven::` assertion is a defect of
+#   the prover.
+#
+# Kani on the emitted crates (ADR-proof-kani-v1 D7, second leg, #2727) joins
+# this workflow as a job after the suite.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: main-checks
+  cancel-in-progress: false
+
+jobs:
+  # **Only when `main` moved**: the commit the newest finished run of this
+  # workflow tested (`success` or `failure`; a run that found nothing new
+  # tested the same commit as the one before it, so the chain holds), against
+  # the one this run would test.
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.compare.outputs.run }}
+    steps:
+      - name: Has main moved since the last run?
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "started by hand: runs on $SHA"
+            echo "run=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          last=$(gh api "repos/$REPO/actions/workflows/main-checks.yml/runs?branch=main&status=completed&per_page=20" \
+            --jq "[.workflow_runs[] | select(.id != $RUN_ID) | select(.conclusion == \"success\" or .conclusion == \"failure\")][0].head_sha // \"\"")
+          if [ "$last" = "$SHA" ]; then
+            echo "main is still at $SHA, which the last run tested: nothing to do"
+            echo "run=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "main is at $SHA, the last run tested ${last:-nothing yet}"
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          fi
+
+  debug_assertions:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/suite.yml
+    with:
+      arch: x64
+      runner: ubuntu-latest
+      rustflags: "-C debug-assertions=on"
