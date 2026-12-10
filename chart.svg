@@ -20,14 +20,16 @@
 <line x1="44" y1="200" x2="44" y2="204" class="one"/>
 <text x="44" y="216" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="200" x2="234" y2="204" class="one"/>
-<text x="234" y="216" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M222,184 L234,184" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="234" y="216" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M211,184 L222,184 L234,184" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="211" cy="184" r="2.5" class="af"/>
 <circle cx="222" cy="184" r="2.5" class="af"/>
 <circle cx="234" cy="184" r="2.5" class="af"/>
-<path d="M44,126 L198,127 L210,127 L222,127 L234,127" fill="none" class="b" stroke-width="2"/>
+<path d="M44,126 L189,127 L200,127 L211,127 L222,127 L234,127" fill="none" class="b" stroke-width="2"/>
 <circle cx="44" cy="126" r="2.5" class="bf"/>
-<circle cx="198" cy="127" r="2.5" class="bf"/>
-<circle cx="210" cy="127" r="2.5" class="bf"/>
+<circle cx="189" cy="127" r="2.5" class="bf"/>
+<circle cx="200" cy="127" r="2.5" class="bf"/>
+<circle cx="211" cy="127" r="2.5" class="bf"/>
 <circle cx="222" cy="127" r="2.5" class="bf"/>
 <circle cx="234" cy="127" r="2.5" class="bf"/>
 <text x="241" y="188" font-size="11" class="af">0.61</text>
@@ -45,14 +47,16 @@
 <line x1="344" y1="200" x2="344" y2="204" class="one"/>
 <text x="344" y="216" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="200" x2="534" y2="204" class="one"/>
-<text x="534" y="216" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M522,164 L534,164" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="534" y="216" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M511,164 L522,164 L534,164" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="511" cy="164" r="2.5" class="af"/>
 <circle cx="522" cy="164" r="2.5" class="af"/>
 <circle cx="534" cy="164" r="2.5" class="af"/>
-<path d="M344,138 L498,138 L510,138 L522,138 L534,138" fill="none" class="b" stroke-width="2"/>
+<path d="M344,138 L489,138 L500,138 L511,138 L522,138 L534,138" fill="none" class="b" stroke-width="2"/>
 <circle cx="344" cy="138" r="2.5" class="bf"/>
-<circle cx="498" cy="138" r="2.5" class="bf"/>
-<circle cx="510" cy="138" r="2.5" class="bf"/>
+<circle cx="489" cy="138" r="2.5" class="bf"/>
+<circle cx="500" cy="138" r="2.5" class="bf"/>
+<circle cx="511" cy="138" r="2.5" class="bf"/>
 <circle cx="522" cy="138" r="2.5" class="bf"/>
 <circle cx="534" cy="138" r="2.5" class="bf"/>
 <text x="541" y="168" font-size="11" class="af">0.49</text>
@@ -70,14 +74,16 @@
 <line x1="644" y1="200" x2="644" y2="204" class="one"/>
 <text x="644" y="216" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="834" y1="200" x2="834" y2="204" class="one"/>
-<text x="834" y="216" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M822,166 L834,166" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="834" y="216" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M811,166 L822,166 L834,166" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="811" cy="166" r="2.5" class="af"/>
 <circle cx="822" cy="166" r="2.5" class="af"/>
 <circle cx="834" cy="166" r="2.5" class="af"/>
-<path d="M644,110 L798,109 L810,109 L822,116 L834,116" fill="none" class="b" stroke-width="2"/>
+<path d="M644,110 L789,109 L800,109 L811,116 L822,116 L834,116" fill="none" class="b" stroke-width="2"/>
 <circle cx="644" cy="110" r="2.5" class="bf"/>
-<circle cx="798" cy="109" r="2.5" class="bf"/>
-<circle cx="810" cy="109" r="2.5" class="bf"/>
+<circle cx="789" cy="109" r="2.5" class="bf"/>
+<circle cx="800" cy="109" r="2.5" class="bf"/>
+<circle cx="811" cy="116" r="2.5" class="bf"/>
 <circle cx="822" cy="116" r="2.5" class="bf"/>
 <circle cx="834" cy="116" r="2.5" class="bf"/>
 <text x="841" y="170" font-size="11" class="af">0.48</text>
@@ -95,14 +101,16 @@
 <line x1="44" y1="368" x2="44" y2="372" class="one"/>
 <text x="44" y="384" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="368" x2="234" y2="372" class="one"/>
-<text x="234" y="384" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M222,332 L234,332" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="234" y="384" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M211,332 L222,332 L234,332" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="211" cy="332" r="2.5" class="af"/>
 <circle cx="222" cy="332" r="2.5" class="af"/>
 <circle cx="234" cy="332" r="2.5" class="af"/>
-<path d="M44,308 L198,308 L210,308 L222,318 L234,318" fill="none" class="b" stroke-width="2"/>
+<path d="M44,308 L189,308 L200,308 L211,318 L222,318 L234,318" fill="none" class="b" stroke-width="2"/>
 <circle cx="44" cy="308" r="2.5" class="bf"/>
-<circle cx="198" cy="308" r="2.5" class="bf"/>
-<circle cx="210" cy="308" r="2.5" class="bf"/>
+<circle cx="189" cy="308" r="2.5" class="bf"/>
+<circle cx="200" cy="308" r="2.5" class="bf"/>
+<circle cx="211" cy="318" r="2.5" class="bf"/>
 <circle cx="222" cy="318" r="2.5" class="bf"/>
 <circle cx="234" cy="318" r="2.5" class="bf"/>
 <text x="241" y="336" font-size="11" class="af">0.49</text>
@@ -118,14 +126,16 @@
 <line x1="344" y1="368" x2="344" y2="372" class="one"/>
 <text x="344" y="384" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="368" x2="534" y2="372" class="one"/>
-<text x="534" y="384" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M522,315 L534,315" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="534" y="384" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M511,315 L522,315 L534,315" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="511" cy="315" r="2.5" class="af"/>
 <circle cx="522" cy="315" r="2.5" class="af"/>
 <circle cx="534" cy="315" r="2.5" class="af"/>
-<path d="M344,319 L498,315 L510,315 L522,315 L534,315" fill="none" class="b" stroke-width="2"/>
+<path d="M344,319 L489,315 L500,315 L511,315 L522,315 L534,315" fill="none" class="b" stroke-width="2"/>
 <circle cx="344" cy="319" r="2.5" class="bf"/>
-<circle cx="498" cy="315" r="2.5" class="bf"/>
-<circle cx="510" cy="315" r="2.5" class="bf"/>
+<circle cx="489" cy="315" r="2.5" class="bf"/>
+<circle cx="500" cy="315" r="2.5" class="bf"/>
+<circle cx="511" cy="315" r="2.5" class="bf"/>
 <circle cx="522" cy="315" r="2.5" class="bf"/>
 <circle cx="534" cy="315" r="2.5" class="bf"/>
 <text x="541" y="313" font-size="11" class="af">0.98</text>
@@ -145,14 +155,16 @@
 <line x1="644" y1="368" x2="644" y2="372" class="one"/>
 <text x="644" y="384" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="834" y1="368" x2="834" y2="372" class="one"/>
-<text x="834" y="384" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M822,338 L834,338" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="834" y="384" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M811,338 L822,338 L834,338" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="811" cy="338" r="2.5" class="af"/>
 <circle cx="822" cy="338" r="2.5" class="af"/>
 <circle cx="834" cy="338" r="2.5" class="af"/>
-<path d="M644,274 L798,284 L810,284 L822,284 L834,284" fill="none" class="b" stroke-width="2"/>
+<path d="M644,274 L789,284 L800,284 L811,284 L822,284 L834,284" fill="none" class="b" stroke-width="2"/>
 <circle cx="644" cy="274" r="2.5" class="bf"/>
-<circle cx="798" cy="284" r="2.5" class="bf"/>
-<circle cx="810" cy="284" r="2.5" class="bf"/>
+<circle cx="789" cy="284" r="2.5" class="bf"/>
+<circle cx="800" cy="284" r="2.5" class="bf"/>
+<circle cx="811" cy="284" r="2.5" class="bf"/>
 <circle cx="822" cy="284" r="2.5" class="bf"/>
 <circle cx="834" cy="284" r="2.5" class="bf"/>
 <text x="841" y="342" font-size="11" class="af">1.06</text>
@@ -170,15 +182,17 @@
 <line x1="44" y1="536" x2="44" y2="540" class="one"/>
 <text x="44" y="552" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="536" x2="234" y2="540" class="one"/>
-<text x="234" y="552" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M222,436 L234,436" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="234" y="552" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M211,436 L222,436 L234,469" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="211" cy="436" r="2.5" class="af"/>
 <circle cx="222" cy="436" r="2.5" class="af"/>
-<circle cx="234" cy="436" r="2.5" class="af"/>
-<path d="M222,436 L234,436" fill="none" class="b" stroke-width="2"/>
+<circle cx="234" cy="469" r="2.5" class="af"/>
+<path d="M211,436 L222,436 L234,469" fill="none" class="b" stroke-width="2"/>
+<circle cx="211" cy="436" r="2.5" class="bf"/>
 <circle cx="222" cy="436" r="2.5" class="bf"/>
-<circle cx="234" cy="436" r="2.5" class="bf"/>
-<text x="241" y="434" font-size="11" class="af">3.34</text>
-<text x="241" y="446" font-size="11" class="bf">3.34</text>
+<circle cx="234" cy="469" r="2.5" class="bf"/>
+<text x="241" y="467" font-size="11" class="af">1.76</text>
+<text x="241" y="479" font-size="11" class="bf">1.76</text>
 <text x="344" y="414" font-size="13" font-weight="bold" class="fg">json-small</text>
 <line x1="344" y1="536" x2="534" y2="536" class="grid"/>
 <text x="338" y="540" text-anchor="end" font-size="11" class="mute">1/2</text>
@@ -190,11 +204,12 @@
 <line x1="344" y1="536" x2="344" y2="540" class="one"/>
 <text x="344" y="552" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="536" x2="534" y2="540" class="one"/>
-<text x="534" y="552" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M522,471 L534,470" fill="none" class="b" stroke-width="2"/>
-<circle cx="522" cy="471" r="2.5" class="bf"/>
-<circle cx="534" cy="470" r="2.5" class="bf"/>
-<text x="541" y="474" font-size="11" class="bf">1.14</text>
+<text x="534" y="552" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M511,471 L522,470 L534,471" fill="none" class="b" stroke-width="2"/>
+<circle cx="511" cy="471" r="2.5" class="bf"/>
+<circle cx="522" cy="470" r="2.5" class="bf"/>
+<circle cx="534" cy="471" r="2.5" class="bf"/>
+<text x="541" y="475" font-size="11" class="bf">1.14</text>
 <text x="644" y="414" font-size="13" font-weight="bold" class="fg">json-large</text>
 <line x1="644" y1="536" x2="834" y2="536" class="grid"/>
 <text x="638" y="540" text-anchor="end" font-size="11" class="mute">1/2</text>
@@ -206,11 +221,12 @@
 <line x1="644" y1="536" x2="644" y2="540" class="one"/>
 <text x="644" y="552" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="834" y1="536" x2="834" y2="540" class="one"/>
-<text x="834" y="552" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M822,521 L834,521" fill="none" class="b" stroke-width="2"/>
+<text x="834" y="552" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M811,521 L822,521 L834,520" fill="none" class="b" stroke-width="2"/>
+<circle cx="811" cy="521" r="2.5" class="bf"/>
 <circle cx="822" cy="521" r="2.5" class="bf"/>
-<circle cx="834" cy="521" r="2.5" class="bf"/>
-<text x="841" y="525" font-size="11" class="bf">0.61</text>
+<circle cx="834" cy="520" r="2.5" class="bf"/>
+<text x="841" y="524" font-size="11" class="bf">0.61</text>
 <text x="44" y="582" font-size="13" font-weight="bold" class="fg">json-deep</text>
 <line x1="44" y1="704" x2="234" y2="704" class="grid"/>
 <text x="38" y="708" text-anchor="end" font-size="11" class="mute">1/4</text>
@@ -224,11 +240,12 @@
 <line x1="44" y1="704" x2="44" y2="708" class="one"/>
 <text x="44" y="720" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="704" x2="234" y2="708" class="one"/>
-<text x="234" y="720" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M222,669 L234,669" fill="none" class="b" stroke-width="2"/>
+<text x="234" y="720" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M211,669 L222,669 L234,668" fill="none" class="b" stroke-width="2"/>
+<circle cx="211" cy="669" r="2.5" class="bf"/>
 <circle cx="222" cy="669" r="2.5" class="bf"/>
-<circle cx="234" cy="669" r="2.5" class="bf"/>
-<text x="241" y="673" font-size="11" class="bf">0.49</text>
+<circle cx="234" cy="668" r="2.5" class="bf"/>
+<text x="241" y="672" font-size="11" class="bf">0.50</text>
 <text x="44" y="750" font-size="14" font-weight="bold" class="fg">yaml-events: Nikaia's instructions ÷ the fastest Rust program's</text>
 <line x1="44" y1="768" x2="68" y2="768" class="a" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="74" y="772" class="fg">overflow checks on</text>
@@ -245,15 +262,17 @@
 <line x1="44" y1="924" x2="44" y2="928" class="one"/>
 <text x="44" y="940" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="924" x2="234" y2="928" class="one"/>
-<text x="234" y="940" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M210,857 L222,863 L234,864" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="210" cy="857" r="2.5" class="af"/>
-<circle cx="222" cy="863" r="2.5" class="af"/>
-<circle cx="234" cy="864" r="2.5" class="af"/>
-<path d="M210,862 L222,869 L234,868" fill="none" class="b" stroke-width="2"/>
-<circle cx="210" cy="862" r="2.5" class="bf"/>
-<circle cx="222" cy="869" r="2.5" class="bf"/>
-<circle cx="234" cy="868" r="2.5" class="bf"/>
+<text x="234" y="940" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M200,857 L211,863 L222,864 L234,863" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="200" cy="857" r="2.5" class="af"/>
+<circle cx="211" cy="863" r="2.5" class="af"/>
+<circle cx="222" cy="864" r="2.5" class="af"/>
+<circle cx="234" cy="863" r="2.5" class="af"/>
+<path d="M200,862 L211,869 L222,868 L234,869" fill="none" class="b" stroke-width="2"/>
+<circle cx="200" cy="862" r="2.5" class="bf"/>
+<circle cx="211" cy="869" r="2.5" class="bf"/>
+<circle cx="222" cy="868" r="2.5" class="bf"/>
+<circle cx="234" cy="869" r="2.5" class="bf"/>
 <text x="241" y="864" font-size="11" class="af">1.07</text>
 <text x="241" y="876" font-size="11" class="bf">1.01</text>
 <text x="344" y="802" font-size="13" font-weight="bold" class="fg">large</text>
@@ -267,13 +286,15 @@
 <line x1="344" y1="924" x2="344" y2="928" class="one"/>
 <text x="344" y="940" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="924" x2="534" y2="928" class="one"/>
-<text x="534" y="940" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M510,873 L522,874 L534,874" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="510" cy="873" r="2.5" class="af"/>
+<text x="534" y="940" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M500,873 L511,874 L522,874 L534,874" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="500" cy="873" r="2.5" class="af"/>
+<circle cx="511" cy="874" r="2.5" class="af"/>
 <circle cx="522" cy="874" r="2.5" class="af"/>
 <circle cx="534" cy="874" r="2.5" class="af"/>
-<path d="M510,890 L522,890 L534,890" fill="none" class="b" stroke-width="2"/>
-<circle cx="510" cy="890" r="2.5" class="bf"/>
+<path d="M500,890 L511,890 L522,890 L534,890" fill="none" class="b" stroke-width="2"/>
+<circle cx="500" cy="890" r="2.5" class="bf"/>
+<circle cx="511" cy="890" r="2.5" class="bf"/>
 <circle cx="522" cy="890" r="2.5" class="bf"/>
 <circle cx="534" cy="890" r="2.5" class="bf"/>
 <text x="541" y="878" font-size="11" class="af">0.93</text>
@@ -289,13 +310,15 @@
 <line x1="644" y1="924" x2="644" y2="928" class="one"/>
 <text x="644" y="940" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="834" y1="924" x2="834" y2="928" class="one"/>
-<text x="834" y="940" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M810,871 L822,872 L834,873" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="810" cy="871" r="2.5" class="af"/>
-<circle cx="822" cy="872" r="2.5" class="af"/>
+<text x="834" y="940" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M800,871 L811,872 L822,873 L834,873" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="800" cy="871" r="2.5" class="af"/>
+<circle cx="811" cy="872" r="2.5" class="af"/>
+<circle cx="822" cy="873" r="2.5" class="af"/>
 <circle cx="834" cy="873" r="2.5" class="af"/>
-<path d="M810,884 L822,885 L834,885" fill="none" class="b" stroke-width="2"/>
-<circle cx="810" cy="884" r="2.5" class="bf"/>
+<path d="M800,884 L811,885 L822,885 L834,885" fill="none" class="b" stroke-width="2"/>
+<circle cx="800" cy="884" r="2.5" class="bf"/>
+<circle cx="811" cy="885" r="2.5" class="bf"/>
 <circle cx="822" cy="885" r="2.5" class="bf"/>
 <circle cx="834" cy="885" r="2.5" class="bf"/>
 <text x="841" y="877" font-size="11" class="af">0.95</text>
@@ -311,13 +334,15 @@
 <line x1="44" y1="1092" x2="44" y2="1096" class="one"/>
 <text x="44" y="1108" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="1092" x2="234" y2="1096" class="one"/>
-<text x="234" y="1108" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M210,1072 L222,1072 L234,1073" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="210" cy="1072" r="2.5" class="af"/>
-<circle cx="222" cy="1072" r="2.5" class="af"/>
-<circle cx="234" cy="1073" r="2.5" class="af"/>
-<path d="M210,1080 L222,1080 L234,1080" fill="none" class="b" stroke-width="2"/>
-<circle cx="210" cy="1080" r="2.5" class="bf"/>
+<text x="234" y="1108" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M200,1072 L211,1072 L222,1073 L234,1072" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="200" cy="1072" r="2.5" class="af"/>
+<circle cx="211" cy="1072" r="2.5" class="af"/>
+<circle cx="222" cy="1073" r="2.5" class="af"/>
+<circle cx="234" cy="1072" r="2.5" class="af"/>
+<path d="M200,1080 L211,1080 L222,1080 L234,1080" fill="none" class="b" stroke-width="2"/>
+<circle cx="200" cy="1080" r="2.5" class="bf"/>
+<circle cx="211" cy="1080" r="2.5" class="bf"/>
 <circle cx="222" cy="1080" r="2.5" class="bf"/>
 <circle cx="234" cy="1080" r="2.5" class="bf"/>
 <text x="241" y="1074" font-size="11" class="af">0.64</text>
@@ -333,17 +358,19 @@
 <line x1="344" y1="1092" x2="344" y2="1096" class="one"/>
 <text x="344" y="1108" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="1092" x2="534" y2="1096" class="one"/>
-<text x="534" y="1108" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M510,1025 L522,1027 L534,1029" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="510" cy="1025" r="2.5" class="af"/>
-<circle cx="522" cy="1027" r="2.5" class="af"/>
+<text x="534" y="1108" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M500,1025 L511,1027 L522,1029 L534,1029" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="500" cy="1025" r="2.5" class="af"/>
+<circle cx="511" cy="1027" r="2.5" class="af"/>
+<circle cx="522" cy="1029" r="2.5" class="af"/>
 <circle cx="534" cy="1029" r="2.5" class="af"/>
-<path d="M510,1037 L522,1039 L534,1041" fill="none" class="b" stroke-width="2"/>
-<circle cx="510" cy="1037" r="2.5" class="bf"/>
-<circle cx="522" cy="1039" r="2.5" class="bf"/>
+<path d="M500,1037 L511,1039 L522,1041 L534,1041" fill="none" class="b" stroke-width="2"/>
+<circle cx="500" cy="1037" r="2.5" class="bf"/>
+<circle cx="511" cy="1039" r="2.5" class="bf"/>
+<circle cx="522" cy="1041" r="2.5" class="bf"/>
 <circle cx="534" cy="1041" r="2.5" class="bf"/>
-<text x="541" y="1033" font-size="11" class="af">1.11</text>
-<text x="541" y="1045" font-size="11" class="bf">0.96</text>
+<text x="541" y="1033" font-size="11" class="af">1.10</text>
+<text x="541" y="1045" font-size="11" class="bf">0.95</text>
 <text x="44" y="1138" font-size="14" font-weight="bold" class="fg">yaml-load: Nikaia's instructions ÷ the fastest Rust program's</text>
 <line x1="44" y1="1156" x2="68" y2="1156" class="a" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="74" y="1160" class="fg">overflow checks on</text>
@@ -360,13 +387,15 @@
 <line x1="44" y1="1312" x2="44" y2="1316" class="one"/>
 <text x="44" y="1328" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="1312" x2="234" y2="1316" class="one"/>
-<text x="234" y="1328" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M210,1245 L222,1250 L234,1250" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="210" cy="1245" r="2.5" class="af"/>
+<text x="234" y="1328" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M200,1245 L211,1250 L222,1250 L234,1250" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="200" cy="1245" r="2.5" class="af"/>
+<circle cx="211" cy="1250" r="2.5" class="af"/>
 <circle cx="222" cy="1250" r="2.5" class="af"/>
 <circle cx="234" cy="1250" r="2.5" class="af"/>
-<path d="M210,1248 L222,1253 L234,1253" fill="none" class="b" stroke-width="2"/>
-<circle cx="210" cy="1248" r="2.5" class="bf"/>
+<path d="M200,1248 L211,1253 L222,1253 L234,1253" fill="none" class="b" stroke-width="2"/>
+<circle cx="200" cy="1248" r="2.5" class="bf"/>
+<circle cx="211" cy="1253" r="2.5" class="bf"/>
 <circle cx="222" cy="1253" r="2.5" class="bf"/>
 <circle cx="234" cy="1253" r="2.5" class="bf"/>
 <text x="241" y="1249" font-size="11" class="af">1.09</text>
@@ -382,17 +411,19 @@
 <line x1="344" y1="1312" x2="344" y2="1316" class="one"/>
 <text x="344" y="1328" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="1312" x2="534" y2="1316" class="one"/>
-<text x="534" y="1328" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M510,1253 L522,1253 L534,1253" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="510" cy="1253" r="2.5" class="af"/>
+<text x="534" y="1328" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M500,1253 L511,1253 L522,1253 L534,1253" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="500" cy="1253" r="2.5" class="af"/>
+<circle cx="511" cy="1253" r="2.5" class="af"/>
 <circle cx="522" cy="1253" r="2.5" class="af"/>
 <circle cx="534" cy="1253" r="2.5" class="af"/>
-<path d="M510,1259 L522,1259 L534,1259" fill="none" class="b" stroke-width="2"/>
-<circle cx="510" cy="1259" r="2.5" class="bf"/>
+<path d="M500,1259 L511,1259 L522,1259 L534,1259" fill="none" class="b" stroke-width="2"/>
+<circle cx="500" cy="1259" r="2.5" class="bf"/>
+<circle cx="511" cy="1259" r="2.5" class="bf"/>
 <circle cx="522" cy="1259" r="2.5" class="bf"/>
 <circle cx="534" cy="1259" r="2.5" class="bf"/>
 <text x="541" y="1254" font-size="11" class="af">1.05</text>
-<text x="541" y="1266" font-size="11" class="bf">0.97</text>
+<text x="541" y="1266" font-size="11" class="bf">0.98</text>
 <text x="644" y="1190" font-size="13" font-weight="bold" class="fg">deep</text>
 <line x1="644" y1="1312" x2="834" y2="1312" class="grid"/>
 <text x="638" y="1316" text-anchor="end" font-size="11" class="mute">1/2</text>
@@ -404,13 +435,15 @@
 <line x1="644" y1="1312" x2="644" y2="1316" class="one"/>
 <text x="644" y="1328" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="834" y1="1312" x2="834" y2="1316" class="one"/>
-<text x="834" y="1328" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M810,1276 L822,1276 L834,1276" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="810" cy="1276" r="2.5" class="af"/>
+<text x="834" y="1328" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M800,1276 L811,1276 L822,1276 L834,1276" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="800" cy="1276" r="2.5" class="af"/>
+<circle cx="811" cy="1276" r="2.5" class="af"/>
 <circle cx="822" cy="1276" r="2.5" class="af"/>
 <circle cx="834" cy="1276" r="2.5" class="af"/>
-<path d="M810,1283 L822,1282 L834,1282" fill="none" class="b" stroke-width="2"/>
-<circle cx="810" cy="1283" r="2.5" class="bf"/>
+<path d="M800,1283 L811,1282 L822,1282 L834,1282" fill="none" class="b" stroke-width="2"/>
+<circle cx="800" cy="1283" r="2.5" class="bf"/>
+<circle cx="811" cy="1282" r="2.5" class="bf"/>
 <circle cx="822" cy="1282" r="2.5" class="bf"/>
 <circle cx="834" cy="1282" r="2.5" class="bf"/>
 <text x="841" y="1277" font-size="11" class="af">0.79</text>
@@ -426,13 +459,15 @@
 <line x1="44" y1="1480" x2="44" y2="1484" class="one"/>
 <text x="44" y="1496" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="1480" x2="234" y2="1484" class="one"/>
-<text x="234" y="1496" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M210,1446 L222,1447 L234,1447" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="210" cy="1446" r="2.5" class="af"/>
+<text x="234" y="1496" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M200,1446 L211,1447 L222,1447 L234,1446" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="200" cy="1446" r="2.5" class="af"/>
+<circle cx="211" cy="1447" r="2.5" class="af"/>
 <circle cx="222" cy="1447" r="2.5" class="af"/>
-<circle cx="234" cy="1447" r="2.5" class="af"/>
-<path d="M210,1455 L222,1456 L234,1456" fill="none" class="b" stroke-width="2"/>
-<circle cx="210" cy="1455" r="2.5" class="bf"/>
+<circle cx="234" cy="1446" r="2.5" class="af"/>
+<path d="M200,1455 L211,1456 L222,1456 L234,1456" fill="none" class="b" stroke-width="2"/>
+<circle cx="200" cy="1455" r="2.5" class="bf"/>
+<circle cx="211" cy="1456" r="2.5" class="bf"/>
 <circle cx="222" cy="1456" r="2.5" class="bf"/>
 <circle cx="234" cy="1456" r="2.5" class="bf"/>
 <text x="241" y="1449" font-size="11" class="af">0.76</text>
@@ -448,17 +483,19 @@
 <line x1="344" y1="1480" x2="344" y2="1484" class="one"/>
 <text x="344" y="1496" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="1480" x2="534" y2="1484" class="one"/>
-<text x="534" y="1496" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M510,1417 L522,1418 L534,1418" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="510" cy="1417" r="2.5" class="af"/>
+<text x="534" y="1496" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M500,1417 L511,1418 L522,1418 L534,1418" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="500" cy="1417" r="2.5" class="af"/>
+<circle cx="511" cy="1418" r="2.5" class="af"/>
 <circle cx="522" cy="1418" r="2.5" class="af"/>
 <circle cx="534" cy="1418" r="2.5" class="af"/>
-<path d="M510,1424 L522,1425 L534,1425" fill="none" class="b" stroke-width="2"/>
-<circle cx="510" cy="1424" r="2.5" class="bf"/>
+<path d="M500,1424 L511,1425 L522,1425 L534,1424" fill="none" class="b" stroke-width="2"/>
+<circle cx="500" cy="1424" r="2.5" class="bf"/>
+<circle cx="511" cy="1425" r="2.5" class="bf"/>
 <circle cx="522" cy="1425" r="2.5" class="bf"/>
-<circle cx="534" cy="1425" r="2.5" class="bf"/>
+<circle cx="534" cy="1424" r="2.5" class="bf"/>
 <text x="541" y="1419" font-size="11" class="af">1.09</text>
-<text x="541" y="1431" font-size="11" class="bf">1.00</text>
+<text x="541" y="1431" font-size="11" class="bf">1.01</text>
 <text x="44" y="1526" font-size="14" font-weight="bold" class="fg">yaml-typed: Nikaia's instructions ÷ the fastest Rust program's</text>
 <line x1="44" y1="1544" x2="68" y2="1544" class="a" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="74" y="1548" class="fg">overflow checks on</text>
@@ -475,17 +512,19 @@
 <line x1="44" y1="1700" x2="44" y2="1704" class="one"/>
 <text x="44" y="1716" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="1700" x2="234" y2="1704" class="one"/>
-<text x="234" y="1716" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M210,1648 L222,1647 L234,1648" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="210" cy="1648" r="2.5" class="af"/>
-<circle cx="222" cy="1647" r="2.5" class="af"/>
+<text x="234" y="1716" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M200,1648 L211,1647 L222,1648 L234,1648" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="200" cy="1648" r="2.5" class="af"/>
+<circle cx="211" cy="1647" r="2.5" class="af"/>
+<circle cx="222" cy="1648" r="2.5" class="af"/>
 <circle cx="234" cy="1648" r="2.5" class="af"/>
-<path d="M210,1655 L222,1655 L234,1655" fill="none" class="b" stroke-width="2"/>
-<circle cx="210" cy="1655" r="2.5" class="bf"/>
+<path d="M200,1655 L211,1655 L222,1655 L234,1655" fill="none" class="b" stroke-width="2"/>
+<circle cx="200" cy="1655" r="2.5" class="bf"/>
+<circle cx="211" cy="1655" r="2.5" class="bf"/>
 <circle cx="222" cy="1655" r="2.5" class="bf"/>
 <circle cx="234" cy="1655" r="2.5" class="bf"/>
 <text x="241" y="1649" font-size="11" class="af">0.97</text>
-<text x="241" y="1661" font-size="11" class="bf">0.88</text>
+<text x="241" y="1661" font-size="11" class="bf">0.89</text>
 <text x="44" y="1746" font-size="14" font-weight="bold" class="fg">solver: our solver's instructions ÷ z3's and cvc5's, median per logic</text>
 <line x1="44" y1="1764" x2="68" y2="1764" class="a" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="74" y="1768" class="fg">ours ÷ z3</text>
@@ -508,16 +547,18 @@
 <line x1="44" y1="1920" x2="44" y2="1924" class="one"/>
 <text x="44" y="1936" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="1920" x2="234" y2="1924" class="one"/>
-<text x="234" y="1936" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M210,1887 L222,1887 L234,1887" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="210" cy="1887" r="2.5" class="af"/>
+<text x="234" y="1936" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M200,1887 L211,1887 L222,1887 L234,1886" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="200" cy="1887" r="2.5" class="af"/>
+<circle cx="211" cy="1887" r="2.5" class="af"/>
 <circle cx="222" cy="1887" r="2.5" class="af"/>
-<circle cx="234" cy="1887" r="2.5" class="af"/>
-<path d="M210,1915 L222,1915 L234,1915" fill="none" class="b" stroke-width="2"/>
-<circle cx="210" cy="1915" r="2.5" class="bf"/>
+<circle cx="234" cy="1886" r="2.5" class="af"/>
+<path d="M200,1915 L211,1915 L222,1915 L234,1915" fill="none" class="b" stroke-width="2"/>
+<circle cx="200" cy="1915" r="2.5" class="bf"/>
+<circle cx="211" cy="1915" r="2.5" class="bf"/>
 <circle cx="222" cy="1915" r="2.5" class="bf"/>
 <circle cx="234" cy="1915" r="2.5" class="bf"/>
-<text x="241" y="1891" font-size="11" class="af">0.29</text>
+<text x="241" y="1890" font-size="11" class="af">0.29</text>
 <text x="241" y="1919" font-size="11" class="bf">0.14</text>
 <text x="344" y="1798" font-size="13" font-weight="bold" class="fg">QF_LRA</text>
 <line x1="344" y1="1920" x2="534" y2="1920" class="grid"/>
@@ -538,17 +579,19 @@
 <line x1="344" y1="1920" x2="344" y2="1924" class="one"/>
 <text x="344" y="1936" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="1920" x2="534" y2="1924" class="one"/>
-<text x="534" y="1936" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M510,1886 L522,1887 L534,1887" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="510" cy="1886" r="2.5" class="af"/>
+<text x="534" y="1936" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M500,1886 L511,1887 L522,1887 L534,1886" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="500" cy="1886" r="2.5" class="af"/>
+<circle cx="511" cy="1887" r="2.5" class="af"/>
 <circle cx="522" cy="1887" r="2.5" class="af"/>
-<circle cx="534" cy="1887" r="2.5" class="af"/>
-<path d="M510,1904 L522,1905 L534,1905" fill="none" class="b" stroke-width="2"/>
-<circle cx="510" cy="1904" r="2.5" class="bf"/>
+<circle cx="534" cy="1886" r="2.5" class="af"/>
+<path d="M500,1904 L511,1905 L522,1905 L534,1904" fill="none" class="b" stroke-width="2"/>
+<circle cx="500" cy="1904" r="2.5" class="bf"/>
+<circle cx="511" cy="1905" r="2.5" class="bf"/>
 <circle cx="522" cy="1905" r="2.5" class="bf"/>
-<circle cx="534" cy="1905" r="2.5" class="bf"/>
-<text x="541" y="1891" font-size="11" class="af">0.11</text>
-<text x="541" y="1909" font-size="11" class="bf">0.06</text>
+<circle cx="534" cy="1904" r="2.5" class="bf"/>
+<text x="541" y="1890" font-size="11" class="af">0.11</text>
+<text x="541" y="1908" font-size="11" class="bf">0.06</text>
 <text x="644" y="1798" font-size="13" font-weight="bold" class="fg">all</text>
 <line x1="644" y1="1920" x2="834" y2="1920" class="grid"/>
 <text x="638" y="1924" text-anchor="end" font-size="11" class="mute">1/16</text>
@@ -566,17 +609,19 @@
 <line x1="644" y1="1920" x2="644" y2="1924" class="one"/>
 <text x="644" y="1936" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="834" y1="1920" x2="834" y2="1924" class="one"/>
-<text x="834" y="1936" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M810,1893 L822,1894 L834,1894" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="810" cy="1893" r="2.5" class="af"/>
+<text x="834" y="1936" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M800,1893 L811,1894 L822,1894 L834,1893" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="800" cy="1893" r="2.5" class="af"/>
+<circle cx="811" cy="1894" r="2.5" class="af"/>
 <circle cx="822" cy="1894" r="2.5" class="af"/>
-<circle cx="834" cy="1894" r="2.5" class="af"/>
-<path d="M810,1902 L822,1903 L834,1903" fill="none" class="b" stroke-width="2"/>
-<circle cx="810" cy="1902" r="2.5" class="bf"/>
+<circle cx="834" cy="1893" r="2.5" class="af"/>
+<path d="M800,1902 L811,1903 L822,1903 L834,1902" fill="none" class="b" stroke-width="2"/>
+<circle cx="800" cy="1902" r="2.5" class="bf"/>
+<circle cx="811" cy="1903" r="2.5" class="bf"/>
 <circle cx="822" cy="1903" r="2.5" class="bf"/>
-<circle cx="834" cy="1903" r="2.5" class="bf"/>
-<text x="841" y="1896" font-size="11" class="af">0.14</text>
-<text x="841" y="1908" font-size="11" class="bf">0.11</text>
+<circle cx="834" cy="1902" r="2.5" class="bf"/>
+<text x="841" y="1895" font-size="11" class="af">0.15</text>
+<text x="841" y="1907" font-size="11" class="bf">0.11</text>
 <text x="44" y="1966" font-size="14" font-weight="bold" class="fg">brc: Nikaia's instructions ÷ the fastest Rust program's</text>
 <line x1="44" y1="1984" x2="68" y2="1984" class="a" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="74" y="1988" class="fg">1 codegen unit</text>
@@ -593,15 +638,17 @@
 <line x1="44" y1="2140" x2="44" y2="2144" class="one"/>
 <text x="44" y="2156" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="2140" x2="234" y2="2144" class="one"/>
-<text x="234" y="2156" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M222,2070 L234,2074" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="222" cy="2070" r="2.5" class="af"/>
-<circle cx="234" cy="2074" r="2.5" class="af"/>
-<path d="M222,2062 L234,2069" fill="none" class="b" stroke-width="2"/>
-<circle cx="222" cy="2062" r="2.5" class="bf"/>
-<circle cx="234" cy="2069" r="2.5" class="bf"/>
-<text x="241" y="2081" font-size="11" class="af">1.16</text>
-<text x="241" y="2069" font-size="11" class="bf">1.23</text>
+<text x="234" y="2156" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M211,2070 L222,2074 L234,2076" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="211" cy="2070" r="2.5" class="af"/>
+<circle cx="222" cy="2074" r="2.5" class="af"/>
+<circle cx="234" cy="2076" r="2.5" class="af"/>
+<path d="M211,2062 L222,2069 L234,2074" fill="none" class="b" stroke-width="2"/>
+<circle cx="211" cy="2062" r="2.5" class="bf"/>
+<circle cx="222" cy="2069" r="2.5" class="bf"/>
+<circle cx="234" cy="2074" r="2.5" class="bf"/>
+<text x="241" y="2085" font-size="11" class="af">1.12</text>
+<text x="241" y="2073" font-size="11" class="bf">1.15</text>
 <text x="344" y="2018" font-size="13" font-weight="bold" class="fg">naive.nika</text>
 <line x1="344" y1="2140" x2="534" y2="2140" class="grid"/>
 <text x="338" y="2144" text-anchor="end" font-size="11" class="mute">1/2</text>
@@ -615,15 +662,17 @@
 <line x1="344" y1="2140" x2="344" y2="2144" class="one"/>
 <text x="344" y="2156" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="2140" x2="534" y2="2144" class="one"/>
-<text x="534" y="2156" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M522,2052 L534,2052" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="534" y="2156" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M511,2052 L522,2052 L534,2053" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="511" cy="2052" r="2.5" class="af"/>
 <circle cx="522" cy="2052" r="2.5" class="af"/>
-<circle cx="534" cy="2052" r="2.5" class="af"/>
-<path d="M522,2051 L534,2051" fill="none" class="b" stroke-width="2"/>
+<circle cx="534" cy="2053" r="2.5" class="af"/>
+<path d="M511,2051 L522,2051 L534,2052" fill="none" class="b" stroke-width="2"/>
+<circle cx="511" cy="2051" r="2.5" class="bf"/>
 <circle cx="522" cy="2051" r="2.5" class="bf"/>
-<circle cx="534" cy="2051" r="2.5" class="bf"/>
-<text x="541" y="2061" font-size="11" class="af">2.62</text>
-<text x="541" y="2049" font-size="11" class="bf">2.70</text>
+<circle cx="534" cy="2052" r="2.5" class="bf"/>
+<text x="541" y="2062" font-size="11" class="af">2.59</text>
+<text x="541" y="2050" font-size="11" class="bf">2.63</text>
 <text x="644" y="2018" font-size="13" font-weight="bold" class="fg">fast.nika</text>
 <line x1="644" y1="2140" x2="834" y2="2140" class="grid"/>
 <text x="638" y="2144" text-anchor="end" font-size="11" class="mute">1/2</text>
@@ -635,11 +684,13 @@
 <line x1="644" y1="2140" x2="644" y2="2144" class="one"/>
 <text x="644" y="2156" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="834" y1="2140" x2="834" y2="2144" class="one"/>
-<text x="834" y="2156" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M822,2109 L834,2109" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="834" y="2156" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M811,2109 L822,2109 L834,2109" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="811" cy="2109" r="2.5" class="af"/>
 <circle cx="822" cy="2109" r="2.5" class="af"/>
 <circle cx="834" cy="2109" r="2.5" class="af"/>
-<path d="M822,2107 L834,2107" fill="none" class="b" stroke-width="2"/>
+<path d="M811,2107 L822,2107 L834,2107" fill="none" class="b" stroke-width="2"/>
+<circle cx="811" cy="2107" r="2.5" class="bf"/>
 <circle cx="822" cy="2107" r="2.5" class="bf"/>
 <circle cx="834" cy="2107" r="2.5" class="bf"/>
 <text x="841" y="2118" font-size="11" class="af">0.74</text>
@@ -655,13 +706,51 @@
 <line x1="44" y1="2308" x2="44" y2="2312" class="one"/>
 <text x="44" y="2324" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="2308" x2="234" y2="2312" class="one"/>
-<text x="234" y="2324" text-anchor="middle" font-size="10" class="mute">12-09</text>
-<path d="M222,2284 L234,2284" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="234" y="2324" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<path d="M211,2284 L222,2284 L234,2284" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="211" cy="2284" r="2.5" class="af"/>
 <circle cx="222" cy="2284" r="2.5" class="af"/>
 <circle cx="234" cy="2284" r="2.5" class="af"/>
-<path d="M222,2281 L234,2281" fill="none" class="b" stroke-width="2"/>
+<path d="M211,2281 L222,2281 L234,2281" fill="none" class="b" stroke-width="2"/>
+<circle cx="211" cy="2281" r="2.5" class="bf"/>
 <circle cx="222" cy="2281" r="2.5" class="bf"/>
 <circle cx="234" cy="2281" r="2.5" class="bf"/>
 <text x="241" y="2292" font-size="11" class="af">0.68</text>
 <text x="241" y="2280" font-size="11" class="bf">0.70</text>
+<text x="344" y="2186" font-size="13" font-weight="bold" class="fg">1brc.nika@safe</text>
+<line x1="344" y1="2308" x2="534" y2="2308" class="grid"/>
+<text x="338" y="2312" text-anchor="end" font-size="11" class="mute">1/2</text>
+<line x1="344" y1="2253" x2="534" y2="2253" class="one"/>
+<text x="338" y="2257" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="344" y1="2198" x2="534" y2="2198" class="grid"/>
+<text x="338" y="2202" text-anchor="end" font-size="11" class="mute">2</text>
+<text x="346" y="2249" font-size="10" class="mute">as fast as Rust</text>
+<line x1="344" y1="2308" x2="344" y2="2312" class="one"/>
+<text x="344" y="2324" text-anchor="middle" font-size="10" class="mute">11-23</text>
+<line x1="534" y1="2308" x2="534" y2="2312" class="one"/>
+<text x="534" y="2324" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<circle cx="534" cy="2243" r="4.5" class="af"/>
+<circle cx="534" cy="2243" r="2.5" class="af"/>
+<circle cx="534" cy="2241" r="4.5" class="bf"/>
+<circle cx="534" cy="2241" r="2.5" class="bf"/>
+<text x="541" y="2252" font-size="11" class="af">1.14</text>
+<text x="541" y="2240" font-size="11" class="bf">1.17</text>
+<text x="644" y="2186" font-size="13" font-weight="bold" class="fg">fast.nika@safe</text>
+<line x1="644" y1="2308" x2="834" y2="2308" class="grid"/>
+<text x="638" y="2312" text-anchor="end" font-size="11" class="mute">1/2</text>
+<line x1="644" y1="2253" x2="834" y2="2253" class="one"/>
+<text x="638" y="2257" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="644" y1="2198" x2="834" y2="2198" class="grid"/>
+<text x="638" y="2202" text-anchor="end" font-size="11" class="mute">2</text>
+<text x="646" y="2249" font-size="10" class="mute">as fast as Rust</text>
+<line x1="644" y1="2308" x2="644" y2="2312" class="one"/>
+<text x="644" y="2324" text-anchor="middle" font-size="10" class="mute">11-23</text>
+<line x1="834" y1="2308" x2="834" y2="2312" class="one"/>
+<text x="834" y="2324" text-anchor="middle" font-size="10" class="mute">12-10</text>
+<circle cx="834" cy="2242" r="4.5" class="af"/>
+<circle cx="834" cy="2242" r="2.5" class="af"/>
+<circle cx="834" cy="2244" r="4.5" class="bf"/>
+<circle cx="834" cy="2244" r="2.5" class="bf"/>
+<text x="841" y="2241" font-size="11" class="af">1.15</text>
+<text x="841" y="2253" font-size="11" class="bf">1.12</text>
 </svg>
