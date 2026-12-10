@@ -119,8 +119,10 @@ pub struct Block {
     /// The bytes cut from the region since the block began, for the
     /// thread's tally (ADR-400 D2): a reset gives back what its turn cut.
     turn_bytes: Cell<usize>,
-    /// The region's own 16 KiB, a run of four pages taken at the task's
-    /// first turn and held with the block; null until then.
+    /// The region's own 16 KiB, taken from the system at the task's first
+    /// turn and held with the block, counted as its bytes against the budget
+    /// (not as a segment, which it would keep from being given back); null
+    /// until then.
     turn_space: Cell<*mut u8>,
     /// How many chunks the open turns hold (the spill): 0 on the hot path.
     turn_chunks: Cell<usize>,
@@ -138,6 +140,11 @@ pub struct Block {
 
 /// **The region's own space** (ADR-327 D18): four D12 pages.
 pub const TURN: usize = 4 * PAGE;
+
+const TURN_LAYOUT: std::alloc::Layout = match std::alloc::Layout::from_size_align(TURN, PAGE) {
+    Ok(layout) => layout,
+    Err(_) => panic!("the turn space's layout"),
+};
 
 /// **A block's other segments** (D15): reached only on the cold paths.
 struct Chain {
@@ -649,7 +656,12 @@ impl Block {
     /// it built.
     #[inline]
     fn held_outside(&self) -> usize {
-        usize::try_from(self.outside.get()).unwrap_or(0)
+        let space = if self.turn_space.get().is_null() {
+            0
+        } else {
+            TURN
+        };
+        usize::try_from(self.outside.get()).unwrap_or(0) + space
     }
 
     /// **Whether the block holds what it holds within its budget** (D9): its
@@ -995,11 +1007,26 @@ impl Block {
         }
     }
 
-    /// The region's space, taken once and held with the block.
+    /// The region's space, taken once and held with the block: from the
+    /// system, so it holds no segment of the chain, and only where its bytes
+    /// fit the budget.
     #[cold]
     #[inline(never)]
     fn take_space(&self) {
-        if let Some(space) = self.take(TURN, PAGE) {
+        self.settle();
+        // SAFETY: as in `next`; only read.
+        let chain = unsafe { &*self.chain.get() };
+        let segments = if self.start.get().is_null() {
+            0
+        } else {
+            1 + chain.extra
+        };
+        if segments * BLOCK + self.held_outside() + TURN > chain.budget * BLOCK {
+            return;
+        }
+        // SAFETY: the layout has a size.
+        let space = unsafe { System.alloc(TURN_LAYOUT) };
+        if !space.is_null() {
             self.turn_space.set(space);
         }
     }
@@ -1112,6 +1139,11 @@ impl Drop for Turn {
 /// the thread's spares or the system, every segment of the chain.
 impl Drop for Block {
     fn drop(&mut self) {
+        let space = self.turn_space.get();
+        if !space.is_null() {
+            // SAFETY: the space was allocated with this layout.
+            unsafe { System.dealloc(space, TURN_LAYOUT) };
+        }
         for (start, segments) in self.chunks.get_mut().drain(..) {
             give_chunk(start, segments);
         }
