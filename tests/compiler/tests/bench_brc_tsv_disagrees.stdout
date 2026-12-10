@@ -1,7 +1,9 @@
 a foreign program disagrees (ai2, human-lehuyduc): exit 0
 brc	1	1brc.nika	20000000	30000
+brc	1	1brc.nika@safe	20000000	30000
 brc	1	naive.nika	20000000	30000
 brc	1	fast.nika	20000000	30000
+brc	1	fast.nika@safe	20000000	30000
 brc	1	fast-unsafe.nika	20000000	30000
 brc	1	naive	40000000	80000
 brc	1	ai1	40000000	80000
@@ -10,8 +12,10 @@ brc	1	human-sheplu	40000000	80000
 brc	1	human-automataia-v20	40000000	80000
 brc	1	human-automataia-v16	40000000	80000
 brc	16	1brc.nika	20000000	30000
+brc	16	1brc.nika@safe	20000000	30000
 brc	16	naive.nika	20000000	30000
 brc	16	fast.nika	20000000	30000
+brc	16	fast.nika@safe	20000000	30000
 brc	16	fast-unsafe.nika	20000000	30000
 brc	16	naive	40000000	80000
 brc	16	ai1	40000000	80000
@@ -19,10 +23,36 @@ brc	16	human-beowolx	40000000	80000
 brc	16	human-sheplu	40000000	80000
 brc	16	human-automataia-v20	40000000	80000
 brc	16	human-automataia-v16	40000000	80000
+brc	16-v3	1brc.nika	20000000	30000
+brc	16-v3	1brc.nika@safe	20000000	30000
+brc	16-v3	naive.nika	20000000	30000
+brc	16-v3	fast.nika	20000000	30000
+brc	16-v3	fast.nika@safe	20000000	30000
+brc	16-v3	fast-unsafe.nika	20000000	30000
+brc	16-v3	naive	40000000	80000
+brc	16-v3	ai1	40000000	80000
+brc	16-v3	human-beowolx	40000000	80000
+brc	16-v3	human-sheplu	40000000	80000
+brc	16-v3	human-automataia-v20	40000000	80000
+brc	16-v3	human-automataia-v16	40000000	80000
+brc	size	size:1brc.nika	1000	0
+brc	size	size:naive.nika	1000	0
+brc	size	size:fast.nika	1000	0
+brc	size	size:fast-unsafe.nika	1000	0
+brc	size	size:naive	1000	0
+brc	size	size:ai1	1000	0
+brc	size	size:ai2	1000	0
+brc	size	size:human-beowolx	1000	0
+brc	size	size:human-sheplu	1000	0
+brc	size	size:human-automataia-v20	1000	0
+brc	size	size:human-automataia-v16	1000	0
+brc	size	size:human-lehuyduc	1000	0
 SKIP: ai2 (1 units) under callgrind disagrees with naive
 SKIP: human-lehuyduc (1 units) under callgrind disagrees with naive
 SKIP: ai2 (16 units) under callgrind disagrees with naive
 SKIP: human-lehuyduc (16 units) under callgrind disagrees with naive
+SKIP: ai2 (16 units, x86-64-v3) under callgrind disagrees with naive
+SKIP: human-lehuyduc (16 units, x86-64-v3) under callgrind disagrees with naive
 a Nikaia program disagrees (fast.nika) and a foreign one (human-sheplu): exit 1
 FAIL: fast.nika (1 units) under callgrind disagrees with naive
 naive disagrees: exit 1

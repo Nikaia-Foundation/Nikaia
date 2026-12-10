@@ -109,16 +109,26 @@ fn units() -> Vec[String] {
 // compares `fast.nika` and AI variant 2 there.
 fn build_rust(repo: String, work: String, v3: bool) throws {
 	for u in units() {
+		cargo_brc(repo, work, u, false)
+		if v3 {
+			cargo_brc(repo, work, u, true)
+		}
+	}
+}
+
+// `cargo build --release` of the Rust programs at `u` units, at `x86-64-v3`
+// where `v3`.
+fn cargo_brc(repo: String, work: String, u: String, v3: bool) throws {
+	if v3 {
+		must(
+			f"RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-v3-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
+			f"cargo build of brc-bench at x86-64-v3 ({u} units)",
+		)
+	} else {
 		must(
 			f"CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
 			f"cargo build of brc-bench ({u} units)",
 		)
-		if v3 {
-			must(
-				f"RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-v3-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
-				f"cargo build of brc-bench at x86-64-v3 ({u} units)",
-			)
-		}
 	}
 }
 
@@ -602,6 +612,46 @@ fn the_table(repo: String, work: String, rows: i64) throws {
 	print(human_table(repo, nikaia, work, rows))
 }
 
+// The source files of the human program `p` (its name in `humans`, or
+// `lehuyduc`), whose tokens are counted. sheplu: the binary and the library
+// files it uses, whole: their tests and the other stages' variants included,
+// so at most what `v12_pairs` needs; automataIA's too hold their library
+// whole. lehuyduc's are C++, counted by the same token rule: its comments are
+// Rust's.
+fn human_sources(repo: String, p: String) -> Vec[String] {
+	let out_dir = human_out(repo)
+	let a = f"{repo}/benches/brc/human/automataia/src"
+	let d = f"{out_dir}/automataia-v16-derived/src"
+	let s = f"{out_dir}/sheplu/src"
+	if p == "beowolx" { return [f"{out_dir}/beowolx/src/main.rs"] }
+	if p == "sheplu" {
+		return [
+			f"{s}/bin/v12_pairs.rs",
+			f"{s}/lib.rs",
+			f"{s}/chunk.rs",
+			f"{s}/inline_table.rs",
+			f"{s}/output.rs",
+			f"{s}/parse.rs",
+			f"{s}/swar.rs",
+			f"{s}/sys.rs",
+		]
+	}
+	if p == "v20" { return [f"{a}/bin/v20_safe.rs", f"{a}/lib.rs"] }
+	if p == "v16d" { return [f"{d}/bin/v16_flat_table.rs", f"{d}/lib.rs", f"{d}/hash.rs"] }
+	return [f"{out_dir}/lehuyduc/main.cpp", f"{out_dir}/lehuyduc/my_timer.h"]
+}
+
+// The `unsafe` blocks and functions of `files`: the word `unsafe` outside a
+// `//` comment, as `benches/game/game.nika` counts them.
+fn unsafe_blocks(files: Vec[String]) -> i64 throws {
+	let mut names = String()
+	for f in files {
+		names.push_str(f" {f}")
+	}
+	return text::parse_i64(sh(f"sed 's://.*::'{names} | grep -ow unsafe | wc -l").stdout.trim())
+		?? 0
+}
+
 // The human programs' rows: the bench's settings, then their authors' build.
 // The authors' own build is `target-cpu=native`, which callgrind cannot run
 // where `native` has AVX-512; their profile at `x86-64-v3` is counted too.
@@ -610,45 +660,26 @@ fn human_table(repo: String, nikaia: String, work: String, rows: i64) -> String 
 	let bin = f"{out_dir}/bin"
 	let all = cores()
 	let countable = sh("grep -q -w avx512f /proc/cpuinfo").code != 0
-	let a = f"{repo}/benches/brc/human/automataia/src"
-	let d = f"{out_dir}/automataia-v16-derived/src"
-	let s = f"{out_dir}/sheplu/src"
-	// sheplu: the binary and the library files it uses, whole: their tests
-	// and the other stages' variants included, so at most what `v12_pairs`
-	// needs.
 	let programs: Vec[(String, String, String)] = [
 		(
 			"beowolx",
 			"Rust, human: [beowolx `fast_1brc`](https://github.com/beowolx/fast_1brc)",
-			f"{tokens(repo, nikaia, [f"{out_dir}/beowolx/src/main.rs"])}",
+			f"{tokens(repo, nikaia, human_sources(repo, "beowolx"))}",
 		),
 		(
 			"sheplu",
 			"Rust, human: [sheplu `v12_pairs`](https://github.com/sheplu/1brc), on x86-64",
-			f"at most {tokens(
-				repo,
-				nikaia,
-				[
-					f"{s}/bin/v12_pairs.rs",
-					f"{s}/lib.rs",
-					f"{s}/chunk.rs",
-					f"{s}/inline_table.rs",
-					f"{s}/output.rs",
-					f"{s}/parse.rs",
-					f"{s}/swar.rs",
-					f"{s}/sys.rs",
-				],
-			)}",
+			f"at most {tokens(repo, nikaia, human_sources(repo, "sheplu"))}",
 		),
 		(
 			"v20",
 			"Rust, human: [automataIA `v20_safe`](https://github.com/automataIA/1brc-rs)",
-			f"{tokens(repo, nikaia, [f"{a}/bin/v20_safe.rs", f"{a}/lib.rs"])}",
+			f"{tokens(repo, nikaia, human_sources(repo, "v20"))}",
 		),
 		(
 			"v16d",
 			"Rust, human: [automataIA `v16_flat_table`](https://github.com/automataIA/1brc-rs), derived and corrected",
-			f"{tokens(repo, nikaia, [f"{d}/bin/v16_flat_table.rs", f"{d}/lib.rs", f"{d}/hash.rs"])}",
+			f"{tokens(repo, nikaia, human_sources(repo, "v16d"))}",
 		),
 	]
 	let threads = human_env(all)
@@ -672,11 +703,7 @@ fn human_table(repo: String, nikaia: String, work: String, rows: i64) -> String 
 	// stands in both columns; no build at `x86-64`, which it does not compile
 	// for. The same token rule applied to C++: its comments are Rust's.
 	let label = "C++, human: [lehuyduc `1brc-simd`](https://github.com/lehuyduc/1brc-simd), `g++ -O3`"
-	let lt = tokens(
-		repo,
-		nikaia,
-		[f"{out_dir}/lehuyduc/main.cpp", f"{out_dir}/lehuyduc/my_timer.h"],
-	)
+	let lt = tokens(repo, nikaia, human_sources(repo, "lehuyduc"))
 	let c = cells(count_lehuyduc(work, rows, f"{bin}/lehuyduc.v3"), rows)
 	out.push_str(f"| {label}, `x86-64-v3`, {all} threads | {c} | {c} | {lt} |\n")
 	let c1 = cells(count_lehuyduc(work, rows, f"{bin}/lehuyduc.v3-1"), rows)
@@ -692,8 +719,8 @@ fn human_table(repo: String, nikaia: String, work: String, rows: i64) -> String 
 // --- the rows of the history (#3292) ---------------------------------------
 
 // One row of `--tsv`: `suite case variant instructions mispredicted`.
-fn tsv_row(units: String, variant: String, c: Count) -> String {
-	return f"brc\t{units}\t{variant}\t{c.instructions}\t{c.mispredicted}\n"
+fn tsv_row(case: String, variant: String, c: Count) -> String {
+	return f"brc\t{case}\t{variant}\t{c.instructions}\t{c.mispredicted}\n"
 }
 
 // The row of `variant` at `units` in `rows` (the text of `--rust-from`),
@@ -706,15 +733,91 @@ fn rust_row(rows: String, units: String, variant: String) -> String {
 	return String()
 }
 
-// The Nikaia programs of the history, by the build each is counted at:
-// optimized, on one core.
+// The Nikaia programs of the history, by the build each is counted at, on
+// one core: optimized, and `fast.nika` and `examples/1brc.nika` also with
+// every check kept (`safe()`), as variant `NAME@safe` (#3544).
 fn history_programs() -> Vec[(String, String, String)] {
 	return [
 		("1brc.nika", "checked", "examples/1brc.nika"),
+		("1brc.nika@safe", "checked-safe", "examples/1brc.nika"),
 		("naive.nika", "naive", "benches/brc/naive.nika"),
 		("fast.nika", "fast", "benches/brc/fast.nika"),
+		("fast.nika@safe", "fast-safe", "benches/brc/fast.nika"),
 		("fast-unsafe.nika", "fast-unsafe", "benches/brc/fast-unsafe.nika"),
 	]
+}
+
+// The cases of the history: the codegen units, 1 and 16, at the default CPU
+// level, and `16-v3`, 16 units at `x86-64-v3`, the column pair of the
+// website's table of 1BRC (#3544).
+fn history_cases() -> Vec[String] {
+	return ["1", "16", "16-v3"]
+}
+
+fn case_v3(case: String) -> bool {
+	return case.ends_with("-v3")
+}
+
+// The codegen units of `case`.
+fn case_units(case: String) -> String {
+	if case_v3(case) { return "16" }
+	return case.clone()
+}
+
+// The Nikaia build `name` of `history_programs` at `case`, the name it is
+// written under (`nikaia.NAME.cuU`) the one `table_builds` gives it.
+fn history_name(name: String, case: String) -> String {
+	if case_v3(case) { return f"{name}-v3" }
+	return name.clone()
+}
+
+fn history_build(
+	repo: String,
+	variant: String,
+	name: String,
+	source: String,
+	case: String,
+) -> Build {
+	let mut b = nika(history_name(name, case), f"{repo}/{source}")
+	if variant.ends_with("@safe") {
+		b.optimization = safe()
+	}
+	if case_v3(case) {
+		b.cpu = "x86-64-v3"
+	}
+	return b
+}
+
+// The setting of a human program's binary (`bin/NAME.SETTING`) at `case`.
+fn human_setting(case: String) -> String {
+	if case_v3(case) { return "v3-cu16" }
+	return f"cu{case}"
+}
+
+// The directory of the Rust programs at `case`.
+fn rust_dir(work: String, case: String) -> String {
+	if case_v3(case) { return rustbin_v3(work, "16") }
+	return rustbin(work, case)
+}
+
+// The programs of the size rows, `size:VARIANT`, with their source files:
+// each Nikaia program once (its `@safe` build is the same source), then the
+// Rust and the human-written ones.
+fn sized(repo: String) -> Vec[(String, Vec[String])] {
+	let mut out: Vec[(String, Vec[String])] = []
+	for (variant, _, source) in history_programs() {
+		if !variant.ends_with("@safe") {
+			out.push((variant.clone(), [f"{repo}/{source}"]))
+		}
+	}
+	for p in ["naive", "ai1", "ai2"] {
+		out.push((p.clone(), [f"{repo}/benches/brc/src/bin/{p}.rs"]))
+	}
+	for (p, variant) in humans() {
+		out.push((variant, human_sources(repo, p)))
+	}
+	out.push(("human-lehuyduc", human_sources(repo, "lehuyduc")))
+	return out
 }
 
 // A program not written for this bench: Rust by the AI assistant, or by a
@@ -725,20 +828,27 @@ fn foreign(variant: String) -> bool {
 	return variant.starts_with("human-") || variant == "ai1" || variant == "ai2"
 }
 
-// The row of `variant` at `units`, counted as `c`. Where its run disagreed
+// The setting of `case` in words: its codegen units, and its CPU level
+// where that is not the default.
+fn case_text(case: String) -> String {
+	if case_v3(case) { return f"{case_units(case)} units, x86-64-v3" }
+	return f"{case} units"
+}
+
+// The row of `variant` at `case`, counted as `c`. Where its run disagreed
 // with `naive` (`c` null), a foreign program's row is left out with a
 // `SKIP:` line on standard error, and any other program stops the run.
-fn history_row(units: String, variant: String, c: Count?) -> String throws {
+fn history_row(case: String, variant: String, c: Count?) -> String throws {
 	match c {
 		null => {
 			if !foreign(variant) {
-				println(f"FAIL: {variant} ({units} units) under callgrind disagrees with naive")
+				println(f"FAIL: {variant} ({case_text(case)}) under callgrind disagrees with naive")
 				process::exit(1)
 			}
-			eprintln(f"SKIP: {variant} ({units} units) under callgrind disagrees with naive")
+			eprintln(f"SKIP: {variant} ({case_text(case)}) under callgrind disagrees with naive")
 			return String()
 		},
-		c => return tsv_row(units, variant, c),
+		c => return tsv_row(case, variant, c),
 	}
 }
 
@@ -751,12 +861,15 @@ fn dry_count(variant: String, disagree: Vec[String], c: Count) -> Count? {
 	return c
 }
 
-// The rows of `--tsv`. Unless `dry`, the programs are built and every count
-// compared with `naive`'s answer; the human programs are fetched and built
-// only where `from` lacks a row of theirs. `dry` counts nothing: every
-// Nikaia row counts as one fixed `Count` and every other row counted as
-// another, which shows which rows a run counts; a program `disagree` names
-// counts as disagreeing with `naive`.
+// The rows of `--tsv`: per case of `history_cases` every program's count,
+// then a size row per program of `sized`, `brc size size:VARIANT TOKENS
+// UNSAFE_BLOCKS` (#3544). Unless `dry`, the programs are built and every
+// count compared with `naive`'s answer; the human programs are fetched and
+// built only where `from` lacks a row of theirs, a size row included. `dry`
+// counts nothing: every Nikaia row counts as one fixed `Count`, every other
+// row counted as another and every size as a third, which shows which rows
+// a run counts; a program `disagree` names counts as disagreeing with
+// `naive`.
 fn history_rows(
 	repo: String,
 	work: String,
@@ -766,23 +879,34 @@ fn history_rows(
 	disagree: Vec[String],
 ) -> String throws {
 	let mut lacking = false
-	for u in units() {
+	for c in history_cases() {
 		for (_, variant) in humans() {
-			if rust_row(from, u, variant).len() == 0 {
+			if rust_row(from, c, variant).len() == 0 {
 				lacking = true
 			}
 		}
-		if rust_row(from, u, "human-lehuyduc").len() == 0 {
+		if rust_row(from, c, "human-lehuyduc").len() == 0 {
 			lacking = true
 		}
 	}
+	for (variant, _) in sized(repo) {
+		if foreign(variant) && rust_row(from, "size", f"size:{variant}").len() == 0 {
+			lacking = true
+		}
+	}
+	let nikaia = if dry { String() } else { toolchain(repo) }
 	if !dry {
-		let nikaia = toolchain(repo)
 		build_rust(repo, work, false)
+		cargo_brc(repo, work, "16", true)
 		input_and_answer(work, rows)
-		for u in units() {
-			for (_, name, source) in history_programs() {
-				build_nikaia(nikaia, work, u, nika(name, f"{repo}/{source}"))
+		for c in history_cases() {
+			for (variant, name, source) in history_programs() {
+				build_nikaia(
+					nikaia,
+					work,
+					case_units(c),
+					history_build(repo, variant, name, source, c),
+				)
 			}
 		}
 		if lacking {
@@ -794,29 +918,29 @@ fn history_rows(
 	let mut lehuyduc: Count? = null
 	let mut lehuyduc_run = false
 	let mut out = String()
-	for u in units() {
+	for c in history_cases() {
 		for (variant, name, _) in history_programs() {
-			let c = if dry {
+			let n = if dry {
 				dry_count(variant, disagree, Count { instructions: 20000000, mispredicted: 30000 })
 			} else {
-				counted(work, rows, f"{work}/nikaia.{name}.cu{u}", "")
+				counted(work, rows, f"{work}/nikaia.{history_name(name, c)}.cu{case_units(c)}", "")
 			}
-			out.push_str(history_row(u, variant, c))
+			out.push_str(history_row(c, variant, n))
 		}
 		let mut others: Vec[(String, String, String)] = []
 		for p in ["naive", "ai1", "ai2"] {
-			others.push((p.clone(), f"{rustbin(work, u)}/{p}", ""))
+			others.push((p.clone(), f"{rust_dir(work, c)}/{p}", ""))
 		}
 		for (p, variant) in humans() {
-			others.push((variant, f"{bin}/{p}.cu{u}", threads.clone()))
+			others.push((variant, f"{bin}/{p}.{human_setting(c)}", threads.clone()))
 		}
 		for (variant, path, env) in others {
-			let taken = rust_row(from, u, variant)
+			let taken = rust_row(from, c, variant)
 			if taken.len() > 0 {
 				out.push_str(taken)
 			} else if dry {
 				out.push_str(history_row(
-					u,
+					c,
 					variant,
 					dry_count(
 						variant,
@@ -825,15 +949,17 @@ fn history_rows(
 					),
 				))
 			} else {
-				out.push_str(history_row(u, variant, counted(work, rows, path, env)))
+				out.push_str(history_row(c, variant, counted(work, rows, path, env)))
 			}
 		}
-		let taken = rust_row(from, u, "human-lehuyduc")
+		// lehuyduc builds at `x86-64-v3` only and has no codegen units: its
+		// one count stands in every case.
+		let taken = rust_row(from, c, "human-lehuyduc")
 		if taken.len() > 0 {
 			out.push_str(taken)
 		} else if dry {
 			out.push_str(history_row(
-				u,
+				c,
 				"human-lehuyduc",
 				dry_count(
 					"human-lehuyduc",
@@ -846,7 +972,27 @@ fn history_rows(
 				lehuyduc = lehuyduc_counted(work, rows, f"{bin}/lehuyduc.v3")
 				lehuyduc_run = true
 			}
-			out.push_str(history_row(u, "human-lehuyduc", lehuyduc))
+			out.push_str(history_row(c, "human-lehuyduc", lehuyduc))
+		}
+	}
+	for (variant, files) in sized(repo) {
+		let taken = if foreign(variant) { rust_row(from, "size", f"size:{variant}") } else {
+			String()
+		}
+		if taken.len() > 0 {
+			out.push_str(taken)
+		} else if dry {
+			out.push_str(tsv_row(
+				"size",
+				f"size:{variant}",
+				Count { instructions: 1000, mispredicted: 0 },
+			))
+		} else {
+			let size = Count {
+				instructions: tokens(repo, nikaia, files),
+				mispredicted: unsafe_blocks(files),
+			}
+			out.push_str(tsv_row("size", f"size:{variant}", size))
 		}
 	}
 	return out
