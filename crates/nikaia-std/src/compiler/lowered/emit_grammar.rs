@@ -531,18 +531,18 @@ impl EmitState {
                     let mut prelude = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut as_spans = as_spans; #[allow(unused_mut, clippy::redundant_locals)] let mut spanned = spanned;
                     let mut bound_names: Vec<String> = vec![];
                     emit_label_names(world, &alt.pattern.node, &mut bound_names);
-                    for name in bound_names.iter() { if self.facts.changed_rule_bindings.contains(nikaia_std::index::as_text(&(format!("{}::{}#{}::{}", grammar_name, own_name, i, name)))) { prelude = format!("{}let mut {} = {}; ", prelude, name, name); } }
+                    for name in bound_names.iter() { if self.facts.changed_rule_bindings.contains(nikaia_std::index::as_text(&(format!("{}::{}#{}::{}", grammar_name, own_name, i, name)))) { prelude = format!("{}let mut {} = {}; ", prelude, escaped_name(name), escaped_name(name)); } }
                     #[allow(unused_mut)] let mut as_texts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut as_spans = as_spans;
                     #[allow(unused_mut)] let mut covered: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut as_texts = as_texts;
                     emit_text_bindings(world, &walk, &alt.pattern, &mut as_texts, &mut covered);
-                    for name in as_bytes.iter() { if !nikaia_std::list::contains(&as_texts, &name) { prelude = format!("{}let {} = {}.as_bytes(); ", prelude, name, name); } }
+                    for name in as_bytes.iter() { if !nikaia_std::list::contains(&as_texts, &name) { prelude = format!("{}let {} = {}.as_bytes(); ", prelude, escaped_name(name), escaped_name(name)); } }
                     for (name, range) in as_spans.iter().zip(spanned.iter()) {
                         let made = if positions { format!("::nikaia_std::grammar::matched(input, {})", range) } else { format!("::nikaia_std::text::Span::of({})", range) };
-                        prelude = format!("{}let {} = {}; ", prelude, name, made);
+                        prelude = format!("{}let {} = {}; ", prelude, escaped_name(name), made);
                     }
                     let mut bound_bytes: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut as_texts = as_texts; #[allow(unused_mut, clippy::redundant_locals)] let mut covered = covered;
                     emit_bytes_bindings(world, &alt.pattern.node, &mut bound_bytes);
-                    for (name, range) in as_texts.iter().zip(covered.iter()) { if nikaia_std::list::contains(&bound_bytes, &name) { if bytes { prelude = format!("{}let {} = ::nikaia_std::grammar::covered_raw(input, {}); ", prelude, name, range); } else { prelude = format!("{}let {} = ::nikaia_std::grammar::covered(input, {}).as_bytes(); ", prelude, name, range); } } else if bytes { prelude = format!("{}let {} = ::nikaia_std::grammar::covered_bytes::<_, __WgEr>(input, {})?; ", prelude, name, range); } else { prelude = format!("{}let {} = ::nikaia_std::grammar::covered(input, {}); ", prelude, name, range); } }
+                    for (name, range) in as_texts.iter().zip(covered.iter()) { if nikaia_std::list::contains(&bound_bytes, &name) { if bytes { prelude = format!("{}let {} = ::nikaia_std::grammar::covered_raw(input, {}); ", prelude, escaped_name(name), range); } else { prelude = format!("{}let {} = ::nikaia_std::grammar::covered(input, {}).as_bytes(); ", prelude, escaped_name(name), range); } } else if bytes { prelude = format!("{}let {} = ::nikaia_std::grammar::covered_bytes::<_, __WgEr>(input, {})?; ", prelude, escaped_name(name), range); } else { prelude = format!("{}let {} = ::nikaia_std::grammar::covered(input, {}); ", prelude, escaped_name(name), range); } }
                     if !as_texts.is_empty() || positions && !as_spans.is_empty() { if grammar_rule_emits(rule) { prelude = format!("{}let _state = &mut ::winnow_grammar::Act(&mut input.state); ", prelude); } else { prelude = format!("{}let _state = ::winnow_grammar::Ctx::cx_mut(&mut input.state); ", prelude); } }
                     if self.emit_action_can_fail(world, action) {
                         if prelude != "" { out.push(&format!("{{ {}", prelude)); }

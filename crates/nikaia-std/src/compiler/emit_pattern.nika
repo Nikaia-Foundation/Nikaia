@@ -111,7 +111,7 @@ impl EmitState {
 							}
 							out.push("(")
 							self.emit_pattern(world, walk, out, host, args[0])
-							out.push(f") @ {emit_text(world, name)}")
+							out.push(f") @ {escaped_name(emit_text(world, name))}")
 						},
 						else => {},
 					}
@@ -145,7 +145,8 @@ impl EmitState {
 					},
 					else => {},
 				}
-				out.push(f"{emit_text(world, name)}:")
+				// Escaped as the action's reads of it are (`gen`, ADR-305).
+				out.push(f"{escaped_name(emit_text(world, name))}:")
 				// A literal's capture is text in Nikaia; over bytes the backend
 				// hands back bytes, so it is checked (ADR-grammar-input-v1 D2).
 				let literal = match pat.node {
@@ -929,15 +930,17 @@ fn emit_covered_rule() -> String {
 	return "__nikaia_covered"
 }
 
-/// Whether a pattern binds a name anywhere in it.
+/// **Whether a pattern binds a name the action reads.** A name bound inside a
+/// repetition or an alternative of a choice is not one: the action cannot
+/// read it (NK1117), only a guard beside it, which the backend's `text(..)`
+/// and group keep. Counting it wrote `text(..)` as `(p) @ span`, which keeps
+/// the values of `p`, and a choice whose alternatives yield unlike values
+/// then did not compile (`t:text(("\\" x:any if(..)) | any)+)`).
 fn emit_binds_a_name(pattern: ref Pattern) -> bool {
 	return match pattern {
 		Pattern::Bind { .. } => true,
 		Pattern::Seq(parts) => parts.iter().any(fn(part) { emit_binds_a_name(part.node) }),
-		Pattern::Choice(parts) => parts.iter().any(fn(part) { emit_binds_a_name(part.node) }),
 		Pattern::Ref { args, .. } => args.iter().any(fn(arg) { emit_binds_a_name(arg.node) }),
-		Pattern::Repeat { pat, .. } => emit_binds_a_name(pat.node),
-		Pattern::Counted { pat, .. } => emit_binds_a_name(pat.node),
 		Pattern::Group(pat) => emit_binds_a_name(pat.node),
 		else => false,
 	}

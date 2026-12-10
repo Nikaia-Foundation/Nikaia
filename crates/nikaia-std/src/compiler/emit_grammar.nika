@@ -1043,7 +1043,7 @@ impl EmitState {
 					emit_label_names(world, alt.pattern.node, bound_names)
 					for name in bound_names {
 						if self.facts.changed_rule_bindings.contains(f"{grammar_name}::{own_name}#{i}::{name}") {
-							prelude = f"{prelude}let mut {name} = {name}; "
+							prelude = f"{prelude}let mut {escaped_name(name)} = {escaped_name(name)}; "
 						}
 					}
 					let mut as_texts: Vec[String] = []
@@ -1051,7 +1051,7 @@ impl EmitState {
 					emit_text_bindings(world, walk, alt.pattern, as_texts, covered)
 					for name in as_bytes {
 						if !as_texts.contains(name) {
-							prelude = f"{prelude}let {name} = {name}.as_bytes(); "
+							prelude = f"{prelude}let {escaped_name(name)} = {escaped_name(name)}.as_bytes(); "
 						}
 					}
 					for (name, range) in as_spans.iter().zip(spanned.iter()) {
@@ -1060,7 +1060,7 @@ impl EmitState {
 						} else {
 							f"::nikaia_std::text::Span::of({range})"
 						}
-						prelude = f"{prelude}let {name} = {made}; "
+						prelude = f"{prelude}let {escaped_name(name)} = {made}; "
 					}
 					// a bound `bytes(p)` whose `p` binds names is read as it
 					// is, unchecked (#2409)
@@ -1069,14 +1069,14 @@ impl EmitState {
 					for (name, range) in as_texts.iter().zip(covered.iter()) {
 						if bound_bytes.contains(name) {
 							if bytes {
-								prelude = f"{prelude}let {name} = ::nikaia_std::grammar::covered_raw(input, {range}); "
+								prelude = f"{prelude}let {escaped_name(name)} = ::nikaia_std::grammar::covered_raw(input, {range}); "
 							} else {
-								prelude = f"{prelude}let {name} = ::nikaia_std::grammar::covered(input, {range}).as_bytes(); "
+								prelude = f"{prelude}let {escaped_name(name)} = ::nikaia_std::grammar::covered(input, {range}).as_bytes(); "
 							}
 						} else if bytes {
-							prelude = f"{prelude}let {name} = ::nikaia_std::grammar::covered_bytes::<_, __WgEr>(input, {range})?; "
+							prelude = f"{prelude}let {escaped_name(name)} = ::nikaia_std::grammar::covered_bytes::<_, __WgEr>(input, {range})?; "
 						} else {
-							prelude = f"{prelude}let {name} = ::nikaia_std::grammar::covered(input, {range}); "
+							prelude = f"{prelude}let {escaped_name(name)} = ::nikaia_std::grammar::covered(input, {range}); "
 						}
 					}
 					// The backend lends `_state` (the context of

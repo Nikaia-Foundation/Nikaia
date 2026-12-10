@@ -1,0 +1,17 @@
+// `t:text(p)` whose `p` binds a name only inside a repetition or an
+// alternative of a choice: the action cannot read that name, so the text is
+// read as the backend's `text(..)`, and alternatives that yield unlike values
+// (`"\\" x:any` and `any`) are fine inside it.
+grammar G {
+	entry rule quoted -> String = t:text(("\\" x:any if(x != '\'') | any)+) -> { t.clone() }
+}
+
+fn main() throws {
+	for input in ["ab", "a\\nb"] {
+		let v = G::quoted(input) catch {
+			println(f"failed: {error}")
+			continue
+		}
+		println(v)
+	}
+}

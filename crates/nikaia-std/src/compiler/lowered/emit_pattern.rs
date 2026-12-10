@@ -65,7 +65,7 @@ impl EmitState {
                             }
                             out.push("(");
                             self.emit_pattern(world, walk, out, host, nikaia_std::index::get(&args, 0))?;
-                            out.push(&format!(") @ {}", emit_text(world, name)));
+                            out.push(&format!(") @ {}", escaped_name(&emit_text(world, name))));
                         },
                         _ => { },
                     }
@@ -83,7 +83,7 @@ impl EmitState {
                     },
                     _ => { },
                 }
-                out.push(&format!("{}:", emit_text(world, name)));
+                out.push(&format!("{}:", escaped_name(&emit_text(world, name))));
                 let literal = matches!(pat.node, Pattern::Literal(_));
                 walk.grammar_labelled = true;
                 if walk.grammar_bytes && literal {
@@ -541,10 +541,7 @@ pub(crate) fn emit_binds_a_name(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Bind { .. } => true,
         Pattern::Seq(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_binds_a_name(&part.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Pattern::Choice(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_binds_a_name(&part.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Pattern::Ref { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_binds_a_name(&arg.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_binds_a_name(&pat.node) },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_binds_a_name(&pat.node) },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); emit_binds_a_name(&pat.node) },
         _ => false,
     }
