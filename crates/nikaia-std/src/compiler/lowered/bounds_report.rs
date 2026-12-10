@@ -185,7 +185,7 @@ pub(crate) fn bounds_report_lambda(lambda: &Expr, args: &[FnArg], words: &winnow
 
 pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
     let mut number = text::parse_i64(asked.trim());
-    let split = asked.rsplit_once(":");
+    let split = asked.rsplit_once(':');
     if split.is_some() {
         let (file, line) = nikaia_std::index::or(split, || ("", ""));
         if !path.ends_with(AsRef::<str>::as_ref(file)) { return vec![]; }
@@ -222,7 +222,7 @@ pub(crate) fn bounds_report_trace_lines(source: &str, row: &str) -> String {
     let mut rest = nikaia_std::block::Text::from(row.to_string());
     loop {
         let (before, after) = match rest.split_once("@byte:") { Some(__nikaia_value) => __nikaia_value, None => break };
-        let (byte, tail) = match after.split_once(";") { Some(__nikaia_value) => __nikaia_value, None => break };
+        let (byte, tail) = match after.split_once(';') { Some(__nikaia_value) => __nikaia_value, None => break };
         let line = bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0));
         out = format!("{}{}{}", out, before, line);
         rest = format!("{}", tail);

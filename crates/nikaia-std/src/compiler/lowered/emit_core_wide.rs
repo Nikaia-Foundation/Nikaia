@@ -30,7 +30,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        let (entry, element) = match recorded.split_once(" ") { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        let (entry, element) = match recorded.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let (wide, low, bits) = emit_wide_native(element);
         if bits == 0 { return Ok(false); }
         let on: Option<Expr> = match receiver {
@@ -77,7 +77,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        let (entry, element) = match recorded.split_once(" ") { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        let (entry, element) = match recorded.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let (wide, _, bits) = emit_wide_native(element);
         if bits == 0 { return Ok(false); }
         out.push(&format!("{{ let __wide: {} = *::core::borrow::Borrow::<{}>::borrow(&__nikaia_it); ", wide, wide));

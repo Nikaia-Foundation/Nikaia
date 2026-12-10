@@ -2831,7 +2831,7 @@ pub(crate) fn bounding_wide_some(walk: &mut BoundsWalk, expr: &Expr, facts: &Bou
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let recorded = match *nikaia_std::index::get(&context.wide_calls, &(node_key(expr))) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let (entry, _) = match recorded.split_once(" ") { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let (entry, _) = match recorded.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return None };
             let on = match bounding_wide(walk, receiver, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if AsRef::<str>::as_ref(&(entry)) == AsRef::<str>::as_ref(&("neg")) && args.is_empty() { return Some(walk.arena.neg(on)); }
             if args.len() != 1 { return None; }

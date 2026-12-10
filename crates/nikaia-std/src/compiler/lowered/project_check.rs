@@ -288,7 +288,7 @@ pub fn project_check_races(rows: &str, asked: &str) -> String {
     let json = parts.len() > 4 && *unsafe { nikaia_std::proven::read(&parts, (4) as usize) } == "json"; ::core::mem::drop(parts);
     let mut kind = nikaia_std::block::Text::from(wanted.to_string());
     let mut resource = String::from("");
-    let split = wanted.split_once(":");
+    let split = wanted.split_once(':');
     if split.is_some() {
         let (k, r) = nikaia_std::index::or(split, || ("", ""));
         kind = format!("{}", k);

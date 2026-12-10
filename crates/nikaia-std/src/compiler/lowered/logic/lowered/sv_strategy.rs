@@ -57,7 +57,7 @@ pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
 pub(crate) fn sv_params_set_all(p: &mut SvParams, settings: &str) -> bool {
     for part in settings.split(',') {
         if part.is_empty() { continue; }
-        let (name, value) = match part.split_once("=") { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let (name, value) = match part.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return false };
         if !sv_params_set(p, name, value) { return false; }
     }
     true

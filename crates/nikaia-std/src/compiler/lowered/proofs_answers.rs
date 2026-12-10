@@ -586,7 +586,7 @@ pub fn proofs_model_of(text: &str) -> Option<logic::LgModel> {
         return Some(logic::LgModel { values });
     }
     let rest = match text.strip_prefix('b') { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let pair = match rest.split_once(".") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let pair = match rest.split_once('.') { Some(__nikaia_value) => __nikaia_value, None => return None };
     let n = match text::parse_i64(pair.0) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if n < 1 { return None; }
     let mut nibbles: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
@@ -728,7 +728,7 @@ pub(crate) fn proofs_cached_path(key: &str) -> Option<fs::Path> {
 pub(crate) fn proofs_cached_entry(text: &str) -> Option<ProofsEntry> {
     let (first, rest) = match text.split_once("\n") { Some(__nikaia_value) => __nikaia_value, None => return None };
     if AsRef::<str>::as_ref(&(first)) != AsRef::<str>::as_ref(&(PROOFS_CACHED_FORMAT)) { return None; }
-    let (kind, body) = match rest.trim().split_once(" ") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let (kind, body) = match rest.trim().split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return None };
     proofs_entry_of(kind, body)
 }
 
@@ -983,7 +983,7 @@ pub async fn proofs_book_read(root: &std::path::Path) -> ProofsBook {
         }
     }) {
         if line.kind == "invariant" {
-            let pair = match line.body.split_once(" ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let pair = match line.body.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => continue };
             if proofs_key(pair.0) == line.key { book.invariants.insert(nikaia_std::block::Text::from(pair.0.to_string()), nikaia_std::block::Text::from(pair.1.to_string())); }
             continue;
         }

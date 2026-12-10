@@ -733,7 +733,7 @@ pub(crate) fn check_walks_note_races(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             let mut resource = nikaia_std::block::Text::from(named.to_string());
             let mut opened: i64 = -1;
             if kind == "file" && unknown {
-                let split = named.rsplit_once("#");
+                let split = named.rsplit_once('#');
                 if split.is_some() {
                     let (binding, node) = nikaia_std::index::or(split, || ("", ""));
                     resource = format!("{}", binding);

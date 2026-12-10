@@ -2079,7 +2079,7 @@ pub(crate) fn derived_read_claims(args: &[FnArg], body: &Block, method: bool, re
 
 pub(crate) fn derived_read_put(side: &str, params: &[String]) -> Option<String> {
     let at = match side.strip_prefix('#') { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let split = at.split_once(".");
+    let split = at.split_once('.');
     let digits = if split.is_some() { nikaia_std::index::or(split, || ("", "")).0 } else { at };
     let k = match text::parse_i64(digits) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if k < 0 || k >= params.len() as i64 { return None; }

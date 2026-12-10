@@ -344,7 +344,7 @@ pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Opti
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once("=") }).map(|__nikaia_tuple20719| {
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple20719| {
         let (name, rlib) = __nikaia_tuple20719;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
@@ -420,7 +420,7 @@ pub(crate) fn comptime_bundle_declared(manifest: &str, table: &str, named: &str)
             continue;
         }
         if !inside || text.starts_with('#') { continue; }
-        let (key, value) = match text.split_once("=") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let (key, value) = match text.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => continue };
         if key.trim().trim_start_matches("\"").trim_end_matches("\"") != named { continue; }
         let value = value.trim();
         if value.starts_with('{') && !value.ends_with('}') { return None; }

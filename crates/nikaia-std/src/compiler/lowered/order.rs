@@ -113,7 +113,7 @@ pub fn race_level(a: &Reached, levels: &[String]) -> String {
     let mut key = nikaia_std::block::Text::from(a.kind.to_string());
     if key == "file" { key = String::from("files"); } else if key == "lock" { key = String::from("shared"); }
     for level in levels.iter() {
-        let (named, word) = match level.split_once(":") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let (named, word) = match level.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => continue };
         if AsRef::<str>::as_ref(&(named)) == AsRef::<str>::as_ref(&(key)) { return format!("{}", word); }
     }
     String::from("allow")

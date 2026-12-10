@@ -1570,7 +1570,7 @@ pub(crate) async fn project_drive_rustc_key(toolchain: &str, args: &[String], ru
         }
         { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("arg {}\n", arg)); };
         if arg == "--extern" {
-            match next.split_once("=") {
+            match next.split_once('=') {
                 None => { },
                 Some((crate_name, at)) => {
                     let path: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(at.to_string()));
@@ -1720,7 +1720,7 @@ pub(crate) async fn project_drive_rustc_inputs(depends: &str, store: &ProjectDri
     }
     for line in depends.lines() {
         let named = match line.strip_prefix("# env-dep:") { Some(__nikaia_value) => __nikaia_value, None => continue };
-        match named.split_once("=") {
+        match named.split_once('=') {
             None => { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("env\t{}\t\u{0}\n", named)); }; },
             Some((name, value)) => { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("env\t{}\t{}\n", name, value)); }; },
         }

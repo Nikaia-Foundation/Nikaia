@@ -80,7 +80,7 @@ pub fn optimizations(words: &str) -> Result<(BoundsChecks, OverflowChecks), nika
     let mut bounds = BoundsChecks::Removed;
     let mut overflow = OverflowChecks::Removed;
     for word in words.split(',').map(|w| { w.trim() }).filter(|&w| { !w.is_empty() }) {
-        let (name, level) = match word.split_once(":") { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--optimization={}` needs `on` or `off`: write `--optimization=remove-bounds-checks:on` or `--optimization=remove-overflow-checks:on`", word)), &"optimizations")) };
+        let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--optimization={}` needs `on` or `off`: write `--optimization=remove-bounds-checks:on` or `--optimization=remove-overflow-checks:on`", word)), &"optimizations")) };
         match name {
             "remove-bounds-checks" => { bounds = match BoundsChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`remove-bounds-checks` is `on` or `off`, not `{}`{}", level, project_settings_renamed(level))), &"optimizations")) }; },
             "skip-free-at-exit" => { if !matches!(level, "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`{}` is `on` or `off`, not `{}`", name, level)), &"optimizations")); } },
@@ -313,12 +313,12 @@ pub fn project_settings_environment(words: &ProjectWords, flag: Option<&str>) ->
 pub fn project_settings_allowed(manifest: &[String], flags: &[String]) -> Result<Vec<String>, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     let mut allowed = manifest.copy_owned();
     allowed.reserve(flags.iter().size_hint().0); for flag in flags.iter() {
-        let named = match flag.split_once(":") {
+        let named = match flag.split_once(':') {
             Some((_, key)) => nikaia_std::either_text::either(key),
             None => nikaia_std::either_text::either(nikaia_std::block::Text::from(flag.to_string())),
         };
         let mut key = nikaia_std::block::Text::from(named.to_string());
-        match named.split_once("=") {
+        match named.split_once('=') {
             Some((before, source)) => {
                 key = nikaia_std::block::Text::from(before.to_string());
                 if !key.starts_with("untrusted-paths-") || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_sources().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(source)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {

@@ -381,7 +381,7 @@ impl EmitState {
                 let mut stores: Vec<EmitPair> = vec![];
                 if emit_is_elided(&lifetimes) {
                     for entry in self.emit_fn_stores(&key) {
-                        match entry.split_once(":") {
+                        match entry.split_once(':') {
                             Some(pair) => {
                                 let stored = nikaia_std::block::Text::from(pair.0.to_string());
                                 let source = nikaia_std::block::Text::from(pair.1.to_string());
@@ -400,7 +400,7 @@ impl EmitState {
                     }
                 } else if emit_is_inner(&lifetimes) && receiver.is_some() {
                     for entry in self.emit_fn_stores(&key) {
-                        match entry.split_once(":") {
+                        match entry.split_once(':') {
                             Some(pair) => {
                                 let stored = nikaia_std::block::Text::from(pair.0.to_string());
                                 let source = nikaia_std::block::Text::from(pair.1.to_string());
