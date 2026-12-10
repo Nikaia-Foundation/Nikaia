@@ -792,8 +792,9 @@ fn sysroot_lowered_seeded[H: SysrootHost](
 /// renamed into place whole. Only `std` and what it depends on are taken: no
 /// program a project built there (the files its tag names,
 /// `project_drive_sweep_programs`), none of the cache's records and no
-/// `incremental` state, which only a program has. The seed is never written. Failure is a
-/// cold build, never a failed one.
+/// `incremental` state, which only a program has, nor a file another build
+/// removed from the seed while it was copied (`sysroot_seed_copied`, #3553).
+/// The seed is never written. Failure is a cold build, never a failed one.
 pub fn sysroot_rlib_seeded[H: SysrootHost](cache: ref fs::Path, key: ref String, host: ref H) {
 	let own = cache.join(SYSROOT_RLIB)
 	let tree = own.join(key)
@@ -815,7 +816,7 @@ pub fn sysroot_rlib_seeded[H: SysrootHost](cache: ref fs::Path, key: ref String,
 			null => {},
 			dir => fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch {},
 		}
-		if !host.copy_kept(from.join(name), to) {
+		if !sysroot_seed_copied(from.join(name), to, host) {
 			fs::remove(partial, fs::Root::Anywhere; recursive: true) catch {}
 			return
 		}
@@ -823,6 +824,23 @@ pub fn sysroot_rlib_seeded[H: SysrootHost](cache: ref fs::Path, key: ref String,
 	fs::rename(partial, tree, fs::Root::Anywhere) catch {
 		fs::remove(partial, fs::Root::Anywhere; recursive: true) catch {}
 	}
+}
+
+/// **The seed's file `from` copied to `to`, or gone from the seed** (#3553):
+/// whether the tree can go on. The seed is a live cache: another build writes
+/// into the same tree while it is walked, and its own temporary files (rustc's
+/// `.rcgu.o`, its `rmeta` directories, Cargo's rewritten records) are listed by
+/// the walk and removed before their copy. Such a file is no part of `std`:
+/// it is left out. One that is still there and does not copy is tried once
+/// more, as it may have been between its writer's removal and a new one.
+fn sysroot_seed_copied[H: SysrootHost](from: ref fs::Path, to: ref fs::Path, host: ref H) -> bool sync {
+	if host.copy_kept(from, to) {
+		return true
+	}
+	if !(fs::exists(from, fs::Root::Anywhere) catch { true }) {
+		return true
+	}
+	return host.copy_kept(from, to)
 }
 
 /// The tags of the projects that built a program in the tree `from`, as its

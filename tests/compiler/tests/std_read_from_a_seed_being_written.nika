@@ -1,0 +1,83 @@
+// #3553: the seed `nikaia test` hands a test is a live cache, and another
+// build writes into it while a seeded build walks its tree: rustc's temporary
+// files are listed by the walk and gone before their copy. One such file made
+// the copy fail, and the build compiled `std` cold (`std_read_from_the_seed_cache`
+// at `user-pool = 1`, once in CI). A seed one of whose files another writer
+// removes once the copy has begun still gives a build that compiles no
+// `nikaia-std`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// Builds the program in `p` with a fresh cache `cache` and `seed` added to
+/// its environment; how many times Cargo compiled `nikaia-std`.
+fn compiled(
+	nikaia: ref String,
+	tmp: ref fs::Root,
+	cache: ref String,
+	seed: ref Vec[(String, String)],
+) -> String throws {
+	let real = process::run(
+		"sh",
+		["-c", "echo ${CARGO:-$(command -v cargo)}"],
+	).stdout.trim().clone()
+	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
+	let root = tmp.path().to_text()
+	let log = f"{root}/{cache}.log"
+	let mut env = [
+		("RUST_BACKTRACE", "0"),
+		("CARGO_TERM_COLOR", "never"),
+		("NIKAIA_CACHE_DIR", f"{root}/{cache}"),
+		("CARGO", f"{root}/bin/cargo"),
+		("REAL_CARGO", real),
+		("SHIM_LOG", log.clone()),
+		("PATH", f"{root}/bin:{path}"),
+	]
+	for pair in seed {
+		env.push(pair.clone())
+	}
+	let built = process::run(nikaia, ["build"]; dir: f"{root}/p", env: env)
+	if built.code != 0 {
+		eprintln(f"build failed: {built.stderr}")
+	}
+	return process::run("sh", ["-c", f"grep -c 'Compiling nikaia-std' {log}"]).stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{root}/p/src", f"{root}/bin"])
+	fs::write("bin/cargo", tmp, SHIM)
+	process::run("chmod", ["+x", tmp.join("bin/cargo").path().to_text()])
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"seeded\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"hi\")\n}\n")
+	let first = compiled(nikaia, tmp, "first", [])
+	println(f"from the outer seed, nikaia-std compiled: {first}")
+	process::run(
+		"bash",
+		[
+			"-c",
+			f"cd {root}/first/rlib/* && : > zz-gone.o && {{ ({GONE}) </dev/null >/dev/null 2>&1 & }}",
+		],
+	)
+	let written = compiled(nikaia, tmp, "second", [("NIKAIA_CACHE_SEED", f"{root}/first")])
+	println(f"from a seed with a file gone, nikaia-std compiled: {written}")
+}
+
+/// The other writer, started in the seed's tree: it removes `zz-gone.o`, which
+/// the walk lists and the copy takes last, as soon as the copy has begun (the
+/// second cache's `rlib` is made right after the walk), or after two minutes.
+comptime GONE: ref String = "end=$((SECONDS+120)); while [ ! -d ../../../second/rlib ] && [ $SECONDS -lt $end ]; do :; done; rm -f zz-gone.o"
+
+comptime SHIM: ref String = "#!/bin/bash\n# Cargo, with what it compiles counted: `--quiet` dropped, its `Compiling` lines kept.\nargs=()\nfor a in \"$@\"; do [ \"$a\" = --quiet ] || args+=(\"$a\"); done\n{ \"$REAL_CARGO\" \"${args[@]}\" 2>&1 1>&3 | tee -a \"$SHIM_LOG\" >&2; } 3>&1\nexit ${PIPESTATUS[0]}\n"
