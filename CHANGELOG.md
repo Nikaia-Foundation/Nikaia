@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1693] — 2026-12-10
+
+**Builders' changes (#3551)**
+- A tree built whole in a loop turn is no longer walked to drop it: the turn's region frees it at once (ADR-327 D18); binary-trees 16 falls from 144 to 76 instructions a node, 1.76 times Rust.
+- Loop turns get a bump region (ADR-327 D18): a value that ends with its loop turn is built in a 16 KiB region of the task's block and given back whole when the turn ends, on every way out; `--sharing` names such functions "in the turn".
+
 ## [0.0.1692] — 2026-12-10
 
 **Builders' changes (#3544)**
