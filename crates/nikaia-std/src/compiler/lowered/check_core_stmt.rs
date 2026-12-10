@@ -4759,7 +4759,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
     }
     if candidates.is_empty() { return; }
     #[allow(unused_mut)] let mut calls: Vec<(String, String)> = vec![];
-    let mut sites: Vec<(i64, String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
+    #[allow(unused_mut)] let mut sites: Vec<(i64, String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
     for item in world.here.items.iter() {
         match &item.node {
             Item::Fn { name, body, config, .. } => {
@@ -4826,7 +4826,7 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
             }
         }
     }
-    let mut turned = local.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls;
+    let mut turned = local.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut calls = calls; #[allow(unused_mut, clippy::redundant_locals)] let mut sites = sites;
     changed = true;
     while changed {
         changed = false;
@@ -4888,6 +4888,27 @@ pub(crate) fn check_core_place_returned(state: &mut CheckState, world: &CheckWor
             state.facts.box_sites.insert(key, format!("{}: `{}` outside: it is returned, and {} (ADR-327 D17)", owner, site, reason));
         }
     }
+    let whole = check_core_built_whole(&state, &turned, &calls, &sites);
+    if whole.is_empty() { return; }
+    let bare = check_core_bare_types(world);
+    let mut results: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Fn { name, ret_type, .. } => {
+                let name = *name;
+                let sym = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let named = format!("{}", world.words.resolve(sym));
+                let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if whole.contains(nikaia_std::index::as_text(&named)) && check_core_bare_part(world, ty, &bare) { results.insert(named, world.here.text(ty.name)); }
+            },
+            _ => { },
+        }
+    }
+    for (callee, dest) in calls.iter() {
+        let key = match text::parse_i64(match dest.strip_prefix('~') { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let made = match results.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if bare.contains(nikaia_std::index::as_text(&made)) { state.facts.unwalked_in_turn.insert(key); }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -4918,6 +4939,158 @@ pub(crate) fn check_core_returned_by(dest: &str) -> Option<&str> {
         None => dest.strip_prefix('>'),
         Some(given) => Some(given),
     }).map(|v| ::core::convert::AsRef::<str>::as_ref(v))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_returned_callee(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
+    match func {
+        Expr::Variable(sym, _) => { let sym = *sym; Some(format!("{}", world.words.resolve(sym))) },
+        Expr::Path(segments, _) => if segments.len() == 1 { Some(format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }))) } else { None },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_returned_part(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, owner: &str, candidates: &collections::BTreeSet<String>, sites: &mut Vec<(i64, String, String)>) {
+    let whole = match expr {
+        Expr::Call { func, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            if !check_core_box_site(state, world, expr).is_empty() { !state.facts.placed_in_block.contains(&check_core_box_site_key(expr)) } else {
+                match check_core_returned_callee(world, func) {
+                    None => false,
+                    Some(ref named) => candidates.contains(nikaia_std::index::as_text(&named)),
+                }
+            }
+        },
+        Expr::StructLit { .. } => !check_core_box_site(state, world, expr).is_empty() && !state.facts.placed_in_block.contains(&check_core_box_site_key(expr)),
+        Expr::LitInt { .. } => true,
+        Expr::LitStr { .. } => true,
+        Expr::LitChar(_, _) => true,
+        Expr::LitBool(_, _) => true,
+        Expr::LitFloat(_, _) => true,
+        Expr::LitNull(_) => true,
+        Expr::LitInterpolated { .. } => true,
+        Expr::Path(_, _) => true,
+        Expr::Binary { .. } => true,
+        Expr::Unary { op, .. } => !matches!(op, UnaryOp::Ref),
+        Expr::Match { .. } => true,
+        Expr::If { .. } => true,
+        Expr::Block(_, _) => true,
+        Expr::Coalesce { .. } => true,
+        Expr::Try(_, _) => true,
+        Expr::Return(_, _) => true,
+        _ => false,
+    };
+    if !whole { sites.push((-1, String::new(), format!("*{}", owner))); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_built_whole(state: &CheckState, turned: &collections::BTreeSet<String>, calls: &[(String, String)], sites: &[(i64, String, String)]) -> collections::BTreeSet<String> {
+    let mut whole = turned.copy_owned();
+    for (key, _, made) in sites.iter() {
+        let key = nikaia_std::num::value(key);
+        match made.strip_prefix('*') {
+            None => {
+                let owner = match check_core_returned_by(made) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if !made.starts_with('<') || !state.facts.placed_in_turn.contains(&key) { whole.remove(nikaia_std::index::as_text(&owner)); }
+            },
+            Some(owner) => { whole.remove(nikaia_std::index::as_text(&owner)); },
+        }
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (callee, dest) in calls.iter() {
+            let given = match check_core_returned_by(dest) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if whole.contains(nikaia_std::index::as_text(&given)) && !whole.contains(nikaia_std::index::as_text(&callee)) {
+                whole.remove(nikaia_std::index::as_text(&given));
+                changed = true;
+            }
+        }
+    }
+    whole
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_bare_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeSet<String> {
+    let mut bare: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut dropped: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Impl { trait_name, target, .. } => {
+                let trait_name = *trait_name;
+                let named = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let word = world.here.text(named);
+                if word == "Drop" || word == "Cleanup" { dropped.insert(world.here.text(target.name)); }
+            },
+            _ => { },
+        }
+    }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Enum { name, is_extern, .. } => {
+                let is_extern = *is_extern; let name = *name;
+                let named = format!("{}", world.words.resolve(name));
+                if !is_extern && !dropped.contains(nikaia_std::index::as_text(&named)) { bare.insert(named); }
+            },
+            Item::Struct { name, generics, is_extern, .. } => {
+                let is_extern = *is_extern; let name = *name;
+                let named = format!("{}", world.words.resolve(name));
+                if !is_extern && generics.is_empty() && !dropped.contains(nikaia_std::index::as_text(&named)) { bare.insert(named); }
+            },
+            _ => { },
+        }
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for item in world.here.items.iter() {
+            match &item.node {
+                Item::Enum { name, variants, .. } => {
+                    let name = *name;
+                    let named = format!("{}", world.words.resolve(name));
+                    if !bare.contains(nikaia_std::index::as_text(&named)) { continue; }
+                    let mut holds = true;
+                    for variant in variants.iter() {
+                        match &variant.fields {
+                            VariantFields::Unit => { },
+                            VariantFields::Tuple(types) => { for ty in types.iter() { holds = holds && check_core_bare_part(world, ty, &bare); } },
+                            VariantFields::Named(fields) => { for field in fields.iter() { holds = holds && check_core_bare_part(world, &field.ty, &bare); } },
+                        }
+                    }
+                    if !holds {
+                        bare.remove(nikaia_std::index::as_text(&named));
+                        changed = true;
+                    }
+                },
+                Item::Struct { name, fields, .. } => {
+                    let name = *name;
+                    let named = format!("{}", world.words.resolve(name));
+                    if !bare.contains(nikaia_std::index::as_text(&named)) { continue; }
+                    let mut holds = true;
+                    for field in fields.iter() { holds = holds && check_core_bare_part(world, &field.ty, &bare); }
+                    if !holds {
+                        bare.remove(nikaia_std::index::as_text(&named));
+                        changed = true;
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+    bare
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_bare_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, bare: &collections::BTreeSet<String>) -> bool {
+    if ty.is_view || ty.is_tuple || (*ty.code).is_some() || !ty.generics.is_empty() { return false; }
+    let named = world.here.text(ty.name);
+    named == "i64" || named == "i32" || named == "int" || named == "u8" || named == "u32" || named == "u64" || named == "f64" || named == "bool" || named == "char" || bare.contains(nikaia_std::index::as_text(&named))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -5061,6 +5234,7 @@ pub(crate) fn check_core_returned_block(state: &CheckState, world: &CheckWorld<'
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_returned_expr(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, owner: &str, dest: &str, candidates: &collections::BTreeSet<String>, calls: &mut Vec<(String, String)>, sites: &mut Vec<(i64, String, String)>, turn: i64) {
     let leaves = format!("!{}", owner);
+    if dest.starts_with('<') { check_core_returned_part(state, world, expr, owner, candidates, sites); }
     match expr {
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -5078,18 +5252,25 @@ pub(crate) fn check_core_returned_expr(state: &CheckState, world: &CheckWorld<'_
                     }
                 }
             } else {
-                let callee: Option<String> = match func {
-                    Expr::Variable(sym, _) => { let sym = *sym; Some(format!("{}", world.words.resolve(sym))) },
-                    Expr::Path(segments, _) => if segments.len() == 1 { Some(format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }))) } else { None },
-                    _ => None,
-                };
-                match callee {
+                match check_core_returned_callee(world, func) {
                     None => { check_core_returned_leaves(world, func, owner, candidates, calls); },
                     Some(ref named) => { if candidates.contains(nikaia_std::index::as_text(&named)) { calls.push((nikaia_std::block::Text::from(named.to_string()), check_core_returned_dest(dest, turn))); } },
                 }
             }
             for arg in args.iter() {
                 let lent = site.is_empty() && state.facts.lent_args.contains(&node_key(arg));
+                if lent && turn >= 0 {
+                    match arg {
+                        Expr::Call { func: lent_func, .. } => {
+                            let lent_func = nikaia_std::boxed::open(lent_func);
+                            match check_core_returned_callee(world, lent_func) {
+                                None => { },
+                                Some(ref named) => { if candidates.contains(nikaia_std::index::as_text(&named)) { calls.push((nikaia_std::block::Text::from(named.to_string()), format!("~{}", node_key(arg)))); } },
+                            }
+                        },
+                        _ => { },
+                    }
+                }
                 check_core_returned_expr(state, world, arg, owner, if lent { "=" } else { &parts }, candidates, calls, sites, turn);
             }
             for option in config.iter() { check_core_returned_leaves(world, &option.value, owner, candidates, calls); }

@@ -160,6 +160,26 @@ pages in use.
   should be built**; 10 more mispredicted branches a short request and the
   16 KiB region space are its price.
 
+### Built (#3551, ADR-327 D18)
+
+The compiler now builds a turn's boxes in the turn's region (`Boxed::turned`
+under a `Turn::start()` guard per loop turn) and leaves out the drop of a
+turn value built whole in the turn that holds only memory. Counted
+2026-12-10 on `3a5b34256`, callgrind `--branch-sim=yes`:
+
+- **`binary-trees 16`: 76.0 instructions a node** (0.447 mispredicted),
+  against 144.4 on the last count (`b78aa57ed`, 2026-12-08) and about 140.7
+  with the boxes in the region but still dropped; Rust #5 43.3, so 1.76
+  instead of 3.34. The same output, byte for byte.
+- **`regions.sh` (20 000 requests, 70 trees)**: the table above again, to
+  the instruction on every row but `long keep10` / `long keep50` of
+  `global` (16 213 and 15 341, `malloc`'s own variation); the bench's
+  allocators are Rust and did not change.
+- **The other game programs**: the same generated Rust (no turn value the
+  compiler leaves undropped), and the same counts within 1 % but for
+  `json-deep` (187.6 against 184.4), whose generated Rust carries no turn
+  either.
+
 ## Reading it
 
 - **`global` declares the system allocator as the global one**, as the others
