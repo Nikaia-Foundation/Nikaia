@@ -1337,6 +1337,11 @@ a.safe-more:hover { text-decoration: underline; }
   color: var(--nk-accent);
 }
 
+.safe-stat .stat-value.stat-words {
+  font-size: 22px;
+  line-height: 1.25;
+}
+
 .safe-stat .stat-label {
   margin: 0;
   color: var(--nk-fg-muted);

@@ -29,8 +29,8 @@ description: >-
       <p>It shows how well the compiler optimises a plain program on its own, what hand-tuned Nikaia reaches today, safe and unsafe, and where the journey goes. Along the way it shows what Rust can do, who is ahead, and which tricks the fastest programs use, such as searching sixteen bytes at once, a name read as two words, a temperature without a branch and checks proved instead of made. And how Nikaia lets a program use each of them, most without <code>unsafe</code>.</p>
     </div>
     <div class="home-code-side">
-<div class="safe-stat"><p class="stat-value">94&nbsp;/&nbsp;131</p><p class="stat-label">instructions per row at <code>x86-64</code>: Nikaia with proved checks removed / the fastest Rust written by a person</p></div>
-<div class="safe-stat"><p class="stat-value">0.14&nbsp;/&nbsp;0.47</p><p class="stat-label">mispredicted branches per row: safe Nikaia / the same Rust program</p></div>
+<div class="safe-stat"><p class="stat-value stat-words">Less work than the fastest Rust</p><p class="stat-label">Safe Nikaia needs fewer instructions a row than the fastest Rust a person wrote, once the checks the compiler proved are removed.</p></div>
+<div class="safe-stat"><p class="stat-value stat-words">Fewer wrong guesses</p><p class="stat-label">The processor mispredicts fewer of safe Nikaia's branches than of the fastest Rust a person wrote.</p></div>
     </div>
     <p class="home-split-more"><a class="safe-in-depth" href="{{ "/fast/against-tuned-rust.html" | relative_url }}">In depth →</a></p>
   </div>
