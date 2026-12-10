@@ -10,7 +10,13 @@
 // section in the columns of `benches/yaml/README.md`; 1BRC (#3292) in a panel
 // of its own, a line per Nikaia program at 1 codegen unit (dashed) and 16
 // (solid) over the fastest Rust program of the setting, never the C++ entry
-// `human-lehuyduc` though it is the fastest, and a 1BRC section, a program
+// `human-lehuyduc` though it is the fastest, the `@safe` builds a panel each,
+// the `16-v3` rows not drawn, and a 1BRC section in the columns of the
+// website's table (#3544): each program's style, language and mode and UTF-8
+// check, its figures per row at 16 units at `x86-64` and `x86-64-v3`, its
+// tokens from the `size` rows (`at most` and `*` for the patched entries, the
+// footnote under the table), lehuyduc's `x86-64` cells `does not build`, a
+// program
 // counted at one setting only with the other's cells empty. The solver
 // (#3293) in a panel of its own, ours over z3 (dashed) and over cvc5 (solid)
 // per logic on a scale of 1/16 to 4, a day with a wrong answer ringed, and a
@@ -57,16 +63,28 @@ fn main() throws {
 		history.push_str(f"{yaml}\tyaml-typed\tlarge\tchecks-on\t5037600000\t31900000\n")
 		history.push_str(f"{yaml}\tyaml-typed\tlarge\tchecks-off\t4466200000\t30600000\n")
 		history.push_str(f"{yaml}\tyaml-typed\tlarge\tserde_yaml\t4107700000\t27700000\n")
-		for units in ["1", "16"] {
+		for units in ["1", "16", "16-v3"] {
 			let brc = f"{day[0]}\t123456789\t0.0.1700\tbrc\t{units}"
+			history.push_str(f"{brc}\tfast-unsafe.nika\t{day[2]}00000\t33000\n")
 			history.push_str(f"{brc}\tfast.nika\t{day[2]}00000\t34000\n")
+			history.push_str(f"{brc}\tfast.nika@safe\t{day[2]}90000\t35000\n")
 			history.push_str(f"{brc}\tnaive.nika\t{day[1]}00000\t150000\n")
-			if units == "1" {
+			if units != "16-v3" {
 				history.push_str(f"{brc}\t1brc.nika\t{day[1]}0000\t49000\n")
+				history.push_str(f"{brc}\t1brc.nika@safe\t{day[1]}9000\t49500\n")
 			}
+			history.push_str(f"{brc}\tnaive\t9100000\t160000\n")
+			history.push_str(f"{brc}\tai1\t6500000\t45000\n")
 			history.push_str(f"{brc}\tai2\t5500000\t39000\n")
-			history.push_str(f"{brc}\thuman-beowolx\t{units}0300000\t27000\n")
+			history.push_str(f"{brc}\thuman-beowolx\t{units.len()}0300000\t27000\n")
+			history.push_str(f"{brc}\thuman-sheplu\t4400000\t31000\n")
 			history.push_str(f"{brc}\thuman-lehuyduc\t1500000\t100000\n")
+			history.push_str(f"{brc}\thuman-automataia-v16\t4800000\t30000\n")
+			history.push_str(f"{brc}\thuman-automataia-v20\t5200000\t36000\n")
+		}
+		let size = f"{day[0]}\t123456789\t0.0.1700\tbrc\tsize"
+		for program in [["fast-unsafe.nika", "1100", "3"], ["fast.nika", "1000", "0"], ["naive.nika", "300", "0"], ["1brc.nika", "600", "0"], ["naive", "350", "0"], ["ai1", "900", "4"], ["ai2", "1400", "9"], ["human-beowolx", "2100", "14"], ["human-sheplu", "2500", "0"], ["human-lehuyduc", "4000", "0"], ["human-automataia-v16", "1900", "6"], ["human-automataia-v20", "1700", "0"]] {
+			history.push_str(f"{size}\tsize:{program[0]}\t{program[1]}\t{program[2]}\n")
 		}
 		let solver = f"{day[0]}\t123456789\t0.0.1700\tsolver"
 		history.push_str(f"{solver}\tQF_LIA\tours\t{day[2]}00000\t0\n")

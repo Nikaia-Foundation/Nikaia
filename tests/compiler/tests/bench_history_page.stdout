@@ -24,19 +24,29 @@ The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commi
 </tbody>
 </table>
 
-1BRC, the whole run of 200 000 rows. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/brc/brc.nika -- 200000 --tsv`): millions of instructions and of mispredicted branches at 1 and 16 codegen units, the Nikaia programs on one core, the human-written ones on every core; a safe program has no `unsafe` in its own source, an unsafe one may use it; each ratio is the instructions over those of the fastest Rust program at the same setting (the C++ entry `human-lehuyduc` is not one).
+1BRC, per row of a run of 200 000 rows. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/brc/brc.nika -- 200000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. `fast.nika` and `examples/1brc.nika` are counted twice: with the checks the compiler proved removed, and with every check kept, the emitted Rust free of `unsafe`. A safe program has no `unsafe` in its own source; an unsafe one may use it. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.
 
 <table class="bench">
-<thead><tr><th>program</th><th>safe or unsafe</th><th class="num">instructions (M), 1 unit</th><th class="num">mispredicted (M), 1 unit</th><th class="num">÷ fastest Rust, 1 unit</th><th class="num">instructions (M), 16 units</th><th class="num">mispredicted (M), 16 units</th><th class="num">÷ fastest Rust, 16 units</th></tr></thead>
+<thead><tr><th>Program</th><th>Style</th><th>Language, mode</th><th>UTF-8 checked</th><th class="num">Instructions, x86-64</th><th class="num">Mispredicted, x86-64</th><th class="num">Instructions, x86-64-v3</th><th class="num">Mispredicted, x86-64-v3</th><th class="num">Tokens</th></tr></thead>
 <tbody>
-<tr><td>fast.nika</td><td>safe</td><td class="num">11.0</td><td class="num">0.0</td><td class="num bench-loss">2.00</td><td class="num">11.0</td><td class="num">0.0</td><td class="num bench-loss">2.00</td></tr>
-<tr><td>naive.nika</td><td>safe</td><td class="num">18.0</td><td class="num">0.2</td><td class="num bench-loss">3.27</td><td class="num">18.0</td><td class="num">0.2</td><td class="num bench-loss">3.27</td></tr>
-<tr><td>1brc.nika</td><td>safe</td><td class="num">1.8</td><td class="num">0.0</td><td class="num bench-win">0.33</td><td class="num"></td><td class="num"></td><td class="num">none</td></tr>
-<tr><td>ai2</td><td>unsafe</td><td class="num">5.5</td><td class="num">0.0</td><td class="num">1.00</td><td class="num">5.5</td><td class="num">0.0</td><td class="num">1.00</td></tr>
-<tr><td>human-beowolx</td><td>unsafe</td><td class="num">10.3</td><td class="num">0.0</td><td class="num">1.87</td><td class="num">160.3</td><td class="num">0.0</td><td class="num">29.15</td></tr>
-<tr><td>human-lehuyduc</td><td>unsafe</td><td class="num">1.5</td><td class="num">0.1</td><td class="num">0.27</td><td class="num">1.5</td><td class="num">0.1</td><td class="num">0.27</td></tr>
+<tr><td><code>fast-unsafe.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast-unsafe.nika">code</a><br>by this project</td><td>hack</td><td>Unsafe Nikaia</td><td>names, once</td><td class="num">55.0</td><td class="num">0.17</td><td class="num">55.0</td><td class="num">0.17</td><td class="num">1100</td></tr>
+<tr><td><code>fast.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast.nika">code</a><br>by this project, proved checks removed</td><td>optimized</td><td>Safe Nikaia</td><td>names, once</td><td class="num">55.0</td><td class="num">0.17</td><td class="num">55.0</td><td class="num">0.17</td><td class="num">1000</td></tr>
+<tr><td><code>fast.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast.nika">code</a><br>by this project, every check kept</td><td>optimized</td><td>Safe Nikaia</td><td>names, once</td><td class="num">55.5</td><td class="num">0.18</td><td class="num">55.5</td><td class="num">0.18</td><td class="num">1000</td></tr>
+<tr><td><code>naive.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/naive.nika">code</a><br>by this project</td><td>naive</td><td>Safe Nikaia</td><td>the whole file</td><td class="num">90.0</td><td class="num">0.75</td><td class="num">90.0</td><td class="num">0.75</td><td class="num">300</td></tr>
+<tr><td><code>examples/1brc.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/examples/1brc.nika">code</a><br>by this project, proved checks removed</td><td>normal</td><td>Safe Nikaia</td><td>names, once</td><td class="num"><strong>9.0</strong></td><td class="num"><strong>0.25</strong></td><td class="num">–</td><td class="num">–</td><td class="num">600</td></tr>
+<tr><td><code>examples/1brc.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/examples/1brc.nika">code</a><br>by this project, every check kept</td><td>normal</td><td>Safe Nikaia</td><td>names, once</td><td class="num"><strong>9.0</strong></td><td class="num"><strong>0.25</strong></td><td class="num">–</td><td class="num">–</td><td class="num">600</td></tr>
+<tr><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td>naive</td><td>Safe Rust</td><td>the whole file</td><td class="num">45.5</td><td class="num">0.80</td><td class="num">45.5</td><td class="num">0.80</td><td class="num">350</td></tr>
+<tr><td>AI variant 1 · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/ai1.rs">code</a><br>by an AI assistant, one request</td><td>naive</td><td>Unsafe Rust</td><td>names, once</td><td class="num">32.5</td><td class="num">0.23</td><td class="num">32.5</td><td class="num">0.23</td><td class="num">900</td></tr>
+<tr><td>AI variant 2 · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/ai2.rs">code</a><br>by an AI assistant, several measured rounds</td><td>optimized</td><td>Unsafe Rust</td><td>names, once</td><td class="num">27.5</td><td class="num">0.20</td><td class="num">27.5</td><td class="num">0.20</td><td class="num">1400</td></tr>
+<tr><td><code>fast_1brc</code> · <a href="https://github.com/beowolx/fast_1brc">code</a><br>by beowolx</td><td>hack</td><td>Unsafe Rust</td><td>no</td><td class="num">101.5</td><td class="num">0.14</td><td class="num">251.5</td><td class="num">0.14</td><td class="num">2100</td></tr>
+<tr><td><code>v12_pairs</code> · <a href="https://github.com/sheplu/1brc">code</a><br>by sheplu*</td><td>hack</td><td>Safe Rust</td><td>no</td><td class="num">22.0</td><td class="num">0.16</td><td class="num">22.0</td><td class="num">0.16</td><td class="num">at most 2500</td></tr>
+<tr><td><code>1brc-simd</code> · <a href="https://github.com/lehuyduc/1brc-simd">code</a><br>by lehuyduc</td><td>hack</td><td>C++</td><td>no</td><td class="num">does not build</td><td class="num">–</td><td class="num">7.5</td><td class="num">0.50</td><td class="num">4000</td></tr>
+<tr><td><code>v16_flat_table</code> · <a href="https://github.com/automataIA/1brc-rs">code</a><br>by automataIA*</td><td>hack</td><td>Unsafe Rust</td><td>no</td><td class="num">24.0</td><td class="num">0.15</td><td class="num">24.0</td><td class="num">0.15</td><td class="num">at most 1900</td></tr>
+<tr><td><code>v20_safe</code> · <a href="https://github.com/automataIA/1brc-rs">code</a><br>by automataIA</td><td>optimized</td><td>Safe Rust</td><td>no</td><td class="num">26.0</td><td class="num">0.18</td><td class="num">26.0</td><td class="num">0.18</td><td class="num">at most 1700</td></tr>
 </tbody>
 </table>
+
+Changed by this project, marked `*`: `v12_pairs` is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; `v16_flat_table` is corrected by a patch so that it keeps the 1BRC rules. [`benches/brc/README.md`](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc) lists both patches.
 
 Our solver against z3 and cvc5. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, ours divided by z3's and by cvc5's, and the files each answered wrongly. Our solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
 
@@ -48,12 +58,12 @@ Our solver against z3 and cvc5. Counted on 2026-12-05 at commit `123456789` with
 </tbody>
 </table>
 chart.svg:
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1110" viewBox="0 0 900 1110" font-family="sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1278" viewBox="0 0 900 1278" font-family="sans-serif" font-size="12">
 <style>
 .bg{fill:#ffffff}.fg{fill:#1f2733}.mute{fill:#5d6878}.grid{stroke:#e2e6ec}.one{stroke:#1f2733}.a{stroke:#1a67a3}.af{fill:#1a67a3}.b{stroke:#c2410c}.bf{fill:#c2410c}.bad{stroke:#d62728}
 @media (prefers-color-scheme: dark){.bg{fill:#0c1119}.fg{fill:#cfd6df}.mute{fill:#8b96a5}.grid{stroke:#2c384b}.one{stroke:#cfd6df}.a{stroke:#62b0ea}.af{fill:#62b0ea}.b{stroke:#f59e5b}.bf{fill:#f59e5b}.bad{stroke:#ff6b6b}}
 </style>
-<rect width="900" height="1110" class="bg"/>
+<rect width="900" height="1278" class="bg"/>
 <text x="44" y="26" font-size="14" font-weight="bold" class="fg">game: Nikaia's instructions ÷ the Rust entry's</text>
 <line x1="44" y1="44" x2="68" y2="44" class="a" stroke-width="2" stroke-dasharray="6 4"/>
 <text x="74" y="48" class="fg">safe ÷ safe entry</text>
@@ -170,132 +180,211 @@ chart.svg:
 <text x="74" y="708" class="fg">1 codegen unit</text>
 <line x1="224" y1="704" x2="248" y2="704" class="b" stroke-width="2"/>
 <text x="254" y="708" class="fg">16 codegen units</text>
-<text x="44" y="738" font-size="13" font-weight="bold" class="fg">fast.nika</text>
+<text x="44" y="738" font-size="13" font-weight="bold" class="fg">fast-unsafe.nika</text>
 <line x1="44" y1="860" x2="234" y2="860" class="grid"/>
 <text x="38" y="864" text-anchor="end" font-size="11" class="mute">1/2</text>
-<line x1="44" y1="805" x2="234" y2="805" class="one"/>
-<text x="38" y="809" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="44" y1="823" x2="234" y2="823" class="one"/>
+<text x="38" y="827" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="44" y1="787" x2="234" y2="787" class="grid"/>
+<text x="38" y="791" text-anchor="end" font-size="11" class="mute">2</text>
 <line x1="44" y1="750" x2="234" y2="750" class="grid"/>
-<text x="38" y="754" text-anchor="end" font-size="11" class="mute">2</text>
-<text x="46" y="801" font-size="10" class="mute">as fast as Rust</text>
+<text x="38" y="754" text-anchor="end" font-size="11" class="mute">4</text>
+<text x="46" y="819" font-size="10" class="mute">as fast as Rust</text>
 <line x1="44" y1="860" x2="44" y2="864" class="one"/>
 <text x="44" y="876" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="234" y1="860" x2="234" y2="864" class="one"/>
 <text x="234" y="876" text-anchor="middle" font-size="10" class="mute">12-05</text>
-<path d="M44,813 L218,766 L234,750" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="44" cy="813" r="2.5" class="af"/>
-<circle cx="218" cy="766" r="2.5" class="af"/>
-<circle cx="234" cy="750" r="2.5" class="af"/>
-<path d="M44,813 L218,766 L234,750" fill="none" class="b" stroke-width="2"/>
-<circle cx="44" cy="813" r="2.5" class="bf"/>
-<circle cx="218" cy="766" r="2.5" class="bf"/>
-<circle cx="234" cy="750" r="2.5" class="bf"/>
-<text x="241" y="748" font-size="11" class="af">2.00</text>
-<text x="241" y="760" font-size="11" class="bf">2.00</text>
-<text x="344" y="738" font-size="13" font-weight="bold" class="fg">naive.nika</text>
+<path d="M44,817 L218,785 L234,775" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="44" cy="817" r="2.5" class="af"/>
+<circle cx="218" cy="785" r="2.5" class="af"/>
+<circle cx="234" cy="775" r="2.5" class="af"/>
+<path d="M44,817 L218,785 L234,775" fill="none" class="b" stroke-width="2"/>
+<circle cx="44" cy="817" r="2.5" class="bf"/>
+<circle cx="218" cy="785" r="2.5" class="bf"/>
+<circle cx="234" cy="775" r="2.5" class="bf"/>
+<text x="241" y="773" font-size="11" class="af">2.50</text>
+<text x="241" y="785" font-size="11" class="bf">2.50</text>
+<text x="344" y="738" font-size="13" font-weight="bold" class="fg">fast.nika</text>
 <line x1="344" y1="860" x2="534" y2="860" class="grid"/>
 <text x="338" y="864" text-anchor="end" font-size="11" class="mute">1/2</text>
-<line x1="344" y1="832" x2="534" y2="832" class="one"/>
-<text x="338" y="836" text-anchor="end" font-size="11" class="mute">1</text>
-<line x1="344" y1="805" x2="534" y2="805" class="grid"/>
-<text x="338" y="809" text-anchor="end" font-size="11" class="mute">2</text>
-<line x1="344" y1="777" x2="534" y2="777" class="grid"/>
-<text x="338" y="781" text-anchor="end" font-size="11" class="mute">4</text>
+<line x1="344" y1="823" x2="534" y2="823" class="one"/>
+<text x="338" y="827" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="344" y1="787" x2="534" y2="787" class="grid"/>
+<text x="338" y="791" text-anchor="end" font-size="11" class="mute">2</text>
 <line x1="344" y1="750" x2="534" y2="750" class="grid"/>
-<text x="338" y="754" text-anchor="end" font-size="11" class="mute">8</text>
-<text x="346" y="828" font-size="10" class="mute">as fast as Rust</text>
+<text x="338" y="754" text-anchor="end" font-size="11" class="mute">4</text>
+<text x="346" y="819" font-size="10" class="mute">as fast as Rust</text>
 <line x1="344" y1="860" x2="344" y2="864" class="one"/>
 <text x="344" y="876" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="534" y1="860" x2="534" y2="864" class="one"/>
 <text x="534" y="876" text-anchor="middle" font-size="10" class="mute">12-05</text>
-<path d="M344,765 L518,772 L534,785" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="344" cy="765" r="2.5" class="af"/>
-<circle cx="518" cy="772" r="2.5" class="af"/>
-<circle cx="534" cy="785" r="2.5" class="af"/>
-<path d="M344,765 L518,772 L534,785" fill="none" class="b" stroke-width="2"/>
-<circle cx="344" cy="765" r="2.5" class="bf"/>
-<circle cx="518" cy="772" r="2.5" class="bf"/>
-<circle cx="534" cy="785" r="2.5" class="bf"/>
-<text x="541" y="783" font-size="11" class="af">3.27</text>
-<text x="541" y="795" font-size="11" class="bf">3.27</text>
-<text x="644" y="738" font-size="13" font-weight="bold" class="fg">1brc.nika</text>
+<path d="M344,817 L518,785 L534,775" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="344" cy="817" r="2.5" class="af"/>
+<circle cx="518" cy="785" r="2.5" class="af"/>
+<circle cx="534" cy="775" r="2.5" class="af"/>
+<path d="M344,817 L518,785 L534,775" fill="none" class="b" stroke-width="2"/>
+<circle cx="344" cy="817" r="2.5" class="bf"/>
+<circle cx="518" cy="785" r="2.5" class="bf"/>
+<circle cx="534" cy="775" r="2.5" class="bf"/>
+<text x="541" y="773" font-size="11" class="af">2.50</text>
+<text x="541" y="785" font-size="11" class="bf">2.50</text>
+<text x="644" y="738" font-size="13" font-weight="bold" class="fg">fast.nika@safe</text>
 <line x1="644" y1="860" x2="834" y2="860" class="grid"/>
-<text x="638" y="864" text-anchor="end" font-size="11" class="mute">1/4</text>
-<line x1="644" y1="823" x2="834" y2="823" class="grid"/>
-<text x="638" y="827" text-anchor="end" font-size="11" class="mute">1/2</text>
-<line x1="644" y1="787" x2="834" y2="787" class="one"/>
-<text x="638" y="791" text-anchor="end" font-size="11" class="mute">1</text>
+<text x="638" y="864" text-anchor="end" font-size="11" class="mute">1/2</text>
+<line x1="644" y1="823" x2="834" y2="823" class="one"/>
+<text x="638" y="827" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="644" y1="787" x2="834" y2="787" class="grid"/>
+<text x="638" y="791" text-anchor="end" font-size="11" class="mute">2</text>
 <line x1="644" y1="750" x2="834" y2="750" class="grid"/>
-<text x="638" y="754" text-anchor="end" font-size="11" class="mute">2</text>
-<text x="646" y="783" font-size="10" class="mute">as fast as Rust</text>
+<text x="638" y="754" text-anchor="end" font-size="11" class="mute">4</text>
+<text x="646" y="819" font-size="10" class="mute">as fast as Rust</text>
 <line x1="644" y1="860" x2="644" y2="864" class="one"/>
 <text x="644" y="876" text-anchor="middle" font-size="10" class="mute">11-23</text>
 <line x1="834" y1="860" x2="834" y2="864" class="one"/>
 <text x="834" y="876" text-anchor="middle" font-size="10" class="mute">12-05</text>
-<path d="M644,819 L818,828 L834,846" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="644" cy="819" r="2.5" class="af"/>
-<circle cx="818" cy="828" r="2.5" class="af"/>
-<circle cx="834" cy="846" r="2.5" class="af"/>
-<text x="841" y="850" font-size="11" class="af">0.33</text>
-<text x="44" y="906" font-size="14" font-weight="bold" class="fg">solver: our solver's instructions ÷ z3's and cvc5's, median per logic</text>
-<line x1="44" y1="924" x2="68" y2="924" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<text x="74" y="928" class="fg">ours ÷ z3</text>
-<line x1="224" y1="924" x2="248" y2="924" class="b" stroke-width="2"/>
-<text x="254" y="928" class="fg">ours ÷ cvc5</text>
-<circle cx="410" cy="924" r="6" fill="none" class="bad" stroke-width="2"/>
-<text x="422" y="928" class="fg">a wrong answer</text>
-<text x="44" y="958" font-size="13" font-weight="bold" class="fg">QF_LIA</text>
-<line x1="44" y1="1080" x2="234" y2="1080" class="grid"/>
-<text x="38" y="1084" text-anchor="end" font-size="11" class="mute">1/4</text>
-<line x1="44" y1="1043" x2="234" y2="1043" class="grid"/>
-<text x="38" y="1047" text-anchor="end" font-size="11" class="mute">1/2</text>
-<line x1="44" y1="1007" x2="234" y2="1007" class="one"/>
-<text x="38" y="1011" text-anchor="end" font-size="11" class="mute">1</text>
-<line x1="44" y1="970" x2="234" y2="970" class="grid"/>
-<text x="38" y="974" text-anchor="end" font-size="11" class="mute">2</text>
-<text x="46" y="1003" font-size="10" class="mute">as fast as the other</text>
-<line x1="44" y1="1080" x2="44" y2="1084" class="one"/>
-<text x="44" y="1096" text-anchor="middle" font-size="10" class="mute">11-23</text>
-<line x1="234" y1="1080" x2="234" y2="1084" class="one"/>
-<text x="234" y="1096" text-anchor="middle" font-size="10" class="mute">12-05</text>
-<path d="M44,1061 L218,1030 L234,1019" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="44" cy="1061" r="2.5" class="af"/>
-<circle cx="218" cy="1030" r="2.5" class="af"/>
-<circle cx="234" cy="1019" r="2.5" class="af"/>
-<path d="M44,1077 L218,1046 L234,1035" fill="none" class="b" stroke-width="2"/>
-<circle cx="44" cy="1077" r="2.5" class="bf"/>
-<circle cx="218" cy="1046" r="2.5" class="bf"/>
-<circle cx="234" cy="1035" r="2.5" class="bf"/>
-<text x="241" y="1023" font-size="11" class="af">0.79</text>
-<text x="241" y="1039" font-size="11" class="bf">0.58</text>
-<text x="344" y="958" font-size="13" font-weight="bold" class="fg">QF_LRA</text>
-<line x1="344" y1="1080" x2="534" y2="1080" class="grid"/>
-<text x="338" y="1084" text-anchor="end" font-size="11" class="mute">1/16</text>
-<line x1="344" y1="1058" x2="534" y2="1058" class="grid"/>
-<text x="338" y="1062" text-anchor="end" font-size="11" class="mute">1/8</text>
-<line x1="344" y1="1036" x2="534" y2="1036" class="grid"/>
-<text x="338" y="1040" text-anchor="end" font-size="11" class="mute">1/4</text>
-<line x1="344" y1="1014" x2="534" y2="1014" class="grid"/>
-<text x="338" y="1018" text-anchor="end" font-size="11" class="mute">1/2</text>
-<line x1="344" y1="992" x2="534" y2="992" class="one"/>
-<text x="338" y="996" text-anchor="end" font-size="11" class="mute">1</text>
-<line x1="344" y1="970" x2="534" y2="970" class="grid"/>
-<text x="338" y="974" text-anchor="end" font-size="11" class="mute">2</text>
-<text x="346" y="988" font-size="10" class="mute">as fast as the other</text>
-<line x1="344" y1="1080" x2="344" y2="1084" class="one"/>
-<text x="344" y="1096" text-anchor="middle" font-size="10" class="mute">11-23</text>
-<line x1="534" y1="1080" x2="534" y2="1084" class="one"/>
-<text x="534" y="1096" text-anchor="middle" font-size="10" class="mute">12-05</text>
-<path d="M344,1050 L518,1050 L534,1050" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="344" cy="1050" r="2.5" class="af"/>
-<circle cx="518" cy="1050" r="2.5" class="af"/>
-<circle cx="534" cy="1050" r="2.5" class="af"/>
-<circle cx="534" cy="1050" r="6" fill="none" class="bad" stroke-width="2"/>
-<path d="M344,1072 L518,1072 L534,1072" fill="none" class="b" stroke-width="2"/>
-<circle cx="344" cy="1072" r="2.5" class="bf"/>
-<circle cx="518" cy="1072" r="2.5" class="bf"/>
-<circle cx="534" cy="1072" r="2.5" class="bf"/>
-<circle cx="534" cy="1072" r="6" fill="none" class="bad" stroke-width="2"/>
-<text x="541" y="1054" font-size="11" class="af">0.16</text>
-<text x="541" y="1076" font-size="11" class="bf">0.08</text>
+<path d="M644,816 L818,785 L834,774" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="644" cy="816" r="2.5" class="af"/>
+<circle cx="818" cy="785" r="2.5" class="af"/>
+<circle cx="834" cy="774" r="2.5" class="af"/>
+<path d="M644,816 L818,785 L834,774" fill="none" class="b" stroke-width="2"/>
+<circle cx="644" cy="816" r="2.5" class="bf"/>
+<circle cx="818" cy="785" r="2.5" class="bf"/>
+<circle cx="834" cy="774" r="2.5" class="bf"/>
+<text x="841" y="772" font-size="11" class="af">2.52</text>
+<text x="841" y="784" font-size="11" class="bf">2.52</text>
+<text x="44" y="906" font-size="13" font-weight="bold" class="fg">naive.nika</text>
+<line x1="44" y1="1028" x2="234" y2="1028" class="grid"/>
+<text x="38" y="1032" text-anchor="end" font-size="11" class="mute">1/2</text>
+<line x1="44" y1="1000" x2="234" y2="1000" class="one"/>
+<text x="38" y="1004" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="44" y1="973" x2="234" y2="973" class="grid"/>
+<text x="38" y="977" text-anchor="end" font-size="11" class="mute">2</text>
+<line x1="44" y1="945" x2="234" y2="945" class="grid"/>
+<text x="38" y="949" text-anchor="end" font-size="11" class="mute">4</text>
+<line x1="44" y1="918" x2="234" y2="918" class="grid"/>
+<text x="38" y="922" text-anchor="end" font-size="11" class="mute">8</text>
+<text x="46" y="996" font-size="10" class="mute">as fast as Rust</text>
+<line x1="44" y1="1028" x2="44" y2="1032" class="one"/>
+<text x="44" y="1044" text-anchor="middle" font-size="10" class="mute">11-23</text>
+<line x1="234" y1="1028" x2="234" y2="1032" class="one"/>
+<text x="234" y="1044" text-anchor="middle" font-size="10" class="mute">12-05</text>
+<path d="M44,924 L218,932 L234,945" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="44" cy="924" r="2.5" class="af"/>
+<circle cx="218" cy="932" r="2.5" class="af"/>
+<circle cx="234" cy="945" r="2.5" class="af"/>
+<path d="M44,924 L218,932 L234,945" fill="none" class="b" stroke-width="2"/>
+<circle cx="44" cy="924" r="2.5" class="bf"/>
+<circle cx="218" cy="932" r="2.5" class="bf"/>
+<circle cx="234" cy="945" r="2.5" class="bf"/>
+<text x="241" y="943" font-size="11" class="af">4.09</text>
+<text x="241" y="955" font-size="11" class="bf">4.09</text>
+<text x="344" y="906" font-size="13" font-weight="bold" class="fg">1brc.nika</text>
+<line x1="344" y1="1028" x2="534" y2="1028" class="grid"/>
+<text x="338" y="1032" text-anchor="end" font-size="11" class="mute">1/4</text>
+<line x1="344" y1="991" x2="534" y2="991" class="grid"/>
+<text x="338" y="995" text-anchor="end" font-size="11" class="mute">1/2</text>
+<line x1="344" y1="955" x2="534" y2="955" class="one"/>
+<text x="338" y="959" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="344" y1="918" x2="534" y2="918" class="grid"/>
+<text x="338" y="922" text-anchor="end" font-size="11" class="mute">2</text>
+<text x="346" y="951" font-size="10" class="mute">as fast as Rust</text>
+<line x1="344" y1="1028" x2="344" y2="1032" class="one"/>
+<text x="344" y="1044" text-anchor="middle" font-size="10" class="mute">11-23</text>
+<line x1="534" y1="1028" x2="534" y2="1032" class="one"/>
+<text x="534" y="1044" text-anchor="middle" font-size="10" class="mute">12-05</text>
+<path d="M344,975 L518,985 L534,1002" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="344" cy="975" r="2.5" class="af"/>
+<circle cx="518" cy="985" r="2.5" class="af"/>
+<circle cx="534" cy="1002" r="2.5" class="af"/>
+<path d="M344,975 L518,985 L534,1002" fill="none" class="b" stroke-width="2"/>
+<circle cx="344" cy="975" r="2.5" class="bf"/>
+<circle cx="518" cy="985" r="2.5" class="bf"/>
+<circle cx="534" cy="1002" r="2.5" class="bf"/>
+<text x="541" y="1000" font-size="11" class="af">0.41</text>
+<text x="541" y="1012" font-size="11" class="bf">0.41</text>
+<text x="644" y="906" font-size="13" font-weight="bold" class="fg">1brc.nika@safe</text>
+<line x1="644" y1="1028" x2="834" y2="1028" class="grid"/>
+<text x="638" y="1032" text-anchor="end" font-size="11" class="mute">1/4</text>
+<line x1="644" y1="991" x2="834" y2="991" class="grid"/>
+<text x="638" y="995" text-anchor="end" font-size="11" class="mute">1/2</text>
+<line x1="644" y1="955" x2="834" y2="955" class="one"/>
+<text x="638" y="959" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="644" y1="918" x2="834" y2="918" class="grid"/>
+<text x="638" y="922" text-anchor="end" font-size="11" class="mute">2</text>
+<text x="646" y="951" font-size="10" class="mute">as fast as Rust</text>
+<line x1="644" y1="1028" x2="644" y2="1032" class="one"/>
+<text x="644" y="1044" text-anchor="middle" font-size="10" class="mute">11-23</text>
+<line x1="834" y1="1028" x2="834" y2="1032" class="one"/>
+<text x="834" y="1044" text-anchor="middle" font-size="10" class="mute">12-05</text>
+<path d="M644,975 L818,984 L834,1002" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="644" cy="975" r="2.5" class="af"/>
+<circle cx="818" cy="984" r="2.5" class="af"/>
+<circle cx="834" cy="1002" r="2.5" class="af"/>
+<path d="M644,975 L818,984 L834,1002" fill="none" class="b" stroke-width="2"/>
+<circle cx="644" cy="975" r="2.5" class="bf"/>
+<circle cx="818" cy="984" r="2.5" class="bf"/>
+<circle cx="834" cy="1002" r="2.5" class="bf"/>
+<text x="841" y="1000" font-size="11" class="af">0.41</text>
+<text x="841" y="1012" font-size="11" class="bf">0.41</text>
+<text x="44" y="1074" font-size="14" font-weight="bold" class="fg">solver: our solver's instructions ÷ z3's and cvc5's, median per logic</text>
+<line x1="44" y1="1092" x2="68" y2="1092" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="74" y="1096" class="fg">ours ÷ z3</text>
+<line x1="224" y1="1092" x2="248" y2="1092" class="b" stroke-width="2"/>
+<text x="254" y="1096" class="fg">ours ÷ cvc5</text>
+<circle cx="410" cy="1092" r="6" fill="none" class="bad" stroke-width="2"/>
+<text x="422" y="1096" class="fg">a wrong answer</text>
+<text x="44" y="1126" font-size="13" font-weight="bold" class="fg">QF_LIA</text>
+<line x1="44" y1="1248" x2="234" y2="1248" class="grid"/>
+<text x="38" y="1252" text-anchor="end" font-size="11" class="mute">1/4</text>
+<line x1="44" y1="1211" x2="234" y2="1211" class="grid"/>
+<text x="38" y="1215" text-anchor="end" font-size="11" class="mute">1/2</text>
+<line x1="44" y1="1175" x2="234" y2="1175" class="one"/>
+<text x="38" y="1179" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="44" y1="1138" x2="234" y2="1138" class="grid"/>
+<text x="38" y="1142" text-anchor="end" font-size="11" class="mute">2</text>
+<text x="46" y="1171" font-size="10" class="mute">as fast as the other</text>
+<line x1="44" y1="1248" x2="44" y2="1252" class="one"/>
+<text x="44" y="1264" text-anchor="middle" font-size="10" class="mute">11-23</text>
+<line x1="234" y1="1248" x2="234" y2="1252" class="one"/>
+<text x="234" y="1264" text-anchor="middle" font-size="10" class="mute">12-05</text>
+<path d="M44,1229 L218,1198 L234,1187" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="44" cy="1229" r="2.5" class="af"/>
+<circle cx="218" cy="1198" r="2.5" class="af"/>
+<circle cx="234" cy="1187" r="2.5" class="af"/>
+<path d="M44,1245 L218,1214 L234,1203" fill="none" class="b" stroke-width="2"/>
+<circle cx="44" cy="1245" r="2.5" class="bf"/>
+<circle cx="218" cy="1214" r="2.5" class="bf"/>
+<circle cx="234" cy="1203" r="2.5" class="bf"/>
+<text x="241" y="1191" font-size="11" class="af">0.79</text>
+<text x="241" y="1207" font-size="11" class="bf">0.58</text>
+<text x="344" y="1126" font-size="13" font-weight="bold" class="fg">QF_LRA</text>
+<line x1="344" y1="1248" x2="534" y2="1248" class="grid"/>
+<text x="338" y="1252" text-anchor="end" font-size="11" class="mute">1/16</text>
+<line x1="344" y1="1226" x2="534" y2="1226" class="grid"/>
+<text x="338" y="1230" text-anchor="end" font-size="11" class="mute">1/8</text>
+<line x1="344" y1="1204" x2="534" y2="1204" class="grid"/>
+<text x="338" y="1208" text-anchor="end" font-size="11" class="mute">1/4</text>
+<line x1="344" y1="1182" x2="534" y2="1182" class="grid"/>
+<text x="338" y="1186" text-anchor="end" font-size="11" class="mute">1/2</text>
+<line x1="344" y1="1160" x2="534" y2="1160" class="one"/>
+<text x="338" y="1164" text-anchor="end" font-size="11" class="mute">1</text>
+<line x1="344" y1="1138" x2="534" y2="1138" class="grid"/>
+<text x="338" y="1142" text-anchor="end" font-size="11" class="mute">2</text>
+<text x="346" y="1156" font-size="10" class="mute">as fast as the other</text>
+<line x1="344" y1="1248" x2="344" y2="1252" class="one"/>
+<text x="344" y="1264" text-anchor="middle" font-size="10" class="mute">11-23</text>
+<line x1="534" y1="1248" x2="534" y2="1252" class="one"/>
+<text x="534" y="1264" text-anchor="middle" font-size="10" class="mute">12-05</text>
+<path d="M344,1218 L518,1218 L534,1218" fill="none" class="a" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="344" cy="1218" r="2.5" class="af"/>
+<circle cx="518" cy="1218" r="2.5" class="af"/>
+<circle cx="534" cy="1218" r="2.5" class="af"/>
+<circle cx="534" cy="1218" r="6" fill="none" class="bad" stroke-width="2"/>
+<path d="M344,1240 L518,1240 L534,1240" fill="none" class="b" stroke-width="2"/>
+<circle cx="344" cy="1240" r="2.5" class="bf"/>
+<circle cx="518" cy="1240" r="2.5" class="bf"/>
+<circle cx="534" cy="1240" r="2.5" class="bf"/>
+<circle cx="534" cy="1240" r="6" fill="none" class="bad" stroke-width="2"/>
+<text x="541" y="1222" font-size="11" class="af">0.16</text>
+<text x="541" y="1244" font-size="11" class="bf">0.08</text>
 </svg>

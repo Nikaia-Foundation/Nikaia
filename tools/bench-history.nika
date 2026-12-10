@@ -12,10 +12,13 @@
 // `speed.nika`), `speed-unsafe` (its unsafe one, `speed-unsafe.nika`, where an
 // `assume` pays), `checks-on` or `checks-off` (the yaml package at either
 // overflow-check setting, #3291), a 1BRC Nikaia program (`1brc.nika`,
-// `naive.nika`, `fast.nika`, `fast-unsafe.nika`, suite `brc`, case the
-// codegen units, 1 or 16, #3292), `size:VARIANT` (the game's program of
-// VARIANT, its tokens in place of the instructions and its `unsafe` blocks in
-// place of the mispredicted branches), else a Rust program: `rust` (the game's
+// `naive.nika`, `fast.nika`, `fast-unsafe.nika`, and `1brc.nika@safe` and
+// `fast.nika@safe` with every check kept, suite `brc`, case the codegen
+// units, 1 or 16, or `16-v3`, 16 units at `x86-64-v3`, #3292, #3544),
+// `size:VARIANT` (the program of VARIANT, its tokens in place of the
+// instructions and its `unsafe` blocks in place of the mispredicted branches;
+// the game's of case the problem, 1BRC's of case `size`), else a Rust
+// program: `rust` (the game's
 // fastest entry), `rust-safe` (its fastest entry with no `unsafe` in its own
 // source), a Rust YAML library (`libyaml`, `saphyr-parser`, `serde_yaml`,
 // `saphyr`) or a 1BRC program (`naive`, `ai1`, `ai2`, the human-written
@@ -44,8 +47,8 @@
 // Nikaia ratio's cell of class `bench-win` (below 1), `bench-loss` (above 1)
 // or `bench-even` (within 2 %): the game's, a safe and an unsafe row per
 // problem with each program's tokens and `unsafe` blocks, then the yaml
-// suites' (`yaml-*`) in the columns of `benches/yaml/README.md`, then 1BRC's,
-// each program marked safe or unsafe. The solver's rows
+// suites' (`yaml-*`) in the columns of `benches/yaml/README.md`, then 1BRC's
+// in the columns of the website's table of 1BRC (#3544). The solver's rows
 // (#3293, `scripts/solver.nika -- compare --instructions --tsv`), suite
 // `solver`, case an SMT-LIB logic, variant `ours`, `z3` or `cvc5`, its
 // instructions the median over the files all three solved and in place of
@@ -232,6 +235,7 @@ fn is_nikaia(variant: String) -> bool {
 	if is_size(variant) { return false }
 	return variant == "first" || variant == "speed" || variant == "speed-unsafe"
 		|| variant == "checks-on" || variant == "checks-off" || variant.ends_with(".nika")
+		|| variant.ends_with(".nika@safe")
 }
 
 // A row of a program's tokens and `unsafe` blocks, no count of a run.
@@ -760,7 +764,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"1BRC, the whole run of 200 000 rows. {counted} (`benches/brc/brc.nika -- 200000 --tsv`): millions of instructions and of mispredicted branches at 1 and 16 codegen units, the Nikaia programs on one core, the human-written ones on every core; a safe program has no `unsafe` in its own source, an unsafe one may use it; each ratio is the instructions over those of the fastest Rust program at the same setting (the C++ entry `human-lehuyduc` is not one).\n\n")
+		out.push_str(f"1BRC, per row of a run of 200 000 rows. {counted} (`benches/brc/brc.nika -- 200000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. `fast.nika` and `examples/1brc.nika` are counted twice: with the checks the compiler proved removed, and with every check kept, the emitted Rust free of `unsafe`. A safe program has no `unsafe` in its own source; an unsafe one may use it. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
 		out.push_str(brc)
 	}
 	let solver = solver_table(rows, newest)
@@ -934,13 +938,203 @@ fn yaml_unsafe(variant: String) -> String {
 	return "no"
 }
 
-// Whether a 1BRC program is safe, no `unsafe` in its own source, or unsafe,
-// counted on 2026-12-08 (#3476); `human-lehuyduc` is C++, which has no safe
-// subset.
-fn brc_kind(variant: String) -> String {
-	if variant == "fast-unsafe.nika" || variant == "ai1" || variant == "ai2" { return "unsafe" }
-	if variant.starts_with("human-") && variant != "human-automataia-v20" { return "unsafe" }
-	return "safe"
+// What the table of 1BRC says of a program besides its counts (#3544), as
+// the website's table of `fast/against-tuned-rust.html` said it on
+// 2026-12-10: its name (`code` where it is a file or binary's name), a link
+// to its source, who wrote it, which build of it a row counts (for the two
+// programs counted both ways), its style, its language and mode (safe is no
+// `unsafe` in its own source, ADR-prover-checks-v1 D11; the safety of
+// `human-*` counted on 2026-12-08, #3476: sheplu's `v12_pairs` has no
+// `unsafe` on x86-64, `benches/brc/README.md`), what of the input it checks
+// as UTF-8, whether this project patched it, whether its tokens are a bound
+// (files counted whole that hold more than it needs) and whether it builds at
+// `x86-64`.
+struct BrcProgram {
+	name: String,
+	code: bool,
+	link: String,
+	author: String,
+	build: String,
+	style: String,
+	mode: String,
+	utf8: String,
+	patched: bool,
+	at_most: bool,
+	x86_64: bool,
+}
+
+// The repository's file `path`, as a link.
+fn source_link(path: String) -> String {
+	return f"https://github.com/Nikaia-Foundation/Nikaia/blob/main/{path}"
+}
+
+fn ours(name: String, path: String, style: String, mode: String, utf8: String) -> BrcProgram {
+	return BrcProgram {
+		name: name.clone(),
+		code: true,
+		link: source_link(path),
+		author: "this project",
+		build: String(),
+		style: style.clone(),
+		mode: mode.clone(),
+		utf8: utf8.clone(),
+		patched: false,
+		at_most: false,
+		x86_64: true,
+	}
+}
+
+fn theirs(name: String, link: String, author: String, style: String, mode: String) -> BrcProgram {
+	return BrcProgram {
+		name: name.clone(),
+		code: true,
+		link: link.clone(),
+		author: author.clone(),
+		build: String(),
+		style: style.clone(),
+		mode: mode.clone(),
+		utf8: "no",
+		patched: false,
+		at_most: false,
+		x86_64: true,
+	}
+}
+
+// The 1BRC program of `variant` (a row of `benches/brc/brc.nika -- --tsv`);
+// a variant it does not know is shown by its name alone.
+fn brc_program(variant: String) -> BrcProgram {
+	if variant == "fast-unsafe.nika" {
+		return ours(
+			"fast-unsafe.nika",
+			"benches/brc/fast-unsafe.nika",
+			"hack",
+			"Unsafe Nikaia",
+			"names, once",
+		)
+	}
+	if variant == "fast.nika" || variant == "fast.nika@safe" {
+		let mut p = ours(
+			"fast.nika",
+			"benches/brc/fast.nika",
+			"optimized",
+			"Safe Nikaia",
+			"names, once",
+		)
+		p.build = "proved checks removed"
+		if variant.ends_with("@safe") {
+			p.build = "every check kept"
+		}
+		return p
+	}
+	if variant == "1brc.nika" || variant == "1brc.nika@safe" {
+		let mut p = ours(
+			"examples/1brc.nika",
+			"examples/1brc.nika",
+			"normal",
+			"Safe Nikaia",
+			"names, once",
+		)
+		p.build = "proved checks removed"
+		if variant.ends_with("@safe") {
+			p.build = "every check kept"
+		}
+		return p
+	}
+	if variant == "naive.nika" {
+		return ours(
+			"naive.nika",
+			"benches/brc/naive.nika",
+			"naive",
+			"Safe Nikaia",
+			"the whole file",
+		)
+	}
+	if variant == "naive" {
+		return ours(
+			"naive.rs",
+			"benches/brc/src/bin/naive.rs",
+			"naive",
+			"Safe Rust",
+			"the whole file",
+		)
+	}
+	if variant == "ai1" || variant == "ai2" {
+		let mut p = ours(
+			"",
+			f"benches/brc/src/bin/{variant}.rs",
+			"naive",
+			"Unsafe Rust",
+			"names, once",
+		)
+		p.code = false
+		if variant == "ai1" {
+			p.name = "AI variant 1"
+			p.author = "an AI assistant, one request"
+		} else {
+			p.name = "AI variant 2"
+			p.author = "an AI assistant, several measured rounds"
+			p.style = "optimized"
+		}
+		return p
+	}
+	if variant == "human-beowolx" {
+		return theirs(
+			"fast_1brc",
+			"https://github.com/beowolx/fast_1brc",
+			"beowolx",
+			"hack",
+			"Unsafe Rust",
+		)
+	}
+	if variant == "human-sheplu" {
+		let mut p = theirs(
+			"v12_pairs",
+			"https://github.com/sheplu/1brc",
+			"sheplu",
+			"hack",
+			"Safe Rust",
+		)
+		p.patched = true
+		p.at_most = true
+		return p
+	}
+	if variant == "human-lehuyduc" {
+		let mut p = theirs(
+			"1brc-simd",
+			"https://github.com/lehuyduc/1brc-simd",
+			"lehuyduc",
+			"hack",
+			"C++",
+		)
+		p.x86_64 = false
+		return p
+	}
+	if variant == "human-automataia-v16" {
+		let mut p = theirs(
+			"v16_flat_table",
+			"https://github.com/automataIA/1brc-rs",
+			"automataIA",
+			"hack",
+			"Unsafe Rust",
+		)
+		p.patched = true
+		p.at_most = true
+		return p
+	}
+	if variant == "human-automataia-v20" {
+		let mut p = theirs(
+			"v20_safe",
+			"https://github.com/automataIA/1brc-rs",
+			"automataIA",
+			"optimized",
+			"Safe Rust",
+		)
+		p.at_most = true
+		return p
+	}
+	let mut p = theirs(variant, String(), String(), String(), String())
+	p.utf8 = String()
+	return p
 }
 
 // The cells of a count: millions of instructions and of mispredicted
@@ -1014,56 +1208,123 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 	return out
 }
 
-// The newest day's 1BRC rows: per program, in the order the run gave them,
-// its counts and ratio at 1 codegen unit, then at 16, a Nikaia program's
-// ratio marked; empty when the day holds none.
+// The rows of a 1BRC run of the history: `.github/workflows/bench-history.yml`
+// runs `benches/brc/brc.nika -- 200000 --tsv`.
+fn brc_rows() -> i64 {
+	return 200000
+}
+
+// `n` per row of the run, to `places` decimals (1 or 2), rounded.
+fn per_row(n: i64, places: i64) -> String {
+	let rows = brc_rows()
+	let scale = if places == 1 { 10 } else { 100 }
+	let v = (n * scale + rows / 2) / rows
+	let frac = v % scale
+	let pad = if places == 2 && frac < 10 { "0" } else { "" }
+	return f"{v / scale}.{pad}{frac}"
+}
+
+// The first cell of a 1BRC program's row: its name, the link to its source,
+// who wrote it (`*` where this project patched it) and which build the row
+// counts.
+fn brc_program_cell(p: BrcProgram) -> String {
+	let name = if p.code { f"<code>{escaped(p.name)}</code>" } else { escaped(p.name) }
+	let mut out = f"<td>{name}"
+	if p.link.len() > 0 {
+		out.push_str(f" · <a href=\"{p.link}\">code</a>")
+	}
+	if p.author.len() > 0 {
+		let star = if p.patched { "*" } else { "" }
+		out.push_str(f"<br>by {escaped(p.author)}{star}")
+		if p.build.len() > 0 {
+			out.push_str(f", {p.build}")
+		}
+	}
+	return f"{out}</td>"
+}
+
+// A program's instructions and mispredicted branches per row at `case` of
+// the newest day, in bold where a Nikaia program runs fewer instructions
+// than every Rust program there; `–` where it is not counted.
+fn brc_level_cells(rows: Vec[Row], newest: String, program: String, case: String) -> String {
+	for r in rows {
+		if r.date != newest || !is_brc(r.suite) || r.case != case || r.variant != program {
+			continue
+		}
+		let best = fastest_rust(rows, newest, "brc", case)
+		let instructions = per_row(r.instructions, 1)
+		let mispredicted = per_row(r.mispredicted, 2)
+		if is_nikaia(program) && best > 0 && r.instructions < best {
+			return f"{number_cell(f"<strong>{instructions}</strong>")}{number_cell(f"<strong>{mispredicted}</strong>")}"
+		}
+		return f"{number_cell(instructions)}{number_cell(mispredicted)}"
+	}
+	return f"{number_cell("–")}{number_cell("–")}"
+}
+
+// The tokens of `program` (its `@safe` build's are its own), from its size
+// row of the newest day; `at most` where they are a bound.
+fn brc_tokens_cell(rows: Vec[Row], newest: String, program: String, at_most: bool) -> String {
+	let base = program.replace("@safe", "")
+	for r in rows {
+		if r.date == newest && is_brc(r.suite) && r.variant == f"size:{base}" {
+			let bound = if at_most { "at most " } else { "" }
+			return number_cell(f"{bound}{r.instructions}")
+		}
+	}
+	return number_cell("–")
+}
+
+// The newest day's 1BRC rows as the website's table of 1BRC (#3544): per
+// program, in the order the run gave them, its name, author and link, style,
+// language and mode, what it checks as UTF-8, instructions and mispredicted
+// branches per row at 16 codegen units at `x86-64` and at `x86-64-v3`, and
+// its tokens, then the note on the programs this project patched; empty when
+// the day holds none. The counts at 1 codegen unit are the chart's.
 fn brc_table(rows: Vec[Row], newest: String) -> String {
 	let mut programs: Vec[String] = []
 	for r in rows {
-		if r.date == newest && is_brc(r.suite) && !programs.contains(r.variant) {
+		if r.date == newest && is_brc(r.suite) && !is_size(r.variant)
+			&& !programs.contains(r.variant)
+		{
 			programs.push(r.variant.clone())
 		}
 	}
 	if programs.len() == 0 { return String() }
 	let mut out = table_head(
 		[
-			"program",
-			"safe or unsafe",
-			"instructions (M), 1 unit",
-			"mispredicted (M), 1 unit",
-			"÷ fastest Rust, 1 unit",
-			"instructions (M), 16 units",
-			"mispredicted (M), 16 units",
-			"÷ fastest Rust, 16 units",
+			"Program",
+			"Style",
+			"Language, mode",
+			"UTF-8 checked",
+			"Instructions, x86-64",
+			"Mispredicted, x86-64",
+			"Instructions, x86-64-v3",
+			"Mispredicted, x86-64-v3",
+			"Tokens",
 		],
-		2,
+		4,
 	)
+	let mut patched = false
 	for program in programs {
-		let mut line = f"<tr>{word_cell(program)}{word_cell(brc_kind(program))}"
-		for units in ["1", "16"] {
-			let best = fastest_rust(rows, newest, "brc", units)
-			let mut found: Row? = null
-			for r in rows {
-				if r.date == newest && is_brc(r.suite) && r.case == units && r.variant == program {
-					found = r.clone()
-				}
-			}
-			let shown = match found {
-				null => f"{count_cells(null)}{number_cell("none")}",
-				c => {
-					let against = if is_nikaia(program) {
-						marked_cell(c.instructions, best)
-					} else {
-						plain_cell(c.instructions, best)
-					}
-					f"{count_cells(c)}{against}"
-				},
-			}
-			line.push_str(shown)
+		let p = brc_program(program)
+		if p.patched {
+			patched = true
 		}
+		let mut line = f"<tr>{brc_program_cell(p)}{word_cell(p.style)}{word_cell(p.mode)}{word_cell(p.utf8)}"
+		if p.x86_64 {
+			line.push_str(brc_level_cells(rows, newest, program, "16"))
+		} else {
+			line.push_str(f"{number_cell("does not build")}{number_cell("–")}")
+		}
+		line.push_str(brc_level_cells(rows, newest, program, "16-v3"))
+		line.push_str(brc_tokens_cell(rows, newest, program, p.at_most))
 		out.push_str(f"{line}</tr>\n")
 	}
 	out.push_str(table_end())
+	if patched {
+		out.push_str("\nChanged by this project, marked `*`: `v12_pairs` is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; `v16_flat_table` is corrected by a patch so that it keeps the 1BRC rules. [`benches/brc/README.md`](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc) lists both patches.\n")
+	}
 	return out
 }
 
