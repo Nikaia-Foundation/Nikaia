@@ -32,6 +32,12 @@ use std::collections
 pub enum Ty {
 	/// No claim. Compatible with everything, in both directions.
 	Unknown,
+	/// **An integer literal whose type its use has not decided yet**: `5`
+	/// is whatever integer the parameter, the operand or the `let` it meets
+	/// asks for (Part I 2.2). A claim, not the absence of one: it is a
+	/// number. It still answers `is_unknown()` as `Unknown` did, so every
+	/// rule reads it as before; `is_open_integer()` tells the two apart.
+	OpenInteger,
 	/// A name, its arguments, and whether it is a view: `ref String`,
 	/// `Vec[Row]`, `HashMap[ref String, Stats]`.
 	Named {
@@ -256,6 +262,7 @@ impl Ty {
 pub fn text(ty: ref Ty) -> String {
 	return match ty {
 		Ty::Unknown => "?",
+		Ty::OpenInteger => "?",
 		// The digits and nothing around them, so `Array[f64, 3]` reads as the
 		// source wrote it.
 		Ty::Count(n) => f"{n}",
@@ -720,7 +727,7 @@ fn marked_keep(ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Named { name, args, view } => !view
 			&& !(args.is_empty() && (a_number_name(name) || name == "int" || name == "bool" || name == "char" || name == "scalar")),
-		Ty::Unknown => false,
+		Ty::Unknown | Ty::OpenInteger => false,
 		else => true,
 	}
 }
@@ -2359,6 +2366,16 @@ impl Ty {
 	pub fn is_unknown(ref self) -> bool {
 		return match self {
 			Ty::Unknown => true,
+			Ty::OpenInteger => true,
+			else => false,
+		}
+	}
+
+	/// Whether this is an integer literal whose type is not decided yet,
+	/// not the absence of a claim (`Ty::OpenInteger`).
+	pub fn is_open_integer(ref self) -> bool {
+		return match self {
+			Ty::OpenInteger => true,
 			else => false,
 		}
 	}
@@ -2732,7 +2749,7 @@ fn array_fits(given: ref Array[Ty], expected: ref Ty) -> bool {
 // is a run of bytes. A slice is a run already (ADR-collections-v4 D33).
 fn lends_a_run_of(found: ref Ty, item: ref Ty) -> bool {
 	return match found {
-		Ty::Unknown => true,
+		Ty::Unknown | Ty::OpenInteger => true,
 		Ty::Named { name, args, .. } => a_run_named(name, args, item),
 		else => false,
 	}

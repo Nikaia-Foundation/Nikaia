@@ -666,7 +666,7 @@ fn check_crossings_a_value_with_a_cleanup_bound(
 /// elements a later `push` names.
 fn check_crossings_an_open_type(ty: ref Ty) -> bool sync {
 	return match ty.unseen() {
-		Ty::Unknown => true,
+		Ty::Unknown | Ty::OpenInteger => true,
 		Ty::Named { args, .. } => args.iter().any(fn(arg) { check_crossings_an_open_type(arg) }),
 		Ty::Nullable(inner) => check_crossings_an_open_type(inner),
 		Ty::Tuple(parts) => parts.iter().any(fn(part) { check_crossings_an_open_type(part) }),

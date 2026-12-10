@@ -378,7 +378,7 @@ pub(crate) fn check_crossings_a_value_with_a_cleanup_bound(state: &mut CheckStat
 // this was written - see `contracts::sync`.
 pub(crate) fn check_crossings_an_open_type(ty: &Ty) -> bool {
     match ty.unseen() {
-        Ty::Unknown => true,
+        Ty::Unknown | Ty::OpenInteger => true,
         Ty::Named { ref args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_crossings_an_open_type(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); check_crossings_an_open_type(inner) },
         Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_crossings_an_open_type(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),

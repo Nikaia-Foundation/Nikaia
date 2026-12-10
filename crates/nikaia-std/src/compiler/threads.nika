@@ -214,7 +214,7 @@ fn crossing_walk(
 	}
 	return match ty {
 		// The absence of a claim, and a claim is what this would need.
-		Ty::Unknown => Crossing::Undecided { part: "?" },
+		Ty::Unknown | Ty::OpenInteger => Crossing::Undecided { part: "?" },
 		// A count is part of the type and not of the value (ADR-152 D1).
 		Ty::Count(_) => Crossing::May,
 		// What the C boundary lends lives for the call (ADR-c-boundary-v1 D5); a

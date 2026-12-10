@@ -260,7 +260,7 @@ pub(crate) fn check_core_expr_open_receiver(state: &mut CheckState, expr: &Expr,
                     let own: String = nikaia_std::block::Text::from(nikaia_std::index::or(state.facts.unsigned_literals.get(&key), || "").to_string());
                     if own != "" && check_core_expr_its_own(&ty, &own) {
                         state.flow.literal_receivers.push((key, integer(value, negative)));
-                        return Ty::Unknown;
+                        return Ty::OpenInteger;
                     }
                 },
                 _ => { },
@@ -305,7 +305,7 @@ pub(crate) fn check_core_expr_flat_get(state: &mut CheckState, world: &CheckWorl
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, span: &Span) -> Ty {
     match expr {
-        Expr::LitInt { .. } => Ty::Unknown,
+        Expr::LitInt { .. } => Ty::OpenInteger,
         Expr::LitFloat(_, _) => check_core_expr_named("f64"),
         Expr::LitStr { text, .. } => check_core_expr_text(state, world, host, text, span),
         Expr::LitInterpolated { parts, .. } => check_core_expr_interpolated(state, world, host, expr, parts, span),
@@ -858,7 +858,7 @@ pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world:
         let mut guarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
         guarded.fallible = true;
         match thrown {
-            Ty::Unknown => { },
+            Ty::Unknown | Ty::OpenInteger => { },
             _ => { guarded.thrown.insert(thrown.text()); },
         }
         state.flow.guarded = Some(guarded);

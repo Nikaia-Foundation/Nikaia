@@ -207,7 +207,7 @@ pub(crate) fn check_core_call_on_comparable(state: &CheckState, world: &CheckWor
                 return false;
             }
         },
-        Ty::Unknown => { return false; },
+        Ty::Unknown | Ty::OpenInteger => { return false; },
         Ty::Var { .. } => { return false; },
         _ => { },
     }
@@ -259,7 +259,7 @@ pub(crate) fn check_core_call_on_unhashed(beside: &collections::BTreeMap<String,
                 return Some(on.clone());
             }
         },
-        Ty::Unknown => { return None; },
+        Ty::Unknown | Ty::OpenInteger => { return None; },
         Ty::Var { .. } => { return None; },
         _ => { },
     }
@@ -469,7 +469,7 @@ pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckW
 pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, expected: Vec<Ty>) -> Vec<Ty> {
     if (entry == "send" || entry == "try_send") && expected.len() == 1 {
         let item: Ty = match check_core_call_on_sender_item(state, world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return expected };
-        let unsaid = matches!(*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }, Ty::Unknown | Ty::Var { .. });
+        let unsaid = matches!(*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }, Ty::Unknown | Ty::OpenInteger | Ty::Var { .. });
         if unsaid { return vec![item]; }
         return expected;
     }
@@ -502,7 +502,7 @@ pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckW
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for ty in expected.iter() {
-        let unsaid = matches!(ty, Ty::Unknown | Ty::Var { .. });
+        let unsaid = matches!(ty, Ty::Unknown | Ty::OpenInteger | Ty::Var { .. });
         if unsaid && !(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::add::<i64>(from, at)) as usize) }).is_unknown() { out.push((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::add::<i64>(from, at)) as usize) }).clone()); } else { out.push(ty.clone()); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -1436,7 +1436,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || Ty::Unknown);
-            let wanted: Ty = if !is_a_lookup(key) { (*unsafe { nikaia_std::proven::read(&expected, (i) as usize) }).clone() } else if by_map != Ty::Unknown { by_map } else if by_item != Ty::Unknown { by_item } else { (*unsafe { nikaia_std::proven::read(&expected, (i) as usize) }).clone() };
+            let wanted: Ty = if !is_a_lookup(key) { (*unsafe { nikaia_std::proven::read(&expected, (i) as usize) }).clone() } else if !by_map.is_unknown() { by_map } else if !by_item.is_unknown() { by_item } else { (*unsafe { nikaia_std::proven::read(&expected, (i) as usize) }).clone() };
             if state.tuple_literal(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, &wanted, given).is_none() { state.list_of_tuple_literals(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, &wanted, given); }
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
@@ -1797,7 +1797,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
             a_view = held.is_a_view();
             flattened = true;
         },
-        Ty::Unknown => { unknown = true; },
+        Ty::Unknown | Ty::OpenInteger => { unknown = true; },
         _ => { },
     }
     if lent && a_view && !roots_in_a_binding(receiver) { state.facts.held_reaches.insert(id_of(receiver) as i64); }

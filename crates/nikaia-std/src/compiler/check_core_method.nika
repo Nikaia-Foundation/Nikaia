@@ -235,7 +235,7 @@ fn check_core_method_on_timeout(
 /// (Part I 2.4, #417), written on the literal.
 fn check_core_method_literal(mut state: CheckState, receiver: ref Expr, on: Ty) -> Ty sync {
 	let unknown = match on {
-		Ty::Unknown => true,
+		Ty::Unknown | Ty::OpenInteger => true,
 		else => false,
 	}
 	if !unknown {
@@ -1466,7 +1466,7 @@ fn check_core_method_or_default(
 ) sync {
 	let name: String = match value {
 		Ty::Named { name, .. } => name.clone(),
-		Ty::Unknown => return,
+		Ty::Unknown | Ty::OpenInteger => return,
 		Ty::Var { .. } => return,
 		else => "",
 	}
@@ -2206,7 +2206,7 @@ fn check_core_method_walked[H: CheckHost](
 					span,
 				)
 			},
-			Ty::Unknown => {
+			Ty::Unknown | Ty::OpenInteger => {
 				unknown = true
 				plain = false
 			},
@@ -2547,7 +2547,7 @@ fn check_core_method_pattern_at(world: ref CheckWorld, name: ref String) -> i64 
 		}
 		at += 1
 		match ty {
-			Ty::Unknown => return at,
+			Ty::Unknown | Ty::OpenInteger => return at,
 			else => {},
 		}
 	}

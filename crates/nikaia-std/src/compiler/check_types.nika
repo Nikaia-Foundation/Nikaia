@@ -675,7 +675,7 @@ fn tuple_parts(ty: ref Ty) -> Vec[Ty] {
 /// Whether a type is known all the way down.
 fn wholly_known(ty: ref Ty) -> bool {
 	return match ty {
-		Ty::Unknown => false,
+		Ty::Unknown | Ty::OpenInteger => false,
 		Ty::Nullable(inner) => wholly_known(inner),
 		Ty::Tuple(parts) => parts.iter().all fn(part) { wholly_known(part) },
 		Ty::Named { args, .. } => args.iter().all fn(arg) { wholly_known(arg) },

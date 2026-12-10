@@ -152,7 +152,7 @@ pub(crate) fn check_core_method_on_timeout(world: &CheckWorld<'_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_literal(state: &mut CheckState, receiver: &Expr, on: Ty) -> Ty {
-    let unknown = matches!(on, Ty::Unknown);
+    let unknown = matches!(on, Ty::Unknown | Ty::OpenInteger);
     if !unknown {
         if on == check_core_method_named("f64") { for literal in nikaia_std::index::or(check_core_method_float_literals(receiver), || vec![].into()) { state.facts.unsigned_literals.insert(literal, String::from("f64")); } }
         return on;
@@ -878,7 +878,7 @@ pub(crate) fn check_core_method_restamped(ty: Ty, restamp: bool) -> Ty {
 pub(crate) fn check_core_method_or_default(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, value: Ty, span: &Span) {
     let name: String = match value {
         Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
-        Ty::Unknown => return,
+        Ty::Unknown | Ty::OpenInteger => return,
         Ty::Var { .. } => return,
         _ => String::from(""),
     };
@@ -1261,7 +1261,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
                 }
                 return check_core_a_safe_call(state, world, host, expr, &inner.clone(), receiver, method, args, config, witness, span);
             },
-            Ty::Unknown => {
+            Ty::Unknown | Ty::OpenInteger => {
                 unknown = true;
                 plain = false;
             },
@@ -1400,7 +1400,7 @@ pub(crate) fn check_core_method_pattern_at(world: &CheckWorld<'_, '_, '_, '_, '_
         if param == "self" { continue; }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         match ty {
-            Ty::Unknown => { return at; },
+            Ty::Unknown | Ty::OpenInteger => { return at; },
             _ => { },
         }
     }

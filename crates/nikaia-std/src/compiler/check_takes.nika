@@ -2870,7 +2870,7 @@ fn clone_of_a_made_value(world: ref CheckWorld, value: ref Expr) -> bool {
 // Whether the walk left any part of a type untyped.
 fn clone_of_the_unknown(ty: ref Ty) -> bool {
 	return match ty {
-		Ty::Unknown => true,
+		Ty::Unknown | Ty::OpenInteger => true,
 		Ty::Named { args, .. } => args.iter().any(fn(arg) { clone_of_the_unknown(arg) }),
 		Ty::Nullable(inner) => clone_of_the_unknown(inner),
 		Ty::Tuple(parts) => parts.iter().any(fn(part) { clone_of_the_unknown(part) }),

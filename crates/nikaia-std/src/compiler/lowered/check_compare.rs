@@ -116,7 +116,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     }
     pub(crate) fn asking(&self, ty: &Ty, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
         match ty {
-            Ty::Unknown => true,
+            Ty::Unknown | Ty::OpenInteger => true,
             Ty::Var { .. } => true,
             Ty::Count(_) => true,
             Ty::Tuple(parts) => self.all_of(parts, &how, seen),

@@ -187,7 +187,7 @@ fn type_arguments(ty: ref Ty) -> Vec[Ty] {
 /// Whether a list's element is a pair of a table's key and value; a `?` is.
 fn a_pair_of(held: ref Ty, key: ref Ty, value: ref Ty) -> bool {
 	return match held {
-		Ty::Unknown => true,
+		Ty::Unknown | Ty::OpenInteger => true,
 		Ty::Tuple(parts) => parts.len() == 2 && parts[0].fits(key) && parts[1].fits(value),
 		else => false,
 	}

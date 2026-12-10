@@ -245,7 +245,7 @@ fn check_narrow_proofs_for(
 			inner = Ty::Unknown
 		}
 		let unknown = match inner {
-			Ty::Unknown => true,
+			Ty::Unknown | Ty::OpenInteger => true,
 			else => false,
 		}
 		let mut twice = false

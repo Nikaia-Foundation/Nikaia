@@ -266,7 +266,7 @@ pub(crate) fn check_core_instantiate(state: &mut CheckState, world: &CheckWorld<
     let shape: Option<Vec<FieldContract>> = state.shape_of(&world.here, world, &named);
     let shaped = shape.is_some();
     if shaped { fields = nikaia_std::index::or(shape, || vec![].into()); } else {
-        let unknown = matches!(given, Ty::Unknown);
+        let unknown = matches!(given, Ty::Unknown | Ty::OpenInteger);
         if unknown && !literal { return; }
         on = check_reflect_written(given);
         if on == "" { return; }
@@ -426,7 +426,7 @@ pub(crate) fn check_reflect_plain(ty: &Ty) -> Ty {
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new(check_reflect_plain(inner))) },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_reflect_plain(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        Ty::Unknown => Ty::Named { name: String::from("i64"), args: vec![], view: false },
+        Ty::Unknown | Ty::OpenInteger => Ty::Named { name: String::from("i64"), args: vec![], view: false },
         _ => ty.clone(),
     }
 }

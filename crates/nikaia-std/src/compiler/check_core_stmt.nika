@@ -3190,7 +3190,7 @@ fn check_core_stmt_owns_whole(ty: ref Ty) -> bool sync {
 		// proved arm is unwrapped and the whole choice wrapped in `Some(..)`,
 		// as `return` from a `-> T?` function writes it.
 		Ty::Nullable(inner) => check_core_stmt_owns_whole(inner),
-		Ty::Unknown => false,
+		Ty::Unknown | Ty::OpenInteger => false,
 		else => !ty.is_a_view(),
 	}
 }
@@ -3638,7 +3638,7 @@ fn check_core_stmt_cut_write(
 				b == "Bytes" && args.len() == 0 && item.unseen() == check_core_places_named("u8")
 			}
 		},
-		Ty::Unknown => true,
+		Ty::Unknown | Ty::OpenInteger => true,
 		else => false,
 	}
 	if !given {
@@ -6444,7 +6444,7 @@ fn check_core_a_plain_list(state: ref CheckState, name: ref String) -> bool sync
 			&& match args[0] {
 				Ty::Named { view, .. } => !view,
 				Ty::Tuple(_) => true,
-				Ty::Unknown => state.flow.open_elements.contains_key(found.id),
+				Ty::Unknown | Ty::OpenInteger => state.flow.open_elements.contains_key(found.id),
 				else => false,
 			},
 		else => false,
@@ -6835,7 +6835,7 @@ fn check_core_ty_names(
 	mut seen: collections::BTreeSet[String],
 ) -> bool sync {
 	return match ty {
-		Ty::Unknown => true,
+		Ty::Unknown | Ty::OpenInteger => true,
 		Ty::Named { name, args, view } => {
 			if check_core_text_as_one(name) == viewed {
 				return true

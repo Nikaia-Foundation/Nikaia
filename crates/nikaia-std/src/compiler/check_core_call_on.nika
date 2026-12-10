@@ -289,7 +289,7 @@ fn check_core_call_on_comparable(
 				return false
 			}
 		}
-		Ty::Unknown => return false,
+		Ty::Unknown | Ty::OpenInteger => return false,
 		Ty::Var { .. } => return false,
 		else => {},
 	}
@@ -400,7 +400,7 @@ fn check_core_call_on_unhashed(
 				return on.clone()
 			}
 		}
-		Ty::Unknown => return null,
+		Ty::Unknown | Ty::OpenInteger => return null,
 		Ty::Var { .. } => return null,
 		else => {},
 	}
@@ -844,7 +844,7 @@ fn check_core_call_on_now_expected(
 	if (entry == "send" || entry == "try_send") && expected.len() == 1 {
 		let item: Ty = check_core_call_on_sender_item(state, world, receiver) ?? return expected
 		let unsaid = match expected[0] {
-			Ty::Unknown => true,
+			Ty::Unknown | Ty::OpenInteger => true,
 			Ty::Var { .. } => true,
 			else => false,
 		}
@@ -906,7 +906,7 @@ fn check_core_call_on_now_expected(
 	let mut at = 0
 	for ty in expected {
 		let unsaid = match ty {
-			Ty::Unknown => true,
+			Ty::Unknown | Ty::OpenInteger => true,
 			Ty::Var { .. } => true,
 			else => false,
 		}
@@ -2534,9 +2534,9 @@ fn check_core_call_on_described[H: CheckHost](
 				let by_item: Ty = bound.get("T")?.clone() ?? Ty::Unknown
 				let wanted: Ty = if !is_a_lookup(key) {
 					expected[i].clone()
-				} else if by_map != Ty::Unknown {
+				} else if !by_map.is_unknown() {
 					by_map
-				} else if by_item != Ty::Unknown {
+				} else if !by_item.is_unknown() {
 					by_item
 				} else {
 					expected[i].clone()
@@ -2739,15 +2739,19 @@ fn check_core_call_on_described[H: CheckHost](
 
 /// **Whether a step may end a walk made with `race:`** (ADR-async-v7 D48):
 /// `map` or `for_each`, called on the `par_iter` call itself.
-fn check_core_call_on_race_ends(state: ref CheckState, key: ref String, receiver: ref Expr) -> bool sync {
+fn check_core_call_on_race_ends(
+	state: ref CheckState,
+	key: ref String,
+	receiver: ref Expr,
+) -> bool sync {
 	if key != "Seq::map" && key != "Seq::for_each" {
 		return false
 	}
 	return match receiver {
 		Expr::MethodCall { receiver: walked, .. } => (state.facts.method_callees
-			.get(id_of(walked) as i64)
-			?.clone()
-			?? "") == "Vec::par_iter",
+				.get(id_of(walked) as i64)
+				?.clone()
+				?? "") == "Vec::par_iter",
 		else => false,
 	}
 }
@@ -3271,7 +3275,7 @@ fn check_core_a_safe_call[H: CheckHost](
 			a_view = held.is_a_view()
 			flattened = true
 		}
-		Ty::Unknown => { unknown = true },
+		Ty::Unknown | Ty::OpenInteger => { unknown = true },
 		else => {},
 	}
 	if lent && a_view && !roots_in_a_binding(receiver) {

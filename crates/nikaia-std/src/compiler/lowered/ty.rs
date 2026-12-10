@@ -4,6 +4,7 @@
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Ty {
     Unknown,
+    OpenInteger,
     Named { name: String, args: Vec<Ty>, view: bool },
     Tuple(Vec<Ty>),
     Pointed { item: nikaia_std::block::Boxed<Ty>, slice: bool, mutable: bool },
@@ -96,6 +97,7 @@ impl Ty {
 pub fn text(ty: &Ty) -> String {
     match ty {
         Ty::Unknown => String::from("?"),
+        Ty::OpenInteger => String::from("?"),
         Ty::Count(n) => { let n = *n; format!("{}", n) },
         Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; pointed(item, slice, mutable) },
         Ty::Tuple(parts) => format!("({})", listed(parts)),
@@ -358,7 +360,7 @@ pub(crate) fn code_names_its_from(ty: &Ty) -> bool {
 pub(crate) fn marked_keep(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; !view && !(args.is_empty() && (a_number_name(name) || name == "int" || name == "bool" || name == "char" || name == "scalar")) },
-        Ty::Unknown => false,
+        Ty::Unknown | Ty::OpenInteger => false,
         _ => true,
     }
 }
@@ -1210,7 +1212,8 @@ pub fn a_view_ty(name: String) -> Ty { Ty::Named { name, args: vec![], view: tru
 pub fn a_seen_ty(inner: Ty) -> Ty { Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![inner], view: false } }
 
 impl Ty {
-    pub fn is_unknown(&self) -> bool { matches!(self, Ty::Unknown) }
+    pub fn is_unknown(&self) -> bool { matches!(self, Ty::Unknown | Ty::OpenInteger) }
+    pub fn is_open_integer(&self) -> bool { matches!(self, Ty::OpenInteger) }
     pub(crate) fn as_a_view(&self) -> Ty {
         match self {
             Ty::Named { name, args, view } => { let view = *view; viewed_name(name, args, view) },
@@ -1405,7 +1408,7 @@ pub(crate) fn array_fits(given: &[Ty], expected: &Ty) -> bool {
 
 pub(crate) fn lends_a_run_of(found: &Ty, item: &Ty) -> bool {
     match found {
-        Ty::Unknown => true,
+        Ty::Unknown | Ty::OpenInteger => true,
         Ty::Named { name, args, .. } => a_run_named(name, args, item),
         _ => false,
     }

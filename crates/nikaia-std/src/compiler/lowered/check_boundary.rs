@@ -67,7 +67,7 @@ impl CheckState {
             _ => false,
         };
         let hands_a_number = match found {
-            Ty::Unknown => true,
+            Ty::Unknown | Ty::OpenInteger => true,
             Ty::Named { name, args, .. } => args.is_empty() && a_number_name(name),
             _ => false,
         };

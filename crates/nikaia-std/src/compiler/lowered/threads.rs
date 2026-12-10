@@ -106,7 +106,7 @@ pub struct Walking<'a, 'a1> {
 pub(crate) fn crossing_walk(ty: &Ty, walking: &Walking<'_, '_>, seen: &mut collections::BTreeSet<String>, depth: i64) -> Crossing {
     if depth == 0 { return Crossing::Undecided { part: ty.text() }; }
     match ty {
-        Ty::Unknown => Crossing::Undecided { part: String::from("?") },
+        Ty::Unknown | Ty::OpenInteger => Crossing::Undecided { part: String::from("?") },
         Ty::Count(_) => Crossing::May,
         Ty::Pointed { .. } => Crossing::Undecided { part: ty.text() },
         Ty::Var { .. } => Crossing::Undecided { part: ty.text() },

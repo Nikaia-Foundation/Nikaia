@@ -368,7 +368,7 @@ fn check_core_expr_open_receiver(mut state: CheckState, expr: ref Expr, ty: Ty) 
 					let own: String = (state.facts.unsigned_literals.get(key) ?? "").clone()
 					if own != "" && check_core_expr_its_own(ty, own) {
 						state.flow.literal_receivers.push((key, integer(value, negative)))
-						return Ty::Unknown
+						return Ty::OpenInteger
 					}
 				},
 				else => {},
@@ -432,8 +432,8 @@ fn check_core_value_of[H: CheckHost](
 ) -> Ty sync {
 	return match expr {
 		// A bare number fits every numeric type, exactly as it does in the
-		// language below.
-		Expr::LitInt { .. } => Ty::Unknown,
+		// language below: an integer whose use decides which.
+		Expr::LitInt { .. } => Ty::OpenInteger,
 		// **A float literal is an `f64`** (#503).
 		Expr::LitFloat(_, _) => check_core_expr_named("f64"),
 		// **The type comes from the syntax** (ADR-309 D2): `"…"` is a view
@@ -1407,7 +1407,7 @@ fn check_core_expr_throw[H: CheckHost](
 		let mut guarded = held ?? CheckGuarded::nothing()
 		guarded.fallible = true
 		match thrown {
-			Ty::Unknown => {},
+			Ty::Unknown | Ty::OpenInteger => {},
 			else => {
 				guarded.thrown.insert(thrown.text())
 			},

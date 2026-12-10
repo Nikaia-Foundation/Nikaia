@@ -840,7 +840,7 @@ fn comptime_held_as(found: Ty, held: ref BuildValue) -> Ty? {
 		Ty::Named { name, args, view } => comptime_held_named(name, args, view, held),
 		// **An open number past `i64`** (ADR-287 D21) is carried as the
 		// type it fits, which its literal alone would not default to.
-		Ty::Unknown => match held {
+		Ty::Unknown | Ty::OpenInteger => match held {
 			BuildValue::Int(n) => comptime_held_wide(n),
 			else => Ty::Unknown,
 		},

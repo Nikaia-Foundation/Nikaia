@@ -421,7 +421,7 @@ fn check_core_field_walked[H: CheckHost](
 					state.a_safe_field(world, inner, base, field, expr, span),
 				)
 			},
-			Ty::Unknown => {
+			Ty::Unknown | Ty::OpenInteger => {
 				return Ty::Unknown
 			},
 			else => {
@@ -2614,7 +2614,7 @@ fn check_core_index[H: CheckHost](
 		return read
 	}
 	return match read {
-		Ty::Unknown => Ty::Unknown,
+		Ty::Unknown | Ty::OpenInteger => Ty::Unknown,
 		Ty::Nullable(held) => Ty::Nullable(a_seen_ty(held.unseen())),
 		else => a_seen_ty(read.unseen()),
 	}

@@ -148,7 +148,7 @@ pub(crate) fn type_arguments(ty: &Ty) -> Vec<Ty> {
 
 pub(crate) fn a_pair_of(held: &Ty, key: &Ty, value: &Ty) -> bool {
     match held {
-        Ty::Unknown => true,
+        Ty::Unknown | Ty::OpenInteger => true,
         Ty::Tuple(parts) => parts.len() == 2 && (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).fits(key) && (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).fits(value),
         _ => false,
     }

@@ -438,7 +438,7 @@ impl CheckState {
 			// **A type this compiler could not work out is not one to refuse
 			// punctuation over.**
 			match found {
-				Ty::Unknown => return false,
+				Ty::Unknown | Ty::OpenInteger => return false,
 				else => {},
 			}
 			// **A `&` at a method call is left alone** (Part III's `NK1137`).

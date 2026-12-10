@@ -393,7 +393,7 @@ pub(crate) fn comptime_literals_of(values: &[BuildValue], intern: &mut dyn FnMut
 pub(crate) fn comptime_held_as(found: Ty, held: &BuildValue) -> Option<Ty> {
     match found {
         Ty::Named { name, args, view } => comptime_held_named(name, args, view, held),
-        Ty::Unknown => match held {
+        Ty::Unknown | Ty::OpenInteger => match held {
             BuildValue::Int(n) => comptime_held_wide(n),
             _ => Some(Ty::Unknown),
         },

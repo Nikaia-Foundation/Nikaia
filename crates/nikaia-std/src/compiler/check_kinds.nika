@@ -392,7 +392,7 @@ impl CheckState {
 	) sync {
 		match on {
 			Ty::Nullable(_) => return,
-			Ty::Unknown => return,
+			Ty::Unknown | Ty::OpenInteger => return,
 			else => {},
 		}
 		if !shapes_has_a_null_arm(arms) {

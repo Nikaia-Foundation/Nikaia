@@ -138,7 +138,7 @@ pub(crate) fn check_narrow_proofs_for(state: &mut CheckState, names: &[String], 
             local = CheckLocal::free(nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, state.a_new_binding());
             inner = Ty::Unknown;
         }
-        let unknown = matches!(inner, Ty::Unknown);
+        let unknown = matches!(inner, Ty::Unknown | Ty::OpenInteger);
         let mut twice = false;
         for marker in markers.iter() { if marker.name == *name { twice = true; } }
         if unknown && !path || twice { continue; }

@@ -29,7 +29,7 @@ fn check_core_flow_base(name: ref String) -> String {
 /// Whether a type is `Unknown` itself.
 fn check_core_flow_unknown(ty: ref Ty) -> bool sync {
 	return match ty {
-		Ty::Unknown => true,
+		Ty::Unknown | Ty::OpenInteger => true,
 		else => false,
 	}
 }

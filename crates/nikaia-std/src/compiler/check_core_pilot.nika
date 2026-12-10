@@ -501,7 +501,7 @@ fn check_core_instantiate(
 	} else {
 		// An unknown type is an integer literal's, else no copy is made.
 		let unknown = match given {
-			Ty::Unknown => true,
+			Ty::Unknown | Ty::OpenInteger => true,
 			else => false,
 		}
 		if unknown && !literal {
@@ -758,7 +758,7 @@ fn check_reflect_plain(ty: ref Ty) -> Ty {
 		},
 		Ty::Nullable(inner) => Ty::Nullable(check_reflect_plain(inner)),
 		Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(fn(a) { check_reflect_plain(a) }).collect()),
-		Ty::Unknown => Ty::Named { name: "i64", args: [], view: false },
+		Ty::Unknown | Ty::OpenInteger => Ty::Named { name: "i64", args: [], view: false },
 		else => ty.clone(),
 	}
 }

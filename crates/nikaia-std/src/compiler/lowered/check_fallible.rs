@@ -123,7 +123,7 @@ impl CheckState {
                 let item = nikaia_std::boxed::open(item);
                 if fails.is_empty() { return; }
                 name = match item {
-                    Ty::Unknown => String::from("a sequence"),
+                    Ty::Unknown | Ty::OpenInteger => String::from("a sequence"),
                     _ => format!("a sequence of `{}`", item.shown()),
                 };
             },

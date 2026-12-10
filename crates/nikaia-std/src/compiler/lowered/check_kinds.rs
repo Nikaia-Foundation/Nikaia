@@ -243,7 +243,7 @@ impl CheckState {
     pub(crate) fn a_null_arm_on_a_plain_value(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr, arms: &[MatchArm], span: &Span) {
         match on {
             Ty::Nullable(_) => { return; },
-            Ty::Unknown => { return; },
+            Ty::Unknown | Ty::OpenInteger => { return; },
             _ => { },
         }
         if !shapes_has_a_null_arm(arms) { return; }

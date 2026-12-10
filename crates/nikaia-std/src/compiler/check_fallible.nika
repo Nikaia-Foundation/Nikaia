@@ -212,7 +212,7 @@ impl CheckState {
 					return
 				}
 				name = match item {
-					Ty::Unknown => "a sequence",
+					Ty::Unknown | Ty::OpenInteger => "a sequence",
 					else => f"a sequence of `{item.shown()}`",
 				}
 			}

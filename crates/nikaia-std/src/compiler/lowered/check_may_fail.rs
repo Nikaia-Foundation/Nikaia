@@ -58,7 +58,7 @@ impl CheckState {
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         let named: String = match thrown {
-            Ty::Unknown => String::from(""),
+            Ty::Unknown | Ty::OpenInteger => String::from(""),
             _ => format!(" `{}`", thrown.shown()),
         };
         let mut help: String = format!("Add `throws` to `{}`, or handle the failure with `… catch {{ … }}` where it is called.", function);

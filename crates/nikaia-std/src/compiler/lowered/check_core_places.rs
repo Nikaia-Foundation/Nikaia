@@ -224,7 +224,7 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
                 }
                 return stamped_if(seen_base, state.a_safe_field(world, inner, base, &field, expr, span));
             },
-            Ty::Unknown => { return Ty::Unknown; },
+            Ty::Unknown | Ty::OpenInteger => { return Ty::Unknown; },
             _ => { state.reaches_through_a_plain_value(world, &on, base, &field, false, expr, span); },
         }
     }
@@ -1581,7 +1581,7 @@ pub(crate) fn check_core_index<H: CheckHost>(state: &mut CheckState, world: &Che
     let read = check_core_index_of(state, world, expr, base, index, &first.unseen(), key, writing, span);
     if !stamped { return read; }
     match read {
-        Ty::Unknown => Ty::Unknown,
+        Ty::Unknown | Ty::OpenInteger => Ty::Unknown,
         Ty::Nullable(ref held) => { let held = nikaia_std::boxed::open(held); Ty::Nullable(nikaia_std::block::Boxed::new(a_seen_ty(held.unseen()))) },
         _ => a_seen_ty(read.unseen()),
     }

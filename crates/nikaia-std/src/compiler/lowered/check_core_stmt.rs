@@ -1865,7 +1865,7 @@ pub(crate) fn check_core_stmt_shared(state: &CheckState, world: &CheckWorld<'_, 
 pub(crate) fn check_core_stmt_owns_whole(ty: &Ty) -> bool {
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_core_stmt_owns_whole(inner) },
-        Ty::Unknown => false,
+        Ty::Unknown | Ty::OpenInteger => false,
         _ => !ty.is_a_view(),
     }
 }
@@ -2071,7 +2071,7 @@ pub(crate) fn check_core_stmt_cut_write(state: &mut CheckState, world: &CheckWor
             let b = check_core_places_base(name);
             if check_core_places_a_list(&b) && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).unseen() == item.unseen() || written_out && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() } else { b == "Bytes" && args.is_empty() && item.unseen() == check_core_places_named("u8") }
         },
-        Ty::Unknown => true,
+        Ty::Unknown | Ty::OpenInteger => true,
         _ => false,
     };
     if !given {
@@ -3714,7 +3714,7 @@ pub(crate) fn check_core_a_plain_list(state: &CheckState, name: &str) -> bool {
         Ty::Named { ref name, ref args, view } => !view && name == "Vec" && args.len() == 1 && match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
             Ty::Named { view, .. } => { let view = *view; !view },
             Ty::Tuple(_) => true,
-            Ty::Unknown => state.flow.open_elements.contains_key(&found.id),
+            Ty::Unknown | Ty::OpenInteger => state.flow.open_elements.contains_key(&found.id),
             _ => false,
         },
         _ => false,
@@ -3929,7 +3929,7 @@ pub(crate) fn check_core_a_binding_naming(state: &CheckState, world: &CheckWorld
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ty_names(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, viewed: &str, seen: &mut collections::BTreeSet<String>) -> bool {
     match ty {
-        Ty::Unknown => true,
+        Ty::Unknown | Ty::OpenInteger => true,
         Ty::Named { name, args, view } => {
             let view = *view;
             if check_core_text_as_one(name) == viewed { return true; }

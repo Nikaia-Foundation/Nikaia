@@ -90,7 +90,7 @@ pub(crate) fn a_ledger_type_with_a_view(ty: &Ty) -> bool {
         Ty::Named { view, args, .. } => { let view = *view; view || any_with_a_view(args) },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_ledger_type_with_a_view(inner) },
         Ty::Tuple(parts) => any_with_a_view(parts),
-        Ty::Unknown => true,
+        Ty::Unknown | Ty::OpenInteger => true,
         _ => false,
     }
 }

@@ -247,7 +247,7 @@ impl CheckState {
         }
         if wrote_a_reference {
             match found {
-                Ty::Unknown => { return false; },
+                Ty::Unknown | Ty::OpenInteger => { return false; },
                 _ => { },
             }
             if takes_a_receiver { return true; }

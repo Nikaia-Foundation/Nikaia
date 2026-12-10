@@ -366,7 +366,7 @@ pub(crate) fn tuple_parts(ty: &Ty) -> Vec<Ty> {
 
 pub(crate) fn wholly_known(ty: &Ty) -> bool {
     match ty {
-        Ty::Unknown => false,
+        Ty::Unknown | Ty::OpenInteger => false,
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); wholly_known(inner) },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { wholly_known(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { wholly_known(arg) }) { __nikaia_found = false; break; } } __nikaia_found } } }),

@@ -14,7 +14,7 @@ pub(crate) fn check_core_call_joined(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 
 pub(crate) fn check_core_call_offered(head: &str) -> bool { head == "i32" || head == "i64" || head == "u8" || head == "u32" || head == "u64" || head == "f32" || head == "f64" || head == "bool" || head == "char" || head == "scalar" || head == "String" || head == "str" }
 
-pub(crate) fn check_core_call_opaque(ty: &Ty) -> bool { matches!(ty, Ty::Unknown | Ty::Fn { .. }) }
+pub(crate) fn check_core_call_opaque(ty: &Ty) -> bool { matches!(ty, Ty::Unknown | Ty::OpenInteger | Ty::Fn { .. }) }
 
 pub(crate) fn check_core_call_is_variable(func: &Expr) -> bool { matches!(func, Expr::Variable(_, _)) }
 
@@ -89,7 +89,7 @@ pub(crate) fn check_core_call_declared(contract: &FnContract) -> Option<Ty> {
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut keep = true;
     match result {
-        Ty::Unknown => { keep = false; },
+        Ty::Unknown | Ty::OpenInteger => { keep = false; },
         Ty::Named { name, .. } => { if name == "Self" { keep = false; } },
         _ => { },
     }

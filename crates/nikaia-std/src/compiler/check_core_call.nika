@@ -47,7 +47,7 @@ fn check_core_call_offered(head: ref String) -> bool {
 /// Whether a found type says nothing a view could be lent for.
 fn check_core_call_opaque(ty: ref Ty) -> bool {
 	return match ty {
-		Ty::Unknown => true,
+		Ty::Unknown | Ty::OpenInteger => true,
 		Ty::Fn { .. } => true,
 		else => false,
 	}
@@ -165,7 +165,7 @@ fn check_core_call_declared(contract: ref FnContract) -> Ty? {
 	let result = signature.result ?? return null
 	let mut keep = true
 	match result {
-		Ty::Unknown => { keep = false },
+		Ty::Unknown | Ty::OpenInteger => { keep = false },
 		Ty::Named { name, .. } => {
 			if name == "Self" {
 				keep = false

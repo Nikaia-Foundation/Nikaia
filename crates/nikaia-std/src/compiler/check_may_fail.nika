@@ -99,7 +99,7 @@ impl CheckState {
 		}
 		let function = self.current?.clone() ?? return
 		let named: String = match thrown {
-			Ty::Unknown => "",
+			Ty::Unknown | Ty::OpenInteger => "",
 			else => f" `{thrown.shown()}`",
 		}
 		let mut help: String = f"Add `throws` to `{function}`, or handle the failure with `… catch {{ … }}` where it is called."
