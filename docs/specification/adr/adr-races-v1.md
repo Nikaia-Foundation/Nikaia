@@ -53,6 +53,12 @@ is open. `print` and `eprint` write part of a line; a pair in which either side
 writes part of a line to the stream the other writes meets as before
 (`NK2104`). Reading standard input stays a write (touch-kinds-v1 D2).
 
+*Since December 10, 2026 ([ADR-output-buffering-v1](adr-output-buffering-v1.md)
+D5):* on standard output the piece that arrives whole is a whole call, a line
+end or not, and a `whole` block of several calls; a `print` inside a `whole`
+block counts as writing whole lines here. The order of the pieces across tasks
+stays open. Calls that belong together outside a block are not found.
+
 ### D2 - A file written only in whole lines through an appending handle meets nothing.
 
 `File::line(mut self, text: String) throws` writes `text` and a newline in one

@@ -1203,6 +1203,22 @@ empties it now; both throw `io::IoError`. A write that fails while the buffer is
 point the program did not call is thrown by its next `print`, `println` or `flush`. Standard
 error is not buffered.
 
+Each thread has its own buffer, so a `print` takes no lock. What one `print` or `println` call
+writes arrives whole, whatever line ends it holds; at a terminal every call is written at its
+end, a line end or not, so a prompt needs no `flush`. Several calls that may not be cut, such as
+a record written in parts, go in a `whole` block, which arrives as one piece:
+
+```nika
+io::stdout().whole fn {
+    print(f"{{\"id\": {id}, ")
+    println(f"\"rows\": {rows.len()}}}")
+}
+```
+
+Into a pipe, the output of different threads arrives in blocks of whole calls; their order is
+open. Starting a child process and the end of the program empty every thread's buffer; a panic
+empties its own thread's.
+
 The argument is an ordinary interpolated string (Part I, 2.5), so a hole is written where the
 value goes and `{{` is a literal brace:
 
