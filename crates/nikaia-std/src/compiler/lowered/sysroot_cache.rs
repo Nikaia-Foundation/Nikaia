@@ -542,7 +542,7 @@ pub async fn sysroot_rlib_seeded<H: SysrootHost>(cache: &std::path::Path, key: &
                 Err(_error) => { },
             }; },
         }
-        if !host.copy_kept(&nikaia_std::fs::path::join(&(from), name), &to) {
+        if !sysroot_seed_copied(&nikaia_std::fs::path::join(&(from), name), &to, host) {
             match fs::remove(&partial, &fs::Root::Anywhere, true) {
                 Ok(_) => {},
                 Err(_error) => { },
@@ -559,6 +559,17 @@ pub async fn sysroot_rlib_seeded<H: SysrootHost>(cache: &std::path::Path, key: &
             };
         },
     };
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn sysroot_seed_copied<H: SysrootHost>(from: &std::path::Path, to: &std::path::Path, host: &H) -> bool {
+    if host.copy_kept(from, to) { return true; }
+    if !match fs::exists(from, &fs::Root::Anywhere) {
+        Ok(value) => value,
+        Err(_error) => { true },
+    } { return true; }
+    host.copy_kept(from, to)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
