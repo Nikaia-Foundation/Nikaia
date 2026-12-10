@@ -113,6 +113,7 @@ pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, package: &mu
     let shared = package(&ledger);
     let mut before = ld_columns(&ledger);
     for round in 0..8 {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         if round > 0 {
             let after = ld_columns(&ledger);
             if after == before { break; }
@@ -127,7 +128,7 @@ pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, package: &mu
             }
             for kept in stored(unit, &ledger, &shared) { fresh.insert(kept.key, kept.stores); }
         }
-        let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         keys.reserve(ledger.functions.iter().size_hint().0); for (key, _) in ledger.functions.iter() { keys.push(nikaia_std::block::Text::from(key.to_string())); }
         for key in keys.iter() {
             let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };

@@ -302,6 +302,7 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
     let mut extended = false;
     let mut rounds = 0;
     while rounds < 4096 {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         rounds += 1;
         if book.log.over() { return SvChecked::Unknown(LgUnknown::TooManySteps); }
         let mut t_at: i64 = 0;
@@ -333,11 +334,11 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
         if ((unsafe { nikaia_std::proven::mul::<i64>(dead, 4) }) as usize) > held.len() { sv_compact(held); }
         let mut size: i64 = 1;
         while size < unsafe { nikaia_std::proven::mul::<i64>(2, held.len() as i64) } { size = unsafe { nikaia_std::proven::mul::<i64>(size, 2) }; }
-        let mut head: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut head: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         while head.len() < ((size) as usize) { head.push(-1); }
-        let mut next: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut own: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut opposite: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut next: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut own: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut opposite: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         for h in held.iter() {
             let (s, n) = sv_row_keys(&h.row);
             next.push(-1);

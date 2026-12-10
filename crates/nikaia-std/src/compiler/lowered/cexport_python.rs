@@ -75,6 +75,7 @@ impl CxPython {
         }
         let mut position: i64 = 0;
         while position < entry.arg_names.len() as i64 {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             let name = cx_python_name(unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) });
             let ty = (*nikaia_std::index::get(&entry.arg_types, nikaia_std::index::at(position))).clone();
             position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
@@ -135,9 +136,9 @@ impl CxPython {
                     args.push(format!("{}_len", name));
                 },
                 CxIn::Callback { ref lent, ref result } => {
-                    #[allow(unused_mut)] let mut c_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                    #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut c_args = c_args;
-                    #[allow(unused_mut)] let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut c_args = c_args; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+                    #[allow(unused_mut)] let mut c_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+                    #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut c_args = c_args;
+                    #[allow(unused_mut)] let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut c_args = c_args; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                     let mut at = 0;
                     for part in lent.iter() {
                         match part {
@@ -395,10 +396,11 @@ impl CxPython {
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("class {}(enum.IntEnum):\n{}\n\n", plain.name, values)); };
         }
         for place in cx_records_in_order(&ctx.records) {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             let record = nikaia_std::index::get(&ctx.records, nikaia_std::index::at(place));
             if record.is_enum() {
                 let ty = nikaia_std::block::Text::from(record.name.to_string());
-                #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                 members.reserve(record.variants.iter().size_hint().0); for variant in record.variants.iter() {
                     if variant.fields.is_empty() { continue; }
                     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("class _{}_{}(ctypes.Structure):\n    _fields_ = [{}]\n\n\n", ty, variant.name, cx_python_laid_out(&variant.fields, ctx))); };

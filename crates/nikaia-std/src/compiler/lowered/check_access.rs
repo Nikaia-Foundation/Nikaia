@@ -87,10 +87,11 @@ impl CheckState {
                 first.extend(pattern_names(world, nikaia_std::index::get(&alternatives, 0)));
                 let mut at: i64 = 1;
                 while at < alternatives.len() as i64 {
+                    let _nikaia_turn = nikaia_std::block::Turn::start();
                     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
                     names.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }));
                     if names != first {
-                        let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                        let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                         for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
                         for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
                         missing.sort();

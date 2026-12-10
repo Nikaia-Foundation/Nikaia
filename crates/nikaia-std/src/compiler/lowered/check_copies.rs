@@ -87,8 +87,9 @@ impl CheckState {
         loop {
             let mut joining: Vec<String> = vec![];
             joining.reserve(package.iter().size_hint().0); for name in package.iter() {
+                let _nikaia_turn = nikaia_std::block::Turn::start();
                 if copies.contains(nikaia_std::index::as_text(&name)) || dropped.contains(nikaia_std::index::as_text(&name)) || cleaned.contains(nikaia_std::index::as_text(&name)) { continue; }
-                let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                 if nikaia_std::list::contains(&declared, &name) {
                     if self.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) {
                         let held = match self.enum_payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };

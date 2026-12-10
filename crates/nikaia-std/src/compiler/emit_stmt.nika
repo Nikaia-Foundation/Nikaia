@@ -444,7 +444,15 @@ impl EmitState {
 						// A list that stays in its task is made in its block
 						// (ADR-327 D9), at once as long as the `resize` asks.
 						let plain = declared.buf.strip_suffix("vec![];")
-						let placed = declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::Place::Block);")
+						// Or in its loop turn's region (ADR-327 D18, #3551).
+						let turned = declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::Place::Turn);")
+						let placed = turned
+							?? declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::Place::Block);")
+						let place: String = if turned != null {
+							"nikaia_std::block::Place::Turn"
+						} else {
+							"nikaia_std::block::Place::Block"
+						}
 						let head = plain ?? placed
 						if head != null {
 							let beside = flow.at(block.stmts[i + 1].span.start as i64)
@@ -499,14 +507,14 @@ impl EmitState {
 								world,
 								value.buf,
 								count.buf,
-								if plain != null { "" } else { "nikaia_std::block::Place::Block" },
+								if plain != null { "" } else { place },
 							)
 							if zeroed != null {
 								out.push(f"{head ?? ""}{zeroed ?? ""};")
 							} else if plain != null {
 								out.push(f"{head ?? ""}vec![{value.buf}; {count.buf}];")
 							} else {
-								out.push(f"{head ?? ""}nikaia_std::block::List::from_elem_in({value.buf}, {count.buf}, nikaia_std::block::Place::Block);")
+								out.push(f"{head ?? ""}nikaia_std::block::List::from_elem_in({value.buf}, {count.buf}, {place});")
 							}
 							out.record(block.stmts[i].span, st)
 							out.push(self.emit_stmt_late_puts(
@@ -847,7 +855,10 @@ impl EmitState {
 					here.inside_a_loop(),
 					scope,
 					EmitTail::Statement,
-					emit_counted_turn(host.counts_steps(), null),
+					emit_counted_turn(
+						host.counts_steps(),
+						self.turn_opened(span.start as i64, null),
+					),
 				)
 			},
 			Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => self.emit_stmt_for(
@@ -2926,7 +2937,7 @@ impl EmitState {
 						flow.inside_a_loop(),
 						scope,
 						EmitTail::Statement,
-						emit_counted_turn(host.counts_steps(), opening),
+						emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 					)
 					out.push("\n")
 					out.push(pad)
@@ -3006,7 +3017,7 @@ impl EmitState {
 						flow.inside_a_loop(),
 						scope,
 						EmitTail::Statement,
-						emit_counted_turn(host.counts_steps(), opening),
+						emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 					)
 					out.push("\n")
 					out.push(pad)
@@ -3058,7 +3069,7 @@ impl EmitState {
 					flow.inside_a_loop(),
 					scope,
 					EmitTail::Statement,
-					emit_counted_turn(host.counts_steps(), opening),
+					emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 				)
 				out.push("\n")
 				out.push(pad)
@@ -3078,7 +3089,7 @@ impl EmitState {
 				flow.inside_a_loop(),
 				scope,
 				EmitTail::Statement,
-				emit_counted_turn(host.counts_steps(), unwrap),
+				emit_counted_turn(host.counts_steps(), self.turn_opened(at, unwrap)),
 			)
 			out.push("\n")
 			out.push(pad)
@@ -3199,7 +3210,7 @@ impl EmitState {
 			flow.inside_a_loop(),
 			inside,
 			EmitTail::Statement,
-			emit_counted_turn(host.counts_steps(), opening),
+			emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 		)
 	}
 
@@ -3341,7 +3352,7 @@ impl EmitState {
 			inside,
 			scope,
 			EmitTail::Statement,
-			emit_counted_turn(host.counts_steps(), opening),
+			emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 		)
 		if inner.buf.contains(".await") {
 			return false

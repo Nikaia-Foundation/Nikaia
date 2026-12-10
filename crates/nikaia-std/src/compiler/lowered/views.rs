@@ -2983,7 +2983,8 @@ pub(crate) fn rsrc_returns_text(params: &[String], reach: &collections::BTreeSet
     }
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for path in paths.iter() {
-        let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         for param in params.iter() { if whole.contains(nikaia_std::index::as_text(&param)) || reach.contains(nikaia_std::index::as_text(&(format!("{}:{}", path, param)))) { named.push(nikaia_std::block::Text::from(param.to_string())); } }
         if !named.is_empty() {
             let list = nikaia_std::block::Text::from(named.join(" | "));

@@ -340,6 +340,9 @@ pub struct EmitWalk {
 	/// **The boxes of this variant call are built in the task's block**
 	/// (ADR-327 D16, #2406): set with `boxed_args`, taken by `emit_core_args`.
 	pub boxed_placed: bool,
+	/// **And in its loop turn's region** (ADR-327 D18, #3551): set with
+	/// `boxed_placed`, the boxes are `Boxed::turned`.
+	pub boxed_turned: bool,
 	/// **The call being written is a `par_iter` fold of failing elements**
 	/// (ADR-async-v7 D26, D29, #3104): `emit_core_args` wraps its three
 	/// lambdas to carry each element's `Result`; taken there.
@@ -600,6 +603,7 @@ impl EmitWalk {
 			held_options: collections::BTreeSet(),
 			boxed_args: null,
 			boxed_placed: false,
+			boxed_turned: false,
 			kept_fold: false,
 			method_callee: null,
 			hoisted_args: null,

@@ -32,6 +32,14 @@ pub(crate) fn emit_counted_turn(counts_steps: bool, opening: Option<String>) -> 
 }
 
 impl EmitState {
+    pub(crate) fn turn_opened(&self, opened: i64, opening: Option<String>) -> Option<String> {
+        if !self.facts.turn_loops.contains(&opened) { return opening; }
+        let guard: String = String::from("let _nikaia_turn = nikaia_std::block::Turn::start();");
+        Some(match opening {
+            None => guard,
+            Some(ref given) => format!("{} {}", guard, given),
+        })
+    }
     pub(crate) fn pointer_for(&self, world: &EmitWorld<'_, '_, '_, '_>, callee: &str, ty: &Type) -> Option<EmitPointer> {
         let name = world.words.resolve(ty.name);
         if self.opaque_handles.contains_key(nikaia_std::index::as_text(&name)) && !ty.is_view && !ty.is_slice {

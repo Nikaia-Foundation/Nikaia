@@ -484,8 +484,9 @@ impl EmitState {
             None => None,
         }, || vec![].into());
         walk.boxed_args = None;
-        let boxed_built: String = if walk.boxed_placed { String::from("placed") } else { String::from("new") };
+        let boxed_built: String = if walk.boxed_turned { String::from("turned") } else if walk.boxed_placed { String::from("placed") } else { String::from("new") };
         walk.boxed_placed = false;
+        walk.boxed_turned = false;
         let method_callee: Option<String> = match walk.method_callee.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -920,12 +921,13 @@ impl EmitState {
         let viewed = match self.facts.named_fn_values.get(&node_key(arg)) { Some(__nikaia_value) => __nikaia_value, None => return joined };
         let generic = match self.facts.generic_fn_slots.get(&node_key(arg)) { Some(__nikaia_value) => __nikaia_value, None => return joined };
         for item in world.items.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             match &item.node {
                 Item::Fn { name, receiver, generics, args, .. } => {
                     let name = *name;
                     let declared = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if receiver.is_some() || !generics.is_empty() || emit_text(world, declared) != wanted || (args.len() as i64) != names.len() as i64 { continue; }
-                    let mut typed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                    let mut typed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                     for at in 0..args.len() as i64 {
                         if ((at) as usize) >= generic.len() || !*unsafe { nikaia_std::proven::read(&generic, (at) as usize) } {
                             typed.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()));
@@ -2166,17 +2168,20 @@ impl EmitState {
         }
         if self.emit_call_supervised(world, walk, out, host, func, args, config, depth, flow, scope)? { return Ok(true); }
         if args.is_empty() && self.facts.placed_in_block.contains(&node_key(func)) {
+            let turned = self.facts.placed_in_turn.contains(&node_key(func));
+            let place: &'static str = if turned { "Turn" } else { "Block" };
+            let made: &'static str = if turned { "_turn" } else { "" };
             let listed = match func {
                 Expr::Variable(name, _) => { let name = *name; emit_text(world, name) == "Vec" },
                 _ => false,
             };
             if listed {
-                if self.emit_call_room(world, walk, out, host, "nikaia_std::block::List::new_in", config, depth, flow, scope)? { return Ok(true); }
-                out.push("nikaia_std::block::list(nikaia_std::block::Place::Block)");
+                if self.emit_call_room(world, walk, out, host, &format!("nikaia_std::block::List::new_in{}", made), config, depth, flow, scope)? { return Ok(true); }
+                out.push(&format!("nikaia_std::block::list(nikaia_std::block::Place::{})", place));
                 return Ok(true);
             }
-            if self.emit_call_room(world, walk, out, host, "nikaia_std::block::Text::new_in", config, depth, flow, scope)? { return Ok(true); }
-            out.push("nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block)");
+            if self.emit_call_room(world, walk, out, host, &format!("nikaia_std::block::Text::new_in{}", made), config, depth, flow, scope)? { return Ok(true); }
+            out.push(&format!("nikaia_std::block::Text::new_in(nikaia_std::block::Place::{})", place));
             return Ok(true);
         }
         match func {
@@ -2510,13 +2515,14 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_call_room<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, made: &str, config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if config.len() != 1 || emit_text(world, unsafe { nikaia_std::proven::read(&config, (0) as usize) }.name) != "capacity" { return Ok(false); }
-        let placed = made.strip_suffix("::new_in");
+        let turned = made.strip_suffix("::new_in_turn");
+        let placed = nikaia_std::index::or_maybe(turned, || made.strip_suffix("::new_in"));
         let plain = made.strip_suffix("::new");
         let hashed = made.strip_suffix("::default");
         let mut after: &'static str = ")";
         if placed.is_some() {
             out.push(&format!("{}::with_capacity_in(nikaia_std::count::of(", nikaia_std::index::or(placed, || "")));
-            after = "), nikaia_std::block::Place::Block)";
+            after = if turned.is_some() { "), nikaia_std::block::Place::Turn)" } else { "), nikaia_std::block::Place::Block)" };
         } else if plain.is_some() {
             out.push(&format!("{}::with_capacity(nikaia_std::count::of(", nikaia_std::index::or(plain, || "")));
             after = "))";

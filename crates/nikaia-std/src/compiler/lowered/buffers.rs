@@ -3563,8 +3563,9 @@ pub(crate) fn source_refusal(source: &Source, what: &str, why: &str, help: &str)
 pub(crate) fn element_refusals(walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, plan: &mut BufferPlan) {
     let mut found: Vec<Finding> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for keeper in plan.element_keepers.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let written = keeper_type(keeper, walk);
-        #[allow(unused_mut)] let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         let held = not_held_maybe((written).as_ref(), ask); #[allow(unused_mut, clippy::redundant_locals)] let mut whys = whys;
         if held.is_some() { whys.push(nikaia_std::index::or(held, || "".into())); }
         if walk.struct_puts.contains_key(nikaia_std::index::as_text(&keeper)) {

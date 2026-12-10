@@ -399,8 +399,9 @@ pub(crate) fn lg_hulled(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
         if item.atom { bounds.push((*nikaia_std::index::get(&indexed.atoms, nikaia_std::index::at(item.n))).clone()); }
     }
     for bound in bounds.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let hull = lg_bound_term(arena, bound);
-        #[allow(unused_mut)] let mut lemmas: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut lemmas: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         #[allow(unused_mut)] let mut lits: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut lemmas = lemmas;
         let mut complete = true;
         lemmas.reserve(clause.parts.iter().size_hint().0); for part in clause.parts.iter() {
@@ -417,7 +418,7 @@ pub(crate) fn lg_hulled(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
         }
         if !complete { continue; }
         if (lemmas.len() as i64) != clause.parts.len() as i64 { continue; }
-        let mut premises: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(clause.step.to_string())], nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lits = lits;
+        let mut premises: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(clause.step.to_string())], nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut lits = lits;
         premises.reserve(lemmas.iter().size_hint().0); for lemma in lemmas.iter() { premises.push(nikaia_std::block::Text::from(lemma.to_string())); }
         let step = proof.step(&format!("(cl{}) :rule resolution :premises ({})", lg_spaced(&lits), nikaia_std::block::Text::from(premises.join(" "))));
         if lits.len() == 1 && *unsafe { nikaia_std::proven::read(&lits, (0) as usize) } == lg_term(&arena, hull) { out.push(LgClause { step, parts: vec![LgPart { id: hull, positive: true }] }); }

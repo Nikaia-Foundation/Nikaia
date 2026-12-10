@@ -59,6 +59,22 @@ fn emit_counted_turn(counts_steps: bool, opening: String?) -> String? {
 }
 
 impl EmitState {
+	/// **A loop's turn that keeps values in the region opens with a mark**
+	/// (ADR-327 D18, #3551): a `block::Turn` bound first in the body, so it
+	/// is dropped after every value of the turn, and goes back to the mark
+	/// on every way out (`continue`, `break`, `return`, a throw). `opened` is
+	/// the loop's start, as `check_core_place_in_turn` keys it.
+	fn turn_opened(ref self, opened: i64, opening: String?) -> String? {
+		if !self.facts.turn_loops.contains(opened) {
+			return opening
+		}
+		let guard: String = "let _nikaia_turn = nikaia_std::block::Turn::start();"
+		return match opening {
+			null => guard,
+			given => f"{guard} {given}",
+		}
+	}
+
 	/// Which shape a declared parameter takes at the C boundary, or `null`
 	/// where it is an ordinary value (ADR-c-boundary-v1 D5, D7).
 	fn pointer_for(

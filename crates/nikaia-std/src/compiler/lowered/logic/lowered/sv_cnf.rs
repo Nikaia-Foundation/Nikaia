@@ -479,7 +479,8 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
     }
     let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let cnf = cnf;
     texts.reserve(cnf.query.clauses.iter().size_hint().0); for clause in cnf.query.clauses.iter() {
-        let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         parts.reserve(clause.iter().size_hint().0); for l in clause.iter() {
             let l = nikaia_std::num::value(l);
             parts.push(sv_cnf_test_lit(l));

@@ -15,9 +15,10 @@ impl EmitState {
         self.emit_program_shadow_types(world, out);
         self.write_error_sums(world, out);
         for item in world.items.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             let shape = nikaia_std::index::or(self.walks_a_shape(world, &item.node), || "".into());
             if shape != "" {
-                let mut copies: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut copies: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                 for ((written, on), _) in self.facts.unrolled.iter() { if *written == shape { copies.push(nikaia_std::block::Text::from(on.to_string())); } }
                 for on in copies.iter() {
                     let walked = nikaia_std::index::or(match self.facts.walks_fields.get(nikaia_std::index::as_text(&shape)) {
@@ -133,8 +134,9 @@ impl EmitState {
     }
     pub(crate) fn emit_program_shadow_types(&self, world: &EmitWorld<'_, '_, '_, '_>, out: &mut EmitOut) {
         for (name, parameters) in shadow_types(world.words, world.items) {
-            #[allow(unused_mut)] let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-            let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics;
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            #[allow(unused_mut)] let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+            let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics;
             for i in 0..parameters.len() as i64 {
                 generics.push(format!("P{}", i));
                 fields.push(format!("    pub {}: P{},", *unsafe { nikaia_std::proven::read(&parameters, (i) as usize) }, i));

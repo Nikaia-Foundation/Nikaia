@@ -505,6 +505,7 @@ impl EmitState {
         let kind = self.kind_named(world, &walk, value);
         let ty: String = self.kind_subject(world, &walk, value);
         for arm in arms.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             let read: Option<(String, Vec<String>)> = check_reflect_arm(world.words, &arm.pattern);
             let (case, names) = match read { Some(__nikaia_value) => __nikaia_value, None => continue };
             if case != "" && case != kind { continue; }
@@ -512,7 +513,7 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
-            let mut held: Vec<(String, Option<String>)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
+            let mut held: Vec<(String, Option<String>)> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(clippy::redundant_locals)] let parts = parts;
             for at in 0..names.len() as i64 {
                 let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string());
                 if name == "_" { continue; }
@@ -927,6 +928,7 @@ impl EmitState {
         for arm in arms.iter() { if emit_match_is_list(&arm.pattern) { over_a_list = true; } }
         let else_unreachable = emit_match_else_unreachable(world, arms);
         for arm in arms.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             if else_unreachable && emit_match_is_otherwise(&arm.pattern) { continue; }
             out.push(&pad);
             if over_a_list && emit_match_is_otherwise(&arm.pattern) { out.push("#[allow(unreachable_patterns)] "); }
@@ -982,7 +984,7 @@ impl EmitState {
             if arm.guard.is_some() {
                 let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 let guard_read = self.emit_holes_names_read(world, host, guard);
-                let mut guard_copied: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let guard_read = guard_read;
+                let mut guard_copied: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(clippy::redundant_locals)] let guard_read = guard_read;
                 for name in self.emit_copied_bindings(node_key(&arm.body)) { if nikaia_std::list::contains(&guard_read, &name) { guard_copied.push(name); } }
                 if nests == 0 && !guard_copied.is_empty() {
                     out.push(" if { ");

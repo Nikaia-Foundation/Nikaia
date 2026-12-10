@@ -1136,9 +1136,10 @@ pub(crate) fn prover_pin_divisors(walk: &mut ProverWalk, expr: &Expr, scope: &Pr
                     if pinned.is_some() {
                         let mut said: Vec<String> = vec![];
                         said.reserve(read.iter().size_hint().0); for bound in read.iter() {
+                            let _nikaia_turn = nikaia_std::block::Turn::start();
                             let alts = match *nikaia_std::index::get(&scope.summed, bound) { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if alts.is_empty() { continue; }
-                            let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                            let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                             whys.reserve(alts.iter().size_hint().0); for alt in alts.iter() { whys.push(nikaia_std::block::Text::from(alt.why.to_string())); }
                             said.push(format!("`{}` is {}: {}.", unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.call, nikaia_std::index::or(pinned, || 0), nikaia_std::block::Text::from(whys.join("; "))));
                         }

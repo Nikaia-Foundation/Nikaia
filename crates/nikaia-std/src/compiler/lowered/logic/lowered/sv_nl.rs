@@ -114,11 +114,12 @@ pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &
         Some(ref s) => { if sv_nl_answers(arena, facts, goal, reals, defs, s) { return Some(s.copy_owned()); } },
     }
     for t in defs.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let v = sv_real_named(values, &t.name);
         let a = sv_real_named(values, &t.a);
         let b = sv_real_named(values, &t.b);
-        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut moved: Vec<SvRat> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut moved: Vec<SvRat> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         if t.op == "*" && t.a == t.b {
             match sv_nl_root(&v) {
                 None => { },

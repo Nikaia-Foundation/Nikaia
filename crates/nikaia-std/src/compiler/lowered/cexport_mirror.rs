@@ -69,6 +69,7 @@ pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: 
     let mut from: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members; #[allow(unused_mut, clippy::redundant_locals)] let mut into = into;
     let mut tag = 0;
     for variant in record.variants.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let path = format!("{}::{}", ty, cx_escaped(&variant.name));
         if variant.fields.is_empty() {
             into.push(format!("{} => Some({}),", tag, path));
@@ -80,9 +81,9 @@ pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: 
         let member = cx_escaped(&variant.member);
         members.push(format!("{}: {}", member, shape));
         let mut fields: String = String::from("");
-        #[allow(unused_mut)] let mut taken: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        #[allow(unused_mut)] let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut taken = taken;
-        #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut taken = taken; #[allow(unused_mut, clippy::redundant_locals)] let mut made = made;
+        #[allow(unused_mut)] let mut taken: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        #[allow(unused_mut)] let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut taken = taken;
+        #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut taken = taken; #[allow(unused_mut, clippy::redundant_locals)] let mut made = made;
         for (field, part) in variant.fields.iter() {
             let local = cx_escaped(field);
             let mut named = nikaia_std::block::Text::from(local.to_string());

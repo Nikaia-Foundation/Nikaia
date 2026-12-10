@@ -1456,8 +1456,9 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
     } } } }
     let mut round: i64 = 0;
     while !held.is_empty() && round < rules_rounds() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut failed: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        let mut batches: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut batches: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         let mut next: Vec<i64> = vec![];
         for at in 0..held.len() as i64 {
             next.push(at);

@@ -1,0 +1,41 @@
+// ADR-327 D18: `--sharing` names a function whose result ends with a loop
+// turn at every call: `leaves` is kept in a `for` turn and returned to
+// itself, so its nodes are built in the turn. `kept` is called only outside
+// any loop, which keeps D17's block; `cond` makes its tree in a `while`
+// condition, which runs outside the turn, so it keeps D17's block too.
+enum Tree {
+	Leaf,
+	Node(Tree, Tree),
+}
+
+fn leaves(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(leaves(depth - 1), leaves(depth - 1))
+}
+
+fn kept() -> Tree sync {
+	return Tree::Node(Tree::Leaf, Tree::Leaf)
+}
+
+fn cond() -> Tree sync {
+	return Tree::Node(Tree::Leaf, Tree::Leaf)
+}
+
+fn size(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + size(left) + size(right) }
+	}
+}
+
+fn main() throws {
+	let mut sum = size(kept())
+	for depth in 1..<4 {
+		sum = sum + size(leaves(depth))
+	}
+	let mut n = 0
+	while size(cond()) + n < 6 {
+		n = n + 1
+	}
+	println(f"{sum} nodes, {n} rounds")
+}

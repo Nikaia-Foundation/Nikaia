@@ -760,8 +760,9 @@ pub(crate) fn sv_sat_test_random3(n: u32, m: u32, seed: i64) -> SvQuery {
     let mut clauses: Vec<Vec<u32>> = vec![];
     let mut c: u32 = 0u32;
     while c < m {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut clause: Vec<u32> = vec![];
-        let mut vars: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut vars: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         while vars.len() < 3 {
             state = (state * 1103515245 + 12345) % 2147483648i64;
             let v = u32::try_from(state / 65536 % n as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));

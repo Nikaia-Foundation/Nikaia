@@ -4342,8 +4342,8 @@ pub(crate) fn bounding_leave_by_bounds(walk: &mut BoundsWalk, facts: &mut Bounds
     let mut lower: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut upper: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for fact in facts.facts.iter() {
-        let fact = nikaia_std::num::value(fact);
-        let mut sides: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let fact = nikaia_std::num::value(fact);
+        let mut sides: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         match walk.arena.at(fact) {
             logic::SolverTerm::Ge(a, b) => { sides.push(walk.arena.sub(a, b)); },
             logic::SolverTerm::Le(a, b) => { sides.push(walk.arena.sub(b, a)); },
@@ -8696,6 +8696,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
         }
     }
     for item in program.items.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         match &item.node {
             Item::Fn { name, generics, receiver, args, config, spread, ret_type, .. } => {
                 let name = *name; let spread = *spread;
@@ -8705,7 +8706,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
                 let ret = match ret_type { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let kind = bounding_returns_kind(ret, words);
                 let measures = bounding_returns_measures(ret, &list_fields, words);
-                let mut projections: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let measures = measures;
+                let mut projections: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(clippy::redundant_locals)] let measures = measures;
                 if kind.is_none() { projections = bounding_struct_wholes(ret, &whole_fields, words); }
                 if kind.is_none() && measures.is_empty() && projections.is_empty() { continue; }
                 let each = nikaia_std::index::or(kind, || false);
@@ -8743,6 +8744,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
                 for method in methods.iter() {
+                    let _nikaia_turn = nikaia_std::block::Turn::start();
                     match &method.node {
                         Item::Fn { name, generics, receiver, args, config, spread, ret_type, .. } => {
                             let name = *name; let spread = *spread;
@@ -8752,7 +8754,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
                             let ret = match ret_type { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let kind = bounding_returns_kind(ret, words);
                             let measures = bounding_returns_measures(ret, &list_fields, words);
-                            let mut projections: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let measures = measures;
+                            let mut projections: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(clippy::redundant_locals)] let measures = measures;
                             if kind.is_none() { projections = bounding_struct_wholes(ret, &whole_fields, words); }
                             if kind.is_none() && measures.is_empty() && projections.is_empty() { continue; }
                             let each = nikaia_std::index::or(kind, || false);

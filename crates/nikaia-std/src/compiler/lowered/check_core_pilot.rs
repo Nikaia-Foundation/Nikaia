@@ -760,6 +760,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
     let mut any = false;
     let mut agree = true;
     answered.reserve(arms.iter().size_hint().0); for arm in arms.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let read: Option<(String, Vec<String>)> = check_reflect_arm(world.words, &arm.pattern);
         let (case, names) = nikaia_std::index::or(read, || ("?".into(), vec![].into()));
         if case != "" && check_reflect_case_parts(&case) != names.len() as i64 {
@@ -770,7 +771,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         }
         #[allow(unused_mut)] let mut bounds: Vec<String> = vec![];
         if case == "Struct" || case == "Enum" { bounds.push(nikaia_std::block::Text::from(case.to_string())); }
-        let mut held: Vec<(String, Option<Vec<String>>)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
+        let mut held: Vec<(String, Option<Vec<String>>)> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
         held.reserve(names.iter().size_hint().0); for name in names.iter() {
             if name == "_" { continue; }
             held.push((nikaia_std::block::Text::from(name.to_string()), match state.type_parameters.get(nikaia_std::index::as_text(&name)) {

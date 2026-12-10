@@ -203,12 +203,13 @@ pub(crate) fn a_declaration_word(word: &str) -> bool {
 pub(crate) fn sorted_words(list: &[String]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for item in list.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut at: i64 = 0;
         let mut seen = false;
         while ((at) as usize) < out.len() && AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&out, (at) as usize) })) < AsRef::<str>::as_ref(&(item)) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
         if ((at) as usize) < out.len() && *unsafe { nikaia_std::proven::read(&out, (at) as usize) } == *item { seen = true; }
         if !seen {
-            let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
             for k in at..out.len() as i64 { rest.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&out, (k) as usize) }).to_string())); }
             while out.len() > ((at) as usize) { out.pop(); }
             out.push(nikaia_std::block::Text::from(item.to_string()));

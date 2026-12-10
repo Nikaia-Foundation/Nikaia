@@ -299,9 +299,10 @@ pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, 
     #[allow(unused_mut)] let mut found = CompareDeclared { compares: vec![], totally: vec![], hashes: vec![], uncloned: vec![] };
     let unbound: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     for name in declared.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         if !asking.clones(&Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false }, &unbound) { found.uncloned.push(nikaia_std::block::Text::from(name.to_string())); }
         if asking.implements("Eq", name) { continue; }
-        let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         if asking.payloads.contains_key(nikaia_std::index::as_text(&name)) { parts = match asking.payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue }.copy_owned(); } else if asking.structs.contains_key(nikaia_std::index::as_text(&name)) {
             let fields = match asking.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(field.ty.clone()); }

@@ -427,8 +427,12 @@ impl EmitState {
 			return
 		}
 		let placed = self.facts.placed_in_block.contains(node_key(node))
+		// **Or in its loop turn's region** (ADR-327 D18, #3551).
+		let place: String = if self.facts.placed_in_turn.contains(node_key(node)) { "Turn" } else {
+			"Block"
+		}
 		if placed && items.len() == 0 {
-			out.push("nikaia_std::block::list(nikaia_std::block::Place::Block)")
+			out.push(f"nikaia_std::block::list(nikaia_std::block::Place::{place})")
 			return
 		}
 		if placed {
@@ -451,7 +455,7 @@ impl EmitState {
 				out.push(".clone()")
 			}
 		}
-		out.push(if placed { "], nikaia_std::block::Place::Block)" } else { "]" })
+		out.push(if placed { f"], nikaia_std::block::Place::{place})" } else { "]" })
 	}
 
 	/// **`[v; n]`, Rust's own spelling** (ADR-362 D1): `[v; _]` where the use
@@ -1046,7 +1050,9 @@ impl EmitState {
 		}
 		out.push(f"{owner} {{ ")
 		// **A box site placed in the block** (ADR-327 D16, #2406).
-		let boxed_built: String = if self.facts.placed_in_block.contains(node_key(node)) {
+		let boxed_built: String = if self.facts.placed_in_turn.contains(node_key(node)) {
+			"turned"
+		} else if self.facts.placed_in_block.contains(node_key(node)) {
 			"placed"
 		} else {
 			"new"

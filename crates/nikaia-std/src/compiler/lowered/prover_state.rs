@@ -757,9 +757,10 @@ pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, re
     let values = nikaia_std::index::or(model(&arena, facts, falsum), || collections::BTreeMap::new().into());
     let mut notes: Vec<String> = vec![];
     notes.reserve(read.iter().size_hint().0); for bound in read.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let alts = match *nikaia_std::index::get(&scope.summed, bound) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if alts.is_empty() { continue; }
-        let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         whys.reserve(alts.iter().size_hint().0); for alt in alts.iter() { whys.push(nikaia_std::block::Text::from(alt.why.to_string())); }
         let call = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.call.to_string());
         let how = nikaia_std::block::Text::from(whys.join("; "));

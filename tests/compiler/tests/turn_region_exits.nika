@@ -1,0 +1,79 @@
+// ADR-327 D18: a loop turn that builds in the region gives it back on every
+// way out - the end of the turn, `continue`, `break`, `return` and a call
+// that hands an error up - so the thread's bytes in use (ADR-400 D2) are
+// what they were before the loop, whichever way it was left. Read before
+// printing, since printing may allocate.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, Tree),
+}
+
+// Built in the turn: every caller keeps the tree in a loop's turn.
+fn grow(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(grow(depth - 1), grow(depth - 1))
+}
+
+fn count(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + count(left) + count(right) }
+	}
+}
+
+/// Turns that continue and break, then the nodes counted.
+fn skip_and_stop() -> i64 {
+	let mut sum = 0
+	for i in 0..<100 {
+		let names: Vec[i64] = [i, i + 1, i + 2]
+		if i % 3 == 0 { continue }
+		if i == 50 { break }
+		sum = sum + count(grow(4)) + names.len()
+	}
+	return sum
+}
+
+/// A turn that returns from inside the loop.
+fn leave_early() -> i64 {
+	for i in 0..<100 {
+		let nodes = count(grow(5))
+		let words = f"turn {i}"
+		if i == 7 { return nodes + words.len() }
+	}
+	return 0
+}
+
+struct Stopped { at: i64 }
+impl Error for Stopped { fn message(ref self) -> String { return f"stopped at {self.at}" } }
+
+fn checked(i: i64, stop: i64) -> i64 throws {
+	if i == stop { throw Stopped { at: i } }
+	return i
+}
+
+/// A turn whose throwing call hands its error up.
+fn fail_at(stop: i64) -> i64 throws {
+	let mut sum = 0
+	for i in 0..<100 {
+		sum = sum + count(grow(3)) + checked(i, stop)
+	}
+	return sum
+}
+
+fn failing() -> i64 {
+	return fail_at(9) catch { -1 }
+}
+
+fn main() throws {
+	let before = mem::usage()
+	let a = skip_and_stop()
+	let b = leave_early()
+	let c = failing()
+	let held = mem::usage() - before
+	println(f"skip and stop: {a}")
+	println(f"leave early: {b}")
+	println(f"failing: {c}")
+	println(f"held after the loops: {held}")
+}

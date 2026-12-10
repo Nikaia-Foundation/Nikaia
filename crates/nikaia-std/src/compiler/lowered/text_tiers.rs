@@ -6746,9 +6746,9 @@ pub(crate) fn tw_tiers(decided: &TextTiers) -> collections::BTreeMap<(i64, Strin
         tiers.insert(tw_key(&position.owner, &position.path), tier);
     }
     for (at, target) in decided.adopted.iter() {
-        let at = nikaia_std::num::value(at);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let at = nikaia_std::num::value(at);
         let owner = tw_key(&target.owner, &no_path());
-        let mut inherited: Vec<(Vec<i64>, Tier)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut inherited: Vec<(Vec<i64>, Tier)> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         for (key, tier) in tiers.iter() {
             let tier = *tier;
             if key.0 == owner.0 && key.1 == owner.1 && key.2 == owner.2 && key.3 == owner.3 { inherited.push((key.4.copy_owned(), tier)); }

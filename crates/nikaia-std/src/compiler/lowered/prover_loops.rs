@@ -1018,9 +1018,10 @@ pub(crate) fn loop_projected(facts: &[Form], state: &[String], directions: &coll
         now.push(bound.clone());
     }
     for x in gone.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut kept: Vec<Form> = vec![];
-        let mut ups: Vec<Form> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut downs: Vec<Form> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut ups: Vec<Form> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut downs: Vec<Form> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         for f in now.iter() {
             let cx = nikaia_std::index::or(f.vars.get(nikaia_std::index::as_text(&x)), || 0);
             if cx > 0 { ups.push(f.clone()); } else if cx < 0 { downs.push(f.clone()); } else { kept.push(f.clone()); }

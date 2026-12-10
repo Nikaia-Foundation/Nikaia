@@ -124,6 +124,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     let mut all: Vec<CxEntry> = found.copy_owned();
     let mut index: i64 = 0;
     while ((index) as usize) < handles.len() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         if !*unsafe { nikaia_std::proven::read(&held, (index) as usize) } {
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             continue;
@@ -136,8 +137,8 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
             continue;
         }
         let ty = nikaia_std::block::Text::from(handle.name.to_string());
-        #[allow(unused_mut)] let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut arms = arms;
+        #[allow(unused_mut)] let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut arms = arms;
         for variant in handle.variants.iter() {
             arms.push(format!("{} => ({}_Kind::{}, \"{}\"),", variant.pattern, ty, cx_escaped(&variant.name), variant.name));
             names.push(cx_escaped(&variant.name));
@@ -207,9 +208,10 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     }
     at = 0;
     while at < plains.len() as i64 {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         if *unsafe { nikaia_std::proven::read(&build.crossing, (at) as usize) } {
             let plain = unsafe { nikaia_std::proven::read(&plains, (at) as usize) };
-            let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
             let mut number = 0;
             values.reserve(plain.variants.iter().size_hint().0); for variant in plain.variants.iter() {
                 values.push(format!("    {}_{}_{} = {}", upper, plain.stem, nikaia_std::block::Text::from(variant.to_uppercase()), number));
@@ -264,8 +266,9 @@ pub(crate) fn cx_record_type(record: &CxRecord, ctx: &CxCtx) -> String {
         }
         #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         members.reserve(record.variants.iter().size_hint().0); for variant in record.variants.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             if variant.fields.is_empty() { continue; }
-            let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
             fields.reserve(variant.fields.iter().size_hint().0); for (field, part) in variant.fields.iter() { fields.push(cx_c_field(field, part, ctx)); }
             members.push(format!("        struct {{ {} }} {};", nikaia_std::block::Text::from(fields.join(" ")), variant.member));
         }

@@ -69,8 +69,9 @@ pub fn resolve(surface: &mut Surface) {
                 }
             } else {
                 for base in bases(export) {
+                    let _nikaia_turn = nikaia_std::block::Turn::start();
                     let under = format!("{}::", base);
-                    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                     for path in surface.offers.iter() {
                         let rest = directly_under(path, &under);
                         if rest.is_some() { names.push(nikaia_std::index::or(rest, || "".into())); }

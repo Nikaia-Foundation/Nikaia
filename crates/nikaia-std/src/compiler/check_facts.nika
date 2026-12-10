@@ -551,6 +551,15 @@ pub struct CheckFacts {
 	/// (D16, #2406), by a variant call's callee or a struct literal: the
 	/// emitter writes `Boxed::placed` there (`check_core_place_boxes`).
 	pub placed_in_block: collections::BTreeSet[i64],
+	/// **The sites of `placed_in_block` that end with their loop turn**
+	/// (ADR-327 D18, #3551), by the same keys: the emitter writes
+	/// `Place::Turn` there (`Boxed::turned`, `block::list(Place::Turn)`).
+	pub placed_in_turn: collections::BTreeSet[i64],
+	/// **The loops whose turn takes a mark of the region** (ADR-327 D18),
+	/// by the loop's start: a turn-local site stands in the body, or a call
+	/// of a turn-local function. The emitter opens the body with a
+	/// `block::Turn`, which goes back to the mark on every way out.
+	pub turn_loops: collections::BTreeSet[i64],
 	/// **The lists of views a `let` binds what they may view after** (#490),
 	/// by the `let`'s start, with whether the list's `let` said `mut`: the
 	/// emitter binds each list again right after it, so the list is dropped
@@ -1426,6 +1435,8 @@ impl CheckFacts {
 			view_list_drops: collections::BTreeMap(),
 			view_list_assigns: collections::BTreeSet(),
 			placed_in_block: collections::BTreeSet(),
+			placed_in_turn: collections::BTreeSet(),
+			turn_loops: collections::BTreeSet(),
 			view_list_rebinds: collections::BTreeMap(),
 			view_list_rebound: collections::BTreeSet(),
 			counted: collections::BTreeSet(),

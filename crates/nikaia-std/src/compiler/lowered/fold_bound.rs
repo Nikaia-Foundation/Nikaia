@@ -1393,6 +1393,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
     for (f, _) in init.sites.iter() { fields.insert(nikaia_std::block::Text::from(f.to_string())); }
     let mut out: Vec<i64> = vec![];
     for field in fields.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         if step.dead.contains(nikaia_std::index::as_text(&field)) || init.dead.contains(nikaia_std::index::as_text(&field)) { continue; }
         let k = nikaia_std::index::or(step.k.get(nikaia_std::index::as_text(&field)), || 0u64);
         let k0 = nikaia_std::index::or(init.k.get(nikaia_std::index::as_text(&field)), || 0u64);
@@ -1415,7 +1416,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         if spec.parallel { pieces = 0; }
         let grown = match k.checked_mul(steps) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let bound = match grown.checked_add(k0 * pieces) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let mut sites: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut sites: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         sites.extend(fb_vec_of(&step.sites, field));
         sites.extend(fb_vec_of(&merge.sites, field));
         sites.extend(fb_vec_of(&init.sites, field));

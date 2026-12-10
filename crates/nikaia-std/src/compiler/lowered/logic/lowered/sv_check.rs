@@ -341,14 +341,14 @@ pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u
         touched.push(l);
     }
     touched.reserve(hints.iter().size_hint().0); for h in hints.iter() {
-        let h = nikaia_std::num::value(h);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let h = nikaia_std::num::value(h);
         let at = h as i64;
         if at >= entries.len() as i64 { return format!("hint {} is no earlier entry", h); }
         let clause = match unsafe { nikaia_std::proven::read(&entries, (at) as usize) } {
             SvEntry::Clause(c) => c,
             _ => return format!("hint {} is no clause", h),
         };
-        let mut open: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut open: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         for l in clause.iter() {
             let l = nikaia_std::num::value(l);
             let v = sv_value(&value, l);

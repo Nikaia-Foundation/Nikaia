@@ -338,10 +338,10 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
     let mut p_ids: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     let mut n_ids: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for h in clause.iter() {
-        let h = nikaia_std::num::value(h);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let h = nikaia_std::num::value(h);
         let a = (sv_not(h) / 2u32) as i64;
         let n = (*nikaia_std::index::get(&short_lit, nikaia_std::index::at(a))).len() as i64;
-        let mut rows: Vec<SvBound> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut rows: Vec<SvBound> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         let mut second: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         for k in 0..n {
             let r = match book.lit_bound(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }, nikaia_std::index::at(k))) { Some(__nikaia_value) => __nikaia_value, None => return true };

@@ -1,7 +1,7 @@
 # task-block
 
 A task's memory block ([ADR-327](../../../docs/specification/adr/adr-327.md)
-D4, D5, D10, D12, D15; #490 step 3): a chain of segments up to the task's
+D4, D5, D10, D12, D15, D18; #490 step 3): a chain of segments up to the task's
 budget, each 16 pages of 4 KiB counting what it holds, and the lists and text whose growth the block may refuse. One
 dependency, `allocator-api2` (`Vec<T, A>` on stable Rust); the features
 `collect`, `tether` and `rayon` add the traits of `winnow-grammar`, `tether`
@@ -20,6 +20,14 @@ push(&mut xs, 7);                   // a full block ends the task, here
   where no task runs), or `Outside`, `std`'s global allocator. Where a value
   is freed is decided by its address: inside the running task's block it goes
   back to the block, anywhere else to the global allocator.
+* **`Place::Turn` is a loop turn's region** (D18): a bump region of 16 KiB
+  (four pages, taken at the task's first turn and held with its block);
+  `Turn::start()` (or `turn_mark()`) marks it where a turn begins, and its
+  drop (`turn_reset`) goes back to the mark on every way out of the turn. A
+  cut is never freed one by one: its free does nothing, the reset gives back
+  the turn's bytes whole. A full region takes a chunk of whole segments,
+  within the budget, given back by the reset past it. Where no turn is open
+  a turn cut goes to the pages, outside where no task runs.
 * **A full block refuses** (`AllocError`); `push`, `reserve` and `extend` end
   the task in the cold `full`, outside the allocator (D6). A plain
   `Vec::push` on a refusal would abort the process, so every growth goes
@@ -99,7 +107,13 @@ push(&mut xs, 7);                   // a full block ends the task, here
 | `impl Send`, `Sync for Boxed<T>` | a box's raw pointer crosses threads | a `Boxed<T>` owns its `T` alone, as a `Box<T>` does; a placed box crosses to no other task (D9), an outside one is the global allocator's, which any thread frees; a shared box hands out only `&T` |
 | `Boxed::at` | `ptr.write(value)` | fresh memory with `T`'s layout from `Place::allocate`, written once |
 | `Boxed::into_inner`, `Drop for Boxed` | `ptr.read()` or `drop_in_place`, then `free` | the value was written at construction; it is read or dropped once (`into_inner` takes the box into `ManuallyDrop`), and the memory freed once after |
-| `free` (from `Boxed`) | `Place::Block.deallocate` | it frees by the address (D16): a cut of the running block goes back to it, any other pointer to the global allocator, which allocated it; a placed box is freed while its task is polled (D9) |
+| `free` (from `Boxed`) | `Place::Turn.deallocate` | it frees by the address (D16): a cut of the turn region goes with its turn (D18), a cut of the running block goes back to it, any other pointer to the global allocator, which allocated it; a placed box is freed while its task is polled (D9) |
+| `Block::bump` | `base.add(at)` | `at + size` is checked against `turn_end`, the length of the space `turn_base` starts: the region's own four pages (a run of the block's) or a chunk of whole segments, both live while a turn is open |
+| `Block::chunk` | `System.alloc(run_layout(n))` for a chunk of more than a segment; the chain's `extra`, the block's `chunks` and `turn_numbered` (`UnsafeCell`) as `&mut` | the layout has a non-zero size and a null answer is a refusal; the cells are reached only by the thread that polls the task, each borrow ending before anything reaches the block again |
+| `Block::in_chunk`, `turn_reset`, `give_chunks` | the block's `chunks`, `turn_numbered` and `chain` as `&` or `&mut` | as `Block::chunk`; `give_chunk` touches neither |
+| `give_chunk` (from `give_chunks`, `Drop for Block`) | `System.dealloc(start, run_layout(n))` | a chunk of more than a segment was allocated with that layout and is given back once: by the reset of the turn that took it, or with the block; a chunk of one segment goes back through `hand_back` |
+| `Place::grow` (a turn cut) | `copy_nonoverlapping(ptr, moved, old)` | a cut grows in place only where it is the last of the open turn (`Block::turn_grow`); any other is copied to a fresh cut of the pages (`Place::Block`), so an inner turn's reset never takes back an outer cut's growth: both are live cuts of at least `old` bytes, and the old cut is not reused before its turn ends |
+| `Place::deallocate` of a turn cut | nothing is freed | a cut of the turn region (`in_turn`: its own space or a chunk of an open turn) goes back whole with its turn (ADR-327 D18); the compiler places in `Place::Turn` only what ends with the turn, so nothing reads it after the reset |
 | `Deref`, `DerefMut for Boxed` | `NonNull::as_ref`, `as_mut` | a live box holds a written value, and the borrow is the box's |
 
 ## How it is checked

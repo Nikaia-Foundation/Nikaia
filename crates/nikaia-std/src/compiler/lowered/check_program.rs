@@ -169,6 +169,7 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, span: &Span, name: &str, on: &str, fields: &[FieldContract]) {
     for field in fields.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let before = state.findings.len() as i64;
         let outer: Option<CheckUnrolling> = match state.flow.unrolling.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -195,7 +196,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             None => None,
         }, || "T".into());
         let said = format!("This happened while going through `{}::{}` for `{}`, at the {} `{}`.", walker, member, on, one, field.name);
-        let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         let mut next = before;
         while next < state.findings.len() as i64 {
             let mut found = (*nikaia_std::index::get(&state.findings, nikaia_std::index::at(next))).clone();
@@ -239,7 +240,8 @@ pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: 
 pub(crate) fn check_program_field_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     let mut walked: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
     loop {
-        let mut pending: Vec<(String, String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let mut pending: Vec<(String, String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         for ((name, on), fields) in state.facts.field_copies.iter() { if !walked.contains(&(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()))) { pending.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned())); } }
         if pending.is_empty() { break; }
         for (name, on, fields) in pending.iter() {

@@ -854,6 +854,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
     let mut chunks: Vec<Vec<ProgramTest>> = nikaia_std::block::List::from_array_in([wanted], nikaia_std::block::Place::Block);
     let mut made: i64 = 0;
     while !chunks.is_empty() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let chunk = match chunks.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         let dir = nikaia_std::fs::path::join(&(own), std::path::Path::new(&(format!("batch-{}", made))));
         made = made + 1;
@@ -861,7 +862,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
         fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, nikaia_std::block::Text::from(manifest.to_string()), false, true).await?;
         project_tests_contracts_copied(root, &nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))).await?;
         fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))), &fs::Root::Anywhere, project_tests_batch_carrier(), false, true).await?;
-        let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         fs::create_dir(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))), &fs::Root::Anywhere, true)?;
         let programs = fs::Root::Dir(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))));
         lines.reserve(chunk.iter().size_hint().0); for program in chunk.iter() {

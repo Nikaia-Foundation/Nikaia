@@ -110,13 +110,14 @@ pub(crate) fn reach_last_segment(key: &str) -> String {
 pub(crate) fn reach_edges_of(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, pausing: &collections::BTreeSet<String>, by_last: &collections::BTreeMap<String, Vec<String>>, body: &Block) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for expr in visited_in_block(body) {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         match expr {
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 match func {
                     Expr::Variable(name, _) => { let name = *name; reach_note(aliases, pausing, by_last, &nikaia_std::block::Text::from(words.resolve(name).to_string()), &mut out); },
                     Expr::Path(segments, _) => {
-                        let mut joined: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                        let mut joined: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                         joined.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
                             let segment = *segment;
                             joined.push(nikaia_std::block::Text::from(words.resolve(segment).to_string()));

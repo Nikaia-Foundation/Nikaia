@@ -47,7 +47,7 @@
 use allocator_api2::alloc::{AllocError, Allocator, Global, Layout};
 use std::alloc::{GlobalAlloc, System};
 use std::cell::{Cell, UnsafeCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -105,7 +105,39 @@ pub struct Block {
     /// handed over. A free counts against whoever runs, so it may go below
     /// zero where a task frees what another built.
     outside: Cell<isize>,
+    /// **The turn region** (ADR-327 D18): the space a [`Place::Turn`] cut
+    /// is bumped from, null where no turn of the task is open (its cuts then
+    /// go to the pages).
+    turn_base: Cell<*mut u8>,
+    /// How far into `turn_base` the turn's cuts have come.
+    turn_at: Cell<usize>,
+    /// Where `turn_base`'s space ends, 0 where no turn is open.
+    turn_end: Cell<usize>,
+    /// Where in `turn_base` the last turn cut starts, which may grow where
+    /// it is.
+    turn_last: Cell<usize>,
+    /// The bytes cut from the region since the block began, for the
+    /// thread's tally (ADR-400 D2): a reset gives back what its turn cut.
+    turn_bytes: Cell<usize>,
+    /// The region's own 16 KiB, a run of four pages taken at the task's
+    /// first turn and held with the block; null until then.
+    turn_space: Cell<*mut u8>,
+    /// How many chunks the open turns hold (the spill): 0 on the hot path.
+    turn_chunks: Cell<usize>,
+    /// The chunks themselves, where each starts and how many segments it
+    /// is; reached only where a region is full or a chunk is asked for.
+    chunks: UnsafeCell<Vec<(*mut u8, usize)>>,
+    /// The numbers of the chunks that are one segment, aligned to it: a
+    /// free looks its address up in one step, however many chunks a turn
+    /// took (a tree of many chunks freed node by node).
+    turn_numbered: UnsafeCell<HashSet<usize, BuildHasherDefault<Numbers>>>,
+    /// How many chunks are runs of more than one segment, for a value over
+    /// a segment, which only a walk of the chunks finds.
+    turn_runs: Cell<usize>,
 }
+
+/// **The region's own space** (ADR-327 D18): four D12 pages.
+pub const TURN: usize = 4 * PAGE;
 
 /// **A block's other segments** (D15): reached only on the cold paths.
 struct Chain {
@@ -307,6 +339,16 @@ impl Block {
                 runs: Vec::new(),
             }),
             outside: Cell::new(0),
+            turn_base: Cell::new(std::ptr::null_mut()),
+            turn_at: Cell::new(0),
+            turn_end: Cell::new(0),
+            turn_last: Cell::new(usize::MAX),
+            turn_bytes: Cell::new(0),
+            turn_space: Cell::new(std::ptr::null_mut()),
+            turn_chunks: Cell::new(0),
+            chunks: UnsafeCell::new(Vec::new()),
+            turn_numbered: UnsafeCell::new(HashSet::default()),
+            turn_runs: Cell::new(0),
         }
     }
 
@@ -791,10 +833,288 @@ impl Block {
     }
 }
 
+/// **Give a chunk of the turn region back** (ADR-327 D18): a segment to the
+/// spares, a run of them to the system.
+fn give_chunk(start: *mut u8, segments: usize) {
+    if segments == 1 {
+        hand_back(start);
+    } else {
+        // SAFETY: a chunk of more than a segment was allocated with this
+        // layout, and is given back once: by the reset past it, or with the
+        // block.
+        unsafe { System.dealloc(start, run_layout(segments)) };
+        SEGMENTS.fetch_sub(segments, Ordering::Relaxed);
+    }
+}
+
+/// **Where the turn region stood when a turn began** (ADR-327 D18): the turn
+/// goes back to it at its end, on every way out. Numbers only, so it may be
+/// held across an `await`: the space bumped from is the newest of the
+/// `chunks` the mark saw, else the region's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TurnMark {
+    at: usize,
+    end: usize,
+    bytes: usize,
+    chunks: usize,
+}
+
+impl Block {
+    /// `size` bytes aligned to `align` from the turn region, the pages where
+    /// no turn is open; `None` where the block has no room.
+    #[inline(always)]
+    fn bump(&self, size: usize, align: usize) -> Option<*mut u8> {
+        let base = self.turn_base.get();
+        let at = (base.addr() + self.turn_at.get()).next_multiple_of(align) - base.addr();
+        if at + size <= self.turn_end.get() {
+            self.turn_at.set(at + size);
+            self.turn_last.set(at);
+            self.turn_bytes.set(self.turn_bytes.get() + size);
+            // SAFETY: `at + size` is inside the region's space, which is
+            // live while its turn is open.
+            return Some(unsafe { base.add(at) });
+        }
+        self.bump_slow(size, align)
+    }
+
+    /// The region is full, or no turn is open.
+    #[cold]
+    #[inline(never)]
+    fn bump_slow(&self, size: usize, align: usize) -> Option<*mut u8> {
+        if self.turn_end.get() == 0 {
+            return self.take(size, align);
+        }
+        let segments = (size + align).div_ceil(BLOCK);
+        let chunk = self.chunk(segments)?;
+        self.turn_base.set(chunk);
+        self.turn_at.set(0);
+        self.turn_end.set(segments * BLOCK);
+        self.turn_last.set(usize::MAX);
+        self.bump(size, align)
+    }
+
+    /// **A chunk of `segments` whole segments for the region** (ADR-327
+    /// D18), within the budget as the chain's segments are (D15).
+    #[cold]
+    #[inline(never)]
+    fn chunk(&self, segments: usize) -> Option<*mut u8> {
+        self.settle();
+        {
+            // SAFETY: as in `next`; the borrow ends in this block.
+            let chain = unsafe { &mut *self.chain.get() };
+            let held = usize::from(!self.start.get().is_null()) + chain.extra;
+            if (held + segments) * BLOCK + self.held_outside() > chain.budget * BLOCK {
+                return None;
+            }
+        }
+        let memory = if segments == 1 {
+            segment()
+        } else {
+            // SAFETY: the layout has a size.
+            let memory = unsafe { System.alloc(run_layout(segments)) };
+            if !memory.is_null() {
+                SEGMENTS.fetch_add(segments, Ordering::Relaxed);
+            }
+            memory
+        };
+        if memory.is_null() {
+            return None;
+        }
+        // SAFETY: as in `next`; the chunks are reached only through their
+        // block, by the thread that polls its task, one borrow at a time.
+        unsafe {
+            (*self.chain.get()).extra += segments;
+            (*self.chunks.get()).push((memory, segments));
+            if segments == 1 {
+                (*self.turn_numbered.get()).insert(number(memory));
+            } else {
+                self.turn_runs.set(self.turn_runs.get() + 1);
+            }
+        }
+        self.turn_chunks.set(self.turn_chunks.get() + 1);
+        Some(memory)
+    }
+
+    /// **Whether `ptr` is a cut of the turn region**: its own space or a
+    /// chunk of an open turn.
+    #[inline(always)]
+    fn in_turn(&self, ptr: *mut u8) -> bool {
+        let space = self.turn_space.get();
+        (!space.is_null() && ptr.addr().wrapping_sub(space.addr()) < TURN)
+            || (self.turn_chunks.get() != 0 && self.in_chunk(ptr))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn in_chunk(&self, ptr: *mut u8) -> bool {
+        // SAFETY: as in `chunk`; only read.
+        if unsafe { (*self.turn_numbered.get()).contains(&number(ptr)) } {
+            return true;
+        }
+        // SAFETY: as in `chunk`; only read.
+        let chunks = unsafe { &*self.chunks.get() };
+        self.turn_runs.get() != 0
+            && chunks
+                .iter()
+                .any(|&(start, n)| n > 1 && ptr >= start && ptr.addr() < start.addr() + n * BLOCK)
+    }
+
+    /// **A turn begins** (ADR-327 D18): where the region stands now; the
+    /// first turn of no open one starts the region over, taking its space
+    /// first where the block has none yet.
+    #[inline]
+    fn turn_mark(&self) -> TurnMark {
+        let mark = TurnMark {
+            at: self.turn_at.get(),
+            end: self.turn_end.get(),
+            bytes: self.turn_bytes.get(),
+            chunks: self.turn_chunks.get(),
+        };
+        if mark.end == 0 {
+            self.open_region();
+        }
+        // A cut from before the mark never grows in place: the turn's reset
+        // would take its growth back.
+        self.turn_last.set(usize::MAX);
+        mark
+    }
+
+    /// The first turn of no open one: the region from its start. Where the
+    /// block has no room for its space, the turn's cuts go to the pages.
+    #[inline]
+    fn open_region(&self) {
+        if self.turn_space.get().is_null() {
+            self.take_space();
+        }
+        let space = self.turn_space.get();
+        if !space.is_null() {
+            self.turn_base.set(space);
+            self.turn_at.set(0);
+            self.turn_end.set(TURN);
+            self.turn_last.set(usize::MAX);
+        }
+    }
+
+    /// The region's space, taken once and held with the block.
+    #[cold]
+    #[inline(never)]
+    fn take_space(&self) {
+        if let Some(space) = self.take(TURN, PAGE) {
+            self.turn_space.set(space);
+        }
+    }
+
+    /// **A turn ends** (ADR-327 D18): the region back where `mark` found it,
+    /// the chunks taken since given back, and the bytes cut since taken off
+    /// the thread's tally.
+    #[inline]
+    fn turn_reset(&self, mark: TurnMark) {
+        if self.turn_chunks.get() > mark.chunks {
+            self.give_chunks(mark.chunks);
+        }
+        let cut = self.turn_bytes.get().wrapping_sub(mark.bytes);
+        if cut != 0 {
+            tally(false, -cut.cast_signed());
+            self.turn_bytes.set(mark.bytes);
+        }
+        let base = if mark.end == 0 {
+            std::ptr::null_mut()
+        } else if mark.chunks == 0 {
+            self.turn_space.get()
+        } else {
+            // SAFETY: as in `chunk`; only read.
+            unsafe { (&*self.chunks.get())[mark.chunks - 1].0 }
+        };
+        self.turn_base.set(base);
+        self.turn_at.set(mark.at);
+        self.turn_end.set(mark.end);
+        self.turn_last.set(usize::MAX);
+    }
+
+    /// Give back the chunks past the first `keep`.
+    #[cold]
+    #[inline(never)]
+    fn give_chunks(&self, keep: usize) {
+        // SAFETY: as in `chunk`; the borrows end in this function, and
+        // `give_chunk` does not reach the block.
+        let chunks = unsafe { &mut *self.chunks.get() };
+        let chain = unsafe { &mut *self.chain.get() };
+        // SAFETY: as above.
+        let numbered = unsafe { &mut *self.turn_numbered.get() };
+        for (start, segments) in chunks.drain(keep..) {
+            chain.extra -= segments;
+            if segments == 1 {
+                numbered.remove(&number(start));
+            } else {
+                self.turn_runs.set(self.turn_runs.get() - 1);
+            }
+            give_chunk(start, segments);
+        }
+        self.turn_chunks.set(keep);
+    }
+
+    /// Grow the region cut at `ptr` from `old` to `new` bytes: in place where
+    /// it is the last cut and the space has room, else bumped anew, with one
+    /// copy; the old cut goes with its turn.
+    #[inline]
+    fn turn_grow(&self, ptr: *mut u8, old: usize, new: usize) -> bool {
+        let base = self.turn_base.get();
+        let at = ptr.addr().wrapping_sub(base.addr());
+        if at == self.turn_last.get() && at + new <= self.turn_end.get() {
+            self.turn_at.set(at + new);
+            self.turn_bytes
+                .set(self.turn_bytes.get().wrapping_add(new).wrapping_sub(old));
+            return true;
+        }
+        false
+    }
+}
+
+/// **A turn begins** (ADR-327 D18): the mark its end goes back to. Outside
+/// every task a mark of nothing.
+#[inline]
+pub fn turn_mark() -> TurnMark {
+    current().map_or(TurnMark::default(), Block::turn_mark)
+}
+
+/// **A turn ends** (ADR-327 D18), on every way out: the region back to
+/// `mark`, everything cut from it since given back whole.
+#[inline]
+pub fn turn_reset(mark: TurnMark) {
+    if let Some(block) = current() {
+        block.turn_reset(mark);
+    }
+}
+
+/// **A loop turn's region** (ADR-327 D18): a mark taken where the guard is
+/// made, gone back to where it is dropped, so every way out of the turn
+/// (`continue`, `break`, `return`, a throw, an unwind) resets it. Declared
+/// first in the turn, it is dropped after every value the turn built.
+pub struct Turn(TurnMark);
+
+impl Turn {
+    /// A turn begins.
+    #[inline]
+    #[must_use]
+    pub fn start() -> Turn {
+        Turn(turn_mark())
+    }
+}
+
+impl Drop for Turn {
+    #[inline]
+    fn drop(&mut self) {
+        turn_reset(self.0);
+    }
+}
+
 /// **A task's block hands its memory back whole** when the task is over, to
 /// the thread's spares or the system, every segment of the chain.
 impl Drop for Block {
     fn drop(&mut self) {
+        for (start, segments) in self.chunks.get_mut().drain(..) {
+            give_chunk(start, segments);
+        }
         let memory = self.start.get();
         if memory.is_null() {
             return;
@@ -994,6 +1314,11 @@ pub enum Place {
     Outside,
     /// The running task's block; outside where no task runs.
     Block,
+    /// **The open loop turn's region of the running task's block** (ADR-327
+    /// D18): bumped, and given back whole when the turn ends, never one by
+    /// one; the block's pages where no turn is open, outside where no task
+    /// runs.
+    Turn,
 }
 
 /// A block's answer as an allocator's.
@@ -1014,7 +1339,7 @@ impl Place {
     #[inline(always)]
     fn block<'a>(self) -> Option<&'a Block> {
         match self {
-            Place::Block => current(),
+            Place::Block | Place::Turn => current(),
             Place::Outside => None,
         }
     }
@@ -1023,8 +1348,9 @@ impl Place {
     /// places.
     #[inline(always)]
     pub fn holds(self, ptr: *mut u8) -> bool {
-        self.block()
-            .is_some_and(|block| block.ours(ptr) || block.chained(ptr))
+        self.block().is_some_and(|block| {
+            (self == Place::Turn && block.in_turn(ptr)) || block.ours(ptr) || block.chained(ptr)
+        })
     }
 }
 
@@ -1036,7 +1362,11 @@ unsafe impl Allocator for Place {
     fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
         match self.block() {
             Some(block) if layout.size() != 0 && layout.align() <= PAGE => {
-                let taken = block.take(layout.size(), layout.align());
+                let taken = if *self == Place::Turn {
+                    block.bump(layout.size(), layout.align())
+                } else {
+                    block.take(layout.size(), layout.align())
+                };
                 if taken.is_some() {
                     // A request for memory, met by the block (ADR-400 D1);
                     // the global allocator's are counted by `Counting`.
@@ -1069,6 +1399,8 @@ unsafe impl Allocator for Place {
     unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
         let at = ptr.as_ptr();
         match self.block() {
+            // A cut of the turn region goes with its turn (D18).
+            Some(block) if *self == Place::Turn && block.in_turn(at) => {}
             Some(block) if block.ours(at) => {
                 block.give(at, layout.size());
                 tally(false, -layout.size().cast_signed());
@@ -1089,6 +1421,28 @@ unsafe impl Allocator for Place {
         new: Layout,
     ) -> Result<NonNull<[u8]>, AllocError> {
         let at = ptr.as_ptr();
+        if *self == Place::Turn
+            && let Some(block) = self.block().filter(|block| block.in_turn(at))
+        {
+            let before = block.turn_bytes.get();
+            if new.align() <= PAGE && block.turn_grow(at, old.size(), new.size()) {
+                // What the region holds more, which its reset takes off the
+                // tally again.
+                tally(
+                    new.size() > old.size(),
+                    block.turn_bytes.get().wrapping_sub(before).cast_signed(),
+                );
+                return answered(Some(at), new.size());
+            }
+            // Not the last cut of the open turn: it may be a cut of an outer
+            // turn, which an inner turn's reset must not take back, so the
+            // grown value moves to the pages and is freed there. The old cut
+            // goes with its turn.
+            let moved = Place::Block.allocate(new)?;
+            // SAFETY: two live allocations of at least `old` bytes.
+            unsafe { std::ptr::copy_nonoverlapping(at, moved.as_ptr().cast::<u8>(), old.size()) };
+            return Ok(moved);
+        }
         let Some(block) = self
             .block()
             .filter(|block| block.ours(at) || block.chained(at))

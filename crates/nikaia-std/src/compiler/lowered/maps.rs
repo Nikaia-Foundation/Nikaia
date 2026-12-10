@@ -775,10 +775,10 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     }
     let mut out: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut b = b;
     out.reserve(classes.iter().size_hint().0); for (class, found) in classes.iter() {
-        let class = nikaia_std::num::value(class);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let class = nikaia_std::num::value(class);
         let mut labels = found.copy_owned();
         labels.sort();
-        #[allow(unused_mut)] let mut distinct: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut distinct: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         for l in labels.iter() { if distinct.is_empty() || *unsafe { nikaia_std::proven::read(&distinct, (nikaia_std::proven::sub::<i64>(distinct.len() as i64, 1)) as usize) } != *l { distinct.push(nikaia_std::block::Text::from(l.to_string())); } }
         let mut said: String = String::from("keyed"); #[allow(unused_mut, clippy::redundant_locals)] let mut distinct = distinct;
         let entry = match *nikaia_std::index::get(&how, &class) {
@@ -788,7 +788,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         if !b.all_keyed && entry.is_some() {
             let h = nikaia_std::index::or(entry, || MpHow { known: false, names: collections::BTreeSet::new() });
             if h.known {
-                let mut from: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut from: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                 from.reserve(h.names.iter().size_hint().0); for n in h.names.iter() { from.push(nikaia_std::block::Text::from(n.to_string())); }
                 said = format!("from({})", nikaia_std::block::Text::from(from.join(", ")));
             }

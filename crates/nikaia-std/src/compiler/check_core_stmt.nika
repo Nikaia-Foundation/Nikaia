@@ -9,6 +9,7 @@
 // the spawn work's `NK2109` (`a_bound_handle_is_taken`, #605).
 
 use std::collections
+use std::text
 
 /// The empty tuple, what a statement that hands nothing back is.
 fn check_core_stmt_unit() -> Ty {
@@ -6324,7 +6325,10 @@ fn check_core_place_in_block(mut state: CheckState, world: ref CheckWorld, block
 							}
 							if local {
 								match value {
-									Expr::Call { func, .. } => state.facts.placed_in_block.insert(node_key(func)),
+									Expr::Call { func, .. } => {
+										state.facts.placed_in_block.insert(node_key(func))
+										check_core_place_in_turn(state, node_key(func))
+									},
 									else => {},
 								}
 							}
@@ -6353,10 +6357,12 @@ fn check_core_place_in_block(mut state: CheckState, world: ref CheckWorld, block
 									later += 1
 								}
 								if local {
-									match value {
-										Expr::Call { func, .. } => state.facts.placed_in_block.insert(node_key(func)),
-										else => state.facts.placed_in_block.insert(node_key(value)),
+									let key = match value {
+										Expr::Call { func, .. } => node_key(func),
+										else => node_key(value),
 									}
+									state.facts.placed_in_block.insert(key)
+									check_core_place_in_turn(state, key)
 								}
 							}
 					}
@@ -6365,6 +6371,20 @@ fn check_core_place_in_block(mut state: CheckState, world: ref CheckWorld, block
 		}
 		at += 1
 	}
+}
+
+/// **A site placed in the block that ends with its loop turn** (ADR-327
+/// D18, #3551): one whose name stays in a loop's body, so the turn's end
+/// is the end of its value too. It goes in the region of the loop it
+/// stands in directly, which takes a mark at each turn; a site outside
+/// every loop, or in a closure, stays in the pages.
+fn check_core_place_in_turn(mut state: CheckState, key: i64) sync {
+	let count = state.repeats.len() as i64
+	if state.flow.loops == 0 || count == 0 || state.repeats[count - 1].what != "loop" {
+		return
+	}
+	state.facts.placed_in_turn.insert(key)
+	state.facts.turn_loops.insert(state.repeats[count - 1].opened)
 }
 
 /// Whether `value` is a list literal the emitter can place.
@@ -6908,10 +6928,18 @@ fn check_core_place_boxes(mut state: CheckState, world: ref CheckWorld, block: r
 					for (key, site) in sites {
 						if reason.len() == 0 {
 							state.facts.placed_in_block.insert(key)
-							state.facts.box_sites.insert(
-								key,
-								f"{function}: `{site}` in the block: `{name}` stays in this function",
-							)
+							check_core_place_in_turn(state, key)
+							if state.facts.placed_in_turn.contains(key) {
+								state.facts.box_sites.insert(
+									key,
+									f"{function}: `{site}` in the turn: `{name}` ends with its loop turn (ADR-327 D18)",
+								)
+							} else {
+								state.facts.box_sites.insert(
+									key,
+									f"{function}: `{site}` in the block: `{name}` stays in this function",
+								)
+							}
 						} else if !state.facts.box_sites.contains_key(key) {
 							state.facts.box_sites.insert(
 								key,
@@ -8277,6 +8305,7 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 					candidates,
 					calls,
 					sites,
+					-1,
 				)
 			},
 			Item::Impl { target, methods, .. } => {
@@ -8303,6 +8332,7 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 								candidates,
 								calls,
 								sites,
+								-1,
 							)
 						},
 						else => {},
@@ -8318,6 +8348,7 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 				candidates,
 				calls,
 				sites,
+				-1,
 			),
 			Item::Bench { name, body } => check_core_returned_block(
 				state,
@@ -8328,6 +8359,7 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 				candidates,
 				calls,
 				sites,
+				-1,
 			),
 			Item::Comptime { value, .. } => check_core_returned_leaves(
 				world,
@@ -8387,7 +8419,7 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 			}
 			let left: String? = match dest.strip_prefix("!") {
 				null => {
-					match dest.strip_prefix("<") {
+					match check_core_returned_by(dest) {
 						null => null,
 						given => if local.contains(given) { null } else {
 							f"a call in `{given}` returns it, and the result of `{given}` leaves the task"
@@ -8406,8 +8438,78 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 			}
 		}
 	}
-	for (key, site, owner) in sites {
-		if local.contains(owner) {
+	// **One level more, "turn"** (ADR-327 D18): a task-local function
+	// whose result, at every call, is kept where it was made - in a turn
+	// of a loop, or in a function whose own end comes before the end of
+	// any turn around the call - and never returned out of a loop, nor
+	// to a function that is not turn-local itself, nor made in a loop's
+	// condition, which runs outside its turn.
+	let mut turned = local.clone()
+	changed = true
+	while changed {
+		changed = false
+		for (callee, dest) in calls {
+			if !turned.contains(callee) {
+				continue
+			}
+			let left: String? = if dest == "^" {
+				"a call in a loop's condition keeps it, which runs outside the turn"
+			} else if dest.starts_with(">") {
+				f"a call in `{dest.strip_prefix(">") ?? ""}` returns it out of a loop"
+			} else {
+				match dest.strip_prefix("<") {
+					null => null,
+					given => if turned.contains(given) { null } else {
+						f"a call in `{given}` returns it, and the result of `{given}` outlives a turn"
+					},
+				}
+			}
+			match left {
+				null => {},
+				reason => {
+					turned.remove(callee)
+					why.insert(callee.clone(), reason.clone())
+					changed = true
+				},
+			}
+		}
+	}
+	// Only what a loop reaches is built in a turn: a function whose result a
+	// loop's turn keeps, or that returns to one so reached. The others keep
+	// D17's block. A loop whose body keeps the result of a turn-local call
+	// takes a mark at each turn.
+	let mut reached: collections::BTreeSet[String] = collections::BTreeSet()
+	for (callee, dest) in calls {
+		if turned.contains(callee) {
+			let opened = text::parse_i64(dest.strip_prefix("=") ?? continue) ?? continue
+			state.facts.turn_loops.insert(opened)
+			reached.insert(callee.clone())
+		}
+	}
+	changed = true
+	while changed {
+		changed = false
+		for (callee, dest) in calls {
+			if turned.contains(callee) && !reached.contains(callee) {
+				let given = dest.strip_prefix("<") ?? continue
+				if reached.contains(given) {
+					reached.insert(callee.clone())
+					changed = true
+				}
+			}
+		}
+	}
+	turned = reached
+	for (key, site, made) in sites {
+		let owner = check_core_returned_by(made) ?? made
+		if turned.contains(owner) && made.starts_with("<") {
+			state.facts.placed_in_block.insert(key)
+			state.facts.placed_in_turn.insert(key)
+			state.facts.box_sites.insert(
+				key,
+				f"{owner}: `{site}` in the turn: its result ends with a loop turn at every call (ADR-327 D18)",
+			)
+		} else if local.contains(owner) {
 			state.facts.placed_in_block.insert(key)
 			state.facts.box_sites.insert(
 				key,
@@ -8420,6 +8522,44 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 				f"{owner}: `{site}` outside: it is returned, and {reason} (ADR-327 D17)",
 			)
 		}
+	}
+}
+
+/// **Where a call's result goes, with the turn it is made in** (ADR-327
+/// D18): `turn` is the start of the loop whose body holds the call, -1
+/// outside every loop, -2 in a loop's condition. Kept in a turn is
+/// `=<start>`, kept in a condition `^`, returned out of a loop `>f`.
+fn check_core_returned_dest(dest: ref String, turn: i64) -> String sync {
+	if dest == "=" {
+		if turn == -2 {
+			return "^"
+		}
+		if turn >= 0 {
+			return f"={turn}"
+		}
+		return "="
+	}
+	return match dest.strip_prefix("<") {
+		null => dest.clone(),
+		caller => check_core_returned_from(caller, turn),
+	}
+}
+
+/// The function a site's or a call's result is returned from, `<f`, or
+/// `>f` where the return leaves a loop's turn (ADR-327 D18).
+fn check_core_returned_from(caller: ref String, turn: i64) -> String sync {
+	if turn == -1 {
+		return f"<{caller}"
+	}
+	return f">{caller}"
+}
+
+/// The function a destination returns the result from, in a turn or not;
+/// `null` where it keeps it or lets it leave.
+fn check_core_returned_by(dest: ref String) -> String? sync {
+	return match dest.strip_prefix("<") {
+		null => dest.strip_prefix(">"),
+		given => given,
 	}
 }
 
@@ -8576,6 +8716,7 @@ fn check_core_returned_block(
 	candidates: ref collections::BTreeSet[String],
 	mut calls: Vec[(String, String)],
 	mut sites: Vec[(i64, String, String)],
+	turn: i64,
 ) sync {
 	let count = block.stmts.len() as i64
 	let leaves = f"!{owner}"
@@ -8609,6 +8750,7 @@ fn check_core_returned_block(
 					candidates,
 					calls,
 					sites,
+					turn,
 				)
 			},
 			Stmt::Expr(value) => check_core_returned_expr(
@@ -8620,6 +8762,7 @@ fn check_core_returned_block(
 				candidates,
 				calls,
 				sites,
+				turn,
 			),
 			Stmt::Return(value) => {
 				match value {
@@ -8633,6 +8776,7 @@ fn check_core_returned_block(
 						candidates,
 						calls,
 						sites,
+						turn,
 					),
 				}
 			},
@@ -8646,12 +8790,49 @@ fn check_core_returned_block(
 					candidates,
 					calls,
 					sites,
+					turn,
 				)
-				check_core_returned_block(state, world, body, owner, "=", candidates, calls, sites)
+				// **A loop's body is its turn** (ADR-327 D18): what it keeps
+				// ends with the turn, by the loop's start.
+				let opened = block.stmts[at].span.start as i64
+				check_core_returned_block(
+					state,
+					world,
+					body,
+					owner,
+					"=",
+					candidates,
+					calls,
+					sites,
+					opened,
+				)
 			},
 			Stmt::While { cond, body } => {
-				check_core_returned_expr(state, world, cond, owner, "=", candidates, calls, sites)
-				check_core_returned_block(state, world, body, owner, "=", candidates, calls, sites)
+				// The condition is run before each turn opens, so what it
+				// keeps piles up in the turn around the loop: -2.
+				check_core_returned_expr(
+					state,
+					world,
+					cond,
+					owner,
+					"=",
+					candidates,
+					calls,
+					sites,
+					-2,
+				)
+				let opened = block.stmts[at].span.start as i64
+				check_core_returned_block(
+					state,
+					world,
+					body,
+					owner,
+					"=",
+					candidates,
+					calls,
+					sites,
+					opened,
+				)
 			},
 			Stmt::Assign { target, value, .. } => {
 				check_core_returned_leaves(world, target, owner, candidates, calls)
@@ -8664,6 +8845,7 @@ fn check_core_returned_block(
 					candidates,
 					calls,
 					sites,
+					turn,
 				)
 			},
 			Stmt::Comptime { value, .. } => check_core_returned_leaves(
@@ -8693,6 +8875,7 @@ fn check_core_returned_expr(
 	candidates: ref collections::BTreeSet[String],
 	mut calls: Vec[(String, String)],
 	mut sites: Vec[(i64, String, String)],
+	turn: i64,
 ) sync {
 	let leaves = f"!{owner}"
 	match expr {
@@ -8707,7 +8890,11 @@ fn check_core_returned_expr(
 					match dest.strip_prefix("<") {
 						null => {},
 						returned => {
-							sites.push((key, site.clone(), returned.clone()))
+							sites.push((
+								key,
+								site.clone(),
+								check_core_returned_from(returned, turn),
+							))
 							parts = dest.clone()
 						},
 					}
@@ -8726,7 +8913,7 @@ fn check_core_returned_expr(
 					null => check_core_returned_leaves(world, func, owner, candidates, calls),
 					named => {
 						if candidates.contains(named) {
-							calls.push((named.clone(), dest.clone()))
+							calls.push((named.clone(), check_core_returned_dest(dest, turn)))
 						}
 					},
 				}
@@ -8742,6 +8929,7 @@ fn check_core_returned_expr(
 					candidates,
 					calls,
 					sites,
+					turn,
 				)
 			}
 			for option in config {
@@ -8759,7 +8947,11 @@ fn check_core_returned_expr(
 					match dest.strip_prefix("<") {
 						null => {},
 						returned => {
-							sites.push((key, site.clone(), returned.clone()))
+							sites.push((
+								key,
+								site.clone(),
+								check_core_returned_from(returned, turn),
+							))
 							parts = dest.clone()
 						},
 					}
@@ -8775,6 +8967,7 @@ fn check_core_returned_expr(
 					candidates,
 					calls,
 					sites,
+					turn,
 				)
 			}
 		},
@@ -8790,6 +8983,7 @@ fn check_core_returned_expr(
 					candidates,
 					calls,
 					sites,
+					turn,
 				)
 			}
 			for option in config {
@@ -8810,6 +9004,7 @@ fn check_core_returned_expr(
 						candidates,
 						calls,
 						sites,
+						turn,
 					),
 				}
 				check_core_returned_expr(
@@ -8821,11 +9016,12 @@ fn check_core_returned_expr(
 					candidates,
 					calls,
 					sites,
+					turn,
 				)
 			}
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
-			check_core_returned_expr(state, world, cond, owner, "=", candidates, calls, sites)
+			check_core_returned_expr(state, world, cond, owner, "=", candidates, calls, sites, turn)
 			check_core_returned_block(
 				state,
 				world,
@@ -8835,6 +9031,7 @@ fn check_core_returned_expr(
 				candidates,
 				calls,
 				sites,
+				turn,
 			)
 			match else_branch {
 				null => {},
@@ -8847,6 +9044,7 @@ fn check_core_returned_expr(
 					candidates,
 					calls,
 					sites,
+					turn,
 				),
 			}
 		},
@@ -8859,6 +9057,7 @@ fn check_core_returned_expr(
 			candidates,
 			calls,
 			sites,
+			turn,
 		),
 		Expr::LitInterpolated { parts, .. } => {
 			for part in parts {
@@ -8872,6 +9071,7 @@ fn check_core_returned_expr(
 						candidates,
 						calls,
 						sites,
+						turn,
 					),
 					else => {},
 				}
@@ -8890,12 +9090,52 @@ fn check_core_returned_expr(
 				else => false,
 			}
 			let parts: String = if compared { "=" } else { leaves }
-			check_core_returned_expr(state, world, lhs, owner, parts, candidates, calls, sites)
-			check_core_returned_expr(state, world, rhs, owner, parts, candidates, calls, sites)
+			check_core_returned_expr(
+				state,
+				world,
+				lhs,
+				owner,
+				parts,
+				candidates,
+				calls,
+				sites,
+				turn,
+			)
+			check_core_returned_expr(
+				state,
+				world,
+				rhs,
+				owner,
+				parts,
+				candidates,
+				calls,
+				sites,
+				turn,
+			)
 		},
 		Expr::Coalesce { value, fallback, .. } => {
-			check_core_returned_expr(state, world, value, owner, dest, candidates, calls, sites)
-			check_core_returned_expr(state, world, fallback, owner, dest, candidates, calls, sites)
+			check_core_returned_expr(
+				state,
+				world,
+				value,
+				owner,
+				dest,
+				candidates,
+				calls,
+				sites,
+				turn,
+			)
+			check_core_returned_expr(
+				state,
+				world,
+				fallback,
+				owner,
+				dest,
+				candidates,
+				calls,
+				sites,
+				turn,
+			)
 		},
 		Expr::Try(inner, _) => check_core_returned_expr(
 			state,
@@ -8906,6 +9146,7 @@ fn check_core_returned_expr(
 			candidates,
 			calls,
 			sites,
+			turn,
 		),
 		Expr::Return(value, _) => {
 			match value {
@@ -8919,6 +9160,7 @@ fn check_core_returned_expr(
 					candidates,
 					calls,
 					sites,
+					turn,
 				),
 			}
 		},

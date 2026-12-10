@@ -4,6 +4,7 @@
 pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], own: &Ledger) -> Vec<Finding> {
     let mut found: Vec<Finding> = vec![];
     for item in items.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         match &item.node {
             Item::Impl { trait_name, target, methods, words } => {
                 let trait_name = *trait_name;
@@ -34,7 +35,7 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                     None => None,
                 }, || collections::BTreeSet::new().into());
                 let target_name = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
-                #[allow(unused_mut)] let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                #[allow(unused_mut)] let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, .. } => {

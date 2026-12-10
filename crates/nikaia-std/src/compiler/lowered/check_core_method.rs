@@ -826,9 +826,10 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             let item = nikaia_std::boxed::open(item);
             if check_core_method_one_item(&name) {
                 for arg in args.iter() {
+                    let _nikaia_turn = nikaia_std::block::Turn::start();
                     match arg {
                         Expr::Closure { params, .. } => {
-                            let handed: Option<Ty> = Some(Ty::Fn { params: vec![unviewed_type(item)], result: nikaia_std::block::Boxed::placed(None), is_sync: true, can_throw: false, spelled: CodeNames::none() });
+                            let handed: Option<Ty> = Some(Ty::Fn { params: vec![unviewed_type(item)], result: nikaia_std::block::Boxed::turned(None), is_sync: true, can_throw: false, spelled: CodeNames::none() });
                             check_core_ops_a_pair_split(state, world, (handed).as_ref(), params, span);
                             check_core_ops_none_named(state, (handed).as_ref(), params, span);
                         },
@@ -840,9 +841,10 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         Ty::Named { name: ref list, args: ref items, .. } => {
             if (list == "Vec" || list == "Array" || list == "List") && !items.is_empty() && check_core_method_one_item(&name) {
                 for arg in args.iter() {
+                    let _nikaia_turn = nikaia_std::block::Turn::start();
                     match arg {
                         Expr::Closure { params, .. } => {
-                            let handed: Option<Ty> = Some(Ty::Fn { params: vec![unviewed_type(unsafe { nikaia_std::proven::read(&items, (0) as usize) })], result: nikaia_std::block::Boxed::placed(None), is_sync: true, can_throw: false, spelled: CodeNames::none() });
+                            let handed: Option<Ty> = Some(Ty::Fn { params: vec![unviewed_type(unsafe { nikaia_std::proven::read(&items, (0) as usize) })], result: nikaia_std::block::Boxed::turned(None), is_sync: true, can_throw: false, spelled: CodeNames::none() });
                             check_core_ops_none_named(state, (handed).as_ref(), params, span);
                         },
                         _ => { },

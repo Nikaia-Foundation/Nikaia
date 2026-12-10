@@ -306,6 +306,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
     let mut best: Option<String> = None;
     let mut best_size: i64 = -1;
     for variant in variants.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let vname = view.text(variant.name);
         let written = format!("{}::{}", name, vname);
         let mut size: i64 = 0;
@@ -328,7 +329,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
             },
             VariantFields::Named(fields) => {
                 let mut tys: Vec<Ty> = vec![];
-                let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                 for f in fields.iter() {
                     tys.push(written_ty(view.words, view.aliases, &f.ty));
                     let fname = view.text(f.name);
@@ -366,10 +367,11 @@ pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) 
     let mut best: Option<String> = None;
     let mut best_size: i64 = -1;
     for variant in contract.variants.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let vname = nikaia_std::block::Text::from(variant.name.to_string());
         let written = format!("{}::{}", name, vname);
         let mut tys: Vec<Ty> = vec![];
-        let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         tys.reserve(variant.holds.iter().size_hint().0); for f in variant.holds.iter() {
             tys.push(f.ty.clone());
             let fname = nikaia_std::block::Text::from(f.name.to_string());

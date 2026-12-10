@@ -707,10 +707,11 @@ impl SvSimplex {
         self.gcd_row(r);
         let mut i = changed.len() as i64;
         while i > 0 {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             i = unsafe { nikaia_std::proven::sub::<i64>(i, 1) };
             let row = match made.pop() { Some(__nikaia_value) => __nikaia_value, None => return false };
             let t = *unsafe { nikaia_std::proven::read(&changed, (i) as usize) };
-            let mut long: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut long: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
             let mut m = if i > 0 { *unsafe { nikaia_std::proven::read(&left_end, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) } } else { 0 };
             while m < *unsafe { nikaia_std::proven::read(&left_end, (i) as usize) } {
                 self.col_count[nikaia_std::index::at(left[nikaia_std::index::at(m)] as i64)] -= 1;

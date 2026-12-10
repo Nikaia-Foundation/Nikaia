@@ -410,6 +410,7 @@ pub(crate) fn emit_sums_written(sums: &collections::BTreeMap<Vec<String>, String
 pub(crate) fn sums_declared_here(world: &EmitWorld<'_, '_, '_, '_>) -> collections::BTreeSet<String> {
     let mut keys: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in world.items.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         match &item.node {
             Item::Fn { name, .. } => {
                 let name = *name;
@@ -418,7 +419,7 @@ pub(crate) fn sums_declared_here(world: &EmitWorld<'_, '_, '_, '_>) -> collectio
             },
             Item::Impl { trait_name, target, methods, .. } => {
                 let trait_name = *trait_name;
-                let mut owners: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(world.words.resolve(target.name).to_string())], nikaia_std::block::Place::Block);
+                let mut owners: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(world.words.resolve(target.name).to_string())], nikaia_std::block::Place::Turn);
                 match trait_name {
                     None => { },
                     Some(named) => { owners.push(nikaia_std::block::Text::from(world.words.resolve(named).to_string())); },

@@ -66,9 +66,10 @@ pub fn could_promise(contracts: &Ledger, theirs: &collections::BTreeMap<String, 
     for (key, contract) in contracts.functions.iter() { if !of_a_dependency(key, theirs) && contract.public && inferred_sync(&contract.sync_claim) { never.push(format!("`{}`", key)); } }
     #[allow(unused_mut)] let mut through: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for (key, lambdas) in paused_by_code.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let contract = match *nikaia_std::index::get(&contracts.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if of_a_dependency(key, theirs) || !contract.public || !no_sync(&contract.sync_claim) { continue; }
-        let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         for lambda in lambdas.iter() { if !nikaia_std::list::contains(&contract.keeps, &lambda) { named.push(nikaia_std::block::Text::from(lambda.to_string())); } }
         if (named.len() as i64) == lambdas.len() as i64 { through.push(format!("`{}` (`sync({})`)", key, nikaia_std::block::Text::from(named.join(", ")))); }
     }
@@ -907,7 +908,8 @@ pub(crate) fn modules_reach_test_file(items: &[(&'static str, bool, Vec<&'static
 pub(crate) fn modules_reach_test_shown(found: &[collections::BTreeSet<String>]) -> String {
     let mut out: String = String::from("");
     for set in found.iter() {
-        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         names.reserve(set.iter().size_hint().0); for name in set.iter() { names.push(nikaia_std::block::Text::from(name.to_string())); }
         let line = nikaia_std::block::Text::from(names.join(" "));
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("[{}]\n", line)); };

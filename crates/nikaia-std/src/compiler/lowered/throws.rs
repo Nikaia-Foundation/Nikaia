@@ -833,9 +833,10 @@ pub(crate) fn named_in_match(expr: &Expr, names: &winnow_grammar::InternerContex
             let value = nikaia_std::boxed::open(value);
             if !the_error(value, names) { return; }
             for arm in arms.iter() {
+                let _nikaia_turn = nikaia_std::block::Turn::start();
                 let path = match pattern_path(&arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if path.len() < 2 { continue; }
-                let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
                 for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push(nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string())); }
                 out.insert(nikaia_std::block::Text::from(parts.join("::")));
             }

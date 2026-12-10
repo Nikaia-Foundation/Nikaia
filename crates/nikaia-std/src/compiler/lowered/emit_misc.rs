@@ -374,10 +374,11 @@ impl EmitState {
         } ::core::mem::drop(pieces);
         let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
         for part in top_level_parts(&inside) {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             let halves: Vec<&str> = part.split(": ").collect::<Vec<_>>();
             if halves.len() < 2 { continue; }
             let field = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (0) as usize) }).to_string());
-            let mut value_parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut value_parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
             for at in 1..halves.len() as i64 { value_parts.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (at) as usize) }).to_string())); }
             let value = nikaia_std::block::Text::from(value_parts.join(": "));
             let ty = emit_field_type((self.field_contract(world, &name, &field)).as_ref());

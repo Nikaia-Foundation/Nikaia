@@ -367,6 +367,7 @@ pub(crate) fn check_core_call_from_newly<H: CheckHost>(state: &mut CheckState, w
         params.reserve(signature.params.iter().size_hint().0); for (param, _) in signature.params.iter() { params.push(nikaia_std::block::Text::from(param.to_string())); }
     }
     for error in contract.fails_with.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         if !throws_given(error) { continue; }
         let inner: String = nikaia_std::block::Text::from(nikaia_std::index::or(error.strip_prefix("from("), || "").to_string());
         let param: String = nikaia_std::block::Text::from(nikaia_std::index::or(inner.strip_suffix(')'), || "").to_string());
@@ -379,7 +380,7 @@ pub(crate) fn check_core_call_from_newly<H: CheckHost>(state: &mut CheckState, w
         if at < 0 || at >= args.len() as i64 { continue; }
         let mut stored = CheckStoredCode::empty();
         check_core_places_code_into(&state, world, host, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, &mut stored);
-        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         names.reserve(stored.free.iter().size_hint().0); for name in stored.free.iter() { names.push(nikaia_std::block::Text::from(name.to_string())); }
         names.reserve(stored.resolved.iter().size_hint().0); for name in stored.resolved.iter() { names.push(nikaia_std::block::Text::from(name.to_string())); }
         for name in names.iter() {

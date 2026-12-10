@@ -58,11 +58,11 @@ pub(crate) fn touches_of(unknown: &collections::BTreeMap<String, bool>, outside:
     }
     let mut settled: collections::BTreeMap<String, Vec<Touch>> = collections::BTreeMap::new();
     for (name, holds) in known.iter() {
-        let holds = nikaia_std::num::value(holds);
+        let _nikaia_turn = nikaia_std::block::Turn::start(); let holds = nikaia_std::num::value(holds);
         if !holds { continue; }
         let mut found: Vec<Touch> = vec![];
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::Place::Block);
+        let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::Place::Turn);
         while !todo.is_empty() {
             let here = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
             if seen.contains(nikaia_std::index::as_text(&here)) { continue; }
@@ -253,11 +253,12 @@ pub(crate) fn touches_of_unit(unit: &[String], reaches: &collections::BTreeMap<S
     }
     let mut settled: collections::BTreeMap<String, Vec<Touch>> = collections::BTreeMap::new();
     for name in unit.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let holds = nikaia_std::index::or(*nikaia_std::index::get(&known, name), || false);
         if !holds { continue; }
         let mut found: Vec<Touch> = vec![];
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::Place::Block);
+        let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::Place::Turn);
         while !todo.is_empty() {
             let here = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
             if seen.contains(nikaia_std::index::as_text(&here)) { continue; }

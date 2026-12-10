@@ -387,9 +387,10 @@ pub(crate) fn derived_callers_first(derived: &Derived, called: &[collections::BT
 
 pub(crate) fn derived_in_cycle(derived: &Derived, called: &[collections::BTreeSet<String>], placed: &collections::BTreeSet<i64>) -> Option<i64> {
     for k in 0..called.len() as i64 {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         if placed.contains(&k) { continue; }
         let mut seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        let mut todo: Vec<i64> = nikaia_std::block::List::from_array_in([k], nikaia_std::block::Place::Block);
+        let mut todo: Vec<i64> = nikaia_std::block::List::from_array_in([k], nikaia_std::block::Place::Turn);
         while !todo.is_empty() {
             let at = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
             for name in (*nikaia_std::index::get(&called, nikaia_std::index::at(at))).iter() {
@@ -1505,10 +1506,11 @@ pub(crate) fn derived_written_length(claim: &DerivedClaim) -> String {
 pub(crate) fn derived_rows(around: &Around) -> Vec<String> {
     let mut rows: Vec<String> = vec![];
     rows.reserve(around.derived.functions.iter().size_hint().0); for (name, function) in around.derived.functions.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let held = match *nikaia_std::index::get(&around.derived.entry, &function.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        #[allow(unused_mut)] let mut claims: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut claims: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         claims.reserve(held.iter().size_hint().0); for claim in held.iter() { claims.push(derived_written(claim)); }
-        let mut sites: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims;
+        let mut sites: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims;
         sites.reserve(function.sites.iter().size_hint().0); for site in function.sites.iter() {
             let site = *site;
             sites.push(nikaia_std::block::Text::from(site.1.to_string()));

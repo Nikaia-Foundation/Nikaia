@@ -271,10 +271,11 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut escaped: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for stmt in block.stmts.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let exprs = check_visit_stmt(&stmt.node);
         if check_handed_mark(view, key, &exprs, &state, held) { changed = true; }
         let before = state.copy_owned();
-        let mut scoped: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut scoped: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
         for expr in exprs.iter() {
             let expr = *expr;
             match expr {

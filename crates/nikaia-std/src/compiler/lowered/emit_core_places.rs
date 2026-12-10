@@ -205,8 +205,9 @@ impl EmitState {
             return Ok(());
         }
         let placed = self.facts.placed_in_block.contains(&node_key(node));
+        let place: &'static str = if self.facts.placed_in_turn.contains(&node_key(node)) { "Turn" } else { "Block" };
         if placed && items.is_empty() {
-            out.push("nikaia_std::block::list(nikaia_std::block::Place::Block)");
+            out.push(&format!("nikaia_std::block::list(nikaia_std::block::Place::{})", place));
             return Ok(());
         }
         if placed { out.push("nikaia_std::block::List::from_array_in(["); } else if self.facts.array_literals.contains(&node_key(node)) { out.push("["); } else { out.push("vec!["); }
@@ -217,7 +218,7 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, item, depth, flow, scope)?;
             if self.facts.stored_handles.contains(&node_key(item)) { out.push(".clone()"); }
         }
-        out.push(if placed { "], nikaia_std::block::Place::Block)" } else { "]" });
+        out.push(&if placed { format!("], nikaia_std::block::Place::{})", place) } else { String::from("]") });
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -529,7 +530,7 @@ impl EmitState {
         let cleaned = self.cleaned_types.contains(nikaia_std::index::as_text(&owner));
         if cleaned { out.push(&format!("{}::new(", emit_cleaned(host.overlaps_user_code()))); }
         out.push(&format!("{} {{ ", owner));
-        let boxed_built: &'static str = if self.facts.placed_in_block.contains(&node_key(node)) { "placed" } else { "new" };
+        let boxed_built: &'static str = if self.facts.placed_in_turn.contains(&node_key(node)) { "turned" } else if self.facts.placed_in_block.contains(&node_key(node)) { "placed" } else { "new" };
         let mut i = 0;
         let trusting = walk.trusting;
         for field in fields.iter() {

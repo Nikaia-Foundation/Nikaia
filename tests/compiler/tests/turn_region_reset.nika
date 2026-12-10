@@ -1,0 +1,27 @@
+// ADR-327 D18: a value that ends with its loop turn is built in the turn
+// region of the task's block and given back whole when the turn ends. Ten
+// thousand turns, each building a list and a text, hold nothing after the
+// loop: the thread's bytes in use (ADR-400 D2) are what they were before it.
+// Read before printing, since printing may allocate.
+use std::mem
+
+/// The bytes the turns still hold after the loop, and what they built.
+fn turns() -> (i64, i64) {
+	let before = mem::usage()
+	let mut built = 0
+	for i in 0..<10000 {
+		let mut numbers: Vec[i64] = []
+		for k in 0..<20 {
+			numbers.push(i + k)
+		}
+		let text = f"turn {i} of {numbers.len()}"
+		built = built + numbers.len() + text.len()
+	}
+	return (mem::usage() - before, built)
+}
+
+fn main() throws {
+	let (held, built) = turns()
+	println(f"built: {built}")
+	println(f"held after the loop: {held}")
+}
