@@ -4,6 +4,8 @@
 
 #[path = "../pages.rs"]
 mod pages;
+#[path = "../peak.rs"]
+mod peak;
 #[path = "../workload.rs"]
 mod workload;
 
@@ -32,4 +34,5 @@ fn main() {
     assert!(!block.is_null());
     workload::run(workload::tasks(), &PerTask { block });
     unsafe { System.dealloc(block, layout) };
+    peak::report();
 }

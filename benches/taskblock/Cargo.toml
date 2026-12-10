@@ -8,3 +8,8 @@ name = "taskblock-bench"
 version = "0.0.0"
 edition = "2021"
 publish = false
+
+[features]
+# Count the peak of bytes each allocator holds (`src/peak.rs`); the counted
+# build leaves it off.
+peak = []

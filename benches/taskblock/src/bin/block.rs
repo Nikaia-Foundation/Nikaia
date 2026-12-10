@@ -1,8 +1,10 @@
 //! **A block per task** (ADR-327 D4): a task allocates by moving a pointer
 //! through a block of its own, gives nothing back one by one, and the block
-//! is empty again when the task ends. A full block ends the task (D5). Outside
+//! is empty again when the task ends. A full block ends the task (D5); the block is 4 MiB, so the tree turn fits. Outside
 //! a task the system allocator answers.
 
+#[path = "../peak.rs"]
+mod peak;
 #[path = "../workload.rs"]
 mod workload;
 
@@ -10,7 +12,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 /// The block's size: what a task may hold.
-const BLOCK: usize = 64 * 1024;
+const BLOCK: usize = 4 * 1024 * 1024;
 
 thread_local! {
     /// Where the block starts, null outside a task.
@@ -37,6 +39,7 @@ impl Blocks {
             panic!("the task's block is full");
         }
         TAKEN.with(|t| t.set(at + size));
+        peak::note(at + size);
         LAST.with(|l| l.set(at));
         Some(unsafe { start.add(at) })
     }
@@ -74,6 +77,7 @@ unsafe impl GlobalAlloc for Blocks {
                 panic!("the task's block is full");
             }
             TAKEN.with(|t| t.set(at + size));
+            peak::note(at + size);
             return ptr;
         }
         let moved = Self::take(size, layout.align()).expect("a task is running");
@@ -99,6 +103,9 @@ impl workload::Tasks for PerTask {
     fn end(&self) {
         START.with(|s| s.set(std::ptr::null_mut()));
     }
+    fn whole(&self) -> bool {
+        !START.with(Cell::get).is_null()
+    }
 }
 
 fn main() {
@@ -107,4 +114,5 @@ fn main() {
     assert!(!block.is_null());
     workload::run(workload::tasks(), &PerTask { block });
     unsafe { System.dealloc(block, layout) };
+    peak::report();
 }

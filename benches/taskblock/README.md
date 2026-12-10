@@ -8,7 +8,7 @@ response, as a server's do, and on one long task that does the same in a loop
 (a connection loop, `main`) and frees each request's memory before the next
 (#490, step 1).
 
-Six binaries, one file each, the same workload (`src/workload.rs`); each
+Seven binaries, one file each, the same workload (`src/workload.rs`); each
 differs from the others only in its `#[global_allocator]`:
 
 | binary | allocator |
@@ -19,6 +19,7 @@ differs from the others only in its `#[global_allocator]`:
 | `reuse` | the block cut into size classes (powers of two) with a free list each inside the block (`src/classes.rs`): a free list first, then the untouched rest, then a larger free piece split |
 | `bumpreuse` | the same classes, the untouched rest first and the free lists only once the block is full |
 | `pages` | the block as 16 pages of 4 KiB (`src/pages.rs`): a pointer moves through the current page and the page counts what it holds; a page whose count drops to nothing starts over (the current one) or is free again; more than a page takes a run of free pages |
+| `regions` | option F (#1457): a bump region per loop turn, emptied whole at the turn's end, over `pages` for what outlives the turn; a full region takes a chunk of 16 pages (the spill). Measured in *Option F* below |
 
 `block` cannot run the long task: it never reuses freed memory, so its block
 is full within 100 requests.
@@ -79,6 +80,85 @@ One long task:
   held for long keeps 4 KiB.
 - **Counting a budget over `malloc` costs 2.3%** (400 instructions a task):
   the thread-local count on every allocation, reallocation and free.
+
+## Option F: a bump region per loop turn (#1457)
+
+`benches/taskblock/regions.sh` (20 000 requests, 70 trees; counted
+2026-12-10 on `ac0afd7b6` plus this change, release, callgrind
+`--branch-sim=yes`, a run of no request subtracted; all four binaries print
+the same bytes on every workload). For it `src/pages.rs` and `block` hold
+4 MiB (1 024 pages, the free bits in 16 words, pages never cut taken last,
+so a task resets only what the last one touched), so that a depth-16 tree
+(2 MiB of nodes) fits; the tables above were counted on 64 KiB.
+
+Workloads (`src/workload.rs`): `http` the request of the tables above;
+`keep10` / `keep50` one header (2 of 22 allocations) or five headers and the
+method (11 of 22) allocated as outliving the turn and held for 16 turns;
+`spill` the request plus 1 000 small strings in a 24 KB vector, more than the
+16 KiB region; `tree` a complete binary tree of boxed nodes per turn, depth
+4, 6, ..., 16 in turn (`benches/game/binary-trees`), built, walked and
+dropped. `long` is one task whose loop turns are the requests; without it each
+request is a task (`block` runs only those). Peak bytes held: `global` the
+bytes asked for and not given back (no `malloc` headers), `block` its bump
+offset, `pages` its pages in use, `regions` its region space used plus its
+pages in use.
+
+| workload | allocator | instructions / request | mispredicted / request | peak bytes held | instructions / node |
+|---|---|---:|---:|---:|---:|
+| http | `global` | 17234 | 198.8 | 1648 |  |
+| http | `block` | 10753 | 77.8 | 1298 |  |
+| http | `pages` | 10943 | 82.8 | 4096 |  |
+| http | `regions` | 9756 | 93.2 | 5394 |  |
+| long http | `global` | 16706 | 177.7 | 1648 |  |
+| long http | `pages` | 10893 | 80.8 | 4096 |  |
+| long http | `regions` | 9706 | 91.2 | 5394 |  |
+| long keep10 | `global` | 16118 | 157.7 | 6483 |  |
+| long keep10 | `pages` | 11061 | 79.2 | 32768 |  |
+| long keep10 | `regions` | 10087 | 94.4 | 21178 |  |
+| long keep50 | `global` | 15609 | 157.5 | 8028 |  |
+| long keep50 | `pages` | 11245 | 84.3 | 32768 |  |
+| long keep50 | `regions` | 10957 | 84.2 | 25178 |  |
+| spill | `global` | 527355 | 767.2 | 29553 |  |
+| spill | `block` | 177035 | 84.9 | 30304 |  |
+| spill | `pages` | 225477 | 96.2 | 32768 |  |
+| spill | `regions` | 199758 | 100.2 | 86016 |  |
+| long spill | `global` | 527472 | 762.8 | 29553 |  |
+| long spill | `pages` | 225376 | 94.1 | 28672 |  |
+| long spill | `regions` | 199689 | 99.2 | 86016 |  |
+| tree | `global` | 7012699 | 39710.8 | 2097688 | 280.9 |
+| tree | `block` | 1522804 | 15698.0 | 2097136 | 61.0 |
+| tree | `pages` | 2654243 | 23053.7 | 2097152 | 106.3 |
+| tree | `regions` | 1403135 | 9509.2 | 2117632 | 56.2 |
+| long tree | `global` | 7012691 | 39710.0 | 2097688 | 280.9 |
+| long tree | `pages` | 2654110 | 23053.3 | 2097152 | 106.3 |
+| long tree | `regions` | 1403060 | 9509.5 | 2117632 | 56.2 |
+
+- **The long task: F is 10.9 % under `pages` on `http`** (9 706 against
+  10 893), 8.8 % with 10 % kept, 2.6 % with 50 % kept, 11.4 % on the spill,
+  and **47 % on the tree turn**: 56.2 instructions a node against 106.3 for
+  `pages`, 61.0 for a bump block per tree (`block`, which still walks the
+  tree to drop it) and 280.9 for `malloc`. A region removes about 50
+  instructions a node of what `pages` spends allocating and freeing. Set
+  against today's Nikaia `binary-trees 16` (about 143 a node, 81 of them
+  `Boxed::at` and `Boxed::drop`; Rust 43), that is the drop walk and the
+  count per node gone, what is left of allocation being one bump: about 50
+  of those 81 is the figure to expect.
+- **Short tasks: F does not lose instructions** (9 756 against 10 943 for
+  `pages`), but has 10 more mispredicted branches a request (93.2 against
+  82.8): each `dealloc` of a region value still runs its address checks,
+  which a compiler that emits no free for a region value would not.
+- **What it holds**: the region's 16 KiB space on top of the pages (5.4 KB
+  used on `http`); on the spill a chunk of 64 KiB (86 KB peak against 29-33
+  KB). With values kept, F holds less than `pages` (21-25 KB against 32 KB):
+  kept values no longer share pages with the turn's garbage.
+- **What the bench cannot show**: here the allocator finds the path from the
+  bump space (none while keeping) and the tree is not walked when dropped
+  inside a region (`whole`); a compiler decides both statically. Values held
+  at task level outside any turn go to `pages`, not to a task region.
+- **Verdict: F clearly beats `pages` on the long task (9-11 % on requests,
+  47 % on the tree turn) without losing instructions on short tasks, so it
+  should be built**; 10 more mispredicted branches a short request and the
+  16 KiB region space are its price.
 
 ## Reading it
 
