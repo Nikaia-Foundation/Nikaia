@@ -1,0 +1,51 @@
+// A number written into a struct that holds a view does not tie the text it
+// was computed from to that struct (`m.pos += want.len()`), and a copy of a
+// list element's text (`g.rules[i].label.clone()`) is text of its own: both
+// functions take arguments that live shorter than the struct.
+struct Rule {
+	label: String,
+}
+
+struct Grammar {
+	rules: Vec[Rule],
+}
+
+struct Machine {
+	bs: ref Bytes,
+	pos: i64,
+	expected: Vec[String],
+}
+
+fn expect(mut m: Machine, what: String) {
+	m.expected.push(what)
+}
+
+fn literal(mut m: Machine, t: String) -> bool {
+	let want = t.bytes
+	if m.pos + want.len() > m.bs.len() {
+		expect(m, f"`{t}`")
+		return false
+	}
+	m.pos += want.len()
+	return true
+}
+
+fn failed(g: ref Grammar, mut m: Machine, idx: i64) {
+	m.expected = [g.rules[idx].label.clone()]
+}
+
+fn run(mut m: Machine) -> bool {
+	let words: Vec[String] = ["ab", "cde"]
+	let ok = literal(m, words[0]) && literal(m, words[1])
+	let g = Grammar { rules: [Rule { label: "operand" }] }
+	failed(g, m, 0)
+	return ok
+}
+
+fn main() throws {
+	let input = "abcd"
+	let mut m = Machine { bs: input.bytes, pos: 0, expected: [] }
+	println(run(m))
+	println(m.pos)
+	println(m.expected[0])
+}

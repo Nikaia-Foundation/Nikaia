@@ -1,0 +1,42 @@
+/// A struct holding a view of the input, and functions that copy parts of
+/// `ViewsBesideGrammar` and `ViewsBesidePat` (declared in `views_beside.nika`)
+/// into it: a `.clone()` of a field or of a variant's part is text of its
+/// own, so the grammar and the pattern stay lent, not tied to the input.
+struct ViewsBesideMachine {
+	bs: ref Bytes,
+	pos: i64,
+	expected: Vec[String],
+}
+
+fn views_beside_failed(g: ref ViewsBesideGrammar, mut m: ViewsBesideMachine, idx: i64) {
+	m.expected = [g.rules[idx].label.clone()]
+	m.pos += 1
+}
+
+fn views_beside_expect(mut m: ViewsBesideMachine, what: String) {
+	m.expected.push(what)
+}
+
+fn views_beside_called(p: ref ViewsBesidePat, mut m: ViewsBesideMachine) {
+	match p {
+		ViewsBesidePat::Call(name, _) => views_beside_expect(m, name.clone())
+		else => {}
+	}
+}
+
+/// Reads `text` with a grammar and a pattern made here, both dropped before
+/// the machine is.
+pub fn views_beside_run(text: String) -> Vec[String] {
+	let mut m = ViewsBesideMachine { bs: text.bytes, pos: 0, expected: [] }
+	if true {
+		let g = ViewsBesideGrammar { rules: [ViewsBesideRule { name: "a", label: "operand" }] }
+		views_beside_failed(g, m, 0)
+	}
+	if true {
+		let p = ViewsBesidePat::Call("digit", [])
+		views_beside_called(p, m)
+	}
+	let mut out = m.expected.clone()
+	out.push(f"{m.pos} of {m.bs.len()}")
+	return out
+}

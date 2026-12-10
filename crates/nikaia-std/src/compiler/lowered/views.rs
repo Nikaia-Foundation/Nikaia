@@ -39,9 +39,10 @@ pub(crate) struct Unit {
     pub(crate) readonly: collections::BTreeSet<String>,
     pub(crate) owned_results: collections::BTreeSet<String>,
     pub(crate) read_by_free: collections::BTreeSet<String>,
+    pub(crate) variants: collections::BTreeMap<String, Vec<Type>>,
 }
 
-pub(crate) fn plain_unit(package: &ResultPackage, borrowing: collections::BTreeSet<String>, fields: collections::BTreeMap<String, Vec<(String, Type)>>) -> Unit { Unit { borrowing, fields, methods: collections::BTreeMap::new(), kept: collections::BTreeSet::new(), readonly: collections::BTreeSet::new(), owned_results: package.owned_results.copy_owned(), read_by_free: package.read_by_free.copy_owned() } }
+pub(crate) fn plain_unit(package: &ResultPackage, borrowing: collections::BTreeSet<String>, fields: collections::BTreeMap<String, Vec<(String, Type)>>) -> Unit { Unit { borrowing, fields, methods: collections::BTreeMap::new(), kept: collections::BTreeSet::new(), readonly: collections::BTreeSet::new(), owned_results: package.owned_results.copy_owned(), read_by_free: package.read_by_free.copy_owned(), variants: collections::BTreeMap::new() } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ResultPackage {
@@ -329,6 +330,63 @@ pub(crate) fn names_borrowing(names: &winnow_grammar::InternerContext, ty: &Type
 }
 
 pub(crate) fn brings_buffer(unit: &Unit, asked: &Asked<'_, '_, '_>, ty: &Type) -> bool { holds_view(ty) || names_borrowing(asked.names, ty, &unit.borrowing) }
+
+pub(crate) fn package_view_fields(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<(String, Type)>> {
+    let mut out = view_fields(asked.names, items);
+    for (name, described) in asked.own.types.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        if out.contains_key(nikaia_std::index::as_text(&name)) || name.contains("::") { continue; }
+        #[allow(unused_mut)] let mut written: Vec<(String, Ty)> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        written.reserve(described.fields.iter().size_hint().0); for field in described.fields.iter() { written.push((nikaia_std::block::Text::from(field.name.to_string()), field.ty.clone())); }
+        for variant in described.variants.iter() {
+            for i in 0..variant.holds.len() as i64 {
+                let held = unsafe { nikaia_std::proven::read(&variant.holds, (i) as usize) };
+                let named = if variant.positional { format!("{}", i) } else { nikaia_std::block::Text::from(held.name.to_string()) };
+                written.push((named, held.ty.clone()));
+            }
+        }
+        if written.is_empty() { continue; }
+        let mut declared: Vec<(String, Type)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+        declared.reserve(written.iter().size_hint().0); for (field, ty) in written.iter() {
+            let converted = match tier_written_type(ty, asked.names) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            declared.push((nikaia_std::block::Text::from(field.to_string()), converted));
+        }
+        if (declared.len() as i64) == written.len() as i64 { out.insert(nikaia_std::block::Text::from(name.to_string()), declared); }
+    }
+    out
+}
+
+pub(crate) fn package_variant_types(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<Type>> {
+    let mut out: collections::BTreeMap<String, Vec<Type>> = collections::BTreeMap::new();
+    for item in items.iter() {
+        match &item.node {
+            Item::Enum { name, variants, .. } => {
+                let name = *name;
+                for variant in variants.iter() {
+                    match &variant.fields {
+                        VariantFields::Tuple(written) => {
+                            let key = format!("{}::{}", asked.names.resolve(name), asked.names.resolve(variant.name));
+                            out.insert(key, written.copy_owned());
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    for (name, described) in asked.own.types.iter() {
+        if name.contains("::") { continue; }
+        for variant in described.variants.iter() {
+            let key = format!("{}::{}", name, variant.name);
+            if !variant.positional || variant.holds.is_empty() || out.contains_key(nikaia_std::index::as_text(&key)) { continue; }
+            let mut held: Vec<Type> = vec![];
+            held.reserve(variant.holds.iter().size_hint().0); for part in variant.holds.iter() { held.push(match tier_written_type(&part.ty, asked.names) { Some(__nikaia_value) => __nikaia_value, None => break }); }
+            if (held.len() as i64) == variant.holds.len() as i64 { out.insert(key, held); }
+        }
+    }
+    out
+}
 
 pub(crate) fn view_fields(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<(String, Type)>> {
     let mut out: collections::BTreeMap<String, Vec<(String, Type)>> = collections::BTreeMap::new();
@@ -882,8 +940,19 @@ pub(crate) fn type_of(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, recei
     match receiver {
         Expr::Variable(name, _) => { let name = *name; variable_type(asked, here, asked.names.resolve(name)) },
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; field_type(unit, asked, here, base, asked.names.resolve(name)) },
+        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); element_type(unit, asked, here, base, index) },
         _ => None,
     }
+}
+
+pub(crate) fn element_type(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, base: &Expr, index: &Expr) -> Option<Type> {
+    match index {
+        Expr::Range { .. } => { return None; },
+        _ => { },
+    }
+    let outer = match type_of(unit, asked, here, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if asked.names.resolve(outer.name) != "Vec" || outer.generics.len() != 1 { return None; }
+    Some((*unsafe { nikaia_std::proven::read(&outer.generics, (0) as usize) }).clone())
 }
 
 pub(crate) fn variable_type(asked: &Asked<'_, '_, '_>, here: &Here, name: &str) -> Option<Type> {
@@ -1465,6 +1534,7 @@ pub(crate) struct ResultSrcFlow {
     pub(crate) inner: collections::BTreeSet<String>,
     pub(crate) shadow: collections::BTreeSet<String>,
     pub(crate) annotated: collections::BTreeMap<String, Type>,
+    pub(crate) matched: collections::BTreeMap<String, Type>,
     pub(crate) built: collections::BTreeMap<String, Type>,
     pub(crate) places: collections::BTreeSet<String>,
     pub(crate) stores: collections::BTreeMap<String, collections::BTreeSet<String>>,
@@ -1565,7 +1635,7 @@ pub(crate) fn rsrc_all_loose(entries: &collections::BTreeSet<String>) -> collect
 
 pub(crate) fn rsrc_flow(at: &Span) -> ResultSrcFlow {
     let env: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    ResultSrcFlow { env, ways: vec![], at: Span { start: at.start, end: at.end }, depth: 0, inner: rsrc_none(), shadow: rsrc_none(), annotated: collections::BTreeMap::new(), built: collections::BTreeMap::new(), places: rsrc_none(), stores: collections::BTreeMap::new(), grown: rsrc_none(), held: rsrc_none() }
+    ResultSrcFlow { env, ways: vec![], at: Span { start: at.start, end: at.end }, depth: 0, inner: rsrc_none(), shadow: rsrc_none(), annotated: collections::BTreeMap::new(), matched: collections::BTreeMap::new(), built: collections::BTreeMap::new(), places: rsrc_none(), stores: collections::BTreeMap::new(), grown: rsrc_none(), held: rsrc_none() }
 }
 
 pub(crate) fn rsrc_shadow(asked: &Asked<'_, '_, '_>, here: &Here, name: &str, flow: &mut ResultSrcFlow) { if variable_type(asked, here, name).is_some() { flow.shadow.insert(nikaia_std::block::Text::from(name.to_string())); } }
@@ -2001,6 +2071,27 @@ pub(crate) fn rsrc_if(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known
     out
 }
 
+#[inline(always)]
+pub(crate) fn rsrc_variant_parts(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, pattern: &MatchPattern, flow: &mut ResultSrcFlow) {
+    let ty = match subject { Some(__nikaia_value) => __nikaia_value, None => return };
+    match pattern {
+        MatchPattern::Tuple { path, parts } => {
+            if path.is_empty() { return; }
+            let variant = asked.names.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) });
+            let key = format!("{}::{}", asked.names.resolve(ty.name), variant);
+            let held = match *nikaia_std::index::get(&unit.variants, &key) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if (held.len() as i64) != parts.len() as i64 { return; }
+            for i in 0..parts.len() as i64 {
+                match unsafe { nikaia_std::proven::read(&parts, (i) as usize) } {
+                    MatchPattern::Path(named) => { if named.len() == 1 { flow.matched.insert(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()), (*unsafe { nikaia_std::proven::read(&held, (i) as usize) }).clone()); } },
+                    _ => { },
+                }
+            }
+        },
+        _ => { },
+    }
+}
+
 pub(crate) fn rsrc_pattern_names(asked: &Asked<'_, '_, '_>, pattern: &MatchPattern, out: &mut Vec<String>) {
     match pattern {
         MatchPattern::Path(parts) => { if parts.len() == 1 { out.push(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())); } },
@@ -2016,6 +2107,7 @@ pub(crate) fn rsrc_pattern_names(asked: &Asked<'_, '_, '_>, pattern: &MatchPatte
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rsrc_match(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, value: &Expr, arms: &[MatchArm], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let matched = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, value, flow);
+    let subject = rsrc_type(unit, asked, here, &flow, value);
     let mut out = rsrc_none();
     for arm in arms.iter() {
         let mut names: Vec<String> = vec![];
@@ -2023,7 +2115,9 @@ pub(crate) fn rsrc_match(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
         for name in names.iter() {
             rsrc_shadow(asked, here, name, flow);
             rsrc_bind(flow, name, &matched);
+            flow.matched.remove(nikaia_std::index::as_text(&name));
         }
+        rsrc_variant_parts(unit, asked, (subject).as_ref(), &arm.pattern, flow);
         let guarded = rsrc_maybe(unit, asked, here, known, &mut &mut *own_buffer, (arm.guard).as_ref(), flow);
         let more = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, &arm.body, flow);
         rsrc_join(&mut out, &more);
@@ -2109,8 +2203,14 @@ pub(crate) fn rsrc_block(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
                 match target {
                     Expr::Variable(name, _) => { let name = *name; rsrc_bind(flow, asked.names.resolve(name), &reach); },
                     _ => {
-                        rsrc_bind_root(asked, here, target, &reach, flow);
-                        rsrc_store(asked, target, &reach, flow);
+                        let scalar = match rsrc_type(unit, asked, here, &flow, target) {
+                            Some(ref ty) => rsrc_scalar(asked, ty),
+                            None => false,
+                        };
+                        if !scalar {
+                            rsrc_bind_root(asked, here, target, &reach, flow);
+                            rsrc_store(asked, target, &reach, flow);
+                        }
                     },
                 }
             },
@@ -2144,10 +2244,20 @@ pub(crate) fn rsrc_block(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
 }
 
 pub(crate) fn rsrc_copy(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, flow: &ResultSrcFlow, receiver: &Expr, on: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
-    let ty = match rsrc_type(unit, asked, here, flow, receiver) { Some(__nikaia_value) => __nikaia_value, None => return on.copy_owned() };
+    let ty = match rsrc_type(unit, asked, here, flow, receiver) { Some(__nikaia_value) => __nikaia_value, None => match rsrc_matched_type(asked, flow, receiver) { Some(__nikaia_value) => __nikaia_value, None => return on.copy_owned() } };
     if names_borrowing(asked.names, &ty, &unit.borrowing) { return on.copy_owned(); }
     for inner in ty.generics.iter() { if holds_view(inner) { return on.copy_owned(); } }
     rsrc_none()
+}
+
+pub(crate) fn rsrc_matched_type(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, receiver: &Expr) -> Option<Type> {
+    match receiver {
+        Expr::Variable(name, _) => { let name = *name; match *nikaia_std::index::get(&flow.matched, asked.names.resolve(name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } },
+        _ => None,
+    }
 }
 
 pub(crate) fn rsrc_may_hold(unit: &Unit, asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, name: &str) -> bool {
@@ -2881,7 +2991,8 @@ pub struct PlacesStored {
 pub fn places_stored(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool) -> Vec<PlacesStored> { places_stored_in(asked, &result_package(asked), items, &mut *own_buffer) }
 
 pub fn places_stored_in(asked: &Asked<'_, '_, '_>, package: &ResultPackage, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool) -> Vec<PlacesStored> {
-    let unit = plain_unit(package, package_borrowing_types(asked, items), view_fields(asked.names, items));
+    let mut unit = plain_unit(package, package_borrowing_types(asked, items), package_view_fields(asked, items));
+    unit.variants = package_variant_types(asked, items);
     let mut known: collections::BTreeMap<String, ResultSrcKnown> = collections::BTreeMap::new();
     let mut ignored: Vec<Finding> = vec![];
     rsrc_solve(&unit, asked, items, &mut *own_buffer, &mut known, &mut ignored);

@@ -509,6 +509,36 @@ touches = []
 views = ["reason: borrowed"]
 signature = "(reason: ref String) -> bool"
 
+[fn."views_beside_called"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["p: borrowed", "m: borrowed"]
+signature = "(p: ref ViewsBesidePat, mut m: ViewsBesideMachine)"
+
+[fn."views_beside_expect"]
+sync = "inferred"
+keeps = ["what"]
+panics = false
+touches = []
+views = ["m: borrowed"]
+signature = "(mut m: ViewsBesideMachine, keep what: String)"
+
+[fn."views_beside_failed"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["g: borrowed", "m: borrowed"]
+signature = "(g: ref ViewsBesideGrammar, mut m: ViewsBesideMachine, idx: i64)"
+
+[fn."views_beside_run"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> Vec[String]"
+
 [trait."PackageTraitNamed"]
 
 [trait."TraitKeepBesideSink"]
@@ -657,6 +687,34 @@ hashes = true
 
 [type."TierLiteralNote"]
 fields = ["code: String", "help: String?"]
+compares = true
+equates = true
+hashes = true
+
+[type."ViewsBesideGrammar"]
+pub = true
+fields = ["pub rules: Vec[ViewsBesideRule]"]
+compares = true
+equates = true
+hashes = true
+
+[type."ViewsBesideMachine"]
+fields = ["bs: ref Bytes", "pos: i64", "expected: Vec[String]"]
+compares = true
+equates = true
+hashes = true
+tethered = ["bs"]
+
+[type."ViewsBesidePat"]
+pub = true
+variants = ["Cut", "Call(String, Vec[ViewsBesideRule])"]
+compares = true
+equates = true
+hashes = true
+
+[type."ViewsBesideRule"]
+pub = true
+fields = ["pub name: String", "pub label: String"]
 compares = true
 equates = true
 hashes = true

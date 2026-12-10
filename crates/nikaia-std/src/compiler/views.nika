@@ -106,6 +106,9 @@ struct Unit {
 	// package that its ledger says it does not keep (#1152): a local struct
 	// handed there is read, not handed on.
 	read_by_free: collections::BTreeSet[String],
+	// **What each tuple variant holds**, by `Enum::Variant`, in order: what a
+	// `match` arm `Enum::Variant(a, b)` binds. Empty outside `places_stored`.
+	variants: collections::BTreeMap[String, Vec[Type]],
 }
 
 fn plain_unit(
@@ -121,6 +124,7 @@ fn plain_unit(
 		readonly: collections::BTreeSet(),
 		owned_results: package.owned_results.clone(),
 		read_by_free: package.read_by_free.clone(),
+		variants: collections::BTreeMap(),
 	}
 }
 
@@ -619,6 +623,94 @@ fn names_borrowing(
 // Whether a type brings a buffer of its own: a view, or a type that holds one.
 fn brings_buffer(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bool {
 	return holds_view(ty) || names_borrowing(asked.names, ty, unit.borrowing)
+}
+
+/// **The fields of the package's structs and enums, the file next door's
+/// among them**: `view_fields` of this file, and each type of the package's
+/// ledger this file does not declare, by the types its ledger writes (an
+/// enum's variants flattened, as `view_fields` does). Without them a field of
+/// a type declared beside (`g.rules[i].label` with `Grammar` in another file,
+/// `Pat::Call(name, ..)` with `Pat` there) has no type here, so its `.clone()`
+/// counted as a view of `g` or `p`, and the function tied them to every struct
+/// it wrote into.
+fn package_view_fields(
+	asked: ref Asked,
+	items: ref Vec[Spanned[Item]],
+) -> collections::BTreeMap[String, Vec[(String, Type)]] {
+	let mut out = view_fields(asked.names, items)
+	for (name, described) in asked.own.types {
+		if out.contains_key(name) || name.contains("::") {
+			continue
+		}
+		let mut written: Vec[(String, Ty)] = []
+		for field in described.fields {
+			written.push((field.name.clone(), field.ty.clone()))
+		}
+		for variant in described.variants {
+			for i in 0..<variant.holds.len() {
+				let held = variant.holds[i]
+				let named = if variant.positional { f"{i}" } else { held.name.clone() }
+				written.push((named, held.ty.clone()))
+			}
+		}
+		if written.len() == 0 {
+			continue
+		}
+		let mut declared: Vec[(String, Type)] = []
+		for (field, ty) in written {
+			let converted = tier_written_type(ty, asked.names) ?? continue
+			declared.push((field.clone(), converted))
+		}
+		if declared.len() == written.len() {
+			out.insert(name.clone(), declared)
+		}
+	}
+	return out
+}
+
+/// **What the package's tuple variants hold**, by `Enum::Variant`: this
+/// file's enums from their declarations, the others' from the package's
+/// ledger. A variant with a part whose type cannot be written is left out.
+fn package_variant_types(
+	asked: ref Asked,
+	items: ref Vec[Spanned[Item]],
+) -> collections::BTreeMap[String, Vec[Type]] {
+	let mut out: collections::BTreeMap[String, Vec[Type]] = collections::BTreeMap()
+	for item in items {
+		match item.node {
+			Item::Enum { name, variants, .. } => {
+				for variant in variants {
+					match variant.fields {
+						VariantFields::Tuple(written) => {
+							let key = f"{asked.names.resolve(name)}::{asked.names.resolve(variant.name)}"
+							out.insert(key, written.clone())
+						}
+						else => {}
+					}
+				}
+			}
+			else => {}
+		}
+	}
+	for (name, described) in asked.own.types {
+		if name.contains("::") {
+			continue
+		}
+		for variant in described.variants {
+			let key = f"{name}::{variant.name}"
+			if !variant.positional || variant.holds.len() == 0 || out.contains_key(key) {
+				continue
+			}
+			let mut held: Vec[Type] = []
+			for part in variant.holds {
+				held.push(tier_written_type(part.ty, asked.names) ?? break)
+			}
+			if held.len() == variant.holds.len() {
+				out.insert(key, held)
+			}
+		}
+	}
+	return out
 }
 
 // Every struct's and enum's fields, by the name that declares them; an enum's
@@ -1598,8 +1690,31 @@ fn type_of(unit: ref Unit, asked: ref Asked, here: ref Here, receiver: ref Expr)
 			base,
 			asked.names.resolve(name),
 		),
+		Expr::Index { base, index, .. } => element_type(unit, asked, here, base, index),
 		else => null,
 	}
+}
+
+/// **The element `xs[i]` reads**: a `Vec[T]`'s `T`, so a `.clone()` of a part
+/// of it is known to copy text (`g.rules[i].label.clone()`) and does not
+/// count as a view of `g`. A slice `xs[a..<b]` is the list's own type, not
+/// asked here.
+fn element_type(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	base: ref Expr,
+	index: ref Expr,
+) -> Type? {
+	match index {
+		Expr::Range { .. } => return null,
+		else => {},
+	}
+	let outer = type_of(unit, asked, here, base) ?? return null
+	if asked.names.resolve(outer.name) != "Vec" || outer.generics.len() != 1 {
+		return null
+	}
+	return outer.generics[0].clone()
 }
 
 fn variable_type(asked: ref Asked, here: ref Here, name: ref String) -> Type? {
@@ -2578,6 +2693,10 @@ struct ResultSrcFlow {
 	shadow: collections::BTreeSet[String],
 	// The type a `let` wrote for a local, where it wrote one.
 	annotated: collections::BTreeMap[String, Type],
+	// The type a `match` arm's `Enum::Variant(a, ..)` binds `a` to, where the
+	// variant is known: a `.clone()` of it is text of its own where the type
+	// holds no view, though `a` itself is a view of what was matched.
+	matched: collections::BTreeMap[String, Type],
 	// The type of a local a `let` bound to a struct literal (#1094): what a
 	// method called on it is, where no type was written.
 	built: collections::BTreeMap[String, Type],
@@ -2760,6 +2879,7 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 		inner: rsrc_none(),
 		shadow: rsrc_none(),
 		annotated: collections::BTreeMap(),
+		matched: collections::BTreeMap(),
 		built: collections::BTreeMap(),
 		places: rsrc_none(),
 		stores: collections::BTreeMap(),
@@ -3778,6 +3898,47 @@ fn rsrc_if(
 	return out
 }
 
+/// **The types an arm's `Enum::Variant(a, b)` binds**, where what is matched
+/// is of a known enum and its variant's parts are known: into
+/// `ResultSrcFlow::matched`, for a `.clone()` of a part to be known as text
+/// of its own (`Pat::Call(name, ..)` with `Pat` declared in another file).
+fn rsrc_variant_parts(
+	unit: ref Unit,
+	asked: ref Asked,
+	subject: ref Type?,
+	pattern: ref MatchPattern,
+	mut flow: ResultSrcFlow,
+) {
+	let ty = subject ?? return
+	match pattern {
+		MatchPattern::Tuple { path, parts } => {
+			if path.len() == 0 {
+				return
+			}
+			let variant = asked.names.resolve(path[path.len() - 1])
+			let key = f"{asked.names.resolve(ty.name)}::{variant}"
+			let held = unit.variants[key] ?? return
+			if held.len() != parts.len() {
+				return
+			}
+			for i in 0..<parts.len() {
+				match parts[i] {
+					MatchPattern::Path(named) => {
+						if named.len() == 1 {
+							flow.matched.insert(
+								asked.names.resolve(named[0]).clone(),
+								held[i].clone(),
+							)
+						}
+					}
+					else => {}
+				}
+			}
+		}
+		else => {}
+	}
+}
+
 // The names a pattern binds.
 fn rsrc_pattern_names(asked: ref Asked, pattern: ref MatchPattern, mut out: Vec[String]) {
 	match pattern {
@@ -3823,6 +3984,7 @@ fn rsrc_match(
 	mut flow: ResultSrcFlow,
 ) -> collections::BTreeSet[String] {
 	let matched = rsrc_eval(unit, asked, here, known, own_buffer, value, flow)
+	let subject = rsrc_type(unit, asked, here, flow, value)
 	let mut out = rsrc_none()
 	for arm in arms {
 		let mut names: Vec[String] = []
@@ -3830,7 +3992,9 @@ fn rsrc_match(
 		for name in names {
 			rsrc_shadow(asked, here, name, flow)
 			rsrc_bind(flow, name, matched)
+			flow.matched.remove(name)
 		}
+		rsrc_variant_parts(unit, asked, subject, arm.pattern, flow)
 		let guarded = rsrc_maybe(unit, asked, here, known, own_buffer, arm.guard, flow)
 		let more = rsrc_eval(unit, asked, here, known, own_buffer, arm.body, flow)
 		rsrc_join(out, more)
@@ -3965,8 +4129,18 @@ fn rsrc_block(
 				match target {
 					Expr::Variable(name, _) => rsrc_bind(flow, asked.names.resolve(name), reach),
 					else => {
-						rsrc_bind_root(asked, here, target, reach, flow)
-						rsrc_store(asked, target, reach, flow)
+						// **A scalar place stores no view**: `m.pos += want.len()`
+						// writes a number into `m`, whatever the number was
+						// computed from, so it does not tie `want`'s parameter to
+						// `m`'s lifetime.
+						let scalar = match rsrc_type(unit, asked, here, flow, target) {
+							ty => rsrc_scalar(asked, ty),
+							null => false,
+						}
+						if !scalar {
+							rsrc_bind_root(asked, here, target, reach, flow)
+							rsrc_store(asked, target, reach, flow)
+						}
 					},
 				}
 			}
@@ -4013,7 +4187,9 @@ fn rsrc_copy(
 	receiver: ref Expr,
 	on: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
-	let ty = rsrc_type(unit, asked, here, flow, receiver) ?? return on.clone()
+	let ty = rsrc_type(unit, asked, here, flow, receiver)
+		?? rsrc_matched_type(asked, flow, receiver)
+		?? return on.clone()
 	if names_borrowing(asked.names, ty, unit.borrowing) {
 		return on.clone()
 	}
@@ -4023,6 +4199,14 @@ fn rsrc_copy(
 		}
 	}
 	return rsrc_none()
+}
+
+// The type a `match` arm bound a name to (`ResultSrcFlow::matched`).
+fn rsrc_matched_type(asked: ref Asked, flow: ref ResultSrcFlow, receiver: ref Expr) -> Type? {
+	return match receiver {
+		Expr::Variable(name, _) => flow.matched[asked.names.resolve(name)]?.clone(),
+		else => null,
+	}
 }
 
 // Whether a local may hold a view: what its `let` wrote says, and a local
@@ -5255,11 +5439,12 @@ pub fn places_stored_in(
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 ) -> Vec[PlacesStored] {
-	let unit = plain_unit(
+	let mut unit = plain_unit(
 		package,
 		package_borrowing_types(asked, items),
-		view_fields(asked.names, items),
+		package_view_fields(asked, items),
 	)
+	unit.variants = package_variant_types(asked, items)
 	let mut known: collections::BTreeMap[String, ResultSrcKnown] = collections::BTreeMap()
 	let mut ignored: Vec[Finding] = []
 	rsrc_solve(unit, asked, items, own_buffer, known, ignored)

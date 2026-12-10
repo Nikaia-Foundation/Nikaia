@@ -1,0 +1,12 @@
+use compiler_tests
+
+/// A `.clone()` of a field of a struct declared in another file of the
+/// package (`g.rules[i].label`), and of a part a `match` arm binds from an
+/// enum declared there (`Pat::Call(name, ..)`), is text of its own: stored
+/// into a struct that holds a view, it does not tie the grammar or the
+/// pattern to that view (`src/views_beside_machine.nika`).
+fn main() throws {
+	for line in compiler_tests::views_beside_run("xy") {
+		println(line)
+	}
+}

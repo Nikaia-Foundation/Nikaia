@@ -39,3 +39,5 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "tier_private_beside_caller.nika" = "acc9f0bfa1efdcf785f5342dbbda65093650a4fb16d041d82e0c6ba21ac5a69c"
 "trait_keep_beside.nika" = "a97d63f07a69410c5f213106922c03d2e17308700c43658a7d3bfbcbe5d88002"
 "trait_of_a_package.nika" = "abd3b98b83ee8a6c2468d12353864633b3ee2c8e817e6c9ef6d10b106093f7b7"
+"views_beside.nika" = "bd619e90501872eaa825a49e03c4db7919cee0bb90d4483e6cd3219c7067bf86"
+"views_beside_machine.nika" = "958099c266527b56c1c9c6097ae82f91d303b252dd7340dbdc1d9b4bd445200f"
