@@ -6,11 +6,13 @@
 // `flush`. `src/io.rs` re-exports them as `nikaia_std::io::*`, as it does
 // `io::bytes`; `std.contracts` writes their entries by hand.
 //
-// The buffer itself is one per process, so it is the runtime's Rust and not
-// Nikaia (ADR-281 D32: no global mutable data): `io::out_flush` writes what it
-// holds and `io::out_set` stores the mode, each one platform step with no
-// choice in it (ADR-platform-layer-v1). The choices are here: that a change
-// of mode empties under the old one first, and what `Auto` means.
+// The buffers themselves, one per runtime thread (D5) in a registry the whole
+// process shares, are the runtime's Rust and not Nikaia (ADR-281 D32: no
+// global mutable data): `io::out_flush` writes what the calling thread's
+// buffer holds and `io::out_set` stores the process's mode, each one
+// platform step with no choice in it (ADR-platform-layer-v1). The choices are
+// here: that a change of mode empties under the old one first, and what
+// `Auto` means.
 
 use std::io
 

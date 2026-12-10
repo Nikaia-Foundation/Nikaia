@@ -1,0 +1,13 @@
+status 0
+before; inner
+outer loud 1
+joined task
+child
+doomed task
+a task stopped: boom
+thrown: boom
+by line, no line end; err
+unjoined task
+    201 25
+    201 30
+      4 10000

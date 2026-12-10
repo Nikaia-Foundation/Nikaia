@@ -395,6 +395,9 @@ impl Pool {
                 continue;
             }
             if self.closing.load(Ordering::Acquire) {
+                // A thread that ends empties its own buffer
+                // (ADR-output-buffering-v1 D5.5).
+                crate::io::out_thread_ended();
                 return;
             }
             self.idle();
