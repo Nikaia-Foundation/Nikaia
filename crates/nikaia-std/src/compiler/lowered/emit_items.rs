@@ -96,6 +96,7 @@ pub(crate) fn dsl_name(words: &winnow_grammar::InternerContext, package: Option<
 
 pub(crate) fn error_kind(declared: &collections::BTreeSet<String>, library: &Ledger, name: &str) -> i64 {
     if name == "?" { return 0; }
+    if name == grammar_error_qualified() { return 2; }
     if declared.contains(nikaia_std::index::as_text(&name)) { return 1; }
     if library.types.contains_key(nikaia_std::index::as_text(&name)) { return 2; }
     0
@@ -114,6 +115,7 @@ pub(crate) fn sum_member_type(kind: i64, name: &str, params: &str, is_std: bool)
 }
 
 pub(crate) fn library_error_path(name: &str, is_std: bool) -> String {
+    if name == grammar_error_qualified() { return String::from("nikaia_std::grammar::ParseError"); }
     if is_std && name.contains("::") && !name.starts_with("nikaia_std::") { return format!("nikaia_std::{}", name); }
     nikaia_std::block::Text::from(name.to_string())
 }

@@ -352,7 +352,7 @@ impl EmitState {
 	/// the parse error and takes the input first.
 	fn a_package_grammar_entry(ref self, key: ref String) -> bool {
 		let contract = self.own_contracts.functions.get(key) ?? return false
-		if contract.fails_with.len() != 1 || contract.fails_with[0] != "ParseError" {
+		if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
 			return false
 		}
 		let signature = contract.signature?.clone() ?? return false

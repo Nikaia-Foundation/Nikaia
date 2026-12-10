@@ -51,7 +51,7 @@ pub(crate) fn grammar_a_stream_entry(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         for view in world.beside.iter() { if grammar_a_stream_entry_in(view, &book, &rule) { return true; } }
     }
     let contract = match world.own.functions.get(nikaia_std::index::as_text(&(check_core_call_joined(world, segments)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if contract.fails_with.len() != 1 || *unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) } != "ParseError" { return false; }
+    if contract.fails_with.len() != 1 || !a_grammar_error(unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }) { return false; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.params.is_empty() && unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "input" && a_sequence_type(result)

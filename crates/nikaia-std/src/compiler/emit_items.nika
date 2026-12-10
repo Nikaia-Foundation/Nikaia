@@ -159,6 +159,11 @@ fn error_kind(
 	if name == "?" {
 		return 0
 	}
+	// The grammar's error beside a `ParseError` the package declares
+	// (`grammar_error_qualified`): std's, in its envelope.
+	if name == grammar_error_qualified() {
+		return 2
+	}
 	if declared.contains(name) {
 		return 1
 	}
@@ -203,6 +208,9 @@ fn sum_member_type(kind: i64, name: ref String, params: ref String, is_std: bool
 /// std::io`, is written `nikaia_std::io::IoError` there. A program has the
 /// prelude, and its path stays as the ledger names it.
 fn library_error_path(name: ref String, is_std: bool) -> String {
+	if name == grammar_error_qualified() {
+		return "nikaia_std::grammar::ParseError"
+	}
 	if is_std && name.contains("::") && !name.starts_with("nikaia_std::") {
 		return f"nikaia_std::{name}"
 	}

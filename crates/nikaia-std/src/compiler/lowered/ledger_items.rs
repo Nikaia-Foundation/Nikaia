@@ -284,6 +284,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
     let mut borrowing_names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for held in borrowing.iter() { borrowing_names.extend(held.iter().cloned()); }
     let mut defaults: Vec<ComputedAt> = vec![];
+    let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (u, view) = __nikaia_item; 
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -347,13 +348,31 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
                     };
                     ledger.types.insert(key, contract);
                 },
-                Item::Grammar(def) => { for entry in declared_grammar(view.words, view.aliases, def) { ledger.functions.insert(entry.key, entry.contract); } },
+                Item::Grammar(def) => {
+                    for entry in declared_grammar(view.words, view.aliases, def) {
+                        entries.push(nikaia_std::block::Text::from(entry.key.to_string()));
+                        ledger.functions.insert(entry.key, entry.contract);
+                    }
+                },
                 _ => { },
             }
         } } } }
     } } } }
+    if declared.contains(nikaia_std::index::as_text(&(grammar_error_short()))) {
+        for key in entries.iter() {
+            let mut contract = match ledger.functions.remove(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            contract.fails_with = vec![grammar_error_qualified()];
+            ledger.functions.insert(nikaia_std::block::Text::from(key.to_string()), contract);
+        }
+    }
     defaults
 }
+
+pub fn grammar_error_short() -> String { String::from("ParseError") }
+
+pub fn grammar_error_qualified() -> String { String::from("grammar::ParseError") }
+
+pub fn a_grammar_error(name: &str) -> bool { name == grammar_error_short() || name == grammar_error_qualified() }
 
 pub fn ledger_declared_functions(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], ledger: &mut Ledger) -> collections::BTreeSet<String> {
     let borrowing: Vec<collections::BTreeSet<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |u| { collections::BTreeSet::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });

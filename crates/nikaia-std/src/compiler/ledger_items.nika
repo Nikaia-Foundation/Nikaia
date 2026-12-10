@@ -523,6 +523,7 @@ fn declare_items(
 		borrowing_names.extend(held.clone())
 	}
 	let mut defaults: Vec[ComputedAt] = []
+	let mut entries: Vec[String] = []
 	for (u, view) in units.iter().enumerate() {
 		for (i, item) in view.items.iter().enumerate() {
 			match item.node {
@@ -672,6 +673,7 @@ fn declare_items(
 				// **Every `entry` rule of a grammar is an entry** (ADR-grammar-syntax-v1 D6).
 				Item::Grammar(def) => {
 					for entry in declared_grammar(view.words, view.aliases, def) {
+						entries.push(entry.key.clone())
 						ledger.functions.insert(entry.key, entry.contract)
 					}
 				},
@@ -679,7 +681,33 @@ fn declare_items(
 			}
 		}
 	}
+	// **A package's own `ParseError` is its own** (the specification does
+	// not reserve the name): its entries then fail with the grammar's error
+	// under the name no declaration can take, so the two stay apart in every
+	// error set, and the emitter writes it by its path (`library_error_path`).
+	if declared.contains(grammar_error_short()) {
+		for key in entries {
+			let mut contract = ledger.functions.remove(key) ?? continue
+			contract.fails_with = [grammar_error_qualified()]
+			ledger.functions.insert(key.clone(), contract)
+		}
+	}
 	return defaults
+}
+
+/// The name a grammar's entry fails with (ADR-grammar-actions-v1 D4).
+pub fn grammar_error_short() -> String {
+	return "ParseError"
+}
+
+/// The same error where the package declares a `ParseError` of its own.
+pub fn grammar_error_qualified() -> String {
+	return "grammar::ParseError"
+}
+
+/// Whether `name` is the error a grammar's entry fails with, by either name.
+pub fn a_grammar_error(name: ref String) -> bool {
+	return name == grammar_error_short() || name == grammar_error_qualified()
 }
 
 /// **The keys of the functions `units` declare**, which only the item loop

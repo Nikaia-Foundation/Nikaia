@@ -1916,7 +1916,7 @@ fn stream_entry_read(
 	}
 	let named = written_callee(ask.names, func, unaliased) ?? return null
 	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return null
-	if contract.fails_with.len() != 1 || contract.fails_with[0] != "ParseError" {
+	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
 		return null
 	}
 	let signature = contract.signature ?? return null
@@ -1961,7 +1961,8 @@ fn a_stream_made(
 	let signature = contract.signature ?? return false
 	let result = signature.result ?? return false
 	return match result {
-		Ty::Named { name, args, .. } => (name == "io::Stream" || name == "Stream") && args.len() == 0,
+		Ty::Named { name, args, .. } => (name == "io::Stream" || name == "Stream")
+			&& args.len() == 0,
 		else => false,
 	}
 }
@@ -5101,7 +5102,7 @@ fn made_arguments(
 /// made in the call - `J::read[Line](Bytes(…))` - is kept beside the call.
 /// Its type is `String` or `Bytes`, written `?` in the contract.
 fn a_grammar_entry_input(contract: ref FnContract) -> bool {
-	if contract.fails_with.len() != 1 || contract.fails_with[0] != "ParseError" {
+	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
 		return false
 	}
 	let signature = contract.signature ?? return false
