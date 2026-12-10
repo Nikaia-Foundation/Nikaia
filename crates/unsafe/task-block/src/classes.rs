@@ -220,7 +220,7 @@ pub struct Classes;
 // handed out once until it is freed; `dealloc` and `realloc` find the same
 // class from the same layout, so a block goes back where it came from.
 unsafe impl GlobalAlloc for Classes {
-    #[inline]
+    #[inline(always)]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         match class(layout) {
             // SAFETY: the caller keeps `alloc`'s contract.
@@ -245,7 +245,7 @@ unsafe impl GlobalAlloc for Classes {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         match class(layout) {
             // SAFETY: a layout of no class came from `System`.
