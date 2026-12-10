@@ -8523,6 +8523,35 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 			)
 		}
 	}
+	// **No drop for a value built whole in the turn that holds nothing but
+	// memory** (ADR-327 D18): the result of such a call, lent in a turn,
+	// is given back by the turn's end, so its tree is not walked.
+	let whole = check_core_built_whole(state, turned, calls, sites)
+	if whole.len() == 0 {
+		return
+	}
+	let bare = check_core_bare_types(world)
+	let mut results: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, ret_type, .. } => {
+				let sym = name ?? continue
+				let named = f"{world.words.resolve(sym)}"
+				let ty = ret_type ?? continue
+				if whole.contains(named) && check_core_bare_part(world, ty, bare) {
+					results.insert(named, world.here.text(ty.name))
+				}
+			},
+			else => {},
+		}
+	}
+	for (callee, dest) in calls {
+		let key = text::parse_i64(dest.strip_prefix("~") ?? continue) ?? continue
+		let made = results.get(callee) ?? continue
+		if bare.contains(made) {
+			state.facts.unwalked_in_turn.insert(key)
+		}
+	}
 }
 
 /// **Where a call's result goes, with the turn it is made in** (ADR-327
@@ -8561,6 +8590,228 @@ fn check_core_returned_by(dest: ref String) -> String? sync {
 		null => dest.strip_prefix(">"),
 		given => given,
 	}
+}
+
+/// The function a call names directly, `f(…)`; `null` for any other callee.
+fn check_core_returned_callee(world: ref CheckWorld, func: ref Expr) -> String? sync {
+	return match func {
+		Expr::Variable(sym, _) => f"{world.words.resolve(sym)}",
+		Expr::Path(segments, _) => if segments.len() == 1 {
+			f"{world.words.resolve(segments[0])}"
+		} else {
+			null
+		},
+		else => null,
+	}
+}
+
+/// **A part of `owner`'s result that is not built whole in the turn**
+/// (ADR-327 D18, *Built whole in the turn*) is written down as a site
+/// `(-1, "", "*owner")`. Whole are a box site of the function's own, a
+/// call of a function of this file (whose own result the fixed point
+/// asks), a literal, a variant without parts and what an operator makes
+/// (a number, a truth or text, never a box: Nikaia has no operator of its
+/// own types); a choice hands the question on to its arms. Anything else
+/// (a parameter, a capture, a field, an element, a method's result, the
+/// result of any other call) may hold a part from outside the turn.
+fn check_core_returned_part(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	owner: ref String,
+	candidates: ref collections::BTreeSet[String],
+	mut sites: Vec[(i64, String, String)],
+) sync {
+	let whole = match expr {
+		Expr::Call { func, .. } => {
+			if check_core_box_site(state, world, expr).len() > 0 {
+				!state.facts.placed_in_block.contains(check_core_box_site_key(expr))
+			} else {
+				match check_core_returned_callee(world, func) {
+					null => false,
+					named => candidates.contains(named),
+				}
+			}
+		},
+		Expr::StructLit { .. } => check_core_box_site(state, world, expr).len() > 0
+			&& !state.facts.placed_in_block.contains(check_core_box_site_key(expr)),
+		Expr::LitInt { .. } => true,
+		Expr::LitStr { .. } => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitNull(_) => true,
+		Expr::LitInterpolated { .. } => true,
+		Expr::Path(_, _) => true,
+		Expr::Binary { .. } => true,
+		Expr::Unary { op, .. } => match op {
+			UnaryOp::Ref => false,
+			else => true,
+		},
+		Expr::Match { .. } => true,
+		Expr::If { .. } => true,
+		Expr::Block(_, _) => true,
+		Expr::Coalesce { .. } => true,
+		Expr::Try(_, _) => true,
+		Expr::Return(_, _) => true,
+		else => false,
+	}
+	if !whole {
+		sites.push((-1, String(), f"*{owner}"))
+	}
+}
+
+/// **The functions that build their result whole in the turn** (ADR-327
+/// D18, *Built whole in the turn*): D17's fixed point over the turn level,
+/// from the functions placed in the turn. A function leaves at a part of
+/// its result written down as not whole (`*f`), at a box site of its result
+/// not placed in the turn, and with every function whose result holds the
+/// result of one that left.
+fn check_core_built_whole(
+	state: ref CheckState,
+	turned: ref collections::BTreeSet[String],
+	calls: ref Vec[(String, String)],
+	sites: ref Vec[(i64, String, String)],
+) -> collections::BTreeSet[String] sync {
+	let mut whole = turned.clone()
+	for (key, _, made) in sites {
+		match made.strip_prefix("*") {
+			null => {
+				let owner = check_core_returned_by(made) ?? continue
+				if !made.starts_with("<") || !state.facts.placed_in_turn.contains(key) {
+					whole.remove(owner)
+				}
+			},
+			owner => {
+				whole.remove(owner)
+			},
+		}
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for (callee, dest) in calls {
+			let given = check_core_returned_by(dest) ?? continue
+			if whole.contains(given) && !whole.contains(callee) {
+				whole.remove(given)
+				changed = true
+			}
+		}
+	}
+	return whole
+}
+
+/// **The types that hold nothing but memory** (ADR-327 D18): a struct or
+/// enum of this file without type parameters, `Drop` or `Cleanup`, whose
+/// every part is a number, a truth, a character or such a type again (a
+/// box of one included). Text, lists, maps and any type from elsewhere
+/// are left out: a list or text may have grown into the pages, which only
+/// its drop gives back.
+fn check_core_bare_types(world: ref CheckWorld) -> collections::BTreeSet[String] sync {
+	let mut bare: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut dropped: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in world.here.items {
+		match item.node {
+			Item::Impl { trait_name, target, .. } => {
+				let named = trait_name ?? continue
+				let word = world.here.text(named)
+				if word == "Drop" || word == "Cleanup" {
+					dropped.insert(world.here.text(target.name))
+				}
+			},
+			else => {},
+		}
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Enum { name, is_extern, .. } => {
+				let named = f"{world.words.resolve(name)}"
+				if !is_extern && !dropped.contains(named) {
+					bare.insert(named)
+				}
+			},
+			Item::Struct { name, generics, is_extern, .. } => {
+				let named = f"{world.words.resolve(name)}"
+				if !is_extern && generics.len() == 0 && !dropped.contains(named) {
+					bare.insert(named)
+				}
+			},
+			else => {},
+		}
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for item in world.here.items {
+			match item.node {
+				Item::Enum { name, variants, .. } => {
+					let named = f"{world.words.resolve(name)}"
+					if !bare.contains(named) {
+						continue
+					}
+					let mut holds = true
+					for variant in variants {
+						match variant.fields {
+							VariantFields::Unit => {},
+							VariantFields::Tuple(types) => {
+								for ty in types {
+									holds = holds && check_core_bare_part(world, ty, bare)
+								}
+							},
+							VariantFields::Named(fields) => {
+								for field in fields {
+									holds = holds && check_core_bare_part(world, field.ty, bare)
+								}
+							},
+						}
+					}
+					if !holds {
+						bare.remove(named)
+						changed = true
+					}
+				},
+				Item::Struct { name, fields, .. } => {
+					let named = f"{world.words.resolve(name)}"
+					if !bare.contains(named) {
+						continue
+					}
+					let mut holds = true
+					for field in fields {
+						holds = holds && check_core_bare_part(world, field.ty, bare)
+					}
+					if !holds {
+						bare.remove(named)
+						changed = true
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return bare
+}
+
+/// Whether a part of type `ty` holds nothing but memory, given the types
+/// `bare` still holds so (`check_core_bare_types`).
+fn check_core_bare_part(
+	world: ref CheckWorld,
+	ty: ref Type,
+	bare: ref collections::BTreeSet[String],
+) -> bool sync {
+	if ty.is_view || ty.is_tuple || ty.code != null || ty.generics.len() > 0 {
+		return false
+	}
+	let named = world.here.text(ty.name)
+	return named == "i64"
+		|| named == "i32"
+		|| named == "int"
+		|| named == "u8"
+		|| named == "u32"
+		|| named == "u64"
+		|| named == "f64"
+		|| named == "bool"
+		|| named == "char"
+		|| bare.contains(named)
 }
 
 /// Every function of `candidates` that `expr` names, written down as a
@@ -8878,6 +9129,9 @@ fn check_core_returned_expr(
 	turn: i64,
 ) sync {
 	let leaves = f"!{owner}"
+	if dest.starts_with("<") {
+		check_core_returned_part(state, world, expr, owner, candidates, sites)
+	}
 	match expr {
 		Expr::Call { func, args, config, .. } => {
 			let site = check_core_box_site(state, world, expr)
@@ -8900,16 +9154,7 @@ fn check_core_returned_expr(
 					}
 				}
 			} else {
-				let callee: String? = match func {
-					Expr::Variable(sym, _) => f"{world.words.resolve(sym)}",
-					Expr::Path(segments, _) => if segments.len() == 1 {
-						f"{world.words.resolve(segments[0])}"
-					} else {
-						null
-					},
-					else => null,
-				}
-				match callee {
+				match check_core_returned_callee(world, func) {
 					null => check_core_returned_leaves(world, func, owner, candidates, calls),
 					named => {
 						if candidates.contains(named) {
@@ -8920,6 +9165,25 @@ fn check_core_returned_expr(
 			}
 			for arg in args {
 				let lent = site.len() == 0 && state.facts.lent_args.contains(node_key(arg))
+				// **A call's result lent in a turn** (ADR-327 D18): its value
+				// ends with the statement, inside the turn; written down by
+				// its key, `~<key>`, to leave out its drop where it is built
+				// whole.
+				if lent && turn >= 0 {
+					match arg {
+						Expr::Call { func: lent_func, .. } => {
+							match check_core_returned_callee(world, lent_func) {
+								null => {},
+								named => {
+									if candidates.contains(named) {
+										calls.push((named.clone(), f"~{node_key(arg)}"))
+									}
+								},
+							}
+						},
+						else => {},
+					}
+				}
 				check_core_returned_expr(
 					state,
 					world,

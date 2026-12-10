@@ -1311,6 +1311,7 @@ impl EmitState {
 		}
 		let mut kept_here = false
 		let mut lent_whole = false
+		let mut unwalked = false
 		if pointer == 0 {
 			if changing_code == 3 {
 				// `&mut &*` is written above.
@@ -1353,9 +1354,18 @@ impl EmitState {
 									// **A part an expression arm binds as a view** is one
 									// already (#456); the others are lent here, an operator
 									// expression whole: `&(l ^ 1)`, never `&l ^ 1` (#1290).
-									out.push("&")
-									lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
-										|| self.emits_as_cast(world, arg)
+									if self.facts.unwalked_in_turn.contains(node)
+										&& how == ""
+										&& !count {
+											// **Built whole in the turn** (ADR-327 D18): the turn's
+											// region frees it at the turn's end, no drop walks it.
+											out.push("&*::core::mem::ManuallyDrop::new(")
+											unwalked = true
+										} else {
+											out.push("&")
+											lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
+												|| self.emits_as_cast(world, arg)
+										}
 								}
 						}
 		}
@@ -1432,6 +1442,9 @@ impl EmitState {
 			out.push(".lent()")
 		}
 		if held {
+			out.push(")")
+		}
+		if unwalked {
 			out.push(")")
 		}
 		if has_how && how != "" {

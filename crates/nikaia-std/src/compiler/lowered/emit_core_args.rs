@@ -681,6 +681,7 @@ impl EmitState {
         }
         let mut kept_here = false;
         let mut lent_whole = false;
+        let mut unwalked = false;
         if pointer == 0 {
             if changing_code == 3 { } else if changing_code == 2 && walk.dyn_code && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { out.push("&mut &mut *"); } else if changing_code == 2 || change && self.facts.reborrowed_args.contains(&node) { out.push("&mut *"); } else if change { out.push("&mut "); } else {
                 let keep = if lend && made_in_the_call(arg) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
@@ -689,8 +690,13 @@ impl EmitState {
                     out.push(&format!("({}).put(", keep));
                     kept_here = true;
                 } else if self.facts.lent_arms.contains(&node) { out.push("&*"); } else if lend && !self.facts.views_handed_on.contains(&node) && !self.emit_stmt_a_kept_name(world, &walk, arg) {
-                    out.push("&");
-                    lent_whole = emit_arg_binds_looser_than_a_borrow(arg) || self.emits_as_cast(world, arg);
+                    if self.facts.unwalked_in_turn.contains(&node) && how == "" && !count {
+                        out.push("&*::core::mem::ManuallyDrop::new(");
+                        unwalked = true;
+                    } else {
+                        out.push("&");
+                        lent_whole = emit_arg_binds_looser_than_a_borrow(arg) || self.emits_as_cast(world, arg);
+                    }
                 }
             }
         }
@@ -717,6 +723,7 @@ impl EmitState {
         if pointer == 1 { out.push(".as_ptr()"); } else if pointer == 2 { out.push(".as_mut_ptr()"); }
         if pointer == 6 { out.push(".lent()"); }
         if held { out.push(")"); }
+        if unwalked { out.push(")"); }
         if has_how && how != "" { out.push(&how); }
         if count {
             out.push(&after);

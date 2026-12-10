@@ -560,6 +560,12 @@ pub struct CheckFacts {
 	/// of a turn-local function. The emitter opens the body with a
 	/// `block::Turn`, which goes back to the mark on every way out.
 	pub turn_loops: collections::BTreeSet[i64],
+	/// **The arguments lent in a turn that are not dropped** (ADR-327 D18,
+	/// *Built whole in the turn*), by the argument's key: the result of a
+	/// call that builds it whole in the turn, of a type that holds nothing
+	/// but memory. The turn's end gives it back, so the emitter writes it
+	/// in a `ManuallyDrop` and its tree is not walked.
+	pub unwalked_in_turn: collections::BTreeSet[i64],
 	/// **The lists of views a `let` binds what they may view after** (#490),
 	/// by the `let`'s start, with whether the list's `let` said `mut`: the
 	/// emitter binds each list again right after it, so the list is dropped
@@ -1437,6 +1443,7 @@ impl CheckFacts {
 			placed_in_block: collections::BTreeSet(),
 			placed_in_turn: collections::BTreeSet(),
 			turn_loops: collections::BTreeSet(),
+			unwalked_in_turn: collections::BTreeSet(),
 			view_list_rebinds: collections::BTreeMap(),
 			view_list_rebound: collections::BTreeSet(),
 			counted: collections::BTreeSet(),

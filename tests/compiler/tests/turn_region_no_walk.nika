@@ -1,0 +1,87 @@
+// ADR-327 D18: a value that ends with its loop turn, built whole in the turn
+// and holding nothing but memory, is not dropped: the turn's end gives its
+// region back, so a tree of boxes is not walked node by node. A value with a
+// `Drop` of its own is still dropped, each turn, and so is a turn value that
+// holds a part from outside the turn (a parameter's), which the pages would
+// otherwise keep. The thread's bytes in use (ADR-400 D2) are the same after
+// each loop as before it.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, Tree),
+}
+
+fn bottom_up(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(bottom_up(depth - 1), bottom_up(depth - 1))
+}
+
+fn check(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + check(left) + check(right) }
+	}
+}
+
+/// The tree outside the loop the wrapped ones copy.
+fn small() -> Tree sync {
+	return Tree::Node(Tree::Node(Tree::Leaf, Tree::Leaf), Tree::Leaf)
+}
+
+/// A turn value that takes a part from its parameter: not built whole in
+/// the turn, so it is dropped as in the pages.
+fn wrap(inner: Tree) -> Tree sync {
+	return Tree::Node(inner, Tree::Leaf)
+}
+
+struct Noisy {
+	at: i64,
+}
+
+impl Drop for Noisy {
+	fn drop(mut self) {
+		println(f"dropped {self.at}") catch {}
+	}
+}
+
+fn noisy(at: i64) -> Noisy sync {
+	return Noisy { at: at }
+}
+
+fn read(value: Noisy) -> i64 sync {
+	return value.at
+}
+
+/// Trees built whole in each turn: their bytes, and the nodes counted.
+fn trees() -> (i64, i64) {
+	let before = mem::usage()
+	let mut sum = 0
+	for _ in 0..<64 {
+		sum = sum + check(bottom_up(6))
+	}
+	return (mem::usage() - before, sum)
+}
+
+/// Trees that hold a copy of a tree from outside the loop.
+fn wrapped() -> (i64, i64) {
+	let base = small()
+	let before = mem::usage()
+	let mut sum = 0
+	for _ in 0..<64 {
+		sum = sum + check(wrap(base.clone()))
+	}
+	return (mem::usage() - before, sum + check(base))
+}
+
+fn main() throws {
+	let (held, sum) = trees()
+	println(f"trees: {sum}, held after the loop: {held}")
+	let (held_wrapped, sum_wrapped) = wrapped()
+	println(f"wrapped: {sum_wrapped}, held after the loop: {held_wrapped}")
+	let mut total = 0
+	for at in 0..<3 {
+		total = total + read(noisy(at))
+	}
+	println(f"noisy: {total}")
+}
