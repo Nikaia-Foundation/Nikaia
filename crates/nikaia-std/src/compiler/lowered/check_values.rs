@@ -35,16 +35,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn no_number_is(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
-        match ty {
-            Ty::Named { name, args, .. } => name == "String" || name == "str" || name == "bool" || name == "char" || !args.is_empty() && !a_number_name(name) || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.library.types.contains_key(nikaia_std::index::as_text(&name)),
-            Ty::Tuple(_) => true,
-            _ => false,
-        }
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub(crate) fn no_integer_is(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool { self.no_number_is(world, ty) || a_float_type(ty) }
+    pub(crate) fn no_integer_is(&self, _world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool { !Ty::OpenInteger.fits(ty) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_pattern_of_owned_text(&mut self, key: &str, given: &[Expr], found: &[Ty], span: &Span) {

@@ -1,0 +1,11 @@
+/// **An integer literal goes where an integer goes** (Part I 2.2): a
+/// `scalar` is made from one with `scalar::from(n)`, not written as `65`.
+/// The literal fitted every type it met, so this was accepted and became
+/// Rust that did not compile; it is refused as the mismatch it is.
+fn width(c: scalar) -> i64 {
+	return f"{c}".len()
+}
+
+fn main() throws {
+	println(f"{width(65)}")
+}

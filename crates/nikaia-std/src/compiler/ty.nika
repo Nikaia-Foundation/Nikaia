@@ -262,7 +262,9 @@ impl Ty {
 pub fn text(ty: ref Ty) -> String {
 	return match ty {
 		Ty::Unknown => "?",
-		Ty::OpenInteger => "?",
+		// What an integer literal is where nothing asks for another width
+		// (Part I 2.2), as the mismatches around it already name it.
+		Ty::OpenInteger => "i64",
 		// The digits and nothing around them, so `Array[f64, 3]` reads as the
 		// source wrote it.
 		Ty::Count(n) => f"{n}",
@@ -2470,6 +2472,14 @@ impl Ty {
 	/// * nullables, and a plain value into a nullable slot;
 	/// * two names written the same, with arguments that fit.
 	pub fn fits(ref self, expected: ref Ty) -> bool {
+		// **An integer literal goes where an integer goes** (Part I 2.2),
+		// whichever side it stands on, and nowhere else: it is a claim.
+		if self.is_open_integer() {
+			return open_integer_fits(expected.unseen())
+		}
+		if expected.is_open_integer() {
+			return open_integer_fits(self.unseen())
+		}
 		if self.is_unknown() || expected.is_unknown() {
 			return true
 		}
@@ -2831,6 +2841,30 @@ fn nullable_fits(found: ref Ty, wanted: ref Ty) -> bool {
 
 // Two names fit when they are written the same, view and all, with arguments
 // that fit.
+/// **Where an integer literal whose width is still open fits** (Part I 2.2):
+/// one of the integer types, read or as a view of one, a `T?` of one, a type
+/// variable a use binds, and a type nothing is claimed of. A float is written
+/// with a decimal point (2.4), and no other type is a number.
+fn open_integer_fits(place: ref Ty) -> bool sync {
+	return match place {
+		Ty::Named { name, args, .. } => args.len() == 0
+			&& (name == "i8"
+					|| name == "i16"
+					|| name == "i32"
+					|| name == "i64"
+					|| name == "isize"
+					|| name == "u8"
+					|| name == "u16"
+					|| name == "u32"
+					|| name == "u64"
+					|| name == "usize"),
+		Ty::Nullable(inner) => open_integer_fits(inner),
+		Ty::Var { .. } => true,
+		Ty::Unknown | Ty::OpenInteger => true,
+		else => false,
+	}
+}
+
 fn named_fits(
 	found: ref Ty,
 	wanted: ref String,

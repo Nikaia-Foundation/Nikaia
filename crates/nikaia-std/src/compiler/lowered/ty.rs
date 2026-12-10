@@ -97,7 +97,7 @@ impl Ty {
 pub fn text(ty: &Ty) -> String {
     match ty {
         Ty::Unknown => String::from("?"),
-        Ty::OpenInteger => String::from("?"),
+        Ty::OpenInteger => String::from("i64"),
         Ty::Count(n) => { let n = *n; format!("{}", n) },
         Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; pointed(item, slice, mutable) },
         Ty::Tuple(parts) => format!("({})", listed(parts)),
@@ -1254,6 +1254,8 @@ impl Ty {
         }
     }
     pub fn fits(&self, expected: &Ty) -> bool {
+        if self.is_open_integer() { return open_integer_fits(&expected.unseen()); }
+        if expected.is_open_integer() { return open_integer_fits(&self.unseen()); }
         if self.is_unknown() || expected.is_unknown() { return true; }
         if self.is_seen() || expected.is_seen() { return self.unseen().fits(&expected.unseen()); }
         match self {
@@ -1452,6 +1454,18 @@ pub(crate) fn nullable_fits(found: &Ty, wanted: &Ty) -> bool {
     match found {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.fits(wanted) },
         _ => found.fits(wanted),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn open_integer_fits(place: &Ty) -> bool {
+    match place {
+        Ty::Named { name, args, .. } => args.is_empty() && (name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize"),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); open_integer_fits(inner) },
+        Ty::Var { .. } => true,
+        Ty::Unknown | Ty::OpenInteger => true,
+        _ => false,
     }
 }
 

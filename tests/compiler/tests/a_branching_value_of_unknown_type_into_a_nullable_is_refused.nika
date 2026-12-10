@@ -1,7 +1,8 @@
-// What is not known is not written (#1374, ADR-005 D7): an `if` whose every
-// end is of no known type is not wrapped at each end into a `String?`, which
-// left the type to the language below; each end is `NK1342`, at a `return`,
-// a function's tail and a typed `let`, as at an argument.
+// What is not known is not written (#1374, ADR-005 D7): an `if` whose ends
+// are not wrapped each into a `String?`, which left the type to the language
+// below. Its ends, `id(1)` and the like, were of no known type (`NK1342`);
+// they are integers through `T`, and each end is refused as the mismatch it
+// is, at a `return`, a function's tail and a typed `let`.
 fn id[T](x: T) -> T {
 	return x
 }

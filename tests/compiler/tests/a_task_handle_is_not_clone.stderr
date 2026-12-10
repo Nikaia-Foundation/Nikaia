@@ -1,10 +1,10 @@
-error[NK1164]: `id` needs a `Clone` here, but `TaskHandle[?]` isn't one.
+error[NK1164]: `id` needs a `Clone` here, but `TaskHandle[i64]` isn't one.
    --> tests/a_task_handle_is_not_clone.nika:12:2
     |
  12 | 	let h = id(async(detached) fn { 3 })
     |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = note: `id` declares `[T: Clone]`, so the type passed has to copy, and `TaskHandle[?]` can't: a task's handle and a lock are never copied.
+    = note: `id` declares `[T: Clone]`, so the type passed has to copy, and `TaskHandle[i64]` can't: a task's handle and a lock are never copied.
     = help: Pass a type that copies, or hand the value itself to a function without the bound.
 error[NK1164]: `id` needs a `Clone` here, but `Held` isn't one.
    --> tests/a_task_handle_is_not_clone.nika:13:2
