@@ -167,12 +167,60 @@ impl EmitState {
                 }
             },
             _ => {
+                let tupled = self.either_catch_tuple(world, value, &lets);
+                if !tupled.is_empty() { return tupled; }
                 any = self.either_catch_whole(world, value, &lets);
                 parts.push(any);
             },
         }
         if !any { return vec![]; }
         parts
+    }
+    pub(crate) fn either_catch_tuple(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr, lets: &[&Block]) -> Vec<bool> {
+        let inner = either_catch_value(value, &mut vec![]);
+        let func = match inner {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let mut found: Vec<bool> = vec![];
+                for block in lets.iter() {
+                    let block = *block;
+                    for stmt in block.stmts.iter() {
+                        match &stmt.node {
+                            Stmt::Let { names, value: bound, .. } => { if names.len() == 1 && *unsafe { nikaia_std::proven::read(&names, (0) as usize) } == name { found = self.either_catch_tuple(world, bound, &vec![]); } },
+                            _ => { },
+                        }
+                    }
+                }
+                return found;
+            },
+            _ => return vec![],
+        };
+        let callee = match emit_callee_text(world, func) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        let own = emit_base(&callee);
+        for item in world.items.iter() {
+            match &item.node {
+                Item::Fn { name, ret_type, .. } => {
+                    let name = *name;
+                    let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if world.words.resolve(called) == own {
+                        let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+                        if !ty.is_tuple || ty.is_nullable { return vec![]; }
+                        let mut parts: Vec<bool> = vec![];
+                        let mut any = false;
+                        parts.reserve(ty.generics.iter().size_hint().0); for part in ty.generics.iter() {
+                            let either = part.either && !part.is_nullable && part.generics.is_empty();
+                            any = any || either;
+                            parts.push(either);
+                        }
+                        if !any { return vec![]; }
+                        return parts;
+                    }
+                },
+                _ => { },
+            }
+        }
+        vec![]
     }
     pub(crate) fn either_catch_whole(&self, world: &EmitWorld<'_, '_, '_, '_>, value: &Expr, lets: &[&Block]) -> bool {
         let inner = either_catch_value(value, &mut vec![]);
