@@ -216,6 +216,10 @@ impl CheckState {
         let mut fits = false;
         let mut already_a_view = false;
         if want.is_a_view() {
+            match found {
+                Ty::Seq { .. } => { return false; },
+                _ => { },
+            }
             let lent = view_of_type(found);
             fits = lent.fits(want) || self.fits_through_deref(world, &lent, want);
         } else {

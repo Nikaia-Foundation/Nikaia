@@ -1,0 +1,12 @@
+/// **A sequence is not lent into a `ref` parameter**: `text.bytes()` is a
+/// `Seq[u8]`, used up as it is walked, and has no view; handed for
+/// `ref Bytes` it is refused, where it used to fit as a type nothing knows
+/// and became Rust that did not compile.
+fn count(bs: ref Bytes) -> i64 {
+	return bs.len()
+}
+
+fn main() throws {
+	let text = "xy"
+	println(f"{count(text.bytes())}")
+}

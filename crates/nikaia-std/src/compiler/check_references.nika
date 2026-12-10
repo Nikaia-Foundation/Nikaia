@@ -373,6 +373,15 @@ impl CheckState {
 		let mut fits = false
 		let mut already_a_view = false
 		if want.is_a_view() {
+			// **A sequence has no view**: it is used up as it is walked, so
+			// none is lent into a `ref` parameter. `view_of_type` writes its
+			// view as `?`, which fits every type, and `text.bytes()` (a
+			// `Seq[u8]`) passed for `ref Bytes` became Rust that did not
+			// compile (`NK1343`); it is refused as the mismatch it is.
+			match found {
+				Ty::Seq { .. } => return false,
+				else => {},
+			}
 			let lent = view_of_type(found)
 			fits = lent.fits(want) || self.fits_through_deref(world, lent, want)
 		} else {
