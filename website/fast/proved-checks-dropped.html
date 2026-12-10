@@ -1,8 +1,8 @@
 ---
 layout: home
-title: Index and overflow checks removed where proved safe
+title: Runtime index and overflow checks removed where proved safe
 description: >-
-  When you turn it on, the compiler leaves out the index and overflow checks it has proved cannot fail.
+  The compiler leaves out the runtime index and overflow checks it has proved cannot fail, and keeps every other one.
 ---
 <!--
   Level 3: the topic in full. It links on to the specification, the decisions and
@@ -13,17 +13,17 @@ description: >-
 <section class="home-section" id="check">
   <div class="home-inner">
     <p class="home-eyebrow home-eyebrow-center"><a href="{{ "/fast/#checks" | relative_url }}">Very fast</a></p>
-    <h1 class="home-heading">Index and overflow checks removed where proved safe</h1>
+    <h1 class="home-heading">Runtime index and overflow checks removed where proved safe</h1>
     <div class="limit-class">
         <dl class="limit-steps">
           <dt>The problem</dt>
-          <dd><strong>Safety checks cost time, such as an index check on every access and an overflow check on every <code>+</code>.</strong></dd>
+          <dd><strong>Safety checks cost time, such as an index check on every access and an overflow check on every calculation.</strong></dd>
           <dt>An example</dt>
           <dd>A loop that reads <code>xs[i]</code> for every <code>i</code> from 0 up to <code>xs.len()</code>. The check on each read can never fail.</dd>
           <dt>What Nikaia checks</dt>
           <dd>Nikaia keeps the checks, and drops one only where it has proved it cannot fail. <code>remove-bounds-checks:on</code> writes an index without its check where the compiler has proved <code>0 &lt;= i &lt; xs.len()</code>. <code>remove-overflow-checks:on</code> does the same for a <code>+</code>, <code>-</code> or <code>*</code> whose result stays inside its type. A check that is not proved is not dropped.</dd>
           <dt>The limit</dt>
-          <dd>Both are off by default, and you ask for them in <code>nikaia.toml</code>. What is proved does not depend on them; they only choose what is written.</dd>
+          <dd>Both are on by default. A build that should keep every check says so in <code>nikaia.toml</code> with <code>remove-bounds-checks:off,remove-overflow-checks:off</code>. What is proved does not depend on them; they only choose what is written.</dd>
         </dl>
 
 

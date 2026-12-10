@@ -151,11 +151,9 @@ user-pool = 1    # 0, the default: every core</code></pre></div>
         <a class="safe-more" href="{{ "/fast/#memory" | relative_url }}">Read more →</a>
       </div>
       <div class="safe-tile safe-tile-b">
-        <span class="safe-chip safe-chip-part">Off by default</span>
-        <h3><a href="{{ "/fast/#checks" | relative_url }}">Index and overflow checks removed where proved safe</a></h3>
-        <p>When you turn it on, the compiler leaves out the index and overflow checks it has proved cannot fail.</p>
-<div class="home-code markdown-body"><pre><code class="language-toml">[build]
-optimization = "remove-bounds-checks:on,remove-overflow-checks:on"</code></pre></div>
+        <span class="safe-chip safe-chip-build">On by default</span>
+        <h3><a href="{{ "/fast/#checks" | relative_url }}">Runtime index and overflow checks removed where proved safe</a></h3>
+        <p>A runtime check stops the program in a controlled way when an index is out of range or a calculation overflows, instead of letting it run on in an undefined state that an attacker could exploit. Each check costs time, on every index and every calculation. The Nikaia compiler proves where a check cannot fail and leaves it out there. Where it cannot prove that, the check stays.</p>
         <a class="safe-more" href="{{ "/fast/#checks" | relative_url }}">Read more →</a>
       </div>
     </div>
