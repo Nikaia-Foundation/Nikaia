@@ -1,13 +1,16 @@
 # ADR-output-buffering-v1: Standard Output Is Line-Buffered at a Terminal and Block-Buffered Elsewhere, and Is Emptied Before the Program Waits
 
 **Status:** Accepted
-**Date:** December 1, 2026 (owner's decision)
+**Date:** December 1, 2026 (owner's decision); D5 replaced December 10, 2026
+(owner's decision, [#3494](https://github.com/Nikaia-Foundation/Nikaia/issues/3494))
 **Answers:** when text written to standard output leaves the process, and how
 a program chooses otherwise
 **Supersedes / Related:**
 [ADR-348](adr-348.md) D2: no `Drop` in `std` has an effect outside the process; it still holds, the buffer is emptied by an explicit step of the runtime's end.
 [ADR-392](adr-392.md) D1, D2: a failed write throws `io::IoError`; a write that fails when the buffer is emptied throws it at the call that empties it (D6).
 [ADR-platform-layer-v1](adr-platform-layer-v1.md): the terminal test and the write are platform primitives; when to empty is Nikaia.
+[ADR-races-v1](adr-races-v1.md) D1: what arrives whole is a call or a `whole` block, not a line (D5.2, D5.3); the order of units across tasks stays open.
+[ADR-326](adr-326.md) D4: a panic ends its task only, so it empties only its thread's buffer (D5.6).
 
 ## 1. Question
 
@@ -92,7 +95,9 @@ program that wants an environment variable reads it and calls the API itself.
 
 `io::stdout().buffering(mode)` sets it, with `mode` an `io::Buffering`:
 
-* `Line`: what was written is emptied at the end of every line, as today.
+* `Line`: what was written is emptied at the end of every `print` or
+  `println` call, with or without a line end, so a prompt or a progress mark
+  needs no `flush` (D5.4).
 * `Block`: what was written is emptied when the buffer is full and at the
   points of D3.
 * `Auto`, the default: `Line` when standard output is a terminal, `Block`
@@ -108,7 +113,7 @@ point a program names where the runtime cannot see one (D7).
 
 ### D3 — The buffer is emptied before the program waits, in every mode.
 
-Besides a full buffer and a line end in `Line`, the buffer is emptied:
+Besides a full buffer and the end of a call in `Line`, the buffer is emptied:
 
 1. **When a thread of the runtime parks**: no task on it can run, so it is
    about to wait on input, a channel, a `join`, a timer or a child process.
@@ -119,11 +124,11 @@ Besides a full buffer and a line end in `Line`, the buffer is emptied:
 3. **Before standard error is written**, so the two appear in the order the
    program wrote them where they share a terminal or a file.
 4. **Before a child process is started**, so its output follows what was
-   printed before it.
+   printed before it: the buffers of every thread (D5.5).
 5. **At the end of the program**, on every end: `main` returning, a failure
    leaving `main`, `process::exit` ([ADR-343](adr-343.md) D1). This is a step
-   of the runtime's end path, written there; it is not a `Drop`, so
-   [ADR-348](adr-348.md) D2 holds.
+   of the runtime's end path, written there, and it empties the buffers of
+   every thread (D5.5); it is not a `Drop`, so [ADR-348](adr-348.md) D2 holds.
 
 A buffer with nothing in it is not written; each point costs a test.
 
@@ -132,10 +137,82 @@ A buffer with nothing in it is not written; each point costs a test.
 `eprintln` and `eprint` write at once, as everywhere: they are diagnosis
 ([ADR-398](adr-398.md)) and must arrive even when the program dies next.
 
-### D5 — The buffer belongs to `std` and has a fixed size.
+### D5 — Each thread has its own buffer; what arrives whole is a call or a `whole` block.
 
-One buffer per process, shared by every thread under the lock that already
-orders writes, 8 KiB. Its size is not part of the contract.
+*Replaces (December 10, 2026, [#3494](https://github.com/Nikaia-Foundation/Nikaia/issues/3494))
+the first D5: "One buffer per process, shared by every thread under the lock
+that already orders writes, 8 KiB." That buffer cost a lock, a copy into it, a
+line-end test and an atomic per line: 48.7 M instructions for 100,000 lines
+into `/dev/null`, against 39.1 M for the Rust reference at the same
+optimisation and 36.1 M at its best.*
+
+1. **One buffer per runtime thread**, 8 KiB; its size is not part of the
+   contract. `print` and `println` format straight into it, with no lock and
+   no copy of a finished text. A text of about 4 KiB or more is not copied:
+   the buffer and the text go out together in one `writev` during the call.
+   A `print` inside a `Display` that another `print` is formatting is staged
+   and comes before the outer call's text, as it did; a depth kept per thread
+   finds it.
+2. **The unit is the call.** What one `print` or `println` call writes arrives
+   on the descriptor whole, whatever line ends it holds. A call that does not
+   fit the rest of the buffer empties the buffer first; a call larger than the
+   whole buffer goes out as one `writev` under the descriptor's lock.
+3. **A `whole` block makes one unit of several calls**, for a record that may
+   not be cut, such as a JSON object written in parts:
+
+   ```nika
+   io::stdout().whole fn {
+       print("{\"id\": ")
+       print(f"{id}, \"rows\": [")
+       for row in rows { print(f"{row},") }
+       println("]}")
+   }
+   ```
+
+   The block is a method taking a trailing lambda (Part I 5.3). Inside it the
+   buffer is not emptied in the middle of the unit: it grows instead. A unit
+   that grows past a bound of `std`'s takes the descriptor's lock and writes
+   through to its end, while the other threads go on filling their own
+   buffers. A serializer writes straight into the buffer, with no copy. When
+   the block throws, what it wrote is still one unit and the throw passes on.
+   Calls that belong together but are not in a block are not found by the
+   compiler; the block's documentation says so.
+4. **At a terminal, every call is emptied at its end** (`Line`, D1), with or
+   without a line end: no `flush` after a prompt or a progress mark. A
+   `whole` block at a terminal is emptied at its end.
+5. **Into a pipe or a file**, a buffer is emptied when it is full and at the
+   points of D3. The thread that empties takes the descriptor's lock for its
+   one `write`; the lock is needed because a pipe write of more than 4096
+   bytes is not atomic. Starting a child process (D3.4) and the end of the
+   program (D3.5) empty the buffers of every thread, through a registry of the
+   threads' buffers; a thread that ends empties its own. D3.1 and D3.2 empty
+   the buffer of the thread that parks or reads; writing to standard error
+   (D3.3) empties the writing thread's own buffer, since the order of
+   different threads' output is open anyway. `flush` and `buffering` empty
+   the calling thread's buffer.
+6. **A panic empties the buffer of its own thread.** It ends only its task
+   ([ADR-326](adr-326.md) D4); the other threads' buffers stay theirs. A panic
+   that ends the program is an end of the program (D3.5). On a target that
+   traps instead of unwinding nothing runs after the trap, and what was
+   buffered is lost, as it is without this decision.
+7. **No timer.** A buffer is not emptied because time has passed. A program
+   that wants a live log off a terminal sets `Line` or calls `flush` (D7).
+
+What a reader sees: into a pipe, the output of different threads arrives in
+blocks of whole calls, never one call cut by another; their order stays open
+([ADR-races-v1](adr-races-v1.md) D1). A terminal sees what it saw before.
+
+Weighed and refused:
+
+* **One buffer per process, with a cheaper write** into it: about as fast as
+  the reference, not below it; the lock per call stays.
+* **Per-thread buffers only in `Block`**: a second path for no visible gain,
+  since at a terminal the call is the unit as well.
+* **A writer thread** that the others hand their text to: it costs a thread, a
+  hand-off per buffer and latency, and loses the back-pressure of a full pipe
+  on the thread that writes.
+* **Each thread writing straight to the descriptor**: one system call per
+  call, the cost the buffer exists to avoid.
 
 ### D6 — A write that fails while emptying throws where the emptying was asked.
 
@@ -162,7 +239,10 @@ ends. Such a program calls `flush()` or sets `Line`. A platform primitive in
 
 * A program writing into a pipe or a file writes once per 8 KiB instead of
   once per line, without a line of its own; the cost a program printing its
-  input pays in system calls falls to the cost of the copy into the buffer.
+  input pays in system calls falls to the cost of formatting into its
+  thread's buffer, with no lock per call (D5).
+* Into a pipe, the lines of different threads arrive in blocks of whole calls
+  instead of interleaved line by line; a terminal sees what it saw before.
 * `tail -f log | prog | cut -f1` shows each line as it comes: when the input
   runs dry the read waits, and before it waits the buffer is emptied. No
   `--line-buffered` flag is needed in a Nikaia tool.
