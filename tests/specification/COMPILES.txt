@@ -57,12 +57,13 @@
 10-nikaia-light.md #124 compiles
 10-nikaia-light.md #127 compiles
 20-nikaia-advance.md #5 compiles
-20-nikaia-advance.md #10 refused
-20-nikaia-advance.md #19 compiles
-20-nikaia-advance.md #24 compiles
+20-nikaia-advance.md #7 compiles
+20-nikaia-advance.md #11 refused
+20-nikaia-advance.md #20 compiles
 20-nikaia-advance.md #25 compiles
 20-nikaia-advance.md #26 compiles
-20-nikaia-advance.md #29 compiles
+20-nikaia-advance.md #27 compiles
+20-nikaia-advance.md #30 compiles
 30-nikaia-tooling.md #1 compiles
 30-nikaia-tooling.md #3 compiles
 30-nikaia-tooling.md #7 compiles
