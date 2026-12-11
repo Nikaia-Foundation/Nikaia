@@ -415,7 +415,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let text_method: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix("str::"), || "").to_string());
         lent = lent || text_method != "" && check_core_method_pattern_at(world, &text_method) == at;
         let kept = !lent;
-        if own && lent && check_arguments_plain_option(&want) { want = view_of_type(&want); }
+        if own && lent && check_arguments_plain_option(&want) { want = nikaia_std::index::or(a_view_of_type(&want), || want.into()); }
         let read_field = match given_here {
             None => false,
             Some(given) => match given {
@@ -630,6 +630,13 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_its_view_fits(param: &Ty, wanted: &Ty) -> bool {
+    let view = match a_view_of_type(param) { Some(__nikaia_value) => __nikaia_value, None => return param.fits(&unviewed_type(wanted)) };
+    view.fits(wanted)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_plain_option(ty: &Ty) -> bool {
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
@@ -692,7 +699,7 @@ impl CheckState {
         let mut eased: Vec<Ty> = vec![];
         let mut any = false;
         for at in 0..params.len() as i64 {
-            if (*unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }).is_a_view() && !(*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_a_view() && view_of_type(unsafe { nikaia_std::proven::read(&params, (at) as usize) }).fits(unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }) && lends_in_own(contract, at, &vec![world.library]) {
+            if (*unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }).is_a_view() && !(*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_a_view() && check_arguments_its_view_fits(unsafe { nikaia_std::proven::read(&params, (at) as usize) }, unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }) && lends_in_own(contract, at, &vec![world.library]) {
                 eased.push((*unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }).clone());
                 any = true;
             } else { eased.push((*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).clone()); }

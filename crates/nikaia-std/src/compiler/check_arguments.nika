@@ -735,8 +735,10 @@ fn check_arguments[H: CheckHost](
 		let kept = !lent
 		// **A `T?` this program's function only reads is a `ref T?`** (#1256):
 		// the callee lowers it the option of a view, as its frame reads it.
+		// An option of a tuple has no one view (`a_view_of_type`): it is
+		// handed as it is written.
 		if own && lent && check_arguments_plain_option(want) {
-			want = view_of_type(want)
+			want = a_view_of_type(want) ?? want
 		}
 		// **What the callee keeps, it is given** (ADR-collections-v4 D39): no `&` is
 		// written for this position, so a name here moves. **Not across the C
@@ -1204,6 +1206,14 @@ fn check_arguments[H: CheckHost](
 /// Whether a parameter is a `T?` of no view and no code, the shape
 /// `check_function_frame` reads as the option of a view where the function
 /// only reads it (#1256).
+/// **Whether a lambda's parameter, read through `ref`, fits the view
+/// wanted**: a type with no view (a tuple) fits where it fits what the view
+/// is of.
+fn check_arguments_its_view_fits(param: ref Ty, wanted: ref Ty) -> bool sync {
+	let view = a_view_of_type(param) ?? return param.fits(unviewed_type(wanted))
+	return view.fits(wanted)
+}
+
 fn check_arguments_plain_option(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Nullable(inner) => match inner {
@@ -1289,7 +1299,7 @@ impl CheckState {
 		for at in 0..<params.len() {
 			if wanted[at].is_a_view()
 				&& !params[at].is_a_view()
-				&& view_of_type(params[at]).fits(wanted[at])
+				&& check_arguments_its_view_fits(params[at], wanted[at])
 				&& lends_in_own(contract, at, [world.library]) {
 					eased.push(wanted[at].clone())
 					any = true

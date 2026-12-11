@@ -1,0 +1,9 @@
+error[NK1102]: `across` expects `p` to be a view of a `Point`, but you're passing `(i64, i64)`.
+   --> tests/a_tuple_has_no_view_to_hand_a_ref_parameter.nika:15:23
+    |
+ 15 |     println(f"{across(pair)}")
+    |                       ^^^^
+    |
+    = note: It's declared as `across(p: Point) -> i64`.
+    = help: Make it a view of a `Point` that something else keeps, or change the declaration to `(i64, i64)`.
+1 type error

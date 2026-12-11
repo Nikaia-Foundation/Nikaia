@@ -20,11 +20,19 @@ pub(crate) fn an_integer_literal(expr: &Expr) -> bool {
 
 pub fn type_last_segment(name: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(name.rsplit("::").next(), || std::convert::AsRef::<str>::as_ref(name)).to_string()) }
 
-pub(crate) fn view_of_type(inner: &Ty) -> Ty {
+pub(crate) fn view_of_type(inner: &Ty) -> Ty { nikaia_std::index::or(a_view_of_type(inner), || Ty::Unknown) }
+
+pub(crate) fn a_view_of_type(inner: &Ty) -> Option<Ty> {
     match inner {
-        Ty::Named { name, args, view } => { let view = *view; if view { inner.clone() } else if args.is_empty() && name == "String" { Ty::Named { name: String::from("str"), args: vec![], view: true } } else { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: true } } },
-        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); Ty::Nullable(nikaia_std::block::Boxed::new(view_of_type(held))) },
-        _ => Ty::Unknown,
+        Ty::Named { name, args, view } => { let view = *view; if view { Some(inner.clone()) } else if args.is_empty() && name == "String" { Some(Ty::Named { name: String::from("str"), args: vec![], view: true }) } else { Some(Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: true }) } },
+        Ty::Nullable(held) => {
+            let held = nikaia_std::boxed::open(held);
+            let viewed = match a_view_of_type(held) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(Ty::Nullable(nikaia_std::block::Boxed::new(viewed)))
+        },
+        Ty::Pointed { .. } => if inner.is_a_view() { Some(inner.clone()) } else { None },
+        Ty::Unknown => Some(Ty::Unknown),
+        _ => None,
     }
 }
 

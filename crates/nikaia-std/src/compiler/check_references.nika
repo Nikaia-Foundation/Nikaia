@@ -382,8 +382,17 @@ impl CheckState {
 				Ty::Seq { .. } => return false,
 				else => {},
 			}
-			let lent = view_of_type(found)
-			fits = lent.fits(want) || self.fits_through_deref(world, lent, want)
+			// **A type with no view is handed as it is** where it fits what
+			// the view is of: an open number for `ref i64`, a tuple for a
+			// view of a tuple.
+			let lent: Ty? = a_view_of_type(found)
+			if lent != null {
+				let viewed = lent ?? Ty::Unknown
+				fits = viewed.fits(want) || self.fits_through_deref(world, viewed, want)
+			} else {
+				let owned = unviewed_type(want)
+				fits = found.fits(owned) || self.fits_through_deref(world, found, owned)
+			}
 		} else {
 			fits = found.fits(want) || self.fits_through_deref(world, found, want)
 			// **A `&` the source wrote is already the view**, and this

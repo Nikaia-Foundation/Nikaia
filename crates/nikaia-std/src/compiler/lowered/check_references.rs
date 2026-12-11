@@ -220,8 +220,14 @@ impl CheckState {
                 Ty::Seq { .. } => { return false; },
                 _ => { },
             }
-            let lent = view_of_type(found);
-            fits = lent.fits(want) || self.fits_through_deref(world, &lent, want);
+            let lent: Option<Ty> = a_view_of_type(found);
+            if lent.is_some() {
+                let viewed = nikaia_std::index::or(lent, || Ty::Unknown);
+                fits = viewed.fits(want) || self.fits_through_deref(world, &viewed, want);
+            } else {
+                let owned = unviewed_type(want);
+                fits = found.fits(&owned) || self.fits_through_deref(world, found, &owned);
+            }
         } else {
             fits = found.fits(want) || self.fits_through_deref(world, found, want);
             if !fits && wrote_a_reference { for owned in viewed_from_type(found) { if owned.fits(want) || self.fits_through_deref(world, &owned, want) { fits = true; } } }

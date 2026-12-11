@@ -53,7 +53,17 @@ pub fn type_last_segment(name: ref String) -> String {
 
 /// **A view of a type**: a view of text is `str`, a view of anything else is
 /// the same type read through `ref`, and a view of a `T?` is a `T?` of views.
+/// Where the type has none (`a_view_of_type`), `?`: a caller that can meet
+/// such a type asks `a_view_of_type` and says what that absence means there.
 fn view_of_type(inner: ref Ty) -> Ty {
+	return a_view_of_type(inner) ?? Ty::Unknown
+}
+
+/// **The view of a type, or `null` where it has none**: a tuple, a function,
+/// a sequence, an open number and a type variable are not lent as one view.
+/// A view is its own view (a `ref T`, a slice read through `ref`), and a type
+/// nothing typed has a view nothing typed: `?` stays the absence of a claim.
+fn a_view_of_type(inner: ref Ty) -> Ty? {
 	return match inner {
 		Ty::Named { name, args, view } => if view { inner.clone() } else {
 			if args.len() == 0 && name == "String" {
@@ -62,8 +72,13 @@ fn view_of_type(inner: ref Ty) -> Ty {
 				Ty::Named { name: name.clone(), args: args.clone(), view: true }
 			}
 		},
-		Ty::Nullable(held) => Ty::Nullable(view_of_type(held)),
-		else => Ty::Unknown,
+		Ty::Nullable(held) => {
+			let viewed = a_view_of_type(held) ?? return null
+			Ty::Nullable(viewed)
+		},
+		Ty::Pointed { .. } => if inner.is_a_view() { inner.clone() } else { null },
+		Ty::Unknown => Ty::Unknown,
+		else => null,
 	}
 }
 
