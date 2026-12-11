@@ -12,8 +12,7 @@
 // `speed.nika`), `speed-unsafe` (its unsafe one, `speed-unsafe.nika`, where an
 // `assume` pays), `checks-on` or `checks-off` (the yaml package at either
 // overflow-check setting, #3291), a 1BRC Nikaia program (`1brc.nika`,
-// `naive.nika`, `fast.nika`, `fast-unsafe.nika`, and `1brc.nika@safe` and
-// `fast.nika@safe` with every check kept, suite `brc`, case the codegen
+// `naive.nika`, `fast.nika`, `fast-unsafe.nika`, suite `brc`, case the codegen
 // units, 1 or 16, or `16-v3`, 16 units at `x86-64-v3`, #3292, #3544),
 // `size:VARIANT` (the program of VARIANT, its tokens in place of the
 // instructions and its `unsafe` blocks in place of the mispredicted branches;
@@ -235,7 +234,6 @@ fn is_nikaia(variant: String) -> bool {
 	if is_size(variant) { return false }
 	return variant == "first" || variant == "speed" || variant == "speed-unsafe"
 		|| variant == "checks-on" || variant == "checks-off" || variant.ends_with(".nika")
-		|| variant.ends_with(".nika@safe")
 }
 
 // A row of a program's tokens and `unsafe` blocks, no count of a run.
@@ -764,7 +762,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"1BRC, per row of a run of 200 000 rows. {counted} (`benches/brc/brc.nika -- 200000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. `fast.nika` and `examples/1brc.nika` are counted twice: with the checks the compiler proved removed, and with every check kept, the emitted Rust free of `unsafe`. A safe program has no `unsafe` in its own source; an unsafe one may use it. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
+		out.push_str(f"1BRC, per row of a run of 200 000 rows. {counted} (`benches/brc/brc.nika -- 200000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
 		out.push_str(brc)
 	}
 	let solver = solver_table(rows, newest)
@@ -954,7 +952,6 @@ struct BrcProgram {
 	code: bool,
 	link: String,
 	author: String,
-	build: String,
 	style: String,
 	mode: String,
 	utf8: String,
@@ -974,7 +971,6 @@ fn ours(name: String, path: String, style: String, mode: String, utf8: String) -
 		code: true,
 		link: source_link(path),
 		author: "this project",
-		build: String(),
 		style: style.clone(),
 		mode: mode.clone(),
 		utf8: utf8.clone(),
@@ -990,7 +986,6 @@ fn theirs(name: String, link: String, author: String, style: String, mode: Strin
 		code: true,
 		link: link.clone(),
 		author: author.clone(),
-		build: String(),
 		style: style.clone(),
 		mode: mode.clone(),
 		utf8: "no",
@@ -1012,33 +1007,23 @@ fn brc_program(variant: String) -> BrcProgram {
 			"names, once",
 		)
 	}
-	if variant == "fast.nika" || variant == "fast.nika@safe" {
-		let mut p = ours(
+	if variant == "fast.nika" {
+		return ours(
 			"fast.nika",
 			"benches/brc/fast.nika",
 			"optimized",
 			"Safe Nikaia",
 			"names, once",
 		)
-		p.build = "proved checks removed"
-		if variant.ends_with("@safe") {
-			p.build = "every check kept"
-		}
-		return p
 	}
-	if variant == "1brc.nika" || variant == "1brc.nika@safe" {
-		let mut p = ours(
+	if variant == "1brc.nika" {
+		return ours(
 			"examples/1brc.nika",
 			"examples/1brc.nika",
 			"normal",
 			"Safe Nikaia",
 			"names, once",
 		)
-		p.build = "proved checks removed"
-		if variant.ends_with("@safe") {
-			p.build = "every check kept"
-		}
-		return p
 	}
 	if variant == "naive.nika" {
 		return ours(
@@ -1236,9 +1221,6 @@ fn brc_program_cell(p: BrcProgram) -> String {
 	if p.author.len() > 0 {
 		let star = if p.patched { "*" } else { "" }
 		out.push_str(f"<br>by {escaped(p.author)}{star}")
-		if p.build.len() > 0 {
-			out.push_str(f", {p.build}")
-		}
 	}
 	return f"{out}</td>"
 }
@@ -1262,12 +1244,11 @@ fn brc_level_cells(rows: Vec[Row], newest: String, program: String, case: String
 	return f"{number_cell("–")}{number_cell("–")}"
 }
 
-// The tokens of `program` (its `@safe` build's are its own), from its size
-// row of the newest day; `at most` where they are a bound.
+// The tokens of `program`, from its size row of the newest day; `at most`
+// where they are a bound.
 fn brc_tokens_cell(rows: Vec[Row], newest: String, program: String, at_most: bool) -> String {
-	let base = program.replace("@safe", "")
 	for r in rows {
-		if r.date == newest && is_brc(r.suite) && r.variant == f"size:{base}" {
+		if r.date == newest && is_brc(r.suite) && r.variant == f"size:{program}" {
 			let bound = if at_most { "at most " } else { "" }
 			return number_cell(f"{bound}{r.instructions}")
 		}
@@ -1333,7 +1314,16 @@ fn page(words: Vec[String]) throws {
 	let dir = needed(words, "--out")
 	let rustc = flag(words, "--rustc")
 	let solvers = flag(words, "--solvers")
-	let rows = history_rows(fs::read_to_string(history, here()))
+	// The builds of `fast.nika` and `1brc.nika` with every check kept
+	// (`NAME@safe`, #3544) are counted no more: a Nikaia program is counted
+	// as it is built by default, its safe and unsafe forms told by their
+	// source. Their old rows stay in the history and are not drawn.
+	let mut rows: Vec[Row] = []
+	for r in history_rows(fs::read_to_string(history, here())) {
+		if !r.variant.ends_with("@safe") {
+			rows.push(r)
+		}
+	}
 	if rows.len() == 0 {
 		fail(f"{history} holds no row")
 	}

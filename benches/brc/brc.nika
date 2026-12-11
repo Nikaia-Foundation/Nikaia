@@ -13,7 +13,7 @@
 // mispredicted`, tab-separated, the counts of the whole run (per row they
 // are divided by the row count). `suite` is `brc`, `case` the codegen units
 // (`1`, `16`), `variant` the Nikaia program (`1brc.nika`, `naive.nika`,
-// `fast.nika`, `fast-unsafe.nika`, optimized, on one core) or the other
+// `fast.nika`, `fast-unsafe.nika`, as built by default, on one core) or the other
 // program: `naive`, `ai1`, `ai2` (Rust) and `human-NAME` (the human-written
 // ones at the bench's settings on every core; `human-lehuyduc` is C++ at
 // `x86-64-v3`, its one count in both cases). `--rust-from FILE` takes the
@@ -68,20 +68,13 @@ fn write(path: String, body: String) throws {
 
 // --- the builds ------------------------------------------------------------
 
-// Every optimization on, the default of a program counted (ADR-prover-walk-v1
-// D6, ADR-378: a check the compiler proved is written without it, in
-// `unsafe` Rust, and an `assume` is believed).
-fn optimized() -> String {
+// The build every Nikaia program is counted at: the default build of a
+// program (ADR-prover-checks-v1 D11: a check the compiler proved is written
+// without it, ADR-prover-walk-v1 D6; an `assume` is believed, ADR-378), and
+// `skip-free-at-exit:on` (ADR-348). Safe and unsafe Nikaia differ in their
+// source, not in their build: a safe program has no `unsafe` in it.
+fn default_build() -> String {
 	return "remove-bounds-checks:on,remove-overflow-checks:on,skip-free-at-exit:on"
-}
-
-// No optimization: what is proved is the same in every build (ADR-361 D14),
-// and nothing proved is dropped: every check is kept, and the emitted Rust
-// holds no `unsafe` at all (`skip-free-at-exit` is off too: its allocator is
-// `unsafe`). Each word written `off`: a name the words leave out is `on`
-// (ADR-prover-checks-v1 D11).
-fn safe() -> String {
-	return "remove-bounds-checks:off,remove-overflow-checks:off,skip-free-at-exit:off"
 }
 
 // The Rust programs of `units` codegen units, a target directory of its own
@@ -159,9 +152,6 @@ struct Build {
 	name: String,
 	source: String,
 	optimization: String,
-	// `RUSTFLAGS` for rustc, empty for none: it comes after the profile's
-	// flags, so it wins.
-	rustflags: String,
 	// The CPU level, empty for the default.
 	cpu: String,
 }
@@ -170,8 +160,7 @@ fn nika(name: String, source: String) -> Build {
 	return Build {
 		name: name,
 		source: source,
-		optimization: optimized(),
-		rustflags: String(),
+		optimization: default_build(),
 		cpu: String(),
 	}
 }
@@ -180,10 +169,9 @@ fn build_nikaia(nikaia: String, work: String, units: String, b: Build) throws {
 	let proj = f"{work}/project"
 	must(f"mkdir -p {proj}/src && cp {b.source} {proj}/src/main.nika", "copy")
 	write(f"{proj}/nikaia.toml", nikaia_toml(b.optimization, units))
-	let flags = if b.rustflags.len() > 0 { f"RUSTFLAGS='{b.rustflags}' " } else { "" }
 	let cpu = if b.cpu.len() > 0 { f" --cpu={b.cpu}" } else { "" }
 	must(
-		f"cd {proj} && {flags}{nikaia} build{cpu} >{work}/build.log 2>&1 && cp target/nikaia/bin/brc {work}/nikaia.{b.name}.cu{units}",
+		f"cd {proj} && {nikaia} build{cpu} >{work}/build.log 2>&1 && cp target/nikaia/bin/brc {work}/nikaia.{b.name}.cu{units}",
 		f"nikaia build of {b.name} ({units} units, log in {work}/build.log)",
 	)
 }
@@ -434,31 +422,13 @@ fn table_builds(repo: String) -> Vec[Build] {
 	let mut out: Vec[Build] = []
 	out.push(nika("parallel", example))
 	out.push(nika("checked", example))
-	let mut b = nika("checked-safe", example)
-	b.optimization = safe()
-	out.push(b)
-	// The same program without the overflow checks the language keeps, to
-	// say what they cost.
-	b = nika("unchecked", example)
-	b.rustflags = "-C overflow-checks=off"
-	out.push(b)
 	out.push(nika("naive", f"{repo}/benches/brc/naive.nika"))
 	out.push(nika("fast", fast))
-	b = nika("fast-safe", fast)
-	b.optimization = safe()
-	out.push(b)
-	b = nika("fast-safe-v3", fast)
-	b.optimization = safe()
+	let mut b = nika("fast-v3", fast)
 	b.cpu = "x86-64-v3"
 	out.push(b)
-	b = nika("fast-unchecked", fast)
-	b.rustflags = "-C overflow-checks=off"
-	out.push(b)
-	b = nika("fast-v3", fast)
-	b.cpu = "x86-64-v3"
-	out.push(b)
-	// `fast.nika` with `unsafe { assume(…) }` (ADR-376), optimized only: its
-	// assumes believed.
+	// `fast.nika` with `unsafe { assume(…) }` (ADR-376): its assumes
+	// believed.
 	out.push(nika("fast-unsafe", unsafe_src))
 	b = nika("fast-unsafe-v3", unsafe_src)
 	b.cpu = "x86-64-v3"
@@ -547,49 +517,21 @@ fn the_table(repo: String, work: String, rows: i64) throws {
 	print(row(
 		work,
 		rows,
-		"**Nikaia safe**, `examples/1brc.nika`: every check kept, no `unsafe` in the emitted Rust",
+		"**Nikaia safe**, `examples/1brc.nika`: no `unsafe` in its source",
 		one_file(repo, nikaia, "examples/1brc.nika"),
-		f"{n}.checked-safe.cu@",
-	))
-	print(row(
-		work,
-		rows,
-		"**Nikaia optimized**, `examples/1brc.nika`: proved checks removed in `unsafe` Rust",
-		"",
 		f"{n}.checked.cu@",
 	))
 	print(row(
 		work,
 		rows,
-		"Nikaia optimized, `examples/1brc.nika`, overflow checks off",
-		"",
-		f"{n}.unchecked.cu@",
-	))
-	print(row(
-		work,
-		rows,
-		"**Nikaia safe**, `fast.nika`: every check kept, no `unsafe` in the emitted Rust",
+		"**Nikaia safe**, `fast.nika`: no `unsafe` in its source",
 		one_file(repo, nikaia, "benches/brc/fast.nika"),
-		f"{n}.fast-safe.cu@",
-	))
-	print(row(
-		work,
-		rows,
-		"**Nikaia optimized**, `fast.nika`: proved checks removed in `unsafe` Rust",
-		"",
 		f"{n}.fast.cu@",
 	))
 	print(row(
 		work,
 		rows,
-		"Nikaia optimized, `fast.nika`, overflow checks off",
-		"",
-		f"{n}.fast-unchecked.cu@",
-	))
-	print(row(
-		work,
-		rows,
-		"**Nikaia optimized**, `fast-unsafe.nika`: assumes believed, proved checks removed in `unsafe` Rust",
+		"**Nikaia unsafe**, `fast-unsafe.nika`: assumes believed",
 		one_file(repo, nikaia, "benches/brc/fast-unsafe.nika"),
 		f"{n}.fast-unsafe.cu@",
 	))
@@ -600,12 +542,11 @@ fn the_table(repo: String, work: String, rows: i64) throws {
 		"",
 		f"{work}/target-v3-cu@/release/ai2",
 	))
-	print(row(work, rows, "Nikaia safe, `fast.nika`, `x86-64-v3`", "", f"{n}.fast-safe-v3.cu@"))
-	print(row(work, rows, "Nikaia optimized, `fast.nika`, `x86-64-v3`", "", f"{n}.fast-v3.cu@"))
+	print(row(work, rows, "Nikaia safe, `fast.nika`, `x86-64-v3`", "", f"{n}.fast-v3.cu@"))
 	print(row(
 		work,
 		rows,
-		"Nikaia optimized, `fast-unsafe.nika`, `x86-64-v3`",
+		"Nikaia unsafe, `fast-unsafe.nika`, `x86-64-v3`",
 		"",
 		f"{n}.fast-unsafe-v3.cu@",
 	))
@@ -733,16 +674,13 @@ fn rust_row(rows: String, units: String, variant: String) -> String {
 	return String()
 }
 
-// The Nikaia programs of the history, by the build each is counted at, on
-// one core: optimized, and `fast.nika` and `examples/1brc.nika` also with
-// every check kept (`safe()`), as variant `NAME@safe` (#3544).
+// The Nikaia programs of the history, by the build each is counted at
+// (`default_build()`), on one core.
 fn history_programs() -> Vec[(String, String, String)] {
 	return [
 		("1brc.nika", "checked", "examples/1brc.nika"),
-		("1brc.nika@safe", "checked-safe", "examples/1brc.nika"),
 		("naive.nika", "naive", "benches/brc/naive.nika"),
 		("fast.nika", "fast", "benches/brc/fast.nika"),
-		("fast.nika@safe", "fast-safe", "benches/brc/fast.nika"),
 		("fast-unsafe.nika", "fast-unsafe", "benches/brc/fast-unsafe.nika"),
 	]
 }
@@ -779,9 +717,6 @@ fn history_build(
 	case: String,
 ) -> Build {
 	let mut b = nika(history_name(name, case), f"{repo}/{source}")
-	if variant.ends_with("@safe") {
-		b.optimization = safe()
-	}
 	if case_v3(case) {
 		b.cpu = "x86-64-v3"
 	}
@@ -801,14 +736,11 @@ fn rust_dir(work: String, case: String) -> String {
 }
 
 // The programs of the size rows, `size:VARIANT`, with their source files:
-// each Nikaia program once (its `@safe` build is the same source), then the
-// Rust and the human-written ones.
+// each Nikaia program, then the Rust and the human-written ones.
 fn sized(repo: String) -> Vec[(String, Vec[String])] {
 	let mut out: Vec[(String, Vec[String])] = []
 	for (variant, _, source) in history_programs() {
-		if !variant.ends_with("@safe") {
-			out.push((variant.clone(), [f"{repo}/{source}"]))
-		}
+		out.push((variant.clone(), [f"{repo}/{source}"]))
 	}
 	for p in ["naive", "ai1", "ai2"] {
 		out.push((p.clone(), [f"{repo}/benches/brc/src/bin/{p}.rs"]))

@@ -71,7 +71,7 @@ codegen units.
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 35 % of the estimated whole, 25 % held back for what is not yet known"><span class="rq-known" style="width: 75%"><span class="rq-done" style="width: 47%"></span></span><span class="rq-unknown" style="width: 25%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence for a positive answer"><span class="rq-conf-pos" style="width: 20%"></span></div></div>
-<p class="rq-note">The proofs, the setting that writes a proved index or operation without its check, and part of the vector API are built. In the <a href="/fast/against-tuned-rust.html">1BRC study</a> one program, <code>fast.nika</code>, needs fewer instructions a row than the fastest Rust by a person with proved checks dropped, and fewer than the fastest safe Rust with every check kept.</p>
+<p class="rq-note">The proofs, the setting that writes a proved index or operation without its check, and part of the vector API are built. In the <a href="/fast/against-tuned-rust.html">1BRC study</a> one program, <code>fast.nika</code>, with no <code>unsafe</code> in its source, needs fewer instructions a row than the fastest Rust by a person.</p>
 </div>
 
 The study's programs show where the time goes. In `fast.nika` the checks the
@@ -88,7 +88,7 @@ from proofs, from the language's other guarantees, and from the backend.
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 20 % of the estimated whole, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 29%"></span></span><span class="rq-unknown" style="width: 30%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence neither way yet"><span class="rq-conf-pos" style="width: 0%"></span></div></div>
-<p class="rq-note">Proved checks are dropped by default, and a build can keep every one. Certificates checked before a proof is used, and the solver's answers compared with z3's and cvc5's, are built. A second, independent check of the proved facts on the emitted Rust with Kani is decided and tried by hand, not built. Whether the default is safe is not shown yet; each of these steps adds evidence.</p>
+<p class="rq-note">Proved checks are dropped by default, and a build can keep every one. Certificates checked before a proof is used, the solver's answers compared with z3's and cvc5's, and a daily run of the test suite with every proved check kept, are built. A second, independent check of the proved facts on the emitted Rust with Kani is decided and tried by hand, not built. Whether the default is safe is not shown yet; each of these steps adds evidence.</p>
 </div>
 
 A proof is checked by its certificate before it is used, but the certificate
@@ -97,9 +97,9 @@ asked says what the program does. A defect there, or in the lowering, would
 turn a program that stops cleanly at a failed check into one that reads past
 the end of a list. Dropping proved checks is nonetheless the default
 ([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html)
-D11): no check that is not proved is dropped, a build that keeps debug
-assertions still asserts every dropped one, and a build can keep every check
-with `remove-bounds-checks:off,remove-overflow-checks:off`. Whether that
+D11): no check that is not proved is dropped, and a build can keep every check
+with `remove-bounds-checks:off,remove-overflow-checks:off`. At `off` every
+proved check is kept, and one that fails names the proof as wrong (D14). Whether that
 default is safe stays an open question.
 
 The question is what shows it, and the answer is built up step by step. Each
@@ -124,23 +124,22 @@ question, a defect in the lowering or a fact that holds in the prover and not
 in the Rust each shows up as a failed contract, which is counted as a defect
 of the prover. Kani reads the Rust before LLVM, which is the code that ships,
 so the chain runs from the dropped check to the code that lost it. The mode
-holds for every lowering, the compiler's own included. Beside it the whole
-test suite runs once with Rust's debug assertions on, so an overflow or an
-index the prover called safe stops a test. Both run on the tested branch,
-beside the CI and never in front of it, because Kani needs minutes per
-crate. A probe by hand showed that Kani accepts loop contracts on the Rust
+holds for every lowering, the compiler's own included. Beside it, once a
+day when `main` changed, the whole test suite runs with its programs built
+at `off`, where every check the prover proved is kept and one that fails
+names the proof as wrong. Both run beside the CI and never in front of it,
+because Kani needs minutes per crate. A probe by hand showed that Kani accepts loop contracts on the Rust
 the compiler writes
 ([#2720](https://github.com/Nikaia-Foundation/Nikaia/issues/2720)); the
 switch in the emitter
 ([#2721](https://github.com/Nikaia-Foundation/Nikaia/issues/2721)), the
 invariants and contracts from the prover
 ([#2724](https://github.com/Nikaia-Foundation/Nikaia/issues/2724),
-[#2725](https://github.com/Nikaia-Foundation/Nikaia/issues/2725)), the run
-with debug assertions
-([#2726](https://github.com/Nikaia-Foundation/Nikaia/issues/2726)) and the
+[#2725](https://github.com/Nikaia-Foundation/Nikaia/issues/2725)) and the
 Kani run itself
 ([#2727](https://github.com/Nikaia-Foundation/Nikaia/issues/2727)) are not
-built yet. Its limits, such as loops without an invariant that Kani can only
+built yet; the daily run of the suite at `off`
+([#2726](https://github.com/Nikaia-Foundation/Nikaia/issues/2726)) is. Its limits, such as loops without an invariant that Kani can only
 unroll to a bound, are listed in
 [formal verification](/docs/formal-verification.html), section 7.
 

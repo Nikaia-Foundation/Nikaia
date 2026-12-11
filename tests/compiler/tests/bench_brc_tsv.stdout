@@ -1,9 +1,7 @@
 every program counted:
 brc	1	1brc.nika	20000000	30000
-brc	1	1brc.nika@safe	20000000	30000
 brc	1	naive.nika	20000000	30000
 brc	1	fast.nika	20000000	30000
-brc	1	fast.nika@safe	20000000	30000
 brc	1	fast-unsafe.nika	20000000	30000
 brc	1	naive	40000000	80000
 brc	1	ai1	40000000	80000
@@ -14,10 +12,8 @@ brc	1	human-automataia-v20	40000000	80000
 brc	1	human-automataia-v16	40000000	80000
 brc	1	human-lehuyduc	40000000	80000
 brc	16	1brc.nika	20000000	30000
-brc	16	1brc.nika@safe	20000000	30000
 brc	16	naive.nika	20000000	30000
 brc	16	fast.nika	20000000	30000
-brc	16	fast.nika@safe	20000000	30000
 brc	16	fast-unsafe.nika	20000000	30000
 brc	16	naive	40000000	80000
 brc	16	ai1	40000000	80000
@@ -28,10 +24,8 @@ brc	16	human-automataia-v20	40000000	80000
 brc	16	human-automataia-v16	40000000	80000
 brc	16	human-lehuyduc	40000000	80000
 brc	16-v3	1brc.nika	20000000	30000
-brc	16-v3	1brc.nika@safe	20000000	30000
 brc	16-v3	naive.nika	20000000	30000
 brc	16-v3	fast.nika	20000000	30000
-brc	16-v3	fast.nika@safe	20000000	30000
 brc	16-v3	fast-unsafe.nika	20000000	30000
 brc	16-v3	naive	40000000	80000
 brc	16-v3	ai1	40000000	80000
@@ -55,10 +49,8 @@ brc	size	size:human-automataia-v16	1000	0
 brc	size	size:human-lehuyduc	1000	0
 the rows of one codegen unit from rust.tsv, the rest counted:
 brc	1	1brc.nika	20000000	30000
-brc	1	1brc.nika@safe	20000000	30000
 brc	1	naive.nika	20000000	30000
 brc	1	fast.nika	20000000	30000
-brc	1	fast.nika@safe	20000000	30000
 brc	1	fast-unsafe.nika	20000000	30000
 brc	1	naive	5000	5
 brc	1	ai1	3000	3
@@ -69,10 +61,8 @@ brc	1	human-automataia-v20	20000	20
 brc	1	human-automataia-v16	20000	20
 brc	1	human-lehuyduc	14000	14
 brc	16	1brc.nika	20000000	30000
-brc	16	1brc.nika@safe	20000000	30000
 brc	16	naive.nika	20000000	30000
 brc	16	fast.nika	20000000	30000
-brc	16	fast.nika@safe	20000000	30000
 brc	16	fast-unsafe.nika	20000000	30000
 brc	16	naive	40000000	80000
 brc	16	ai1	40000000	80000
@@ -83,10 +73,8 @@ brc	16	human-automataia-v20	40000000	80000
 brc	16	human-automataia-v16	40000000	80000
 brc	16	human-lehuyduc	40000000	80000
 brc	16-v3	1brc.nika	20000000	30000
-brc	16-v3	1brc.nika@safe	20000000	30000
 brc	16-v3	naive.nika	20000000	30000
 brc	16-v3	fast.nika	20000000	30000
-brc	16-v3	fast.nika@safe	20000000	30000
 brc	16-v3	fast-unsafe.nika	20000000	30000
 brc	16-v3	naive	40000000	80000
 brc	16-v3	ai1	40000000	80000

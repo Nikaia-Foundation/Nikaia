@@ -23,7 +23,7 @@ description: >-
           <dt>What Nikaia checks</dt>
           <dd>Nikaia keeps the checks, and drops one only where it has proved it cannot fail. <code>remove-bounds-checks:on</code> writes an index without its check where the compiler has proved <code>0 &lt;= i &lt; xs.len()</code>. <code>remove-overflow-checks:on</code> does the same for a <code>+</code>, <code>-</code> or <code>*</code> whose result stays inside its type. A check that is not proved is not dropped.</dd>
           <dt>The limit</dt>
-          <dd>Both are on by default. A build that should keep every check says so in <code>nikaia.toml</code> with <code>remove-bounds-checks:off,remove-overflow-checks:off</code>. What is proved does not depend on them; they only choose what is written.</dd>
+          <dd>Both are on by default. A build that should keep every check says so in <code>nikaia.toml</code> with <code>remove-bounds-checks:off,remove-overflow-checks:off</code>. What is proved does not depend on them; they only choose what is written. At <code>off</code> a proved check that fails says that the proof was wrong.</dd>
         </dl>
 
 
