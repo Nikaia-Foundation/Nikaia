@@ -33,29 +33,38 @@ it. Nikaia tries to move that complexity into the compiler.
 
 ## 2. Not a Compromise
 The ancient city of Nikaia is known for its council, a place where people who disagreed sat
-down at one table. Programming has its own two camps today. The scripting camp, with Python,
-JavaScript, PHP and Ruby, is direct, flexible and fast to write, and often fragile. The systems
-camp, with C, C++, Rust and Zig, is fast and in control of the machine, in its newer members also
-safe, and often heavy to carry.
+down at one table. In programming the disagreement is about three things every project wants:
+code that is simple to write and to read, safe to run, and fast. The common wisdom is that a
+language can have two of them, and that the third has to be paid for.
 
-The usual reading is a scale with simple at one end and safe and fast at the other, and every
-language a point somewhere on it. A language that wants more safety pays in effort, and one that
-wants less effort pays in guarantees or in speed. Somewhere along the way that stopped being a
-description of today's languages and became a law.
+People never stopped wanting all three. Much of the software that runs the world is written
+where speed counts, and safety has been bought there with effort, with review and, too often,
+with defects that surfaced years later. When a language brought memory safety to fast code, it
+drew a large and growing following, complexity and all. The demand was always there. What was
+missing was a language that could meet it without the cost.
 
-We do not think it is a law. A council is not where each side gives up half of what it wanted.
-It is where the table finds an answer both sides can sign. Nikaia does not aim for a point in the
-middle of the scale. It aims to be safer than the languages that already join safety and speed,
-faster than them, and still simpler than they are. That is the claim this language exists to
-prove, and §6 says why we think it can be done.
+We think the rule describes what could be built, not what can be built. Its parts are not new.
+Ownership without a garbage collector, proofs that remove a check, a state machine built from
+straight-line code: each has been shown to work, several of them only in the last fifteen years.
+Two things kept them apart. Putting all of them into one compiler was more work than a team
+could carry, and a language with millions of lines already written cannot adopt them without
+breaking those lines. Both have changed. AI agents now write much of a compiler's code under
+human direction, and a new language has no lines to break (§6).
+
+A council is not where each side gives up half of what it wanted. It is where the table finds an
+answer every side can sign. Nikaia does not look for a point between simple, safe and fast. The
+decisions that safety and speed otherwise ask of the programmer are made by the compiler, once,
+when the program is built. What the compiler proves, the program no longer checks while it runs,
+and what the compiler decides, nobody has to write. That is the claim this language exists to
+prove; §6 says why we think it can be done, and §7 shows the evidence so far.
 
 Nikaia's home is application development, with the backends, the web services, the tools and
 programs that have to be fast and right at the same time. That is what it is built for
 first.
 
 From there it reaches out in both directions, toward the machine with systems programming down
-to bare metal, and toward the script with the small programs we reach for a scripting language
-to write.
+to bare metal, and toward small programs written quickly, the kind usually handed to an
+interpreter.
 Out there, Nikaia may serve you well. But this is a young language, and at the edges we make
 fewer promises. Close to the hardware, there may be cases where we cannot yet give you full
 control over how a structure is laid out in memory, or exactly when it is freed. Close to the
