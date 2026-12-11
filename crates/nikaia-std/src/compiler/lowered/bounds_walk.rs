@@ -2713,7 +2713,7 @@ pub(crate) fn bounding_halves(walk: &mut BoundsWalk, names: &[winnow_grammar::Sy
             for side in [a, b] { if walk.arena.mentions(side, &first) || walk.arena.mentions(side, &second) { return None; } }
             let product = picked == "overflowing_mul" || picked == "widening_mul";
             if product && walk.arena.constant(a).is_none() && walk.arena.constant(b).is_none() { return None; }
-            let exact = match picked {
+            let exact = match AsRef::<str>::as_ref(&picked) {
                 "overflowing_add" => walk.arena.add(a, b),
                 "overflowing_sub" => walk.arena.sub(a, b),
                 "overflowing_mul" => walk.arena.mul(a, b),
@@ -2765,7 +2765,7 @@ pub(crate) fn bounding_division_halves(walk: &mut BoundsWalk, names: &[winnow_gr
     let inside_down = walk.arena.and(vec![over_down, under_down]);
     let down_side = walk.arena.or(vec![not_down, inside_down]);
     let mut parts = vec![up_side, down_side];
-    let bits = match ty {
+    let bits = match AsRef::<str>::as_ref(&ty) {
         "u8" => 8,
         "u32" => 32,
         "i32" => 32,
@@ -2840,7 +2840,7 @@ pub(crate) fn bounding_wide_some(walk: &mut BoundsWalk, expr: &Expr, facts: &Bou
                 return bounding_product(walk, on, k);
             }
             let other = match bounding_wide(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return match entry {
+            return match AsRef::<str>::as_ref(&entry) {
                 "add" => Some(walk.arena.add(on, other)),
                 "sub" => Some(walk.arena.sub(on, other)),
                 _ => None,
@@ -5789,7 +5789,7 @@ pub(crate) fn bounding_steps_block(block: &Block, state: &mut BoundsSteps, ends:
 #[inline(always)]
 pub(crate) fn bounding_steps_push(each: &Spanned<Stmt>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], state: &mut BoundsSteps, bad: &mut collections::BTreeSet<String>, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> bool {
     if args.len() != 1 { return false; }
-    let by = match words.resolve(method) {
+    let by = match AsRef::<str>::as_ref(&(words.resolve(method))) {
         "push" => 1,
         "extend" => match bounding_steps_extended(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, context) { Some(__nikaia_value) => __nikaia_value, None => return false },
         _ => return false,

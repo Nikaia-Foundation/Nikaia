@@ -78,6 +78,25 @@ pub(crate) fn check_core_flow_owned_text(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_viewed_text(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; view && args.is_empty() && (name == "str" || check_core_flow_base(name) == "String") },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_a_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let name = check_core_flow_variable(world, value);
+    if name == "" { return false; }
+    let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let kind = match local.without_mut.as_ref().map(|__nikaia_it| &__nikaia_it.kind) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    *kind == CheckKind::Parameter
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_root(value: &Expr) -> &Expr {
     match value {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_flow_root(base) },
@@ -1227,7 +1246,8 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let a_lent_parameter = a_variable && !typed.is_a_view() && moves_away(&typed) && (state.a_lent_parameter(world, value) || check_core_flow_bound_out_of_a_lent(&state, world, value));
     let through_the_reference = mut_subject.is_some() && a_variable || in_place_name || a_lent_parameter;
     let through_a_view = check_core_flow_through_a_view(&state, world, value);
-    let text = !typed.is_a_view() && check_core_flow_owned_text(&typed) && !shapes_has_a_null_arm(arms) && check_core_flow_text_arms(arms);
+    let viewed_text = check_core_flow_viewed_text(&typed) && !check_core_flow_a_parameter(&state, world, value);
+    let text = (check_core_flow_owned_text(&typed) || viewed_text) && !shapes_has_a_null_arm(arms) && check_core_flow_text_arms(arms);
     let a_lent_copy = null_arm && !state.takes_away(world, &typed) && check_core_flow_a_struct(&state, world, &typed);
     let an_element = mut_subject.is_none() && check_core_flow_reads_an_element(value) && !state.flow.map_read_sites.contains(&(id_of(value) as i64));
     if (through_a_view || an_element) && !typed.is_a_view() && (state.takes_away(world, &typed) || a_lent_copy) {
@@ -1237,6 +1257,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     }
     if text {
         state.facts.text_scrutinees.insert(id_of(value) as i64);
+        if viewed_text { state.facts.viewed_text_scrutinees.insert(id_of(value) as i64); }
         if !typed.is_a_view() { typed = view_of_type(&typed); }
     }
     match value {

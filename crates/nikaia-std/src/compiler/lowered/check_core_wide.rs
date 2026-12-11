@@ -51,7 +51,7 @@ impl CheckState {
         let given = value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (at) as usize) }).unseen());
         let mut element = wide_named(&given);
         if given.is_open() { element = String::from("i64"); }
-        let parameter = match entry {
+        let parameter = match AsRef::<str>::as_ref(&entry) {
             "of" => "value",
             "from_halves" => "high",
             _ => if at == 0 { "a" } else { "b" },

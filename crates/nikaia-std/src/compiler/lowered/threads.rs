@@ -407,7 +407,7 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
         let mut worst = Crossing::May;
         for kind in order.iter() {
             let kind = *kind;
-            let answer = match kind {
+            let answer = match AsRef::<str>::as_ref(&kind) {
                 "r" => Crossing::MayNot { part: String::from("Held"), at: None, why: Refusal::Lock },
                 "u" => Crossing::Undecided { part: String::from("?") },
                 _ => Crossing::May,

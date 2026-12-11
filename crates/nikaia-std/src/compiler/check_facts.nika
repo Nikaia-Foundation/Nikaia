@@ -617,6 +617,10 @@ pub struct CheckFacts {
 	/// patterns**, by the subject (#704): the language below matches a
 	/// literal against a `&str`, so the subject is written as one.
 	pub text_scrutinees: collections::BTreeSet[i64],
+	/// **Of those, a view of text** (#3564), by the subject: a view is a
+	/// `&str` or a reference to the text it reads, so it is matched as the
+	/// `&str` it reaches.
+	pub viewed_text_scrutinees: collections::BTreeSet[i64],
 	/// **A part of a tuple a `match` is over, matched against a text
 	/// literal at its position** (#890), by the part: `true` where it is a
 	/// `String?` (written `.as_deref()`), `false` for a `String` (`&*`).
@@ -1470,6 +1474,7 @@ impl CheckFacts {
 			lent_scrutinees: collections::BTreeSet(),
 			changed_scrutinees: collections::BTreeSet(),
 			text_scrutinees: collections::BTreeSet(),
+			viewed_text_scrutinees: collections::BTreeSet(),
 			text_parts: collections::BTreeMap(),
 			arm_subjects: collections::BTreeMap(),
 			guards_inside_boxes: collections::BTreeMap(),
