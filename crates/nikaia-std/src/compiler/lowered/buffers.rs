@@ -2011,7 +2011,7 @@ pub(crate) fn copies_text(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
         Expr::LitStr { .. } => true,
         Expr::LitInterpolated { .. } => true,
         Expr::Variable(name, _) => { let name = *name; text_local(ask.names.resolve(name), ask, walk) },
-        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; match buffers_a_trim(ask.names.resolve(method)) {
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; match buffers_a_trim(ask.names.resolve(method), ask) {
             true => copies_text(receiver, ask, walk),
             false => false,
         } },
@@ -2028,7 +2028,7 @@ pub(crate) fn copies_an_element_of_text(receiver: &Expr, ask: &BufferAsk<'_, '_,
                 _ => false,
             },
         } },
-        Expr::MethodCall { receiver: inner, method, .. } => { let inner = nikaia_std::boxed::open(inner); let method = *method; match buffers_a_trim(ask.names.resolve(method)) {
+        Expr::MethodCall { receiver: inner, method, .. } => { let inner = nikaia_std::boxed::open(inner); let method = *method; match buffers_a_trim(ask.names.resolve(method), ask) {
             true => copies_an_element_of_text(inner, ask, walk),
             false => false,
         } },
@@ -2045,12 +2045,25 @@ pub(crate) fn lists_text(name: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_,
     (element == "String" || element == "str") && unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.generics.is_empty()
 }
 
-pub(crate) fn buffers_a_trim(method: &str) -> bool { nikaia_std::list::contains(&vec!["trim", "trim_start", "trim_end", "trim_matches", "trim_start_matches", "trim_end_matches", "before", "after", "between", "clone"], &method) }
+pub(crate) fn buffers_a_trim(method: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    if method == "clone" { return true; }
+    let contract = match *nikaia_std::index::get(&ask.library.functions, &(format!("str::{}", method))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let result: Ty = match match signature.result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let a_text_view = match result {
+        Ty::Named { ref name, ref args, view } => view && args.is_empty() && (name == "String" || name == "str"),
+        _ => false,
+    };
+    a_text_view && nikaia_std::list::contains(&contract.borrows, &"self")
+}
 
 pub(crate) fn clones_text(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> bool {
     match receiver {
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); clones_text(value, ask, walk) || clones_text(fallback, ask, walk) },
-        Expr::MethodCall { receiver: inner, method, .. } => { let inner = nikaia_std::boxed::open(inner); let method = *method; match buffers_a_trim(ask.names.resolve(method)) {
+        Expr::MethodCall { receiver: inner, method, .. } => { let inner = nikaia_std::boxed::open(inner); let method = *method; match buffers_a_trim(ask.names.resolve(method), ask) {
             true => clones_text(inner, ask, walk),
             false => false,
         } },
@@ -3192,7 +3205,7 @@ pub(crate) fn buffers_view_call(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, 
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = ask.names.resolve(method);
-            name != "clone" && buffers_a_trim(name) && !made_in_the_call(receiver)
+            name != "clone" && buffers_a_trim(name, ask) && !made_in_the_call(receiver)
         },
         _ => false,
     }

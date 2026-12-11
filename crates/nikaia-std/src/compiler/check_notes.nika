@@ -23,11 +23,6 @@ fn note_seq_item(ty: ref Ty) -> Ty {
 	}
 }
 
-/// Whether a type's name is an integer type's.
-fn note_an_integer(name: ref String) -> bool {
-	return name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64"
-}
-
 /// Whether an operator's result has its operands' type.
 fn note_keeps_the_type(op: ref BinaryOp) -> bool {
 	return op == BinaryOp::Add
@@ -329,7 +324,7 @@ impl CheckState {
 			return
 		}
 		let ty: String = match left {
-			Ty::Named { name, args, view } => if !view && args.len() == 0 && note_an_integer(name) {
+			Ty::Named { name, args, view } => if !view && args.len() == 0 && a_written_integer_type(name) {
 				name.clone()
 			} else {
 				"i64"

@@ -81,37 +81,29 @@ impl CheckState {
 	/// is lent, as it is to any `ref String` parameter (ADR-094 D1): the
 	/// argument is recorded in `owned_patterns`, the call writes `&` in front of
 	/// it, and the value stays the caller's. A list is refused (D17).
+	/// **Which method takes a pattern is the ledger's**: a text method whose
+	/// first argument the signature writes `?`, named as it names it.
 	fn a_pattern_of_owned_text(
 		ref mut self,
 		key: ref String,
+		contract: ref FnContract,
 		given: ref Vec[Expr],
 		found: ref Vec[Ty],
 		span: ref Span,
 	) sync {
-		let mut param: String = ""
-		if key == "str::starts_with" {
-			param = "prefix"
-		} else if key == "str::ends_with" {
-			param = "suffix"
-		} else if key == "str::contains" {
-			param = "part"
-		} else if key == "str::strip_prefix" {
-			param = "prefix"
-		} else if key == "str::strip_suffix" {
-			param = "suffix"
-		} else if key == "str::split" || key == "str::rsplit" || key == "str::split_once" || key == "str::rsplit_once" || key == "str::matches" || key == "str::trim_start_matches" || key == "str::trim_end_matches" {
-			param = "sep"
-		} else if key == "str::find" || key == "str::rfind" {
-			param = "needle"
-		} else if key == "str::replace" || key == "str::replacen" {
-			param = "from"
-		} else {
+		if !key.starts_with("str::") {
 			return
 		}
+		let signature = contract.signature ?? return
+		let arguments = call_arguments(signature)
+		if arguments.len() == 0 || !arguments[0].1.is_unknown() {
+			return
+		}
+		let param: String = arguments[0].0.clone()
 		// **A search is `std`'s own call** (#877), which lends its needle
 		// with `&` whatever it is: no `owned_patterns` entry for it.
 		// `replace` is the language below's, as `contains` is.
-		let routed = param == "needle" || key == "str::replacen"
+		let routed = key == "str::find" || key == "str::rfind" || key == "str::replacen"
 		if found.len() == 0 {
 			return
 		}

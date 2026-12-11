@@ -71,8 +71,6 @@ pub(crate) fn check_core_places_what_casts(from: &Ty, written_out: bool) -> Stri
     }
 }
 
-pub(crate) fn check_core_places_an_integer(name: &str) -> bool { name == "u8" || name == "u32" || name == "u64" || name == "i32" || name == "i64" }
-
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: Option<&Expr>, field: &str, span: &Span) -> Ty {
@@ -1698,7 +1696,7 @@ pub(crate) fn check_core_cast<H: CheckHost>(state: &mut CheckState, world: &Chec
     if into_a_scalar {
         let written_out = matches!(inner, Expr::LitInt { .. });
         let wider = match from {
-            Ty::Named { ref name, .. } => check_core_places_an_integer(name) && name != "u8",
+            Ty::Named { ref name, .. } => a_written_integer_type(name) && name != "u8",
             _ => written_out || from.is_open() && !state.open_numbers_in(world, inner).is_empty(),
         };
         if wider { state.findings.push(check_refusal("NK1241", span, format!("An integer is a `scalar` by `as` only from a `u8`, and this is {}.", check_core_places_what_casts(&from, written_out)), vec![String::from("Every byte value is a scalar value; a wider integer may be a surrogate (`0xD800` to `0xDFFF`), negative or above `0x10FFFF`, which no character is.")], Some(String::from("Write `scalar::from(n)`, whose precondition the compiler proves where the call stands or refuses, or the character itself, as `'\\u{2028}'`.")))); }
@@ -1720,7 +1718,7 @@ pub(crate) fn check_core_cast<H: CheckHost>(state: &mut CheckState, world: &Chec
         _ => false,
     };
     let into_an_integer = match into {
-        Ty::Named { ref name, .. } => check_core_places_an_integer(name),
+        Ty::Named { ref name, .. } => a_written_integer_type(name),
         _ => false,
     };
     if from_a_char && into_an_integer { state.facts.char_codes.insert(id_of(inner) as i64); }

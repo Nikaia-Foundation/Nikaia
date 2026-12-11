@@ -15,8 +15,6 @@ pub(crate) fn note_seq_item(ty: &Ty) -> Ty {
     }
 }
 
-pub(crate) fn note_an_integer(name: &str) -> bool { name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" }
-
 pub(crate) fn note_keeps_the_type(op: &BinaryOp) -> bool { *op == BinaryOp::Add || *op == BinaryOp::Sub || *op == BinaryOp::Mul || *op == BinaryOp::Div || *op == BinaryOp::Rem || *op == BinaryOp::BitAnd || *op == BinaryOp::BitOr || *op == BinaryOp::BitXor }
 
 pub(crate) fn note_width_of(ty: &str) -> u64 {
@@ -163,7 +161,7 @@ impl CheckState {
             return;
         }
         let ty: String = match left {
-            Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() && note_an_integer(name) { nikaia_std::block::Text::from(name.to_string()) } else { String::from("i64") } },
+            Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() && a_written_integer_type(name) { nikaia_std::block::Text::from(name.to_string()) } else { String::from("i64") } },
             _ => String::from("i64"),
         };
         self.a_shift_too_far(&ty, &count, span);

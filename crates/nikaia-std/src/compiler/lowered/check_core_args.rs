@@ -676,8 +676,6 @@ pub(crate) fn check_core_args_fn_element(declared: Option<&Ty>) -> Option<Ty> {
     None
 }
 
-pub(crate) fn check_core_args_an_integer(name: &str) -> bool { name == "u8" || name == "u32" || name == "u64" || name == "i32" || name == "i64" }
-
 pub(crate) fn check_core_args_plain_name(ty: &Ty) -> String {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; if !view && args.is_empty() { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") } },
@@ -844,7 +842,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         }
     }
     let common = check_core_args_plain_name(&agreed); #[allow(unused_mut, clippy::redundant_locals)] let mut integers = integers;
-    if common != "" && check_core_args_an_integer(&common) {
+    if common != "" && a_written_integer_type(&common) {
         let mut m: i64 = 0;
         for item in items.iter() {
             let own = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&integers, (m) as usize) }).to_string());

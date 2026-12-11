@@ -186,16 +186,6 @@ fn a_grammar_built_in(called: ref String) -> bool sync {
 	return grammar_built_ins().contains(called)
 }
 
-fn an_offered_number_name(name: ref String) -> bool sync {
-	return name == "i32"
-		|| name == "i64"
-		|| name == "u8"
-		|| name == "u32"
-		|| name == "u64"
-		|| name == "f32"
-		|| name == "f64"
-}
-
 /// **An `@stream` entry repeats one item on a fixed path** (ADR-grammar-typed-read-v2
 /// D7, `NK1349`): one alternative, no action, and through its sequences and
 /// groups exactly one element that repeats a rule of the grammar whose type is
@@ -468,7 +458,7 @@ impl CheckState {
 		}
 		if called == "dec" && generics.len() == 1 {
 			let written = world.words.resolve(generics[0].name).clone()
-			if generics[0].generics.len() == 0 && an_offered_number_name(written) {
+			if generics[0].generics.len() == 0 && a_written_number_type(written) {
 				return pattern_named(written, false)
 			}
 			return Ty::Unknown

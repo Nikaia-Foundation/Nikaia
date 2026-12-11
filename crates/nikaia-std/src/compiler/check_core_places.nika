@@ -132,11 +132,6 @@ fn check_core_places_what_casts(from: ref Ty, written_out: bool) -> String sync 
 	}
 }
 
-/// The integer types a `char` is cast into as its code (`INTEGERS`).
-fn check_core_places_an_integer(name: ref String) -> bool {
-	return name == "u8" || name == "u32" || name == "u64" || name == "i32" || name == "i64"
-}
-
 /// A field's value, or the name of its shorthand: `Reading { name }`.
 fn check_core_places_given[H: CheckHost](
 	mut state: CheckState,
@@ -2783,7 +2778,7 @@ fn check_core_cast[H: CheckHost](
 			else => false,
 		}
 		let wider = match from {
-			Ty::Named { name, .. } => check_core_places_an_integer(name) && name != "u8",
+			Ty::Named { name, .. } => a_written_integer_type(name) && name != "u8",
 			else => written_out
 				|| (from.is_open() && state.open_numbers_in(world, inner).len() > 0),
 		}
@@ -2824,7 +2819,7 @@ fn check_core_cast[H: CheckHost](
 		else => false,
 	}
 	let into_an_integer = match into {
-		Ty::Named { name, .. } => check_core_places_an_integer(name),
+		Ty::Named { name, .. } => a_written_integer_type(name),
 		else => false,
 	}
 	if from_a_char && into_an_integer {

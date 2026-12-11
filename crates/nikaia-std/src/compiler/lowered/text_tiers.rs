@@ -5246,7 +5246,7 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     for arg in args.iter() { tie_stored(receiver, arg, ask, walk); }
     walk.read_here = true;
     let mut received = tier_expr(receiver, ask, walk);
-    if a_stream_walk(receiver, ask) { received = if a_view_step(method) { view_kinds() } else { owned_kinds() }; }
+    if a_stream_walk(receiver, ask) { received = if check_core_a_view_step(method) { view_kinds() } else { owned_kinds() }; }
     if changes_its_text(method) { changed_in_place(receiver, format!("{}.{}(..)", tier_written(receiver, ask), method), ask, walk); }
     let mut given: Vec<Kinds> = vec![];
     let walked = list_of_elements(receiver, ask, walk);
@@ -5612,8 +5612,6 @@ pub(crate) fn a_stream_walk(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
         _ => a_stream_read(iter, ask),
     }
 }
-
-pub(crate) fn a_view_step(method: &str) -> bool { nikaia_std::list::contains(&vec!["map", "filter", "take", "skip", "step_by", "count", "join", "fold", "any", "all", "cloned"], &method) }
 
 pub(crate) fn a_stream_read(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> bool {
     let func = match iter {

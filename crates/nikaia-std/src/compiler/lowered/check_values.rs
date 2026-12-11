@@ -38,10 +38,13 @@ impl CheckState {
     pub(crate) fn no_integer_is(&self, _world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool { !Ty::OpenInteger.fits(ty) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_pattern_of_owned_text(&mut self, key: &str, given: &[Expr], found: &[Ty], span: &Span) {
-        let mut param: &'static str = "";
-        if key == "str::starts_with" { param = "prefix"; } else if key == "str::ends_with" { param = "suffix"; } else if key == "str::contains" { param = "part"; } else if key == "str::strip_prefix" { param = "prefix"; } else if key == "str::strip_suffix" { param = "suffix"; } else if key == "str::split" || key == "str::rsplit" || key == "str::split_once" || key == "str::rsplit_once" || key == "str::matches" || key == "str::trim_start_matches" || key == "str::trim_end_matches" { param = "sep"; } else if key == "str::find" || key == "str::rfind" { param = "needle"; } else if key == "str::replace" || key == "str::replacen" { param = "from"; } else { return; }
-        let routed = param == "needle" || key == "str::replacen";
+    pub(crate) fn a_pattern_of_owned_text(&mut self, key: &str, contract: &FnContract, given: &[Expr], found: &[Ty], span: &Span) {
+        if !key.starts_with("str::") { return; }
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let arguments = call_arguments(signature);
+        if arguments.is_empty() || !unsafe { nikaia_std::proven::read(&arguments, (0) as usize) }.1.is_unknown() { return; }
+        let param: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&arguments, (0) as usize) }.0.to_string());
+        let routed = key == "str::find" || key == "str::rfind" || key == "str::replacen";
         if found.is_empty() { return; }
         let a_list = match unsafe { nikaia_std::proven::read(&found, (0) as usize) } {
             Ty::Named { name, .. } => name == "Vec" || name == "Array",
