@@ -89,7 +89,9 @@ fn main() throws {
 "#,
     );
     assert!(
-        rust.contains("a + b"),
+        // A proved sum is its safe twin at `off` (ADR-prover-checks-v1 D14):
+        // still a number's addition, not a concatenation.
+        rust.contains("nikaia_std::proven::checked::add::<i64>(a, b)"),
         "the operator stays where the overflow check is:\n{rust}"
     );
     assert!(

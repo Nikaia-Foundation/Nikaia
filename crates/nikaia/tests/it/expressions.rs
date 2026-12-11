@@ -592,8 +592,9 @@ fn split_at_takes_a_pos() {
          }\n",
     );
     assert!(
-        emitted.contains("nikaia_std::proven::text_cut(&")
-            && emitted.contains("nikaia_std::proven::text_from(&"),
+        // At `off` (the default `Build`) the safe twins (ADR-prover-checks-v1 D14).
+        emitted.contains("nikaia_std::proven::checked::text_cut(&")
+            && emitted.contains("nikaia_std::proven::checked::text_from(&"),
         "{emitted}"
     );
 }

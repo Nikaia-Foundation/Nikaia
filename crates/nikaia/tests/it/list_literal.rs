@@ -227,9 +227,14 @@ fn an_index_on_its_subjects_line_still_indexes() {
     // [ADR-collections-v4](../../../../docs/specification/adr/adr-collections-v4.md) D20**, so what this
     // asserts is the **subject** — that `xs [2]` on one line reads `xs` and is
     // not a list literal of its own.
-    assert!(rust.contains("nikaia_std::index::get(&xs,"), "{rust}");
+    // Both indexes are proved, so at `off` (the default `Build`) each is its
+    // safe twin (ADR-prover-checks-v1 D14); the subject is still `xs`.
     assert!(
-        rust.contains("let y = *nikaia_std::index::get(&xs, 2);"),
+        rust.contains("nikaia_std::proven::checked::read(&xs,"),
+        "{rust}"
+    );
+    assert!(
+        rust.contains("let y = *nikaia_std::proven::checked::read(&xs, (2) as usize);"),
         "{rust}"
     );
 }
@@ -241,7 +246,11 @@ fn a_comment_does_not_move_the_line() {
     let same = lowered(
         "fn main() throws {\n\x20   let xs = [1, 2]\n\x20   println(f\"{xs /* here */ [0]}\")\n}\n",
     );
-    assert!(same.contains("nikaia_std::index::get(&xs,"), "{same}");
+    // A proved index, its safe twin at `off` (ADR-prover-checks-v1 D14).
+    assert!(
+        same.contains("nikaia_std::proven::checked::read(&xs,"),
+        "{same}"
+    );
     let across = lowered(
         "fn main() throws {\n\x20   let n = 1\n\x20   println(f\"{n}\")\n\x20   /* here */ [n].len()\n}\n",
     );

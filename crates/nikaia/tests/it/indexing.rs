@@ -126,8 +126,11 @@ fn main() throws {
     // index needs no conversion, because the fold already knows it fits
     // ([ADR-285](../../../docs/specification/adr/adr-285.md) D1). What this
     // asserts is the form, not the spelling of the subscript.
+    // The index `0` is proved, and at `off` (the default `Build`) a proved
+    // index is its safe twin (ADR-prover-checks-v1 D14): the place stays one
+    // place, written once, and the `+=` stays on it.
     assert!(
-        rust.contains("xs[0] += 1"),
+        rust.contains("(*nikaia_std::proven::checked::slot(&mut xs, (0) as usize)) += 1"),
         "it keeps the indexed form:\n{rust}"
     );
 }
@@ -154,7 +157,8 @@ fn a_slice_is_converted_where_the_range_is_computed() {
          }\n",
     );
     assert!(
-        rust.contains("nikaia_std::index::at(at..at + 3)")
+        // `at + 3` is a proved sum, its safe twin at `off` (ADR-prover-checks-v1 D14).
+        rust.contains("nikaia_std::index::at(at..nikaia_std::proven::checked::add::<i64>(at, 3))")
             && rust.contains("nikaia_std::index::get(&xs, 1..=3)"),
         "the computed range converts and the written one does not: {rust}"
     );
@@ -173,7 +177,8 @@ fn a_read_at_a_number_is_still_the_element() {
          }\n",
     );
     assert!(
-        rust.contains("*nikaia_std::index::get(&xs"),
+        // `0` is a proved index, its safe twin at `off` (ADR-prover-checks-v1 D14).
+        rust.contains("*nikaia_std::proven::checked::read(&xs"),
         "a number keeps the `*`: {rust}"
     );
 }
