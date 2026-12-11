@@ -8406,7 +8406,7 @@ fn method_kinds(
 	// a view, as an item of `text.lines()` is. Any other method walks the
 	// stream the general way, which hands out text of its own.
 	if a_stream_walk(receiver, ask) {
-		received = if a_view_step(method) { view_kinds() } else { owned_kinds() }
+		received = if check_core_a_view_step(method) { view_kinds() } else { owned_kinds() }
 	}
 	if changes_its_text(method) {
 		changed_in_place(receiver, f"{tier_written(receiver, ask)}.{method}(..)", ask, walk)
@@ -9125,12 +9125,6 @@ fn a_stream_walk(iter: ref Expr, ask: ref TierAsk) -> bool {
 			&& a_stream_walk(receiver, ask),
 		else => a_stream_read(iter, ask),
 	}
-}
-
-/// Whether a method on a stream's lines walks them as views of its pool
-/// (ADR-stream-buffers-v1 D1): the loop or the state the emitter writes (ADR-chain-loop-v2 D6, D7).
-fn a_view_step(method: ref String) -> bool {
-	return ["map", "filter", "take", "skip", "step_by", "count", "join", "fold", "any", "all", "cloned"].contains(method)
 }
 
 /// Whether `iter` calls a function whose ledger entry says `iterates =

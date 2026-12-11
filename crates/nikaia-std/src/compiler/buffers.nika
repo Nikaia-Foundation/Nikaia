@@ -3428,7 +3428,7 @@ fn copies_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 		Expr::LitStr { .. } => true,
 		Expr::LitInterpolated { .. } => true,
 		Expr::Variable(name, _) => text_local(ask.names.resolve(name), ask, walk),
-		Expr::MethodCall { receiver, method, .. } => match buffers_a_trim(ask.names.resolve(method)) {
+		Expr::MethodCall { receiver, method, .. } => match buffers_a_trim(ask.names.resolve(method), ask) {
 			true => copies_text(receiver, ask, walk),
 			false => false,
 		},
@@ -3451,7 +3451,7 @@ fn copies_an_element_of_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref B
 				else => false,
 			},
 		},
-		Expr::MethodCall { receiver: inner, method, .. } => match buffers_a_trim(ask.names.resolve(method)) {
+		Expr::MethodCall { receiver: inner, method, .. } => match buffers_a_trim(ask.names.resolve(method), ask) {
 			true => copies_an_element_of_text(inner, ask, walk),
 			false => false,
 		},
@@ -3474,9 +3474,21 @@ fn lists_text(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -> boo
 
 // A method that cuts a text at its ends or at a `text::Pos` (ADR-text-positions-v3 D3), or
 // copies it (#915): what it hands back is a view of the text it is called on,
-// and a copy of it is no view.
-fn buffers_a_trim(method: ref String) -> bool {
-	return ["trim", "trim_start", "trim_end", "trim_matches", "trim_start_matches", "trim_end_matches", "before", "after", "between", "clone"].contains(method)
+// and a copy of it is no view. **Which method cuts so is the ledger's**: a
+// text method whose result is one view of text into `self` (`ref(self)
+// String`), as `trim`, `before` and `trim_start_matches` are.
+fn buffers_a_trim(method: ref String, ask: ref BufferAsk) -> bool {
+	if method == "clone" {
+		return true
+	}
+	let contract = ask.library.functions[f"str::{method}"] ?? return false
+	let signature = contract.signature ?? return false
+	let result: Ty = signature.result?.clone() ?? return false
+	let a_text_view = match result {
+		Ty::Named { name, args, view } => view && args.len() == 0 && (name == "String" || name == "str"),
+		else => false,
+	}
+	return a_text_view && contract.borrows.contains("self")
 }
 
 // Whether a `clone` of this copies text, so the copy points into nothing:
@@ -3489,7 +3501,7 @@ fn clones_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 		Expr::Coalesce { value, fallback, .. } => clones_text(value, ask, walk)
 			|| clones_text(fallback, ask, walk),
 		// `(opt ?? "").trim()`, and a copy of one.
-		Expr::MethodCall { receiver: inner, method, .. } => match buffers_a_trim(ask.names.resolve(method)) {
+		Expr::MethodCall { receiver: inner, method, .. } => match buffers_a_trim(ask.names.resolve(method), ask) {
 			true => clones_text(inner, ask, walk),
 			false => false,
 		},
@@ -5280,7 +5292,7 @@ fn buffers_view_call(
 		// `second(o.trim(), o2.trim())` views `o2`, which outlives the call.
 		Expr::MethodCall { receiver, method, .. } => {
 			let name = ask.names.resolve(method)
-			name != "clone" && buffers_a_trim(name) && !made_in_the_call(receiver)
+			name != "clone" && buffers_a_trim(name, ask) && !made_in_the_call(receiver)
 		}
 		else => false,
 	}
