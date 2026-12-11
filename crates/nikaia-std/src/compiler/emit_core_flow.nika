@@ -683,7 +683,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let site = at.start as i64
-		// **Two kinds compared, decided while building** (ADR-330 D3, D6).
+		// **Two kinds compared, decided while building** (ADR-type-kinds-v1 D3, D6).
 		if self.facts.kind_compares.contains(node_key(node)) {
 			let same = self.kind_named(world, walk, lhs) == self.kind_named(world, walk, rhs)
 			out.push(if same == (op == BinaryOp::Eq) { "true" } else { "false" })

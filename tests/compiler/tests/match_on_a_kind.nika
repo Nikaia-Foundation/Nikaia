@@ -1,4 +1,4 @@
-// A `match` on a kind (ADR-330 D4, #859 step 4): every arm is checked under
+// A `match` on a kind (ADR-type-kinds-v1 D4, #859 step 4): every arm is checked under
 // the kind it names, a name an arm binds stands for a type, and each copy of
 // the function is written with the one arm its type takes.
 

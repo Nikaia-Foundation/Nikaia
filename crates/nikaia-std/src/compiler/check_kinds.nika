@@ -629,7 +629,7 @@ impl CheckState {
 	/// before the check (ADR-347); a bare name binds (Part I 3.4). So
 	/// `some(_)`, `foo(_)` is no pattern of a value of a certain type, which
 	/// the backend would only refuse later. Asked where the subject's type is
-	/// certain, so a `match` on a kind keeps its `Maybe(A)` (ADR-330 D4).
+	/// certain, so a `match` on a kind keeps its `Maybe(A)` (ADR-type-kinds-v1 D4).
 	fn a_pattern_naming_nothing(
 		ref mut self,
 		world: ref CheckWorld,

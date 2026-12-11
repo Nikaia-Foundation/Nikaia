@@ -333,7 +333,7 @@ impl CheckState {
 	}
 
 	/// **`NK1231`: a `meta::Type` that would reach the running program**
-	/// ([ADR-330](../../docs/specification/adr/adr-330.md) D6): it carries
+	/// ([ADR-type-kinds-v1](../../docs/specification/adr/adr-type-kinds-v1.md) D6): it carries
 	/// types, which exist only while the program is built.
 	fn a_kind_kept_at_run_time(ref mut self, written: ref String, span: ref Span) sync {
 		self.findings.push(check_refusal(
@@ -346,7 +346,7 @@ impl CheckState {
 	}
 
 	/// **`NK1171`: an arm of a `match` on a kind names no case of
-	/// `meta::Type`** (ADR-330 D3, D4).
+	/// `meta::Type`** (ADR-type-kinds-v1 D3, D4).
 	fn a_kind_arm_names_no_case(ref mut self, written: ref String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1171",
@@ -369,7 +369,7 @@ impl CheckState {
 	}
 
 	/// **`NK1230`: a reflected field's `.ty` where a value belongs**
-	/// ([ADR-330](../../docs/specification/adr/adr-330.md) D5): it is the
+	/// ([ADR-type-kinds-v1](../../docs/specification/adr/adr-type-kinds-v1.md) D5): it is the
 	/// field's type, asked with `::`.
 	fn a_field_type_as_a_value(ref mut self, span: ref Span) sync {
 		self.findings.push(check_refusal(
@@ -381,7 +381,7 @@ impl CheckState {
 		))
 	}
 
-	/// **`NK1180`: a member a field's type does not answer** (ADR-330 D2, D5).
+	/// **`NK1180`: a member a field's type does not answer** (ADR-type-kinds-v1 D2, D5).
 	fn a_field_type_has_no_member(ref mut self, member: ref String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1180",
@@ -392,7 +392,7 @@ impl CheckState {
 		))
 	}
 
-	/// **`NK1181`: a path after a value** (ADR-330 D5): `x.name::member` asks
+	/// **`NK1181`: a path after a value** (ADR-type-kinds-v1 D5): `x.name::member` asks
 	/// a type, and only a reflected field's `.ty` is one.
 	fn a_path_after_a_value(ref mut self, written: ref String, span: ref Span) sync {
 		let head: String = written.split("::").next()?.clone() ?? written.clone()

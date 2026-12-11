@@ -4,7 +4,7 @@ error[NK1230]: `schema` takes a type here, not a value.
  17 |     println(schema(5))
     |                    ^
     |
-    = note: `schema` has a type in its parameter list, so the call writes a type there: a type's name, a type parameter, a type a `match` arm binds, or a field's `.ty` (ADR-330 D1).
+    = note: `schema` has a type in its parameter list, so the call writes a type there: a type's name, a type parameter, a type a `match` arm binds, or a field's `.ty` (ADR-type-kinds-v1 D1).
     = help: Write the type: `schema(User)`, not a value of it.
 error[NK1230]: `User` is a type, not a value.
    --> tests/type_as_argument_value_refused.nika:18:5

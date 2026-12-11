@@ -1,4 +1,4 @@
-// A type as an argument where the parameter list holds one (ADR-330 D1,
+// A type as an argument where the parameter list holds one (ADR-type-kinds-v1 D1,
 // #859 step 2): `schema(User)` names the type, and the body hands on the
 // types it holds, a field's `.ty` and a type a `match` arm binds, so one copy
 // is written for each type the walk reaches.

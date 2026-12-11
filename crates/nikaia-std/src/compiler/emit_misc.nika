@@ -71,7 +71,7 @@ fn opaque_type_text(name: ref String, release: ref String) -> String {
 	return f"#[repr(transparent)]\n#[derive(Debug)]\n// A C type keeps the name its header gives it, which is not the\n// shape Rust's own lint expects (Part III, C.1: what `rustc` would\n// say here is about a file nobody wrote).\n#[allow(non_camel_case_types)]\npub struct {name}(core::ptr::NonNull<core::ffi::c_void>);\n\n#[allow(dead_code)]\nimpl {name} {{\n    /// What a declaration that says `-> {name}` hands back\n    /// (ADR-c-boundary-v1 D12): the address, or an abort naming the\n    /// declaration that claimed it would be one.\n    #[track_caller]\n    fn from_c(declaration: &str, address: *mut core::ffi::c_void) -> {name} {{\n        match core::ptr::NonNull::new(address) {{\n            Some(address) => {name}(address),\n            None => nikaia_std::foreign::nothing_came_back(declaration),\n        }}\n    }}\n\n    /// The same, where the declaration **does** say `?` (D1).\n    fn maybe(address: *mut core::ffi::c_void) -> ::core::option::Option<{name}> {{\n        core::ptr::NonNull::new(address).map({name})\n    }}\n\n    /// The same address, without giving the handle away\n    /// (ADR-c-boundary-v1 D7): what a C function is handed is the\n    /// pointer, and this handle stays the caller's to close.\n    fn lent(&self) -> {name} {{\n        {name}(self.0)\n    }}\n}}\n\nimpl Drop for {name} {{\n    fn drop(&mut self) {{\n        let _released = unsafe {{ {release}(self.lent()) }};\n    }}\n}}\n\n"
 }
 
-/// **Where a function's parameter list holds a type** (ADR-330 D1), `-1`
+/// **Where a function's parameter list holds a type** (ADR-type-kinds-v1 D1), `-1`
 /// where it holds none: the parameter written as a type alone has no name.
 fn emit_slot_in(world: ref EmitWorld, item: ref Item) -> i64 {
 	match item {
@@ -91,7 +91,7 @@ fn emit_slot_in(world: ref EmitWorld, item: ref Item) -> i64 {
 
 /// Whether a value parameter's type names the type parameter `parameter`;
 /// a copy whose type nothing else says writes the type in its place
-/// (ADR-330 D9).
+/// (ADR-type-kinds-v1 D9).
 fn emit_values_name(world: ref EmitWorld, item: ref Item, parameter: ref String) -> bool {
 	match item {
 		Item::Fn { args, .. } => {
@@ -363,7 +363,7 @@ impl EmitState {
 	/// **Whether a copy writes the type it is made for in place of its
 	/// parameter** (ADR-304 D6): a named type's copy does; one for a type with
 	/// parts, a number or text keeps the parameter, which the language below
-	/// fills from the argument (ADR-330 D2).
+	/// fills from the argument (ADR-type-kinds-v1 D2).
 	fn copy_substitutes(ref self, on: ref String) -> bool {
 		let kind = self.facts.type_kinds.get(on) ?? return true
 		return kind == "Struct" || kind == "Enum" || kind == "Opaque"
@@ -384,7 +384,7 @@ impl EmitState {
 	}
 
 	/// **The type a kind is asked of, as written**: `T::kind`'s `T` in this
-	/// copy, `field.ty::kind`'s field type at this turn (ADR-330 D4, D5).
+	/// copy, `field.ty::kind`'s field type at this turn (ADR-type-kinds-v1 D4, D5).
 	fn kind_subject(ref self, world: ref EmitWorld, walk: ref EmitWalk, side: ref Expr) -> String {
 		return match side {
 			Expr::Field { base, name, .. } => self.reflected_field_type(
@@ -401,12 +401,12 @@ impl EmitState {
 	}
 
 	/// **The case of `meta::Type` a side of a kind comparison names**
-	/// (ADR-330 D3): `meta::Type::X` names `X`, `T::kind` the kind of the
+	/// (ADR-type-kinds-v1 D3): `meta::Type::X` names `X`, `T::kind` the kind of the
 	/// type `T` stands for in this copy.
 	fn kind_named(ref self, world: ref EmitWorld, walk: ref EmitWalk, side: ref Expr) -> String {
 		match side {
 			Expr::Field { base, name, .. } => {
-				// **`field.ty::access`, how the field's type is reached** (ADR-330 D8).
+				// **`field.ty::access`, how the field's type is reached** (ADR-type-kinds-v1 D8).
 				let access = self.reflected_field_type(world, walk, base, name, "ty::access")
 				if access != null {
 					return emit_access_of(access ?? "")
@@ -430,7 +430,7 @@ impl EmitState {
 	}
 
 	/// **The type of the field this unrolled turn stands at, as written**
-	/// (ADR-330 D5), where `base.member` is `wanted` on the loop's binding:
+	/// (ADR-type-kinds-v1 D5), where `base.member` is `wanted` on the loop's binding:
 	/// `field.ty::name` is `"i64"` at a field of type `i64`.
 	fn reflected_field_type(
 		ref self,
@@ -496,7 +496,7 @@ impl EmitState {
 		iter: ref Expr,
 	) -> Vec[FieldContract]? {
 		match iter {
-			// **`field.ty::fields`, the fields of a field's type** (ADR-330 D5).
+			// **`field.ty::fields`, the fields of a field's type** (ADR-type-kinds-v1 D5).
 			Expr::Field { base, name: member, .. } => {
 				let ty = self.reflected_field_type(world, walk, base, member, "ty::fields")
 					?? return null
@@ -511,7 +511,7 @@ impl EmitState {
 				if member != "fields" && member != "variants" {
 					return null
 				}
-				// **A name an arm of a `match` on a kind binds** (ADR-330 D4):
+				// **A name an arm of a `match` on a kind binds** (ADR-type-kinds-v1 D4):
 				// `s::fields` in `Struct(s)`.
 				let bound = walk.type_names.get(parameter)
 				if bound != null {
@@ -702,7 +702,7 @@ impl EmitState {
 	}
 }
 
-/// **How a type, as written, is reached** (ADR-330 D8): `Shared[A]` is
+/// **How a type, as written, is reached** (ADR-type-kinds-v1 D8): `Shared[A]` is
 /// `Shared`, `SharedMut[A]` is `SharedMut`, every other type `Owned`.
 fn emit_access_of(written: ref String) -> String {
 	if written.starts_with("SharedMut[") {

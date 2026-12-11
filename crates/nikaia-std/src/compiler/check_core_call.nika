@@ -1279,7 +1279,7 @@ fn check_core_a_constructor_with_options(world: ref CheckWorld, name: ref String
 /// The call once its name is in hand and it is neither a kept value nor a
 /// variant's constructor.
 /// `filled` where the call wrote the type parameters in brackets, which
-/// decided the copy already (ADR-330 D9).
+/// decided the copy already (ADR-type-kinds-v1 D9).
 fn check_core_call_named_call[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1377,7 +1377,7 @@ fn check_core_call_named_call[H: CheckHost](
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
-	// **A type where the parameter list holds one** (ADR-330 D1).
+	// **A type where the parameter list holds one** (ADR-type-kinds-v1 D1).
 	let slot = check_core_slot_index(world, name)
 	if slot >= 0 && slot < args.len() as i64 {
 		check_core_type_argument(state, world, args[slot], name, span)
@@ -1745,7 +1745,7 @@ fn check_core_free_call[H: CheckHost](
 	return check_core_call_named_call(state, world, host, func, name, args, config, span, false)
 }
 
-/// **`f[T](…)` fills `f`'s type parameters in order** (ADR-330 D9); `null`
+/// **`f[T](…)` fills `f`'s type parameters in order** (ADR-type-kinds-v1 D9); `null`
 /// where `f` is no generic function this program can call, and the brackets
 /// are an index. `NK1233` is said only where a value argument's type could
 /// have said every type written (ADR-grammar-typed-read-v2 D11).

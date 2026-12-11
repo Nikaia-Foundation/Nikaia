@@ -1842,7 +1842,7 @@ grammar! {
           | attributes:attribute* UNDERSCORE ":" ty:type_ref -> {
                 FnArg { name: _state.intern("_"), ty, mutable: false, keep: false, from_param: None, span: Span::from(_span), attributes }
             }
-          // **A type in the parameter list** (ADR-330 D1): `fn schema[T](T)`,
+          // **A type in the parameter list** (ADR-type-kinds-v1 D1): `fn schema[T](T)`,
           // a slot the call fills with a type rather than a value. It has no
           // name, and the empty name, which no program can write, is what
           // marks the slot for the checker and the emitter.
@@ -2402,7 +2402,7 @@ grammar! {
         // **`match T::kind { Kind => alternatives … }`** in a rule body
         // ([ADR-grammar-typed-read-v2](../../../../docs/specification/adr/adr-grammar-typed-read-v2.md)
         // D2, D6, Part II 10.8): each arm names a kind as an arm of a `match`
-        // on a kind does (ADR-330 D4), and holds alternatives with their own
+        // on a kind does (ADR-type-kinds-v1 D4), and holds alternatives with their own
         // actions; `refuse("why")` there needs none. The value is a
         // `head_expr` for `match_expr`'s reason. Which arm a copy keeps, and
         // whether the value is known while building (`NK1310`), is
@@ -3534,7 +3534,7 @@ grammar! {
                 Postfix::Method(name, vec![lambda], Vec::new())
             }
           // **A path after a member access, `field.ty::kind`**
-          // ([ADR-330](../../../../docs/specification/adr/adr-330.md) D5): a
+          // ([ADR-type-kinds-v1](../../../../docs/specification/adr/adr-type-kinds-v1.md) D5): a
           // reflected field's `.ty` is a type, and a type is asked with `::`.
           // One field whose name holds both words, `ty::kind`; the checker
           // takes it where the member is a reflected field's `.ty` and refuses
@@ -4981,7 +4981,7 @@ grammar! {
         // start with the keyword `fn`.
         //
         // **`f[T](…)` fills the type parameters in order**
-        // ([ADR-330](../../../../docs/specification/adr/adr-330.md) D9): the
+        // ([ADR-type-kinds-v1](../../../../docs/specification/adr/adr-type-kinds-v1.md) D9): the
         // `[…]` is read only where a `(` follows it on the line, and kept as
         // the index of the name it follows, so the checker tells a generic
         // function's type arguments from an index into a value.
@@ -5025,7 +5025,7 @@ grammar! {
                     Expr::Tuple(args, NodeId::parsed())
                 }
             }
-          // A type no expression spells (`id[i64?](null)`, ADR-330 D9,
+          // A type no expression spells (`id[i64?](null)`, ADR-type-kinds-v1 D9,
           // #1079): tried after the expressions, so `f[T](…)` and
           // `list[i](…)` keep their parse.
           | same_line "[" tys:type_refs "]" peek("(") -> {

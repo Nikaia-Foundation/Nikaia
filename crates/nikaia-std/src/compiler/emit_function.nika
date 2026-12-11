@@ -592,7 +592,7 @@ impl EmitState {
 			Item::Fn { name, generics, receiver, args: written_args, config, spread, ret_type, body, is_sync, is_public, can_throw, .. } => {
 				let throws_ = can_throw
 				// **A type in the parameter list is no parameter of a copy**
-				// (ADR-330 D1): the call names the copy, and hands the rest.
+				// (ADR-type-kinds-v1 D1): the call names the copy, and hands the rest.
 				let mut args: Vec[FnArg] = []
 				for each in written_args {
 					if emit_text(world, each.name) != "" {

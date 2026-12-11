@@ -46,7 +46,7 @@ fn check_function_walks_the_fields_of(
 	return false
 }
 
-/// **Whether this body asks `P::kind`, `P::name`, `P::access` or `P::doc`** (ADR-330 D2), other than
+/// **Whether this body asks `P::kind`, `P::name`, `P::access` or `P::doc`** (ADR-type-kinds-v1 D2), other than
 /// as a function it calls.
 fn check_function_reflects_on(
 	here: ref ParsedView,
@@ -103,7 +103,7 @@ fn check_function_compared(
 	return compare_declared(asking, world.here)
 }
 
-/// **One file's shape walks** (ADR-304 D4, ADR-330 D1 and D2), into
+/// **One file's shape walks** (ADR-304 D4, ADR-type-kinds-v1 D1 and D2), into
 /// `walks`: each function that walks a type's fields, by the parameter it
 /// walks.
 fn check_function_field_walks(
@@ -116,7 +116,7 @@ fn check_function_field_walks(
 				let called = name ?? continue
 				let mut walked: String? = null
 				// **A type in the parameter list makes a copy per type**
-				// (ADR-330 D1): the call names the type, and nothing else
+				// (ADR-type-kinds-v1 D1): the call names the type, and nothing else
 				// could tell the copies apart.
 				for arg in args {
 					if walked == null && file.text(arg.name) == "" && arg.ty.generics.len() == 0 {
@@ -141,7 +141,7 @@ fn check_function_field_walks(
 					}
 				}
 				// **A function that asks a type its kind or name**
-				// is a copy per type as well (ADR-330 D2).
+				// is a copy per type as well (ADR-type-kinds-v1 D2).
 				for g in generics {
 					if walked == null && check_function_reflects_on(file, body, file.text(g.name)) {
 						walked = file.text(g.name).clone()

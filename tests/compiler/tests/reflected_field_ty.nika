@@ -1,4 +1,4 @@
-// A reflected field's `.ty` is the field's type (ADR-330 D5, #859 step 1):
+// A reflected field's `.ty` is the field's type (ADR-type-kinds-v1 D5, #859 step 1):
 // asked with `::`, `field.ty::name` is its name and `field.ty::kind` its kind,
 // both known while the program is built, and `field.ty::fields` its fields.
 

@@ -1021,7 +1021,7 @@ impl EmitState {
 		return (n, found)
 	}
 
-	/// **The arm of a `match` on a kind that this copy's type takes** (ADR-330
+	/// **The arm of a `match` on a kind that this copy's type takes** (ADR-type-kinds-v1
 	/// D4), with the names it binds standing for the types its kind carries.
 	fn emit_kind_match[H: EmitHost](
 		ref self,
@@ -1825,7 +1825,7 @@ impl EmitState {
 			return
 		}
 		// **A `match` on a kind is the one arm this copy's type takes**
-		// (ADR-330 D4).
+		// (ADR-type-kinds-v1 D4).
 		if self.facts.kind_matches.contains(node_key(value)) {
 			self.emit_kind_match(world, walk, out, host, value, arms, depth, flow, scope)
 			return

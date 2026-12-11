@@ -149,16 +149,16 @@ pub struct CheckFacts {
 	/// fields it is called with, one copy per field.
 	pub field_copies: collections::BTreeMap[(String, String), Vec[FieldContract]],
 	/// **The kind of each type a copy is made for, or a path names**
-	/// (ADR-330 D3): `Vec[i64]` is `List`, keyed by the type as written.
+	/// (ADR-type-kinds-v1 D3): `Vec[i64]` is `List`, keyed by the type as written.
 	pub type_kinds: collections::BTreeMap[String, String],
-	/// **The types each type is made of**, as written (ADR-330 D3, D4):
+	/// **The types each type is made of**, as written (ADR-type-kinds-v1 D3, D4):
 	/// `Vec[i64]` is `[i64]`, a struct its own name; what an arm of a `match`
 	/// on a kind binds.
 	pub type_parts: collections::BTreeMap[String, Vec[String]],
 	/// The fields of each struct among them, for `field.ty::fields` and
-	/// `s::fields` in a `Struct(s)` arm (ADR-330 D4, D5).
+	/// `s::fields` in a `Struct(s)` arm (ADR-type-kinds-v1 D4, D5).
 	pub type_fields: collections::BTreeMap[String, Vec[FieldContract]],
-	/// **The subjects of a `match` on a kind** (ADR-330 D4): each copy
+	/// **The subjects of a `match` on a kind** (ADR-type-kinds-v1 D4): each copy
 	/// emits the one arm its type takes.
 	pub kind_matches: collections::BTreeSet[i64],
 	/// **`T()` in a `Map` or `List` arm of a `match` on a kind**
@@ -168,15 +168,15 @@ pub struct CheckFacts {
 	/// The functions that make such a `T()`, each with its parameter: a copy
 	/// for a type with parts asks the language below for its empty value.
 	pub constructs_by_kind: collections::BTreeSet[(String, String)],
-	/// The comparisons of two kinds, decided per copy (ADR-330 D6).
+	/// The comparisons of two kinds, decided per copy (ADR-type-kinds-v1 D6).
 	pub kind_compares: collections::BTreeSet[i64],
-	/// The paths that are `T::name` (ADR-330 D2).
+	/// The paths that are `T::name` (ADR-type-kinds-v1 D2).
 	pub reflected_names: collections::BTreeSet[i64],
 	/// **The paths and members that are a documentation** (ADR-329 D2,
-	/// ADR-330 D2): `T::doc`, `field.doc` and `field.ty::doc`, each text
+	/// ADR-type-kinds-v1 D2): `T::doc`, `field.doc` and `field.ty::doc`, each text
 	/// known while building.
 	pub reflected_docs: collections::BTreeSet[i64],
-	/// **The paths and members that are an access as a value** (ADR-330
+	/// **The paths and members that are an access as a value** (ADR-type-kinds-v1
 	/// D8): `T::access` and `field.ty::access` outside a comparison of two
 	/// accesses, a `meta::Access` case decided per copy.
 	pub reflected_accesses: collections::BTreeSet[i64],

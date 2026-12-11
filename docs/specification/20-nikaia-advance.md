@@ -249,7 +249,7 @@ A reflected field answers `.name`, its name as text, `.of(value)`, what it
 holds on that value, `.ty`, its type, `.doc`, the `///` lines before it as
 text, `.default`, its default as a `T?`, and `.attribute(X)` and
 `.attributes(X)`, its attributes of type `X` ([ADR-329](adr/adr-329.md),
-[ADR-330](adr/adr-330.md), [ADR-331](adr/adr-331.md)). `.name`, `.ty` and
+[ADR-type-kinds-v1](adr/adr-type-kinds-v1.md), [ADR-331](adr/adr-331.md)). `.name`, `.ty` and
 `.doc` are constants of each unrolled turn. `.doc` is empty where there is none
 and where the build has no source of the type's package. A reflected variant answers `.name` and `.is(value)`,
 whether the value is that variant; what a variant carries is read with a
@@ -294,7 +294,7 @@ copy made for a value, each call and the copy it calls or why it calls the
 function as written, each unrolled loop with its turns or why it was not
 unrolled, and the branches decided.
 
-**A type is passed where the parameter list holds one** ([ADR-330](adr/adr-330.md)).
+**A type is passed where the parameter list holds one** ([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md)).
 A function that describes a type needs no value of it:
 
 ```nika
@@ -317,6 +317,22 @@ The argument is a type the call names or one the body holds: a parameter,
 `field.ty`, a type a `match` arm binds. A value there, or a type where a value
 belongs, is refused with `NK1230`. The function is emitted once per type, as
 any shape walk is.
+
+**In an arm of a `match` on a kind, a value of the matched type has the arm's
+type** ([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md) D10): in `Text` it is
+text, in `I64` an `i64`, in `Struct(s)` an `s`, in `List(it)` a `Vec[it]`; in
+`Opaque`, `Tuple`, `Fn` and `else` it stays the parameter's type. Nothing runs
+for it: the copy for a type holds only the arm it takes.
+
+```nika
+fn size[K](k: K) -> i64 sync {
+    match K::kind {
+        Text => k.len(),
+        I64  => k,
+        else => 0,
+    }
+}
+```
 
 A type answers `T::kind`, its kind; `T::access`, how it is reached; `T::fields` and `T::variants`; `T::doc`,
 the `///` lines before its declaration; and `T::name`, its name as the
@@ -433,7 +449,7 @@ The `dsl` keyword embeds **foreign syntax** in a Nikaia file: SQL, HTML, regex, 
 | `meta::capture(id)` | compile time, from the surrounding scope | assembly operands, table names — anything meaning *this variable, here* |
 | a field of the `parameters` its grammar returns | runtime, as a named argument | SQL placeholders — anything the statement should be *reusable* over |
 
-**A statement's grammar returns a description of it** ([ADR-grammar-build-time-v1](adr/adr-grammar-build-time-v1.md) D8): its entry hands back a `meta::Statement { row, parameters }`, two `std::meta::Type`s (10.3), and the compiler writes the row type and the parameter type from them. A `meta::Type` is `Text`, `Maybe(String)` for `String?`, `List(i64)` for `Vec[i64]`, any kind whose parts the grammar can name, and `Record(fields)` for a struct the compiler writes ([ADR-330](adr/adr-330.md) D6-D7). A block whose entry returns a `meta::Statement` is a statement: what the program holds is the statement, never the description. A grammar names no type of the program; a block maps its rows onto one with `-> T`. A type crosses out of the grammar run as its full name. A message about a field of a type the compiler wrote names the block and the grammar that declared it, and `--comptime` prints the type of each block.
+**A statement's grammar returns a description of it** ([ADR-grammar-build-time-v1](adr/adr-grammar-build-time-v1.md) D8): its entry hands back a `meta::Statement { row, parameters }`, two `std::meta::Type`s (10.3), and the compiler writes the row type and the parameter type from them. A `meta::Type` is `Text`, `Maybe(String)` for `String?`, `List(i64)` for `Vec[i64]`, any kind whose parts the grammar can name, and `Record(fields)` for a struct the compiler writes ([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md) D6-D7). A block whose entry returns a `meta::Statement` is a statement: what the program holds is the statement, never the description. A grammar names no type of the program; a block maps its rows onto one with `-> T`. A type crosses out of the grammar run as its full name. A message about a field of a type the compiler wrote names the block and the grammar that declared it, and `--comptime` prints the type of each block.
 
 **A grammar from a package is named with its package** ([ADR-database-v1](adr/adr-database-v1.md) D20): `dsl sqlite::Sql { … } eod`, as every name from a package is (Part I 9.2), with no short form. A grammar the program declares is named bare: `dsl Json { … } eod`. A block that names a package where a grammar stands is `NK1228`. **A block over a grammar with several entries names the one it runs**, as the call does: `dsl Json::value { … } eod`, `dsl json::Json::value { … } eod`. A grammar with one entry, or one marked `main entry rule`, needs no name; several entries and no `main` is `NK1242`, naming them, and two `main` entries is `NK1243`.
 
