@@ -148,7 +148,7 @@ built with AI that is the point of it.
 | Solver | z3, cvc5 | partly: the solver's answers compared with z3's (#1989) |
 | Certificates | Carcara | the suite's proofs, exported as Alethe |
 | Proved facts on the emitted Rust | Kani | decided ([ADR-proof-kani-v1](specification/adr/adr-proof-kani-v1.md)) |
-| Proofs on programs the suite does not reach | generated programs under debug assertions | "Generated programs and raw-sink test variants find wrong proofs the suite does not reach" ([#2730](https://github.com/Nikaia-Foundation/Nikaia/issues/2730), `blocked`) |
+| Proofs on programs the suite does not reach | generated programs built at `off` (ADR-prover-checks-v1 D14) | "Generated programs and raw-sink test variants find wrong proofs the suite does not reach" ([#2730](https://github.com/Nikaia-Foundation/Nikaia/issues/2730), `blocked`) |
 | The kernel itself | a second, independent checker, or one proof of it in an outside system | open |
 | The lowering Nikaia to Rust | a proof per rule (section 7.3) | open |
 | The parser | round-trip against the grammar | open |
@@ -246,7 +246,8 @@ loops. The oracle, without people:
   Rust backend against the copy-and-patch backend;
 * transformations that keep the meaning (a renamed binding, an extracted
   expression, a rewritten loop) must keep the result;
-* a dropped check that fails under debug assertions is a wrong proof.
+* a proved check that fails in a build at `off` is a wrong proof
+  (ADR-prover-checks-v1 D14).
 
 Two runs that share code share its defects; a comparison is as strong as the
 two sides are independent. To readers outside, "N programs generated, no

@@ -76,7 +76,7 @@ user-pool = 1    # 0, the default: every core</code></pre></div>
       <h2>Runtime index and overflow checks removed where proved safe</h2>
       <p><strong>Safety checks cost time, such as an index check on every access and an overflow check on every calculation.</strong></p>
       <p>Nikaia keeps the checks, and drops one only where it has proved it cannot fail. <code>remove-bounds-checks:on</code> writes an index without its check where the compiler has proved <code>0 &lt;= i &lt; xs.len()</code>. <code>remove-overflow-checks:on</code> does the same for a <code>+</code>, <code>-</code> or <code>*</code> whose result stays inside its type. A check that is not proved is not dropped.</p>
-      <p>Both are on by default. What is proved does not depend on them; they only choose what is written. A build that should keep every check says so in <code>nikaia.toml</code>.</p>
+      <p>Both are on by default. What is proved does not depend on them; they only choose what is written. A build that should keep every check says so in <code>nikaia.toml</code>. At <code>off</code> a proved check that fails says that the proof was wrong.</p>
     </div>
     <div class="home-code-side">
 <div class="home-code markdown-body"><pre><code class="language-toml">[build]

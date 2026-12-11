@@ -10,7 +10,7 @@
 // section in the columns of `benches/yaml/README.md`; 1BRC (#3292) in a panel
 // of its own, a line per Nikaia program at 1 codegen unit (dashed) and 16
 // (solid) over the fastest Rust program of the setting, never the C++ entry
-// `human-lehuyduc` though it is the fastest, the `@safe` builds a panel each,
+// `human-lehuyduc` though it is the fastest, the old `@safe` rows not drawn,
 // the `16-v3` rows not drawn, and a 1BRC section in the columns of the
 // website's table (#3544): each program's style, language and mode and UTF-8
 // check, its figures per row at 16 units at `x86-64` and `x86-64-v3`, its

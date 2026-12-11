@@ -1,10 +1,9 @@
 // benches/brc/brc.nika -- --tsv (#3292): the rows of the daily history, one
 // per program and case, `brc case program instructions mispredicted`,
 // whole-run totals; the cases are the codegen units, 1 and 16, and `16-v3`,
-// 16 units at `x86-64-v3` (#3544); `fast.nika` and `1brc.nika` are counted
-// with proved checks removed and, as `NAME@safe`, with every check kept.
-// Then a size row per program, `brc size size:program tokens unsafe-blocks`
-// (each `@safe` build shares its program's). `--dry-run` counts nothing and
+// 16 units at `x86-64-v3` (#3544); every Nikaia program is counted as it is
+// built by default. Then a size row per program, `brc size size:program
+// tokens unsafe-blocks`. `--dry-run` counts nothing and
 // gives every Nikaia row one fixed count, every other row counted another and
 // every size a third; `--rust-from FILE` takes the Rust and human rows FILE
 // holds, here those of one codegen unit and the human programs' sizes, and
