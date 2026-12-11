@@ -39,7 +39,9 @@ pub trait CliTestHost {
 	/// made.
 	fn build(ref self, testing: bool, variant: ref String) -> (i32, fs::Path?) sync throws
 	/// Runs every test against the test builds and the programs, each a
-	/// setting and the binary kept for it: the exit code.
+	/// setting and the binary kept for it: the exit code. Under `known`, the
+	/// known defects that pass move into `tests/`
+	/// (`project_tests_promote_known`).
 	fn run_tests(
 		ref self,
 		test_builds: ref Vec[(String, fs::Path)],
@@ -47,6 +49,7 @@ pub trait CliTestHost {
 		settings: ref Vec[String],
 		bless: bool,
 		stderr: bool,
+		known: bool,
 	) -> i32 sync throws
 }
 
@@ -57,7 +60,8 @@ pub trait CliTestHost {
 /// else the `default`. `blocks`, `outputs` and `own` say
 /// whether the package has `test` blocks, `NAME.stdout` tests and test
 /// programs; `root` is the project's root; `filters` are the `--filter` texts the tests
-/// were chosen by, empty for all.
+/// were chosen by, empty for all. Under `known` (`--known`) the test programs
+/// are the known defects of `tests/known/` and nothing else runs.
 pub fn cli_commands_test[H: CliTestHost](
 	host: ref H,
 	root: ref fs::Path,
@@ -68,7 +72,15 @@ pub fn cli_commands_test[H: CliTestHost](
 	bless: bool,
 	stderr: bool,
 	filters: ref Vec[String],
+	known: bool,
 ) -> i32 sync throws {
+	if known && !own {
+		match filters.is_empty() {
+			true => println("no known defects: tests/known/ holds no `NAME.nika`"),
+			false => println(f"no known defects: no name in tests/known/ holds any of the `--filter` texts {filters.join(", ")}"),
+		}
+		return 0
+	}
 	if !blocks && !outputs && !own && !filters.is_empty() {
 		println(f"no tests: no test's name holds any of the `--filter` texts {filters.join(", ")}")
 		// **A pattern is said to be one** (#1760): `a|b` matched nothing and
@@ -122,7 +134,7 @@ pub fn cli_commands_test[H: CliTestHost](
 			}
 		}
 	}
-	return host.run_tests(test_builds, programs, settings, bless, stderr)
+	return host.run_tests(test_builds, programs, settings, bless, stderr, known)
 }
 
 /// **What `nikaia describe` wrote** (`describe.rs`'s `Written`), as its

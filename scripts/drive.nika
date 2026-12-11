@@ -1527,6 +1527,8 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 	let mut names: Vec[String] = []
 	for p in paths {
 		if !p.starts_with("tests/compiler/tests/") { continue }
+		// A known defect (`tests/known/`) is no test of the suite: it fails on purpose.
+		if p.split("/").count() != 4 { continue }
 		let file = p.split("/").collect()[3].clone()
 		let name = file.split(".").collect()[0].clone()
 		if name != "" && !names.contains(name.clone()) { names.push(name) }

@@ -370,7 +370,25 @@ fn project_tests_program_toml(root: ref fs::Path, file: ref ManifestFile) -> Str
 
 /// The package's test programs, by name.
 pub fn program_tests(root: ref fs::Path) -> Vec[ProgramTest] throws {
-	let at = fs::Root::Dir(root.join("tests"))
+	return project_tests_programs_in(root.join("tests"))
+}
+
+/// **The known defects** (`nikaia test --known`): the test programs in the
+/// package's `tests/known/`, each the program and the output it should give
+/// once its defect is fixed, the issue named in its first comment lines. A
+/// plain `nikaia test` reads `tests/` alone and never runs them.
+pub fn project_tests_known(root: ref fs::Path) -> Vec[ProgramTest] throws {
+	return project_tests_programs_in(project_tests_known_dir(root))
+}
+
+/// Where the package keeps its known defects: `tests/known/`.
+pub fn project_tests_known_dir(root: ref fs::Path) -> fs::Path {
+	return root.join("tests").join("known")
+}
+
+/// The test programs straight in `dir`, by name.
+fn project_tests_programs_in(dir: fs::Path) -> Vec[ProgramTest] throws {
+	let at = fs::Root::Dir(dir.clone())
 	let mut tests: Vec[ProgramTest] = []
 	// **One `--bounds` expectation per test** (ADR-361 D14): a
 	// `NAME.loops.bounds` left from the switch is an error, not a file
@@ -388,7 +406,7 @@ pub fn program_tests(root: ref fs::Path) -> Vec[ProgramTest] throws {
 		let stdin = project_tests_optional(f"{name}.stdin", at) ?? Bytes([])
 		tests.push(ProgramTest {
 			name: name.clone(),
-			dir: root.join("tests"),
+			dir: dir.clone(),
 			stdout: stdout,
 			stderr: stderr,
 			stops: stops,
@@ -644,6 +662,168 @@ pub fn project_tests_result(total: i64, failed: i64) -> i32 throws {
 	}
 }
 
+/// **How `nikaia test` ends** (`run_tests`): the failures' report and the
+/// last line, its exit code; under `--known`, what
+/// `project_tests_promote_known` says and does instead.
+pub fn project_tests_finish(
+	root: ref fs::Path,
+	total: i64,
+	programs: ref Vec[ProgramTest],
+	failed: ref Vec[ProjectTestsFailed],
+	known: bool,
+) -> i32 throws {
+	if known {
+		return project_tests_promote_known(root, programs, failed)
+	}
+	project_tests_report_failures(failed)
+	return project_tests_result(total, failed.len())
+}
+
+/// The endings of a test program's files, its `NAME.nika` and what it
+/// expects beside it.
+fn project_tests_program_endings() -> Vec[String] {
+	return [".nika", ".stdout", ".stderr", ".stops", ".bounds", ".asserts", ".sharing", ".stdin"]
+}
+
+/// **The issues a known defect names**: each `#N` in the comment lines its
+/// file starts with, once each, in order.
+fn project_tests_named_issues(text: ref String) -> Vec[i64] {
+	let mut found: Vec[i64] = []
+	for line in text.lines() {
+		if !line.trim().starts_with("//") {
+			break
+		}
+		for piece in line.split("#").skip(1) {
+			let digits: String = piece.scalars.take_while(fn(c) { c.is_ascii_digit() }).collect()
+			let issue = text::parse_i64(digits) ?? continue
+			if !found.contains(issue) {
+				found.push(issue)
+			}
+		}
+	}
+	return found
+}
+
+/// The issues the known defect `program` names, read from its file; none
+/// where it cannot be read.
+fn project_tests_issues_of(program: ref ProgramTest) -> Vec[i64] {
+	let at = fs::Root::Dir(program.dir.clone())
+	let read = fs::read(f"{program.name}.nika", at) catch { return [] }
+	return project_tests_named_issues(read.text_lossy())
+}
+
+/// The issues, as `#N` between commas, or `no issue named`.
+fn project_tests_issues_said(issues: ref Vec[i64]) -> String {
+	if issues.is_empty() {
+		return "no issue named"
+	}
+	let said: Vec[String] = issues.iter().map(fn(issue) { f"#{issue}" }).collect()
+	return said.join(", ")
+}
+
+/// **Moves one known defect that passes into `tests/`**, every file of it
+/// (`project_tests_program_endings`); where `tests/` already holds a test
+/// of its name, nothing moves and the reason is the answer, else null.
+fn project_tests_moved(program: ref ProgramTest, root: ref fs::Path) -> String? throws {
+	let into = root.join("tests")
+	if project_tests_is_file(into.join(f"{program.name}.nika")) {
+		return f"tests/{program.name}.nika exists already"
+	}
+	for ending in project_tests_program_endings() {
+		let from = program.dir.join(f"{program.name}{ending}")
+		if !project_tests_is_file(from) {
+			continue
+		}
+		fs::rename(from, into.join(f"{program.name}{ending}"), fs::Root::Anywhere) catch {
+			return f"moving {from.display()}: {error}"
+		}
+	}
+	return null
+}
+
+/// **`nikaia test --known`**: each known defect of `tests/known/` that now
+/// passes is a fixed defect, and moves into `tests/` with its files, a test
+/// like every other from then on; one that still fails stays. Then, for each
+/// issue a moved test names, whether a test left in `tests/known/` still
+/// names it: none left means the commit that moves the tests may say
+/// `Fixes #N`. A failing known defect is what is expected, not a failure:
+/// the exit code is 1 only where a test that passes could not be moved.
+pub fn project_tests_promote_known(
+	root: ref fs::Path,
+	programs: ref Vec[ProgramTest],
+	failed: ref Vec[ProjectTestsFailed],
+) -> i32 throws {
+	let failing: Vec[String] = failed.iter().map(fn(one) { one.label.clone() }).collect()
+	let mut moved: Vec[(String, Vec[i64])] = []
+	let mut stuck: Vec[(String, String)] = []
+	let mut still: Vec[(String, Vec[i64])] = []
+	for program in programs {
+		let issues = project_tests_issues_of(program)
+		if failing.contains(project_tests_program_label(program)) {
+			still.push((program.name.clone(), issues))
+			continue
+		}
+		match project_tests_moved(program, root) {
+			null => moved.push((program.name.clone(), issues)),
+			why => stuck.push((program.name.clone(), why ?? "")),
+		}
+	}
+	let total = programs.len()
+	println(f"\nknown defects: {total} run, {moved.len()} now pass, {still.len()} still fail")
+	if !moved.is_empty() {
+		println("\nnow passing, moved from tests/known/ into tests/:")
+		for (name, issues) in moved {
+			println(f"  {name} ({project_tests_issues_said(issues)})")
+		}
+	}
+	if !stuck.is_empty() {
+		println("\npassing, but not moved:")
+		for (name, why) in stuck {
+			println(f"  {name}: {why}")
+		}
+	}
+	if !still.is_empty() {
+		println("\nstill failing, left in tests/known/:")
+		for (name, issues) in still {
+			println(f"  {name} ({project_tests_issues_said(issues)})")
+		}
+	}
+	// **An issue is done when no known defect is left that names it**,
+	// counted over all of `tests/known/`, the ones a `--filter` left out too.
+	let mut done: Vec[i64] = []
+	for (name, issues) in moved {
+		for issue in issues {
+			if !done.contains(issue) {
+				done.push(issue)
+			}
+		}
+	}
+	if !done.is_empty() {
+		let left = project_tests_known(root)
+		let left_issues: Vec[(String, Vec[i64])] = left.iter().map(fn(program) {
+			(program.name.clone(), project_tests_issues_of(program))
+		}).collect()
+		println("\nissues:")
+		for issue in done {
+			let open: Vec[String] = left_issues.iter().filter(fn(entry) {
+				entry.1.contains(issue)
+			}).map(fn(entry) { entry.0.clone() }).collect()
+			match open.is_empty() {
+				true => println(f"  #{issue}: no known defect left names it, the commit may say `Fixes #{issue}`"),
+				false => println(f"  #{issue}: still named by {open.join(", ")} in tests/known/, the commit says `Part of #{issue}`"),
+			}
+		}
+	}
+	let unnamed = moved.iter().chain(still.iter()).filter(fn(entry) { entry.1.is_empty() }).count()
+	if unnamed > 0 {
+		println(f"\n{unnamed} known defect(s) name no issue: their first comment line should name it, `// Known defect: TITLE (#N)`")
+	}
+	return match stuck.is_empty() {
+		true => 0,
+		false => 1,
+	}
+}
+
 /// How an output test names itself in its line.
 fn project_tests_output_label(output: ref OutputTest) -> String {
 	return f"output \"{output.name}\" (tests/{named_by(output)})"
@@ -651,7 +831,11 @@ fn project_tests_output_label(output: ref OutputTest) -> String {
 
 /// How a test program names itself in its line.
 fn project_tests_program_label(program: ref ProgramTest) -> String {
-	return f"program \"{program.name}\" (tests/{program.name}.nika)"
+	let place = match (program.dir.file_name()?.text_of() ?? "") == "known" {
+		true => "tests/known",
+		false => "tests",
+	}
+	return f"program \"{program.name}\" ({place}/{program.name}.nika)"
 }
 
 /// Whether a test wrote the `at`th file its `.out/` names, byte for byte.

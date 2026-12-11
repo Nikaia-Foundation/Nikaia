@@ -26,13 +26,20 @@ impl std::error::Error for CliCommandsRefusal {}
 
 pub trait CliTestHost {
     fn build(&self, testing: bool, variant: &str) -> Result<(i32, Option<fs::Path>), std::boxed::Box<dyn std::error::Error>>;
-    fn run_tests(&self, test_builds: &[(String, fs::Path)], programs: &[(String, fs::Path)], settings: &[String], bless: bool, stderr: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>>;
+    fn run_tests(&self, test_builds: &[(String, fs::Path)], programs: &[(String, fs::Path)], settings: &[String], bless: bool, stderr: bool, known: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>>;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, blocks: bool, outputs: bool, own: bool, both_settings: bool, bless: bool, stderr: bool, filters: &[String]) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
+pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, blocks: bool, outputs: bool, own: bool, both_settings: bool, bless: bool, stderr: bool, filters: &[String], known: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
+    if known && !own {
+        match filters.is_empty() {
+            true => { nikaia_std::io::println(format_args!("no known defects: tests/known/ holds no `NAME.nika`"))?; },
+            false => { nikaia_std::io::println(format_args!("no known defects: no name in tests/known/ holds any of the `--filter` texts {}", nikaia_std::block::Text::from(filters.join(", "))))?; },
+        }
+        return Ok(0);
+    }
     if !blocks && !outputs && !own && !filters.is_empty() {
         nikaia_std::io::println(format_args!("no tests: no test's name holds any of the `--filter` texts {}", nikaia_std::block::Text::from(filters.join(", "))))?;
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match filters.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |text| { text.contains('|') || text.contains('*') || text.contains('^') || text.contains('$') }) { __nikaia_found = true; break; } } __nikaia_found } } }) { nikaia_std::io::println(format_args!("`--filter` matches plain text, not a pattern: give one `--filter` per name"))?; }
@@ -74,7 +81,7 @@ pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, block
             }
         }
     }
-    Ok(host.run_tests(&test_builds, &programs, &settings, bless, stderr)?)
+    Ok(host.run_tests(&test_builds, &programs, &settings, bless, stderr, known)?)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -4094,6 +4094,9 @@ pub struct Suite<'a> {
     pub bless: bool,
     /// `--bless-stderr`: a missing `NAME.stderr` is made too.
     pub bless_stderr: bool,
+    /// `--known`: the test programs are the known defects, and the ones that
+    /// pass move into `tests/` (`project_tests_promote_known`).
+    pub known: bool,
 }
 
 /// **Run each test in a process and a directory of its own, and say how each
@@ -4140,9 +4143,14 @@ pub fn run_tests(suite: &Suite<'_>) -> Result<i32> {
         }
     };
     // A failed write of the report is an error (ADR-392).
-    project_tests::project_tests_report_failures(&failed).map_err(|error| anyhow!("{error}"))?;
-    project_tests::project_tests_result(total as i64, failed.len() as i64)
-        .map_err(|error| anyhow!("{error}"))
+    block_on(project_tests::project_tests_finish(
+        suite.root,
+        total as i64,
+        suite.programs_of_their_own,
+        &failed,
+        suite.known,
+    ))
+    .map_err(|error| anyhow!("{error}"))
 }
 
 /// What `project_tests_run` asks of the compiler: the suite, and the error of
@@ -4415,6 +4423,12 @@ fn build_program_batches(
             .into_inner()
             .unwrap_or_else(|| anyhow!("{error}"))),
     }
+}
+
+/// The package's known defects, `tests/known/NAME.nika`, by name
+/// (`project_tests_known`).
+pub fn known_tests(root: &Path) -> Result<Vec<ProgramTest>> {
+    block_on(project_tests::project_tests_known(root)).map_err(|e| anyhow!("{e}"))
 }
 
 /// The package's test programs, by name (`tools/project_tests.nika`).

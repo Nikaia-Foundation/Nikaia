@@ -501,6 +501,11 @@ pub enum Command {
         /// With `--std`: print the names of the tests it would run, and run none.
         #[arg(long, requires = "std")]
         list: bool,
+        /// Run the known defects instead, the test programs of `tests/known/`
+        /// (`project_tests_promote_known`): each that passes now moves into
+        /// `tests/`, one that fails stays and is no failure of the run.
+        #[arg(long, conflicts_with_all = ["std", "bless", "bless_stderr"])]
+        known: bool,
     },
     /// Re-lower the sysroot's `std` from its `.nika` sources (ADR-002 D4).
     ///
@@ -857,6 +862,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             bless,
             bless_stderr,
             filters,
+            known,
             ..
         } => {
             return test_command(
@@ -866,6 +872,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 *bless || *bless_stderr,
                 *bless_stderr,
                 filters,
+                *known,
             );
         }
         Command::LowerStd { sysroot } if args.bounds || args.asserts || args.findings => {
@@ -983,6 +990,7 @@ fn test_command(
     bless: bool,
     bless_stderr: bool,
     filters: &[String],
+    known: bool,
 ) -> Result<i32> {
     let start = match directory {
         Some(directory) => directory,
@@ -1002,13 +1010,19 @@ fn test_command(
     project.settings.environment(args.environment.as_deref())?;
     let filters = filters.to_vec();
     let wanted = |name: &String| project_tests::project_tests_wanted(name, &filters);
-    let mut tests =
-        nikaia::modules::Program::read_for_tests(&project.entry(), &project.packages()?, true)?
-            .tests;
+    // Under `--known` the known defects alone run (`project_tests_known`).
+    let (mut tests, mut outputs, mut program_tests) = if known {
+        (Vec::new(), Vec::new(), project::known_tests(&project.root)?)
+    } else {
+        (
+            nikaia::modules::Program::read_for_tests(&project.entry(), &project.packages()?, true)?
+                .tests,
+            project::output_tests(&project.root)?,
+            project::program_tests(&project.root)?,
+        )
+    };
     tests.retain(|test| wanted(&test.title));
-    let mut outputs = project::output_tests(&project.root)?;
     outputs.retain(|output| wanted(&output.name));
-    let mut program_tests = project::program_tests(&project.root)?;
     program_tests.retain(|program| wanted(&program.name));
     let host = TestHost {
         args,
@@ -1029,6 +1043,7 @@ fn test_command(
         bless,
         bless_stderr,
         &filters,
+        known,
     );
     done.map_err(|error| refusal(error, &host.failed))
 }
@@ -1121,6 +1136,7 @@ impl cli_commands::CliTestHost for TestHost<'_> {
         settings: &[String],
         bless: bool,
         bless_stderr: bool,
+        known: bool,
     ) -> std::result::Result<i32, Box<dyn std::error::Error>> {
         let suite = project::Suite {
             tests: &self.tests,
@@ -1132,6 +1148,7 @@ impl cli_commands::CliTestHost for TestHost<'_> {
             settings,
             bless,
             bless_stderr,
+            known,
         };
         held(project::run_tests(&suite), &self.failed)
     }
