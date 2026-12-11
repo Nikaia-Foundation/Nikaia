@@ -3633,7 +3633,7 @@ fn check_core_stmt_cut_write(
 		Ty::Named { name, args, .. } => {
 			let b = check_core_places_base(name)
 			if check_core_places_a_list(b) && args.len() > 0 {
-				args[0].unseen() == item.unseen() || (written_out && args[0].is_unknown())
+				args[0].unseen() == item.unseen() || (written_out && args[0].is_open())
 			} else {
 				b == "Bytes" && args.len() == 0 && item.unseen() == check_core_places_named("u8")
 			}
@@ -4465,7 +4465,7 @@ fn check_core_stmt_for[H: CheckHost](
 	}
 	if bindings.len() == 1 && frame.len() > 0 && walked != null {
 		let list = walked ?? (0, 0)
-		if list.1 == 1 && frame[0].ty.is_unknown() {
+		if list.1 == 1 && frame[0].ty.is_open() {
 			frame[0].open_number = state.open_root(list.0)
 			// **Its element is a number, whichever type it gets, so a lent
 			// walk binds the value** (#938), as one over `Vec[i64]` does

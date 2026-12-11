@@ -369,7 +369,10 @@ fn check_core_args_lambda[H: CheckHost](
 						out = walked
 					} else if !written.is_open() && !check_core_args_open_option(written) {
 						out = written
-					} else if !came_to.is_open() {
+					} else if !came_to.is_unknown() {
+						// An open number the body comes to is a claim the
+						// lambda hands on (Part I 2.2): `map fn(n) { n * 2 }`
+						// over open numbers walks open numbers.
 						out = came_to
 					} else if !written.is_open() {
 						out = written
@@ -958,7 +961,7 @@ fn check_core_fold_form(
 	if lambda {
 		back = state.flow.lambda_tails[id_of(part) as i64]?.clone() ?? back
 	}
-	if back.is_unknown() {
+	if back.is_open() {
 		return
 	}
 	let at = check_span_at(world, part, span)
@@ -1499,6 +1502,7 @@ fn check_core_list_literal[H: CheckHost](
 		founds.push(found)
 		j += 1
 	}
+	let mut open_integers = false
 	let mut k = 0
 	for item in items {
 		let found: Ty = check_core_args_declared_nulls(item, founds[k], declared)
@@ -1517,6 +1521,12 @@ fn check_core_list_literal[H: CheckHost](
 			}
 		}
 		if found.is_open() {
+			// **A list of integer literals is a list of an open integer**
+			// (Part I 2.2): `[1, 2, 3]` holds what its uses ask for, and
+			// says so, rather than holding nothing known.
+			if found.is_open_integer() && agreed.is_unknown() {
+				open_integers = true
+			}
 			continue
 		}
 		if agreed.is_unknown() {
@@ -1598,6 +1608,9 @@ fn check_core_list_literal[H: CheckHost](
 	// `NK1154` is the one thing said about it.
 	if said {
 		return Ty::Unknown
+	}
+	if agreed.is_unknown() && open_integers {
+		agreed = Ty::OpenInteger
 	}
 	return Ty::Named { name: "Vec", args: [agreed], view: false }
 }

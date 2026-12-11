@@ -2069,7 +2069,7 @@ pub(crate) fn check_core_stmt_cut_write(state: &mut CheckState, world: &CheckWor
     let given = match found.unseen() {
         Ty::Named { ref name, ref args, .. } => {
             let b = check_core_places_base(name);
-            if check_core_places_a_list(&b) && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).unseen() == item.unseen() || written_out && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() } else { b == "Bytes" && args.is_empty() && item.unseen() == check_core_places_named("u8") }
+            if check_core_places_a_list(&b) && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).unseen() == item.unseen() || written_out && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open() } else { b == "Bytes" && args.is_empty() && item.unseen() == check_core_places_named("u8") }
         },
         Ty::Unknown | Ty::OpenInteger => true,
         _ => false,
@@ -2494,7 +2494,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     };
     if bindings.len() == 1 && !frame.is_empty() && walked.is_some() {
         let list = nikaia_std::index::or(walked, || (0, 0));
-        if list.1 == 1 && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_unknown() {
+        if list.1 == 1 && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() {
             (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).open_number = Some(state.open_root(list.0));
             if lent && !mut_view && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name != "_" {
                 state.facts.copied_loop_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.name.to_string())));

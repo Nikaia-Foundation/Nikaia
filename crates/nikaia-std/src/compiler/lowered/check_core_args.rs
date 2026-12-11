@@ -207,7 +207,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     }
                     let mut out: Option<Ty> = None;
                     let walked = check_core_args_walked(&written, &came_to);
-                    if walked.is_some() { out = std::convert::identity(walked); } else if !written.is_open() && !check_core_args_open_option(&written) { out = Some(written); } else if !came_to.is_open() { out = Some(came_to); } else if !written.is_open() { out = Some(written); }
+                    if walked.is_some() { out = std::convert::identity(walked); } else if !written.is_open() && !check_core_args_open_option(&written) { out = Some(written); } else if !came_to.is_unknown() { out = Some(came_to); } else if !written.is_open() { out = Some(written); }
                     let mut spelled = CodeNames::none();
                     for p in params.iter() {
                         let p = *p;
@@ -463,7 +463,7 @@ pub(crate) fn check_core_fold_form(state: &mut CheckState, world: &CheckWorld<'_
             None => None,
         }, || back.into());
     }
-    if back.is_unknown() { return; }
+    if back.is_open() { return; }
     let at = check_span_at(world, part, span);
     let wanted = acc.text();
     if back != Ty::Tuple(vec![]) {
@@ -786,6 +786,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         founds.push(found);
         j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
     }
+    let mut open_integers = false;
     let mut k: i64 = 0;
     for item in items.iter() {
         let found: Ty = check_core_args_declared_nulls(item, unsafe { nikaia_std::proven::read(&founds, (k) as usize) }, (declared).as_ref());
@@ -802,7 +803,10 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
                 state.a_list_whose_elements_disagree(&first_kind, &first_written, &kind, &found, span);
             }
         }
-        if found.is_open() { continue; }
+        if found.is_open() {
+            if found.is_open_integer() && agreed.is_unknown() { open_integers = true; }
+            continue;
+        }
         if agreed.is_unknown() {
             agreed = found;
             continue;
@@ -858,6 +862,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     }
     if a_fn { for item in items.iter() { check_core_a_kept_lambda(state, world, host, &agreed, item, span); } }
     if said { return Ty::Unknown; }
+    if agreed.is_unknown() && open_integers { agreed = Ty::OpenInteger; }
     Ty::Named { name: String::from("Vec"), args: vec![agreed], view: false }
 }
 

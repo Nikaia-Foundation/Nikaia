@@ -460,7 +460,7 @@ impl CheckState {
 				self.flow.lent_text_params.insert(local.id)
 			}
 		}
-		if opened != null && local.ty.is_unknown() {
+		if opened != null && local.ty.is_open() {
 			local.open_number = opened
 		}
 		return local

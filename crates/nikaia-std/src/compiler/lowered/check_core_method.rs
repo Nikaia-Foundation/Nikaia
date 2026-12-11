@@ -76,7 +76,7 @@ pub(crate) fn check_core_method_pushed_into(state: &CheckState, world: &CheckWor
     let name: String = match check_core_method_receiver_name(world, &map) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let fits = match local.ty {
-        Ty::Named { ref name, ref args, .. } => { if push { name == "Vec" && (args.is_empty() || args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown()) } else { a_map_type(name) && (args.is_empty() || args.len() == 2 && ((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() || (*unsafe { nikaia_std::proven::read(&args, (1) as usize) }).is_unknown())) } },
+        Ty::Named { ref name, ref args, .. } => { if push { name == "Vec" && (args.is_empty() || args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open()) } else { a_map_type(name) && (args.is_empty() || args.len() == 2 && ((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open() || (*unsafe { nikaia_std::proven::read(&args, (1) as usize) }).is_open())) } },
         _ => false,
     };
     if fits { return Some(name); }
@@ -813,7 +813,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
                 if (list == "Vec" || list == "List") && items.len() == 1 {
                     let item = unsafe { nikaia_std::proven::read(&items, (0) as usize) };
                     match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
-                        Expr::Closure { params, .. } => { if params.len() == 1 && !item.is_unknown() && (item.is_a_view() || !moves(item)) { state.facts.filter_patterns.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } },
+                        Expr::Closure { params, .. } => { if params.len() == 1 && !item.is_open() && (item.is_a_view() || !moves(item)) { state.facts.filter_patterns.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } },
                         _ => { },
                     }
                 }

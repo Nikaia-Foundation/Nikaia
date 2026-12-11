@@ -1198,6 +1198,7 @@ trace (4nZkFP^`5[YX)V^N1x4svHmU-R:B~[dlP1oh#%G
 trace (5y9=OE^)In3U1?HA?#dyNy2%8R:+QfL0o=)upE7
 (6(eWmo2lBR]_CGeKD{dCnkEDm/_90o6G(Y6tT^5 refuted b7.24
 (6/cuoe/0`9hb0e`*[w%~:DVLv=Zog0]w3(nfGW2 proved R(h19,h20,c1:1:0:1)
+(63Zls(6+)maV~~3/o(Y(8ey.ugQ*v1Qo[q6vND% refuted b15.f7e7
 (6[OH!-J28[-}ox9Q6e.P8^sJHY6X4SP6EfYmEd4 proved R(h17,h19,h29,h30,c1:1:0:1,c3:1:4:1,c5:1:2:1)
 (6fkD?X!M+KzNMd9UDO6]oAsfKx8i1:6v:1HsM4Z proved R(h0,h3,h18,h43,c3:1:1:1,c2:1:4:1,c5:1:0:1)
 (6yp?i{/e-YPc]NRj#4HbxC:}7D^}MleyG}?P}_D proved R(h11,h57,c0:1:1:1)
@@ -17271,6 +17272,7 @@ trace ?bxM]b^Jp!msUlqV_p7ln3-Idde/?1]:Ja+.EYdH
 ?dp:UBAml(I$Qvan:tOM%jdV/pWbnV0*~8=PIn4A proved R(h6,h46,c1:1:0:1)
 ?dqlUWj}Xv0A*HqlFHnH/=`-fSrVrKG?G:SUm3or proved R(h0,h6,h29,c0:1:1:1,c2:1:3:1)
 ?dvf4+gb?17_iK}67t{.*TVY#W9=aqFXK)8@?K5@ proved S0[R(h3,h27,h31,c2:1:0:1,c1:1:3:1)|R(h7,h29,h32,c1:1:2:1,c3:1:0:1)]
+?e)KoP8b{Q5Vwg-vk8c$ix`ouCfGHI(k=CMptL!V unknown fourier-motzkin-2+sv-1
 ?e+t$ZuyMci!.~36SfkqR$e4Jo!40(2@AW$p$ksr unknown fourier-motzkin-1+sv-1
 ?e6s?E-P:q-[qgZn9`LK_^ls8:H_#gyLIrJRW{[% refuted b6.e0
 ?eA6mO)W[JRvCPOo/N~eB[GtBVE^`CjN0Bi[ol15 proved R(h23,h25,c0:1:1:1)
@@ -26770,6 +26772,7 @@ K9FK}D5=Alw70yk@FN2=l]~{oJ_V:DrGp4zPUV.I proved R(h7,h22,c1:1:0:1)
 K9T8Iws~iyr$GY@-_SM)!$ZmGqV{~IFk1^@1}kp! proved R(h2,h4,c0:1:1:1)
 K9VGO:fKr]z#-n%A{jU~UPQF$mz)q*cXjE7ch2#I proved R(h7,h21,h33,c1:1:0:1,c2:1:3:1)
 K9dtW3ooU`O=Jqc73aMxXQ+1L_.pCVZzM47@Spu: proved R(h13,h22,h41,h42,h44,c3:1:0:1,c5:1:4:1,c6:1:2:1,c1:1:7:1)
+K9j+]0`80sG7ncHj/~+5exfB_1z/z?b}y*c7B~pd refuted b15.0000
 trace K9rWyZh(Dh@JWTxxA/99fLsuGX.Tq-?GJ?^Vx29e
 K:12)wfEbl[^8glQnInyLNUp/tDaOC+nYzPbHwnM proved R(h1,h5,c1:1:0:1)
 K:15mlVM72OP2Ss-BECLIHjC([UQxG1xhzx}{8k} proved R(h11,h17,c1:1:0:1)
@@ -40468,7 +40471,6 @@ trace [gECx*q0RSNWPPyt2PecWJQqa(Je0`!!oikDWeQH
 [h!T0/U}=W{C%R`LOjg*`t*37`L*93Naf0%V6#/5 proved R(h2,h12,c1:1:0:1)
 [hR{_HqwSJuwIxHu}pU^.hOt}XOgpuwf(W*o-~Pz proved S0[R(h10,h55,t1,c2:1:0:1)|R(h0,h2,h3,h49,h52,h53,h56,c5:1:0:1,c2:1:7:1,c3:1:8:1,c9:2:6:1,c1:1:4:1,c11:1:10:1)]
 [hY?V~nOY]g:E_d0ep5k@yZHcyzl[4iC}[X3CKk~ proved S2[R(h16,h46,c1:1:0:1)|R(h2,h47,c0:1:1:1)]
-[h[xfM]sA`v8SX3=C(tSF}RkihVfx=dS]eMLw+C3 refuted b13.f7e1
 [hyy-=7U83QvaNPewxE[yU)#0(!jLS3fO~3G.JLg proved R(h9,h83,h84,h88,c0:1:1:1,c2:1:4:1,c5:1:3:1)
 [h~(=(feKSp]G~sbSKO7(k$#CfKO@[HUutcv9iXM refuted b15.0020
 [i#BbO@sWl!qNk=A!hx%8=3.RJ3ax*Q7T5diYxCI proved S1[R(h1,h7,h16,h21,c3:1:2:1,c4:1:1:1,c5:1:0:1)|R(h2,h22,c0:1:1:1)]
@@ -47243,7 +47245,6 @@ d}5h2S#O-VR4kfPre[4Hy@t5M86cg5PL:[r=(pYw proved R(h2,h14,c0:1:1:1)
 d}8sVTyNeM@IX`!t$FjL7NmLk~UwTuxE%m0)~3:d proved R(h0,h26,c0:1:1:1)
 d}hiCw)F!/O1Z8@xZZriK^CTq0Gh.Wl*%djhV]WX proved R(h0,h30,c0:1:1:1)
 d~)@3y#BJPwuo-PP4g$h-eK9%fsP%`P%9J8EvK+v unknown fourier-motzkin-2+sv-1
-d~*}t/sMY9y/8-cg9nDPURv8ynF8g2SHKUE~-=`% unknown fourier-motzkin-1+sv-1
 d~+.4rkymOu2{yODuS{F`kqpsz[lLd)S:}UX[$EU proved R(h2,h3,h4,c1:1:0:1,c2:1:3:1)
 d~8mjV67/S^=rMl+v:M!]_`C1cFK)%oNm$0eLnFd proved R(h0,h10,c0:1:1:1)
 d~ASp+_=utE.Cmvf[o.8p/FBDW1^G{IO3]9t}KL. proved R(h12)
@@ -59339,7 +59340,6 @@ trace s[HHwN4FrF2-csd6]OjX)]J5}J0}Ry{r{m:kZ1oi
 s[PLAhwq^lx0yf=N9RXc0hVeUUlV^N:Pl7NST%/9 proved R(h17,h22,c1:1:0:1)
 trace s[f39]Qnbr^:jF+0e/N{y*}y-O=S`0?fKs3li]_0
 s[gfE2l^ldnM@#fJAVIlV=x1n:NTkVQFO?N~A4mx unknown fourier-motzkin-2+sv-1
-trace s[kzj63cB]Cz!s*n~h~ID1){hSikelF`+o8~xkB8
 s[t@fsou-eY9bVNto?-9a@z~9vZ{c@Mv._nG3wOx proved S2[R(h22)|R(h16,h23,c1:1:0:1)]
 s]+/m)h(yVq~u-5nj{-AUTz(rS65+E?Zz{J!a-Qr proved R(h33,h68,c1:1:0:1)
 s]-_@x*BVb.2[gs].ia$@[k[$oXT.I(Jv==CtqJy refuted d0,0,0,4611686018427387905
@@ -66254,6 +66254,7 @@ trace {}CiHt[bjae)o!hcmsdpQ0xQsIqe0!_@WeoGk-S[
 {~::v?X^klPM04upFg%oKO6O1eiT[]u+51:ng.1{ proved R(h3,h66,c1:1:0:1)
 {~E^%W_q95M830wpr.__ti9GtaFv(=hxq}{g:Pcv proved R(h5,h33,c0:1:1:1)
 {~L$IWWEASB3]ZaF@=okDtd6o/$8dTL/O$5q5m?( proved R(h4,h20,c0:1:1:1)
+trace {~T#OfrE{zoN8@q[S-ZDCEhz@[~7@85qE-~}11Tj
 {~Vc#Khu5C.}jMKv].)eO]E5L+c#92i`2hiLNsb) proved R(h12,h19,c1:1:0:1)
 {~a:4isV:.wNwfjOPD-1a!3+AurWb?g8Pq??xShg proved R(h7,h59,c1:1:0:1)
 {~efPN+gNz-KPp6ENwdFFJ^jLh.sRj6tpGOMaX^. proved R(h12,h14,c0:1:1:1)

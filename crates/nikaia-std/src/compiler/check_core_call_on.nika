@@ -2534,9 +2534,9 @@ fn check_core_call_on_described[H: CheckHost](
 				let by_item: Ty = bound.get("T")?.clone() ?? Ty::Unknown
 				let wanted: Ty = if !is_a_lookup(key) {
 					expected[i].clone()
-				} else if !by_map.is_unknown() {
+				} else if !by_map.is_open() {
 					by_map
-				} else if !by_item.is_unknown() {
+				} else if !by_item.is_open() {
 					by_item
 				} else {
 					expected[i].clone()
@@ -2831,7 +2831,7 @@ fn check_core_call_on_code(
 	}
 	// **A lambda no use typed yet is code too** (Part III C.1, #2682):
 	// written in place, or a name a `let` bound to one.
-	let untyped = !typed && on.is_unknown() && check_core_call_on_a_lambda(state, world, receiver)
+	let untyped = !typed && on.is_open() && check_core_call_on_a_lambda(state, world, receiver)
 	if !typed && !untyped {
 		return
 	}
@@ -2987,7 +2987,7 @@ fn check_core_call_on[H: CheckHost](
 		}
 		if same {
 			state.flow.open_calls.insert(id_of(receiver) as i64, [-1])
-			return Ty::Unknown
+			return Ty::OpenInteger
 		}
 		return result
 	}
@@ -3357,7 +3357,7 @@ fn check_core_call_on_item_copies(on: ref Ty, arg: ref Expr, handed: i64) -> boo
 		Expr::Closure { params, .. } => params.len() as i64 == handed,
 		else => false,
 	}
-	return one && !item.is_unknown() && !item.is_a_view() && !moves(item)
+	return one && !item.is_open() && !item.is_a_view() && !moves(item)
 }
 
 /// Whether an `access` door's block is handed one parameter over content

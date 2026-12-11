@@ -1436,7 +1436,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || Ty::Unknown);
-            let wanted: Ty = if !is_a_lookup(key) { (*unsafe { nikaia_std::proven::read(&expected, (i) as usize) }).clone() } else if !by_map.is_unknown() { by_map } else if !by_item.is_unknown() { by_item } else { (*unsafe { nikaia_std::proven::read(&expected, (i) as usize) }).clone() };
+            let wanted: Ty = if !is_a_lookup(key) { (*unsafe { nikaia_std::proven::read(&expected, (i) as usize) }).clone() } else if !by_map.is_open() { by_map } else if !by_item.is_open() { by_item } else { (*unsafe { nikaia_std::proven::read(&expected, (i) as usize) }).clone() };
             if state.tuple_literal(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, &wanted, given).is_none() { state.list_of_tuple_literals(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, &wanted, given); }
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
@@ -1594,7 +1594,7 @@ pub(crate) fn check_core_call_on_raced(state: &mut CheckState, key: &str, receiv
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_code(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, entry: &str, span: &Span) {
     let typed = matches!(on, Ty::Fn { .. });
-    let untyped = !typed && on.is_unknown() && check_core_call_on_a_lambda(&state, world, receiver);
+    let untyped = !typed && on.is_open() && check_core_call_on_a_lambda(&state, world, receiver);
     if !typed && !untyped { return; }
     let written = check_walked_written(receiver, world.words);
     let mut help: String = format!("Call it first, `{}(…).{}()`, for a method of what it hands back.", written, entry);
@@ -1674,7 +1674,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         };
         if same {
             state.flow.open_calls.insert(id_of(receiver) as i64, vec![-1]);
-            return Ty::Unknown;
+            return Ty::OpenInteger;
         }
         return result;
     }
@@ -1847,7 +1847,7 @@ pub(crate) fn check_core_call_on_item_copies(on: &Ty, arg: &Expr, handed: i64) -
         Expr::Closure { params, .. } => (params.len() as i64) == handed,
         _ => false,
     };
-    one && !item.is_unknown() && !item.is_a_view() && !moves(&item)
+    one && !item.is_open() && !item.is_a_view() && !moves(&item)
 }
 
 pub(crate) fn check_core_call_on_door_copies(on: &Ty, arg: &Expr, open_hull: bool) -> bool {

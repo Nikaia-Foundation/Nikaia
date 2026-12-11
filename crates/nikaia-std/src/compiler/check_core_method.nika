@@ -114,10 +114,10 @@ fn check_core_method_pushed_into(
 	let fits = match local.ty {
 		Ty::Named { name, args, .. } => {
 			if push {
-				name == "Vec" && (args.len() == 0 || (args.len() == 1 && args[0].is_unknown()))
+				name == "Vec" && (args.len() == 0 || (args.len() == 1 && args[0].is_open()))
 			} else {
 				a_map_type(name)
-					&& (args.len() == 0 || (args.len() == 2 && (args[0].is_unknown() || args[1].is_unknown())))
+					&& (args.len() == 0 || (args.len() == 2 && (args[0].is_open() || args[1].is_open())))
 			}
 		},
 		else => false,
@@ -1362,7 +1362,7 @@ fn check_core_method_called[H: CheckHost](
 					match args[0] {
 						Expr::Closure { params, .. } => {
 							if params.len() == 1
-								&& !item.is_unknown()
+								&& !item.is_open()
 								&& (item.is_a_view() || !moves(item)) {
 									state.facts.filter_patterns.insert(id_of(args[0]) as i64)
 								}

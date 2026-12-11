@@ -536,7 +536,7 @@ fn check_overflow_list_into_nullables(
 	let mut open = false
 	let found_plain = match found {
 		Ty::Named { name, args, .. } => {
-			open = args.len() == 1 && args[0].is_unknown()
+			open = args.len() == 1 && args[0].is_open()
 			name == "Vec" && args.len() == 1 && !check_overflow_a_nullable(args[0])
 		},
 		else => false,

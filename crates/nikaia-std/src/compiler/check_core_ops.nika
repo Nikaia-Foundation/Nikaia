@@ -1011,7 +1011,7 @@ fn check_core_ops_slot_fits(view: ref Ty, other: ref Ty) -> bool sync {
 
 /// The same type, where a part not known yet fits any.
 fn check_core_ops_same_or_open(a: ref Ty, b: ref Ty) -> bool sync {
-	if a.is_unknown() || b.is_unknown() {
+	if a.is_open() || b.is_open() {
 		return true
 	}
 	return match a {

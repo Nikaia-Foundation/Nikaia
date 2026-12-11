@@ -226,7 +226,7 @@ impl CheckState {
             if a_tuple(&local.ty) { local.lent = true; }
             if check_owned_text(&local.ty) { self.flow.lent_text_params.insert(local.id); }
         }
-        if opened.is_some() && local.ty.is_unknown() { local.open_number = std::convert::identity(opened); }
+        if opened.is_some() && local.ty.is_open() { local.open_number = std::convert::identity(opened); }
         local
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

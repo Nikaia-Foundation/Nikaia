@@ -323,7 +323,7 @@ pub(crate) fn check_overflow_list_into_nullables(state: &mut CheckState, given: 
     let mut open = false;
     let found_plain = match found {
         Ty::Named { name, args, .. } => {
-            open = args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown();
+            open = args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open();
             name == "Vec" && args.len() == 1 && !check_overflow_a_nullable(unsafe { nikaia_std::proven::read(&args, (0) as usize) })
         },
         _ => false,

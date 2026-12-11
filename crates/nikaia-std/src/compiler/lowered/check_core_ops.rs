@@ -572,7 +572,7 @@ pub(crate) fn check_core_ops_slot_fits(view: &Ty, other: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_same_or_open(a: &Ty, b: &Ty) -> bool {
-    if a.is_unknown() || b.is_unknown() { return true; }
+    if a.is_open() || b.is_open() { return true; }
     match a {
         Ty::Named { name, args, view } => { let view = *view; match b {
             Ty::Named { name: other_name, args: other_args, view: other_view } => {
