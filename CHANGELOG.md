@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1700] — 2026-12-11
+
+**one list of the integers a program writes**
+- Checker: the integers and numbers Part I 2.2 offers are one list each (`a_written_integer_type`, `a_written_number_type`) instead of five copies.
+
 ## [0.0.1699] — 2026-12-11
 
 **text methods read from the ledger**
