@@ -709,13 +709,7 @@ fn history_name(name: String, case: String) -> String {
 	return name.clone()
 }
 
-fn history_build(
-	repo: String,
-	variant: String,
-	name: String,
-	source: String,
-	case: String,
-) -> Build {
+fn history_build(repo: String, name: String, source: String, case: String) -> Build {
 	let mut b = nika(history_name(name, case), f"{repo}/{source}")
 	if case_v3(case) {
 		b.cpu = "x86-64-v3"
@@ -837,7 +831,7 @@ fn history_rows(
 					nikaia,
 					work,
 					case_units(c),
-					history_build(repo, variant, name, source, c),
+					history_build(repo, name, source, c),
 				)
 			}
 		}

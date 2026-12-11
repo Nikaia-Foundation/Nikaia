@@ -69,7 +69,7 @@ fi
 # The 1BRC study's Table 1 is the newest day's 1BRC table of the same branch
 # (#3559): `brc.html` takes the place of the lines between the markers
 # `<!-- brc-table -->` and `<!-- /brc-table -->`. Unreachable, the lines
-# between them stay: a link to the performance page.
+# between them stay: the table last written there by hand.
 STUDY="$WORK/fast/against-tuned-rust.html"
 if curl -fsSL "$HIST/brc.html" -o "$WORK/brc.html" && [ -s "$WORK/brc.html" ]; then
   awk -v table="$WORK/brc.html" '
