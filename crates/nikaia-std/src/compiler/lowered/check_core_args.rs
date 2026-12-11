@@ -607,7 +607,7 @@ pub(crate) fn door_view_handed_back(state: &mut CheckState, world: &CheckWorld<'
             let symbol = *symbol;
             let name = world.words.resolve(symbol);
             if name != world.words.resolve(param) { return; }
-            if content.is_unknown() {
+            if content.is_open() {
                 let added = state.facts.door_copies.insert(id_of(value) as i64);
                 return;
             }
@@ -797,7 +797,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             if !has_kind {
                 has_kind = true;
                 first_kind = nikaia_std::block::Text::from(kind.to_string());
-                first_written = found.shown();
+                first_written = if found.is_open() { String::from("") } else { found.shown() };
             } else if first_kind != kind && !said {
                 said = true;
                 state.a_list_whose_elements_disagree(&first_kind, &first_written, &kind, &found, span);

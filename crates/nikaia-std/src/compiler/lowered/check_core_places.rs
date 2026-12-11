@@ -1699,7 +1699,7 @@ pub(crate) fn check_core_cast<H: CheckHost>(state: &mut CheckState, world: &Chec
         let written_out = matches!(inner, Expr::LitInt { .. });
         let wider = match from {
             Ty::Named { ref name, .. } => check_core_places_an_integer(name) && name != "u8",
-            _ => written_out || from.is_unknown() && !state.open_numbers_in(world, inner).is_empty(),
+            _ => written_out || from.is_open() && !state.open_numbers_in(world, inner).is_empty(),
         };
         if wider { state.findings.push(check_refusal("NK1241", span, format!("An integer is a `scalar` by `as` only from a `u8`, and this is {}.", check_core_places_what_casts(&from, written_out)), vec![String::from("Every byte value is a scalar value; a wider integer may be a surrogate (`0xD800` to `0xDFFF`), negative or above `0x10FFFF`, which no character is.")], Some(String::from("Write `scalar::from(n)`, whose precondition the compiler proves where the call stands or refuses, or the character itself, as `'\\u{2028}'`.")))); }
     }

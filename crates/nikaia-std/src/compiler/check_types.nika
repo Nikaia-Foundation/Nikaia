@@ -189,12 +189,14 @@ fn is_a_view_of_a_string(ty: ref Ty) -> bool {
 	}
 }
 
-/// A number, a `bool` or a `char`, held and not viewed.
+/// A number, a `bool` or a `char`, held and not viewed. An open number is a
+/// number whatever width its uses give it (Part I 2.2).
 fn a_copy_by_value(ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Named { name, args, view } => !view
 			&& args.len() == 0
 			&& (a_number_name(name) || name == "bool" || name == "char" || name == "scalar"),
+		Ty::OpenInteger => true,
 		else => false,
 	}
 }
@@ -245,6 +247,7 @@ fn copies_plainly(ty: ref Ty) -> bool {
 				|| name == "char"
 				|| name == "scalar"
 		},
+		Ty::OpenInteger => true,
 		else => false,
 	}
 }

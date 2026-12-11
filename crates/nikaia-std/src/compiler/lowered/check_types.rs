@@ -108,6 +108,7 @@ pub(crate) fn is_a_view_of_a_string(ty: &Ty) -> bool {
 pub(crate) fn a_copy_by_value(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && (a_number_name(name) || name == "bool" || name == "char" || name == "scalar") },
+        Ty::OpenInteger => true,
         _ => false,
     }
 }
@@ -129,6 +130,7 @@ pub(crate) fn any_moves_away(types: &[Ty]) -> bool {
 pub(crate) fn copies_plainly(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; if name == ARRAY { all_copy(args) } else { view || name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64" || name == "bool" || name == "char" || name == "scalar" } },
+        Ty::OpenInteger => true,
         _ => false,
     }
 }

@@ -590,7 +590,7 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
         }
         seen.push(one.ty.clone());
     }
-    if ends_in_a_return && first.is_some() { result = nikaia_std::index::or(first, || Ty::Unknown); }
+    if ends_in_a_return && first.is_some() { result = nikaia_std::index::or(first, || Ty::Unknown); } else if ends_in_a_return && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match returns.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.ty.is_open_integer() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { result = Ty::OpenInteger; }
     check_core_lambda_some_at_plain_ends(state, &returns, ends_in_a_return, tail, body, result)
 }
 

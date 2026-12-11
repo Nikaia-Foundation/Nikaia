@@ -2533,9 +2533,9 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
                         _ => false,
                     };
                     let keys = state.flow.open_keys.get(&held.id);
-                    if a_map && keys.is_some() && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_unknown() { (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).open_number = Some(state.open_root(nikaia_std::index::or(keys, || 0))); }
+                    if a_map && keys.is_some() && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() { (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).open_number = Some(state.open_root(nikaia_std::index::or(keys, || 0))); }
                     let values = state.flow.open_elements.get(&held.id);
-                    if a_map && values.is_some() && unsafe { nikaia_std::proven::read(&frame, (1) as usize) }.ty.is_unknown() { (*unsafe { nikaia_std::proven::slot(&mut frame, (1) as usize) }).open_number = Some(state.open_root(nikaia_std::index::or(values, || 0))); }
+                    if a_map && values.is_some() && unsafe { nikaia_std::proven::read(&frame, (1) as usize) }.ty.is_open() { (*unsafe { nikaia_std::proven::slot(&mut frame, (1) as usize) }).open_number = Some(state.open_root(nikaia_std::index::or(values, || 0))); }
                 }
             },
             _ => { },

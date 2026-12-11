@@ -138,9 +138,9 @@ impl CheckState {
 		let l = value_of_a_copy(left.unseen())
 		let r = value_of_a_copy(right.unseen())
 		let mut float: String = ""
-		if a_float_type(l) && r.is_unknown() && self.number_shaped(world, rhs) {
+		if a_float_type(l) && r.is_open() && self.number_shaped(world, rhs) {
 			float = bare_name(l)
-		} else if a_float_type(r) && l.is_unknown() && self.number_shaped(world, lhs) {
+		} else if a_float_type(r) && l.is_open() && self.number_shaped(world, lhs) {
 			float = bare_name(r)
 		}
 		if float.is_empty() {

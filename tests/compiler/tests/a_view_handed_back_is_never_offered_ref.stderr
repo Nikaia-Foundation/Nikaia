@@ -36,7 +36,7 @@ error[NK1104]: You're returning a `String` of its own, but the function is decla
     |         ^
     |
     = help: Write `String` without `ref` in the declaration: text of its own is lent wherever a view suffices.
-error[NK1102]: `total` expects `xs` to be `Vec[i64]`, but you're passing a view of an `Array[?]`.
+error[NK1102]: `total` expects `xs` to be `Vec[i64]`, but you're passing a view of an `Array[i64]`.
    --> tests/a_view_handed_back_is_never_offered_ref.nika:48:98
     |
  48 | 	println(f"{label()} {shelf.items_of(true).len()} {items_in([]).len()} {copied([]).len()} {total(v[0..<2])}")

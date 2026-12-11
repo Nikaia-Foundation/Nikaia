@@ -2785,7 +2785,7 @@ fn check_core_cast[H: CheckHost](
 		let wider = match from {
 			Ty::Named { name, .. } => check_core_places_an_integer(name) && name != "u8",
 			else => written_out
-				|| (from.is_unknown() && state.open_numbers_in(world, inner).len() > 0),
+				|| (from.is_open() && state.open_numbers_in(world, inner).len() > 0),
 		}
 		if wider {
 			state.findings.push(check_refusal(

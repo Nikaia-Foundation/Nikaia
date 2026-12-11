@@ -1026,6 +1026,10 @@ fn check_core_lambda_leave(
 	}
 	if ends_in_a_return && first != null {
 		result = first ?? Ty::Unknown
+	} else if ends_in_a_return && returns.iter().any fn(one) { one.ty.is_open_integer() } {
+		// **A `return` of an open number** hands back that open number
+		// (Part I 2.2): `map(fn(x) { return x * 2 })` over open numbers.
+		result = Ty::OpenInteger
 	}
 	return check_core_lambda_some_at_plain_ends(
 		state,

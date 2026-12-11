@@ -105,7 +105,7 @@ impl CheckState {
 		}
 		let other_text = other.text()
 		let mut two = other_kind.clone()
-		if other_text != "?" && other_text.len() > 0 {
+		if !other.is_open() && other_text.len() > 0 {
 			two = spoken(other, null)
 		}
 		self.findings.push(check_refusal(

@@ -4519,11 +4519,11 @@ fn check_core_stmt_for[H: CheckHost](
 						else => false,
 					}
 					let keys = state.flow.open_keys.get(held.id)
-					if a_map && keys != null && frame[0].ty.is_unknown() {
+					if a_map && keys != null && frame[0].ty.is_open() {
 						frame[0].open_number = state.open_root(keys ?? 0)
 					}
 					let values = state.flow.open_elements.get(held.id)
-					if a_map && values != null && frame[1].ty.is_unknown() {
+					if a_map && values != null && frame[1].ty.is_open() {
 						frame[1].open_number = state.open_root(values ?? 0)
 					}
 				}

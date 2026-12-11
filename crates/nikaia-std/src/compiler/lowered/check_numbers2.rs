@@ -84,7 +84,7 @@ impl CheckState {
         let l = value_of_a_copy(&left.unseen());
         let r = value_of_a_copy(&right.unseen());
         let mut float: String = String::from("");
-        if a_float_type(&l) && r.is_unknown() && self.number_shaped(world, rhs) { float = bare_name(&l); } else if a_float_type(&r) && l.is_unknown() && self.number_shaped(world, lhs) { float = bare_name(&r); }
+        if a_float_type(&l) && r.is_open() && self.number_shaped(world, rhs) { float = bare_name(&l); } else if a_float_type(&r) && l.is_open() && self.number_shaped(world, lhs) { float = bare_name(&r); }
         if float.is_empty() { return false; }
         let message = format!("You're mixing {} `{}` and an integer in one operation.", number_article(&float), float);
         let note: String = String::from("An integer and a floating-point number never mix on their own: the conversion can change the value. A number takes its type among the integer types.");
