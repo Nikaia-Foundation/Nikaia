@@ -39,8 +39,8 @@ on:
         required: false
         type: number
         default: 20
-      rustflags:
-        description: "extra rustc flags for the programs the tests build (`main-checks.yml`: debug assertions on); empty for every other run"
+      optimization:
+        description: "`--optimization` words for the programs of tests/compiler (`main-checks.yml`: the proofs checked at `off`); empty for every other run"
         required: false
         type: string
         default: ""
@@ -690,23 +690,6 @@ jobs:
       - name: Unpack the build
         run: tar -I zstd -xf "$RUNNER_TEMP/release.tar.zst"
 
-      # **The daily run on `main` builds the programs with debug assertions
-      # on** (ADR-proof-kani-v1 D7, `main-checks.yml`), so every check the
-      # prover dropped is asserted again where a test reaches it. Set only
-      # where the input names flags: an empty `RUSTFLAGS` is not the same as
-      # none (Cargo then ignores the configured flags, and the variable is
-      # part of the tests' cache key), so the runs of `nikaia.yml` stay
-      # exactly as they were. The compiler and the test binaries are the
-      # build's, unchanged; only the programs the tests build take the flags
-      # (`nikaia test` and `nikaia run` hand them to Cargo).
-      - name: Hand the extra rustc flags to the programs the tests build
-        if: inputs.rustflags != ''
-        env:
-          FLAGS: ${{ inputs.rustflags }}
-        run: |
-          echo "RUSTFLAGS=$FLAGS" >>"$GITHUB_ENV"
-          echo "the programs the tests build get RUSTFLAGS=$FLAGS"
-
       # The rlibs in `deps/` link only with the rustc that wrote them
       # (E0514 otherwise, #2116): this shard's image may carry another stable.
       - name: Use the rustc the build used
@@ -810,6 +793,7 @@ jobs:
         if: matrix.shard != 'ledgers'
         env:
           NIKAIA_DUMP_ACCEPTED: ${{ runner.temp }}/accepted
+          OPTIMIZATION: ${{ inputs.optimization }}
         run: |
           set -o pipefail
           # With rustup's homes and toolchain fixed, as its proxy sets them
@@ -877,8 +861,15 @@ jobs:
             # As the test `the_compiler_test_package_passes_at_both_settings` runs it.
             # No dump: `nikaia test` builds every one of these programs with rustc
             # itself, so the accepted-sweep would only check and prove them again.
+            # **The daily run on `main` checks the proofs** (ADR-proof-kani-v1
+            # D7, `main-checks.yml`): at `off` every check the prover proved
+            # runs and names the proof where it fails (ADR-prover-checks-v1
+            # D14). Every other run hands no words, so its programs build at
+            # their own settings.
+            optimization=""
+            [ -n "$OPTIMIZATION" ] && optimization="--optimization=$OPTIMIZATION"
             env -u CARGO_TARGET_DIR -u RUST_BACKTRACE -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests" \
-              ./target/release/nikaia test --both-settings --project tests/compiler $filters 2>&1 |
+              ./target/release/nikaia test $optimization --both-settings --project tests/compiler $filters 2>&1 |
               tee "$RUNNER_TEMP/test.log"
             ;;
           esac

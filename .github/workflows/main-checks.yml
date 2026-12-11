@@ -1,27 +1,25 @@
-name: main checks
-
-# **The suite once more with debug assertions on, once a day on `main`**
-# (ADR-proof-kani-v1 D7; owner, 2026-12-10: once a day, and only when `main`
-# moved since the last run, so that neither `develop`'s CI nor `promote`
-# waits for it or pays for it). A check the prover proved is written without
-# its check, behind a `debug_assert!` (`proven::read` and its siblings,
-# `crates/unsafe/proven-index`); ADR-002 D5 keeps debug assertions off in
-# every build, so only this run turns them on, and a wrong proof that a test
-# reaches stops here at its assertion instead of reading past the end.
+# **The proofs checked, once a day on `main`** (ADR-proof-kani-v1 D7; owner,
+# 2026-12-10 and 2026-12-11: once a day, only when `main` moved, so that
+# neither `develop`'s CI nor `promote` waits for it or pays for it). The
+# programs of `tests/compiler` are built at
+# `remove-bounds-checks:off,remove-overflow-checks:off`: there every check
+# the prover proved still runs, and one that fails stops with a message that
+# names the proof (ADR-prover-checks-v1 D14), where `on`, the default, would
+# have dropped it. A Nikaia setting, not Rust's debug assertions: ADR-002 D5
+# keeps those off in every build, this one too.
 #
 # * **When**: every night at 03:17 UTC (the z3 run is at 02:41), on
 #   `main`'s tip. The first job compares that commit with the one the last
 #   finished run of this workflow tested; the same commit ends the run there,
 #   in seconds. A dispatch by hand always runs:
 #   `gh workflow run main-checks.yml --ref main`.
-# * **What**: `suite.yml` for x86-64, with `rustflags` set. The workspace is
-#   built as on every push; only the programs the tests build take the flag,
-#   and `nikaia_std` is rebuilt for it under its own hashes (#2720, item 3).
-#   The suite saves caches on `develop` only, so this run leaves them alone.
+# * **What**: `suite.yml` for x86-64 with `optimization` set; the workspace
+#   is built as on every push, and the Rust tests under `crates/nikaia/tests`
+#   keep the settings they name. The suite saves caches on `develop` only,
+#   so this run leaves them alone.
 # * **Never in front of anything**: not a required check, started by neither
-#   a push nor `promote`. A failure is looked at by hand: a stop at
-#   `a proved index is outside` or at a `proven::` assertion is a defect of
-#   the prover.
+#   a push nor `promote`. A failure is looked at by hand: a stop that names a
+#   proof is a defect of the prover (ADR-proof-kani-v1 D8).
 #
 # Kani on the emitted crates (ADR-proof-kani-v1 D7, second leg, #2727) joins
 # this workflow as a job after the suite.
@@ -71,7 +69,7 @@ jobs:
             echo "run=true" >>"$GITHUB_OUTPUT"
           fi
 
-  debug_assertions:
+  proofs_checked:
     needs: changed
     if: needs.changed.outputs.run == 'true'
     permissions:
@@ -81,4 +79,4 @@ jobs:
     with:
       arch: x64
       runner: ubuntu-latest
-      rustflags: "-C debug-assertions=on"
+      optimization: "remove-bounds-checks:off,remove-overflow-checks:off"
