@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1702] — 2026-12-11
+
+**A local bound without a type has the type the check found**
+- The view analysis reads the type the check found for a `let` with no type written instead of assuming the local may hold a view; a copy of a local cut from a parameter is text of its own, so a written `from` no longer refuses it (NK1335).
+
 ## [0.0.1701] — 2026-12-11
 
 **an if without else has no value**

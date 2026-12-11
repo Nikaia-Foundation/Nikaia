@@ -2587,6 +2587,9 @@ fn check_core_stmt_let[H: CheckHost](
 			state.flow.received_items.insert(id, pair ?? -1)
 		}
 	}
+	if ty == null && names.len() == 1 && shape.len() == 0 {
+		state.facts.let_types.insert(id_of(value) as i64, bound.clone())
+	}
 	let mut local = CheckLocal::free(name, bound, id)
 	// **A name bound to an element a list or a map keeps is a view of it**
 	// (#1044, Part III `NK1131`): handed back whole, it is refused as a `for

@@ -1040,7 +1040,13 @@ impl nikaia_std::compiler::ledger_items::LedgerInferHost for InferHost<'_> {
         package: &nikaia_std::compiler::views::ResultPackage,
     ) -> Vec<nikaia_std::compiler::views::ResultSource> {
         self.timed("result_sources", || {
-            crate::views::result_sources_in(self.units[unit as usize], own, self.library, package)
+            crate::views::result_sources_in(
+                self.units[unit as usize],
+                own,
+                self.library,
+                package,
+                &self.checked.borrow()[unit as usize].facts.let_types,
+            )
         })
     }
 
@@ -1051,7 +1057,13 @@ impl nikaia_std::compiler::ledger_items::LedgerInferHost for InferHost<'_> {
         package: &nikaia_std::compiler::views::ResultPackage,
     ) -> Vec<nikaia_std::compiler::views::PlacesStored> {
         self.timed("places_stored", || {
-            crate::views::places_stored_in(self.units[unit as usize], own, self.library, package)
+            crate::views::places_stored_in(
+                self.units[unit as usize],
+                own,
+                self.library,
+                package,
+                &self.checked.borrow()[unit as usize].facts.let_types,
+            )
         })
     }
 
