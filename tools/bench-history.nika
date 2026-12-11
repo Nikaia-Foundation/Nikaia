@@ -757,12 +757,12 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		out.push_str(f"The yaml package against the Rust YAML libraries. {counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, the Rust programs with overflow checks off; the last column is the instructions with checks off over those of the fastest Rust program of the row's input.\n\n")
 		out.push_str(yaml)
 	}
-	let brc = brc_table(rows, newest)
+	let brc = brc_table(rows, newest, false)
 	if brc.len() > 0 {
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"1BRC, per row of a run of 200 000 rows. {counted} (`benches/brc/brc.nika -- 200000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
+		out.push_str(f"1BRC, per row of a run of 1 000 000 rows. {counted} (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
 		out.push_str(brc)
 	}
 	let solver = solver_table(rows, newest)
@@ -1194,9 +1194,11 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 }
 
 // The rows of a 1BRC run of the history: `.github/workflows/bench-history.yml`
-// runs `benches/brc/brc.nika -- 200000 --tsv`.
+// runs `benches/brc/brc.nika -- 1000000 --tsv` (#3559; 200 000 before, whose
+// days the chart's ratios still compare: both sides of a ratio count the
+// same run).
 fn brc_rows() -> i64 {
-	return 200000
+	return 1000000
 }
 
 // `n` per row of the run, to `places` decimals (1 or 2), rounded.
@@ -1260,9 +1262,10 @@ fn brc_tokens_cell(rows: Vec[Row], newest: String, program: String, at_most: boo
 // program, in the order the run gave them, its name, author and link, style,
 // language and mode, what it checks as UTF-8, instructions and mispredicted
 // branches per row at 16 codegen units at `x86-64` and at `x86-64-v3`, and
-// its tokens, then the note on the programs this project patched; empty when
-// the day holds none. The counts at 1 codegen unit are the chart's.
-fn brc_table(rows: Vec[Row], newest: String) -> String {
+// its tokens, then the note on the programs this project patched, in
+// Markdown or, for the 1BRC study (`html`, #3559), in HTML; empty when the
+// day holds none. The counts at 1 codegen unit are the chart's.
+fn brc_table(rows: Vec[Row], newest: String, html: bool) -> String {
 	let mut programs: Vec[String] = []
 	for r in rows {
 		if r.date == newest && is_brc(r.suite) && !is_size(r.variant)
@@ -1303,9 +1306,32 @@ fn brc_table(rows: Vec[Row], newest: String) -> String {
 		out.push_str(f"{line}</tr>\n")
 	}
 	out.push_str(table_end())
-	if patched {
+	if patched && html {
+		out.push_str("<p>* Changed by this project: <code>v12_pairs</code> is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; <code>v16_flat_table</code> is corrected by a patch so that it keeps the 1BRC rules. The <a href=\"https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc\">README</a> lists both patches.</p>\n")
+	} else if patched {
 		out.push_str("\nChanged by this project, marked `*`: `v12_pairs` is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; `v16_flat_table` is corrected by a patch so that it keeps the 1BRC rules. [`benches/brc/README.md`](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc) lists both patches.\n")
 	}
+	return out
+}
+
+// Table 1 of the 1BRC study (`website/fast/against-tuned-rust.html`, #3559):
+// when, at which commit and with which compilers the newest day was counted,
+// and its 1BRC table, in HTML, which `scripts/site-build.sh` puts in place of
+// the study's marked table; empty when the day holds no 1BRC row.
+fn brc_study(rows: Vec[Row], newest: String, rustc: String) -> String {
+	let brc = brc_table(rows, newest, true)
+	if brc.len() == 0 { return String() }
+	let mut commit = String()
+	let mut version = String()
+	for r in rows {
+		if r.date == newest && is_brc(r.suite) {
+			commit = r.commit.clone()
+			version = r.version.clone()
+		}
+	}
+	let compiler = if rustc.len() > 0 { f" and {escaped(rustc)}" } else { "" }
+	let mut out = f"<p>Counted on {newest} at commit <code>{escaped(commit)}</code> with Nikaia {escaped(version)}{compiler}, by <code>benches/brc/brc.nika -- 1000000 --tsv</code>: the instructions and mispredicted branches of a run of 1 000 000 rows divided by its rows, so the start-up cost is in them, at 16 codegen units. The Nikaia programs run on one core, the human-written ones on every core, whose count is the work of all of them. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.</p>\n"
+	out.push_str(f"<div style=\"overflow-x:auto\">\n{brc}</div>\n")
 	return out
 }
 
@@ -1352,6 +1378,7 @@ fn page(words: Vec[String]) throws {
 	}
 	fs::write(f"{dir}/chart.svg", here(), chart(shown, first, last))
 	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc, solvers))
+	fs::write(f"{dir}/brc.html", here(), brc_study(rows, newest, rustc))
 }
 
 fn main() throws {

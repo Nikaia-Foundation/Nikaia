@@ -7,7 +7,8 @@ name: bench-history
 # `history.tsv` on the branch `bench-history` (a second run on one day
 # replaces that day's rows), and `page` draws the last 30 days as
 # `chart.svg` and the newest day as `table.md`, which `scripts/site-build.sh`
-# takes into the page `research/performance/`. Then the website is rebuilt.
+# takes into the page `research/performance/`, and the newest 1BRC table as
+# `brc.html`, which it takes into the 1BRC study as its Table 1 (#3559). Then the website is rebuilt.
 #
 # The branch is a history of its own, never merged: one commit a day, pushed
 # with the job's token. It starts from `tools/bench-history.seed.tsv`, the
@@ -24,10 +25,13 @@ name: bench-history
 # every day, its cases are the day's). A failed yaml count leaves the day's
 # game rows in.
 #
-# Then `benches/brc/brc.nika -- 200000 --tsv` counts 1BRC (#3292): the four
-# Nikaia programs on one core, the Rust programs and the human-written ones
-# (`human-NAME`, Rust and the C++ `human-lehuyduc`), at 1 and 16 codegen
-# units, the whole run's totals. Every row but the Nikaia programs' is kept
+# Then `benches/brc/brc.nika -- 1000000 --tsv` counts 1BRC (#3292) on the
+# input the study's table counts, a million rows (#3559): the four
+# Nikaia programs on one core, each as built by default (safe: no `unsafe`
+# in its source; unsafe: `fast-unsafe.nika`'s `assume`s), the Rust programs
+# and the human-written ones (`human-NAME`, Rust and the C++
+# `human-lehuyduc`), at 1 and 16 codegen units and at 16 units at
+# `x86-64-v3`, the whole run's totals. Every row but the Nikaia programs' is kept
 # as `rust-brc.tsv`, keyed on `Cargo.lock`, the bench's Rust sources, the
 # human programs' pins and patches (`benches/brc/human`), `rustc --version`,
 # `g++ --version` and the row count. A failed 1BRC count leaves the other
@@ -155,7 +159,7 @@ jobs:
           set -eu
           H=target/bench-history/branch
           sources="$(find Cargo.lock benches/brc/Cargo.toml benches/brc/src benches/brc/human -type f | sort | xargs cat | sha256sum | cut -d' ' -f1)"
-          key="# $sources $(rustc --version) $(g++ --version | head -1) 200000 rows"
+          key="# $sources $(rustc --version) $(g++ --version | head -1) 1000000 rows"
           from=""
           if [ -f "$H/rust-brc.tsv" ] && [ "$(head -1 "$H/rust-brc.tsv")" = "$key" ]; then
             cp "$H/rust-brc.tsv" target/bench-history/rust-brc-from.tsv
@@ -163,7 +167,7 @@ jobs:
             echo "the Rust and human rows from rust-brc.tsv ($key)"
           fi
           status=0
-          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/brc/brc.nika -- 200000 --tsv $from \
+          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/brc/brc.nika -- 1000000 --tsv $from \
             > target/bench-history/brc.tsv || status=$?
           cat target/bench-history/brc.tsv
           [ "$status" = 0 ]
@@ -231,6 +235,7 @@ jobs:
           set -eu
           cd target/bench-history/branch
           git add history.tsv rust.tsv chart.svg table.md
+          if [ -f brc.html ]; then git add brc.html; fi
           if [ -f rust-yaml.tsv ]; then git add rust-yaml.tsv; fi
           if [ -f rust-brc.tsv ]; then git add rust-brc.tsv; fi
           if [ -f solver-runs.tsv ]; then git add solver-runs.tsv; fi

@@ -20,7 +20,9 @@
 // counted at one setting only with the other's cells empty. The solver
 // (#3293) in a panel of its own, ours over z3 (dashed) and over cvc5 (solid)
 // per logic on a scale of 1/16 to 4, a day with a wrong answer ringed, and a
-// solver section, the wrong answers in bold.
+// solver section, the wrong answers in bold. And `brc.html`, the 1BRC study's
+// Table 1 (#3559): when the newest day was counted and the same 1BRC table,
+// its note on the patched programs in HTML.
 use std::env
 use std::fs
 use std::process
@@ -120,4 +122,6 @@ fn main() throws {
 	print(fs::read_to_string("out/table.md", tmp))
 	println("chart.svg:")
 	print(fs::read_to_string("out/chart.svg", tmp))
+	println("brc.html:")
+	print(fs::read_to_string("out/brc.html", tmp))
 }

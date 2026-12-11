@@ -66,6 +66,22 @@ else
   echo "site-build: no bench-history figures; the page keeps its link" >&2
 fi
 
+# The 1BRC study's Table 1 is the newest day's 1BRC table of the same branch
+# (#3559): `brc.html` takes the place of the lines between the markers
+# `<!-- brc-table -->` and `<!-- /brc-table -->`. Unreachable, the lines
+# between them stay: a link to the performance page.
+STUDY="$WORK/fast/against-tuned-rust.html"
+if curl -fsSL "$HIST/brc.html" -o "$WORK/brc.html" && [ -s "$WORK/brc.html" ]; then
+  awk -v table="$WORK/brc.html" '
+    $0 ~ /<!-- brc-table -->/ { print; while ((getline line < table) > 0) print line; skip = 1; next }
+    $0 ~ /<!-- \/brc-table -->/ { skip = 0 }
+    !skip { print }' "$STUDY" >"$WORK/brc-study.html"
+  mv "$WORK/brc-study.html" "$STUDY"
+  rm -f "$WORK/brc.html"
+else
+  echo "site-build: no 1BRC table; the study keeps its link" >&2
+fi
+
 # Literal braces, fenced off from Liquid. Nikaia writes a literal brace as
 # `{{`, so `{{` occurs in the specification, in decision records, the roadmap
 # notes and the changelog. Jekyll hands every Markdown file to Liquid first,

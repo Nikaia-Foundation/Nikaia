@@ -328,9 +328,10 @@ the [status and roadmap](docs/project_status_and_roadmap.md) and in the
 language has to prove, and measurements will prove or refute it, not this page.
 
 There is evidence that it can be reached, and soon. On the One Billion Row Challenge, counted with
-callgrind, Nikaia's fastest program runs about a third fewer instructions on one thread than the
-fastest human-written Rust we measured, in a sixth of its tokens, without `unsafe` and with every
-index and overflow checked or proved ([benches/brc](benches/brc/README.md)). The compiler proves
+callgrind, Nikaia's safe program runs over a quarter fewer instructions than the fastest
+human-written Rust we measured, in an eighth of its tokens, without `unsafe` and with every
+index and overflow checked or proved
+([1BRC study](https://nikaia-lang.org/fast/against-tuned-rust.html)). The compiler proves
 `assert`s through loops and recursion without loop invariants written by hand, and leaves out
 the run-time checks it has proved ([Contracts](guide/contracts.md)). And two callers of
 `access_all` take their locks in one order, a lock held across a pause is refused, and two tasks
