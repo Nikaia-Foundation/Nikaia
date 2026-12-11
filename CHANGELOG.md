@@ -8,6 +8,14 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1694] — 2026-12-11
+
+**Checker: open numbers as a claim, grammar entries and text patterns**
+- An integer literal is an open integer, not a value of no known type: it fits only where an integer goes (Part I 2.2), so `width(65)` for a `scalar` parameter is NK1102 at the checker instead of a rustc error, and messages name it `i64` instead of `?`. `is_unknown()` answers only for the absence of a claim; the open-number rules ask `is_open()`.
+- An open number keeps its claim where it is carried on: `[1, 2, 3]` is a list of an open integer, `i.max(0)` and `!5` are open numbers, and a lambda over open numbers hands them back (`map fn(n) { n * 2 }`).
+- Text methods find their pattern's position from the method's contract (`split_once` no longer NK2105); a sequence is not lent into a `ref` parameter (NK1102).
+- Grammar entries: a binding named after a Rust keyword is escaped, `text(..)` over alternatives keeps its text, an entry accepts a `Text` input, and a package's own `ParseError` stands beside the grammar's; a number or a copied part stored into a `mut` struct ties no view.
+
 ## [0.0.1693] — 2026-12-10
 
 **Builders' changes (#3551)**
