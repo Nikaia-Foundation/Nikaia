@@ -2166,7 +2166,7 @@ impl EmitState {
                 for arg in args.iter() {
                     if at > 0 { out.push(", "); }
                     at += 1;
-                    if self.facts.lent_args.contains(&node_key(arg)) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node_key(arg))) || self.facts.lent_literals.contains(&node_key(arg))) { out.push("&"); }
+                    if self.a_copy_lends(arg) { out.push("&"); }
                     self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
                 }
                 out.push(")");
@@ -2233,12 +2233,17 @@ impl EmitState {
             if at != slot {
                 if !first { out.push(", "); }
                 first = false;
+                if self.a_copy_lends(arg) { out.push("&"); }
                 self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         out.push(")");
         Ok(true)
+    }
+    pub(crate) fn a_copy_lends(&self, arg: &Expr) -> bool {
+        let node = node_key(arg);
+        self.facts.lent_args.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

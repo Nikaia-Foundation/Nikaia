@@ -1,0 +1,17 @@
+// A call with a type in the parameter list and a value beside it hands the
+// value as the copy takes it, lent where the copy lends it (ADR-type-kinds-v1
+// D1, #3565).
+
+fn size[K](K, k: K) -> i64 sync {
+	return match K::kind {
+		Text => k.len(),
+		I64 => k,
+		else => 0,
+	}
+}
+
+fn main() throws {
+	let n: i64 = 9
+	let word = "four"
+	println(f"{size(String, "abc")} {size(i64, 7)} {size(i64, n)} {size(String, word)} {size(bool, true)}")
+}
