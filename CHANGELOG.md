@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1697] — 2026-12-11
+
+**a type with no view says so**
+- Checker: `a_view_of_type` answers `null` for a type with no view (a tuple, a function, a sequence, an open number); a tuple handed to a `ref` parameter of another type is NK1102 instead of fitting as `?`.
+
 ## [0.0.1696] — 2026-12-11
 
 **open numbers through windows**
