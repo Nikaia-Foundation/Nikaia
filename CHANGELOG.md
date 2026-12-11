@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1699] — 2026-12-11
+
+**text methods read from the ledger**
+- Checker: which text method takes a pattern, and what its parameter is called, is read from `std.contracts` (`matches` names `pat`, not `sep`), as is which method cuts a view of its text; the buffers and text tiers no longer keep hand lists beside it.
+
 ## [0.0.1698] — 2026-12-11
 
 **or-patterns typed through their narrowing**
