@@ -20,14 +20,13 @@ bars under each question.
 The [1BRC study](/fast/against-tuned-rust.html) counts Nikaia's programs for
 the One Billion Row Challenge against Rust written by people and by an AI
 assistant, in instructions per row on `x86-64`. Its hand-tuned program
-`fast.nika` needs fewer instructions than the fastest Rust a person wrote
-once the checks the compiler proved are written without them, and with every
-check kept it is between the fastest safe Rust and the fastest `unsafe` Rust.
-These are counts for one program on one machine level, and the figures with
-proved checks removed rest on trusting the proofs. The study gives the table,
-the method and the open items, and the
+`fast.nika`, with no `unsafe` in its source, needs fewer instructions than
+the fastest Rust a person wrote. These are counts for one program on one
+machine level, and they rest on trusting the proofs: a check the compiler
+proved is left out. The study gives the table, the results and the open
+items, the
 [README](https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/README.md)
-the newest count of every row; this page does not copy them.
+the full method, and the tables below the count of each day.
 
 The [Benchmarks Game table](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/game)
 counts seven programs of the Computer Language Benchmarks Game, each written

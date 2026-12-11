@@ -6,8 +6,9 @@ description: >-
 ---
 <!--
   Level 3: the topic in full. It links on to the specification, the decisions and
-  the issues. Every number here is from benches/brc/README.md, counted with a
-  built compiler.
+  the issues. Every number here is counted by benches/brc/brc.nika with a
+  built compiler; the method is in benches/brc/README.md, and the
+  performance page counts the same programs each day.
 -->
 
 <section class="home-section" id="check">
@@ -30,11 +31,11 @@ description: >-
 
         <div class="study-card markdown-body">
           <h2>2. Method</h2>
-          <p>Every program prints the same output, byte for byte, for the same million rows. Counted with callgrind (<code>valgrind --tool=callgrind --branch-sim=yes</code>), never timed. A count is the work a program does, and it does not move from one day to the next. For a program that uses all cores it is the work of all of them. Release builds on every side with the same settings, 16 codegen units, at the baseline <code>x86-64</code> and at <code>x86-64-v3</code> (AVX2, BMI2). Length in tokens, the same rule for both languages. The full method and every row are in <a href="https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc">benches/brc</a>.</p>
+          <p>Every program prints the same output, byte for byte, for the same million rows. Counted with callgrind (<code>valgrind --tool=callgrind --branch-sim=yes</code>), never timed. A count is the work a program does, and it does not move from one day to the next. For a program that uses all cores it is the work of all of them. Release builds on every side with the same settings, 16 codegen units, at the baseline <code>x86-64</code> and at <code>x86-64-v3</code> (AVX2, BMI2). Length in tokens, the same rule for both languages. The full method is in <a href="https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc">benches/brc</a>, and the <a href="{{ "/research/performance/" | relative_url }}">performance page</a> counts every program again each day.</p>
         </div>
 
         <div class="study-card markdown-body">
-          <p><strong>Table 1.</strong> Instructions and mispredicted branches per row at 16 codegen units: the Rust and C++ rows at Nikaia 0.0.1194, the Nikaia rows counted again, <code>examples/1brc.nika</code> last on 2026-12-09 (the <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/README.md#the-table">README's</a> footnotes say what changed). The numbers are preliminary and move as the compiler learns. <em>Style</em> says how far a program is tuned: <em>hack</em> for every trick the input allows, <em>optimized</em> for a tuned program that stays general, <em>normal</em> for the program one would write first, <em>naive</em> for the shortest that works. <em>Language, mode</em> says whether the source uses <code>unsafe</code>. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays.</p>
+          <p><strong>Table 1.</strong> Instructions and mispredicted branches per row at 16 codegen units: the Rust and C++ rows at Nikaia 0.0.1194, the Nikaia rows counted again, <code>examples/1brc.nika</code> last on 2026-12-09. The numbers are preliminary and move as the compiler learns. <em>Style</em> says how far a program is tuned: <em>hack</em> for every trick the input allows, <em>optimized</em> for a tuned program that stays general, <em>normal</em> for the program one would write first, <em>naive</em> for the shortest that works. <em>Language, mode</em> says whether the source uses <code>unsafe</code>. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays.</p>
           <div style="overflow-x:auto">
           <table>
             <thead>
@@ -188,7 +189,7 @@ description: >-
     </script>
     <div class="safe-reading">
       <h2>Go deeper</h2>
-      <ul><li><a href="https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc">Method and full tables (benches/brc)</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/examples/1brc.nika">The plain program: examples/1brc.nika</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast.nika">The safe hand-tuned program: fast.nika</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast-unsafe.nika">The unsafe one: fast-unsafe.nika</a></li></ul>
+      <ul><li><a href="https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc">Method (benches/brc)</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/examples/1brc.nika">The plain program: examples/1brc.nika</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast.nika">The safe hand-tuned program: fast.nika</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast-unsafe.nika">The unsafe one: fast-unsafe.nika</a></li></ul>
     </div>
     <p class="safe-others">More under Very fast: <a href="{{ "/fast/one-core-or-all.html" | relative_url }}">One core or all of them</a><a href="{{ "/fast/no-garbage-collector.html" | relative_url }}">Memory released where the code shows it</a><a href="{{ "/fast/proved-checks-dropped.html" | relative_url }}">Runtime index and overflow checks removed where proved safe</a></p>
   </div>
