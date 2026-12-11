@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1698] — 2026-12-11
+
+**or-patterns typed through their narrowing**
+- Checker: an or-pattern types a name where its alternatives agree once each is narrowed by an earlier `null` arm (ADR-291 D22, #1127); `let found: bool = ...` over such a `String` is NK1103 instead of fitting as `?`.
+
 ## [0.0.1697] — 2026-12-11
 
 **a type with no view says so**
