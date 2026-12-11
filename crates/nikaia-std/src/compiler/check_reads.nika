@@ -307,7 +307,9 @@ impl CheckState {
 	}
 
 	/// **A cast over a binding a `for` lends** (ADR-182 D5): the operand is a
-	/// view below whatever its type says.
+	/// view below whatever its type says. So is a binding whose type is a
+	/// view of a number, as a method's `self` lent in an `impl` for one
+	/// (#3562): `self as u64` reads the number, not the reference.
 	fn a_cast_over_a_lent_binding(
 		ref mut self,
 		world: ref CheckWorld,
@@ -318,7 +320,7 @@ impl CheckState {
 			Expr::Variable(name, _) => {
 				let written = world.words.resolve(name).clone()
 				let local = self.binding(written) ?? return
-				if local.lent {
+				if local.lent || copies_as_a_view(local.ty) {
 					let added = self.facts.viewed_numbers.insert((
 						span.start as i64,
 						written.clone(),

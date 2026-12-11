@@ -1,0 +1,41 @@
+// A trait method on a number converts `self` with `as` (#3562): `self` is
+// lent, so the conversion reads the number, not the reference.
+trait Words {
+	fn words(self) -> u64 sync
+	fn wide(self) -> f64 sync
+	fn small(self) -> i32 sync
+	fn same(self) -> i64 sync
+	fn bound(self) -> u64 sync
+}
+
+impl Words for i64 {
+	fn words(self) -> u64 sync { return self as u64 }
+	fn wide(self) -> f64 sync { return self as f64 }
+	fn small(self) -> i32 sync { return self as i32 }
+	fn same(self) -> i64 sync { return self as i64 }
+	fn bound(self) -> u64 sync {
+		let x = self as u64
+		return x + 1
+	}
+}
+
+trait Half {
+	fn half(self) -> u8 sync
+}
+
+impl Half for f64 {
+	fn half(self) -> u8 sync { return self as u8 }
+}
+
+fn first[K: Words](k: K) -> u64 sync {
+	return k.words()
+}
+
+fn main() throws {
+	let n = 7
+	println(f"{first(n)}")
+	let m: i64 = 9
+	println(f"{m.wide()} {m.small()} {m.same()} {m.bound()}")
+	let f: f64 = 7.5
+	println(f"{f.half()}")
+}
