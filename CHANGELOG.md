@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1696] — 2026-12-11
+
+**open numbers through windows**
+- Checker: the slices `windows` hands of a list written in numbers are lists of that open number, through a lambda's parameter and a `for` (ADR-285 D34).
+
 ## [0.0.1695] — 2026-12-11
 
 **Checker: open numbers in floats, locks and returns**
