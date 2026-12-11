@@ -1,0 +1,8 @@
+error[NK1103]: This value is `String`, but the `let` declares `bool`.
+  --> tests/an_or_pattern_types_a_name_its_narrowed_alternatives_agree_on.nika:9:27
+   |
+ 9 |         let found: bool = match item {
+   |                           ^^^^^^^^^^^^
+   |
+   = help: Make it a `bool`, or change the declaration to `String`.
+1 type error

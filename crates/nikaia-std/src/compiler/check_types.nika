@@ -23,6 +23,11 @@ fn a_number_name(name: ref String) -> bool {
 		|| name == "f64"
 }
 
+/// The integers Part I 2.2 offers, by name: every number but a float.
+fn an_integer_name(name: ref String) -> bool {
+	return a_number_name(name) && name != "f32" && name != "f64"
+}
+
 /// A floating-point type, `f32` or `f64`, viewed or not.
 fn a_float_type(ty: ref Ty) -> bool {
 	return match ty {

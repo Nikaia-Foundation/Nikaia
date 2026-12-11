@@ -791,12 +791,30 @@ pub(crate) fn check_core_flow_covers_null_field(state: &CheckState, world: &Chec
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_arm_pattern_parts(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, typed: &Ty, body: &Expr) -> collections::BTreeMap<String, Ty> {
+    match pattern {
+        MatchPattern::Or(alternatives) => {
+            let sets: Option<Vec<Vec<i64>>> = match state.facts.set_alternatives.get(&(id_of(body) as i64)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            if sets.is_some() { return check_core_flow_or_parts(state, world, alternatives, &nikaia_std::index::or(sets, || vec![].into()), typed); }
+        },
+        _ => { },
+    }
     let mut parts = state.pattern_parts(world, pattern, typed);
-    let written: Vec<MatchPattern> = match check_core_flow_set_parts(pattern) { Some(__nikaia_value) => __nikaia_value, None => return parts };
     let set: Vec<i64> = match match state.facts.set_positions.get(&(id_of(body) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return parts };
+    check_core_flow_narrow_set(world, pattern, &set, &mut parts);
+    parts
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_flow_narrow_set(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, set: &[i64], parts: &mut collections::BTreeMap<String, Ty>) {
+    let written: Vec<MatchPattern> = match check_core_flow_set_parts(pattern) { Some(__nikaia_value) => __nikaia_value, None => return };
     for i in set.iter() {
         let i = nikaia_std::num::value(i);
         if i >= written.len() as i64 { continue; }
@@ -810,7 +828,30 @@ pub(crate) fn check_core_flow_arm_pattern_parts(state: &CheckState, world: &Chec
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         parts.insert(name, check_core_flow_inside(&ty));
     }
-    parts
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_or_parts(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, alternatives: &[MatchPattern], sets: &[Vec<i64>], typed: &Ty) -> collections::BTreeMap<String, Ty> {
+    let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+    let mut at: i64 = 0;
+    for alternative in alternatives.iter() {
+        let mut one = state.pattern_parts(world, alternative, typed);
+        if at < sets.len() as i64 { check_core_flow_narrow_set(world, alternative, unsafe { nikaia_std::proven::read(&sets, (at) as usize) }, &mut one); }
+        if at == 0 { out = one; } else {
+            let mut kept: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+            for (name, ty) in out.iter() {
+                let other: Ty = match match one.get(nikaia_std::index::as_text(&name)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if other == *ty { kept.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); }
+            }
+            out = kept;
+        }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    out
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

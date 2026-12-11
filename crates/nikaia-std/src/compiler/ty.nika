@@ -2859,17 +2859,7 @@ fn nullable_fits(found: ref Ty, wanted: ref Ty) -> bool {
 /// with a decimal point (2.4), and no other type is a number.
 fn open_integer_fits(place: ref Ty) -> bool sync {
 	return match place {
-		Ty::Named { name, args, .. } => args.len() == 0
-			&& (name == "i8"
-					|| name == "i16"
-					|| name == "i32"
-					|| name == "i64"
-					|| name == "isize"
-					|| name == "u8"
-					|| name == "u16"
-					|| name == "u32"
-					|| name == "u64"
-					|| name == "usize"),
+		Ty::Named { name, args, .. } => args.len() == 0 && an_integer_name(name),
 		Ty::Nullable(inner) => open_integer_fits(inner),
 		Ty::Var { .. } => true,
 		Ty::Unknown | Ty::OpenInteger => true,

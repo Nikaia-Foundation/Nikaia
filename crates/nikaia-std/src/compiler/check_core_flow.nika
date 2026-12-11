@@ -1087,8 +1087,9 @@ fn check_core_flow_variant_set(
 /// **Each alternative of an or-pattern is narrowed on its own** (#1127), as
 /// a whole arm is (#886, #902): the struct fields or variant values each
 /// alternative meets only set, kept by the arm's body and the alternative's
-/// index for the lowering, which writes them `Some(…)`. The names stay
-/// untyped (`pattern_parts`), so only the lowering reads them.
+/// index for the lowering, which writes them `Some(…)`. The names are typed
+/// with that narrowing where the alternatives then agree
+/// (`check_core_flow_or_parts`).
 fn check_core_flow_set_alternatives(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1248,9 +1249,30 @@ fn check_core_flow_arm_pattern_parts(
 	typed: ref Ty,
 	body: ref Expr,
 ) -> collections::BTreeMap[String, Ty] sync {
+	match pattern {
+		MatchPattern::Or(alternatives) => {
+			let sets: Vec[Vec[i64]]? = state.facts.set_alternatives.get(id_of(body) as i64)?.clone()
+			if sets != null {
+				return check_core_flow_or_parts(state, world, alternatives, sets ?? [], typed)
+			}
+		},
+		else => {},
+	}
 	let mut parts = state.pattern_parts(world, pattern, typed)
-	let written: Vec[MatchPattern] = check_core_flow_set_parts(pattern) ?? return parts
 	let set: Vec[i64] = state.facts.set_positions.get(id_of(body) as i64)?.clone() ?? return parts
+	check_core_flow_narrow_set(world, pattern, set, parts)
+	return parts
+}
+
+/// **The parts at the set positions of a pattern are their `T`** (#886,
+/// #902): what an earlier `null` arm left of a `T?`.
+fn check_core_flow_narrow_set(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	set: ref Vec[i64],
+	mut parts: collections::BTreeMap[String, Ty],
+) sync {
+	let written: Vec[MatchPattern] = check_core_flow_set_parts(pattern) ?? return
 	for i in set {
 		if i >= written.len() {
 			continue
@@ -1262,7 +1284,42 @@ fn check_core_flow_arm_pattern_parts(
 		let ty: Ty = parts.get(name)?.clone() ?? continue
 		parts.insert(name, check_core_flow_inside(ty))
 	}
-	return parts
+}
+
+/// **An or-pattern's names, each alternative narrowed on its own** (#1127):
+/// `R::A { name, .. } | R::B { name, .. }` after `R::A { name: null, .. }`
+/// binds `name` as the `String` both alternatives then give it. A name the
+/// alternatives still type differently is left as `pattern_parts` leaves it
+/// (ADR-291 D22).
+fn check_core_flow_or_parts(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	alternatives: ref Vec[MatchPattern],
+	sets: ref Vec[Vec[i64]],
+	typed: ref Ty,
+) -> collections::BTreeMap[String, Ty] sync {
+	let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	let mut at = 0
+	for alternative in alternatives {
+		let mut one = state.pattern_parts(world, alternative, typed)
+		if at < sets.len() as i64 {
+			check_core_flow_narrow_set(world, alternative, sets[at], one)
+		}
+		if at == 0 {
+			out = one
+		} else {
+			let mut kept: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+			for (name, ty) in out {
+				let other: Ty = one.get(name)?.clone() ?? continue
+				if other == ty {
+					kept.insert(name.clone(), ty.clone())
+				}
+			}
+			out = kept
+		}
+		at += 1
+	}
+	return out
 }
 
 /// The parts a `match` arm binds, as its scope sees them (ADR-291, 0.0.252,
