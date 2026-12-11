@@ -192,6 +192,11 @@ impl CheckState {
 			if an_arm_ends_in_null(arm) || an_arm_is_a_nullable(arm) {
 				asked = true
 			}
+			// **An arm with no value** (an `if` without `else`, Part I 3.2)
+			// meets no `T?`: the choice has none either.
+			if arm.ty == Ty::Tuple([]) {
+				return null
+			}
 		}
 		if !asked {
 			return null

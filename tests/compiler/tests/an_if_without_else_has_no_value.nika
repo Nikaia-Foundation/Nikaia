@@ -1,0 +1,7 @@
+// An `if` without `else` has no value (Part I 3.2): it is `()`, so binding it
+// as an `i64` is refused here rather than by the language below.
+fn main() throws {
+    let c = true
+    let x: i64 = if c { 1 }
+    println(f"{x}")
+}

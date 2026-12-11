@@ -1,0 +1,8 @@
+error[NK1103]: This value is `()`, but the `let` declares `i64`.
+  --> tests/an_if_without_else_has_no_value.nika:5:18
+   |
+ 5 |     let x: i64 = if c { 1 }
+   |                  ^^^^^^^^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `()`.
+1 type error

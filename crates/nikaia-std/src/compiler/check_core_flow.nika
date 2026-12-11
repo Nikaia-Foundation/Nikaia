@@ -424,6 +424,12 @@ fn check_core_flow_else[H: CheckHost](
 	if then_leaves && !other_leaves {
 		return other
 	}
+	// **A choice with an arm of no value has none** (Part I 3.2): `if a { x }
+	// else if b { y }` ends in an `if` without `else`, which is `()`.
+	let nothing = Ty::Tuple([])
+	if then == nothing || other == nothing {
+		return nothing
+	}
 	let typed = check_core_flow_number_beside(
 		state,
 		world,
@@ -495,7 +501,9 @@ fn check_core_flow_if[H: CheckHost](
 	let leaves = check_core_flow_leaves(state, world, then_branch)
 	state.a_branch_that_leaves(from, leaves, span)
 	state.branch.pop()
-	let mut branches = Ty::Unknown
+	// **An `if` without `else` has no value** (Part I 3.2): it is `()`, so
+	// `let x: i64 = if c { 1 }` is refused here, not by the language below.
+	let mut branches = Ty::Tuple([])
 	let mut else_leaves = false
 	if else_branch != null {
 		let otherwise: ref Block = else_branch ?? then_branch

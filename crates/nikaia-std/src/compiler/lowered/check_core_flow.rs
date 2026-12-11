@@ -287,6 +287,8 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     if !other_leaves { check_core_flow_arm_type(state, otherwise, &other); }
     if *then == other || other_leaves && !then_leaves { return then.clone(); }
     if then_leaves && !other_leaves { return other; }
+    let nothing = Ty::Tuple(vec![]);
+    if *then == nothing || other == nothing { return nothing; }
     let typed = check_core_flow_number_beside(state, world, tail_value_of(then_branch), then, tail_value_of(otherwise), &other, span);
     if typed.is_some() { return nikaia_std::index::or(typed, || Ty::Unknown); }
     let arms: Vec<CheckArm<'_>> = vec![CheckArm { tail: tail_value_of(then_branch), ty: then.clone() }, CheckArm { tail: tail_value_of(otherwise), ty: other }];
@@ -321,7 +323,7 @@ pub(crate) fn check_core_flow_if<H: CheckHost>(state: &mut CheckState, world: &C
     let leaves = check_core_flow_leaves(&state, world, then_branch);
     state.a_branch_that_leaves(from, leaves, span);
     state.branch.pop();
-    let mut branches = Ty::Unknown;
+    let mut branches = Ty::Tuple(vec![]);
     let mut else_leaves = false;
     if else_branch.is_some() {
         let otherwise: &Block = nikaia_std::index::or(else_branch, || then_branch.into());

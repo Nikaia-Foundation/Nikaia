@@ -113,7 +113,10 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn arms_meet_at_null(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arms: &[CheckArm<'_>]) -> Option<Ty> {
         let mut asked = false;
-        for arm in arms.iter() { if an_arm_ends_in_null(arm) || an_arm_is_a_nullable(arm) { asked = true; } }
+        for arm in arms.iter() {
+            if an_arm_ends_in_null(arm) || an_arm_is_a_nullable(arm) { asked = true; }
+            if arm.ty == Ty::Tuple(vec![]) { return None; }
+        }
         if !asked { return None; }
         let text = a_string_type();
         let mut literals_own = false;
