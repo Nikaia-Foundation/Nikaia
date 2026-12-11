@@ -360,28 +360,29 @@ whole-number parameter `p` it compares, and its calls leave nothing.
 
 ### D14 — At `off` a proved check stays, and one that fails names the proof (owner, 2026-12-11).
 
+*Changed by the owner the same day: the check is the language's own, not a
+call into a safe twin of `proven::*`; the message comes from the program's
+table of sites. The twins of the first form cost 2 % in the safe mode of
+`benches/brc` (#3556), hid the operation from the optimiser until it was
+inlined, and stayed calls at `opt-level=0`.*
+
 At `remove-bounds-checks:off` and `remove-overflow-checks:off` a check the
-walk proved is still written, and it says what it was: where `on` writes
-`unsafe { nikaia_std::proven::read(&xs, i) }` (D4, D10, D13 and the forms
-beside them), `off` writes the same call into the safe twin of that
-operation, `nikaia_std::proven::checked::read(&xs, i)`, with no `unsafe`.
-The twin tests what the proof claimed, the index inside, the result inside
-its type, the room in the list, and does the operation; where the claim does
-not hold it stops the program as a failed check of Part III A.2 does, with a
-message of its own that names the operation, its values and the compiler as
-the one at fault. A check the walk did not prove is written as it always was.
+walk proved is written exactly as an unproved one is: `a + b`, `xs[i]`
+through `index::get`, with the language's check and no `unsafe`. What marks
+it is the program's table of sites (Part III A.2, `__NIKAIA_SITES`), which
+already turns a failed check's place in the generated Rust into its `.nika`
+line: it also lists the places of the checks the walk proved, by line and
+column of the generated Rust. Where a check fails at such a place, the
+program stops as a failed check of A.2 does, with the same exit code, and the
+panic hook writes a message of its own that names the operation and the
+compiler as the one at fault instead of the language's message. A failed
+check at any other place says what it always said.
 
-It costs what the language's check costs: one compare and a branch, no
-`unsafe`, so a program built at `off` is still safe Rust throughout. Where
-every proof holds, a program prints the same at `off` as at `on` and as
-before this decision (D8); the message appears only where a proof was wrong,
-which is a defect of the prover
+The code at `off` is therefore the code before this decision, and costs
+nothing more; only the table grows by the proved places. Where every proof
+holds, a program prints the same at `off` as at `on` (D8); the message
+appears only where a proof was wrong, which is a defect of the prover
 ([ADR-proof-kani-v1](adr-proof-kani-v1.md) D8), not of the program.
-
-The twins sit in `crates/unsafe/proven-index` beside the operations they
-check (ADR-218 D1), one per operation, each the checked form of the same
-primitive with no decision in it
-([ADR-platform-layer-v1](adr-platform-layer-v1.md)).
 
 Why `off`: at `on` a wrong proof is undefined behaviour, and before this
 decision it was invisible at `off`, where the proved check stopped the program
@@ -398,6 +399,11 @@ keeps off; and a set `RUSTFLAGS` sends `nikaia run` through Cargo, so the run
 tested another path than the one that ships (found in the first such run,
 2026-12-11). A third word `verify` beside `on` and `off`: `off` had no other
 purpose than keeping the checks, and at the same cost it can name the proof.
+A safe twin `proven::checked::NAME` of each operation, called at `off`
+where the walk proved a check (the first form of this decision, built in
+1c268a93): the same test, but a call where the language writes an operator,
+2 % more instructions in the safe mode of `benches/brc`, and a call at
+`opt-level=0`; the table says the same at no cost on the path that runs.
 
 ## 5. Consequences
 
