@@ -131,37 +131,38 @@
 20-nikaia-advance.md #4 refused (as written) [NK1166,NK1170]  comptime ROUTES: Fixed[String, i64] = [("get", 1), ("po…
 20-nikaia-advance.md #5 lowered (as written)  fn describe[T: Struct](value: T) throws {
 20-nikaia-advance.md #6 refused (items, then a body) [NK1117]  fn schema[T](T) -> String {
-20-nikaia-advance.md #7 refused (as written) [NK1135]  struct User {
-20-nikaia-advance.md #8 refused (as written) [NK1135,NK1181]  @meta::Attribute(field)
-20-nikaia-advance.md #9 fragment (as written)  use sqlite                                // a driver p…
-20-nikaia-advance.md #10 lowered (as written)  impl Template {
-20-nikaia-advance.md #11 fragment (as written)  rule expr -> Expr # "expression" =
-20-nikaia-advance.md #12 fragment (as written)  // If parsing fails inside the block, skip ahead to the…
-20-nikaia-advance.md #13 fragment (as written)  // Up to ";" - or to the end of the frame, whichever co…
-20-nikaia-advance.md #14 fragment (as written)  entry rule file -> Summary =
-20-nikaia-advance.md #15 refused (a body) [NK1117,NK1181]  let data = fs::map(path, fs::Root::Anywhere)
-20-nikaia-advance.md #16 fragment (as written) [sketch]  grammar Yml {
-20-nikaia-advance.md #17 fragment (as written) [sketch]  pub grammar Json {
-20-nikaia-advance.md #18 fragment (as written) [about-a-refusal sketch]  fn process_image(path: String) -> Image { ... }
-20-nikaia-advance.md #19 lowered (as written)  pub trait Admission {
-20-nikaia-advance.md #20 refused (items, then a body) [about-a-refusal NK1117,NK1135]  use std::fs
-20-nikaia-advance.md #21 refused (as written) [NK1135]  fn bonus(score: i32) -> i32 { score * 2 + 1 }   // no `…
-20-nikaia-advance.md #22 refused (a body) [NK1117]  counter.access fn(n) { n + xs.sort_by_key fn(x) { x } }…
-20-nikaia-advance.md #23 refused (a body) [NK1117]  counter.access fn(n) { xs.map fn(x) { fs::read("log", f…
-20-nikaia-advance.md #24 lowered (as written)  fn apply(f: fn(i64) -> i64, x: i64) -> i64 sync(f) {
-20-nikaia-advance.md #25 lowered (as written)  fn charge(kasse: SharedMut[i64], wieviel: i64) throws {
-20-nikaia-advance.md #26 lowered (a body) [about-a-refusal]  let counter = SharedMut(0)
-20-nikaia-advance.md #27 fragment (as written) [about-a-refusal sketch]  let account_a = SharedMut(Account(…))
-20-nikaia-advance.md #28 refused (as written) [NK1104,NK1117]  use std::task
-20-nikaia-advance.md #29 lowered (items, then a body)  use std::channel
-20-nikaia-advance.md #30 refused (a body) [NK1245]  let pixels = [/* 1 million pixels */]
-20-nikaia-advance.md #31 refused (a body) [NK1117,NK1181]  let pages = urls.par_iter(limit: 8).map fn(u) { http::g…
-20-nikaia-advance.md #32 refused (a body) [NK1117,NK1181]  let summary = rows.par_iter().fold(Summary, fn(acc, r) …
-20-nikaia-advance.md #33 refused (a body) [NK1117]  let page = mirrors.par_iter(limit: 4, race: task::Race:…
-20-nikaia-advance.md #34 fragment (as written)  let table = b.par_pieces(b'\n').fold(Table, fn(t, piece…
-20-nikaia-advance.md #35 refused (a body) [NK1101,NK1117,NK1181,NK2127]  async(limit: 4) {
-20-nikaia-advance.md #36 refused (a body) [NK1117]  let s = task::Steps()
-20-nikaia-advance.md #37 fragment (as written) [sketch]  use std::supervisor
+20-nikaia-advance.md #7 lowered (as written)  fn size[K](k: K) -> i64 sync {
+20-nikaia-advance.md #8 refused (as written) [NK1135]  struct User {
+20-nikaia-advance.md #9 refused (as written) [NK1135,NK1181]  @meta::Attribute(field)
+20-nikaia-advance.md #10 fragment (as written)  use sqlite                                // a driver p…
+20-nikaia-advance.md #11 lowered (as written)  impl Template {
+20-nikaia-advance.md #12 fragment (as written)  rule expr -> Expr # "expression" =
+20-nikaia-advance.md #13 fragment (as written)  // If parsing fails inside the block, skip ahead to the…
+20-nikaia-advance.md #14 fragment (as written)  // Up to ";" - or to the end of the frame, whichever co…
+20-nikaia-advance.md #15 fragment (as written)  entry rule file -> Summary =
+20-nikaia-advance.md #16 refused (a body) [NK1117,NK1181]  let data = fs::map(path, fs::Root::Anywhere)
+20-nikaia-advance.md #17 fragment (as written) [sketch]  grammar Yml {
+20-nikaia-advance.md #18 fragment (as written) [sketch]  pub grammar Json {
+20-nikaia-advance.md #19 fragment (as written) [about-a-refusal sketch]  fn process_image(path: String) -> Image { ... }
+20-nikaia-advance.md #20 lowered (as written)  pub trait Admission {
+20-nikaia-advance.md #21 refused (items, then a body) [about-a-refusal NK1117,NK1135]  use std::fs
+20-nikaia-advance.md #22 refused (as written) [NK1135]  fn bonus(score: i32) -> i32 { score * 2 + 1 }   // no `…
+20-nikaia-advance.md #23 refused (a body) [NK1117]  counter.access fn(n) { n + xs.sort_by_key fn(x) { x } }…
+20-nikaia-advance.md #24 refused (a body) [NK1117]  counter.access fn(n) { xs.map fn(x) { fs::read("log", f…
+20-nikaia-advance.md #25 lowered (as written)  fn apply(f: fn(i64) -> i64, x: i64) -> i64 sync(f) {
+20-nikaia-advance.md #26 lowered (as written)  fn charge(kasse: SharedMut[i64], wieviel: i64) throws {
+20-nikaia-advance.md #27 lowered (a body) [about-a-refusal]  let counter = SharedMut(0)
+20-nikaia-advance.md #28 fragment (as written) [about-a-refusal sketch]  let account_a = SharedMut(Account(…))
+20-nikaia-advance.md #29 refused (as written) [NK1104,NK1117]  use std::task
+20-nikaia-advance.md #30 lowered (items, then a body)  use std::channel
+20-nikaia-advance.md #31 refused (a body) [NK1245]  let pixels = [/* 1 million pixels */]
+20-nikaia-advance.md #32 refused (a body) [NK1117,NK1181]  let pages = urls.par_iter(limit: 8).map fn(u) { http::g…
+20-nikaia-advance.md #33 refused (a body) [NK1117,NK1181]  let summary = rows.par_iter().fold(Summary, fn(acc, r) …
+20-nikaia-advance.md #34 refused (a body) [NK1117]  let page = mirrors.par_iter(limit: 4, race: task::Race:…
+20-nikaia-advance.md #35 fragment (as written)  let table = b.par_pieces(b'\n').fold(Table, fn(t, piece…
+20-nikaia-advance.md #36 refused (a body) [NK1101,NK1117,NK1181,NK2127]  async(limit: 4) {
+20-nikaia-advance.md #37 refused (a body) [NK1117]  let s = task::Steps()
+20-nikaia-advance.md #38 fragment (as written) [sketch]  use std::supervisor
 30-nikaia-tooling.md #1 lowered (as written)  extern(library: "sqlite3") {
 30-nikaia-tooling.md #2 refused (as written) [NK1117]  test "a blank line is counted" {
 30-nikaia-tooling.md #3 lowered (as written)  fn divide(a: i64, b: i64) -> i64 sync {
