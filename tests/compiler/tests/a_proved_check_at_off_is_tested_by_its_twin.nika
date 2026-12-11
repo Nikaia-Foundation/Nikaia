@@ -1,0 +1,45 @@
+// ADR-prover-checks-v1 D14 (#3555): at `remove-bounds-checks:off` and
+// `remove-overflow-checks:off` a check the walk proved is written as a call
+// into the safe twin of its `proven::*` operation, `proven::checked::NAME`,
+// with the same arguments and no `unsafe`; at `on` it is the `unsafe` form,
+// as before. `total`'s index and `double`'s `+` are proved; `sum`'s `+` is
+// not, and keeps the language's check at both levels. Both print the same.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn lowered(tmp: ref fs::Root, words: Vec[String]) -> String throws {
+	let mut args = words.clone()
+	args.push("lower")
+	args.push("p.nika")
+	args.push("-o")
+	args.push("p.rs")
+	let done = process::run(toolchain(), args; dir: tmp.path().to_text())
+	if done.stdout.contains("Lowered p.nika") == false { println(done.stderr) }
+	return fs::read_to_string("p.rs", tmp)
+}
+
+fn counted(said: String, rust: String) throws {
+	println(f"{said}: {rust.matches("unsafe").count()} unsafe, {rust.matches("unsafe { nikaia_std::proven::read(").count()} proven::read, {rust.matches("unsafe { nikaia_std::proven::add::<").count()} proven::add, {rust.matches("nikaia_std::proven::checked::read(").count()} checked::read, {rust.matches("nikaia_std::proven::checked::add::<").count()} checked::add")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("p.nika", tmp, "fn total(xs: ref Vec[i64]) -> i64 {\n    let mut t = 0\n    for i in 0..<xs.len() {\n        t = t ^ xs[i]\n    }\n    return t\n}\n\nfn double(x: u32) -> u32 {\n    if x < 1000 {\n        return x + x\n    }\n    return 0\n}\n\nfn sum(x: u32, y: u32) -> u32 {\n    return x + y\n}\n\nfn main() throws {\n    let xs = [3, 5, 9]\n    println(f\"{total(xs)} {double(21)} {sum(40, 2)}\")\n}\n")
+	let off = "--optimization=remove-bounds-checks:off,remove-overflow-checks:off"
+	counted("on", lowered(tmp, ["--optimization=remove-bounds-checks:on,remove-overflow-checks:on"]))
+	counted("off", lowered(tmp, [off.clone()]))
+	let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+	println(ran.stdout.trim())
+	let kept = process::run(toolchain(), [off, "run", "p.nika"]; dir: tmp.path().to_text())
+	println(kept.stdout.trim())
+}

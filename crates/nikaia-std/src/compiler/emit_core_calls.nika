@@ -1085,8 +1085,8 @@ impl EmitState {
 		if loaded != 0 && args.len() == 2 && self.proven_indices.contains(node_key(func)) {
 			let width: String = if loaded < 0 { "{ simd::WIDTH }" } else { f"{loaded}" }
 			out.push("simd::load_proven(")
-			out.open_unsafe()
-			out.push(f"nikaia_std::proven::array::<u8, {width}>(&")
+			let proven = self.open_proven(out, false)
+			out.push(f"{proven}array::<u8, {width}>(&")
 			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
 			out.push(", (")
 			if only_literals(args[1]) {
@@ -1095,7 +1095,7 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
 			}
 			out.push(") as usize)")
-			out.close_unsafe()
+			self.close_proven(out, false)
 			out.push(")")
 			return
 		}
@@ -1117,9 +1117,9 @@ impl EmitState {
 				else => false,
 			}
 			out.push(if big { "simd::store_be_proven(" } else { "simd::store_proven(" })
-			out.open_unsafe()
+			let proven = self.open_proven(out, false)
 			let lent = if lent_on { "&mut *" } else { "&mut " }
-			out.push(f"nikaia_std::proven::array_mut::<u8, {width}>({lent}")
+			out.push(f"{proven}array_mut::<u8, {width}>({lent}")
 			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
 			out.push(", (")
 			if only_literals(args[1]) {
@@ -1128,7 +1128,7 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
 			}
 			out.push(") as usize)")
-			out.close_unsafe()
+			self.close_proven(out, false)
 			out.push(", ")
 			self.emit_expr(world, walk, out, host, args[2], depth, flow, scope)
 			out.push(")")
@@ -2501,10 +2501,8 @@ impl EmitState {
 			out.push("{ let __nikaia_pushed = ")
 			self.emit_core_args(world, walk, out, host, name, args, [], depth, flow, scope)
 			out.push("; ")
-			out.open_unsafe()
-			out.push(if lent_on { "nikaia_std::proven::push(&mut *" } else {
-				"nikaia_std::proven::push(&mut "
-			})
+			let proven = self.open_proven(out, false)
+			out.push(if lent_on { f"{proven}push(&mut *" } else { f"{proven}push(&mut " })
 			self.emit_core_postfix_base(world, walk, out, host, target, depth, flow.place(), scope)
 			out.push(", __nikaia_pushed)")
 		} else {
@@ -2513,14 +2511,12 @@ impl EmitState {
 			out.push("{ let __nikaia_items = &")
 			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
 			out.push("; ")
-			out.open_unsafe()
-			out.push(if lent_on { "nikaia_std::proven::extend(&mut *" } else {
-				"nikaia_std::proven::extend(&mut "
-			})
+			let proven = self.open_proven(out, false)
+			out.push(if lent_on { f"{proven}extend(&mut *" } else { f"{proven}extend(&mut " })
 			self.emit_core_postfix_base(world, walk, out, host, target, depth, flow.place(), scope)
 			out.push(", __nikaia_items)")
 		}
-		out.close_unsafe()
+		self.close_proven(out, false)
 		out.push(" }")
 		return true
 	}
@@ -3156,7 +3152,7 @@ impl EmitState {
 		// converted without the check `count::of` makes.
 		if name == "reserve" && args.len() == 1 && receiver != null && !only_literals(args[0]) {
 			let target = receiver ?? return
-			if self.proven_indices.contains(node_key(target)) {
+			if !self.bounds_tested && self.proven_indices.contains(node_key(target)) {
 				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
 				out.push(".reserve((")
 				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
@@ -6731,9 +6727,13 @@ impl EmitState {
 			self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
 			out.push(", ")
 			self.emit_core_nested(world, walk, out, host, args[1], 0, depth, flow, scope)
-			out.push("); unsafe { nikaia_std::proven::text_cut(&")
+			out.push("); ")
+			let proven = self.open_proven(out, false)
+			out.push(f"{proven}text_cut(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-			out.push(", __nikaia_start, __nikaia_end) } }")
+			out.push(", __nikaia_start, __nikaia_end)")
+			self.close_proven(out, false)
+			out.push(" }")
 			return
 		}
 		if args.len() != 1 {
@@ -6742,23 +6742,24 @@ impl EmitState {
 		out.push("{ let __nikaia_at = (")
 		self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
 		out.push(").byte(); ")
+		let proven = self.open_proven(out, false)
 		if name == "before" {
-			out.push("unsafe { nikaia_std::proven::text_cut(&")
+			out.push(f"{proven}text_cut(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-			out.push(", 0, __nikaia_at) } }")
-			return
-		}
-		if name == "after" {
-			out.push("unsafe { nikaia_std::proven::text_from(&")
+			out.push(", 0, __nikaia_at)")
+		} else if name == "after" {
+			out.push(f"{proven}text_from(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-			out.push(", __nikaia_at) } }")
-			return
+			out.push(", __nikaia_at)")
+		} else {
+			out.push(f"({proven}text_cut(&")
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			out.push(f", 0, __nikaia_at), {proven}text_from(&")
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			out.push(", __nikaia_at))")
 		}
-		out.push("unsafe { (nikaia_std::proven::text_cut(&")
-		self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-		out.push(", 0, __nikaia_at), nikaia_std::proven::text_from(&")
-		self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
-		out.push(", __nikaia_at)) } }")
+		self.close_proven(out, false)
+		out.push(" }")
 	}
 
 	fn emit_pos_move[H: EmitHost](
@@ -7005,8 +7006,8 @@ impl EmitState {
 			let kind = if width == 4 { "u32" } else { "u64" }
 			let order = if name.ends_with("_be") { "be" } else { "le" }
 			out.push(f"{kind}::from_{order}_bytes(*")
-			out.open_unsafe()
-			out.push(f"nikaia_std::proven::array::<u8, {width}>(&")
+			let proven = self.open_proven(out, false)
+			out.push(f"{proven}array::<u8, {width}>(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
 			out.push(", (")
 			if only_literals(args[0]) {
@@ -7015,7 +7016,7 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 			}
 			out.push(") as usize)")
-			out.close_unsafe()
+			self.close_proven(out, false)
 			out.push(")")
 			return
 		}

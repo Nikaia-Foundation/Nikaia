@@ -1,0 +1,4 @@
+on: 2 unsafe, 1 proven::read, 1 proven::add, 0 checked::read, 0 checked::add
+off: 0 unsafe, 0 proven::read, 0 proven::add, 1 checked::read, 1 checked::add
+15 42 42
+15 42 42

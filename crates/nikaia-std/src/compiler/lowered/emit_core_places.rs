@@ -423,13 +423,13 @@ impl EmitState {
                 _ => { },
             }
             out.push("(*");
-            out.open_unsafe();
-            if lent_on { out.push("nikaia_std::proven::slot(&mut *"); } else { out.push("nikaia_std::proven::slot(&mut "); }
+            let proven = self.open_proven(out, false);
+            if lent_on { out.push(&format!("{}slot(&mut *", proven)); } else { out.push(&format!("{}slot(&mut ", proven)); }
             self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
             out.push(", (");
             if only_literals(index) { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)?; } else { self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?; }
             out.push(") as usize)");
-            out.close_unsafe();
+            self.close_proven(out, false);
             out.push(")");
             return Ok(());
         }

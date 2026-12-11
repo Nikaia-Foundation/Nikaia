@@ -1,0 +1,55 @@
+// ADR-prover-checks-v1 D14 (#3555): a proof that does not hold, built at
+// `off`, stops the program as a failed check of Part III A.2 does, at the
+// `.nika` line, with a message that names the proof and the compiler as at
+// fault. The prover here is right, so the wrong proof is made by hand: the
+// lowered Rust in the build's cache is edited so that the proved read
+// `xs[k]` reads `k + 1` (as #2720 did by hand), and the build is run again
+// over that cache entry.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn source() -> String {
+	return "fn pick(xs: ref Vec[i64], k: i64) -> i64 {\n    if k >= 0 && k < xs.len() {\n        return xs[k]\n    }\n    return 0\n}\n\nfn main() throws {\n    println(f\"{pick([1, 2, 3], 2)}\")\n}\n"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::create_dir("src", tmp)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\noptimization = \"remove-bounds-checks:off,remove-overflow-checks:off\"\n")
+	fs::write("src/main.nika", tmp, source())
+	let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
+	if built.code != 0 { println(built.stdout) }
+	let right = process::run(f"{dir}/target/nikaia/bin/p", [])
+	println(f"as proved: {right.stdout.trim()} (exit {right.code})")
+	let proved = "nikaia_std::proven::checked::read(&xs, (k) as usize)"
+	let mut edited = 0
+	for path in fs::walk("target/nikaia/cache", tmp) {
+		let name = f"target/nikaia/cache/{path.to_text()}"
+		let text = fs::read_to_string(name, tmp) catch { continue }
+		if text.contains(proved) {
+			fs::write(name, tmp, text.replace(proved, "nikaia_std::proven::checked::read(&xs, (k + 1) as usize)"))
+			edited += 1
+		}
+	}
+	println(f"cache entries edited: {edited > 0}")
+	// The same source written again: Cargo builds it once more, and the
+	// lowering is the cache entry's.
+	fs::write("src/main.nika", tmp, source())
+	let rebuilt = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
+	if rebuilt.code != 0 { println(rebuilt.stdout) }
+	let wrong = process::run(f"{dir}/target/nikaia/bin/p", [])
+	println(f"wrong: exit {wrong.code}")
+	// The scratch directory differs from run to run.
+	print(wrong.stderr.replace(f"{dir}/", ""))
+}

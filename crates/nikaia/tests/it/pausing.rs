@@ -216,7 +216,12 @@ fn a_recursive_pausing_call_is_boxed() {
     );
 
     assert!(rust.contains("async fn countdown"), "{rust}");
-    assert!(rust.contains("Box::pin(countdown(n - 1)).await"), "{rust}");
+    // `n - 1` is proved inside `i64` (`n > 0`): at `off` its safe twin tests
+    // it (ADR-prover-checks-v1 D14).
+    assert!(
+        rust.contains("Box::pin(countdown(nikaia_std::proven::checked::sub::<i64>(n, 1))).await"),
+        "{rust}"
+    );
     // The call from `main` closes no cycle, so it pays no allocation.
     assert!(rust.contains("countdown(3).await"), "{rust}");
     assert!(!rust.contains("Box::pin(countdown(3))"), "{rust}");

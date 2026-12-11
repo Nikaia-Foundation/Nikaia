@@ -87,6 +87,13 @@ pub struct EmitState {
 	pub proven_arithmetic: collections::BTreeMap[i64, String],
 	/// The negations whose overflow check the build drops, with the type.
 	pub proven_negations: collections::BTreeMap[i64, String],
+	/// **A proved index is tested where it stands** (ADR-prover-checks-v1
+	/// D14): at `remove-bounds-checks:off` its operation is the safe twin
+	/// `proven::checked::NAME`, at `on` the `unsafe` `proven::NAME`.
+	pub bounds_tested: bool,
+	/// So is a proved `+`, `-`, `*`, shift or negation at
+	/// `remove-overflow-checks:off`.
+	pub overflow_tested: bool,
 	/// **The method calls whose callee's precondition the bounds walk proved
 	/// where they stand** (ADR-269 D20, #776), by the receiver's node, with
 	/// the callee's key: each calls the entry that does not check it.
@@ -681,5 +688,30 @@ impl EmitState {
 			return "::core::result::Result"
 		}
 		return "Result"
+	}
+
+	/// **The path of a proved check's operation, opened** (ADR-prover-checks-v1
+	/// D4, D14): at `on` `nikaia_std::proven::`, inside the `unsafe` the proof
+	/// stands on; at `off` its safe twin `nikaia_std::proven::checked::`, which
+	/// tests the claim, and no `unsafe`. `overflow` names
+	/// `remove-overflow-checks`, else it is `remove-bounds-checks`.
+	fn open_proven(ref self, mut out: EmitOut, overflow: bool) -> String {
+		if self.proven_tested(overflow) {
+			return "nikaia_std::proven::checked::"
+		}
+		out.open_unsafe()
+		return "nikaia_std::proven::"
+	}
+
+	/// Closes what `open_proven` opened.
+	fn close_proven(ref self, mut out: EmitOut, overflow: bool) {
+		if !self.proven_tested(overflow) {
+			out.close_unsafe()
+		}
+	}
+
+	/// Whether the build tests a proved check rather than dropping it (D14).
+	fn proven_tested(ref self, overflow: bool) -> bool {
+		return if overflow { self.overflow_tested } else { self.bounds_tested }
 	}
 }

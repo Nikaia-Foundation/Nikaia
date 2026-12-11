@@ -94,12 +94,13 @@ fn emit_flow_is_whole(ty: ref String) -> bool {
 }
 
 /// **A `+`, `-` or `*` proved to stay inside its type** (ADR-prover-checks-v1 D10): the
-/// operation without its check, `debug_assert`ed, from `proven-index`.
+/// name of the operation in `proven-index`, without its check at `on` and
+/// tested by its twin at `off` (D14), after the path `open_proven` gives.
 fn emit_flow_proven(op: BinaryOp) -> String {
 	return match op {
-		BinaryOp::Add => "nikaia_std::proven::add",
-		BinaryOp::Sub => "nikaia_std::proven::sub",
-		else => "nikaia_std::proven::mul",
+		BinaryOp::Add => "add",
+		BinaryOp::Sub => "sub",
+		else => "mul",
 	}
 }
 
@@ -861,26 +862,24 @@ impl EmitState {
 			// `x & (ONES >> (64 - 8 * n))` is `x`'s low `8 * n` bits. It is
 			// `proven-index`'s, as every dropped check is (ADR-378 D2).
 			if op == BinaryOp::Shl || op == BinaryOp::Shr {
-				let shift = if op == BinaryOp::Shl { "nikaia_std::proven::shl" } else {
-					"nikaia_std::proven::shr"
-				}
-				out.open_unsafe()
-				out.push(f"{shift}::<{ty}>(")
+				let shift = if op == BinaryOp::Shl { "shl" } else { "shr" }
+				let proven = self.open_proven(out, true)
+				out.push(f"{proven}{shift}::<{ty}>(")
 				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
 				out.push(", (")
 				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
 				out.push(") as u32)")
-				out.close_unsafe()
+				self.close_proven(out, true)
 				return
 			}
 			let name = emit_flow_proven(op)
-			out.open_unsafe()
-			out.push(f"{name}::<{ty}>(")
+			let proven = self.open_proven(out, true)
+			out.push(f"{proven}{name}::<{ty}>(")
 			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
 			out.push(", ")
 			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
 			out.push(")")
-			out.close_unsafe()
+			self.close_proven(out, true)
 			return
 		}
 		// Parenthesised only where precedence needs it: the operators mean the same

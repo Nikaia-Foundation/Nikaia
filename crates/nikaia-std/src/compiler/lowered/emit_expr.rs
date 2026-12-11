@@ -623,11 +623,11 @@ impl EmitState {
         }
         if negation && self.proven_negations.contains_key(&node_key(node)) {
             let ty = nikaia_std::block::Text::from(nikaia_std::index::or(self.proven_negations.get(&node_key(node)), || "").to_string());
-            out.open_unsafe();
-            out.push(&format!("nikaia_std::proven::neg::<{}>(", ty));
+            let proven = self.open_proven(out, true);
+            out.push(&format!("{}neg::<{}>(", proven, ty));
             self.emit_expr(world, walk, out, host, operand, depth, flow, scope)?;
             out.push(")");
-            out.close_unsafe();
+            self.close_proven(out, true);
             return Ok(());
         }
         out.push(&unary_op(&op));

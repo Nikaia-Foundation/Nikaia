@@ -1,0 +1,4 @@
+as proved: 3 (exit 0)
+cache entries edited: true
+wrong: exit 101
+src/main.nika:3: the program stopped: the compiler proved this index inside the list and it does not hold: 3 of 3 (a defect of the compiler, not of the program)

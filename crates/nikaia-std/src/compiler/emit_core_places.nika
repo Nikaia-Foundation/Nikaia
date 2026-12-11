@@ -854,11 +854,11 @@ impl EmitState {
 				else => {},
 			}
 			out.push("(*")
-			out.open_unsafe()
+			let proven = self.open_proven(out, false)
 			if lent_on {
-				out.push("nikaia_std::proven::slot(&mut *")
+				out.push(f"{proven}slot(&mut *")
 			} else {
-				out.push("nikaia_std::proven::slot(&mut ")
+				out.push(f"{proven}slot(&mut ")
 			}
 			self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
 			out.push(", (")
@@ -877,7 +877,7 @@ impl EmitState {
 				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
 			}
 			out.push(") as usize)")
-			out.close_unsafe()
+			self.close_proven(out, false)
 			out.push(")")
 			return
 		}

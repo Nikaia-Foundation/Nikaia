@@ -467,8 +467,8 @@ impl EmitState {
         if deref && !slicing && !shares { out.push("*"); }
         let nested = self.emit_read_nested(world, &walk, &scope.function, base);
         if !slicing && self.proven_indices.contains(&node_key(base)) && self.map_key(index, false).is_none() {
-            out.open_unsafe();
-            out.push("nikaia_std::proven::read(");
+            let proven = self.open_proven(out, false);
+            out.push(&format!("{}read(", proven));
             if nested { self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)?; } else {
                 out.push("&");
                 self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
@@ -476,7 +476,7 @@ impl EmitState {
             out.push(", (");
             if only_literals(index) { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)?; } else { self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?; }
             out.push(") as usize)");
-            out.close_unsafe();
+            self.close_proven(out, false);
             if self.reads_through_handle(world, &walk, &scope.function, base) { out.push(".get()"); }
             if shares { out.push(".clone()"); }
             return Ok(());
@@ -485,15 +485,15 @@ impl EmitState {
             match index {
                 Expr::Range { start, end, inclusive, .. } => {
                     let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
-                    out.open_unsafe();
-                    out.push("nikaia_std::proven::cut(&");
+                    let proven = self.open_proven(out, false);
+                    out.push(&format!("{}cut(&", proven));
                     self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
                     out.push(", (");
                     if only_literals(start) { self.emit_expr(world, walk, out, host, start, depth, flow.inferred(), scope)?; } else { self.emit_expr(world, walk, out, host, start, depth, flow, scope)?; }
                     out.push(") as usize, (");
                     if only_literals(end) { self.emit_expr(world, walk, out, host, end, depth, flow.inferred(), scope)?; } else { self.emit_expr(world, walk, out, host, end, depth, flow, scope)?; }
                     if inclusive { out.push(") as usize + 1)"); } else { out.push(") as usize)"); }
-                    out.close_unsafe();
+                    self.close_proven(out, false);
                     return Ok(());
                 },
                 _ => { },

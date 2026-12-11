@@ -57,9 +57,9 @@ pub(crate) fn emit_flow_is_whole(ty: &str) -> bool {
 
 pub(crate) fn emit_flow_proven(op: &BinaryOp) -> String {
     match op {
-        BinaryOp::Add => String::from("nikaia_std::proven::add"),
-        BinaryOp::Sub => String::from("nikaia_std::proven::sub"),
-        _ => String::from("nikaia_std::proven::mul"),
+        BinaryOp::Add => String::from("add"),
+        BinaryOp::Sub => String::from("sub"),
+        _ => String::from("mul"),
     }
 }
 
@@ -438,24 +438,24 @@ impl EmitState {
         if self.proven_arithmetic.contains_key(&site) && !wide.widen && !wide.inferred {
             let ty = nikaia_std::block::Text::from(nikaia_std::index::or(self.proven_arithmetic.get(&site), || "").to_string());
             if op == BinaryOp::Shl || op == BinaryOp::Shr {
-                let shift = if op == BinaryOp::Shl { "nikaia_std::proven::shl" } else { "nikaia_std::proven::shr" };
-                out.open_unsafe();
-                out.push(&format!("{}::<{}>(", shift, ty));
+                let shift = if op == BinaryOp::Shl { "shl" } else { "shr" };
+                let proven = self.open_proven(out, true);
+                out.push(&format!("{}{}::<{}>(", proven, shift, ty));
                 self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
                 out.push(", (");
                 self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)?;
                 out.push(") as u32)");
-                out.close_unsafe();
+                self.close_proven(out, true);
                 return Ok(());
             }
             let name = emit_flow_proven(&op);
-            out.open_unsafe();
-            out.push(&format!("{}::<{}>(", name, ty));
+            let proven = self.open_proven(out, true);
+            out.push(&format!("{}{}::<{}>(", proven, name, ty));
             self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
             out.push(", ");
             self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)?;
             out.push(")");
-            out.close_unsafe();
+            self.close_proven(out, true);
             return Ok(());
         }
         let here = precedence(&op);

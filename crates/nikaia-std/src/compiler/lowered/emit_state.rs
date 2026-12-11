@@ -40,6 +40,8 @@ pub struct EmitState {
     pub proven_indices: collections::BTreeSet<i64>,
     pub proven_arithmetic: collections::BTreeMap<i64, String>,
     pub proven_negations: collections::BTreeMap<i64, String>,
+    pub bounds_tested: bool,
+    pub overflow_tested: bool,
     pub proven_calls: collections::BTreeMap<i64, String>,
     pub cleaned_types: collections::BTreeSet<String>,
     pub shared: collections::BTreeMap<String, Count>,
@@ -217,5 +219,12 @@ impl EmitState {
         if self.prelude_taken.contains("Result") { return String::from("::core::result::Result"); }
         String::from("Result")
     }
+    pub(crate) fn open_proven(&self, out: &mut EmitOut, overflow: bool) -> String {
+        if self.proven_tested(overflow) { return String::from("nikaia_std::proven::checked::"); }
+        out.open_unsafe();
+        String::from("nikaia_std::proven::")
+    }
+    pub(crate) fn close_proven(&self, out: &mut EmitOut, overflow: bool) { if !self.proven_tested(overflow) { out.close_unsafe(); } }
+    pub(crate) fn proven_tested(&self, overflow: bool) -> bool { if overflow { self.overflow_tested } else { self.bounds_tested } }
 }
 
