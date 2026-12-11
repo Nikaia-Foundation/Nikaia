@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1701] — 2026-12-11
+
+**an if without else has no value**
+- Checker: an `if` without `else` is `()` instead of `?` (Part I 3.2); `let x: i64 = if c { 1 }` is NK1103 instead of a rustc error.
+
 ## [0.0.1700] — 2026-12-11
 
 **one list of the integers a program writes**
