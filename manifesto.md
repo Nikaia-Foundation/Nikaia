@@ -331,9 +331,6 @@ the run-time checks it has proved ([Contracts](guide/contracts.md)). And two cal
 that would change the same value at once are refused at compile time
 ([Spec Part II](docs/specification/20-nikaia-advance.md)).
 
-Where Nikaia loses a measurement, the measurement says so and names what is known of the cause
-([benches/game](benches/game/README.md)).
-
 ---
 
 ## 8. A Language for the Age of Generated Code

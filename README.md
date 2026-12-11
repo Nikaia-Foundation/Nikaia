@@ -147,14 +147,15 @@ shows, without collector pauses, and can spread their work over every core.
 
 - On the One Billion Row Challenge, counted with callgrind
   ([benches/brc](benches/brc/README.md)) at the baseline CPU level, Nikaia's safe program
-  already does less work than the fastest Rust a person wrote, and mispredicts a third as many
+  already does less work than the fastest Rust a person wrote, and mispredicts far fewer
   branches. The figures are in the
   [1BRC study](https://nikaia-lang.org/fast/against-tuned-rust.html), how they are taken in
   that README.
 - Programs from the Computer Language Benchmarks Game, each counted against the fastest
   Rust entry published there (for k-nucleotide the fastest without an unmaintained crate),
-  are in [benches/game](benches/game/README.md), with the rows where Nikaia loses, what is
-  known of their causes and the commit whose lock the Rust was built with.
+  are counted every day on the
+  [performance page](https://nikaia-lang.org/research/performance/); how, is in
+  [benches/game](benches/game/README.md).
 - How many threads run your code is set when the program starts, one included, and the
   code does not change. One build serves every number, set in `nikaia-runtime.toml`:
 
