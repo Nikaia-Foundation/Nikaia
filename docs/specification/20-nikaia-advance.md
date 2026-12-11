@@ -320,7 +320,7 @@ any shape walk is.
 
 **In an arm of a `match` on a kind, a value of the matched type has the arm's
 type** ([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md) D10): in `Text` it is
-text, in `I64` an `i64`, in `Struct(s)` an `s`, in `List(it)` a `Vec[it]`; in
+text, in `Bytes` bytes, in `I64` an `i64`, in `Struct(s)` an `s`, in `List(it)` a `Vec[it]`; in
 `Opaque`, `Tuple`, `Fn` and `else` it stays the parameter's type. Nothing runs
 for it: the copy for a type holds only the arm it takes.
 

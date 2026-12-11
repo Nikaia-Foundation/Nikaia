@@ -220,7 +220,7 @@ fn size[K](k: K) -> i64 sync {
 ```
 
 In `Text` a value of type `K` is text, of the access it has (a view stays a
-view, D8); in `I64` it is an `i64`, and in every scalar arm the scalar the
+view, D8); in `Bytes` it is bytes, likewise; in `I64` it is an `i64`, and in every scalar arm the scalar the
 kind names; in `Struct(s)` it is an `s`, in `Enum(e)` an `e`, in `List(it)` a
 `Vec[it]`, in `Maybe(a)` an `a?`, in `Map(k, v)` a `HashMap[k, v]`, in
 `Array(a, n)` an `Array[a, n]`. In `Opaque(t)`, `Tuple(parts)`, `Fn(f)` and
