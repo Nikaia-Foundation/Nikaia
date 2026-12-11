@@ -1,0 +1,17 @@
+// Known defect: A trait method on i64 converts self with as without dereferencing it (#3562)
+trait Words {
+	fn words(self) -> u64 sync
+}
+
+impl Words for i64 {
+	fn words(self) -> u64 sync { return self as u64 }
+}
+
+fn first[K: Words](k: ref K) -> u64 sync {
+	return k.words()
+}
+
+fn main() throws {
+	let n = 7
+	println(f"{first(n)}")
+}
