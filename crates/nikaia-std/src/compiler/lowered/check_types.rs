@@ -3,6 +3,8 @@
 
 pub(crate) fn a_number_name(name: &str) -> bool { name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize" || name == "f32" || name == "f64" }
 
+pub(crate) fn an_integer_name(name: &str) -> bool { a_number_name(name) && name != "f32" && name != "f64" }
+
 pub(crate) fn a_float_type(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, args, .. } => args.is_empty() && (name == "f32" || name == "f64"),

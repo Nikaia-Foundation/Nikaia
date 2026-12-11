@@ -1462,7 +1462,7 @@ pub(crate) fn nullable_fits(found: &Ty, wanted: &Ty) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn open_integer_fits(place: &Ty) -> bool {
     match place {
-        Ty::Named { name, args, .. } => args.is_empty() && (name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize"),
+        Ty::Named { name, args, .. } => args.is_empty() && an_integer_name(name),
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); open_integer_fits(inner) },
         Ty::Var { .. } => true,
         Ty::Unknown | Ty::OpenInteger => true,
