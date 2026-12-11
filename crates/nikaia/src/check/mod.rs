@@ -885,8 +885,20 @@ pub fn check_result_from(
 ) {
     let view = parsed_view_of(parsed);
     let inferred = match results {
-        Some(package) => crate::views::result_sources_inferred_in(parsed, own, library, package),
-        None => crate::views::result_sources_inferred(parsed, own, library),
+        Some(package) => crate::views::result_sources_inferred_in(
+            parsed,
+            own,
+            library,
+            package,
+            &checked.facts.let_types,
+        ),
+        None => crate::views::result_sources_inferred_in(
+            parsed,
+            own,
+            library,
+            &crate::views::result_package(parsed, own, library),
+            &checked.facts.let_types,
+        ),
     };
     let found = nikaia_std::compiler::check_result_from::result_from_check(&view, &inferred);
     checked.findings.extend(found);

@@ -1551,6 +1551,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let pair = check_core_stmt_received_on(&state, world, value);
         if pair.is_some() { state.flow.received_items.insert(id, nikaia_std::index::or(pair, || -1)); }
     }
+    if ty.is_none() && names.len() == 1 && shape.is_empty() { state.facts.let_types.insert(id_of(value) as i64, bound.clone()); }
     let mut local = CheckLocal::free(name, bound, id);
     if !mutable && element_read.is_some() && (state.does_not_copy(world, &local.ty) || viewed_past_a_jump) { local.view_of = nikaia_std::block::Text::from(nikaia_std::index::or(element_read.as_deref(), || "").to_string()); }
     if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.an_element_of_a_made_list(world, value) { state.flow.made_elements.insert(local.id); }

@@ -527,6 +527,11 @@ pub struct CheckFacts {
 	/// so a nullable view it is lent to opens nothing.
 	pub map_gets: collections::BTreeSet[i64],
 	pub copied_reads: collections::BTreeSet[i64],
+	/// **What a `let` with no type written binds its name to**, by the
+	/// let's value: the type the check found, so the view analysis
+	/// (`views.nika`) reads a local's type rather than assuming it may hold
+	/// a view.
+	pub let_types: collections::BTreeMap[i64, Ty],
 	pub text_in_lists: collections::BTreeSet[i64],
 	pub owned_patterns: collections::BTreeSet[i64],
 	/// **A view of text handed to a pattern of `str`** (#490), by the
@@ -1435,6 +1440,7 @@ impl CheckFacts {
 			async_abandoned: collections::BTreeMap(),
 			async_received: collections::BTreeSet(),
 			copied_reads: collections::BTreeSet(),
+			let_types: collections::BTreeMap(),
 			text_in_lists: collections::BTreeSet(),
 			owned_patterns: collections::BTreeSet(),
 			view_patterns: collections::BTreeSet(),
