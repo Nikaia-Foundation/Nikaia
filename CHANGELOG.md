@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1695] — 2026-12-11
+
+**Checker: open numbers in floats, locks and returns**
+- An integer beside a float (`x * 2` for an `f64` `x`) is NK1199 again; an open number copies by value, so a lock's block that hands back its view of one hands back the number; a lambda ending in `return x * 2` over open numbers hands back an open number; a list mixing a number literal and text names it `a number`.
+
 ## [0.0.1694] — 2026-12-11
 
 **Checker: open numbers as a claim, grammar entries and text patterns**
