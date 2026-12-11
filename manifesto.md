@@ -313,23 +313,7 @@ binary goes where you put it.
 
 ---
 
-## 7. How It Compares
-
-| | Python / TS | Go | Rust | **Nikaia** |
-| :--- | :--- | :--- | :--- | :--- |
-| Async in the type system | colours functions | invisible (goroutines) | colours functions | invisible |
-| Memory management | GC | GC | ownership, manual annotations | ownership, inferred |
-| Pause times | GC pauses | GC pauses | none | none |
-| Thread-safe vs single-thread types | n/a | n/a | you choose `Rc`/`Arc` | one type, the compiler decides |
-| Data-race protection | none / GIL | detector at runtime | compile time | compile time |
-| Deadlock protection | none | none | none | `access_all` ordering |
-| Embedded DSLs | strings / metaprogramming | none | proc macros over Rust tokens | scannerless grammars in the language |
-| Single-core / multi-core | one runtime | one runtime | you build it | one setting |
-| Maturity | production | production | production | pre-alpha |
-
-In the last row Nikaia is behind, and only time changes that.
-
-### A goal, and the evidence so far
+## 7. A Goal, and the Evidence So Far
 
 This manifesto says what Nikaia wants and why. It does not report what works today, which is in
 the [status and roadmap](docs/project_status_and_roadmap.md) and in the
