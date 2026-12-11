@@ -448,6 +448,12 @@ impl CheckState {
 		// **Handed the items of a walk of an open number, it is that number**
 		// (ADR-285 D34, #594), as a `for` binding over its list is.
 		let opened = self.flow.open_params.remove(local.name)
+		// **Handed a slice of such a walk, it is a list of that number**
+		// (ADR-285 D34), as a name bound to the list is.
+		let listed = self.flow.open_list_params.remove(local.name)
+		if listed != null && open_slice_of_numbers(local.ty.unseen()) {
+			self.flow.open_elements.insert(local.id, listed ?? 0)
+		}
 		// **Handed a lent item, a tuple is a view of the walk's** (#626): a
 		// `let` that takes it apart binds views, a number among them read out.
 		// **A text handed so is a view of it** (#688), whose depth below

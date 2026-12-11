@@ -710,6 +710,9 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     state.flow.walk_open = None;
     let walk_item: Option<i64> = state.flow.walk_item;
     state.flow.walk_item = None;
+    let walk_slices: Option<i64> = state.flow.walk_slices;
+    state.flow.walk_slices = None;
+    if walk_slices.is_some() { state.flow.open_slice_walks.insert(id_of(expr) as i64, nikaia_std::index::or(walk_slices, || 0)); }
     if walk_item.is_some() {
         state.flow.open_items.insert(id_of(expr) as i64, nikaia_std::index::or(walk_item, || 0));
         let typed = state.open_number_typed(world, expr);

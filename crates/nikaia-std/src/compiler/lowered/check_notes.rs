@@ -222,6 +222,8 @@ impl CheckState {
         if changes { local.changing = true; }
         if asked { local.without_mut = Some(CheckImmutable { at: span.clone(), kind: CheckKind::Parameter, over: String::from("") }); }
         let opened = self.flow.open_params.remove(nikaia_std::index::as_text(&local.name));
+        let listed = self.flow.open_list_params.remove(nikaia_std::index::as_text(&local.name));
+        if listed.is_some() && open_slice_of_numbers(&local.ty.unseen()) { self.flow.open_elements.insert(local.id, nikaia_std::index::or(listed, || 0)); }
         if self.flow.lent_params.remove(nikaia_std::index::as_text(&local.name)) {
             if a_tuple(&local.ty) { local.lent = true; }
             if check_owned_text(&local.ty) { self.flow.lent_text_params.insert(local.id); }

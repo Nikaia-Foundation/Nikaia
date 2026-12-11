@@ -1285,6 +1285,8 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let items: Option<i64> = state.open_items_of(world, receiver);
     let outer_params = state.flow.open_params.copy_owned();
     state.flow.open_params = state.open_walk_params(world, contract, args, items);
+    let outer_list_params = state.flow.open_list_params.copy_owned();
+    state.flow.open_list_params = state.open_list_walk_params(world, contract, receiver, args);
     state.open_walk_copied_params(contract, args, items);
     let outer_lent = state.flow.lent_params.copy_owned();
     state.flow.lent_params = state.lent_walk_params(world, contract, entry, receiver, args);
@@ -1404,6 +1406,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         check_core_fold_form(state, world, unsafe { nikaia_std::proven::read(&args, (2) as usize) }, unsafe { nikaia_std::proven::read(&found, (2) as usize) }, &acc, "Par::fold", "merge", span);
     }
     state.flow.open_params = outer_params;
+    state.flow.open_list_params = outer_list_params;
     state.flow.lent_params = outer_lent;
     state.open_walk_result(world, contract, args, items);
     state.flow.walk_lent = state.a_walk_that_lends(contract, receiver);

@@ -4463,6 +4463,13 @@ fn check_core_stmt_for[H: CheckHost](
 		Expr::Field { .. } => state.open_list_of(world, iter),
 		else => null,
 	}
+	// **A walk of slices of such a list binds each slice as a list of its
+	// number** (ADR-285 D34): `for w in xs.windows(2) { for x in w { .. } }`.
+	let sliced: i64? = state.flow.open_slice_walks[id_of(iter) as i64]
+	if bindings.len() == 1 && frame.len() > 0 && sliced != null
+		&& open_slice_of_numbers(frame[0].ty.unseen()) {
+			state.flow.open_elements.insert(frame[0].id, state.open_root(sliced ?? 0))
+		}
 	if bindings.len() == 1 && frame.len() > 0 && walked != null {
 		let list = walked ?? (0, 0)
 		if list.1 == 1 && frame[0].ty.is_open() {

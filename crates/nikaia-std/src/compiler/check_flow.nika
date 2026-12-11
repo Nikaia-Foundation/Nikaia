@@ -468,6 +468,16 @@ pub struct CheckFlow {
 	/// The parameters of a lambda the call being walked hands such items to,
 	/// by name, and the entry of `open_numbers` each is bound to.
 	pub open_params: collections::BTreeMap[String, i64],
+	/// **A walk whose items are slices of a list written in numbers**
+	/// (ADR-285 D34): `xs.windows(n)` of `xs = [1, 2, 3]`, by the call, and
+	/// the entry of `open_numbers` the slices' elements are one of.
+	pub open_slice_walks: collections::BTreeMap[i64, i64],
+	/// The parameters of a lambda such a walk hands its slices to, by name:
+	/// each is bound as a list of that open number.
+	pub open_list_params: collections::BTreeMap[String, i64],
+	/// What the method call just checked hands back: a walk of slices of
+	/// this open number.
+	pub walk_slices: i64?,
 	/// What the method call just checked hands back: a walk of this open
 	/// number, and whether as views of it.
 	pub walk_open: i64?,
@@ -792,6 +802,9 @@ impl CheckFlow {
 			open_walks: collections::BTreeMap(),
 			open_items: collections::BTreeMap(),
 			open_params: collections::BTreeMap(),
+			open_slice_walks: collections::BTreeMap(),
+			open_list_params: collections::BTreeMap(),
+			walk_slices: null,
 			walk_open: null,
 			walk_view: false,
 			walk_item: null,

@@ -992,6 +992,25 @@ fn open_walk_an_item(ty: ref Ty, held: ref String) -> bool sync {
 	}
 }
 
+/// Whether a type is a slice of the item (`windows`, `chunks`): a view of
+/// several of the walk's items at once.
+fn open_walk_a_slice(ty: ref Ty, held: ref String) -> bool sync {
+	return match ty {
+		Ty::Pointed { item, slice, .. } => slice && (open_walk_named(item) ?? "") == held,
+		else => false,
+	}
+}
+
+/// Whether a type is one list of open numbers: `Vec[?]` or a slice of them,
+/// what a walk of slices hands (`windows`).
+fn open_slice_of_numbers(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Pointed { item, slice, .. } => slice && item.is_open(),
+		Ty::Named { name, args, .. } => name == "Vec" && args.len() == 1 && args[0].is_open(),
+		else => false,
+	}
+}
+
 fn open_walk_made(ty: ref Ty) -> Ty? sync {
 	return match ty {
 		Ty::Seq { item, .. } => item.clone(),
@@ -1171,6 +1190,34 @@ impl CheckState {
 		return out
 	}
 
+	/// **A lambda handed slices of an open number is handed lists of it**
+	/// (ADR-285 D34): `windows(n).map(fn(w) { for x in w { .. } })` over
+	/// `[1, 2, 3]`, each parameter the signature types as the item, by name.
+	fn open_list_walk_params(
+		ref self,
+		world: ref CheckWorld,
+		contract: ref FnContract,
+		receiver: ref Expr,
+		args: ref Vec[Expr],
+	) -> collections::BTreeMap[String, i64] sync {
+		let mut out: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		let walked = self.flow.open_slice_walks[id_of(receiver) as i64] ?? return out
+		let number = self.open_root(walked)
+		let signature = contract.signature ?? return out
+		let held = open_walk_variable(signature) ?? return out
+		let arguments = call_arguments(signature)
+		let mut at = 0
+		for arg in args {
+			if at < arguments.len() as i64 {
+				for name in open_walk_item_params(world, arg, arguments[at].1, held) {
+					out.insert(name, number)
+				}
+			}
+			at += 1
+		}
+		return out
+	}
+
 	/// **A lambda handed a view of an open number's item takes it out**
 	/// (#1748): the parameter is the number (`open_walk_params`), and the
 	/// language below hands a `&T`, so the lowering writes the pattern `&a`.
@@ -1229,6 +1276,7 @@ impl CheckState {
 		self.flow.walk_open = null
 		self.flow.walk_view = false
 		self.flow.walk_item = null
+		self.flow.walk_slices = null
 		let number: i64 = items ?? return
 		let signature = contract.signature ?? return
 		let result: Ty = signature.result?.clone() ?? return
@@ -1240,6 +1288,12 @@ impl CheckState {
 			return
 		}
 		let made: Ty = open_walk_made(result) ?? return
+		// **A walk of slices of the items** (`windows`, `chunks`): each slice
+		// is a list of the same open number.
+		if open_walk_a_slice(made, item_held) {
+			self.flow.walk_slices = self.open_root(number)
+			return
+		}
 		let name = open_walk_named(made) ?? return
 		let view = open_walk_a_view(made)
 		let held = open_walk_variable(signature) ?? return

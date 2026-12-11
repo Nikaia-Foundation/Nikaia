@@ -2270,6 +2270,8 @@ fn check_core_call_on_described[H: CheckHost](
 	let items: i64? = state.open_items_of(world, receiver)
 	let outer_params = state.flow.open_params.clone()
 	state.flow.open_params = state.open_walk_params(world, contract, args, items)
+	let outer_list_params = state.flow.open_list_params.clone()
+	state.flow.open_list_params = state.open_list_walk_params(world, contract, receiver, args)
 	state.open_walk_copied_params(contract, args, items)
 	// **And a lambda handed a lent item is lent it** (#626).
 	let outer_lent = state.flow.lent_params.clone()
@@ -2488,6 +2490,7 @@ fn check_core_call_on_described[H: CheckHost](
 		check_core_fold_form(state, world, args[2], found[2], acc, "Par::fold", "merge", span)
 	}
 	state.flow.open_params = outer_params
+	state.flow.open_list_params = outer_list_params
 	state.flow.lent_params = outer_lent
 	state.open_walk_result(world, contract, args, items)
 	state.flow.walk_lent = state.a_walk_that_lends(contract, receiver)

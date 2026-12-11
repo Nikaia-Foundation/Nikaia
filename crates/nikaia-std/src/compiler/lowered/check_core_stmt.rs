@@ -2492,6 +2492,8 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         Expr::Field { .. } => state.open_list_of(world, iter),
         _ => None,
     };
+    let sliced: Option<i64> = (*nikaia_std::index::get(&state.flow.open_slice_walks, &(id_of(iter) as i64))).copied();
+    if bindings.len() == 1 && !frame.is_empty() && sliced.is_some() && open_slice_of_numbers(&unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.unseen()) { state.flow.open_elements.insert(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id, state.open_root(nikaia_std::index::or(sliced, || 0))); }
     if bindings.len() == 1 && !frame.is_empty() && walked.is_some() {
         let list = nikaia_std::index::or(walked, || (0, 0));
         if list.1 == 1 && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() {

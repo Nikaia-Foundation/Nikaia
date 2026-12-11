@@ -688,6 +688,25 @@ pub(crate) fn open_walk_an_item(ty: &Ty, held: &str) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn open_walk_a_slice(ty: &Ty, held: &str) -> bool {
+    match ty {
+        Ty::Pointed { item, slice, .. } => { let item = nikaia_std::boxed::open(item); let slice = *slice; slice && nikaia_std::index::or(open_walk_named(item), || "".into()) == held },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn open_slice_of_numbers(ty: &Ty) -> bool {
+    match ty {
+        Ty::Pointed { item, slice, .. } => { let item = nikaia_std::boxed::open(item); let slice = *slice; slice && item.is_open() },
+        Ty::Named { name, args, .. } => name == "Vec" && args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open(),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn open_walk_made(ty: &Ty) -> Option<Ty> {
     match ty {
         Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); Some(item.clone()) },
@@ -711,7 +730,6 @@ pub(crate) fn open_walk_hands_back(ty: &Ty, name: &str) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn open_walk_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, ty: &Ty, held: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let types: Vec<Ty> = match ty {
@@ -800,6 +818,22 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn open_list_walk_params(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, receiver: &Expr, args: &[Expr]) -> collections::BTreeMap<String, i64> {
+        let mut out: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+        let walked = match *nikaia_std::index::get(&self.flow.open_slice_walks, &(id_of(receiver) as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return out };
+        let number = self.open_root(walked);
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
+        let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return out };
+        let arguments = call_arguments(signature);
+        let mut at: i64 = 0;
+        for arg in args.iter() {
+            if at < arguments.len() as i64 { for name in open_walk_item_params(world, arg, &unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1, &held) { out.insert(name, number); } }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn open_walk_copied_params(&mut self, contract: &FnContract, args: &[Expr], items: Option<i64>) {
         if items.is_none() { return; }
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -834,6 +868,7 @@ impl CheckState {
         self.flow.walk_open = None;
         self.flow.walk_view = false;
         self.flow.walk_item = None;
+        self.flow.walk_slices = None;
         let number: i64 = match items { Some(__nikaia_value) => __nikaia_value, None => return };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let result: Ty = match match signature.result.as_ref() {
@@ -846,6 +881,10 @@ impl CheckState {
             return;
         }
         let made: Ty = match open_walk_made(&result) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if open_walk_a_slice(&made, &item_held) {
+            self.flow.walk_slices = Some(self.open_root(number));
+            return;
+        }
         let name = match open_walk_named(&made) { Some(__nikaia_value) => __nikaia_value, None => return };
         let view = open_walk_a_view(&made);
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return };

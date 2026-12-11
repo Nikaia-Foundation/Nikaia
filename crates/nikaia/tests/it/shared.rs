@@ -606,9 +606,10 @@ fn main() throws {
 fn a_transfer_between_two_locks_lowers_at_both_settings() {
     let rust = lowered("two-locks", TRANSFER, &[]);
     // The locks go in by reference and the block is the last argument -
-    // which is what the trailing-lambda rule already made of it.
+    // which is what the trailing-lambda rule already made of it. Both hold
+    // numbers, which copy, so the block works on copies (ADR-327 D11).
     assert!(
-        rust.contains("nikaia_std::lock::update_all(&konto_a, &konto_b, |von, nach|"),
+        rust.contains("nikaia_std::lock::update_all_copied(&konto_a, &konto_b, |von, nach|"),
         "{rust}"
     );
 }

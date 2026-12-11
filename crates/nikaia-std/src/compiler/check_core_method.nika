@@ -1176,6 +1176,11 @@ fn check_core_method_called[H: CheckHost](
 	state.flow.walk_open = null
 	let walk_item: i64? = state.flow.walk_item
 	state.flow.walk_item = null
+	let walk_slices: i64? = state.flow.walk_slices
+	state.flow.walk_slices = null
+	if walk_slices != null {
+		state.flow.open_slice_walks.insert(id_of(expr) as i64, walk_slices ?? 0)
+	}
 	if walk_item != null {
 		state.flow.open_items.insert(id_of(expr) as i64, walk_item ?? 0)
 		// The language below infers no type for what `sum` hands back: the
