@@ -9,6 +9,15 @@ pub struct EmitMapEntry {
     pub unit: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EmitCheck {
+    pub at: i64,
+    pub what: String,
+    pub proved: bool,
+}
+
+pub fn emit_out_checks_placed(checks: &mut Vec<EmitCheck>, by: i64) { for check in checks.iter_mut() { (*check).at += by; } }
+
 pub fn emit_out_locate(entries: &[EmitMapEntry], offset: i64) -> Option<EmitMapEntry> {
     match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match entries.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&entry| { entry.start <= offset && offset < entry.end }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -29,10 +38,11 @@ pub struct EmitOut {
     pub buf: String,
     pub entries: Vec<EmitMapEntry>,
     pub unsafe_depth: i64,
+    pub checks: Vec<EmitCheck>,
 }
 
 impl EmitOut {
-    pub fn empty() -> EmitOut { EmitOut { buf: String::from(""), entries: vec![], unsafe_depth: 0 } }
+    pub fn empty() -> EmitOut { EmitOut { buf: String::from(""), entries: vec![], unsafe_depth: 0, checks: vec![] } }
     pub fn push(&mut self, text: &str) { self.buf.push_str(text); }
     pub(crate) fn open_unsafe(&mut self) {
         if self.unsafe_depth == 0 { self.buf.push_str("unsafe { "); }
@@ -68,6 +78,7 @@ impl EmitOut {
         false
     }
     pub fn mark(&self) -> i64 { self.buf.len() as i64 }
+    pub(crate) fn check(&mut self, what: &str, proved: bool) { self.checks.push(EmitCheck { at: self.buf.len() as i64, what: nikaia_std::block::Text::from(what.to_string()), proved }); }
     pub fn record(&mut self, span: &Span, start: i64) {
         let end = self.buf.len() as i64;
         self.entries.push(EmitMapEntry { start, end, source: Span { start: span.start, end: span.end }, unit: 0 });
@@ -77,10 +88,13 @@ impl EmitOut {
             if (*entry).start >= at { (*entry).start += by; }
             if (*entry).end >= at { (*entry).end += by; }
         }
+        for check in self.checks.iter_mut() { if (*check).at >= at { (*check).at += by; } }
     }
     pub(crate) fn take_lend(&mut self) -> bool {
         if self.buf.ends_with('&') && !self.buf.ends_with("&&") {
             self.buf.pop();
+            let end = self.buf.len() as i64;
+            for check in self.checks.iter_mut() { if (*check).at > end { (*check).at = end; } }
             return true;
         }
         false
@@ -114,6 +128,7 @@ impl EmitOut {
             let entry = *entry;
             self.entries.push(EmitMapEntry { start: entry.start + offset, end: entry.end + offset, source: Span { start: entry.source.start, end: entry.source.end }, unit: entry.unit });
         }
+        for check in inner.checks.iter() { self.checks.push(EmitCheck { at: check.at + offset, what: nikaia_std::block::Text::from(check.what.to_string()), proved: check.proved }); }
         self.buf.push_str({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&text, __nikaia_at) } });
     }
     pub fn append(&mut self, other: &EmitOut) {
@@ -123,6 +138,7 @@ impl EmitOut {
             let entry = *entry;
             self.entries.push(EmitMapEntry { start: entry.start + offset, end: entry.end + offset, source: entry.source, unit: entry.unit });
         }
+        for check in other.checks.iter() { self.checks.push(EmitCheck { at: check.at + offset, what: nikaia_std::block::Text::from(check.what.to_string()), proved: check.proved }); }
     }
 }
 

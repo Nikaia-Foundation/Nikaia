@@ -2,8 +2,7 @@
 //! ([ADR-378](../../../docs/specification/adr/adr-378.md)): with every
 //! `remove-*` off it holds no `unsafe` the program text does not, and with
 //! them on each one it adds is a call into `nikaia_std::proven`, which asserts
-//! the dropped check in a debug build; off, a proved check is a call into its
-//! safe twin `nikaia_std::proven::checked` (ADR-prover-checks-v1 D14).
+//! the dropped check in a debug build.
 
 use crate::common;
 #[allow(unused_imports)]
@@ -72,13 +71,6 @@ fn lowered(name: &str, source: &str, optimization: Option<&str>) -> String {
 fn with_every_switch_off_the_emitted_code_holds_no_unsafe() {
     let rust = lowered("unsafe-off", DROPPED, Some(OFF));
     assert_eq!(rust.matches("unsafe").count(), 0, "{rust}");
-    // Each proved check is tested by its safe twin (ADR-prover-checks-v1 D14).
-    for operation in ["read", "array", "add", "shr", "neg"] {
-        assert!(
-            rust.contains(&*format!("nikaia_std::proven::checked::{operation}")),
-            "no proven::checked::{operation}:\n{rust}"
-        );
-    }
     let rust = lowered("unsafe-off-vouched", VOUCHED, Some(OFF));
     assert_eq!(rust.matches("unsafe").count(), 0, "{rust}");
 }

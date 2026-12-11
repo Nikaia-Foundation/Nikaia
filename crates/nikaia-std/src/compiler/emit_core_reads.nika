@@ -1039,8 +1039,8 @@ impl EmitState {
 		if !slicing
 			&& self.proven_indices.contains(node_key(base))
 			&& self.map_key(index, false) == null {
-				let proven = self.open_proven(out, false)
-				out.push(f"{proven}read(")
+				out.open_unsafe()
+				out.push("nikaia_std::proven::read(")
 				if nested {
 					self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)
 				} else {
@@ -1063,7 +1063,7 @@ impl EmitState {
 					self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
 				}
 				out.push(") as usize)")
-				self.close_proven(out, false)
+				out.close_unsafe()
 				if self.reads_through_handle(world, walk, scope.function, base) {
 					out.push(".get()")
 				}
@@ -1081,8 +1081,8 @@ impl EmitState {
 			&& !self.reads_through_handle(world, walk, scope.function, base) {
 				match index {
 					Expr::Range { start, end, inclusive, .. } => {
-						let proven = self.open_proven(out, false)
-						out.push(f"{proven}cut(&")
+						out.open_unsafe()
+						out.push("nikaia_std::proven::cut(&")
 						self.emit_core_postfix_base(
 							world,
 							walk,
@@ -1128,7 +1128,7 @@ impl EmitState {
 						} else {
 							out.push(") as usize)")
 						}
-						self.close_proven(out, false)
+						out.close_unsafe()
 						return
 					},
 					else => {},
@@ -1139,6 +1139,12 @@ impl EmitState {
 		// a deref. The inner read answers a `&T` before its `*`, which is what the
 		// outer one takes; a map's read (a `T?`), a run and a read through a
 		// handle keep the long way round.
+		// At `off` a proved index or cut is read as an unproved one is, and
+		// its place, the call Rust's panic names, goes into the table of
+		// sites (ADR-prover-checks-v1 D14).
+		if self.map_key(index, false) == null {
+			self.check_index(out, base, if slicing { "cut" } else { "index" })
+		}
 		if nested {
 			out.push("nikaia_std::index::get(")
 			self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)

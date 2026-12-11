@@ -49,7 +49,7 @@ impl EmitState {
                     let name = *name;
                     let copied_out = self.facts.copied_views.contains(&at) && !self.facts.copied_args.contains(&at);
                     out.push(&before);
-                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0 }, if copied_out { how + 64 } else { how }, false);
+                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0, checks: vec![] }, if copied_out { how + 64 } else { how }, false);
                     out.push(&after);
                     return Ok(());
                 },
@@ -623,12 +623,16 @@ impl EmitState {
         }
         if negation && self.proven_negations.contains_key(&node_key(node)) {
             let ty = nikaia_std::block::Text::from(nikaia_std::index::or(self.proven_negations.get(&node_key(node)), || "").to_string());
-            let proven = self.open_proven(out, true);
-            out.push(&format!("{}neg::<{}>(", proven, ty));
+            out.open_unsafe();
+            out.push(&format!("nikaia_std::proven::neg::<{}>(", ty));
             self.emit_expr(world, walk, out, host, operand, depth, flow, scope)?;
             out.push(")");
-            self.close_proven(out, true);
+            out.close_unsafe();
             return Ok(());
+        }
+        if negation && self.overflow_tested {
+            let ty = self.tested_negations.get(&node_key(node));
+            if ty.is_none() { out.check("negation", false); } else { out.check(&format!("negation inside {}", nikaia_std::index::or(ty, || "")), true); }
         }
         out.push(&unary_op(&op));
         self.emit_core_nested(world, walk, out, host, operand, 255, depth, flow, scope)?;

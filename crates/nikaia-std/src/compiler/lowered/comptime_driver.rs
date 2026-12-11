@@ -149,7 +149,7 @@ pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &st
         let line = nikaia_std::num::value(line);let row = *row;
         { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("    ({}, {}, {}),\n", line, row.unit, row.byte)); };
     }
-    table.push_str("],\nbeside: &[],\n};\n");
+    table.push_str("],\nproofs: \"\",\nproved: &[],\nbeside: &[],\n};\n");
     let rest = nikaia_std::block::Text::from({ let __nikaia_at = (close.end).byte(); unsafe { nikaia_std::proven::text_from(&rust, __nikaia_at) } }.to_string());
     let empty = match nikaia_std::text::find_first(&rest, &"const __NIKAIA_SITES") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let shut = match nikaia_std::text::find(&rest, &"];\n", empty.start) { Some(__nikaia_value) => __nikaia_value, None => return None };

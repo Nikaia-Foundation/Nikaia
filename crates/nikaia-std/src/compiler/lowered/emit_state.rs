@@ -40,6 +40,9 @@ pub struct EmitState {
     pub proven_indices: collections::BTreeSet<i64>,
     pub proven_arithmetic: collections::BTreeMap<i64, String>,
     pub proven_negations: collections::BTreeMap<i64, String>,
+    pub tested_indices: collections::BTreeSet<i64>,
+    pub tested_arithmetic: collections::BTreeMap<i64, String>,
+    pub tested_negations: collections::BTreeMap<i64, String>,
     pub bounds_tested: bool,
     pub overflow_tested: bool,
     pub proven_calls: collections::BTreeMap<i64, String>,
@@ -219,12 +222,15 @@ impl EmitState {
         if self.prelude_taken.contains("Result") { return String::from("::core::result::Result"); }
         String::from("Result")
     }
-    pub(crate) fn open_proven(&self, out: &mut EmitOut, overflow: bool) -> String {
-        if self.proven_tested(overflow) { return String::from("nikaia_std::proven::checked::"); }
-        out.open_unsafe();
-        String::from("nikaia_std::proven::")
+    pub(crate) fn check_index(&self, out: &mut EmitOut, base: &Expr, kind: &str) {
+        if !self.bounds_tested { return; }
+        if self.tested_indices.contains(&node_key(base)) { out.check(&format!("{} inside the list", kind), true); } else { out.check(kind, false); }
     }
-    pub(crate) fn close_proven(&self, out: &mut EmitOut, overflow: bool) { if !self.proven_tested(overflow) { out.close_unsafe(); } }
-    pub(crate) fn proven_tested(&self, overflow: bool) -> bool { if overflow { self.overflow_tested } else { self.bounds_tested } }
+    pub(crate) fn check_arithmetic(&self, out: &mut EmitOut, op: &BinaryOp, ty: Option<&str>) {
+        if !self.overflow_tested { return; }
+        let mut kind = "shift";
+        if *op == BinaryOp::Add { kind = "sum"; } else if *op == BinaryOp::Sub { kind = "difference"; } else if *op == BinaryOp::Mul { kind = "product"; } else if *op != BinaryOp::Shl && *op != BinaryOp::Shr { return; }
+        if ty.is_none() { out.check(kind, false); } else if kind == "shift" { out.check(&format!("shift inside the width of {}", nikaia_std::index::or(ty, || "")), true); } else { out.check(&format!("{} inside {}", kind, nikaia_std::index::or(ty, || "")), true); }
+    }
 }
 

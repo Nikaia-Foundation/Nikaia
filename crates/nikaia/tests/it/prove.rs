@@ -671,11 +671,7 @@ fn a_callee_precondition_is_carried_back_through_the_call() {
     );
     assert_eq!(out, "50 1\n");
     assert_eq!(call_checks(&rust), 0, "{rust}");
-    // `x - 2` is proved, its safe twin at `off` (ADR-prover-checks-v1 D14).
-    assert!(
-        rust.contains("percent(1, nikaia_std::proven::checked::sub::<i64>(x, 2))"),
-        "{rust}"
-    );
+    assert!(rust.contains("percent(1, x - 2)"), "{rust}");
 }
 
 /// **A call that comes back to its own function is not carried back**:

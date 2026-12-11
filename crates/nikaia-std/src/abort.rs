@@ -28,6 +28,13 @@
 /// in `files`, and a row costs nothing until a stop reads it.
 pub type Site = (u32, u32, u32);
 
+/// **A check the compiler proved, at its place** ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md)
+/// D14): the line and column of the generated file where Rust's panic names
+/// it, and what was proved of it as the number of its line in its table's
+/// `proofs`.
+/// Sorted by line, then column.
+pub type Proved = (u32, u32, u32);
+
 /// **A package's table, and the tables of the packages it uses** (ADR-300 D9,
 /// #1351).
 ///
@@ -45,6 +52,11 @@ pub struct Places {
     pub file: &'static str,
     pub files: &'static [&'static str],
     pub sites: &'static [Site],
+    /// What the compiler proved of the checks at `proved` (D14), each once,
+    /// a line each: one text, so the table holds one pointer for them all.
+    pub proofs: &'static str,
+    /// The places of the checks the compiler proved, kept at `off` (D14).
+    pub proved: &'static [Proved],
     pub beside: &'static [&'static Places],
 }
 
@@ -54,6 +66,8 @@ impl From<&'static [Site]> for Places {
             file: "",
             files: &[],
             sites,
+            proofs: "",
+            proved: &[],
             beside: &[],
         }
     }
@@ -184,20 +198,27 @@ pub fn report_in_nikaia_terms(table: impl Into<Places>) {
     std::panic::set_hook(Box::new(move |info| {
         // Before standard error (ADR-output-buffering-v1 D3.3).
         crate::io::out_point();
-        let site = info
-            .location()
-            .and_then(|at| find(&table, at.file(), at.line()));
-        match site {
-            // **A task's panic ends the task** (ADR-326 D4), and the
-            // sentence says which ended.
-            Some((file, line)) if crate::task::in_a_task() => {
-                eprintln!("{file}:{line}: a task stopped: {}", said(info));
-                crate::task::panicked_at(format!("{file}:{line}"));
-            }
-            Some((file, line)) => {
-                eprintln!("{file}:{line}: the program stopped: {}", said(info));
-            }
-            None => previous(info),
+        let at = info.location();
+        let site = at.and_then(|at| find(&table, at.file(), at.line()));
+        let Some((file, line)) = site else {
+            return previous(info);
+        };
+        // **A check the compiler proved names the proof** where it fails
+        // (ADR-prover-checks-v1 D14); the choice is Nikaia's
+        // (`runtime/abort_lines.nika`), this hands the place through.
+        let said = said(info);
+        let said = at
+            .and_then(|at| proved(&table, at.file(), at.line(), at.column()))
+            .and_then(|what| crate::runtime::proof_failed(what, &said))
+            .map(|named| format!("{named}"))
+            .unwrap_or(said);
+        // **A task's panic ends the task** (ADR-326 D4), and the sentence
+        // says which ended.
+        if crate::task::in_a_task() {
+            eprintln!("{file}:{line}: a task stopped: {said}");
+            crate::task::panicked_at(format!("{file}:{line}"));
+        } else {
+            eprintln!("{file}:{line}: the program stopped: {said}");
         }
     }));
 }
@@ -218,6 +239,26 @@ fn find(places: &Places, file: &str, generated: u32) -> Option<(&'static str, u3
         })?;
         let (_, file, line) = places.sites[usize::try_from(at).ok()?];
         return Some((places.files.get(usize::try_from(file).ok()?)?, line));
+    }
+    None
+}
+
+/// What the compiler proved of the check at `line` and `column` of the
+/// generated file `file`, where it proved one there (D14): looked up in the
+/// table `find` reads that file's lines in.
+fn proved(places: &Places, file: &str, line: u32, column: u32) -> Option<&'static str> {
+    for beside in places.beside {
+        if let Some(what) = proved(beside, file, line, column) {
+            return Some(what);
+        }
+    }
+    if places.file.is_empty() || places.file == file {
+        let key = crate::runtime::place_key(i64::from(line), i64::from(column));
+        let at = crate::runtime::lookup(places.proved, key, &mut |place: &Proved| {
+            crate::runtime::place_key(i64::from(place.0), i64::from(place.1))
+        })?;
+        let (_, _, proof) = places.proved[usize::try_from(at).ok()?];
+        return places.proofs.lines().nth(usize::try_from(proof).ok()?);
     }
     None
 }

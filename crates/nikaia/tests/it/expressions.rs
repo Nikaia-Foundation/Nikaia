@@ -581,7 +581,8 @@ fn rfind_gives_a_match_and_replacen_counts_in_i64() {
 
 /// `split_at` on text takes the `text::Pos` a match gives (ADR-text-positions-v3 D3): the
 /// position is followed to its own text, so the cut is the slice alone (D8, D9:
-/// `proven::text_cut`/`text_from`), not the language below's `usize` method.
+/// at `on` `proven::text_cut`/`text_from`), not the language below's `usize`
+/// method.
 #[test]
 fn split_at_takes_a_pos() {
     let emitted = emit(
@@ -591,10 +592,11 @@ fn split_at_takes_a_pos() {
              return name.len() + rest.len()\n\
          }\n",
     );
+    // At `off` (the default `Build`) the safe cut of a `str`, with Rust's
+    // boundary check and no `unsafe` (ADR-prover-checks-v1 D14, ADR-378).
     assert!(
-        // At `off` (the default `Build`) the safe twins (ADR-prover-checks-v1 D14).
-        emitted.contains("nikaia_std::proven::checked::text_cut(&")
-            && emitted.contains("nikaia_std::proven::checked::text_from(&"),
+        emitted.contains("let __nikaia_text: &str = &")
+            && emitted.contains("(&__nikaia_text[..__nikaia_at], &__nikaia_text[__nikaia_at..])"),
         "{emitted}"
     );
 }

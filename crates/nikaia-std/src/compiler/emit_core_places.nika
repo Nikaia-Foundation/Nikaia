@@ -854,11 +854,11 @@ impl EmitState {
 				else => {},
 			}
 			out.push("(*")
-			let proven = self.open_proven(out, false)
+			out.open_unsafe()
 			if lent_on {
-				out.push(f"{proven}slot(&mut *")
+				out.push("nikaia_std::proven::slot(&mut *")
 			} else {
-				out.push(f"{proven}slot(&mut ")
+				out.push("nikaia_std::proven::slot(&mut ")
 			}
 			self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
 			out.push(", (")
@@ -877,9 +877,15 @@ impl EmitState {
 				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
 			}
 			out.push(") as usize)")
-			self.close_proven(out, false)
+			out.close_unsafe()
 			out.push(")")
 			return
+		}
+		// At `off` a proved position is a place as an unproved one is, and
+		// its place in the text goes into the table of sites
+		// (ADR-prover-checks-v1 D14).
+		if self.map_key(index, true) == null {
+			self.check_index(out, base, if self.slices(index) { "cut" } else { "index" })
 		}
 		self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
 		// **`v[a..<v.len()]` as a place is `v[a..]`** (#527 for a read; #1209):

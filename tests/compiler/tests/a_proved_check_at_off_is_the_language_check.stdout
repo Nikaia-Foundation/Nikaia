@@ -1,0 +1,4 @@
+on: 2 unsafe, 2 proven::, 1 proven::read, 1 proven::add, 0 index::get, 0 x + x
+off: 0 unsafe, 0 proven::, 0 proven::read, 0 proven::add, 1 index::get, 1 x + x
+15 42 42
+15 42 42

@@ -230,18 +230,7 @@ fn a_proved_load_has_no_check() {
         GUARDED,
         &["--optimization", "remove-bounds-checks:off"],
     );
-    // At `remove-bounds-checks:off` the proved load is tested by
-    // `proven::checked::array`, with no `unsafe` (ADR-prover-checks-v1 D14);
-    // the guard's proved `+` keeps `remove-overflow-checks`' default, `on`.
-    assert!(
-        kept.contains("simd::load_proven(nikaia_std::proven::checked::array::<u8, 16>(&b"),
-        "{said}{kept}"
-    );
-    assert_eq!(
-        kept.matches("unsafe { nikaia_std::proven::array").count(),
-        0,
-        "{said}{kept}"
-    );
+    assert_eq!(kept.matches("load_proven").count(), 0, "{said}{kept}");
     let (said, rust) = tool(
         "simd-proved",
         "lower",

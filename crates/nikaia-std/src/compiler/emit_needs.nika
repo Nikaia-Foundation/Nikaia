@@ -248,9 +248,16 @@ impl EmitNeeds {
 /// name it calls them; through their tables the hook reaches every package.
 /// With `has_main` the table is also `__NIKAIA_SITES`, the one `fn main`
 /// hands the hook.
+///
+/// **And the places of the proved checks** (ADR-prover-checks-v1 D14):
+/// `checks` are the checks written at `remove-*-checks:off`, by byte; each
+/// the walk proved is listed by the line and column Rust's panic names it at,
+/// with what was proved (`proofs`), so the hook names the proof where it
+/// fails.
 pub fn emit_needs_abort_table(
 	rust: ref String,
 	rows: ref Vec[(i64, i64, i64)],
+	checks: ref Vec[EmitCheck],
 	paths: ref Vec[String],
 	sources: ref Vec[ref String],
 	beside: ref Vec[String],
@@ -266,7 +273,9 @@ pub fn emit_needs_abort_table(
 	}
 	out.push_str("],\nsites: &[\n")
 	out.push_str(sites)
-	out.push_str("],\nbeside: &[")
+	out.push_str("],\n")
+	out.push_str(emit_needs_proved(rust, checks))
+	out.push_str("beside: &[")
 	for name in beside {
 		let crate_name = name.replace("-", "_")
 		out.push_str(f"&::{crate_name}::__NIKAIA_PLACES, ")
@@ -316,6 +325,75 @@ fn emit_needs_abort_rows(
 		out.push_str(f"    ({generated}, {index}, {line}),\n")
 	}
 	return out
+}
+
+/// **The proved places** (ADR-prover-checks-v1 D14): `proofs`, what was
+/// proved, each once and a line each, and `proved`, one `(line, column,
+/// proof)` per place, sorted. A place where a check the walk did not prove, of the same kind,
+/// stands too (`a + b + c`, both sums start at `a`) is left out: a failure
+/// there is not known to be the proved one's.
+fn emit_needs_proved(rust: ref String, checks: ref Vec[EmitCheck]) -> String {
+	let mut unproved: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+	for check in checks {
+		if !check.proved {
+			unproved.insert((check.at, emit_needs_check_kind(check.what)))
+		}
+	}
+	let starts = emit_needs_line_starts(rust)
+	let mut places: collections::BTreeMap[(i64, i64), String] = collections::BTreeMap()
+	for check in checks {
+		if !check.proved || check.at < 0 || check.at > rust.len() {
+			continue
+		}
+		if unproved.contains((check.at, emit_needs_check_kind(check.what))) {
+			continue
+		}
+		let line = emit_needs_line_at(starts, check.at)
+		let from = starts[line - 1]
+		// Rust's column counts from one, a scalar each and a tab as four.
+		let mut column = 1
+		for b in rust.bytes[from..<check.at] {
+			if b == 9 {
+				column += 4
+			} else if b < 128 || b >= 192 {
+				column += 1
+			}
+		}
+		places.entry((line, column)).or_insert(check.what.clone())
+	}
+	let mut proofs: Vec[String] = []
+	let mut rows: String = ""
+	for ((line, column), what) in places {
+		let mut index = -1
+		for at in 0..<proofs.len() {
+			if proofs[at] == what {
+				index = at
+			}
+		}
+		if index < 0 {
+			index = proofs.len()
+			proofs.push(what.clone())
+		}
+		rows.push_str(f"    ({line}, {column}, {index}),\n")
+	}
+	// One text, a line each: one pointer for the table to relocate, not one
+	// per proof (ADR-300 D9).
+	let mut joined: String = ""
+	for what in proofs {
+		joined.push_str(what)
+		joined.push_str("\n")
+	}
+	let mut out: String = f"proofs: {rust_string(joined)},\nproved: &[\n"
+
+	out.push_str(rows)
+	out.push_str("],\n")
+	return out
+}
+
+/// What kind of check `what` names: its first word (`sum` of `sum inside
+/// i64`).
+fn emit_needs_check_kind(what: ref String) -> String {
+	return (what.split(" ").next() ?? what).clone()
 }
 
 /// Where each line of `text` starts, as byte offsets.

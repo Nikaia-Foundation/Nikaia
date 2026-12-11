@@ -1,10 +1,12 @@
-// ADR-prover-checks-v1 D14 (#3555): a proof that does not hold, built at
-// `off`, stops the program as a failed check of Part III A.2 does, at the
-// `.nika` line, with a message that names the proof and the compiler as at
-// fault. The prover here is right, so the wrong proof is made by hand: the
-// lowered Rust in the build's cache is edited so that the proved read
-// `xs[k]` reads `k + 1` (as #2720 did by hand), and the build is run again
-// over that cache entry.
+// ADR-prover-checks-v1 D14 (#3557): at `off` a proved check is written as
+// an unproved one is, and the program's table of sites lists its place; a
+// proof that does not hold stops the program as a failed check of Part III
+// A.2 does, at the `.nika` line, with a message that names the proof and the
+// compiler as at fault. The prover here is right, so the wrong proofs are
+// made by hand: the lowered Rust in the build's cache is edited so that the
+// proved read `xs[k]` reads `k + 1` and the proved sum `a + 1` adds the
+// largest `i64`, each at its place, and the build is run again over that
+// cache entry. A check the walk did not prove still says A.2's message.
 use std::env
 use std::fs
 use std::process
@@ -19,26 +21,41 @@ fn toolchain() -> String throws {
 }
 
 fn source() -> String {
-	return "fn pick(xs: ref Vec[i64], k: i64) -> i64 {\n    if k >= 0 && k < xs.len() {\n        return xs[k]\n    }\n    return 0\n}\n\nfn main() throws {\n    println(f\"{pick([1, 2, 3], 2)}\")\n}\n"
+	return "use std::env\n\nfn pick(xs: ref Vec[i64], k: i64) -> i64 {\n    if k >= 0 && k < xs.len() {\n        return xs[k]\n    }\n    return 0\n}\n\nfn next(a: i64) -> i64 {\n    if a >= 0 && a < 100 {\n        return a + 1\n    }\n    return 0\n}\n\nfn main() throws {\n    let n = (env::var(\"N\") ?? \"\").len()\n    let m = (env::var(\"M\") ?? \"\").len()\n    let xs = [1, 2, 3]\n    if n == 1 { println(f\"{pick(xs, 2)}\") }\n    if n == 2 { println(f\"{next(5)}\") }\n    if m == 1 { println(f\"{xs[n]}\") }\n}\n"
+}
+
+fn run(dir: String, n: String) -> String throws {
+	let ran = process::run("sh", ["-c", f"{n} {dir}/target/nikaia/bin/p"])
+	// The scratch directory differs from run to run.
+	return f"exit {ran.code}: {ran.stdout.trim()}{ran.stderr.replace(f"{dir}/", "").trim()}"
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
 	fs::create_dir("src", tmp)
-	fs::write("nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\noptimization = \"remove-bounds-checks:off,remove-overflow-checks:off\"\n")
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\noptimization = \"remove-bounds-checks:off,remove-overflow-checks:off\"\n",
+	)
 	fs::write("src/main.nika", tmp, source())
 	let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
 	if built.code != 0 { println(built.stdout) }
-	let right = process::run(f"{dir}/target/nikaia/bin/p", [])
-	println(f"as proved: {right.stdout.trim()} (exit {right.code})")
-	let proved = "nikaia_std::proven::checked::read(&xs, (k) as usize)"
+	println(f"as proved: {run(dir, "N=a")}, {run(dir, "N=ab")}")
+	let read = "nikaia_std::index::get(&xs, nikaia_std::index::at(k))"
+	let sum = "return a + 1;"
 	let mut edited = 0
 	for path in fs::walk("target/nikaia/cache", tmp) {
 		let name = f"target/nikaia/cache/{path.to_text()}"
 		let text = fs::read_to_string(name, tmp) catch { continue }
-		if text.contains(proved) {
-			fs::write(name, tmp, text.replace(proved, "nikaia_std::proven::checked::read(&xs, (k + 1) as usize)"))
+		if text.contains(read) && text.contains(sum) && !text.contains("unsafe") {
+			let wrong = text.replace(
+				read,
+				"nikaia_std::index::get(&xs, nikaia_std::index::at(k + 1))",
+			)
+				.replace(sum, "return a + 9223372036854775807;")
+			fs::write(name, tmp, wrong)
 			edited += 1
 		}
 	}
@@ -48,8 +65,7 @@ fn main() throws {
 	fs::write("src/main.nika", tmp, source())
 	let rebuilt = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
 	if rebuilt.code != 0 { println(rebuilt.stdout) }
-	let wrong = process::run(f"{dir}/target/nikaia/bin/p", [])
-	println(f"wrong: exit {wrong.code}")
-	// The scratch directory differs from run to run.
-	print(wrong.stderr.replace(f"{dir}/", ""))
+	println(f"wrong read: {run(dir, "N=a")}")
+	println(f"wrong sum: {run(dir, "N=ab")}")
+	println(f"unproved: {run(dir, "N=abc M=a")}")
 }

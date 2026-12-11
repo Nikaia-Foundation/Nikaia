@@ -94,13 +94,12 @@ fn emit_flow_is_whole(ty: ref String) -> bool {
 }
 
 /// **A `+`, `-` or `*` proved to stay inside its type** (ADR-prover-checks-v1 D10): the
-/// name of the operation in `proven-index`, without its check at `on` and
-/// tested by its twin at `off` (D14), after the path `open_proven` gives.
+/// operation without its check, `debug_assert`ed, from `proven-index`.
 fn emit_flow_proven(op: BinaryOp) -> String {
 	return match op {
-		BinaryOp::Add => "add",
-		BinaryOp::Sub => "sub",
-		else => "mul",
+		BinaryOp::Add => "nikaia_std::proven::add",
+		BinaryOp::Sub => "nikaia_std::proven::sub",
+		else => "nikaia_std::proven::mul",
 	}
 }
 
@@ -862,26 +861,37 @@ impl EmitState {
 			// `x & (ONES >> (64 - 8 * n))` is `x`'s low `8 * n` bits. It is
 			// `proven-index`'s, as every dropped check is (ADR-378 D2).
 			if op == BinaryOp::Shl || op == BinaryOp::Shr {
-				let shift = if op == BinaryOp::Shl { "shl" } else { "shr" }
-				let proven = self.open_proven(out, true)
-				out.push(f"{proven}{shift}::<{ty}>(")
+				let shift = if op == BinaryOp::Shl { "nikaia_std::proven::shl" } else {
+					"nikaia_std::proven::shr"
+				}
+				out.open_unsafe()
+				out.push(f"{shift}::<{ty}>(")
 				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
 				out.push(", (")
 				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
 				out.push(") as u32)")
-				self.close_proven(out, true)
+				out.close_unsafe()
 				return
 			}
 			let name = emit_flow_proven(op)
-			let proven = self.open_proven(out, true)
-			out.push(f"{proven}{name}::<{ty}>(")
+			out.open_unsafe()
+			out.push(f"{name}::<{ty}>(")
 			self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
 			out.push(", ")
 			self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
 			out.push(")")
-			self.close_proven(out, true)
+			out.close_unsafe()
 			return
 		}
+		// **At `off` a proved operation is written as an unproved one is**
+		// (ADR-prover-checks-v1 D14), and its place, where Rust's panic names
+		// it (the start of the operation), goes into the table of sites.
+		let tested = self.tested_arithmetic.contains_key(site) && !wide.widen && !wide.inferred
+		self.check_arithmetic(
+			out,
+			op,
+			if tested { self.tested_arithmetic.get(site)?.clone() } else { null },
+		)
 		// Parenthesised only where precedence needs it: the operators mean the same
 		// in both languages, so `value * 10 + n` should come out the way it went in.
 		let here = precedence(op)

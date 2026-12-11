@@ -832,6 +832,12 @@ impl EmitState {
         if self.emit_stmt_assign_proven(world, walk, out, host, target, op, value, span, depth, flow, scope)? { return Ok(()); }
         let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
         if op.is_none() && self.facts.replaced_assigns.contains(&at) && before == "" && after == "" && self.emit_stmt_replace_in(world, walk, out, host, target, value, depth, flow, scope, at)? { return Ok(()); }
+        if op.is_some() {
+            self.check_arithmetic(out, nikaia_std::index::or(op.as_ref(), || &BinaryOp::Add), (match self.tested_arithmetic.get(&at) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }).as_deref());
+        }
         match target {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -962,14 +968,15 @@ impl EmitState {
             return Ok(());
         }
         if proven {
-            let path = self.open_proven(out, false);
-            if lent_on { out.push(&format!("{}copy(&mut *", path)); } else { out.push(&format!("{}copy(&mut ", path)); }
+            out.open_unsafe();
+            if lent_on { out.push("nikaia_std::proven::copy(&mut *"); } else { out.push("nikaia_std::proven::copy(&mut "); }
             self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
             out.push(", __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored)");
-            self.close_proven(out, false);
+            out.close_unsafe();
             out.push("; }");
             return Ok(());
         }
+        if copies && !own { self.check_index(out, base, "copy"); }
         self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)?;
         if copies { out.push("[__nikaia_cut_start..__nikaia_cut_end].copy_from_slice(__nikaia_stored); }"); } else { out.push("[__nikaia_cut_start..__nikaia_cut_end].clone_from_slice(__nikaia_stored); }"); }
         Ok(())
@@ -1037,17 +1044,19 @@ impl EmitState {
         }
         if self.proven_indices.contains(&node_key(base)) && self.map_key(index, true).is_none() {
             out.push("; ");
-            let proven = self.open_proven(out, false);
-            if lent_on { out.push(&format!("{}write(&mut *", proven)); } else { out.push(&format!("{}write(&mut ", proven)); }
+            out.open_unsafe();
+            if lent_on { out.push("nikaia_std::proven::write(&mut *"); } else { out.push("nikaia_std::proven::write(&mut "); }
             self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
             out.push(", (");
             if only_literals(index) { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)?; } else { self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?; }
             out.push(") as usize, __nikaia_stored)");
-            self.close_proven(out, false);
+            out.close_unsafe();
             out.push("; }");
             return Ok(());
         }
-        if lent_on { out.push("; nikaia_std::index::set(&mut *"); } else { out.push("; nikaia_std::index::set(&mut "); }
+        out.push("; ");
+        if self.map_key(index, true).is_none() { self.check_index(out, base, "index"); }
+        if lent_on { out.push("nikaia_std::index::set(&mut *"); } else { out.push("nikaia_std::index::set(&mut "); }
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
         let form = self.map_key(index, true);
         if form.is_some() {
@@ -1191,21 +1200,21 @@ impl EmitState {
                 let arithmetic = self.proven_arithmetic.get(&at);
                 let wide = *given == BinaryOp::Add || *given == BinaryOp::Sub || *given == BinaryOp::Mul;
                 if arithmetic.is_some() && wide {
-                    let proven = self.open_proven(out, true);
-                    out.push(&format!("{}{}::<{}>(", proven, emit_flow_proven(given), nikaia_std::index::or(arithmetic, || "")));
+                    out.open_unsafe();
+                    out.push(&format!("{}::<{}>(", emit_flow_proven(given), nikaia_std::index::or(arithmetic, || "")));
                     self.emit_stmt_proven_read(world, walk, out, host, base, depth, flow, scope)?;
                     out.push(", __nikaia_stored)");
-                    self.close_proven(out, true);
+                    out.close_unsafe();
                 } else {
                     self.emit_stmt_proven_read(world, walk, out, host, base, depth, flow, scope)?;
                     out.push(&format!(" {} __nikaia_stored", binary_op(given)));
                 }
                 out.push("; ");
-                let proven = self.open_proven(out, false);
-                if lent_on { out.push(&format!("{}write(&mut *", proven)); } else { out.push(&format!("{}write(&mut ", proven)); }
+                out.open_unsafe();
+                if lent_on { out.push("nikaia_std::proven::write(&mut *"); } else { out.push("nikaia_std::proven::write(&mut "); }
                 self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
                 out.push(", __nikaia_at, __nikaia_stored)");
-                self.close_proven(out, false);
+                out.close_unsafe();
                 out.push("; }");
                 return Ok(true);
             },
@@ -1217,11 +1226,11 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_proven_read<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         out.push("*");
-        let proven = self.open_proven(out, false);
-        out.push(&format!("{}read(&", proven));
+        out.open_unsafe();
+        out.push("nikaia_std::proven::read(&");
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
         out.push(", __nikaia_at)");
-        self.close_proven(out, false);
+        out.close_unsafe();
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1236,13 +1245,13 @@ impl EmitState {
         if !place { return Ok(false); }
         self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
         out.push(" = ");
-        let proven = self.open_proven(out, true);
-        out.push(&format!("{}{}::<{}>(", proven, emit_flow_proven(given), ty));
+        out.open_unsafe();
+        out.push(&format!("{}::<{}>(", emit_flow_proven(given), ty));
         self.emit_expr(world, walk, out, host, target, depth, flow, scope)?;
         out.push(", ");
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
         out.push(")");
-        self.close_proven(out, true);
+        out.close_unsafe();
         out.push(";");
         Ok(true)
     }

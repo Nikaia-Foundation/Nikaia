@@ -2,8 +2,7 @@
 // index is itself a proved read, or a proved addition, is written inside one
 // `unsafe` block, not one in another: `rustc` calls the inner one
 // unnecessary, and its warning shows in what the program prints. Off, no
-// `unsafe` is written at all: each proved check is a call into its safe twin
-// `proven::checked::*` (ADR-prover-checks-v1 D14, #3555).
+// `unsafe` is written at all.
 use std::env
 use std::fs
 use std::process
@@ -31,7 +30,7 @@ fn lowered(tmp: ref fs::Root, words: Vec[String]) -> String throws {
 }
 
 fn counted(said: String, rust: String) throws {
-    println(f"{said}: {rust.matches("unsafe {").count()} unsafe, {rust.matches("nikaia_std::proven::read(").count()} proven::read, {rust.matches("nikaia_std::proven::add::<").count()} proven::add, {rust.matches("nikaia_std::proven::write(").count()} proven::write, {rust.matches("proven::checked::").count()} checked")
+    println(f"{said}: {rust.matches("unsafe {").count()} unsafe, {rust.matches("nikaia_std::proven::read(").count()} proven::read, {rust.matches("nikaia_std::proven::add::<").count()} proven::add, {rust.matches("nikaia_std::proven::write(").count()} proven::write")
 }
 
 fn main() throws {

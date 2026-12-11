@@ -245,6 +245,10 @@ pub struct SourceMap {
     /// range that contains the offset. A single-file program has one unit,
     /// and it is 0.
     entries: Vec<nikaia_std::compiler::emit_out::EmitMapEntry>,
+    /// The checks written at `remove-*-checks:off`, by byte
+    /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md)
+    /// D14): handed through to the table of sites.
+    checks: Vec<nikaia_std::compiler::emit_out::EmitCheck>,
 }
 
 impl SourceMap {
@@ -269,12 +273,19 @@ impl SourceMap {
     /// (`emit_out_placed`).
     pub fn placed(mut self, by: usize, unit: usize) -> SourceMap {
         nikaia_std::compiler::emit_out::emit_out_placed(&mut self.entries, by as i64, unit as i64);
+        nikaia_std::compiler::emit_out::emit_out_checks_placed(&mut self.checks, by as i64);
         self
     }
 
     /// Take everything `other` holds, which is already placed.
     pub fn extend(&mut self, other: SourceMap) {
         self.entries.extend(other.entries);
+        self.checks.extend(other.checks);
+    }
+
+    /// The checks written at `off`, in the order the emitter wrote them.
+    pub fn checks(&self) -> &[nikaia_std::compiler::emit_out::EmitCheck] {
+        &self.checks
     }
 
     /// Every entry as `(generated start, source start, unit)`, in the order the
@@ -805,6 +816,7 @@ impl<'p> Emitter<'p> {
             rust: out.buf,
             map: SourceMap {
                 entries: out.entries,
+                checks: out.checks,
             },
             published: self.s.facts.published.clone(),
         })

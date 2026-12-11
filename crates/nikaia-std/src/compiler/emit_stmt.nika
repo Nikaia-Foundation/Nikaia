@@ -1716,6 +1716,12 @@ impl EmitState {
 			) {
 				return
 			}
+		// At `off` a proved `x += d` is written as an unproved one is, and its
+		// place, the start of the assignment, goes into the table of sites
+		// (ADR-prover-checks-v1 D14).
+		if op != null {
+			self.check_arithmetic(out, op ?? BinaryOp::Add, self.tested_arithmetic.get(at)?.clone())
+		}
 		// **A `mut` parameter assigned whole is written through** (ADR-094 D3,
 		// #576): below it is a `&mut T`, and `n = n + 1` is `*n = *n + 1`.
 		match target {
@@ -1997,17 +2003,22 @@ impl EmitState {
 			return
 		}
 		if proven {
-			let path = self.open_proven(out, false)
+			out.open_unsafe()
 			if lent_on {
-				out.push(f"{path}copy(&mut *")
+				out.push("nikaia_std::proven::copy(&mut *")
 			} else {
-				out.push(f"{path}copy(&mut ")
+				out.push("nikaia_std::proven::copy(&mut ")
 			}
 			self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 			out.push(", __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored)")
-			self.close_proven(out, false)
+			out.close_unsafe()
 			out.push("; }")
 			return
+		}
+		// At `off` a proved copy is written as an unproved one is, and its
+		// place goes into the table of sites (ADR-prover-checks-v1 D14).
+		if copies && !own {
+			self.check_index(out, base, "copy")
 		}
 		self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)
 		if copies {
@@ -2145,11 +2156,11 @@ impl EmitState {
 		// D4), as it is read.
 		if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
 			out.push("; ")
-			let proven = self.open_proven(out, false)
+			out.open_unsafe()
 			if lent_on {
-				out.push(f"{proven}write(&mut *")
+				out.push("nikaia_std::proven::write(&mut *")
 			} else {
-				out.push(f"{proven}write(&mut ")
+				out.push("nikaia_std::proven::write(&mut ")
 			}
 			self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 			out.push(", (")
@@ -2168,14 +2179,20 @@ impl EmitState {
 				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
 			}
 			out.push(") as usize, __nikaia_stored)")
-			self.close_proven(out, false)
+			out.close_unsafe()
 			out.push("; }")
 			return
 		}
+		out.push("; ")
+		// At `off` a proved position is written as an unproved one is, and
+		// its place goes into the table of sites (ADR-prover-checks-v1 D14).
+		if self.map_key(index, true) == null {
+			self.check_index(out, base, "index")
+		}
 		if lent_on {
-			out.push("; nikaia_std::index::set(&mut *")
+			out.push("nikaia_std::index::set(&mut *")
 		} else {
-			out.push("; nikaia_std::index::set(&mut ")
+			out.push("nikaia_std::index::set(&mut ")
 		}
 		// **The container written into is a place** (0.0.238): `d[i][j] = v`
 		// writes into the list `d[i]`, which the language below lends mutably.
@@ -2420,25 +2437,25 @@ impl EmitState {
 					|| given == BinaryOp::Sub
 					|| given == BinaryOp::Mul
 				if arithmetic != null && wide {
-					let proven = self.open_proven(out, true)
-					out.push(f"{proven}{emit_flow_proven(given)}::<{arithmetic ?? ""}>(")
+					out.open_unsafe()
+					out.push(f"{emit_flow_proven(given)}::<{arithmetic ?? ""}>(")
 					self.emit_stmt_proven_read(world, walk, out, host, base, depth, flow, scope)
 					out.push(", __nikaia_stored)")
-					self.close_proven(out, true)
+					out.close_unsafe()
 				} else {
 					self.emit_stmt_proven_read(world, walk, out, host, base, depth, flow, scope)
 					out.push(f" {binary_op(given)} __nikaia_stored")
 				}
 				out.push("; ")
-				let proven = self.open_proven(out, false)
+				out.open_unsafe()
 				if lent_on {
-					out.push(f"{proven}write(&mut *")
+					out.push("nikaia_std::proven::write(&mut *")
 				} else {
-					out.push(f"{proven}write(&mut ")
+					out.push("nikaia_std::proven::write(&mut ")
 				}
 				self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 				out.push(", __nikaia_at, __nikaia_stored)")
-				self.close_proven(out, false)
+				out.close_unsafe()
 				out.push("; }")
 				return true
 			},
@@ -2459,11 +2476,11 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		out.push("*")
-		let proven = self.open_proven(out, false)
-		out.push(f"{proven}read(&")
+		out.open_unsafe()
+		out.push("nikaia_std::proven::read(&")
 		self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)
 		out.push(", __nikaia_at)")
-		self.close_proven(out, false)
+		out.close_unsafe()
 	}
 
 	/// `x += d` proved to stay inside its type (#387) is written as the
@@ -2499,13 +2516,13 @@ impl EmitState {
 		}
 		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
 		out.push(" = ")
-		let proven = self.open_proven(out, true)
-		out.push(f"{proven}{emit_flow_proven(given)}::<{ty}>(")
+		out.open_unsafe()
+		out.push(f"{emit_flow_proven(given)}::<{ty}>(")
 		self.emit_expr(world, walk, out, host, target, depth, flow, scope)
 		out.push(", ")
 		self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 		out.push(")")
-		self.close_proven(out, true)
+		out.close_unsafe()
 		out.push(";")
 		return true
 	}

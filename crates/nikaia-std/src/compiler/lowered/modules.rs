@@ -831,6 +831,7 @@ pub trait ModulesEmitHost {
     fn emit_unit(&self, at: i64, provenance: &Provenance, offset: i64) -> Result<String, std::boxed::Box<dyn std::error::Error>>;
     fn has_main(&self) -> bool;
     fn map_rows(&self) -> Vec<(i64, i64, i64)>;
+    fn map_checks(&self) -> Vec<EmitCheck>;
 }
 
 pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<String>], shown: &[String], sources: &[&str]) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
@@ -882,7 +883,7 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !nikaia_std::list::contains(&beside, &name) { beside.push(name); }
     }
-    let table = emit_needs_abort_table(&rust, &host.map_rows(), shown, sources, &beside, host.has_main());
+    let table = emit_needs_abort_table(&rust, &host.map_rows(), &host.map_checks(), shown, sources, &beside, host.has_main());
     rust.push_str(&table);
     Ok(rust)
 }

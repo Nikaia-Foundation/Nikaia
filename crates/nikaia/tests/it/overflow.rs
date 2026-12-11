@@ -500,20 +500,15 @@ fn a_length_is_an_i64_and_the_conversions_are_emitted() {
     // A counter that starts at zero and only grows is converted as it is
     // (0.0.373); a position that may be negative still goes through `at`.
     assert!(rust.contains("(i) as usize"), "{rust}");
-    // Here the walk proves it inside, so at `off` the read and the `- 1` are
-    // the safe twins that test it (ADR-prover-checks-v1 D14).
     assert!(
-        rust.contains("nikaia_std::proven::checked::read(&xs, (nikaia_std::proven::checked::sub::<i64>(xs.len() as i64, 1)) as usize)"),
+        rust.contains("nikaia_std::index::at(xs.len() as i64 - 1)"),
         "{rust}"
     );
     // A length against a literal is compared as the length it is (0.0.373),
     // so there is no `as i64` for Rust to read as `i64<2>`.
     assert!(rust.contains("xs.len() < 2"), "{rust}");
     // And so is a sum that ends in one (#125).
-    assert!(
-        rust.contains("(nikaia_std::proven::checked::add::<i64>(1, xs.len() as i64)) < 5"),
-        "{rust}"
-    );
+    assert!(rust.contains("(1 + xs.len() as i64) < 5"), "{rust}");
     let _ = std::fs::remove_dir_all(dir);
 }
 

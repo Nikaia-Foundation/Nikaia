@@ -207,9 +207,5 @@ fn a_cut_with_an_open_end() {
          \x20   println(f\"{name} {rest} {head} {tail.len()}\")\n\
          }\n";
     let rust = lowered(source);
-    // `sep + 1` is a proved sum, its safe twin at `off` (ADR-prover-checks-v1 D14).
-    assert!(
-        rust.contains("at(nikaia_std::proven::checked::add::<i64>(sep, 1)..)"),
-        "{rust}"
-    );
+    assert!(rust.contains("at(sep + 1..)"), "{rust}");
 }

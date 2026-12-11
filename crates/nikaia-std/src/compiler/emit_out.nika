@@ -18,6 +18,26 @@ pub struct EmitMapEntry {
 	pub unit: i64,
 }
 
+/// **A check the language makes, at its place in the generated text**
+/// (ADR-prover-checks-v1 D14): `at` is the byte where Rust's panic names
+/// it, `what` what was proved of it (`index inside the list`, `sum inside
+/// i64`), or for a check the walk did not prove its kind alone (`sum`), so
+/// that a proved place another check of the same kind shares is left out of
+/// the table rather than blamed for it.
+pub struct EmitCheck {
+	pub at: i64,
+	pub what: String,
+	pub proved: bool,
+}
+
+/// The checks of a module's text as they read once it is placed `by` bytes
+/// into a larger file (`emit_out_placed`).
+pub fn emit_out_checks_placed(mut checks: Vec[EmitCheck], by: i64) {
+	for mut check in checks {
+		check.at += by
+	}
+}
+
 /// The narrowest entry of a source map whose emitted text covers `offset`:
 /// the map holds the innermost first, as the emitter records a node before
 /// anything that encloses it.
@@ -45,12 +65,15 @@ pub struct EmitOut {
 	/// written is inside (ADR-prover-checks-v1 D11): a proved read inside a proved index
 	/// writes no second `unsafe`, which `rustc` would call unnecessary.
 	pub unsafe_depth: i64,
+	/// The checks written at `remove-*-checks:off`, for the table of sites
+	/// (ADR-prover-checks-v1 D14).
+	pub checks: Vec[EmitCheck],
 }
 
 impl EmitOut {
 	/// An empty buffer and an empty map.
 	pub fn empty() -> EmitOut {
-		return EmitOut { buf: "", entries: [], unsafe_depth: 0 }
+		return EmitOut { buf: "", entries: [], unsafe_depth: 0, checks: [] }
 	}
 
 	pub fn push(ref mut self, text: ref String) {
@@ -109,6 +132,12 @@ impl EmitOut {
 		return self.buf.len()
 	}
 
+	/// **A check about to be written** (ADR-prover-checks-v1 D14): what is
+	/// written next is the operation Rust's panic places the check at.
+	fn check(ref mut self, what: ref String, proved: bool) {
+		self.checks.push(EmitCheck { at: self.buf.len(), what: what.clone(), proved: proved })
+	}
+
 	/// Record that everything written since `start` came from `span`. Called
 	/// only after the writing succeeded. The emitter writes one module at a
 	/// time and does not know which: the driver stamps the unit when it joins
@@ -134,6 +163,11 @@ impl EmitOut {
 				entry.end += by
 			}
 		}
+		for mut check in self.checks {
+			if check.at >= at {
+				check.at += by
+			}
+		}
 	}
 
 	/// **Takes back a `&` just written**, where what follows is already the
@@ -144,6 +178,12 @@ impl EmitOut {
 	fn take_lend(ref mut self) -> bool {
 		if self.buf.ends_with("&") && !self.buf.ends_with("&&") {
 			self.buf.pop()
+			let end = self.buf.len()
+			for mut check in self.checks {
+				if check.at > end {
+					check.at = end
+				}
+			}
 			return true
 		}
 		return false
@@ -192,6 +232,13 @@ impl EmitOut {
 				unit: entry.unit,
 			})
 		}
+		for check in inner.checks {
+			self.checks.push(EmitCheck {
+				at: check.at + offset,
+				what: check.what.clone(),
+				proved: check.proved,
+			})
+		}
 		self.buf.push_str(text.after(at.end))
 	}
 
@@ -206,6 +253,13 @@ impl EmitOut {
 				end: entry.end + offset,
 				source: entry.source,
 				unit: entry.unit,
+			})
+		}
+		for check in other.checks {
+			self.checks.push(EmitCheck {
+				at: check.at + offset,
+				what: check.what.clone(),
+				proved: check.proved,
 			})
 		}
 	}
