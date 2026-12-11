@@ -24,6 +24,14 @@ certificate of the solver that its checker accepted (`aggressive`) -
 [ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md). The argument for each
 call is the proof; this crate holds the one operation the proof licenses.
 
+Beside each operation, `checked::NAME` is its safe twin, with the same
+arguments and no `unsafe` to call: it tests the claim the operation's
+`# Safety` states and then does it. The compiler writes it at
+`remove-bounds-checks:off` and `remove-overflow-checks:off` where the walk
+proved a check (ADR-prover-checks-v1 D14); a claim that does not hold stops
+the program with `the compiler proved this {what} and it does not hold:
+{values} (a defect of the compiler, not of the program)`.
+
 ## Every `unsafe`, and why it is sound
 
 | where | what | why it holds |
@@ -40,6 +48,7 @@ call is the proof; this crate holds the one operation the proof licenses.
 | `write` | a store through `slot` | `slot`'s guarantee; the old element is dropped by the assignment, as `items[at] = value` drops it |
 | `push` | a write at `start().add(len)`, then `set_length(len + 1)` | the caller guarantees `len < room`, so the slot lies inside the allocation (`Room`'s guarantee) and holds no item; the value is written before the length counts it, so the length never runs ahead of what is written and no unwritten slot is ever readable; a debug build asserts the room |
 | `extend` | `copy_nonoverlapping` of `more.len()` items to `start().add(len)`, then `set_length(len + more.len())` | the caller guarantees `more.len() <= room - len`; `items` is `&mut` and `more` `&`, so they do not overlap; `T: Copy` drops nothing; the items are written before the length grows by exactly their count, so nothing is filled ahead and no unwritten slot is ever readable; a debug build asserts the room |
+| `checked::push`, `checked::extend` | `push`, `extend` | the room is tested right before (`len < room`, `more.len() <= room - len`), which is the guarantee the two ask; every other twin is safe code |
 | `unsafe trait Room`, `impl Room for Vec` | `set_len` | each method is `Vec`'s own, so `Vec` meets the trait's guarantee; another list type (`task-block`'s `List`) implements it where its own `unsafe` is argued |
 
 ## How it is checked
