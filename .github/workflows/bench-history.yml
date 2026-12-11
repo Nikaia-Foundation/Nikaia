@@ -25,9 +25,11 @@ name: bench-history
 # game rows in.
 #
 # Then `benches/brc/brc.nika -- 200000 --tsv` counts 1BRC (#3292): the four
-# Nikaia programs on one core, the Rust programs and the human-written ones
-# (`human-NAME`, Rust and the C++ `human-lehuyduc`), at 1 and 16 codegen
-# units, the whole run's totals. Every row but the Nikaia programs' is kept
+# Nikaia programs on one core, each as built by default (safe: no `unsafe`
+# in its source; unsafe: `fast-unsafe.nika`'s `assume`s), the Rust programs
+# and the human-written ones (`human-NAME`, Rust and the C++
+# `human-lehuyduc`), at 1 and 16 codegen units and at 16 units at
+# `x86-64-v3`, the whole run's totals. Every row but the Nikaia programs' is kept
 # as `rust-brc.tsv`, keyed on `Cargo.lock`, the bench's Rust sources, the
 # human programs' pins and patches (`benches/brc/human`), `rustc --version`,
 # `g++ --version` and the row count. A failed 1BRC count leaves the other
