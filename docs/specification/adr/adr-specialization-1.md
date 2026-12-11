@@ -153,7 +153,7 @@ pub fn compile(comptime pattern: String) -> Regex[engine_for(pattern)] { … }
 ```
 
 The type is a call the build may run (Part II 10.2) over the function's
-`comptime` parameters, giving a type ([ADR-330](adr-330.md): a type is a
+`comptime` parameters, giving a type ([ADR-type-kinds-v1](adr-type-kinds-v1.md): a type is a
 build-time value). Only a `comptime` parameter, not a `comptime?` one: one
 function's copies do not differ in their result's type. A type written where
 the result is received is checked against it as any type is, so a caller who

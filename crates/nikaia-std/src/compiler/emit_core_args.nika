@@ -4665,7 +4665,7 @@ impl EmitState {
 
 	/// Whether the callee is a name that the copy `copy` is a copy of.
 	/// **A call that writes a type where the parameter list holds one**
-	/// (ADR-330 D1): it goes to the copy for that type, and the type is no
+	/// (ADR-type-kinds-v1 D1): it goes to the copy for that type, and the type is no
 	/// argument of it. A type the body holds, a parameter, an arm's binding or
 	/// `field.ty`, is the one it stands for in this copy.
 	fn emit_call_slotted[H: EmitHost](
@@ -4770,7 +4770,7 @@ impl EmitState {
 		return true
 	}
 
-	/// **`f[T](…)`, the type parameters filled in order** (ADR-330 D9): the
+	/// **`f[T](…)`, the type parameters filled in order** (ADR-type-kinds-v1 D9): the
 	/// copy the checker chose for the type, or else `f::<T>`.
 	fn emit_call_filled[H: EmitHost](
 		ref self,
@@ -4836,7 +4836,7 @@ impl EmitState {
 	}
 
 	/// **`path::f[T](…)`, the type parameters of a function reached by a
-	/// path** (ADR-330 D9, ADR-grammar-typed-read-v2 D11): `::<T>`, written after the
+	/// path** (ADR-type-kinds-v1 D9, ADR-grammar-typed-read-v2 D11): `::<T>`, written after the
 	/// callee's name, where `base` is a path to a function of a ledger whose
 	/// signature names one type parameter and every type written is a name or a
 	/// type no expression spells (#1079);

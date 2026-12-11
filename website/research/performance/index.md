@@ -28,7 +28,7 @@ items, the
 [README](https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/README.md)
 the full method, and the tables below the count of each day.
 
-The [Benchmarks Game table](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/game)
+The [Benchmarks Game bench](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/game)
 counts seven programs of the Computer Language Benchmarks Game, each written
 for speed on both sides, and the `json` package against `serde_json`, again
 in instructions. A safe program has no `unsafe` in its own source: Nikaia's
@@ -38,9 +38,9 @@ the build drop a check it could not prove. So each problem has two rows:
 safe Nikaia against the fastest Rust entry published with no `unsafe`, and
 unsafe Nikaia against the fastest entry published (for k-nucleotide the
 fastest that links no unmaintained crate). Where Nikaia needs no `unsafe`,
-both rows count the same safe program. The table gives each program's
-tokens and `unsafe` blocks, says what is known of the cause of each loss and
-names the commit whose lock its Rust was built with.
+both rows count the same safe program. The table below gives each
+program's tokens and `unsafe` blocks; the bench's README gives the method
+and the commit whose lock the Rust was built with.
 
 A workflow counts the same programs once a day on the newest tested state,
 under callgrind on `x86-64-v3`, and the chart and the tables below show those

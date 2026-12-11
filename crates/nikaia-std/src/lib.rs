@@ -198,7 +198,7 @@ pub mod text {
 }
 
 /// **`std::meta`, what a program may keep of reflection at run time**
-/// ([ADR-330](../../../docs/specification/adr/adr-330.md) D8): `Access`, how a
+/// ([ADR-type-kinds-v1](../../../docs/specification/adr/adr-type-kinds-v1.md) D8): `Access`, how a
 /// value is reached, written in `runtime/meta.nika`. `meta::Type` stays at
 /// build time (D6) and has no Rust here.
 pub mod meta {
@@ -727,7 +727,7 @@ pub mod prelude {
     pub use crate::http1;
     pub use crate::io;
     pub use crate::list::ListExt;
-    // `meta::Access::Owned`, what `T::access` is (ADR-330 D8).
+    // `meta::Access::Owned`, what `T::access` is (ADR-type-kinds-v1 D8).
     pub use crate::meta;
     pub use crate::target;
     // `x.low_bits(n)` on `u8`, `u32` and `u64` (Part I): a method needs its

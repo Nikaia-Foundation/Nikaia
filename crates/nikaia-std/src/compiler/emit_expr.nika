@@ -641,12 +641,12 @@ impl EmitState {
 				}
 			},
 			Expr::Path(segments, _) => {
-				// **`T::name` is text known while building** (ADR-330 D2).
+				// **`T::name` is text known while building** (ADR-type-kinds-v1 D2).
 				if self.facts.reflected_names.contains(at) {
 					out.push(self.type_named(world, walk, emit_text(world, segments[0])).quoted())
 					return
 				}
-				// **`T::doc` is its `///` lines as text** (ADR-330 D2).
+				// **`T::doc` is its `///` lines as text** (ADR-type-kinds-v1 D2).
 				if self.facts.reflected_docs.contains(at) {
 					out.push(self.doc_text(self.type_named(
 						world,
@@ -655,7 +655,7 @@ impl EmitState {
 					)))
 					return
 				}
-				// **`T::access` is a `meta::Access` case** (ADR-330 D8),
+				// **`T::access` is a `meta::Access` case** (ADR-type-kinds-v1 D8),
 				// decided per copy.
 				if self.facts.reflected_accesses.contains(at) {
 					let access = emit_access_of(self.type_named(

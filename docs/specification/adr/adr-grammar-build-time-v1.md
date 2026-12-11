@@ -23,7 +23,7 @@ build-time evaluator this runs inside, and what bounds it);
 [ADR-021](adr-021.md) (the build cache);
 [ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md) D5 and D6 (a grammar is
 entered by an ordinary call, and every `entry rule` is an entry);
-[ADR-330](adr-330.md) D3, D6, D7 (a `meta::Type`'s parts are types; it exists
+[ADR-type-kinds-v1](adr-type-kinds-v1.md) D3, D6, D7 (a `meta::Type`'s parts are types; it exists
 only at build time; there is no `Named`); [ADR-304](adr-304.md) (reflection
 reads a type's shape; no code as text); [ADR-297](adr-297.md) D5 (the
 immediate/deferred axis); [ADR-133](adr-133.md) D3 (an options-only call
@@ -146,14 +146,14 @@ they mean anything.
 ### D7 — `std::meta::Type` describes a type as data.
 
 A `meta::Type` is a type's kind, carrying the types it is made of, as
-[ADR-330](adr-330.md) D3 lists them: the scalars (`I64`, `I32`, `U8`, `U64`,
+[ADR-type-kinds-v1](adr-type-kinds-v1.md) D3 lists them: the scalars (`I64`, `I32`, `U8`, `U64`,
 `U32`, `F64`, `Bool`), `Text`, `Bytes`, `Maybe(A)` for `A?`, `List(A)` for
 `Vec[A]`, and the other kinds that record names. A grammar builds a type the
 compiler writes with `Record(fields)`, each field a name and a type, and names
 only the types its own package can name: there is no `Named`, and a grammar
-names no type of the program ([ADR-330](adr-330.md) D7). A `meta::Type` exists
+names no type of the program ([ADR-type-kinds-v1](adr-type-kinds-v1.md) D7). A `meta::Type` exists
 only while the program is built; one that would reach the running program is
-`NK1231` ([ADR-330](adr-330.md) D6).
+`NK1231` ([ADR-type-kinds-v1](adr-type-kinds-v1.md) D6).
 
 The type checker checks a description when the grammar is compiled, so a
 driver's mistake is the driver's, at its line, and a shape that is not a type

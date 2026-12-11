@@ -328,7 +328,7 @@ pub(crate) fn check_core_type_argument(state: &mut CheckState, world: &CheckWorl
         _ => { },
     }
     let at = check_span_at(world, arg, span);
-    state.findings.push(check_refusal("NK1230", &at, format!("`{}` takes a type here, not a value.", callee), vec![format!("`{}` has a type in its parameter list, so the call writes a type there: a type's name, a type parameter, a type a `match` arm binds, or a field's `.ty` (ADR-330 D1).", callee)], Some(format!("Write the type: `{}(User)`, not a value of it.", callee))));
+    state.findings.push(check_refusal("NK1230", &at, format!("`{}` takes a type here, not a value.", callee), vec![format!("`{}` has a type in its parameter list, so the call writes a type there: a type's name, a type parameter, a type a `match` arm binds, or a field's `.ty` (ADR-type-kinds-v1 D1).", callee)], Some(format!("Write the type: `{}(User)`, not a value of it.", callee))));
     Ty::Unknown
 }
 

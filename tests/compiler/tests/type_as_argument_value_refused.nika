@@ -1,5 +1,5 @@
 // A value where the parameter list holds a type, and a type where it holds a
-// value, are refused with `NK1230` (ADR-330 D1, #859 step 2).
+// value, are refused with `NK1230` (ADR-type-kinds-v1 D1, #859 step 2).
 
 struct User {
     name: String,

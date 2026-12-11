@@ -143,7 +143,7 @@ impl CheckState {
 	}
 
 	/// **The `///` lines of a type and of its fields** (ADR-329 D2,
-	/// ADR-330 D2): what `T::doc` and `field.doc` answer, as written.
+	/// ADR-type-kinds-v1 D2): what `T::doc` and `field.doc` answer, as written.
 	fn collect_docs(ref mut self, file: ref ParsedView, item: ref Spanned[Item]) sync {
 		match item.node {
 			Item::Struct { name, fields, .. } => {

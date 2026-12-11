@@ -385,7 +385,7 @@ fn check_program_field_copies[H: CheckHost](
 	}
 }
 
-/// **The copies a copy calls** (ADR-330 D1): a call in a copied body that
+/// **The copies a copy calls** (ADR-type-kinds-v1 D1): a call in a copied body that
 /// writes a type the body holds, `schema(field.ty)` or `schema(it)`, needs a
 /// copy for each type that one may stand for, which is the copy's own type
 /// and every type it is made of, its parts and its fields' types, as far as

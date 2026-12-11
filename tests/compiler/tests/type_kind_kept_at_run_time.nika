@@ -1,4 +1,4 @@
-// A `meta::Type` exists only while the program is built (ADR-330 D6): one
+// A `meta::Type` exists only while the program is built (ADR-type-kinds-v1 D6): one
 // kept in a value of the running program is `NK1231`.
 
 fn describe[T](_value: T) throws {

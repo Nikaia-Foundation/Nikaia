@@ -322,7 +322,7 @@ pub struct EmitWalk {
 	/// written once per representation (ADR-threads-v1 D4).
 	pub instance: bool,
 	/// Whether the copy being written is of a function with a type in its
-	/// parameter list (ADR-330 D1): it has no argument the language below
+	/// parameter list (ADR-type-kinds-v1 D1): it has no argument the language below
 	/// could infer the type from, so the type is written in, whatever it is.
 	pub slotted: bool,
 	/// The binding and the field a walk over a shape is at.
@@ -330,7 +330,7 @@ pub struct EmitWalk {
 	/// **Each unrolled loop's binding and the field it is at**, outermost
 	/// too (ADR-304 D2): `field.name` inside a loop over `field.ty::fields`.
 	pub field_names: collections::BTreeMap[String, String],
-	/// The same bindings and the field's type as written (ADR-330 D5).
+	/// The same bindings and the field's type as written (ADR-type-kinds-v1 D5).
 	pub field_types: collections::BTreeMap[String, String],
 	/// The same bindings and the struct the field is one of (Part II 10.3):
 	/// a call that hands the binding to a function goes to its copy for it.
@@ -339,7 +339,7 @@ pub struct EmitWalk {
 	/// (Part II 10.3): the parameter, which the copy does not take, and the
 	/// field it is made for.
 	pub field_copy: EmitPair?,
-	/// **The names that stand for a type in this copy** (ADR-330 D4): what
+	/// **The names that stand for a type in this copy** (ADR-type-kinds-v1 D4): what
 	/// an arm of a `match` on a kind binds, `Struct(s)`, `List(it)`.
 	pub type_names: collections::BTreeMap[String, String],
 	/// A parameter that is code runs.
@@ -424,7 +424,7 @@ pub struct EmitWalk {
 	/// By its `async` node, the line after its join that takes each value
 	/// out of its `Arc` again.
 	pub async_share_out: collections::BTreeMap[i64, String],
-	/// **The type arguments of a call reached by a path** (ADR-330 D9,
+	/// **The type arguments of a call reached by a path** (ADR-type-kinds-v1 D9,
 	/// ADR-grammar-typed-read-v2 D11), `::<T>`, written after the callee's name by the
 	/// call being written; `""` for none.
 	pub path_types: String,

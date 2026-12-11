@@ -467,7 +467,7 @@ fn check_core_value_of[H: CheckHost](
 		// **A nullable of it-does-not-say** (Part III, C.4).
 		Expr::LitNull(_) => Ty::Nullable(Ty::Unknown),
 		// A type in a call's brackets is no value; the call reads it
-		// (`check_core_type_argument`, ADR-330 D9).
+		// (`check_core_type_argument`, ADR-type-kinds-v1 D9).
 		Expr::TypeArgument(_, _) => Ty::Unknown,
 		Expr::Variable(name, _) => {
 			if state.run_code.contains(world.words.resolve(name)) {

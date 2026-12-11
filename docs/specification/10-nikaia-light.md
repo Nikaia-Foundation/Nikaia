@@ -2188,7 +2188,7 @@ list may hold the type itself, `fn schema[T](T)`; the call then writes a type
 there, `schema(User)`, and the function needs no value of it (Part II 10.3).
 A call may also name a function's type arguments in brackets, `parse[Config](text)`;
 the types fill the type parameters in order. The call is warned with `NK1233`
-([ADR-330](adr/adr-330.md) D9) where a value argument's type could have said
+([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md) D9) where a value argument's type could have said
 the type, and not where the brackets are the only place that says it,
 `json::read[Contact](bytes)` ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D11).
 

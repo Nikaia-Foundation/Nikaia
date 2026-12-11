@@ -12,7 +12,7 @@ a struct from field values that the language does not have
 **Supersedes / Related:** [ADR-344](adr-344.md) D3 (`read[T]` as a function
 whose decoder is written while building: the call stays, the decoder becomes a
 grammar), D6a (`parse`/`Value`: stays, as a second entry), §5 ("a typed read
-needs a type, not a grammar": reversed); [ADR-330](adr-330.md) D1-D4 (a type as
+needs a type, not a grammar": reversed); [ADR-type-kinds-v1](adr-type-kinds-v1.md) D1-D4 (a type as
 a parameter, `T::kind`, `match` on a kind), D7 (a grammar names no type of the
 program: its reason amended, the rule holds), D9 (`f[T]()` warned with
 `NK1233`); [ADR-grammar-syntax-v1](adr-grammar-syntax-v1.md) D12 (a rule takes values; this adds
@@ -118,7 +118,7 @@ works as any build-time call does (Part II 10.2).
 ### D2 — In a rule body, a `match` on a kind chooses the pattern, and only the arm the type takes is emitted.
 
 Each arm is a pattern with its own actions, checked under the kind its pattern
-names (ADR-330 D4). The match need not name every kind (D6). A `match` in a
+names (ADR-type-kinds-v1 D4). The match need not name every kind (D6). A `match` in a
 pattern on a value not known while building is refused (`NK1310`).
 
 ### D3 — `members[S](key, value, sep; name:, null:, unknown:)` builds an `S: Struct` from named members; the compiler owns the matching and the building.
@@ -286,7 +286,7 @@ let n = id[i64](3)                        // still warning[NK1233]: the argument
 let p = parse[Config](text)               // no NK1233: no value argument says T
 ```
 
-ADR-330 D9's `NK1233` is narrowed to calls where a value argument's type could
+ADR-type-kinds-v1 D9's `NK1233` is narrowed to calls where a value argument's type could
 have said the type. `read(Contact, bytes)`, a type in a value's place, stays
 `NK1230`: a type and a value are told apart by where they stand.
 
@@ -324,7 +324,7 @@ rule Value[T] -> T = match T::kind {
 The arm is checked under the kind its pattern names (D2), so the compiler
 knows there that `T` is a collection with an empty value; each copy lowers
 `T()` to the constructor of its own type. The same holds in a `match T::kind`
-arm of a generic function (ADR-330 D4). Outside such an arm `T()` stays
+arm of a generic function (ADR-type-kinds-v1 D4). Outside such an arm `T()` stays
 `NK1117`: a type parameter has no constructor of its own. Decided by the
 owner, 2026-11-21 ([#2626](https://github.com/Nikaia-Foundation/Nikaia/issues/2626)).
 
@@ -344,7 +344,7 @@ there is no text to parse while running.
 ## 5. Consequences
 
 * ADR-344 D3, D6a and §5 say what holds now; its D4, D5 and D8 are JSON's
-  settings of D3. ADR-330 D7's reason gains a sentence: a
+  settings of D3. ADR-type-kinds-v1 D7's reason gains a sentence: a
   grammar still names no type of the program, it receives one from its caller,
   as a generic function in a package does. ADR-database-v1 D16-D18 point to D3's rule.
 * Part II 10.8 holds type parameters on rules, `match` in a pattern,

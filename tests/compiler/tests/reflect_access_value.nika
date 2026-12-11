@@ -1,4 +1,4 @@
-// `T::access` is a value of the running program (ADR-330 D8): a
+// `T::access` is a value of the running program (ADR-type-kinds-v1 D8): a
 // `meta::Access` case, kept, compared, matched and printed like any enum.
 
 struct P {

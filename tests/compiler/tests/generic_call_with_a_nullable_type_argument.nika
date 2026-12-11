@@ -1,4 +1,4 @@
-// ADR-330 D9, #1079: a call's brackets may write a type no expression spells,
+// ADR-type-kinds-v1 D9, #1079: a call's brackets may write a type no expression spells,
 // `id[i64?](null)`; a function and a grammar rule that take types read it.
 // The function's argument says `T` too, so its brackets are warned (NK1233).
 grammar Maybe {

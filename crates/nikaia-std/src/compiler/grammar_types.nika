@@ -5,7 +5,7 @@
 // each call `G::read[i64](input)` to the copy's name, `G::read__i64(input)`,
 // and hands the calls here: every rule the copies reach with types,
 // `Value[A]`, is copied too, under the same spelling of its types
-// (`check_specialised`, ADR-330 D2), and shared between the calls that reach
+// (`check_specialised`, ADR-type-kinds-v1 D2), and shared between the calls that reach
 // it with the same list. The generic rule itself is not kept (ADR-304 D6), so
 // the checker, the analyses and the emitter only ever see single-type rules.
 //

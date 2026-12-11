@@ -1,5 +1,5 @@
 // A type and a reflected field answer their `///` lines as text (ADR-329 D2,
-// ADR-330 D2): `T::doc`, `field.doc` and `field.ty::doc`, empty where there
+// ADR-type-kinds-v1 D2): `T::doc`, `field.doc` and `field.ty::doc`, empty where there
 // are none.
 
 /// Where a user lives.

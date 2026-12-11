@@ -620,7 +620,7 @@ fn check_core_args_optional_code(ty: ref Ty) -> bool {
 	}
 }
 
-/// Whether the parameter at `at` is a type in the parameter list (ADR-330
+/// Whether the parameter at `at` is a type in the parameter list (ADR-type-kinds-v1
 /// D1), which has no name.
 fn check_core_args_slot(callee: ref FnContract?, at: i64) -> bool {
 	let signature: Signature = callee?.signature?.clone() ?? return false
@@ -646,7 +646,7 @@ fn check_core_arguments_given[H: CheckHost](
 	let mut at = 0
 	for arg in args {
 		if check_core_args_slot(callee, at) {
-			// A type, read by the call itself (ADR-330 D1).
+			// A type, read by the call itself (ADR-type-kinds-v1 D1).
 			out.push(Ty::Unknown)
 		} else if check_core_args_is_lambda(arg, expected, at) {
 			// **A lambda handed to an own generic function is handed what
@@ -875,7 +875,7 @@ fn check_core_arguments_bound[H: CheckHost](
 	let mut at = 0
 	for arg in args {
 		if check_core_args_slot(callee, at) {
-			// A type, read by the call itself (ADR-330 D1).
+			// A type, read by the call itself (ADR-type-kinds-v1 D1).
 			out.push(Ty::Unknown)
 		} else if check_core_args_is_lambda(arg, expected, at) {
 			out.push(check_core_args_lambda(

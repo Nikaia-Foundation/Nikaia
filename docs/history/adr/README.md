@@ -232,6 +232,7 @@ read the record in the right-hand column.
 | [353](adr-353.md) | A Result's Views Point Where the Body Says, and a Viewed Buffer Outlives Its Owner's Name | [ADR-views-v4](../../specification/adr/adr-views-v4.md) | D1→D8, D2→D8, D3→D9, D4→D9, D5→D10, D6→D9, D7→D10, D8→D9, D9→D9, D10→D10 |
 | [354](adr-354.md) | An Element or a Field Read off a Place Is a View Where a `ref T` Is Declared, and a Word Is Not | [ADR-views-v4](../../specification/adr/adr-views-v4.md) | D1→D5, D2→D4, D3→D4 |
 | [177](adr-177.md) | A Grammar Runs While the Program Is Built by **Compiling the Parser It Generates** | [ADR-grammar-build-time-v1](../../specification/adr/adr-grammar-build-time-v1.md) | D1→D2, D2→D3, D3→D4, D4→D5, D5→D6 |
+| [330](adr-330.md) | A Type Is Passed Where a Function Asks for One, Answers Its Kind as a `meta::Type` That Carries Types, and a `match` on the Kind Checks Each Arm Under the Kind It Names | [ADR-type-kinds-v1](../../specification/adr/adr-type-kinds-v1.md) | D1→D1, D2→D2, D3→D3, D4→D4, D5→D5, D6→D6, D7→D7, D8→D8, D9→D9 |
 | [323](adr-323.md) | A Grammar Describes a Type as Data — `meta::Type`, From Which the Compiler Writes a Block's Parameters and Result | [ADR-grammar-build-time-v1](../../specification/adr/adr-grammar-build-time-v1.md) | D1→D7, D2→D8, D3→D9, D4→D10, D5→D8 |
 | [grammar-2](adr-grammar-2.md) | A Grammar Entry May Take a Type, and the Compiler Builds a Parser per Type; `members[S]` Fills a Struct by the Compiler's Rules, So a Typed Read Is a Grammar and Not a Library Walk | [ADR-grammar-typed-read-v2](../../specification/adr/adr-grammar-typed-read-v2.md) | D1→D1 … D13→D13 |
 | [grammar-typed-read-v1](adr-grammar-typed-read-v1.md) | A Grammar Entry May Take a Type, and the Compiler Builds a Parser per Type; `members[S]` Fills a Struct by the Compiler's Rules, So a Typed Read Is a Grammar and Not a Library Walk | [ADR-grammar-typed-read-v2](../../specification/adr/adr-grammar-typed-read-v2.md) | D1→D1, D2→D2, D3→D3, D4→D4, D5→D5, D6→D6, D7→D7, D8→D8, D9→D9, D10→D10, D11→D11, D12→D12, D13→D13, D14→D14 (D7 changed) |
@@ -269,6 +270,7 @@ record's reader.
 
 | Displaced or amended | By | What moved |
 | :--- | :--- | :--- |
+| [330](adr-330.md), whole | [type-kinds-v1](../../specification/adr/adr-type-kinds-v1.md) (consolidates) | **nothing decided differently**: D1-D9 keep their numbers, D3 holds [ADR-332](../../specification/adr/adr-332.md) D1 (`Fn(F)`); D10 added (supervisor, 2026-12-11, #3546): in an arm of a `match` on a kind, a value of the matched type has the arm's type |
 | [collections-v3](adr-collections-v3.md), [384](adr-384.md) and [293](adr-293.md), whole | [collections-v4](../../specification/adr/adr-collections-v4.md) (consolidates) | **nothing decided differently**: collections-v3's D1-D9 keep their numbers, 384's D1-D2 are D10-D11, 293's D1-D19 are D12-D30 and its D21-D33 are D31-D43 (#2925). 384 D2's lowering is stated as it holds since the chain's loop: a copy of each item in the loop's body, Rust's `cloned()` where no loop holds it |
 | [293](adr-293.md) D20, [chain-loop-v1](adr-chain-loop-v1.md), whole | [chain-loop-v2](../../specification/adr/adr-chain-loop-v2.md) (consolidates) | **nothing decided differently**: chain-loop-v1's D1-D7 keep their numbers; 293's D20 (a sequence's pipeline is one loop, none of it allocating) is D8, stated as chain-loop-v1 D6 already lowered it: the loop the compiler writes, not the language below's adapters; its `map` type and its `i64` counts unchanged (#2925) |
 | [360](adr-360.md), whole | [cli-v1](../../specification/adr/adr-cli-v1.md) (consolidates) | **nothing decided differently**: 360's D1-D7 keep their numbers; D2 and D5 extended by D8-D12 (#449) |
@@ -367,12 +369,12 @@ record's reader.
 | [005](../../specification/adr/adr-005.md) §3 | [040](adr-040.md) D1 (narrows) | the ban on a clone the user did not write — it reaches a clone of **data** and no longer a **handle** on a shared value, which copies no data and produces no second value |
 | [032](adr-032.md) D5 | [035](adr-035.md) | a brace deciding a literal's type — the `f` decides it now |
 | [299](adr-299.md) D2, [296](adr-296.md) D4 | [323](adr-323.md) D5 | a statement's grammar returns a `meta::Statement`; `meta::column` and `meta::parameter` are gone, `meta::capture` stands |
-| [323](adr-323.md) D1 | [330](../../specification/adr/adr-330.md) D3 | a `meta::Type`'s parts are types; it exists only at build time |
-| [323](adr-323.md) D1, D3 | [330](../../specification/adr/adr-330.md) D7 | there is no `Named`; a grammar names no type of the program |
-| [323](adr-323.md) §3 | [330](../../specification/adr/adr-330.md) D9 | type arguments at a call, `f[T]()`, are allowed, with a warning |
+| [323](adr-323.md) D1 | [type-kinds-v1](../../specification/adr/adr-type-kinds-v1.md) D3 | a `meta::Type`'s parts are types; it exists only at build time |
+| [323](adr-323.md) D1, D3 | [type-kinds-v1](../../specification/adr/adr-type-kinds-v1.md) D7 | there is no `Named`; a grammar names no type of the program |
+| [323](adr-323.md) §3 | [type-kinds-v1](../../specification/adr/adr-type-kinds-v1.md) D9 | type arguments at a call, `f[T]()`, are allowed, with a warning |
 | [002](../../specification/adr/adr-002.md) D2 | [177](adr-177.md) D1 | a grammar that runs while the program is built is compiled from the parser it generates; other `comptime` code is evaluated in the compiler's process |
 | [344](../../specification/adr/adr-344.md) D3, D6a | [grammar-2](adr-grammar-2.md) D1, D3, D10 | `json::read[T]` forwards to the grammar entry `Json::read[T]`, emitted per type; `parse` is the grammar's second entry |
-| [330](../../specification/adr/adr-330.md) D9 | [grammar-2](adr-grammar-2.md) D11 | no `NK1233` where a type argument fills a parameter no value parameter's type names |
+| [330](adr-330.md) D9 | [grammar-2](adr-grammar-2.md) D11 | no `NK1233` where a type argument fills a parameter no value parameter's type names |
 | [299](adr-299.md) D16-D18 | [grammar-2](adr-grammar-2.md) D3, D9 | one mapping rule with `members[S]` (Part II 10.8); SQL keeps its strict settings |
 | [296](adr-296.md) D25 | [299](adr-299.md) D21 | the author may mark one entry `main`; the compiler still picks none |
 | [299](adr-299.md) D4, D8 | [338](../../specification/adr/adr-338.md) D2 | the database protocol is the official package `db` |

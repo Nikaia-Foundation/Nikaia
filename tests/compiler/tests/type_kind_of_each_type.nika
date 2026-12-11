@@ -1,4 +1,4 @@
-// `T::name` and `T::kind` are known while the program is built (ADR-330 D2,
+// `T::name` and `T::kind` are known while the program is built (ADR-type-kinds-v1 D2,
 // D3, #859 step 3): a function that asks them is written once per type, and a
 // comparison of two kinds is decided in each copy.
 

@@ -283,7 +283,7 @@ fn check_core_places_a_named_field(
 		if field == "default" {
 			return check_core_places_unrolled_default(state.flow.unrolling)
 		}
-		// **`field.ty` is the field's type** (ADR-330 D5): asked with `::`,
+		// **`field.ty` is the field's type** (ADR-type-kinds-v1 D5): asked with `::`,
 		// never a value.
 		if field == "ty" {
 			state.a_field_type_as_a_value(span)
@@ -380,7 +380,7 @@ fn check_core_field_walked[H: CheckHost](
 		},
 		else => {},
 	}
-	// **`x.name::member` asks a type** (ADR-330 D5): only a reflected
+	// **`x.name::member` asks a type** (ADR-type-kinds-v1 D5): only a reflected
 	// field's `.ty` is one.
 	if field.contains("::") && !safe {
 		let reflected = match on {
