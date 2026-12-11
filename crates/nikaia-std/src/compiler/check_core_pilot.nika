@@ -1307,7 +1307,41 @@ fn check_reflect_match[H: CheckHost](
 		} else {
 			state.walks_fields.remove(made)
 		}
-		let got = check_core_expr(state, world, host, arm.body, span)
+		// **A value of the matched type has the arm's type** (ADR-type-kinds-v1
+		// D10), in the guard and the body, and only there.
+		let narrowed_before: Ty? = state.narrowing.kinds.get(subject)?.clone()
+		let narrowed: Ty? = check_reflect_narrowed(case, names)
+		if narrowed != null && state.type_parameters.contains_key(subject) {
+			state.narrowing.kinds.insert(subject.clone(), narrowed ?? Ty::Unknown)
+		} else {
+			state.narrowing.kinds.remove(subject)
+		}
+		match arm.guard {
+			null => {},
+			guard => {
+				let found = check_core_expr(state, world, host, guard, span)
+				let at = check_span_at(world, guard, span)
+				state.expect_bool(found, at, "A `match` guard is a condition.")
+			},
+		}
+		let mut got = check_core_expr(state, world, host, arm.body, span)
+		// **The arm's value is handed out as the function's types say**
+		// (ADR-type-kinds-v1 D10): the arm's type, where the function hands
+		// back the matched type, is that type again.
+		let handed: Ty = state.expected?.clone() ?? Ty::Unknown
+		let as_handed: Ty? = state.kind_narrowed(handed)
+		if as_handed != null && got.fits(as_handed ?? Ty::Unknown) {
+			state.a_value_takes_the_arms_type(handed)
+			got = handed
+		}
+		match narrowed_before {
+			null => {
+				state.narrowing.kinds.remove(subject)
+			},
+			before => {
+				state.narrowing.kinds.insert(subject.clone(), before.clone())
+			},
+		}
 		match made_before {
 			null => {
 				state.walks_fields.remove(made)
@@ -1343,6 +1377,90 @@ fn check_reflect_match[H: CheckHost](
 		return seen
 	}
 	return check_core_flow_meet(state, world, expr, answered, span)
+}
+
+/// **The type a value of the matched type has in an arm of a `match` on a
+/// kind** (ADR-type-kinds-v1 D10): the scalar or text the case names, the type
+/// a `Struct(s)` or `Enum(e)` binds, `Vec[it]`, `a?`, `HashMap[k, v]`,
+/// `Array[a, n]`. `null` where it keeps the matched type: `Opaque`, `Tuple`,
+/// `Fn`, `else`, and an arm that leaves a part unnamed (`List(_)`).
+fn check_reflect_narrowed(case: ref String, names: ref Vec[String]) -> Ty? {
+	if names.contains("_") {
+		return null
+	}
+	let scalar: String = match case {
+		"I64" => "i64",
+		"I32" => "i32",
+		"U8" => "u8",
+		"U64" => "u64",
+		"U32" => "u32",
+		"F64" => "f64",
+		"Bool" => "bool",
+		"Scalar" => "scalar",
+		"Text" => "String",
+		else => "",
+	}
+	if scalar != "" {
+		return check_reflect_type_named(scalar, [])
+	}
+	if names.len() == 0 {
+		return null
+	}
+	let first = check_reflect_type_named(names[0], [])
+	return match case {
+		"Struct" => first,
+		"Enum" => first,
+		"List" => check_reflect_type_named("Vec", [first]),
+		"Maybe" => Ty::Nullable(first),
+		"Map" => check_reflect_type_named(
+			"HashMap",
+			[first, check_reflect_type_named(names[1], [])],
+		),
+		"Array" => check_reflect_type_named(
+			"Array",
+			[first, check_reflect_type_named(names[1], [])],
+		),
+		else => null,
+	}
+}
+
+fn check_reflect_type_named(name: ref String, args: Vec[Ty]) -> Ty {
+	return Ty::Named { name: name.clone(), args: args, view: false }
+}
+
+impl CheckState {
+	/// **What a value of a matched type is in the arm being walked**
+	/// (ADR-type-kinds-v1 D10): the arm's type, a view of it where the value is
+	/// a view (D8); `null` where `ty` is no matched type.
+	fn kind_narrowed(ref self, ty: ref Ty) -> Ty? {
+		if self.narrowing.kinds.len() == 0 {
+			return null
+		}
+		return match ty {
+			Ty::Named { name, args, view } => {
+				if args.len() != 0 {
+					return null
+				}
+				let narrowed: Ty = self.narrowing.kinds.get(name)?.clone() ?? return null
+				if !view {
+					return narrowed
+				}
+				view_of_type(narrowed)
+			},
+			else => null,
+		}
+	}
+
+	/// **A value read with an arm's type** (ADR-type-kinds-v1 D10): the
+	/// function's copies write their own type for the parameter `ty` names.
+	fn a_value_takes_the_arms_type(mut self, ty: ref Ty) sync {
+		match ty {
+			Ty::Named { name, .. } => {
+				self.facts.narrows_by_kind.insert((self.current?.clone() ?? "", name.clone()))
+			},
+			else => {},
+		}
+	}
 }
 
 /// **How a type, as written, is reached** (ADR-type-kinds-v1 D8): `Shared[A]` is

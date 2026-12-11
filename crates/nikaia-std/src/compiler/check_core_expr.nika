@@ -120,7 +120,14 @@ fn check_core_expr[H: CheckHost](
 	}
 	let said_inside = state.flow.unknown_said > said_before
 	let opened = check_core_expr_open_receiver(state, expr, walked)
-	let ty = check_core_expr_flat_get(state, world, expr, opened)
+	let flat = check_core_expr_flat_get(state, world, expr, opened)
+	// **In an arm of a `match` on a kind, a value of the matched type has the
+	// arm's type** (ADR-type-kinds-v1 D10).
+	let narrowed: Ty? = state.kind_narrowed(flat)
+	if narrowed != null {
+		state.a_value_takes_the_arms_type(flat)
+	}
+	let ty = narrowed ?? flat
 	if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {
 		state.flow.map_read_sites.insert(id_of(expr) as i64)
 		// **A read of a map whose element is a view** (#996), through the

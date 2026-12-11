@@ -84,7 +84,14 @@ impl CheckState {
     pub(crate) fn floats_beyond_f32(&mut self, value: &Expr, want: &Ty, span: &Span) { if check_floats_beyond_f32(value, want) { self.findings.push(check_refusal("NK1116", span, String::from("This number is beyond the range of an `f32`."), vec![String::from("An `f32` holds finite values up to about 3.4e38 either side of zero.")], Some(String::from("Keep it an `f64`, or write a number within the `f32` range.")))); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn expect_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, span: &Span, what: &str, message: &mut impl FnMut(&str, &str) -> String) {
+    pub(crate) fn expect_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, span: &Span, what: &str, message: &mut dyn FnMut(&str, &str) -> String) {
+        let narrowed: Option<Ty> = self.kind_narrowed(want);
+        if narrowed.is_some() {
+            self.a_value_takes_the_arms_type(want);
+            let arms: Ty = match narrowed { Some(__nikaia_value) => __nikaia_value, None => return };
+            self.expect_type(world, found, &arms, span, what, &mut &mut *message);
+            return;
+        }
         if found.is_open() { self.literal_receivers_take(want); }
         if self.fits_through_deref(world, found, want) { return; }
         if text_as_a_path(found, want) >= 0 { return; }

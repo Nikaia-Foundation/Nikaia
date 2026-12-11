@@ -1,0 +1,13 @@
+// In `else` a value of the matched type stays the type parameter
+// (ADR-type-kinds-v1 D10, #3563): no method of text is reached through it.
+
+fn size[K](k: K) -> i64 sync {
+	return match K::kind {
+		Text => k.len(),
+		else => k.len(),
+	}
+}
+
+fn main() throws {
+	println(f"{size("abc")}")
+}

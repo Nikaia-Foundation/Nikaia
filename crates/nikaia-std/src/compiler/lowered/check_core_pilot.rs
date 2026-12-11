@@ -782,7 +782,34 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
             state.walks_fields.insert(format!("$kind {}", name), nikaia_std::block::Text::from(name.to_string()));
         }
         if (case == "Map" || case == "List") && state.type_parameters.contains_key(nikaia_std::index::as_text(&subject)) { state.walks_fields.insert(nikaia_std::block::Text::from(made.to_string()), nikaia_std::block::Text::from(subject.to_string())); } else { state.walks_fields.remove(nikaia_std::index::as_text(&made)); }
-        let got = check_core_expr(state, world, host, &arm.body, span);
+        let narrowed_before: Option<Ty> = match state.narrowing.kinds.get(nikaia_std::index::as_text(&subject)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        let narrowed: Option<Ty> = check_reflect_narrowed(&case, &names);
+        if narrowed.is_some() && state.type_parameters.contains_key(nikaia_std::index::as_text(&subject)) { state.narrowing.kinds.insert(nikaia_std::block::Text::from(subject.to_string()), nikaia_std::index::or(narrowed, || Ty::Unknown)); } else { state.narrowing.kinds.remove(nikaia_std::index::as_text(&subject)); }
+        match &arm.guard {
+            None => { },
+            Some(guard) => {
+                let found = check_core_expr(state, world, host, guard, span);
+                let at = check_span_at(world, guard, span);
+                state.expect_bool(&found, &at, "A `match` guard is a condition.");
+            },
+        }
+        let mut got = check_core_expr(state, world, host, &arm.body, span);
+        let handed: Ty = nikaia_std::index::or(match state.expected.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Unknown);
+        let as_handed: Option<Ty> = state.kind_narrowed(&handed);
+        if as_handed.is_some() && got.fits(nikaia_std::index::or(as_handed.as_ref(), || &Ty::Unknown)) {
+            state.a_value_takes_the_arms_type(&handed);
+            got = handed;
+        }
+        match narrowed_before {
+            None => { state.narrowing.kinds.remove(nikaia_std::index::as_text(&subject)); },
+            Some(ref before) => { state.narrowing.kinds.insert(nikaia_std::block::Text::from(subject.to_string()), before.clone()); },
+        }
         match made_before {
             None => { state.walks_fields.remove(nikaia_std::index::as_text(&made)); },
             Some(ref before) => { state.walks_fields.insert(nikaia_std::block::Text::from(made.to_string()), nikaia_std::block::Text::from(before.to_string())); },
@@ -804,6 +831,68 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
     if !any { return Some(Ty::Unknown); }
     if agree { return Some(seen); }
     Some(check_core_flow_meet(state, world, expr, &answered, span))
+}
+
+pub(crate) fn check_reflect_narrowed(case: &str, names: &[String]) -> Option<Ty> {
+    if nikaia_std::list::contains(&names, &"_") { return None; }
+    let scalar: String = match case {
+        "I64" => String::from("i64"),
+        "I32" => String::from("i32"),
+        "U8" => String::from("u8"),
+        "U64" => String::from("u64"),
+        "U32" => String::from("u32"),
+        "F64" => String::from("f64"),
+        "Bool" => String::from("bool"),
+        "Scalar" => String::from("scalar"),
+        "Text" => String::from("String"),
+        _ => String::from(""),
+    };
+    if scalar != "" { return Some(check_reflect_type_named(&scalar, vec![])); }
+    if names.is_empty() { return None; }
+    let first = check_reflect_type_named(unsafe { nikaia_std::proven::read(&names, (0) as usize) }, vec![]);
+    match case {
+        "Struct" => Some(first),
+        "Enum" => Some(first),
+        "List" => Some(check_reflect_type_named("Vec", vec![first])),
+        "Maybe" => Some(Ty::Nullable(nikaia_std::block::Boxed::new(first))),
+        "Map" => Some(check_reflect_type_named("HashMap", vec![first, check_reflect_type_named(nikaia_std::index::get(&names, 1), vec![])])),
+        "Array" => Some(check_reflect_type_named("Array", vec![first, check_reflect_type_named(nikaia_std::index::get(&names, 1), vec![])])),
+        _ => None,
+    }
+}
+
+pub(crate) fn check_reflect_type_named(name: &str, args: Vec<Ty>) -> Ty { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args, view: false } }
+
+impl CheckState {
+    pub(crate) fn kind_narrowed(&self, ty: &Ty) -> Option<Ty> {
+        if self.narrowing.kinds.is_empty() { return None; }
+        match ty {
+            Ty::Named { name, args, view } => {
+                let view = *view;
+                if !args.is_empty() { return None; }
+                let narrowed: Ty = match match self.narrowing.kinds.get(nikaia_std::index::as_text(&name)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if !view { return Some(narrowed); }
+                Some(view_of_type(&narrowed))
+            },
+            _ => None,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_value_takes_the_arms_type(&mut self, ty: &Ty) {
+        match ty {
+            Ty::Named { name, .. } => {
+                self.facts.narrows_by_kind.insert((nikaia_std::index::or(match self.current.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into()), nikaia_std::block::Text::from(name.to_string())));
+            },
+            _ => { },
+        }
+    }
 }
 
 pub(crate) fn reflect_access_of(written: &str) -> &'static str {

@@ -168,6 +168,10 @@ pub struct CheckFacts {
 	/// The functions that make such a `T()`, each with its parameter: a copy
 	/// for a type with parts asks the language below for its empty value.
 	pub constructs_by_kind: collections::BTreeSet[(String, String)],
+	/// **The functions where a value takes an arm's type** (ADR-type-kinds-v1
+	/// D10), each with the type parameter matched: each copy writes its own
+	/// type in the parameter's place, so the value is of that type there.
+	pub narrows_by_kind: collections::BTreeSet[(String, String)],
 	/// The comparisons of two kinds, decided per copy (ADR-type-kinds-v1 D6).
 	pub kind_compares: collections::BTreeSet[i64],
 	/// The paths that are `T::name` (ADR-type-kinds-v1 D2).
@@ -1322,6 +1326,7 @@ impl CheckFacts {
 			kind_matches: collections::BTreeSet(),
 			kind_constructors: collections::BTreeSet(),
 			constructs_by_kind: collections::BTreeSet(),
+			narrows_by_kind: collections::BTreeSet(),
 			kind_compares: collections::BTreeSet(),
 			reflected_names: collections::BTreeSet(),
 			reflected_docs: collections::BTreeSet(),

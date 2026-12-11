@@ -1404,7 +1404,11 @@ impl EmitState {
 					// (ADR-text-representation-v2 D5), a list a slice, a `Bytes` a `&[u8]`
 					// (ADR-320 D11).
 					let type_name = emit_text(world, each.ty.name)
-					let plain_text = type_name == "String"
+					// A copy that writes text for its parameter (ADR-type-kinds-v1 D10).
+					let copied_text = walk.slotted
+						&& type_name == (walk.specialising?.first ?? "")
+						&& spelled == "String"
+					let plain_text = (type_name == "String" || copied_text)
 						&& each.ty.generics.is_empty()
 						&& (!each.ty.is_view || each.ty.either)
 						&& !each.ty.is_nullable

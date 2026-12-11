@@ -1037,6 +1037,9 @@ impl EmitState {
 	) sync throws {
 		let kind = self.kind_named(world, walk, value)
 		let ty: String = self.kind_subject(world, walk, value)
+		// **An arm with a guard is taken where the guard holds** (ADR-291 D11):
+		// the arms this type takes are an `if` chain, up to the first unguarded.
+		let mut opened: i64 = 0
 		for arm in arms {
 			let read: (String, Vec[String])? = check_reflect_arm(world.words, arm.pattern)
 			let (case, names) = read ?? continue
@@ -1055,6 +1058,13 @@ impl EmitState {
 				walk.type_names.insert(name, part)
 			}
 			let body_flow = flow with { arms_are_statements: false }
+			let guarded = arm.guard != null
+			if guarded {
+				let guard = arm.guard ?? return
+				out.push("if ")
+				self.emit_expr(world, walk, out, host, guard, depth, body_flow, scope)
+				out.push(" { ")
+			}
 			if flow.arms_are_statements {
 				out.push("{ ")
 				self.emit_expr(world, walk, out, host, arm.body, depth, body_flow, scope)
@@ -1093,9 +1103,20 @@ impl EmitState {
 					},
 				}
 			}
+			if guarded {
+				out.push(" } else { ")
+				opened += 1
+				continue
+			}
+			for _ in 0..<opened {
+				out.push(" }")
+			}
 			return
 		}
 		out.push("unreachable!(\"no arm takes this kind\")")
+		for _ in 0..<opened {
+			out.push(" }")
+		}
 	}
 
 	/// **An arm, with each name bound out of a box taken out of it first**

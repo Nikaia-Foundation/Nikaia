@@ -25,7 +25,7 @@ impl EmitState {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || nikaia_std::block::Text::from(self.walked_parameter(world, &item.node).to_string()).into());
-                    walk.slotted = emit_slot_in(world, &item.node) >= 0 || !emit_values_name(world, &item.node, &walked);
+                    walk.slotted = emit_slot_in(world, &item.node) >= 0 || !emit_values_name(world, &item.node, &walked) || self.facts.narrows_by_kind.contains(&(nikaia_std::block::Text::from(shape.to_string()), nikaia_std::block::Text::from(walked.to_string())));
                     walk.specialising = Some(EmitPair { first: walked, second: nikaia_std::block::Text::from(on.to_string()) });
                     let st = out.mark();
                     host.refuse_unwritten_item(item)?;

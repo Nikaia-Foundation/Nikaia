@@ -104,6 +104,10 @@ pub struct CheckNarrowing {
 	/// arm body's. Where the outer arm then takes its parts out, the name is a
 	/// value and these arms copy nothing out of it.
 	pub in_place_arms: Vec[(i64, i64)],
+	/// **The type a value of a matched type has in the arm being walked** of a
+	/// `match` on its kind (ADR-type-kinds-v1 D10): `K` → `String` in `Text`,
+	/// `K` → `Vec[it]` in `List(it)`. Set for the arm, taken back after it.
+	pub kinds: collections::BTreeMap[String, Ty],
 }
 
 impl CheckNarrowing {
@@ -125,6 +129,7 @@ impl CheckNarrowing {
 			lent_part_refs: collections::BTreeSet(),
 			got_refs: collections::BTreeSet(),
 			in_place_arms: [],
+			kinds: collections::BTreeMap(),
 		}
 	}
 }

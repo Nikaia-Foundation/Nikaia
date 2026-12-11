@@ -504,6 +504,7 @@ impl EmitState {
     pub(crate) fn emit_kind_match<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let kind = self.kind_named(world, &walk, value);
         let ty: String = self.kind_subject(world, &walk, value);
+        let mut opened: i64 = 0;
         for arm in arms.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let read: Option<(String, Vec<String>)> = check_reflect_arm(world.words, &arm.pattern);
@@ -528,6 +529,13 @@ impl EmitState {
                 walk.type_names.insert(name, part);
             }
             let body_flow = EmitFlow { arms_are_statements: false, ..flow };
+            let guarded = arm.guard.is_some();
+            if guarded {
+                let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                out.push("if ");
+                self.emit_expr(world, walk, out, host, guard, depth, body_flow, scope)?;
+                out.push(" { ");
+            }
             if flow.arms_are_statements {
                 out.push("{ ");
                 self.emit_expr(world, walk, out, host, &arm.body, depth, body_flow, scope)?;
@@ -544,9 +552,16 @@ impl EmitState {
                     Some(before) => { walk.type_names.insert(nikaia_std::block::Text::from(one.0.to_string()), nikaia_std::block::Text::from(before.to_string())); },
                 }
             }
+            if guarded {
+                out.push(" } else { ");
+                opened = unsafe { nikaia_std::proven::add::<i64>(opened, 1) };
+                continue;
+            }
+            for _ in 0..opened { out.push(" }"); }
             return Ok(());
         }
         out.push("unreachable!(\"no arm takes this kind\")");
+        for _ in 0..opened { out.push(" }"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
