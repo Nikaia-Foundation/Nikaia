@@ -1,0 +1,32 @@
+// In the `Bytes` arm of a `match` on a kind, a value of the matched type is
+// bytes (ADR-type-kinds-v1 D10, #3567), a view staying a view, and an arm's
+// value is handed out as the function's types say.
+
+fn size[K](k: K) -> i64 sync {
+	match K::kind {
+		Bytes => k.len(),
+		Text => k.len(),
+		else => 0,
+	}
+}
+
+fn lent_size[K](k: ref K) -> i64 sync {
+	return match K::kind {
+		Bytes => k.len() + 10,
+		else => 0,
+	}
+}
+
+fn first[K](k: K) -> i64 sync {
+	return match K::kind {
+		Bytes => k[0] as i64,
+		else => -1,
+	}
+}
+
+fn main() throws {
+	let b: Bytes = Bytes("abcd".bytes().collect())
+	println(f"{size(b)} {size("ab")} {size(1)}")
+	println(f"{lent_size(b)} {lent_size(2)}")
+	println(f"{first(b)} {first(3)}")
+}
