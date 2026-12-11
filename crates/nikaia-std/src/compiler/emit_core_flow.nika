@@ -883,6 +883,15 @@ impl EmitState {
 			out.close_unsafe()
 			return
 		}
+		// **At `off` a proved operation is written as an unproved one is**
+		// (ADR-prover-checks-v1 D14), and its place, where Rust's panic names
+		// it (the start of the operation), goes into the table of sites.
+		let tested = self.tested_arithmetic.contains_key(site) && !wide.widen && !wide.inferred
+		self.check_arithmetic(
+			out,
+			op,
+			if tested { self.tested_arithmetic.get(site)?.clone() } else { null },
+		)
 		// Parenthesised only where precedence needs it: the operators mean the same
 		// in both languages, so `value * 10 + n` should come out the way it went in.
 		let here = precedence(op)

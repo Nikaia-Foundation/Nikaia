@@ -881,6 +881,12 @@ impl EmitState {
 			out.push(")")
 			return
 		}
+		// At `off` a proved position is a place as an unproved one is, and
+		// its place in the text goes into the table of sites
+		// (ADR-prover-checks-v1 D14).
+		if self.map_key(index, true) == null {
+			self.check_index(out, base, if self.slices(index) { "cut" } else { "index" })
+		}
 		self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
 		// **`v[a..<v.len()]` as a place is `v[a..]`** (#527 for a read; #1209):
 		// the length read inside the brackets would borrow `v` a second time

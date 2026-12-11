@@ -49,7 +49,7 @@ impl EmitState {
                     let name = *name;
                     let copied_out = self.facts.copied_views.contains(&at) && !self.facts.copied_args.contains(&at);
                     out.push(&before);
-                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0 }, if copied_out { how + 64 } else { how }, false);
+                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0, checks: vec![] }, if copied_out { how + 64 } else { how }, false);
                     out.push(&after);
                     return Ok(());
                 },
@@ -629,6 +629,10 @@ impl EmitState {
             out.push(")");
             out.close_unsafe();
             return Ok(());
+        }
+        if negation && self.overflow_tested {
+            let ty = self.tested_negations.get(&node_key(node));
+            if ty.is_none() { out.check("negation", false); } else { out.check(&format!("negation inside {}", nikaia_std::index::or(ty, || "")), true); }
         }
         out.push(&unary_op(&op));
         self.emit_core_nested(world, walk, out, host, operand, 255, depth, flow, scope)?;

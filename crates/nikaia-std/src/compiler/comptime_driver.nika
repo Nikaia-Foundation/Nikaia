@@ -235,7 +235,7 @@ fn cr_with_driver(
 	for (line, row) in placed {
 		table.push_str(f"    ({line}, {row.unit}, {row.byte}),\n")
 	}
-	table.push_str("],\nbeside: &[],\n};\n")
+	table.push_str("],\nproofs: \"\",\nproved: &[],\nbeside: &[],\n};\n")
 	let rest = rust.after(close.end).clone()
 	let empty = rest.find("const __NIKAIA_SITES") ?? return null
 	let shut = rest.find("];\n"; from: empty.start) ?? return null

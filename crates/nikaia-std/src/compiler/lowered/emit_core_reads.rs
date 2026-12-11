@@ -499,6 +499,7 @@ impl EmitState {
                 _ => { },
             }
         }
+        if self.map_key(index, false).is_none() { self.check_index(out, base, if slicing { "cut" } else { "index" }); }
         if nested {
             out.push("nikaia_std::index::get(");
             self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)?;

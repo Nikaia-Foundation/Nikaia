@@ -72,15 +72,15 @@ user-pool = 1    # 0, the default: every core</code></pre></div>
 <section class="home-section home-section-alt home-code-section" id="checks">
   <div class="home-inner home-split">
     <div class="home-split-text">
-      <span class="safe-chip safe-chip-part">Off by default</span>
-      <h2>Index and overflow checks removed where proved safe</h2>
-      <p><strong>Safety checks cost time, such as an index check on every access and an overflow check on every <code>+</code>.</strong></p>
+      <span class="safe-chip safe-chip-build">On by default</span>
+      <h2>Runtime index and overflow checks removed where proved safe</h2>
+      <p><strong>Safety checks cost time, such as an index check on every access and an overflow check on every calculation.</strong></p>
       <p>Nikaia keeps the checks, and drops one only where it has proved it cannot fail. <code>remove-bounds-checks:on</code> writes an index without its check where the compiler has proved <code>0 &lt;= i &lt; xs.len()</code>. <code>remove-overflow-checks:on</code> does the same for a <code>+</code>, <code>-</code> or <code>*</code> whose result stays inside its type. A check that is not proved is not dropped.</p>
-      <p>Both are off by default, and you ask for them in <code>nikaia.toml</code>. What is proved does not depend on them; they only choose what is written.</p>
+      <p>Both are on by default. What is proved does not depend on them; they only choose what is written. A build that should keep every check says so in <code>nikaia.toml</code>.</p>
     </div>
     <div class="home-code-side">
 <div class="home-code markdown-body"><pre><code class="language-toml">[build]
-optimization = "remove-bounds-checks:on,remove-overflow-checks:on"</code></pre></div>
+optimization = "remove-bounds-checks:off,remove-overflow-checks:off"</code></pre></div>
     </div>
     <p class="home-split-more"><a class="safe-in-depth" href="{{ "/fast/proved-checks-dropped.html" | relative_url }}">In depth →</a></p>
   </div>

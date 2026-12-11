@@ -373,9 +373,7 @@ pub fn main_body<T>(body: impl FnOnce() -> T) -> T {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
         Ok(outcome) => outcome,
         Err(panic) => {
-            // A panic that ends the program is its end: every thread's
-            // buffer (ADR-output-buffering-v1 D5.6).
-            crate::io::out_every();
+            crate::io::out_point();
             std::panic::resume_unwind(panic)
         }
     }
@@ -444,9 +442,8 @@ impl Started {
     pub fn drain(self) -> usize {
         let left = self.drained();
         // A library's `shutdown` is an end too (ADR-output-buffering-v1
-        // D3.5): what every thread printed reaches its reader; a failure is
-        // kept.
-        crate::io::out_every();
+        // D3.5): what it printed reaches its reader; a failure is kept.
+        crate::io::out_point();
         left
     }
 

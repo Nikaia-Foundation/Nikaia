@@ -1139,6 +1139,12 @@ impl EmitState {
 		// a deref. The inner read answers a `&T` before its `*`, which is what the
 		// outer one takes; a map's read (a `T?`), a run and a read through a
 		// handle keep the long way round.
+		// At `off` a proved index or cut is read as an unproved one is, and
+		// its place, the call Rust's panic names, goes into the table of
+		// sites (ADR-prover-checks-v1 D14).
+		if self.map_key(index, false) == null {
+			self.check_index(out, base, if slicing { "cut" } else { "index" })
+		}
 		if nested {
 			out.push("nikaia_std::index::get(")
 			self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)

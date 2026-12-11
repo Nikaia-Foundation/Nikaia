@@ -191,15 +191,23 @@ function it cannot write a harness for is reported, as in D5. Everything the
 mode adds sits under `cfg(kani)` or `cfg_attr(kani, …)`, so a crate emitted in
 the mode still builds with `cargo build`.
 
-### D7 — one run on `main`: debug assertions, then Kani
+### D7 — one run on `main`, once a day: the suite at `off`, then Kani
 
-A workflow runs on each commit `main` is moved to, and on demand, beside and
-never in front of the CI that moves it. It has two legs:
+*Changed by the owner (2026-12-11): once a day when `main` moved, not on each
+commit `main` is moved to; and the first leg builds the programs at `off`
+(ADR-prover-checks-v1 D14) instead of with Rust's debug assertions, since a
+property of Nikaia does not hang on a flag of Rust.*
 
-1. **Debug assertions**: the suite, built and run with
-   `RUSTFLAGS="-C debug-assertions=on"`. This is the build ADR-prover-checks-v1 D10 names.
-   ADR-002 D5 stands: no Nikaia setting turns debug assertions on, and no
-   other run sets the flag.
+A workflow (`.github/workflows/main-checks.yml`) runs once a day on `main`'s
+tip, when `main` moved since its last finished run, and on demand, beside and
+never in front of the CI that moves `main`. Neither a push nor `promote`
+starts it. It has two legs:
+
+1. **Proofs checked**: the suite, with the programs of `tests/compiler`
+   built at `remove-bounds-checks:off,remove-overflow-checks:off`, where every
+   check the walk proved runs and one that fails names the proof
+   (ADR-prover-checks-v1 D14). ADR-002 D5 stands: no run turns debug
+   assertions on.
 2. **Kani**: the tests' emitted crates in the Kani mode, checked with
    `cargo kani -Z function-contracts -Z loop-contracts` on a pinned Kani
    release of at least 0.68.
@@ -209,7 +217,8 @@ builds nothing that ships (ADR-001 D1, as Miri does).
 
 ### D8 — what fails is a prover defect
 
-A failed invariant, contract or `debug_assert` in this run is a defect of the
+A failed invariant, contract or proved check (ADR-prover-checks-v1 D14) in
+this run is a defect of the
 prover (a fact it should not have proved) or of the mode (a fact written
 wrong), filed as a bug with the program, the fact and Kani's or the
 assertion's message. A failure is never answered by taking the fact out of the

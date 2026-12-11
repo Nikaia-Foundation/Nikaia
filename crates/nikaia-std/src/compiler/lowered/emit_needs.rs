@@ -85,7 +85,7 @@ impl EmitNeeds {
     }
 }
 
-pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], paths: &[String], sources: &[&str], beside: &[String], has_main: bool) -> String {
+pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], checks: &[EmitCheck], paths: &[String], sources: &[&str], beside: &[String], has_main: bool) -> String {
     let mut out: String = String::from("\n// ADR-300 D9: the generated file and line, the `.nika` line it came from,\n// and the tables of the packages it uses (#1351).\n");
     out.push_str("#[doc(hidden)]\npub const __NIKAIA_PLACES: nikaia_std::abort::Places = nikaia_std::abort::Places {\n");
     let mut files: Vec<String> = vec![];
@@ -94,7 +94,9 @@ pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], paths: &[Str
     for path in files.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}, ", rust_string(path))); }; }
     out.push_str("],\nsites: &[\n");
     out.push_str(&sites);
-    out.push_str("],\nbeside: &[");
+    out.push_str("],\n");
+    out.push_str(&emit_needs_proved(rust, checks));
+    out.push_str("beside: &[");
     for name in beside.iter() {
         let crate_name = nikaia_std::block::Text::from(name.replace('-', "_"));
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("&::{}::__NIKAIA_PLACES, ", crate_name)); };
@@ -135,7 +137,48 @@ pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths:
     out
 }
 
-#[inline(always)]
+pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
+    let mut unproved: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
+    for check in checks.iter() { if !check.proved { unproved.insert((check.at, emit_needs_check_kind(&check.what))); } }
+    let starts = emit_needs_line_starts(rust);
+    let mut places: collections::BTreeMap<(i64, i64), String> = collections::BTreeMap::new();
+    for check in checks.iter() {
+        if !check.proved || check.at < 0 || check.at > rust.len() as i64 { continue; }
+        if unproved.contains(&(check.at, emit_needs_check_kind(&check.what))) { continue; }
+        let line = emit_needs_line_at(&starts, check.at);
+        let from = *nikaia_std::index::get(&starts, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(line, 1) }));
+        let mut column = 1;
+        for b in nikaia_std::index::get(&rust.as_bytes(), nikaia_std::index::at(from..check.at)).iter() {
+            let b = nikaia_std::num::value(b);
+            if b == 9 { column += 4; } else if b < 128 || b >= 192 { column += 1; }
+        }
+        places.entry((line, column)).or_insert(nikaia_std::block::Text::from(check.what.to_string()));
+    }
+    #[allow(unused_mut)] let mut proofs: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut rows: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut proofs = proofs;
+    for ((line, column), what) in places.iter() {
+        let line = nikaia_std::num::value(line);let column = nikaia_std::num::value(column);
+        let mut index: i64 = -1;
+        for at in 0..proofs.len() as i64 { if *unsafe { nikaia_std::proven::read(&proofs, (at) as usize) } == *what { index = at; } }
+        if index < 0 {
+            index = proofs.len() as i64;
+            proofs.push(nikaia_std::block::Text::from(what.to_string()));
+        }
+        { use ::core::fmt::Write as _; let _ = rows.write_fmt(format_args!("    ({}, {}, {}),\n", line, column, index)); };
+    }
+    let mut joined: String = String::from("");
+    for what in proofs.iter() {
+        joined.push_str(what);
+        joined.push_str("\n");
+    }
+    let mut out: String = format!("proofs: {},\nproved: &[\n", rust_string(&joined));
+    out.push_str(&rows);
+    out.push_str("],\n");
+    out
+}
+
+pub(crate) fn emit_needs_check_kind(what: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(what.split(' ').next(), || std::convert::AsRef::<str>::as_ref(what)).to_string()) }
+
 pub(crate) fn emit_needs_line_starts(text: &str) -> Vec<i64> {
     let mut starts: Vec<i64> = vec![0];
     let mut at: i64 = 0;
@@ -146,7 +189,6 @@ pub(crate) fn emit_needs_line_starts(text: &str) -> Vec<i64> {
     starts
 }
 
-#[inline(always)]
 pub(crate) fn emit_needs_line_at(starts: &[i64], offset: i64) -> i64 {
     let mut low: i64 = 0;
     let mut high = starts.len() as i64;

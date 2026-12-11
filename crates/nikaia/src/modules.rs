@@ -1281,6 +1281,10 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         })
     }
 
+    fn map_checks(&self) -> Vec<nikaia_std::compiler::emit_out::EmitCheck> {
+        self.map.borrow().checks().iter().cloned().collect()
+    }
+
     fn map_rows(&self) -> Vec<(i64, i64, i64)> {
         self.map
             .borrow()

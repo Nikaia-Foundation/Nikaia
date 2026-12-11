@@ -204,6 +204,30 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		}).map(fn((at, ty)) {
 			(at, ty.clone())
 		}).collect()
+	// **What is proved is the same at every level** (ADR-prover-checks-v1
+	// D9, D14): at `off` a proved check is written as an unproved one is,
+	// and its place goes into the program's table of sites, which names the
+	// proof where it fails.
+	let tested_indices: collections::BTreeSet[i64] = propagation.list_indices
+		.iter()
+		.filter(fn(node) {
+			!build.bounds_removed && proven.indices.contains(node)
+		}).collect()
+	let tested_arithmetic: collections::BTreeMap[i64, String] = propagation.arithmetic
+		.iter()
+		.chain(propagation.shifts.iter())
+		.filter(fn((at, _)) {
+			!build.overflow_removed && proven.arithmetic.contains(at)
+		}).map(fn((at, ty)) {
+			(at, ty.clone())
+		}).collect()
+	let tested_negations: collections::BTreeMap[i64, String] = propagation.negations
+		.iter()
+		.filter(fn((at, _)) {
+			!build.overflow_removed && proven.negations.contains(at)
+		}).map(fn((at, ty)) {
+			(at, ty.clone())
+		}).collect()
 	// **The arithmetic of a believed `assume` is exact** (ADR-376 D2).
 	let believed_arithmetic: collections::BTreeMap[i64, String] = if unchecked {
 		propagation.arithmetic.clone()
@@ -275,6 +299,11 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		proven_indices: proven_indices,
 		proven_arithmetic: proven_arithmetic,
 		proven_negations: proven_negations,
+		tested_indices: tested_indices,
+		tested_arithmetic: tested_arithmetic,
+		tested_negations: tested_negations,
+		bounds_tested: !build.bounds_removed,
+		overflow_tested: !build.overflow_removed,
 		// **A method call whose precondition is proved where it stands**
 		// calls the entry that does not check it (ADR-269 D20, #776), as
 		// a call the prover proved does, whatever the build removes.

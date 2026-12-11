@@ -458,6 +458,13 @@ impl EmitState {
             out.close_unsafe();
             return Ok(());
         }
+        let tested = self.tested_arithmetic.contains_key(&site) && !wide.widen && !wide.inferred;
+        self.check_arithmetic(out, &op, (if tested {
+            match self.tested_arithmetic.get(&site) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        } else { None }).as_deref());
         let here = precedence(&op);
         let number_left = self.facts.compared_numbers.contains(&(site, String::from("lhs")));
         let number_right = self.facts.compared_numbers.contains(&(site, String::from("rhs")));

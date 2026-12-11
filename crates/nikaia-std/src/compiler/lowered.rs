@@ -3533,7 +3533,7 @@ pub mod emit_order {
 }
 pub mod emit_out {
     #[allow(unused_imports)]
-    pub use super::{EmitMapEntry, emit_out_locate, emit_out_placed, EmitOut};
+    pub use super::{EmitMapEntry, EmitCheck, emit_out_checks_placed, emit_out_locate, emit_out_placed, EmitOut};
 }
 pub mod emit_pattern {}
 pub mod emit_program {
@@ -4012,4 +4012,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "94271b1be86924cce28bd630a3f4cee1bead29528e12f48c4567c0e1f34ac376";
+pub const LOWERED_DIGEST: &str = "3abde92d669bd4c0d03de4178c903e7031cf8db2cdf5e78e8411ace4bd791f98";

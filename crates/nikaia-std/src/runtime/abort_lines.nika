@@ -18,6 +18,76 @@ pub fn lookup[T](table: ref Vec[T], generated: int, line: fn(ref T) -> int sync)
 	return table.binary_search_by_key(generated, line)
 }
 
+/// **The key a proved check's place is sorted and found by**
+/// (ADR-prover-checks-v1 D14): its line, then its column.
+pub fn place_key(line: int, column: int) -> int sync {
+	return line * 4294967296 + column
+}
+
+/// **The message of a proved check that failed** (ADR-prover-checks-v1
+/// D14): where `said`, the language's own message, is the failure of the
+/// kind of check `what` names (`sum inside i64`, `index inside the list`),
+/// the message that names the proof and the compiler as at fault, with the
+/// language's message as the values; else nothing, and the hook writes
+/// `said` (Part III A.2), for another check that failed at the same place.
+pub fn proof_failed(what: ref String, said: ref String) -> String? sync {
+	let kind = (what.split(" ").next() ?? "").clone()
+	let mut starts: Vec[String] = []
+	if kind == "sum" {
+		starts = ["attempt to add with overflow"]
+	} else if kind == "difference" {
+		starts = ["attempt to subtract with overflow"]
+	} else if kind == "product" {
+		starts = ["attempt to multiply with overflow"]
+	} else if kind == "shift" {
+		starts = ["attempt to shift left with overflow", "attempt to shift right with overflow"]
+	} else if kind == "negation" {
+		starts = ["attempt to negate with overflow"]
+	} else if kind == "index" {
+		starts = ["index out of bounds"]
+	} else if kind == "cut" || kind == "copy" {
+		starts = [
+			"index out of bounds",
+			"range start index",
+			"range end index",
+			"slice index starts",
+		]
+		if kind == "copy" {
+			starts.push("source slice length")
+		}
+	}
+	if !starts.iter().any(fn(start) { said.starts_with(start) }) {
+		return null
+	}
+	return f"the compiler proved this {what} and it does not hold: {said} (a defect of the compiler, not of the program)"
+}
+
+/// A proved sum fails with the language's words of a sum, and names the
+/// proof; another failure at its place does not.
+test "a failed proof is named only for its own kind" {
+	let named = proof_failed("sum inside i64", "attempt to add with overflow") ?? ""
+	assert(named == "the compiler proved this sum inside i64 and it does not hold: attempt to add with overflow (a defect of the compiler, not of the program)")
+	assert(proof_failed("sum inside i64", "attempt to divide by zero") == null)
+	assert(proof_failed(
+		"index inside the list",
+		"index out of bounds: the len is 3 but the index is 3",
+	) != null)
+	assert(proof_failed(
+		"cut inside the list",
+		"range end index 4 out of range for slice of length 3",
+	) != null)
+	assert(proof_failed(
+		"index inside the list",
+		"called `Option::unwrap()` on a `None` value",
+	) == null)
+}
+
+/// Places sort by line before column.
+test "a place sorts by line, then column" {
+	assert(place_key(3, 90) < place_key(4, 1))
+	assert(place_key(4, 1) < place_key(4, 2))
+}
+
 /// A table of three sites, sorted by their generated lines.
 fn sites() -> Vec[(int, String, int)] sync {
 	return [(10, "src/main.nika", 3), (24, "src/parse.nika", 41), (99, "src/main.nika", 7)]

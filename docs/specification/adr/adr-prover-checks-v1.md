@@ -180,7 +180,9 @@ refuse the program instead of computing something else.
 Every program the tests run prints the same at every level of every name, and
 a program that stops at an index or an overflow at `off` stops at the same
 one at `aggressive`, with the language's message - never with
-`proven-index`'s debug assertion. The tests that hold a level to this are
+`proven-index`'s debug assertion. *Since D14 a proved check at `off` that fails
+stops with a message that names the proof; it appears only where a proof was
+wrong, so a program whose proofs hold prints the same at every level.* The tests that hold a level to this are
 compiled without `-O`, so that a wrong proof stops there instead of reading
 past the end. A level is kept only where, on the solver's kernels, it is at
 or below `off` with LTO.
@@ -355,6 +357,53 @@ recursion among them, gets none. Any other append (an
 count) gives no `K`: the function keeps `xs.len() + p <= capacity` for each
 whole-number parameter `p` it compares, and its calls leave nothing.
 `capacity` stays a word no `assert` may say.
+
+### D14 — At `off` a proved check stays, and one that fails names the proof (owner, 2026-12-11).
+
+*Changed by the owner the same day: the check is the language's own, not a
+call into a safe twin of `proven::*`; the message comes from the program's
+table of sites. The twins of the first form cost 2 % in the safe mode of
+`benches/brc` (#3556), hid the operation from the optimiser until it was
+inlined, and stayed calls at `opt-level=0`.*
+
+At `remove-bounds-checks:off` and `remove-overflow-checks:off` a check the
+walk proved is written exactly as an unproved one is: `a + b`, `xs[i]`
+through `index::get`, with the language's check and no `unsafe`. What marks
+it is the program's table of sites (Part III A.2, `__NIKAIA_SITES`), which
+already turns a failed check's place in the generated Rust into its `.nika`
+line: it also lists the places of the checks the walk proved, by line and
+column of the generated Rust. Where a check fails at such a place, the
+program stops as a failed check of A.2 does, with the same exit code, and the
+panic hook writes a message of its own that names the operation and the
+compiler as the one at fault instead of the language's message. A failed
+check at any other place says what it always said.
+
+The code at `off` is therefore the code before this decision, and costs
+nothing more; only the table grows by the proved places. Where every proof
+holds, a program prints the same at `off` as at `on` (D8); the message
+appears only where a proof was wrong, which is a defect of the prover
+([ADR-proof-kani-v1](adr-proof-kani-v1.md) D8), not of the program.
+
+Why `off`: at `on` a wrong proof is undefined behaviour, and before this
+decision it was invisible at `off`, where the proved check stopped the program
+with the language's own words, as an unproved one does. `off` is now the build
+that tests the proofs: the daily run on `main` builds the suite's programs at
+`off` ([ADR-proof-kani-v1](adr-proof-kani-v1.md) D7), and a user who doubts a
+proof builds at `off` and reads which one failed.
+
+**Rejected:** turning on Rust's debug assertions with
+`RUSTFLAGS="-C debug-assertions=on"`, under which `proven::*` asserts its
+claim (D10). A property of Nikaia would hang on a flag of Rust; the flag turns
+on the assertions of every crate and of Rust's own library, which ADR-002 D5
+keeps off; and a set `RUSTFLAGS` sends `nikaia run` through Cargo, so the run
+tested another path than the one that ships (found in the first such run,
+2026-12-11). A third word `verify` beside `on` and `off`: `off` had no other
+purpose than keeping the checks, and at the same cost it can name the proof.
+A safe twin `proven::checked::NAME` of each operation, called at `off`
+where the walk proved a check (the first form of this decision, built in
+1c268a93): the same test, but a call where the language writes an operator,
+2 % more instructions in the safe mode of `benches/brc`, and a call at
+`opt-level=0`; the table says the same at no cost on the path that runs.
 
 ## 5. Consequences
 

@@ -1761,6 +1761,7 @@ impl EmitState {
 							buf: escaped_name(emit_text(world, name)),
 							entries: [],
 							unsafe_depth: 0,
+							checks: [],
 						},
 						how,
 						false,
@@ -6726,11 +6727,21 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **At `remove-bounds-checks:off` the cut is the safe one**
+		// (ADR-prover-checks-v1 D14, ADR-378): Rust's slice of a `str`, which
+		// checks the boundaries, and no `unsafe` from the emitter.
+		let safe = self.bounds_tested
 		if name == "between" && args.len() == 2 {
 			out.push("{ let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(")
 			self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
 			out.push(", ")
 			self.emit_core_nested(world, walk, out, host, args[1], 0, depth, flow, scope)
+			if safe {
+				out.push("); let __nikaia_text: &str = &")
+				self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+				out.push("; &__nikaia_text[__nikaia_start..__nikaia_end] }")
+				return
+			}
 			out.push("); unsafe { nikaia_std::proven::text_cut(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
 			out.push(", __nikaia_start, __nikaia_end) } }")
@@ -6742,6 +6753,18 @@ impl EmitState {
 		out.push("{ let __nikaia_at = (")
 		self.emit_core_nested(world, walk, out, host, args[0], 0, depth, flow, scope)
 		out.push(").byte(); ")
+		if safe {
+			out.push("let __nikaia_text: &str = &")
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			if name == "before" {
+				out.push("; &__nikaia_text[..__nikaia_at] }")
+			} else if name == "after" {
+				out.push("; &__nikaia_text[__nikaia_at..] }")
+			} else {
+				out.push("; (&__nikaia_text[..__nikaia_at], &__nikaia_text[__nikaia_at..]) }")
+			}
+			return
+		}
 		if name == "before" {
 			out.push("unsafe { nikaia_std::proven::text_cut(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)

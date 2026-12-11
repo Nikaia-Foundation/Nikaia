@@ -88,19 +88,29 @@ from proofs, from the language's other guarantees, and from the backend.
 <div class="rq-bars">
 <div class="rq-row"><span>Built</span><div class="rq-build" role="img" aria-label="Built: about 20 % of the estimated whole, 30 % held back for what is not yet known"><span class="rq-known" style="width: 70%"><span class="rq-done" style="width: 29%"></span></span><span class="rq-unknown" style="width: 30%"></span></div></div>
 <div class="rq-row"><span>Evidence</span><div class="rq-conf" role="img" aria-label="Evidence neither way yet"><span class="rq-conf-pos" style="width: 0%"></span></div></div>
-<p class="rq-note">Certificates checked before a proof is used, and a default that keeps every check, are built. A second, independent check of the proved facts on the emitted Rust with Kani is decided and tried by hand, not built. There is no evidence yet that would justify dropping proved checks by default.</p>
+<p class="rq-note">Proved checks are dropped by default, and a build can keep every one. Certificates checked before a proof is used, and the solver's answers compared with z3's and cvc5's, are built. A second, independent check of the proved facts on the emitted Rust with Kani is decided and tried by hand, not built. Whether the default is safe is not shown yet; each of these steps adds evidence.</p>
 </div>
 
 A proof is checked by its certificate before it is used, but the certificate
 covers the solver's arithmetic and not whether the question the compiler
 asked says what the program does. A defect there, or in the lowering, would
 turn a program that stops cleanly at a failed check into one that reads past
-the end of a list. That is why dropping proved checks is off by default and
-has to be asked for ([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html)). Having proved every check
-is therefore not the same as being willing to remove them.
+the end of a list. Dropping proved checks is nonetheless the default
+([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html)
+D11): no check that is not proved is dropped, a build that keeps debug
+assertions still asserts every dropped one, and a build can keep every check
+with `remove-bounds-checks:off,remove-overflow-checks:off`. Whether that
+default is safe stays an open question.
 
-The question is what it takes to make removing them the safe choice, and how
-that is shown. Several steps would each add trust and can each be measured.
+The question is what shows it, and the answer is built up step by step. Each
+step checks one layer with something that does not come from the same code,
+adds evidence and can be measured.
+
+The solver is compared with z3 and cvc5: on 1,097 public SMT-LIB problems no
+solver gave a wrong answer or disagreed with another, and a separate
+pipeline fuzzes our solver against z3
+([#1989](https://github.com/Nikaia-Foundation/Nikaia/issues/1989); the
+figures are on the [prover page](/research/prover/#against-z3-and-cvc5)).
 
 The step decided most recently checks the facts where they are used: on the
 Rust the compiler emits, with the model checker

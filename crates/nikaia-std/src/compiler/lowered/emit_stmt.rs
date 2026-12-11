@@ -832,6 +832,12 @@ impl EmitState {
         if self.emit_stmt_assign_proven(world, walk, out, host, target, op, value, span, depth, flow, scope)? { return Ok(()); }
         let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
         if op.is_none() && self.facts.replaced_assigns.contains(&at) && before == "" && after == "" && self.emit_stmt_replace_in(world, walk, out, host, target, value, depth, flow, scope, at)? { return Ok(()); }
+        if op.is_some() {
+            self.check_arithmetic(out, nikaia_std::index::or(op.as_ref(), || &BinaryOp::Add), (match self.tested_arithmetic.get(&at) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }).as_deref());
+        }
         match target {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -970,6 +976,7 @@ impl EmitState {
             out.push("; }");
             return Ok(());
         }
+        if copies && !own { self.check_index(out, base, "copy"); }
         self.emit_core_postfix_base(world, walk, out, host, base, depth, flow.place(), scope)?;
         if copies { out.push("[__nikaia_cut_start..__nikaia_cut_end].copy_from_slice(__nikaia_stored); }"); } else { out.push("[__nikaia_cut_start..__nikaia_cut_end].clone_from_slice(__nikaia_stored); }"); }
         Ok(())
@@ -1047,7 +1054,9 @@ impl EmitState {
             out.push("; }");
             return Ok(());
         }
-        if lent_on { out.push("; nikaia_std::index::set(&mut *"); } else { out.push("; nikaia_std::index::set(&mut "); }
+        out.push("; ");
+        if self.map_key(index, true).is_none() { self.check_index(out, base, "index"); }
+        if lent_on { out.push("nikaia_std::index::set(&mut *"); } else { out.push("nikaia_std::index::set(&mut "); }
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
         let form = self.map_key(index, true);
         if form.is_some() {

@@ -10,9 +10,42 @@ pub fn lookup<T>(table: &[T], generated: i64, line: &mut impl FnMut(&T) -> i64) 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn sites() -> Vec<(i64, String, i64)> { vec![(10, String::from("src/main.nika"), 3), (24, String::from("src/parse.nika"), 41), (99, String::from("src/main.nika"), 7)] }
+pub fn place_key(line: i64, column: i64) -> i64 { line * 4294967296i64 + column }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn proof_failed(what: &str, said: &str) -> Option<String> {
+    let kind = nikaia_std::block::Text::from(nikaia_std::index::or(what.split(' ').next(), || "").to_string());
+    let mut starts: Vec<&'static str> = vec![];
+    if kind == "sum" { starts = vec!["attempt to add with overflow"]; } else if kind == "difference" { starts = vec!["attempt to subtract with overflow"]; } else if kind == "product" { starts = vec!["attempt to multiply with overflow"]; } else if kind == "shift" { starts = vec!["attempt to shift left with overflow", "attempt to shift right with overflow"]; } else if kind == "negation" { starts = vec!["attempt to negate with overflow"]; } else if kind == "index" { starts = vec!["index out of bounds"]; } else if kind == "cut" || kind == "copy" {
+        starts = vec!["index out of bounds", "range start index", "range end index", "slice index starts"];
+        if kind == "copy" { starts.push("source slice length"); }
+    }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match starts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |start| { said.starts_with(AsRef::<str>::as_ref(start)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+    Some(format!("the compiler proved this {} and it does not hold: {} (a defect of the compiler, not of the program)", what, said))
+}
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let named = nikaia_std::index::or(proof_failed("sum inside i64", "attempt to add with overflow"), || "".into());
+    if !(named == "the compiler proved this sum inside i64 and it does not hold: attempt to add with overflow (a defect of the compiler, not of the program)") { nikaia_std::abort::assertion_failed("assert(named == \"the compiler proved this sum inside i64 and it does not hold: attempt to add with overflow (a defect of the compiler, not of the program)\")", None, &[("named", (&&nikaia_std::abort::Operand(&(named))).shown()), ]) };
+    if !(proof_failed("sum inside i64", "attempt to divide by zero").is_none()) { nikaia_std::abort::assertion_failed("assert(proof_failed(\"sum inside i64\", \"attempt to divide by zero\") == null)", None, &[("proof_failed(\"sum inside i64\", \"attempt to divide by zero\")", (&&nikaia_std::abort::Operand(&(proof_failed("sum inside i64", "attempt to divide by zero")))).shown()), ]) };
+    if !(proof_failed("index inside the list", "index out of bounds: the len is 3 but the index is 3").is_some()) { nikaia_std::abort::assertion_failed("assert(proof_failed(\"index inside the list\", \"index out of bounds: the len is 3 but the index is 3\") != null)", None, &[("proof_failed(\"index inside the list\", \"index out of bounds: the len is 3 but the index is 3\")", (&&nikaia_std::abort::Operand(&(proof_failed("index inside the list", "index out of bounds: the len is 3 but the index is 3")))).shown()), ]) };
+    if !(proof_failed("cut inside the list", "range end index 4 out of range for slice of length 3").is_some()) { nikaia_std::abort::assertion_failed("assert(proof_failed(\"cut inside the list\", \"range end index 4 out of range for slice of length 3\") != null)", None, &[("proof_failed(\"cut inside the list\", \"range end index 4 out of range for slice of length 3\")", (&&nikaia_std::abort::Operand(&(proof_failed("cut inside the list", "range end index 4 out of range for slice of length 3")))).shown()), ]) };
+    if !(proof_failed("index inside the list", "called `Option::unwrap()` on a `None` value").is_none()) { nikaia_std::abort::assertion_failed("assert(proof_failed(\"index inside the list\", \"called `Option::unwrap()` on a `None` value\") == null)", None, &[("proof_failed(\"index inside the list\", \"called `Option::unwrap()` on a `None` value\")", (&&nikaia_std::abort::Operand(&(proof_failed("index inside the list", "called `Option::unwrap()` on a `None` value")))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    if !(place_key(3, 90) < place_key(4, 1)) { nikaia_std::abort::assertion_failed("assert(place_key(3, 90) < place_key(4, 1))", None, &[("place_key(3, 90)", (&&nikaia_std::abort::Operand(&(place_key(3, 90)))).shown()), ("place_key(4, 1)", (&&nikaia_std::abort::Operand(&(place_key(4, 1)))).shown()), ]) };
+    if !(place_key(4, 1) < place_key(4, 2)) { nikaia_std::abort::assertion_failed("assert(place_key(4, 1) < place_key(4, 2))", None, &[("place_key(4, 1)", (&&nikaia_std::abort::Operand(&(place_key(4, 1)))).shown()), ("place_key(4, 2)", (&&nikaia_std::abort::Operand(&(place_key(4, 2)))).shown()), ]) };
+    Ok(())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn sites() -> Vec<(i64, String, i64)> { vec![(10, String::from("src/main.nika"), 3), (24, String::from("src/parse.nika"), 41), (99, String::from("src/main.nika"), 7)] }
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let table = sites();
     let eleven = lookup(&table, 11, &mut |site| { site.0 });
     if !(eleven.is_none()) { nikaia_std::abort::assertion_failed("assert(eleven == null)", None, &[("eleven", (&&nikaia_std::abort::Operand(&(eleven))).shown()), ]) };
@@ -26,7 +59,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let table = sites();
     let found = lookup(&table, 24, &mut |site| { site.0 });
     if !(nikaia_std::index::or(found, || -1) == 1) { nikaia_std::abort::assertion_failed("assert((found ?? -1) == 1)", None, &[("found ?? -1", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(found, || -1)))).shown()), ]) };
@@ -39,7 +72,9 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn abort_lines_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
-        ("abort_lines::an_unknown_line_is_not_guessed_at", __nikaia_test_0),
-        ("abort_lines::a_known_line_is_answered", __nikaia_test_1),
+        ("abort_lines::a_failed_proof_is_named_only_for_its_own_kind", __nikaia_test_0),
+        ("abort_lines::a_place_sorts_by_line_then_column", __nikaia_test_1),
+        ("abort_lines::an_unknown_line_is_not_guessed_at", __nikaia_test_2),
+        ("abort_lines::a_known_line_is_answered", __nikaia_test_3),
     ]
 }

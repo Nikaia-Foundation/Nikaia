@@ -87,6 +87,20 @@ pub struct EmitState {
 	pub proven_arithmetic: collections::BTreeMap[i64, String],
 	/// The negations whose overflow check the build drops, with the type.
 	pub proven_negations: collections::BTreeMap[i64, String],
+	/// **A proved check the build keeps** (ADR-prover-checks-v1 D14): at
+	/// `remove-bounds-checks:off` the index nodes proved, written as an
+	/// unproved one is and listed in the table of sites by their place.
+	pub tested_indices: collections::BTreeSet[i64],
+	/// So are the arithmetic nodes, with the type, at
+	/// `remove-overflow-checks:off`...
+	pub tested_arithmetic: collections::BTreeMap[i64, String],
+	/// ...and the negations.
+	pub tested_negations: collections::BTreeMap[i64, String],
+	/// Whether the build keeps the bounds checks (`remove-bounds-checks:off`):
+	/// a cut of a text at its own positions is then the safe cut (D14).
+	pub bounds_tested: bool,
+	/// Whether it keeps the overflow checks (`remove-overflow-checks:off`).
+	pub overflow_tested: bool,
 	/// **The method calls whose callee's precondition the bounds walk proved
 	/// where they stand** (ADR-269 D20, #776), by the receiver's node, with
 	/// the callee's key: each calls the entry that does not check it.
@@ -681,5 +695,46 @@ impl EmitState {
 			return "::core::result::Result"
 		}
 		return "Result"
+	}
+
+	/// **An index check about to be written** at `remove-bounds-checks:off`
+	/// (ADR-prover-checks-v1 D14): its place goes into the table of sites,
+	/// with what was proved of it where the walk proved it. `kind` is
+	/// `index`, `cut` or `copy`.
+	fn check_index(ref self, mut out: EmitOut, base: ref Expr, kind: ref String) {
+		if !self.bounds_tested {
+			return
+		}
+		if self.tested_indices.contains(node_key(base)) {
+			out.check(f"{kind} inside the list", true)
+		} else {
+			out.check(kind, false)
+		}
+	}
+
+	/// **An overflow check about to be written** at
+	/// `remove-overflow-checks:off`, as `check_index`: `ty` is the type the
+	/// walk proved the operation inside, `null` where it did not.
+	fn check_arithmetic(ref self, mut out: EmitOut, op: BinaryOp, ty: String?) {
+		if !self.overflow_tested {
+			return
+		}
+		let mut kind = "shift"
+		if op == BinaryOp::Add {
+			kind = "sum"
+		} else if op == BinaryOp::Sub {
+			kind = "difference"
+		} else if op == BinaryOp::Mul {
+			kind = "product"
+		} else if op != BinaryOp::Shl && op != BinaryOp::Shr {
+			return
+		}
+		if ty == null {
+			out.check(kind, false)
+		} else if kind == "shift" {
+			out.check(f"shift inside the width of {ty ?? ""}", true)
+		} else {
+			out.check(f"{kind} inside {ty ?? ""}", true)
+		}
 	}
 }

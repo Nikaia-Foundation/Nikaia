@@ -97,7 +97,12 @@ impl EmitState {
 					out.push(before)
 					self.emit_expr_narrowed(
 						out,
-						EmitOut { buf: emit_text(world, name), entries: [], unsafe_depth: 0 },
+						EmitOut {
+							buf: emit_text(world, name),
+							entries: [],
+							unsafe_depth: 0,
+							checks: [],
+						},
 						if copied_out { how + 64 } else { how },
 						false,
 					)
@@ -1714,6 +1719,16 @@ impl EmitState {
 			out.push(")")
 			out.close_unsafe()
 			return
+		}
+		// At `off` a proved negation is written as an unproved one is, and
+		// its place goes into the table of sites (ADR-prover-checks-v1 D14).
+		if negation && self.overflow_tested {
+			let ty = self.tested_negations.get(node_key(node))
+			if ty == null {
+				out.check("negation", false)
+			} else {
+				out.check(f"negation inside {ty ?? ""}", true)
+			}
 		}
 		out.push(unary_op(op))
 		self.emit_core_nested(world, walk, out, host, operand, 255, depth, flow, scope)
