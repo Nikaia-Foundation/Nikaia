@@ -713,11 +713,11 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable && leaves && check_core_ops_a_word(&inner) && (check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) { state.facts.copied_jump_reads.insert(id_of(expr) as i64); }
     if lending && !from_a_map && check_core_ops_index(value) && (state.jumps(world, fallback) || state.facts.lent_coalesces.contains_key(&(id_of(fallback) as i64))) && nullable && state.takes_away(world, &inner.unseen()) {
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
-        return view_of_type(&inner);
+        return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
     if place && state.jumps(world, fallback) && nullable && state.takes_away(world, &inner.unseen()) && (check_core_ops_lent_root(&state, world, value) || check_core_ops_behind_a_view(&state, world, value) || check_core_ops_field_of_a_lent_parameter(&state, world, value)) {
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
-        return view_of_type(&inner);
+        return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
     if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && check_core_ops_behind_a_view(&state, world, value) {
         state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()"));

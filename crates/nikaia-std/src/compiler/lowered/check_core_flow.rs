@@ -1232,7 +1232,8 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let an_element = mut_subject.is_none() && check_core_flow_reads_an_element(value) && !state.flow.map_read_sites.contains(&(id_of(value) as i64));
     if (through_a_view || an_element) && !typed.is_a_view() && (state.takes_away(world, &typed) || a_lent_copy) {
         state.facts.lent_scrutinees.insert(id_of(value) as i64);
-        typed = view_of_type(&typed);
+        let viewed: Option<Ty> = a_view_of_type(&typed);
+        if viewed.is_none() { let added = state.flow.lent_list_reads.insert(id_of(value) as i64); } else { typed = nikaia_std::index::or(viewed, || typed.into()); }
     }
     if text {
         state.facts.text_scrutinees.insert(id_of(value) as i64);
@@ -1247,9 +1248,9 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         _ => { },
     }
     let lent_name = check_core_flow_a_lent_name(&state, world, value) || state.a_lent_let(world, value);
-    if lent_name && !typed.is_a_view() && state.takes_away(world, &typed) { typed = view_of_type(&typed); }
+    if lent_name && !typed.is_a_view() && state.takes_away(world, &typed) { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
     let a_named_type = matches!(typed, Ty::Named { .. } | Ty::Nullable(_));
-    if a_lent_parameter && a_named_type { typed = view_of_type(&typed); }
+    if a_lent_parameter && a_named_type { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
     let outer_condition = state.stamped_condition;
     if on.is_seen() { state.stamped_condition = Some(span.start as i64); }
     let mut seen = Ty::Unknown;
