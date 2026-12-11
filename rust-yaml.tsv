@@ -7,8 +7,8 @@ yaml-events	deep	libyaml	20598962	35905
 yaml-events	deep	saphyr-parser	9005819	25290
 yaml-events	scalars	libyaml	38115696	39100
 yaml-events	scalars	saphyr-parser	16312264	33878
-yaml-events	suite	libyaml	6518331	79458
-yaml-events	suite	saphyr-parser	5287869	66715
+yaml-events	suite	libyaml	6518368	79359
+yaml-events	suite	saphyr-parser	5285965	67130
 yaml-load	small	serde_yaml	796032	11002
 yaml-load	small	saphyr	656728	9944
 yaml-load	large	serde_yaml	579827745	3739627
@@ -17,6 +17,6 @@ yaml-load	deep	serde_yaml	26029207	45287
 yaml-load	deep	saphyr	13104429	37626
 yaml-load	scalars	serde_yaml	37309291	49719
 yaml-load	scalars	saphyr	15320791	45610
-yaml-load	suite	serde_yaml	8583275	113244
-yaml-load	suite	saphyr	5840540	73078
+yaml-load	suite	serde_yaml	8583282	113254
+yaml-load	suite	saphyr	5837179	72984
 yaml-typed	large	serde_yaml	410728977	2673700
