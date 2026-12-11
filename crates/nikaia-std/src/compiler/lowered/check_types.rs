@@ -3,6 +3,14 @@
 
 pub(crate) fn a_number_name(name: &str) -> bool { name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "isize" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "usize" || name == "f32" || name == "f64" }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_written_integer_type(name: &str) -> bool { name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_written_number_type(name: &str) -> bool { a_written_integer_type(name) || name == "f32" || name == "f64" }
+
 pub(crate) fn an_integer_name(name: &str) -> bool { a_number_name(name) && name != "f32" && name != "f64" }
 
 pub(crate) fn a_float_type(ty: &Ty) -> bool {

@@ -1086,7 +1086,7 @@ pub(crate) fn check_core_ops_two_floats(left: &Ty, right: &Ty) -> bool {
 
 pub(crate) fn check_core_ops_number_name(ty: &Ty) -> String {
     match ty {
-        Ty::Named { name, args, .. } => if args.is_empty() && (name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64") { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") },
+        Ty::Named { name, args, .. } => if args.is_empty() && a_written_number_type(name) { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") },
         _ => String::from(""),
     }
 }

@@ -118,10 +118,6 @@ pub(crate) fn grammar_built_ins() -> Vec<String> { vec![String::from("until"), S
 // this was written - see `contracts::sync`.
 pub(crate) fn a_grammar_built_in(called: &str) -> bool { nikaia_std::list::contains(&grammar_built_ins(), &called) }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn an_offered_number_name(name: &str) -> bool { name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64" }
-
 pub(crate) fn grammar_stream_refused(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, rule: &GrammarRule, results: &collections::BTreeMap<String, Ty>, rules: &collections::BTreeSet<String>, emitted: bool) -> Option<CheckFinding> {
     let entry = nikaia_std::block::Text::from(world.words.resolve(rule.name).to_string());
     let wanted: Ty = nikaia_std::index::or(match *nikaia_std::index::get(&results, &entry) {
@@ -263,7 +259,7 @@ impl CheckState {
         }
         if called == "dec" && generics.len() == 1 {
             let written = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&generics, (0) as usize) }.name).to_string());
-            if unsafe { nikaia_std::proven::read(&generics, (0) as usize) }.generics.is_empty() && an_offered_number_name(&written) { return pattern_named(&written, false); }
+            if unsafe { nikaia_std::proven::read(&generics, (0) as usize) }.generics.is_empty() && a_written_number_type(&written) { return pattern_named(&written, false); }
             return Ty::Unknown;
         }
         if generics.is_empty() {

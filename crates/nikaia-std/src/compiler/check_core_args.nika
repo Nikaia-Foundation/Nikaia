@@ -1348,11 +1348,6 @@ fn check_core_args_fn_element(declared: ref Ty?) -> Ty? {
 	return null
 }
 
-/// Whether `name` is one of the integer types a list widens into (ADR-285 D32).
-fn check_core_args_an_integer(name: ref String) -> bool {
-	return name == "u8" || name == "u32" || name == "u64" || name == "i32" || name == "i64"
-}
-
 /// The name of a plain named type, or "" for any other.
 fn check_core_args_plain_name(ty: ref Ty) -> String {
 	return match ty {
@@ -1581,7 +1576,7 @@ fn check_core_list_literal[H: CheckHost](
 	}
 	// **And the narrower elements are widened into it** (D32).
 	let common = check_core_args_plain_name(agreed)
-	if common != "" && check_core_args_an_integer(common) {
+	if common != "" && a_written_integer_type(common) {
 		let mut m = 0
 		for item in items {
 			let own = integers[m].clone()

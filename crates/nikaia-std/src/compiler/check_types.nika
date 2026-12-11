@@ -23,7 +23,20 @@ fn a_number_name(name: ref String) -> bool {
 		|| name == "f64"
 }
 
-/// The integers Part I 2.2 offers, by name: every number but a float.
+/// **The integers a program writes** (Part I 2.2): `i64`, `i32`, `u8`,
+/// `u64` and `u32`. The others `a_number_name` knows are a described Rust
+/// type's.
+fn a_written_integer_type(name: ref String) -> bool sync {
+	return name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64"
+}
+
+/// **The numbers a program writes** (Part I 2.2): those integers and the
+/// two floats.
+fn a_written_number_type(name: ref String) -> bool sync {
+	return a_written_integer_type(name) || name == "f32" || name == "f64"
+}
+
+/// Every integer `a_number_name` knows: every number but a float.
 fn an_integer_name(name: ref String) -> bool {
 	return a_number_name(name) && name != "f32" && name != "f64"
 }
