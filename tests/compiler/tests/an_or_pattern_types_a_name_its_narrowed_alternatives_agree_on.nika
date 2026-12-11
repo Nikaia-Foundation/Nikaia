@@ -1,0 +1,21 @@
+// An or-pattern's alternatives are narrowed on their own (#1127): after the
+// `name: null` arm, `name` of `Item::Fn` is the `String` it holds, as
+// `Item::Enum`'s is, so the arm binds `name` as a `String` (ADR-291 D22),
+// and declaring it `bool` is refused.
+enum Item { Fn { name: String?, public: bool }, Enum { name: String, public: bool }, Other }
+
+fn first(items: ref Vec[Item]) -> bool {
+    for item in items {
+        let found: bool = match item {
+            Item::Fn { name: null, .. } => continue,
+            Item::Fn { name, public: true } | Item::Enum { name, public: true } => name.clone(),
+            else => continue,
+        }
+        return found
+    }
+    return false
+}
+
+fn main() throws {
+    println(f"{first([Item::Other])}")
+}
