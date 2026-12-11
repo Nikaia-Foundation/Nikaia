@@ -26,13 +26,13 @@ impl std::error::Error for CliCommandsRefusal {}
 
 pub trait CliTestHost {
     fn build(&self, testing: bool, variant: &str) -> Result<(i32, Option<fs::Path>), std::boxed::Box<dyn std::error::Error>>;
-    fn run_tests(&self, test_builds: &[(String, fs::Path)], programs: &[(String, fs::Path)], settings: &[String], bless: bool, stderr: bool, known: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>>;
+    fn run_tests(&self, test_builds: &[(String, fs::Path)], programs: &[(String, fs::Path)], settings: &[String], bless: bool, stderr: bool, known: bool, details: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>>;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, blocks: bool, outputs: bool, own: bool, both_settings: bool, bless: bool, stderr: bool, filters: &[String], known: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
+pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, blocks: bool, outputs: bool, own: bool, both_settings: bool, bless: bool, stderr: bool, filters: &[String], known: bool, details: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
     if known && !own {
         match filters.is_empty() {
             true => { nikaia_std::io::println(format_args!("no known defects: tests/known/ holds no `NAME.nika`"))?; },
@@ -81,7 +81,7 @@ pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, block
             }
         }
     }
-    Ok(host.run_tests(&test_builds, &programs, &settings, bless, stderr, known)?)
+    Ok(host.run_tests(&test_builds, &programs, &settings, bless, stderr, known, details)?)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

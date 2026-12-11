@@ -41,7 +41,8 @@ pub trait CliTestHost {
 	/// Runs every test against the test builds and the programs, each a
 	/// setting and the binary kept for it: the exit code. Under `known`, the
 	/// known defects that pass move into `tests/`
-	/// (`project_tests_promote_known`).
+	/// (`project_tests_promote_known`), each that fails said in a line, or
+	/// in the whole report under `details`.
 	fn run_tests(
 		ref self,
 		test_builds: ref Vec[(String, fs::Path)],
@@ -50,6 +51,7 @@ pub trait CliTestHost {
 		bless: bool,
 		stderr: bool,
 		known: bool,
+		details: bool,
 	) -> i32 sync throws
 }
 
@@ -61,7 +63,8 @@ pub trait CliTestHost {
 /// whether the package has `test` blocks, `NAME.stdout` tests and test
 /// programs; `root` is the project's root; `filters` are the `--filter` texts the tests
 /// were chosen by, empty for all. Under `known` (`--known`) the test programs
-/// are the known defects of `tests/known/` and nothing else runs.
+/// are the known defects of `tests/known/` and nothing else runs; `details`
+/// (`--details`) shows the whole report of each that fails.
 pub fn cli_commands_test[H: CliTestHost](
 	host: ref H,
 	root: ref fs::Path,
@@ -73,6 +76,7 @@ pub fn cli_commands_test[H: CliTestHost](
 	stderr: bool,
 	filters: ref Vec[String],
 	known: bool,
+	details: bool,
 ) -> i32 sync throws {
 	if known && !own {
 		match filters.is_empty() {
@@ -134,7 +138,7 @@ pub fn cli_commands_test[H: CliTestHost](
 			}
 		}
 	}
-	return host.run_tests(test_builds, programs, settings, bless, stderr, known)
+	return host.run_tests(test_builds, programs, settings, bless, stderr, known, details)
 }
 
 /// **What `nikaia describe` wrote** (`describe.rs`'s `Written`), as its

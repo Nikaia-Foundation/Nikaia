@@ -4097,6 +4097,8 @@ pub struct Suite<'a> {
     /// `--known`: the test programs are the known defects, and the ones that
     /// pass move into `tests/` (`project_tests_promote_known`).
     pub known: bool,
+    /// `--details`: under `--known`, the whole report of each that fails.
+    pub details: bool,
 }
 
 /// **Run each test in a process and a directory of its own, and say how each
@@ -4149,6 +4151,7 @@ pub fn run_tests(suite: &Suite<'_>) -> Result<i32> {
         suite.programs_of_their_own,
         &failed,
         suite.known,
+        suite.details,
     ))
     .map_err(|error| anyhow!("{error}"))
 }

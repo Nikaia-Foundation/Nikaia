@@ -664,15 +664,20 @@ pub fn project_tests_result(total: i64, failed: i64) -> i32 throws {
 
 /// **How `nikaia test` ends** (`run_tests`): the failures' report and the
 /// last line, its exit code; under `--known`, what
-/// `project_tests_promote_known` says and does instead.
+/// `project_tests_promote_known` says and does instead, after the failures'
+/// report only under `details` (`--details`).
 pub fn project_tests_finish(
 	root: ref fs::Path,
 	total: i64,
 	programs: ref Vec[ProgramTest],
 	failed: ref Vec[ProjectTestsFailed],
 	known: bool,
+	details: bool,
 ) -> i32 throws {
 	if known {
+		if details {
+			project_tests_report_failures(failed)
+		}
 		return project_tests_promote_known(root, programs, failed)
 	}
 	project_tests_report_failures(failed)
@@ -741,6 +746,100 @@ fn project_tests_moved(program: ref ProgramTest, root: ref fs::Path) -> String? 
 	return null
 }
 
+/// **Why a known defect still fails, in one line** (`nikaia test --known`;
+/// `--details` shows the whole report): the settings disagreeing; else,
+/// where its standard error is not what it expects, the first coded
+/// `error[...]` line there (with rustc's words beside an internal compiler
+/// error), else the first `error` line; else a run that did not end as it
+/// should; else the first line of standard output, then of standard error,
+/// that differs from what it expects. It holds the child's text, which is
+/// untrusted (ADR-398): the line that prints it escapes it.
+fn project_tests_known_reason(
+	program: ref ProgramTest,
+	outcomes: ref Vec[(String, ProjectTestsOutcome)],
+) -> String {
+	if outcomes.is_empty() {
+		return "did not run"
+	}
+	if !project_tests_agree(outcomes) {
+		return "the settings disagree"
+	}
+	let outcome = outcomes[0].1
+	let wanted_stderr = match program.stderr {
+		null => "",
+		want => want.text_lossy(),
+	}
+	if outcome.stderr != wanted_stderr {
+		let mut coded: String? = null
+		let mut plain: String? = null
+		let mut rustc: String? = null
+		for line in outcome.stderr.lines() {
+			if coded == null && line.starts_with("error[") {
+				coded = line.clone()
+			} else if plain == null && line.starts_with("error") {
+				plain = line.clone()
+			}
+			let said = line.trim()
+			if rustc == null && said.starts_with("= note: Rustc output: ") {
+				rustc = (said.strip_prefix("= note: Rustc output: ") ?? "").clone()
+			}
+		}
+		if coded != null {
+			let line = coded ?? ""
+			if rustc == null {
+				return line
+			}
+			let why = rustc ?? ""
+			return f"{line} rustc: {why}"
+		}
+		if plain != null {
+			let line = plain ?? ""
+			return line
+		}
+	}
+	let wanted_end = program.stops == null
+	if wanted_end && !outcome.ended_well {
+		let first = outcome.stderr.lines().next() ?? ""
+		return f"did not end successfully: {first}"
+	}
+	match program.stdout {
+		null => {},
+		want => {
+			if want != outcome.stdout {
+				return f"standard output differs: {project_tests_first_difference(want.text_lossy(), outcome.stdout.text_lossy())}"
+			}
+		},
+	}
+	if outcome.stderr != wanted_stderr && (program.stderr != null || program.stops != null) {
+		let want = match program.stops {
+			null => wanted_stderr,
+			stops => stops.text_lossy(),
+		}
+		return f"standard error differs: {project_tests_first_difference(want, outcome.stderr)}"
+	}
+	return "its report differs (--details shows it)"
+}
+
+/// The first line where `got` differs from `want`, as `expected X, got Y`;
+/// a line one of them lacks is `nothing`.
+fn project_tests_first_difference(want: String, got: String) -> String {
+	let wanted: Vec[String] = want.lines().map(fn(line) { line.clone() }).collect()
+	let found: Vec[String] = got.lines().map(fn(line) { line.clone() }).collect()
+	let mut at = 0
+	while at < wanted.len() && at < found.len() && wanted[at] == found[at] {
+		at += 1
+	}
+	let expected = match at < wanted.len() {
+		true => f"`{wanted[at]}`",
+		false => "nothing",
+	}
+	let produced = match at < found.len() {
+		true => f"`{found[at]}`",
+		false => "nothing",
+	}
+	return f"line {at + 1} expected {expected}, got {produced}"
+}
+
 /// **`nikaia test --known`**: each known defect of `tests/known/` that now
 /// passes is a fixed defect, and moves into `tests/` with its files, a test
 /// like every other from then on; one that still fails stays. Then, for each
@@ -753,14 +852,21 @@ pub fn project_tests_promote_known(
 	programs: ref Vec[ProgramTest],
 	failed: ref Vec[ProjectTestsFailed],
 ) -> i32 throws {
-	let failing: Vec[String] = failed.iter().map(fn(one) { one.label.clone() }).collect()
 	let mut moved: Vec[(String, Vec[i64])] = []
 	let mut stuck: Vec[(String, String)] = []
-	let mut still: Vec[(String, Vec[i64])] = []
+	let mut still: Vec[(String, Vec[i64], String)] = []
 	for program in programs {
 		let issues = project_tests_issues_of(program)
-		if failing.contains(project_tests_program_label(program)) {
-			still.push((program.name.clone(), issues))
+		let label = project_tests_program_label(program)
+		let mut reason: String? = null
+		for one in failed {
+			if one.label == label {
+				reason = project_tests_known_reason(program, one.outcomes)
+				break
+			}
+		}
+		if reason != null {
+			still.push((program.name.clone(), issues, reason ?? ""))
 			continue
 		}
 		match project_tests_moved(program, root) {
@@ -784,8 +890,8 @@ pub fn project_tests_promote_known(
 	}
 	if !still.is_empty() {
 		println("\nstill failing, left in tests/known/:")
-		for (name, issues) in still {
-			println(f"  {name} ({project_tests_issues_said(issues)})")
+		for (name, issues, reason) in still {
+			println(f"  {name} ({project_tests_issues_said(issues)}): {text::escape_control(reason.clone())}")
 		}
 	}
 	// **An issue is done when no known defect is left that names it**,
@@ -814,7 +920,8 @@ pub fn project_tests_promote_known(
 			}
 		}
 	}
-	let unnamed = moved.iter().chain(still.iter()).filter(fn(entry) { entry.1.is_empty() }).count()
+	let unnamed = moved.iter().filter(fn(entry) { entry.1.is_empty() }).count()
+		+ still.iter().filter(fn(entry) { entry.1.is_empty() }).count()
 	if unnamed > 0 {
 		println(f"\n{unnamed} known defect(s) name no issue: their first comment line should name it, `// Known defect: TITLE (#N)`")
 	}

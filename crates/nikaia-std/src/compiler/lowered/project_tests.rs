@@ -518,8 +518,11 @@ pub fn project_tests_result(total: i64, failed: i64) -> Result<i32, nikaia_std::
     })
 }
 
-pub async fn project_tests_finish(root: &std::path::Path, total: i64, programs: &[ProgramTest], failed: &[ProjectTestsFailed], known: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
-    if known { return Ok(project_tests_promote_known(root, programs, failed).await?); }
+pub async fn project_tests_finish(root: &std::path::Path, total: i64, programs: &[ProgramTest], failed: &[ProjectTestsFailed], known: bool, details: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
+    if known {
+        if details { project_tests_report_failures(failed)?; }
+        return Ok(project_tests_promote_known(root, programs, failed).await?);
+    }
     project_tests_report_failures(failed)?;
     Ok(project_tests_result(total, failed.len() as i64)?)
 }
@@ -569,15 +572,86 @@ pub(crate) fn project_tests_moved(program: &ProgramTest, root: &std::path::Path)
     Ok(None)
 }
 
+#[inline(always)]
+pub(crate) fn project_tests_known_reason(program: &ProgramTest, outcomes: &[(String, ProjectTestsOutcome)]) -> String {
+    if outcomes.is_empty() { return String::from("did not run"); }
+    if !project_tests_agree(outcomes) { return String::from("the settings disagree"); }
+    let outcome = &unsafe { nikaia_std::proven::read(&outcomes, (0) as usize) }.1;
+    let wanted_stderr = match &program.stderr {
+        None => String::from(""),
+        Some(want) => want.text_lossy(),
+    };
+    if outcome.stderr != wanted_stderr {
+        let mut coded: Option<String> = None;
+        let mut plain: Option<String> = None;
+        let mut rustc: Option<String> = None;
+        for line in outcome.stderr.lines() {
+            if coded.is_none() && line.starts_with("error[") { coded = Some(nikaia_std::block::Text::from(line.to_string())); } else if plain.is_none() && line.starts_with("error") { plain = Some(nikaia_std::block::Text::from(line.to_string())); }
+            let said = line.trim();
+            if rustc.is_none() && said.starts_with("= note: Rustc output: ") { rustc = Some(nikaia_std::block::Text::from(nikaia_std::index::or(said.strip_prefix("= note: Rustc output: "), || "").to_string())); }
+        }
+        if coded.is_some() {
+            let line = nikaia_std::index::or(coded, || "".into());
+            if rustc.is_none() { return line; }
+            let why = nikaia_std::index::or(rustc, || "".into());
+            return format!("{} rustc: {}", line, why);
+        }
+        if plain.is_some() {
+            let line = nikaia_std::index::or(plain, || "".into());
+            return line;
+        }
+    }
+    let wanted_end = program.stops.is_none();
+    if wanted_end && !outcome.ended_well {
+        let first = nikaia_std::index::or(outcome.stderr.lines().next(), || "");
+        return format!("did not end successfully: {}", first);
+    }
+    match &program.stdout {
+        None => { },
+        Some(want) => { if *want != outcome.stdout { return format!("standard output differs: {}", project_tests_first_difference(&want.text_lossy(), &outcome.stdout.text_lossy())); } },
+    }
+    if outcome.stderr != wanted_stderr && (program.stderr.is_some() || program.stops.is_some()) {
+        let want = match &program.stops {
+            None => wanted_stderr,
+            Some(stops) => stops.text_lossy(),
+        };
+        return format!("standard error differs: {}", project_tests_first_difference(&want, &outcome.stderr));
+    }
+    String::from("its report differs (--details shows it)")
+}
+
+pub(crate) fn project_tests_first_difference(want: &str, got: &str) -> String {
+    let wanted: Vec<String> = want.lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+    let found: Vec<String> = got.lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>(); #[allow(clippy::redundant_locals)] let wanted = wanted;
+    let mut at: i64 = 0;
+    while ((at) as usize) < wanted.len() && ((at) as usize) < found.len() && *unsafe { nikaia_std::proven::read(&wanted, (at) as usize) } == *unsafe { nikaia_std::proven::read(&found, (at) as usize) } { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+    let expected = match ((at) as usize) < wanted.len() {
+        true => format!("`{}`", *nikaia_std::index::get(&wanted, (at) as usize)),
+        false => String::from("nothing"),
+    };
+    let produced = match ((at) as usize) < found.len() {
+        true => format!("`{}`", *nikaia_std::index::get(&found, (at) as usize)),
+        false => String::from("nothing"),
+    };
+    format!("line {} expected {}, got {}", unsafe { nikaia_std::proven::add::<i64>(at, 1) }, expected, produced)
+}
+
 pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[ProgramTest], failed: &[ProjectTestsFailed]) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
-    let failing: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match failed.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { nikaia_std::block::Text::from(one.label.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    #[allow(unused_mut)] let mut moved: Vec<(String, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let failing = failing;
-    #[allow(unused_mut)] let mut stuck: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let failing = failing; #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved;
-    let mut still: Vec<(String, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let failing = failing; #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved; #[allow(unused_mut, clippy::redundant_locals)] let mut stuck = stuck;
+    #[allow(unused_mut)] let mut moved: Vec<(String, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut stuck: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved;
+    let mut still: Vec<(String, Vec<i64>, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved; #[allow(unused_mut, clippy::redundant_locals)] let mut stuck = stuck;
     for program in programs.iter() {
         let issues = project_tests_issues_of(program).await;
-        if nikaia_std::list::contains(&failing, &project_tests_program_label(program)) {
-            still.push((nikaia_std::block::Text::from(program.name.to_string()), issues));
+        let label = project_tests_program_label(program);
+        let mut reason: Option<String> = None;
+        for one in failed.iter() {
+            if one.label == label {
+                reason = Some(project_tests_known_reason(program, &one.outcomes));
+                break;
+            }
+        }
+        if reason.is_some() {
+            still.push((nikaia_std::block::Text::from(program.name.to_string()), issues, nikaia_std::index::or(reason, || "".into())));
             continue;
         }
         match project_tests_moved(program, root)? {
@@ -597,7 +671,7 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
     }
     if !still.is_empty() {
         nikaia_std::io::println(format_args!("\nstill failing, left in tests/known/:"))?;
-        for (name, issues) in still.iter() { nikaia_std::io::println(format_args!("  {} ({})", name, project_tests_issues_said(issues)))?; }
+        for (name, issues, reason) in still.iter() { nikaia_std::io::println(format_args!("  {} ({}): {}", name, project_tests_issues_said(issues), text::escape_control(&nikaia_std::block::Text::from(reason.to_string()))))?; }
     }
     let mut done: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     for (name, issues) in moved.iter() {
@@ -619,7 +693,7 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
             }
         }
     }
-    let unnamed = moved.iter().chain(still.iter()).filter(|entry| { entry.1.is_empty() }).count() as i64;
+    let unnamed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match moved.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |entry| { entry.1.is_empty() }) as i64; } __nikaia_count } } }) + ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match still.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |entry| { entry.1.is_empty() }) as i64; } __nikaia_count } } });
     if unnamed > 0 { nikaia_std::io::println(format_args!("\n{} known defect(s) name no issue: their first comment line should name it, `// Known defect: TITLE (#N)`", unnamed))?; }
     Ok(match stuck.is_empty() {
         true => 0,

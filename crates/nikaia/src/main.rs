@@ -506,6 +506,10 @@ pub enum Command {
         /// `tests/`, one that fails stays and is no failure of the run.
         #[arg(long, conflicts_with_all = ["std", "bless", "bless_stderr"])]
         known: bool,
+        /// With `--known`: the whole report of each known defect that still
+        /// fails, as a plain run gives it, not the one line of its reason.
+        #[arg(long, requires = "known")]
+        details: bool,
     },
     /// Re-lower the sysroot's `std` from its `.nika` sources (ADR-002 D4).
     ///
@@ -863,6 +867,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             bless_stderr,
             filters,
             known,
+            details,
             ..
         } => {
             return test_command(
@@ -872,7 +877,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 *bless || *bless_stderr,
                 *bless_stderr,
                 filters,
-                *known,
+                known.then_some(*details),
             );
         }
         Command::LowerStd { sysroot } if args.bounds || args.asserts || args.findings => {
@@ -990,8 +995,10 @@ fn test_command(
     bless: bool,
     bless_stderr: bool,
     filters: &[String],
-    known: bool,
+    known: Option<bool>,
 ) -> Result<i32> {
+    // `Some(details)` under `--known`, `details` being `--details`.
+    let (known, details) = (known.is_some(), known.unwrap_or(false));
     let start = match directory {
         Some(directory) => directory,
         None => std::env::current_dir().context("finding the working directory")?,
@@ -1044,6 +1051,7 @@ fn test_command(
         bless_stderr,
         &filters,
         known,
+        details,
     );
     done.map_err(|error| refusal(error, &host.failed))
 }
@@ -1137,6 +1145,7 @@ impl cli_commands::CliTestHost for TestHost<'_> {
         bless: bool,
         bless_stderr: bool,
         known: bool,
+        details: bool,
     ) -> std::result::Result<i32, Box<dyn std::error::Error>> {
         let suite = project::Suite {
             tests: &self.tests,
@@ -1149,6 +1158,7 @@ impl cli_commands::CliTestHost for TestHost<'_> {
             bless,
             bless_stderr,
             known,
+            details,
         };
         held(project::run_tests(&suite), &self.failed)
     }

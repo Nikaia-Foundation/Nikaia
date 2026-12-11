@@ -2,6 +2,8 @@
 // program and the output it should give once fixed. One that passes moves
 // into `tests/` with its files; one that fails stays and fails no run. An
 // issue no known defect left names is done; one still named stays open.
+// Each that fails is said in a line with its reason; `--details` adds the
+// whole report, as a plain run gives it.
 use std::env
 use std::fs
 use std::process
@@ -64,6 +66,13 @@ fn main() throws {
 	println(f"after: exit {after.code}")
 	for line in after.stdout.lines() {
 		if line.starts_with("test result") { println(line) }
+	}
+	let details = process::run(nikaia, ["test", "--known", "--details"]; dir: at)
+	println(f"details: exit {details.code}")
+	for line in details.stdout.lines() {
+		if line.starts_with("failures") || line.starts_with("--- ") || line.starts_with("  ") {
+			println(line)
+		}
 	}
 	let none = process::run(nikaia, ["test", "--known", "--filter", "nothing"]; dir: at)
 	println(f"filtered: exit {none.code}")

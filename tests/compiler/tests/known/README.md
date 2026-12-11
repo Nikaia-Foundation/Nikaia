@@ -11,7 +11,7 @@ issue:
 
     cd tests/compiler && nikaia test --known
 
-runs them; each that passes moves into `tests/` and is a test like every
+runs them (`--details` shows why each that fails fails, in full); each that passes moves into `tests/` and is a test like every
 other from then on. The report says which issues no known defect names any
 more: the commit that moves their tests may say `Fixes #N`, else `Part of #N`.
 Write a path in an expected message as `tests/NAME.nika`, where the test
