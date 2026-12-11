@@ -32,7 +32,7 @@ stale. The figures are in two places:
   build.
 * **The [performance page](https://nikaia-lang.org/research/performance/)**:
   the same programs counted again each day on the newest tested state
-  (`brc.nika -- 200000 --tsv`, `tools/bench-history.nika`), as a chart and a
+  (`brc.nika -- 1000000 --tsv`, `tools/bench-history.nika`), as a chart and a
   table.
 
 `nikaia run benches/brc/brc.nika` prints the whole table at 1 and 16 units
@@ -45,13 +45,16 @@ for whoever wants to count it on their own machine.
 ```sh
 nikaia run benches/brc/brc.nika             # the table, 1 000 000 rows
 nikaia run benches/brc/brc.nika -- 200000   # quicker
-nikaia run benches/brc/brc.nika -- 200000 --tsv   # the rows of the daily history
+nikaia run benches/brc/brc.nika -- 1000000 --tsv  # the rows of the daily history
 ```
 
 * **Counts, not a clock.** Instructions and mispredicted branches per row,
   counted by callgrind (`--branch-sim=yes`) over the whole process. On a
   shared machine the same binaries swap places from one timed round to the
-  next; a count does not move.
+  next; a count does not move. The start-up and the output are in the count;
+  at a million rows they are a small part of each row's. The challenge's
+  billion rows are out of callgrind's reach, which runs a program many
+  times slower.
 * **The same answer first.** Every program's output is compared byte for byte
   with `naive`'s, at each setting, including Nikaia's on every core, before
   anything is counted. In `--tsv` a program not written for this bench
