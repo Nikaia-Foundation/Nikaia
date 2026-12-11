@@ -348,7 +348,7 @@ fn check_core_args_lambda[H: CheckHost](
 					let written: Ty = result?.clone() ?? Ty::Unknown
 					// A text a `return` hands back is the declared kind, as the
 					// last value's is (#758).
-					if !written.is_unknown() {
+					if !written.is_open() {
 						let returned: Vec[CheckLambdaReturn] = state.flow.last_lambda_returns.clone()
 						for one in returned {
 							for value in one.value {
@@ -367,11 +367,11 @@ fn check_core_args_lambda[H: CheckHost](
 					let walked = check_core_args_walked(written, came_to)
 					if walked != null {
 						out = walked
-					} else if !written.is_unknown() && !check_core_args_open_option(written) {
+					} else if !written.is_open() && !check_core_args_open_option(written) {
 						out = written
-					} else if !came_to.is_unknown() {
+					} else if !came_to.is_open() {
 						out = came_to
-					} else if !written.is_unknown() {
+					} else if !written.is_open() {
 						out = written
 					}
 					// **A lambda's own names, for messages** (#2007).
@@ -506,7 +506,7 @@ fn check_core_args_other[H: CheckHost](
 		// the part's type.
 		if at < expected.len() as i64
 			&& !wants_fn
-			&& !expected[at].is_unknown()
+			&& !expected[at].is_open()
 			&& !check_core_args_changes(callee, at) {
 				check_core_a_lent_place_passed(
 					state,
@@ -792,7 +792,7 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 	// **An integer literal handed where no integer goes** (#471, #703) is
 	// the `i64` it would be, and the mismatch says so.
 	let mut found = given_type.clone()
-	if found.is_unknown() && an_integer_literal(arg) && state.no_integer_is(world, want) {
+	if found.is_open() && an_integer_literal(arg) && state.no_integer_is(world, want) {
 		found = Ty::Named { name: "i64", args: [], view: false }
 	}
 	// **A plain value where the type asks for its `T?` is wrapped**, a number
@@ -805,7 +805,7 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 			return
 		}
 	}
-	if found.is_unknown() || found.fits(want) || unviewed_type(found).fits(unviewed_type(want)) {
+	if found.is_open() || found.fits(want) || unviewed_type(found).fits(unviewed_type(want)) {
 		return
 	}
 	let both_code = match found {
@@ -1516,7 +1516,7 @@ fn check_core_list_literal[H: CheckHost](
 				state.a_list_whose_elements_disagree(first_kind, first_written, kind, found, span)
 			}
 		}
-		if found.is_unknown() {
+		if found.is_open() {
 			continue
 		}
 		if agreed.is_unknown() {
@@ -1551,7 +1551,7 @@ fn check_core_list_literal[H: CheckHost](
 			if float == null && a_float_type(value_of_a_copy(founds[n].unseen())) {
 				float = founds[n].clone()
 			}
-			if founds[n].is_unknown() && an_integer_literal(item) {
+			if founds[n].is_open() && an_integer_literal(item) {
 				an_integer = true
 			}
 			n += 1
@@ -1625,7 +1625,7 @@ fn check_core_list_repeat[H: CheckHost](
 	let element = check_core_expr(state, world, host, value, span)
 	state.flow.lambda_expected = null
 	check_core_expr(state, world, host, count, span)
-	if !inner_array && !element.is_unknown() && state.takes_away(world, element) {
+	if !inner_array && !element.is_open() && state.takes_away(world, element) {
 		state.findings.push(a_repeated_value_that_does_not_copy(
 			world.words,
 			value,
@@ -1854,7 +1854,7 @@ fn check_core_fold_option(
 		))
 		return
 	}
-	if found.is_unknown() {
+	if found.is_open() {
 		return
 	}
 	let expected = Ty::Named { name: wanted.clone(), args: [], view: false }

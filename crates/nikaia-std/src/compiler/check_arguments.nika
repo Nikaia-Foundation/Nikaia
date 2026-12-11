@@ -377,7 +377,7 @@ fn check_arguments[H: CheckHost](
 			// `on: 3` to a `bool` is refused here, not by the language below.
 			if at < state.flow.option_integers.len()
 				&& state.flow.option_integers[at]
-				&& found_option.is_unknown()
+				&& found_option.is_open()
 				&& state.no_integer_is(world, option.ty) {
 					// The type as declared, not as lowered: `String`, not the
 					// view a lent option is below.
@@ -535,7 +535,7 @@ fn check_arguments[H: CheckHost](
 			&& wholly_known(wanted[at].1)
 			&& !check_arguments_a_var(wanted[at].1)
 		let mut arms: Vec[CheckArm] = []
-		if found_here.is_unknown() && known_want && at < given.len() {
+		if found_here.is_open() && known_want && at < given.len() {
 			arms = state.arms_to_ask(world, given[at])
 		}
 		if arms.is_empty() {
@@ -554,7 +554,7 @@ fn check_arguments[H: CheckHost](
 				Expr::LitInt { .. } => true,
 				else => false,
 			}
-			if arm.ty.is_unknown() && literal && no_number {
+			if arm.ty.is_open() && literal && no_number {
 				expanded.push(CheckArgument {
 					at: at,
 					arm: true,
@@ -845,7 +845,7 @@ fn check_arguments[H: CheckHost](
 			}
 			// **An integer literal handed where no integer goes** (#471,
 			// #703) is the `i64` it would be, and the mismatch says so.
-			if found_here.is_unknown()
+			if found_here.is_open()
 				&& an_integer_literal(value)
 				&& state.no_integer_is(world, want) {
 					found_here = Ty::Named { name: "i64", args: [], view: false }
@@ -1023,7 +1023,7 @@ fn check_arguments[H: CheckHost](
 			// it unchanged, so no formatter runs for it.
 			if check_arguments_text(found_here) {
 				state.facts.printed_text.insert(id_of(value) as i64)
-			} else if found_here.is_unknown() {
+			} else if found_here.is_open() {
 				check_arguments_received_printed(state, world, value)
 			}
 		}
@@ -1081,8 +1081,8 @@ fn check_arguments[H: CheckHost](
 		if through != null {
 			let seen = through ?? continue
 			let value = given_here ?? continue
-			open = seen.is_unknown() && state.an_open_hull(world, value)
-			let copies = !seen.is_unknown()
+			open = seen.is_open() && state.an_open_hull(world, value)
+			let copies = !seen.is_open()
 				&& state.a_view_that_copies(world, seen)
 				&& unviewed_type(seen).fits(want)
 			if (copies || (open && an_integer_named(want) != null))

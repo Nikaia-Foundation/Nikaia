@@ -420,7 +420,7 @@ pub(crate) fn check_core_call_on_map_written(state: &mut CheckState, world: &Che
 
 pub(crate) fn check_core_call_on_part_text(held: &Ty, given: &Ty) -> String {
     if !held.is_unknown() { return held.text(); }
-    if !given.is_unknown() { return check_core_call_on_map_held(given).text(); }
+    if !given.is_open() { return check_core_call_on_map_held(given).text(); }
     String::from("i64")
 }
 
@@ -443,7 +443,7 @@ pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckW
         return held.clone();
     }
     if !held.is_unknown() { return held.clone(); }
-    if !given_ty.is_unknown() {
+    if !given_ty.is_open() {
         let a_view = match given_ty {
             Ty::Named { view, .. } => { let view = *view; view },
             _ => false,
@@ -795,7 +795,7 @@ pub(crate) fn check_core_call_on_sent(state: &mut CheckState, world: &CheckWorld
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     if state.flow.channel_items.contains_key(&pair) { return; }
-    if !(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_unknown() {
+    if !(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() {
         state.flow.channel_items.insert(pair, (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).clone());
         return;
     }
@@ -825,7 +825,7 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
     }
     let open = check_core_call_on_open(&state, &pushed_name);
     let one_pushed = entry == "push" && found.len() == 1 && args.len() == 1;
-    if open < 0 && one_pushed && (*nikaia_std::index::get(&found, 0)).is_unknown() && state.number_shaped(world, nikaia_std::index::get(&args, 0)) && check_core_call_on_empty_list(&state, &pushed_name) {
+    if open < 0 && one_pushed && (*nikaia_std::index::get(&found, 0)).is_open() && state.number_shaped(world, nikaia_std::index::get(&args, 0)) && check_core_call_on_empty_list(&state, &pushed_name) {
         let local = match state.binding(&pushed_name) { Some(__nikaia_value) => __nikaia_value, None => return };
         let id = local.id;
         let at = span.start as i64;
@@ -839,7 +839,7 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
     let mut have = false;
     let mut kind: Option<String> = None;
     let mut elements: Vec<Ty> = vec![];
-    if entry == "push" && found.len() == 1 && !(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_unknown() {
+    if entry == "push" && found.len() == 1 && !(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() {
         have = true;
         kind = Some(String::from("Vec"));
         elements = vec![value_of_a_copy(unsafe { nikaia_std::proven::read(&found, (0) as usize) })];
@@ -953,7 +953,7 @@ pub(crate) fn check_core_call_on_written(ty: &Ty) -> Ty {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_may_fit(have: &Ty, want: &Ty) -> bool {
-    if have.is_unknown() || want.is_unknown() { return true; }
+    if have.is_open() || want.is_open() { return true; }
     if check_overflow_a_nullable(want) { return check_core_call_on_into_option(have, want); }
     if check_overflow_a_nullable(have) { return !(check_core_call_on_a_name(want) || a_tuple(want)); }
     match have {
@@ -1036,7 +1036,7 @@ pub(crate) fn check_core_call_on_member_one(state: &mut CheckState, world: &Chec
     }, || Ty::Unknown));
     state.number_asked(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, &want, span, true);
     let have: Ty = check_core_call_on_written(unsafe { nikaia_std::proven::read(&found, (at) as usize) });
-    if have.is_unknown() && !want.is_unknown() && state.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }) && state.no_integer_is(world, &want) {
+    if have.is_open() && !want.is_open() && state.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }) && state.no_integer_is(world, &want) {
         let wanted = want.shown();
         let number_at = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, span);
         let message: String = format!("`{}` expects `{}` here, but you're passing a number.", key, wanted);
@@ -1666,7 +1666,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         }
         if copied.is_some() { return nikaia_std::index::or(copied, || Ty::Unknown); }
     }
-    if on.is_unknown() && state.open_number_typed(world, receiver) {
+    if on.is_open() && state.open_number_typed(world, receiver) {
         let result = check_core_call_on(state, world, host, &check_core_call_on_named("i64"), receiver, method, args, entry, span);
         let same = match result {
             Ty::Named { ref name, args: ref inner, .. } => name == "i64" && inner.is_empty(),
@@ -1856,7 +1856,7 @@ pub(crate) fn check_core_call_on_door_copies(on: &Ty, arg: &Expr, open_hull: boo
         Expr::Closure { params, .. } => params.len() == 1,
         _ => false,
     };
-    if content.is_unknown() { return one && open_hull; }
+    if content.is_open() { return one && open_hull; }
     one && door_copies_out(&content)
 }
 

@@ -227,7 +227,7 @@ fn check_core_stmt_got_compared(
 	side: ref Expr,
 	ty: ref Ty,
 ) -> bool sync {
-	if ty.is_unknown() || ty.is_a_view() || check_owned_text(ty) || !state.takes_away(world, ty) {
+	if ty.is_open() || ty.is_a_view() || check_owned_text(ty) || !state.takes_away(world, ty) {
 		return false
 	}
 	return match side {
@@ -833,7 +833,7 @@ fn check_core_stmt_literal(value: ref Expr) -> String? sync {
 /// A `Vec` whose element type nobody knows.
 fn check_core_stmt_an_unknown_list(ty: ref Ty) -> bool sync {
 	return match ty {
-		Ty::Named { name, args, .. } => name == "Vec" && args.len() == 1 && args[0].is_unknown(),
+		Ty::Named { name, args, .. } => name == "Vec" && args.len() == 1 && args[0].is_open(),
 		else => false,
 	}
 }
@@ -859,7 +859,7 @@ fn check_core_stmt_unknown_list_levels(ty: ref Ty) -> i64 sync {
 			if name != "Vec" || args.len() != 1 {
 				return 0
 			}
-			if args[0].is_unknown() {
+			if args[0].is_open() {
 				return 1
 			}
 			let inner = check_core_stmt_unknown_list_levels(args[0])
@@ -995,7 +995,7 @@ fn check_core_stmt_give_lists(
 fn check_core_stmt_unknown_parts(tys: ref Vec[Ty]) -> Vec[bool] sync {
 	let mut out: Vec[bool] = []
 	for t in tys {
-		out.push(t.is_unknown())
+		out.push(t.is_open())
 	}
 	return out
 }
@@ -1946,10 +1946,10 @@ fn check_core_stmt_let[H: CheckHost](
 				bound = check_core_method_named("String")
 			} else {
 				// **A number nothing typed is open** (ADR-285 D1).
-				if !(found.is_unknown() && state.number_shaped(world, value)) {
+				if !(found.is_open() && state.number_shaped(world, value)) {
 					state.constant_fits(world, value, null, span)
 				}
-				if found.is_unknown() {
+				if found.is_open() {
 					let met = state.views_meet_owned_text(world, value)
 					bound = met ?? found.clone()
 				} else if found == a_string_type() {
@@ -2017,7 +2017,7 @@ fn check_core_stmt_let[H: CheckHost](
 		state.narrowed_reads_given_back(value)
 	}
 	let mut open: i64? = null
-	if ty == null && bound.is_unknown() && state.number_shaped(world, value) {
+	if ty == null && bound.is_open() && state.number_shaped(world, value) {
 		state.flow.open_numbers.insert(
 			span.start as i64,
 			check_core_stmt_open_number(name, false, span),
@@ -2540,7 +2540,7 @@ fn check_core_stmt_let[H: CheckHost](
 	if ty == null && check_core_stmt_a_path(bound) {
 		state.a_let_of_names_in_holes(world, id, value)
 	}
-	if bound.is_unknown() || state.a_drivers_row(world, value) {
+	if bound.is_open() || state.a_drivers_row(world, value) {
 		state.flow.unknown_bound.insert(id)
 	}
 	let mut literal: String? = null
@@ -2573,7 +2573,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// **An item received on a channel made without its item type is typed
 	// by a later `send`** (ADR-135 D2's rule, #3051): the name is filed
 	// under its pair, and asked about once the body is walked.
-	if ty == null && names.len() == 1 && shape.len() == 0 && found.is_unknown() {
+	if ty == null && names.len() == 1 && shape.len() == 0 && found.is_open() {
 		let pair = check_core_stmt_received_on(state, world, value)
 		if pair != null {
 			state.flow.received_items.insert(id, pair ?? -1)
@@ -2609,7 +2609,7 @@ fn check_core_stmt_let[H: CheckHost](
 	if ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
-		&& local.ty.is_unknown()
+		&& local.ty.is_open()
 		&& check_core_stmt_a_lambda(value) {
 			state.flow.untyped_lambdas.insert(local.id)
 		}
@@ -3569,7 +3569,7 @@ fn check_core_stmt_assign[H: CheckHost](
 			return check_core_stmt_unit()
 		}
 		let mut assigned: Ty = found.clone()
-		if found.is_unknown()
+		if found.is_open()
 			&& state.number_shaped(world, value)
 			&& state.no_integer_is(world, into) {
 				assigned = Ty::Named { name: "i64", args: [], view: false }
@@ -3745,7 +3745,7 @@ fn check_core_stmt_for_a_range(
 				&& state.number_shaped(world, start)
 				&& state.number_shaped(world, end)
 				&& frame.len() > 0
-				&& frame[0].ty.is_unknown() {
+				&& frame[0].ty.is_open() {
 					let first: String = frame[0].name.clone()
 					state.flow.open_numbers.insert(
 						span.start as i64,
@@ -4481,7 +4481,7 @@ fn check_core_stmt_for[H: CheckHost](
 			}
 		}
 	}
-	if bindings.len() == 1 && frame.len() > 0 && frame[0].ty.is_unknown() {
+	if bindings.len() == 1 && frame.len() > 0 && frame[0].ty.is_open() {
 		match iter {
 			Expr::ListLit { items, .. } => {
 				let mut all_numbers = items.len() > 0
@@ -5319,7 +5319,7 @@ fn check_core_stmt_shares_a_number(
 		Ty::Named { name, args, view } => !view
 			&& (name == "Shared" || name == "SharedMut" || name == "Locked")
 			&& args.len() == 1
-			&& args[0].is_unknown(),
+			&& args[0].is_open(),
 		else => false,
 	}
 	return shared

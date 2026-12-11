@@ -310,7 +310,7 @@ impl CheckState {
         match bound {
             Ty::Named { name, args, view } => {
                 let view = *view;
-                if !view && is_hull(name) && args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_unknown() {
+                if !view && is_hull(name) && args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open() {
                     return match value {
                         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
                             Expr::Variable(called, _) => { let called = *called; is_hull(world.words.resolve(called)) && args.len() == 1 && self.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) },
@@ -322,7 +322,7 @@ impl CheckState {
             },
             _ => { },
         }
-        bound.unseen().is_unknown() && self.a_read_of_an_open_hull(world, value)
+        bound.unseen().is_open() && self.a_read_of_an_open_hull(world, value)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -518,7 +518,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn open_receiver_placed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, on: &Ty, span: &Span) {
-        if !on.is_unknown() || a_lit_int(receiver) || !self.number_shaped(world, receiver) { return; }
+        if !on.is_open() || a_lit_int(receiver) || !self.number_shaped(world, receiver) { return; }
         if !self.open_numbers_in(world, receiver).is_empty() { return; }
         let at = -(id_of(receiver) as i64) - 1;
         self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, receiver), element: false, levels: 0, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
@@ -586,8 +586,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn an_open_number_where_none_fits(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span, what: &str, message: &mut impl FnMut(&str, &str) -> String) -> bool {
-        let hulled = found.unseen().is_unknown() && self.a_read_of_an_open_hull(world, value);
-        if !hulled && (!found.is_unknown() || !self.number_shaped(world, value)) { return false; }
+        let hulled = found.unseen().is_open() && self.a_read_of_an_open_hull(world, value);
+        if !hulled && (!found.is_open() || !self.number_shaped(world, value)) { return false; }
         let asked = if hulled { want.unseen() } else { want.clone() };
         if a_lit_int(value) || !self.no_integer_is(world, &asked) { return false; }
         let code = match number_position_code(what) { Some(__nikaia_value) => __nikaia_value, None => return false };

@@ -201,13 +201,13 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || Ty::Unknown);
-                    if !written.is_unknown() {
+                    if !written.is_open() {
                         let returned: Vec<CheckLambdaReturn> = state.flow.last_lambda_returns.copy_owned();
                         for one in returned.iter() { for value in one.value.iter() { state.text_literal(world, &written, value, true); } }
                     }
                     let mut out: Option<Ty> = None;
                     let walked = check_core_args_walked(&written, &came_to);
-                    if walked.is_some() { out = std::convert::identity(walked); } else if !written.is_unknown() && !check_core_args_open_option(&written) { out = Some(written); } else if !came_to.is_unknown() { out = Some(came_to); } else if !written.is_unknown() { out = Some(written); }
+                    if walked.is_some() { out = std::convert::identity(walked); } else if !written.is_open() && !check_core_args_open_option(&written) { out = Some(written); } else if !came_to.is_open() { out = Some(came_to); } else if !written.is_open() { out = Some(written); }
                     let mut spelled = CodeNames::none();
                     for p in params.iter() {
                         let p = *p;
@@ -281,7 +281,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
     let taken = !lends && state.changing_self && check_core_args_taken_from_self(state, world, host, arg, span);
     if !lends && !taken {
         check_core_a_field_of_a_borrowed_subject_given(state, world, host, arg, span, "passed", check_core_args_reads(callee, at));
-        if at < expected.len() as i64 && !wants_fn && !(*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_unknown() && !check_core_args_changes(callee, at) { check_core_a_lent_place_passed(state, world, host, arg, !check_core_args_runs(callee, at), span); }
+        if at < expected.len() as i64 && !wants_fn && !(*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_open() && !check_core_args_changes(callee, at) { check_core_a_lent_place_passed(state, world, host, arg, !check_core_args_runs(callee, at), span); }
     }
     state.flow.lending_let = !wants_fn;
     if (lends || check_core_args_lent_past_a_receiver(world, callee, at, declared_here)) && check_core_expr_makes_a_value(check_peeled(arg)) {
@@ -381,7 +381,7 @@ pub(crate) fn check_core_argument_to_code_fits<H: CheckHost>(state: &mut CheckSt
     state.constant_fits(world, arg, Some(want), span);
     if want.is_unknown() || state.an_open_number_where_none_fits(world, given_type, want, arg, span, "argument", &mut |found_text, want_text| { format!("`{}` expects argument {} to be `{}`, but you're passing `{}`.", name, nth, want_text, found_text) }) { return; }
     let mut found = given_type.clone();
-    if found.is_unknown() && an_integer_literal(arg) && state.no_integer_is(world, want) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
+    if found.is_open() && an_integer_literal(arg) && state.no_integer_is(world, want) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
     if check_arguments_nullable(want) && !check_arguments_nullable(&found) && !ends_in_null(arg) {
         let how = check_widened_slot(state, world, host, &found, want, Some(arg), span);
         if how.is_some() {
@@ -390,7 +390,7 @@ pub(crate) fn check_core_argument_to_code_fits<H: CheckHost>(state: &mut CheckSt
             return;
         }
     }
-    if found.is_unknown() || found.fits(want) || unviewed_type(&found).fits(&unviewed_type(want)) { return; }
+    if found.is_open() || found.fits(want) || unviewed_type(&found).fits(&unviewed_type(want)) { return; }
     let both_code = match found {
         Ty::Fn { .. } => matches!(want, Ty::Fn { .. }),
         _ => false,
@@ -802,7 +802,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
                 state.a_list_whose_elements_disagree(&first_kind, &first_written, &kind, &found, span);
             }
         }
-        if found.is_unknown() { continue; }
+        if found.is_open() { continue; }
         if agreed.is_unknown() {
             agreed = found;
             continue;
@@ -830,7 +830,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         let mut n: i64 = 0;
         for item in items.iter() {
             if float.is_none() && a_float_type(&value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&founds, (n) as usize) }).unseen())) { float = Some((*unsafe { nikaia_std::proven::read(&founds, (n) as usize) }).clone()); }
-            if (*unsafe { nikaia_std::proven::read(&founds, (n) as usize) }).is_unknown() && an_integer_literal(item) { an_integer = true; }
+            if (*unsafe { nikaia_std::proven::read(&founds, (n) as usize) }).is_open() && an_integer_literal(item) { an_integer = true; }
             n = unsafe { nikaia_std::proven::add::<i64>(n, 1) };
         }
         if float.is_some() && an_integer {
@@ -871,7 +871,7 @@ pub(crate) fn check_core_list_repeat<H: CheckHost>(state: &mut CheckState, world
     let element = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;
     check_core_expr(state, world, host, count, span);
-    if !inner_array && !element.is_unknown() && state.takes_away(world, &element) { state.findings.push(a_repeated_value_that_does_not_copy(world.words, value, count, &element, span)); }
+    if !inner_array && !element.is_open() && state.takes_away(world, &element) { state.findings.push(a_repeated_value_that_does_not_copy(world.words, value, count, &element, span)); }
     Ty::Named { name: String::from("Vec"), args: vec![element], view: false }
 }
 
@@ -1020,7 +1020,7 @@ pub(crate) fn check_core_fold_option(state: &mut CheckState, world: &CheckWorld<
         state.findings.push(check_refusal("NK1109", &at, format!("`par_fold` has no option called `{}`.", written), vec![String::from("Its options are `order:`, `limit:` and `piece:`, as `Par::fold`'s are.")], Some(help)));
         return;
     }
-    if found.is_unknown() { return; }
+    if found.is_open() { return; }
     let expected = Ty::Named { name: nikaia_std::block::Text::from(wanted.to_string()), args: vec![], view: false };
     if found.fits(&expected) { return; }
     let written_ty = found.text();

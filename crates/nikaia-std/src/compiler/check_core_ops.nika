@@ -374,10 +374,10 @@ fn check_core_ops_same(
 				named = b.clone()
 			}
 		}
-	if left.is_unknown() {
+	if left.is_open() {
 		return (value_of_a_copy(right), named)
 	}
-	if right.is_unknown() {
+	if right.is_open() {
 		return (value_of_a_copy(left), named)
 	}
 	let l = value_of_a_copy(left)
@@ -566,7 +566,7 @@ fn check_core_ops_outcome[H: CheckHost](
 			}
 			return l
 		}
-		if l.is_unknown() {
+		if l.is_open() {
 			return r
 		}
 		return l
@@ -1211,7 +1211,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// below has to guess. A number or a jump as the fallback leaves the type to
 	// what the left side holds, as `NK1245` does (C.4).
 	if nullable
-		&& inner.is_unknown()
+		&& inner.is_open()
 		&& !state.jumps(world, fallback)
 		&& !state.number_shaped(world, fallback) {
 			let shown = arith_shown(written_expression(world.words, value))
@@ -1447,7 +1447,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	if nullable
 		&& check_core_ops_variable(fallback)
 		&& (a_copy_by_value(held_word) || a_word_held)
-		&& (held_word == other || other.is_unknown() && check_core_ops_a_number(held_word)) {
+		&& (held_word == other || other.is_open() && check_core_ops_a_number(held_word)) {
 			state.facts.word_fallbacks.insert(id_of(expr) as i64)
 		}
 	// **And so is any value of the copy type the left side holds** (#1302):
@@ -1666,7 +1666,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	if !nullable {
 		return Ty::Unknown
 	}
-	if inner.is_unknown() && !other.is_unknown() {
+	if inner.is_open() && !other.is_open() {
 		return other
 	}
 	if !other.is_a_view() {

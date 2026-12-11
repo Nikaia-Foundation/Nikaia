@@ -48,8 +48,8 @@ pub(crate) fn the_type_inside(ty: &Ty) -> Ty {
 }
 
 pub(crate) fn the_types_meet_with_holes(a: &Ty, b: &Ty) -> Option<Ty> {
-    if a.is_unknown() { return Some(b.clone()); }
-    if b.is_unknown() { return Some(a.clone()); }
+    if a.is_open() { return Some(b.clone()); }
+    if b.is_open() { return Some(a.clone()); }
     Some(match (a, b) {
         (Ty::Named { name: x, args: xa, view: xv }, Ty::Named { name: y, args: ya, view: yv }) => {
             let xv = *xv; let yv = *yv;
@@ -97,7 +97,7 @@ pub(crate) fn arms_meet_with_holes(arms: &[CheckArm<'_>]) -> Option<Ty> {
     if arms.len() < 2 { return None; }
     let mut met: Ty = Ty::Unknown;
     for arm in arms.iter() {
-        if arm.ty.is_unknown() { return None; }
+        if arm.ty.is_open() { return None; }
         met = match the_types_meet_with_holes(&met, &arm.ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
     }
     Some(met)

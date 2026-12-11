@@ -23,7 +23,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn bind_local(&mut self, local: CheckLocal) {
-        if local.ty.is_unknown() { self.flow.unknown_bound.insert(local.id); }
+        if local.ty.is_open() { self.flow.unknown_bound.insert(local.id); }
         if !self.scope.is_empty() {
             let at = unsafe { nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1) };
             (*unsafe { nikaia_std::proven::slot(&mut self.scope, (at) as usize) }).push(local);

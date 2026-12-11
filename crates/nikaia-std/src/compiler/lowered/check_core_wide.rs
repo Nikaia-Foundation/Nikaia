@@ -47,10 +47,10 @@ impl CheckState {
         let entry = match key.strip_prefix("Wide::") { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut at: i64 = if entry == "from_halves" { 1 } else { 0 };
         if at >= found.len() as i64 || at >= args.len() as i64 { return None; }
-        if entry == "product" && found.len() == 2 && (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_unknown() { at = 1; }
+        if entry == "product" && found.len() == 2 && (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() { at = 1; }
         let given = value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (at) as usize) }).unseen());
         let mut element = wide_named(&given);
-        if given.is_unknown() { element = String::from("i64"); }
+        if given.is_open() { element = String::from("i64"); }
         let parameter = match entry {
             "of" => "value",
             "from_halves" => "high",
@@ -63,7 +63,7 @@ impl CheckState {
         if entry == "from_halves" {
             let low = value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen());
             let wanted = wide_unsigned_of(&element);
-            if wide_named(&low) != wanted && !low.is_unknown() { self.findings.push(check_refusal("NK1102", span, format!("`{}` expects `low` to be `{}`, but you're passing `{}`.", key, wanted, low.shown()), vec![format!("The low half of a `Wide[{}]` is held in the unsigned type of its width, `{}`, as `widening_mul` hands it back (Part I 2.2).", element, wanted)], Some(format!("Pass the low half as a `{}`.", wanted)))); }
+            if wide_named(&low) != wanted && !low.is_open() { self.findings.push(check_refusal("NK1102", span, format!("`{}` expects `low` to be `{}`, but you're passing `{}`.", key, wanted, low.shown()), vec![format!("The low half of a `Wide[{}]` is held in the unsigned type of its width, `{}`, as `widening_mul` hands it back (Part I 2.2).", element, wanted)], Some(format!("Pass the low half as a `{}`.", wanted)))); }
         }
         self.facts.wide_calls.insert(id_of(func) as i64, format!("{} {}", entry, element));
         Some(Ty::Named { name: String::from("Wide"), args: vec![wide_plain(&element)], view: false })

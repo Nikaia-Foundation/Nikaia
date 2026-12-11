@@ -1021,7 +1021,7 @@ fn check_crossings_is_var(ty: ref Ty, name: ref String) -> bool {
 /// Whether `bound` gives `name` a type this compiler worked out.
 fn check_crossings_known(bound: ref collections::BTreeMap[String, Ty], name: ref String) -> bool {
 	let ty = bound.get(name) ?? return false
-	return !ty.is_unknown()
+	return !ty.is_open()
 }
 
 /// **A generic call whose result only an open number binds** (#497):

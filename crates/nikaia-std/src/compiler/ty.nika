@@ -35,8 +35,8 @@ pub enum Ty {
 	/// **An integer literal whose type its use has not decided yet**: `5`
 	/// is whatever integer the parameter, the operand or the `let` it meets
 	/// asks for (Part I 2.2). A claim, not the absence of one: it is a
-	/// number. It still answers `is_unknown()` as `Unknown` did, so every
-	/// rule reads it as before; `is_open_integer()` tells the two apart.
+	/// number: `is_unknown()` does not answer for it. The rules that let a
+	/// literal wait for its use ask `is_open()`, which answers for both.
 	OpenInteger,
 	/// A name, its arguments, and whether it is a view: `ref String`,
 	/// `Vec[Row]`, `HashMap[ref String, Stats]`.
@@ -2364,11 +2364,23 @@ pub fn a_seen_ty(inner: Ty) -> Ty {
 }
 
 impl Ty {
-	/// Whether this is `?`, the absence of a claim.
+	/// Whether this is `?`, the absence of a claim. An integer literal is a
+	/// claim (`Ty::OpenInteger`) and does not answer here.
 	pub fn is_unknown(ref self) -> bool {
 		return match self {
 			Ty::Unknown => true,
-			Ty::OpenInteger => true,
+			else => false,
+		}
+	}
+
+	/// **Whether nothing is decided yet**: no claim, or an integer literal
+	/// whose width its use decides (Part I 2.2). The rules for an open number
+	/// ask this: a literal waits for the parameter, operand or `let` it meets,
+	/// and so does a value the checker has no type for. Every other rule asks
+	/// `is_unknown()`, for which a literal is a known integer.
+	pub fn is_open(ref self) -> bool {
+		return match self {
+			Ty::Unknown | Ty::OpenInteger => true,
 			else => false,
 		}
 	}

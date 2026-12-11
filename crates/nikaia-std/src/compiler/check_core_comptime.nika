@@ -44,7 +44,7 @@ fn check_core_comptime_tuple_parts(found: ref Ty, evaluated: ref BuildValue?) ->
 	let mut at = 0
 	for t in tys {
 		let mut one = t.clone()
-		if t.is_unknown() {
+		if t.is_open() {
 			match parts[at] {
 				BuildValue::Int(n) => {
 					one = Ty::Named {

@@ -199,8 +199,8 @@ pub(crate) fn check_core_ops_same(state: &CheckState, op: &BinaryOp, lhs: &Expr,
         let b = check_core_ops_whole_name(rhs, right);
         if a != "" && b != "" { if a == b { named = nikaia_std::block::Text::from(a.to_string()); } } else if a != "" { named = nikaia_std::block::Text::from(a.to_string()); } else if b != "" { named = nikaia_std::block::Text::from(b.to_string()); }
     }
-    if left.is_unknown() { return (value_of_a_copy(right), named); }
-    if right.is_unknown() { return (value_of_a_copy(left), named); }
+    if left.is_open() { return (value_of_a_copy(right), named); }
+    if right.is_open() { return (value_of_a_copy(left), named); }
     let l = value_of_a_copy(left);
     let r = value_of_a_copy(right);
     if l == r { return (l, named); }
@@ -301,7 +301,7 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
             if shifted != "" && is_whole_number(&shifted) { state.facts.shifts.insert(at.start as i64, shifted); }
             return l;
         }
-        if l.is_unknown() { return r; }
+        if l.is_open() { return r; }
         return l;
     }
     if check_core_ops_logical(&op) {
@@ -703,7 +703,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         let held: Option<String> = check_core_ops_unsigned_held(&inner);
         if held.is_some() { state.constant_fits(world, fallback, Some(&check_core_ops_named(nikaia_std::index::or(held.as_deref(), || ""))), span); }
     }
-    if nullable && inner.is_unknown() && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
+    if nullable && inner.is_open() && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
         let shown = arith_shown(&written_expression(world.words, value));
         state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
     }
@@ -776,7 +776,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         return check_core_ops_view("str");
     }
     let held_word = unviewed_type(&inner);
-    if nullable && check_core_ops_variable(fallback) && (a_copy_by_value(&held_word) || a_word_held) && (held_word == other || other.is_unknown() && check_core_ops_a_number(&held_word)) { state.facts.word_fallbacks.insert(id_of(expr) as i64); }
+    if nullable && check_core_ops_variable(fallback) && (a_copy_by_value(&held_word) || a_word_held) && (held_word == other || other.is_open() && check_core_ops_a_number(&held_word)) { state.facts.word_fallbacks.insert(id_of(expr) as i64); }
     if nullable && !other.is_a_view() && held_word == other && state.a_package_copy(world, &held_word) { state.facts.word_fallbacks.insert(id_of(expr) as i64); }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && state.a_package_copy(world, &unviewed_type(&inner)) && state.a_value_written_out(world, fallback) { return unviewed_type(&inner); }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && check_core_ops_not_plain(&inner) && state.a_value_written_out(world, fallback) {
@@ -835,7 +835,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         return other;
     }
     if !nullable { return Ty::Unknown; }
-    if inner.is_unknown() && !other.is_unknown() { return other; }
+    if inner.is_open() && !other.is_open() { return other; }
     if !other.is_a_view() { return value_of_a_copy(&inner); }
     inner
 }

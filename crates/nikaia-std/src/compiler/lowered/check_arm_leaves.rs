@@ -694,7 +694,7 @@ impl CheckState {
             let whole = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             if what == "returns" && self.an_owned_parameter_handed_back(world, found, want, whole) { return; }
             at = check_span_at(world, whole, span);
-            if found.is_unknown() { arms = self.arms_to_ask(world, whole); }
+            if found.is_open() { arms = self.arms_to_ask(world, whole); }
         }
         if arms.is_empty() {
             self.expect_kept_moved(world, found, want, value, keeper, span, &at, what, &mut *message);
@@ -717,7 +717,7 @@ impl CheckState {
         for asked in arms.iter() {
             let arm = match asked.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut ty = nikaia_std::index::or(self.text_literal(world, want, arm, true), || nikaia_std::index::or(self.tuple_literal(world, &asked.ty, want, arm), || asked.ty.clone().into()).into());
-            if ty.is_unknown() && arm_is_a_written_integer(arm) && self.no_integer_is(world, want) { ty = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
+            if ty.is_open() && arm_is_a_written_integer(arm) && self.no_integer_is(world, want) { ty = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
             if what == "field" { self.flow.field_either = mixed; }
             if what == "let" && check_core_stmt_element_view(self, world, arm, &ty, want) == 1 {
                 self.facts.lent_reads.insert(node_key(arm));
@@ -727,7 +727,7 @@ impl CheckState {
                 };
             }
             let here = check_span_at(world, arm, span);
-            if ty.is_unknown() {
+            if ty.is_open() {
                 let pushed = self.findings.len() as i64;
                 let refused = self.an_open_number_where_none_fits(world, &ty, want, arm, span, what, &mut *message);
                 let mut i = pushed;

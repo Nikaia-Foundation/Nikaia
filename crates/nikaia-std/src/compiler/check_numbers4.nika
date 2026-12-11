@@ -457,7 +457,7 @@ impl CheckState {
 	) -> bool sync {
 		match bound {
 			Ty::Named { name, args, view } => {
-				if !view && is_hull(name) && args.len() == 1 && args[0].is_unknown() {
+				if !view && is_hull(name) && args.len() == 1 && args[0].is_open() {
 					return match value {
 						Expr::Call { func, args, .. } => match func {
 							Expr::Variable(called, _) => is_hull(world.words.resolve(called))
@@ -471,7 +471,7 @@ impl CheckState {
 			},
 			else => {},
 		}
-		return bound.unseen().is_unknown() && self.a_read_of_an_open_hull(world, value)
+		return bound.unseen().is_open() && self.a_read_of_an_open_hull(world, value)
 	}
 
 	/// `n.get()` of a hull in `open_hulls`, or a name bound to such a read.
@@ -743,7 +743,7 @@ impl CheckState {
 		on: ref Ty,
 		span: ref Span,
 	) sync {
-		if !on.is_unknown() || a_lit_int(receiver) || !self.number_shaped(world, receiver) {
+		if !on.is_open() || a_lit_int(receiver) || !self.number_shaped(world, receiver) {
 			return
 		}
 		if self.open_numbers_in(world, receiver).len() > 0 {
@@ -865,8 +865,8 @@ impl CheckState {
 		// **A read of a hull of an open number is the number** (#2690):
 		// `n.get()` of `n = SharedMut(5)` is a `Seen[?]`, the stamp around
 		// the number nothing typed yet.
-		let hulled = found.unseen().is_unknown() && self.a_read_of_an_open_hull(world, value)
-		if !hulled && (!found.is_unknown() || !self.number_shaped(world, value)) {
+		let hulled = found.unseen().is_open() && self.a_read_of_an_open_hull(world, value)
+		if !hulled && (!found.is_open() || !self.number_shaped(world, value)) {
 			return false
 		}
 		// The stamp is kept where a `Seen[i64]` is declared (ADR-281 D24):

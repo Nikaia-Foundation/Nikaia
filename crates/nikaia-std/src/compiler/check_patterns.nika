@@ -50,7 +50,7 @@ impl CheckState {
 		// name is one of the type's own variants.
 		match pattern {
 			MatchPattern::Path(one) => {
-				if one.len() == 1 && !on.is_unknown() {
+				if one.len() == 1 && !on.is_open() {
 					let word = world.words.resolve(one[0]).clone()
 					let mut a_variant = false
 					match on {

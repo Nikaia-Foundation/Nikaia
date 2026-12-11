@@ -488,7 +488,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || Ty::Unknown);
-                if tail.is_unknown() { state.flow.unknown_said += 1; }
+                if tail.is_open() { state.flow.unknown_said += 1; }
                 tail
             } else { ty };
             if state.facts.async_lone.contains(&(id_of(expr) as i64)) && !copies_plainly(&value) { state.facts.async_shared.insert(id_of(expr) as i64); }
@@ -903,7 +903,7 @@ pub(crate) fn check_core_async_within<H: CheckHost>(state: &mut CheckState, worl
     let walked = check_core_expr(state, world, host, d, span);
     let want = Ty::Named { name: String::from("time::Duration"), args: vec![], view: false };
     let mut found = walked.clone();
-    if walked.is_unknown() && state.number_shaped(world, d) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
+    if walked.is_open() && state.number_shaped(world, d) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
     state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { format!("This deadline is `{}`, but `within:` takes a `{}`.", found_text, wanted_text) });
     let function = nikaia_std::index::or(match state.current.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -918,7 +918,7 @@ pub(crate) fn check_core_async_limit<H: CheckHost>(state: &mut CheckState, world
     let n = match limit { Some(__nikaia_value) => __nikaia_value, None => return };
     let walked = check_core_expr(state, world, host, n, span);
     let mut found = walked.clone();
-    if walked.is_unknown() && state.number_shaped(world, n) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
+    if walked.is_open() && state.number_shaped(world, n) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
     state.expect_type(world, &found, &Ty::Named { name: String::from("i64"), args: vec![], view: false }, span, "argument", &mut |found_text, wanted_text| { format!("This limit is `{}`, but `limit:` takes an `{}`.", found_text, wanted_text) });
 }
 

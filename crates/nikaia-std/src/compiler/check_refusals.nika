@@ -515,7 +515,7 @@ fn a_known_maybe(ty: ref Ty) -> bool sync {
 }
 
 fn a_known_value(ty: ref Ty) -> bool sync {
-	if ty.is_unknown() {
+	if ty.is_open() {
 		return false
 	}
 	return match ty {

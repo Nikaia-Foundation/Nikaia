@@ -138,8 +138,8 @@ pub(crate) fn check_core_flow_number_open(state: &mut CheckState, world: &CheckW
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_number_beside(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, a_tail: Option<&Expr>, a: &Ty, b_tail: Option<&Expr>, b: &Ty, span: &Span) -> Option<Ty> {
-    if !a.is_unknown() && b.is_unknown() { return check_core_flow_number_open(state, world, a, b_tail, span); }
-    if a.is_unknown() && !b.is_unknown() { return check_core_flow_number_open(state, world, b, a_tail, span); }
+    if !a.is_open() && b.is_open() { return check_core_flow_number_open(state, world, a, b_tail, span); }
+    if a.is_open() && !b.is_open() { return check_core_flow_number_open(state, world, b, a_tail, span); }
     None
 }
 
@@ -1415,7 +1415,7 @@ pub(crate) fn check_core_flow_widened_by_null(value: &Ty, answers: &Ty) -> bool 
     let guarded = answers.unseen();
     let given = value.unseen();
     let already = matches!(guarded, Ty::Nullable(_));
-    if guarded.is_unknown() || already { return false; }
+    if guarded.is_open() || already { return false; }
     match given {
         Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() || inner.fits(&guarded) },
         _ => false,
@@ -1684,7 +1684,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         state.facts.owned_catches.insert(node_key(guarded_expr));
         return value;
     }
-    if state.block_leaves(world, handler) || value.is_unknown() || value.fits(&answers) {
+    if state.block_leaves(world, handler) || value.is_open() || value.fits(&answers) {
         if a_type_variable(&answers) && a_plain_string(&value) {
             state.facts.owned_catches.insert(node_key(guarded_expr));
             return value;

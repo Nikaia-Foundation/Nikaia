@@ -79,10 +79,10 @@ fn the_type_inside(ty: ref Ty) -> Ty {
 /// part by part. An unknown part takes the other's; any other difference is
 /// no meeting (`null`).
 fn the_types_meet_with_holes(a: ref Ty, b: ref Ty) -> Ty? {
-	if a.is_unknown() {
+	if a.is_open() {
 		return b.clone()
 	}
-	if b.is_unknown() {
+	if b.is_open() {
 		return a.clone()
 	}
 	return match (a, b) {
@@ -165,7 +165,7 @@ fn arms_meet_with_holes(arms: ref Vec[CheckArm]) -> Ty? {
 		// **A hole is a part of an arm's type, never the whole arm**: an arm
 		// of no known type - a number a use types, a choice whose own arms
 		// disagree - is the position's to settle, as before.
-		if arm.ty.is_unknown() {
+		if arm.ty.is_open() {
 			return null
 		}
 		met = the_types_meet_with_holes(met, arm.ty) ?? return null

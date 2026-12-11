@@ -55,7 +55,7 @@ impl CheckState {
         };
         for side in [left.clone(), right.clone()] {
             let side = value_of_a_copy(&side.unseen());
-            if side.is_unknown() || integer_named(&side).is_some() { continue; }
+            if side.is_open() || integer_named(&side).is_some() { continue; }
             let mut a_bool = false;
             match side {
                 Ty::Named { ref name, .. } => { a_bool = name == "bool"; },

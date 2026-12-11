@@ -184,9 +184,12 @@ impl CheckState {
 			let viewed = self.facts.copied_reads.insert(node)
 			return
 		}
-		if a_view_or_views(inner) || inner.is_unknown() || a_view_or_views(read) || read.is_unknown() {
-			return
-		}
+		if a_view_or_views(inner)
+			|| inner.is_unknown()
+			|| a_view_or_views(read)
+			|| read.is_unknown() {
+				return
+			}
 		if self.copied(world, inner) || !self.takes_away(world, inner) {
 			let added = self.facts.copied_reads.insert(node)
 			return
@@ -385,7 +388,7 @@ impl CheckState {
 	/// A parameter the function is lent, or a `let` over a place: a view below
 	/// though its type here is the value's.
 	fn a_side_is_lent(ref self, world: ref CheckWorld, side: ref Expr, ty: ref Ty) -> bool sync {
-		if ty.is_unknown() {
+		if ty.is_open() {
 			return false
 		}
 		return (!ty.is_a_view() && !check_owned_text(ty) && self.a_lent_parameter(world, side))
@@ -397,7 +400,7 @@ impl CheckState {
 	/// held` with `was` out of `m.get(k) ?? return false` and `held` a lent
 	/// `Vec` compared a `&List` with `*held`).
 	fn a_side_is_a_value(ref self, world: ref CheckWorld, side: ref Expr, ty: ref Ty) -> bool sync {
-		return !ty.is_unknown()
+		return !ty.is_open()
 			&& !ty.is_a_view()
 			&& !self.a_lent_name(world, side)
 			&& !self.a_side_is_lent(world, side, ty)
@@ -435,10 +438,10 @@ impl CheckState {
 		// one, read the number out of the view as well. A lent name not
 		// typed here may be a view itself, which compares with the view.
 		let open_right = check_number_by_form(rhs)
-			|| (right.is_unknown() && !self.a_lent_name(world, rhs))
+			|| (right.is_open() && !self.a_lent_name(world, rhs))
 		let open_left = check_number_by_form(lhs)
-			|| (left.is_unknown() && !self.a_lent_name(world, lhs))
-		let number_left = (left.is_unknown() && self.a_lent_name(
+			|| (left.is_open() && !self.a_lent_name(world, lhs))
+		let number_left = (left.is_open() && self.a_lent_name(
 			world,
 			lhs,
 		) && self.a_number_beside(
@@ -448,7 +451,7 @@ impl CheckState {
 		))
 			|| (copies_as_a_view(left) && open_right)
 		let number_right = !number_left
-			&& ((right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(
+			&& ((right.is_open() && self.a_lent_name(world, rhs) && self.a_number_beside(
 				world,
 				lhs,
 				left,
@@ -596,7 +599,7 @@ impl CheckState {
 		// **Unless the map's own key is a number** (#735): the plain `&`
 		// pins the name to it, where `AsKey` would leave it to the language
 		// below's default.
-		if ty.is_unknown() && !a_number && !check_reads_keyed_by_numbers(on) {
+		if ty.is_open() && !a_number && !check_reads_keyed_by_numbers(on) {
 			let added = self.facts.lookup_keys.insert(node)
 			return
 		}

@@ -29,7 +29,7 @@ impl CheckState {
 
 	/// Put a binding into the innermost frame.
 	fn bind_local(ref mut self, local: CheckLocal) sync {
-		if local.ty.is_unknown() {
+		if local.ty.is_open() {
 			self.flow.unknown_bound.insert(local.id)
 		}
 		if self.scope.len() > 0 {

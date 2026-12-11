@@ -184,7 +184,7 @@ impl CheckState {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn any_unknown(types: &[Ty]) -> bool {
-    for ty in types.iter() { if ty.is_unknown() { return true; } }
+    for ty in types.iter() { if ty.is_open() { return true; } }
     false
 }
 

@@ -335,7 +335,7 @@ impl CheckState {
 		// **A value of no known type is not lent into a `T?`** (#1322,
 		// `NK1342`): how it goes in is not decided by its type, so the wrap
 		// below asks, as it does for a position the callee keeps.
-		if found.is_unknown() && check_reference_an_option(want) {
+		if found.is_open() && check_reference_an_option(want) {
 			return false
 		}
 		// **A lambda written in place for a `std` entry is handed over, not
@@ -359,7 +359,7 @@ impl CheckState {
 			let through: Ty? = self.seen_through(world, found)
 			if through != null {
 				let seen = through ?? return false
-				if seen.is_unknown() {
+				if seen.is_open() {
 					return false
 				}
 			}

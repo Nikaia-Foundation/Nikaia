@@ -196,7 +196,7 @@ pub(crate) fn a_known_maybe(ty: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn a_known_value(ty: &Ty) -> bool {
-    if ty.is_unknown() { return false; }
+    if ty.is_open() { return false; }
     !matches!(ty, Ty::Nullable(_))
 }
 

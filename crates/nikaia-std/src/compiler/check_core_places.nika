@@ -2815,7 +2815,7 @@ fn check_core_cast[H: CheckHost](
 	if into_f32 && check_floats_written(inner) {
 		state.floats_beyond_f32(inner, into, span)
 		let added = state.flow.widening_casts.insert(id_of(inner) as i64)
-	} else if !(from.is_unknown() && state.open_number_cast(world, inner, into)) {
+	} else if !(from.is_open() && state.open_number_cast(world, inner, into)) {
 		// A cast out of an open number is recorded once the number has its type.
 		state.record_cast(from, into, id_of(inner) as i64)
 	}
@@ -2846,7 +2846,7 @@ fn check_core_range[H: CheckHost](
 	let from = check_core_expr(state, world, host, start, span)
 	let to = check_core_expr(state, world, host, end, span)
 	let mut item: Ty = from
-	if item.is_unknown() {
+	if item.is_open() {
 		item = to
 	}
 	return Ty::Seq {

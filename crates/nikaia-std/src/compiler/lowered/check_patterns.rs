@@ -32,7 +32,7 @@ impl CheckState {
         }
         match pattern {
             MatchPattern::Path(one) => {
-                if one.len() == 1 && !on.is_unknown() {
+                if one.len() == 1 && !on.is_open() {
                     let word = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string());
                     let mut a_variant = false;
                     match on {

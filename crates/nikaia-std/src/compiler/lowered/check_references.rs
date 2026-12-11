@@ -200,7 +200,7 @@ impl CheckState {
         let lends = if own { lends_in_own(contract, position, &vec![world.library]) } else { lends_in(contract, position, &vec![world.library]) };
         if !lends { return false; }
         let given_expr = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if found.is_unknown() && check_reference_an_option(want) { return false; }
+        if found.is_open() && check_reference_an_option(want) { return false; }
         match given_expr {
             Expr::Closure { .. } => { if !world.own.functions.contains_key(nikaia_std::index::as_text(&written)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", written)))) && world.library.functions.contains_key(nikaia_std::index::as_text(&written)) { return false; } },
             _ => { },
@@ -210,7 +210,7 @@ impl CheckState {
             let through: Option<Ty> = self.seen_through(world, found);
             if through.is_some() {
                 let seen = match through { Some(__nikaia_value) => __nikaia_value, None => return false };
-                if seen.is_unknown() { return false; }
+                if seen.is_open() { return false; }
             }
         }
         let mut fits = false;

@@ -548,7 +548,7 @@ pub(crate) fn check_crossings_is_var(ty: &Ty, name: &str) -> bool {
 
 pub(crate) fn check_crossings_known(bound: &collections::BTreeMap<String, Ty>, name: &str) -> bool {
     let ty = match bound.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    !ty.is_unknown()
+    !ty.is_open()
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

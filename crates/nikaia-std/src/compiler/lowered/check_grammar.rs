@@ -586,7 +586,7 @@ impl CheckState {
         let found = check_core_expr(&mut *self, world, host, value, span);
         self.repeats.pop();
         self.scope.pop();
-        if found.is_unknown() || found.text() == want.text() { return; }
+        if found.is_open() || found.text() == want.text() { return; }
         self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("{} here is `{}`, but it has to be `{}`.", what, found.text(), want.text()), &found, Some(&want)), vec![], Some(shown_in(help, &found, Some(&want)))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

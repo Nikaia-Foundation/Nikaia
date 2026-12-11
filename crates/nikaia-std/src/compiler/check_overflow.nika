@@ -234,7 +234,7 @@ fn check_wrap_for(found: ref Ty, want: ref Ty, literal: bool) -> FactWrap? sync 
 	if inner_path == 0 {
 		return FactWrap::PathSome
 	}
-	if !found.is_unknown() || literal {
+	if !found.is_open() || literal {
 		return FactWrap::Constructor
 	}
 	// **A value of no known type takes no wrap** (#1322): where the slot is a
@@ -301,7 +301,7 @@ fn check_overflow_wanted(want: ref Ty) -> String sync {
 }
 
 fn check_wrap_undecided(found: ref Ty, want: ref Ty, literal: bool) -> bool sync {
-	if literal || !found.is_unknown() {
+	if literal || !found.is_open() {
 		return false
 	}
 	return match want {
@@ -323,7 +323,7 @@ fn check_overflow_unknown_ends(
 			continue
 		}
 		let ty = state.arm_type_of(leaf) ?? continue
-		if ty.is_unknown() {
+		if ty.is_open() {
 			out.push(leaf)
 		}
 	}
@@ -619,7 +619,7 @@ fn check_overflow_tuple_into_nullables(
 		// A number nothing typed takes the type its use asks for (Part I
 		// 2.4): into a number's `T?` part it is that number, wrapped, as the
 		// same value is alone (`check_widened_slot`).
-		let decided = !had.is_unknown()
+		let decided = !had.is_open()
 			|| is_a_literal(item)
 			|| check_overflow_a_number_inside(part)
 		if check_overflow_a_nullable(part)

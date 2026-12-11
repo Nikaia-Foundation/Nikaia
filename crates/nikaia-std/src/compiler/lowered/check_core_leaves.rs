@@ -490,7 +490,7 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
         let mut ty: Ty = Ty::Unknown;
         if ((at) as usize) < given.len() { ty = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone(); }
         let local = state.lambda_parameter(world, p, mutable, ty, span);
-        if local.ty.is_unknown() {
+        if local.ty.is_open() {
             state.flow.unknown_bound.insert(local.id);
             if local.open_number.is_none() { state.flow.unknown_lambda_params.insert(local.id); }
         }

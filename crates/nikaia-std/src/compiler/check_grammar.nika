@@ -1079,7 +1079,7 @@ impl CheckState {
 		let found = check_core_expr(self, world, host, value, span)
 		self.repeats.pop()
 		self.scope.pop()
-		if found.is_unknown() || found.text() == want.text() {
+		if found.is_open() || found.text() == want.text() {
 			return
 		}
 		self.findings.push(check_refusal(

@@ -83,13 +83,13 @@ impl CheckState {
 		if at >= found.len() || at >= args.len() {
 			return null
 		}
-		if entry == "product" && found.len() == 2 && found[0].is_unknown() {
+		if entry == "product" && found.len() == 2 && found[0].is_open() {
 			at = 1
 		}
 		let given = value_of_a_copy(found[at].unseen())
 		let mut element = wide_named(given)
 		// An open number, whose type is not known yet, is an `i64` here.
-		if given.is_unknown() {
+		if given.is_open() {
 			element = "i64"
 		}
 		let parameter = match entry {
@@ -112,7 +112,7 @@ impl CheckState {
 		if entry == "from_halves" {
 			let low = value_of_a_copy(found[0].unseen())
 			let wanted = wide_unsigned_of(element)
-			if wide_named(low) != wanted && !low.is_unknown() {
+			if wide_named(low) != wanted && !low.is_open() {
 				self.findings.push(check_refusal(
 					"NK1102",
 					span,

@@ -248,7 +248,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         for option in lowered_options(contract) {
             if option.name != *name || known { continue; }
             known = true;
-            if at < state.flow.option_integers.len() as i64 && *unsafe { nikaia_std::proven::read(&state.flow.option_integers, (at) as usize) } && found_option.is_unknown() && state.no_integer_is(world, &option.ty) {
+            if at < state.flow.option_integers.len() as i64 && *unsafe { nikaia_std::proven::read(&state.flow.option_integers, (at) as usize) } && found_option.is_open() && state.no_integer_is(world, &option.ty) {
                 let integer = Ty::Named { name: String::from("i64"), args: vec![], view: false };
                 let declared = nikaia_std::index::or(check_arguments_declared_option(contract, name), || option.ty.clone().into());
                 let ty = declared.text();
@@ -320,7 +320,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let found_here = (*unsafe { nikaia_std::proven::read(&found, (at) as usize) }).clone();
         let known_want = at < wanted.len() as i64 && wholly_known(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1) && !check_arguments_a_var(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1);
         let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
-        if found_here.is_unknown() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
+        if found_here.is_open() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
         if arms.is_empty() {
             let here: Option<&Expr> = if at < given.len() as i64 { Some(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) } else { None };
             expanded.push(CheckArgument { at, arm: false, given: here, found: found_here });
@@ -333,7 +333,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
             let literal = matches!(check_peeled(tail), Expr::LitInt { .. });
-            if arm.ty.is_unknown() && literal && no_number { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: Ty::Named { name: String::from("i64"), args: vec![], view: false } }); } else { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: arm.ty.clone() }); }
+            if arm.ty.is_open() && literal && no_number { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: Ty::Named { name: String::from("i64"), args: vec![], view: false } }); } else { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: arm.ty.clone() }); }
         }
     }
     let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));
@@ -455,7 +455,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let array = state.array_literal(world, &found_here, &want, value, span);
             if array.is_some() { found_here = nikaia_std::index::or(array, || found_here.clone().into()); } else { found_here = nikaia_std::index::or(state.text_literal(world, &literal_wants, value, kept), || nikaia_std::index::or(state.tuple_literal(world, &found_here, &literal_wants, value), || nikaia_std::index::or(state.tuple_list_literal(world, &found_here, &literal_wants, value), || found_here.clone().into()).into()).into()); }
             if lent && a_text_literal_expr(value) { state.facts.owned_texts.remove(&(id_of(value) as i64)); }
-            if found_here.is_unknown() && an_integer_literal(value) && state.no_integer_is(world, &want) { found_here = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
+            if found_here.is_open() && an_integer_literal(value) && state.no_integer_is(world, &want) { found_here = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
         }
         if key == "Bytes::find" && at == 0 && check_arguments_a_byte_set(&found_here) { continue; }
         if a_lent_variable && given_here.is_some() {
@@ -522,7 +522,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 state.facts.printed_bytes.insert(id_of(value) as i64);
                 continue;
             }
-            if check_arguments_text(&found_here) { state.facts.printed_text.insert(id_of(value) as i64); } else if found_here.is_unknown() { check_arguments_received_printed(state, world, value); }
+            if check_arguments_text(&found_here) { state.facts.printed_text.insert(id_of(value) as i64); } else if found_here.is_open() { check_arguments_received_printed(state, world, value); }
         }
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -553,8 +553,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if through.is_some() {
             let seen = match through { Some(__nikaia_value) => __nikaia_value, None => continue };
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
-            open = seen.is_unknown() && state.an_open_hull(world, value);
-            let copies = !seen.is_unknown() && state.a_view_that_copies(world, &seen) && unviewed_type(&seen).fits(&want);
+            open = seen.is_open() && state.an_open_hull(world, value);
+            let copies = !seen.is_open() && state.a_view_that_copies(world, &seen) && unviewed_type(&seen).fits(&want);
             if (copies || open && an_integer_named(&want).is_some()) && check_arguments_a_variable(given_here) {
                 state.facts.copied_args.insert(id_of(value) as i64);
                 continue;

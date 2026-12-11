@@ -709,7 +709,7 @@ fn check_core_call_on_part_text(held: ref Ty, given: ref Ty) -> String {
 	if !held.is_unknown() {
 		return held.text()
 	}
-	if !given.is_unknown() {
+	if !given.is_open() {
 		return check_core_call_on_map_held(given).text()
 	}
 	return "i64"
@@ -761,7 +761,7 @@ fn check_core_call_on_map_part(
 	if !held.is_unknown() {
 		return held.clone()
 	}
-	if !given_ty.is_unknown() {
+	if !given_ty.is_open() {
 		// **A view of text written first leaves the keys to the uses**: the
 		// lines of a text kept alive (ADR-218) or a parameter written
 		// `HashMap[ref String, i64]` say whether the map holds views.
@@ -1356,7 +1356,7 @@ fn check_core_call_on_sent(
 	if state.flow.channel_items.contains_key(pair) {
 		return
 	}
-	if !found[0].is_unknown() {
+	if !found[0].is_open() {
 		state.flow.channel_items.insert(pair, found[0].clone())
 		return
 	}
@@ -1424,7 +1424,7 @@ fn check_core_call_on_pushed(
 	let one_pushed = entry == "push" && found.len() == 1 && args.len() == 1
 	if open < 0
 		&& one_pushed
-		&& found[0].is_unknown()
+		&& found[0].is_open()
 		&& state.number_shaped(world, args[0])
 		&& check_core_call_on_empty_list(state, pushed_name) {
 			let local = state.binding(pushed_name) ?? return
@@ -1465,7 +1465,7 @@ fn check_core_call_on_pushed(
 	let mut have = false
 	let mut kind: String? = null
 	let mut elements: Vec[Ty] = []
-	if entry == "push" && found.len() == 1 && !found[0].is_unknown() {
+	if entry == "push" && found.len() == 1 && !found[0].is_open() {
 		have = true
 		kind = "Vec"
 		elements = [value_of_a_copy(found[0])]
@@ -1669,7 +1669,7 @@ fn check_core_call_on_written(ty: ref Ty) -> Ty sync {
 /// argument. Two numbers are left to the literal rules; anything that is not
 /// a name, a tuple or an option is left to rustc.
 fn check_core_call_on_may_fit(have: ref Ty, want: ref Ty) -> bool sync {
-	if have.is_unknown() || want.is_unknown() {
+	if have.is_open() || want.is_open() {
 		return true
 	}
 	if check_overflow_a_nullable(want) {
@@ -1818,8 +1818,8 @@ fn check_core_call_on_member_one(
 	// `m.insert(5, 7)` on a `HashMap[String, i64]`. A literal or an open
 	// number has no type yet, so it read as `?` and fit; the receiver's
 	// binding is the use that decides it (ADR-285 D2), and none can.
-	if have.is_unknown()
-		&& !want.is_unknown()
+	if have.is_open()
+		&& !want.is_open()
 		&& state.number_shaped(world, args[at])
 		&& state.no_integer_is(world, want) {
 			let wanted = want.shown()
@@ -2969,7 +2969,7 @@ fn check_core_call_on[H: CheckHost](
 	// **A method of an open number is the method of an integer** (#629 D-2):
 	// every integer type has the same methods, none of them pauses, and one
 	// that hands back the receiver's type hands back the open number.
-	if on.is_unknown() && state.open_number_typed(world, receiver) {
+	if on.is_open() && state.open_number_typed(world, receiver) {
 		let result = check_core_call_on(
 			state,
 			world,
@@ -3368,7 +3368,7 @@ fn check_core_call_on_door_copies(on: ref Ty, arg: ref Expr, open_hull: bool) ->
 		Expr::Closure { params, .. } => params.len() == 1,
 		else => false,
 	}
-	if content.is_unknown() {
+	if content.is_open() {
 		return one && open_hull
 	}
 	return one && door_copies_out(content)

@@ -281,7 +281,7 @@ impl CheckState {
 
 fn any_unknown(types: ref Vec[Ty]) -> bool sync {
 	for ty in types {
-		if ty.is_unknown() {
+		if ty.is_open() {
 			return true
 		}
 	}

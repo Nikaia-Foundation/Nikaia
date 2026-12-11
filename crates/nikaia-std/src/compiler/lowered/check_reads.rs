@@ -212,21 +212,21 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_side_is_lent(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool {
-        if ty.is_unknown() { return false; }
+        if ty.is_open() { return false; }
         !ty.is_a_view() && !check_owned_text(ty) && self.a_lent_parameter(world, side) || self.a_lent_let(world, side)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_unknown() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) && !check_core_stmt_got_compared(self, world, side, ty) }
+    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_open() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) && !check_core_stmt_got_compared(self, world, side, ty) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_view_compared_with_a_value(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lhs: &Expr, left: &Ty, rhs: &Expr, right: &Ty, at: &Span) {
         let read_left = self.a_side_is_a_view(world, lhs, left) && self.a_side_is_a_value(world, rhs, right) && !check_reads_a_cut_beside_bytes(lhs, right);
         let read_right = self.a_side_is_a_view(world, rhs, right) && self.a_side_is_a_value(world, lhs, left) && !check_reads_a_cut_beside_bytes(rhs, left);
-        let open_right = check_number_by_form(rhs) || right.is_unknown() && !self.a_lent_name(world, rhs);
-        let open_left = check_number_by_form(lhs) || left.is_unknown() && !self.a_lent_name(world, lhs);
-        let number_left = left.is_unknown() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right) || copies_as_a_view(left) && open_right;
-        let number_right = !number_left && (right.is_unknown() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left) || copies_as_a_view(right) && open_left);
+        let open_right = check_number_by_form(rhs) || right.is_open() && !self.a_lent_name(world, rhs);
+        let open_left = check_number_by_form(lhs) || left.is_open() && !self.a_lent_name(world, lhs);
+        let number_left = left.is_open() && self.a_lent_name(world, lhs) && self.a_number_beside(world, rhs, right) || copies_as_a_view(left) && open_right;
+        let number_right = !number_left && (right.is_open() && self.a_lent_name(world, rhs) && self.a_number_beside(world, lhs, left) || copies_as_a_view(right) && open_left);
         let here = at.start as i64;
         if number_left { let added = self.facts.compared_numbers.insert((here, String::from("lhs"))); }
         if number_right { let added = self.facts.compared_numbers.insert((here, String::from("rhs"))); }
@@ -281,7 +281,7 @@ impl CheckState {
             _ => { },
         }
         let node = id_of(given) as i64;
-        if ty.is_unknown() && !a_number && !check_reads_keyed_by_numbers(on) {
+        if ty.is_open() && !a_number && !check_reads_keyed_by_numbers(on) {
             let added = self.facts.lookup_keys.insert(node);
             return;
         }

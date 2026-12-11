@@ -543,7 +543,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         match unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) } {
             Expr::Closure { params, body, .. } => {
                 let handed_itself = nikaia_std::index::or(match door_content.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.is_unknown()),
+                    Some(__nikaia_it) => Some(__nikaia_it.is_open()),
                     None => None,
                 }, || false) && state.an_open_hull(world, receiver);
                 if params.len() == 1 && !handed_itself { door_views_handed_back(state, world, body, *unsafe { nikaia_std::proven::read(&params, (0) as usize) }, nikaia_std::index::or(door_content.as_ref(), || &Ty::Unknown), span); }
@@ -731,7 +731,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     match value {
         Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => {
             let item = nikaia_std::boxed::open(item);
-            if item.is_unknown() && walk_open.is_some() {
+            if item.is_open() && walk_open.is_some() {
                 state.flow.open_walks.insert(id_of(expr) as i64, nikaia_std::index::or(walk_open, || 0));
                 if state.flow.walk_view { state.facts.copied_walks.insert(id_of(expr) as i64); }
             }
@@ -798,7 +798,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
                 let kept = pauses && !fails.is_empty() && !check_core_method_from_a_call(receiver);
                 match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                     Expr::Closure { params, .. } => {
-                        let copies = !(kept && is_text_type(item)) && (item.is_unknown() && open_items || !item.is_unknown() && (item.is_a_view() || !moves(item)));
+                        let copies = !(kept && is_text_type(item)) && (item.is_open() && open_items || !item.is_open() && (item.is_a_view() || !moves(item)));
                         if params.len() == 1 && copies { state.facts.filter_patterns.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
                     },
                     _ => { },

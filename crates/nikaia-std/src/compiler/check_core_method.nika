@@ -842,7 +842,7 @@ fn check_core_method_called[H: CheckHost](
 			Expr::Closure { params, body, .. } => {
 				// **Unless the door hands the open number itself** (#2920):
 				// the block's parameter is the value then, no view to copy.
-				let handed_itself = (door_content?.is_unknown() ?? false)
+				let handed_itself = (door_content?.is_open() ?? false)
 					&& state.an_open_hull(world, receiver)
 				if params.len() == 1 && !handed_itself {
 					door_views_handed_back(
@@ -1202,7 +1202,7 @@ fn check_core_method_called[H: CheckHost](
 	match value {
 		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => {
 			// **Of an open number too** (#594): every number type copies.
-			if item.is_unknown() && walk_open != null {
+			if item.is_open() && walk_open != null {
 				state.flow.open_walks.insert(id_of(expr) as i64, walk_open ?? 0)
 				if state.flow.walk_view {
 					state.facts.copied_walks.insert(id_of(expr) as i64)
@@ -1341,7 +1341,7 @@ fn check_core_method_called[H: CheckHost](
 				match args[0] {
 					Expr::Closure { params, .. } => {
 						let copies = !(kept && is_text_type(item))
-							&& ((item.is_unknown() && open_items) || (!item.is_unknown() && (item.is_a_view() || !moves(item))))
+							&& ((item.is_open() && open_items) || (!item.is_open() && (item.is_a_view() || !moves(item))))
 						if params.len() == 1 && copies {
 							state.facts.filter_patterns.insert(id_of(args[0]) as i64)
 						}

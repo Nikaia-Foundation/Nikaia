@@ -1278,7 +1278,7 @@ impl CheckState {
 				return
 			}
 			at = check_span_at(world, whole, span)
-			if found.is_unknown() {
+			if found.is_open() {
 				arms = self.arms_to_ask(world, whole)
 			}
 		}
@@ -1325,7 +1325,7 @@ impl CheckState {
 			// **An open-number arm is asked as a number written there** (#600):
 			// `if c { "a" } else { 1 }` under `String` is refused as
 			// `let s: String = 3` is.
-			if ty.is_unknown() && arm_is_a_written_integer(arm) && self.no_integer_is(world, want) {
+			if ty.is_open() && arm_is_a_written_integer(arm) && self.no_integer_is(world, want) {
 				ty = Ty::Named { name: "i64", args: [], view: false }
 			}
 			if what == "field" {
@@ -1342,7 +1342,7 @@ impl CheckState {
 			}
 			let here = check_span_at(world, arm, span)
 			// A name of one (`let n = 12`) is #554's refusal.
-			if ty.is_unknown() {
+			if ty.is_open() {
 				let pushed = self.findings.len()
 				let refused = self.an_open_number_where_none_fits(
 					world,

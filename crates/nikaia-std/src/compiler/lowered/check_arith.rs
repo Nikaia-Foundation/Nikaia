@@ -306,7 +306,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_unary_operator_on_the_wrong_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, negation: bool, found: &Ty, span: &Span) {
-        if found.is_unknown() { return; }
+        if found.is_open() { return; }
         let seen = found.unseen();
         let mut wrong = is_text_type(&seen) || is_a_collection_type(&seen) || declared_with_no_arithmetic(&world.here, &seen).is_some();
         if negation && is_a_bool_type(&seen) { wrong = true; }
@@ -452,7 +452,7 @@ impl CheckState {
         };
         let mut i = 0;
         for part in parts.iter() {
-            if format!("{}", i) == field { return part.is_unknown(); }
+            if format!("{}", i) == field { return part.is_open(); }
             i += 1;
         }
         false

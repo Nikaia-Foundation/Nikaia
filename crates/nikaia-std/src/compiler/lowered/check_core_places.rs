@@ -1714,7 +1714,7 @@ pub(crate) fn check_core_cast<H: CheckHost>(state: &mut CheckState, world: &Chec
     if into_f32 && check_floats_written(inner) {
         state.floats_beyond_f32(inner, &into, span);
         let added = state.flow.widening_casts.insert(id_of(inner) as i64);
-    } else if !(from.is_unknown() && state.open_number_cast(world, inner, &into)) { state.record_cast(&from, &into, id_of(inner) as i64); }
+    } else if !(from.is_open() && state.open_number_cast(world, inner, &into)) { state.record_cast(&from, &into, id_of(inner) as i64); }
     let from_a_char = match from {
         Ty::Named { ref name, .. } => name == "char" || name == "scalar",
         _ => false,
@@ -1733,7 +1733,7 @@ pub(crate) fn check_core_range<H: CheckHost>(state: &mut CheckState, world: &Che
     let from = check_core_expr(state, world, host, start, span);
     let to = check_core_expr(state, world, host, end, span);
     let mut item: Ty = from;
-    if item.is_unknown() { item = to; }
+    if item.is_open() { item = to; }
     Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: true, pauses: false, fails: vec![], resumes: vec![], parallel: false, shape: Shape { ends: true, sized: true, replays: true, timed: false, one_at_a_time: false, failing_items: false, lends: false, raced: false } }
 }
 

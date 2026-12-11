@@ -136,7 +136,7 @@ pub(crate) fn check_wrap_for(found: &Ty, want: &Ty, literal: bool) -> Option<Fac
     };
     if inner_path == 1 { return Some(FactWrap::PathViewSome); }
     if inner_path == 0 { return Some(FactWrap::PathSome); }
-    if !found.is_unknown() || literal { return Some(FactWrap::Constructor); }
+    if !found.is_open() || literal { return Some(FactWrap::Constructor); }
     None
 }
 
@@ -183,7 +183,7 @@ pub(crate) fn check_overflow_wanted(want: &Ty) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_wrap_undecided(found: &Ty, want: &Ty, literal: bool) -> bool {
-    if literal || !found.is_unknown() { return false; }
+    if literal || !found.is_open() { return false; }
     match want {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); widened_into(found, inner).is_none() },
         _ => false,
@@ -197,7 +197,7 @@ pub(crate) fn check_overflow_unknown_ends<'r>(state: &CheckState, world: &CheckW
     for leaf in state.value_leaves(world, given) {
         if ends_in_null(check_peeled(leaf)) { continue; }
         let ty = match state.arm_type_of(leaf) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ty.is_unknown() { out.push(leaf); }
+        if ty.is_open() { out.push(leaf); }
     }
     out
 }
@@ -375,7 +375,7 @@ pub(crate) fn check_overflow_tuple_into_nullables(state: &mut CheckState, given:
         let had = unsafe { nikaia_std::proven::read(&founds, (i) as usize) };
         let is_null = matches!(item, Expr::LitNull(_));
         let lent = state.facts.nullable_args.contains_key(&(id_of(item) as i64));
-        let decided = !had.is_unknown() || is_a_literal(item) || check_overflow_a_number_inside(part);
+        let decided = !had.is_open() || is_a_literal(item) || check_overflow_a_number_inside(part);
         if check_overflow_a_nullable(part) && !check_overflow_a_nullable(had) && !is_null && !lent && decided {
             state.facts.wrapped.insert(id_of(item) as i64, FactWrap::Constructor);
             any = true;

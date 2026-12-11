@@ -139,7 +139,7 @@ impl CheckState {
 		what: ref String,
 		message: fn(ref String, ref String) -> String sync,
 	) sync {
-		if found.is_unknown() {
+		if found.is_open() {
 			self.literal_receivers_take(want)
 		}
 		if self.fits_through_deref(world, found, want) {

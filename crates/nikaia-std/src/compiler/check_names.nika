@@ -174,7 +174,7 @@ impl CheckState {
 		}
 		for side in [left.clone(), right.clone()] {
 			let side = value_of_a_copy(side.unseen())
-			if side.is_unknown() || integer_named(side) != null {
+			if side.is_open() || integer_named(side) != null {
 				continue
 			}
 			let mut a_bool = false

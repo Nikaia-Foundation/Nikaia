@@ -564,7 +564,7 @@ impl CheckState {
 		found: ref Ty,
 		span: ref Span,
 	) sync {
-		if found.is_unknown() {
+		if found.is_open() {
 			return
 		}
 		let seen = found.unseen()
@@ -834,7 +834,7 @@ impl CheckState {
 		let mut i = 0
 		for part in parts {
 			if f"{i}" == field {
-				return part.is_unknown()
+				return part.is_open()
 			}
 			i += 1
 		}

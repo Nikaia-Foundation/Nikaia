@@ -239,7 +239,7 @@ impl CheckState {
 				let order = self.struct_parameters[name] ?? return bound
 				let mut at = 0
 				while at < order.len() && at < args.len() {
-					if !args[at].is_unknown() {
+					if !args[at].is_open() {
 						bound.insert(order[at].clone(), args[at].clone())
 					}
 					at = at + 1

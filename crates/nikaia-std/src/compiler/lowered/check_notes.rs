@@ -216,7 +216,7 @@ impl CheckState {
         }
         let changed: Option<Ty> = lent_mut(&ty);
         let changes = changed.is_some();
-        let own = !self.flow.at_a_std_lambda && !changes && !ty.is_unknown();
+        let own = !self.flow.at_a_std_lambda && !changes && !ty.is_open();
         let asked = !written && (self.flow.at_a_write_door || own);
         let mut local = CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), nikaia_std::index::or(changed, || ty.into()), self.a_new_binding());
         if changes { local.changing = true; }

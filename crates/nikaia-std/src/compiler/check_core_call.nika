@@ -1551,7 +1551,7 @@ fn check_core_call_named_call[H: CheckHost](
 			// An open number beside a `null`, `first(null, 2)`, is the
 			// copied word too (#2789), whose type its uses decide (#497).
 			let mut open_held = false
-			if held.is_unknown() {
+			if held.is_open() {
 				for a in args {
 					if state.number_shaped(world, a) {
 						open_held = true
