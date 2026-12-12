@@ -1,0 +1,18 @@
+// A task that opens a file with an option given by a name (`write: on`) is
+// still read for what it reaches, so it meets a task that writes the file:
+// NK2104, not skipped without a word (Part III C.4, ADR-races-v1 D2, #3381).
+use std::fs
+
+fn main() throws {
+	let root = fs::scratch()
+	let on = true
+	async {
+		async fn {
+			let mut f = fs::open("log.txt", root; write: on, append: true, create: true)
+			f.write("a\n")
+		}
+		async fn {
+			fs::write("log.txt", root, "b\n")
+		}
+	}
+}
