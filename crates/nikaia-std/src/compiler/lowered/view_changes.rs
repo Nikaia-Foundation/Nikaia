@@ -730,7 +730,7 @@ pub(crate) fn vc_kept_in_places(at: &Span, func: &Expr, args: &[Expr], views: &[
         };
         let held_at = vc_param_index(signature, &place);
         let source_at = vc_param_index(signature, source);
-        if held_at < 0 || source_at < 0 || held_at >= args.len() as i64 || source_at >= args.len() as i64 { continue; }
+        if held_at < 0 || source_at < 0 || held_at == source_at || held_at >= args.len() as i64 || source_at >= args.len() as i64 { continue; }
         let holder = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (held_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let root = match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();

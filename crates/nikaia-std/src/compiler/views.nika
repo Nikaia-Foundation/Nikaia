@@ -4518,8 +4518,10 @@ fn rsrc_call(
 	}
 	// **A `mut` parameter may be given the other arguments to keep**
 	// (`fill(v, b)`): the local passed to one carries all of them.
+	// One argument is asked too where this unit describes the callee: its
+	// `stores` may keep the argument's views in itself (`v:v`, #3196).
 	let described = asked.own.functions[key]?.clone() ?? asked.library.functions[key]?.clone()
-	if described != null && args.len() > 1 {
+	if described != null && (args.len() > 1 || asked.own.functions[key] != null) {
 		let contract = described ?? return rsrc_callee(asked, known, key, positional, everything)
 		let signature = contract.signature?.clone()
 			?? return rsrc_callee(asked, known, key, positional, everything)
@@ -5693,11 +5695,15 @@ fn places_of(
 				size = now
 				rounds += 1
 			}
+			// A changed value whose own views go back into it (`n.b = n.a`,
+			// `n.value = Value::Int(n.raw)`) stores itself, `n:n`: its view
+			// fields are then written over one lifetime, and a caller that
+			// hands it its own `mut` parameter stores that one in itself too.
 			let mut stores: Vec[String] = []
 			for (place, kept) in flow.stores {
 				let reached = rsrc_plain(kept)
 				for source in sources {
-					if reached.contains(source) && source != place {
+					if reached.contains(source) {
 						stores.push(f"{place}:{source}")
 					}
 				}

@@ -2489,7 +2489,7 @@ pub(crate) fn rsrc_call(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kno
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     });
-    if described.is_some() && args.len() > 1 {
+    if described.is_some() && (args.len() > 1 || (*nikaia_std::index::get(&asked.own.functions, &key)).is_some()) {
         let contract = match described { Some(__nikaia_value) => __nikaia_value, None => return rsrc_callee(asked, known, &key, &positional, &everything) };
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -3112,7 +3112,7 @@ pub(crate) fn places_of(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<
             let mut stores: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut sources = sources;
             for (place, kept) in flow.stores.iter() {
                 let reached = rsrc_plain(kept);
-                for source in sources.iter() { if reached.contains(nikaia_std::index::as_text(&source)) && source != place { stores.push(format!("{}:{}", place, source)); } }
+                for source in sources.iter() { if reached.contains(nikaia_std::index::as_text(&source)) { stores.push(format!("{}:{}", place, source)); } }
             }
             if !stores.is_empty() { out.push(PlacesStored { key, stores }); }
         },
