@@ -1,0 +1,49 @@
+// A `mut` parameter whose own view goes back into it (`n.b = n.a`, a view
+// field into an enum field) stores itself: its view fields are written over
+// one lifetime, so the lowered Rust compiles, and a caller that hands it its
+// own `mut` parameter does the same (#3196).
+
+enum Kind {
+	Null,
+	Word(String),
+}
+
+struct Pair {
+	a: String,
+	b: String,
+	kind: Kind,
+}
+
+fn copied(mut p: Pair) {
+	p.b = p.a
+}
+
+fn settled(mut p: Pair) {
+	if p.a == "one" {
+		p.kind = Kind::Word(p.a)
+	}
+}
+
+fn both(mut p: Pair) {
+	copied(p)
+	settled(p)
+}
+
+fn made(t: String) -> Pair {
+	return Pair { a: t.trim(), b: t, kind: Kind::Null }
+}
+
+fn main() throws {
+	let mut t = String()
+	t.push_str("one ")
+	let mut p = made(t)
+	both(p)
+	let word = match p.kind {
+		Kind::Word(w) => w
+		Kind::Null => "null"
+	}
+	println(f"{p.a}|{p.b}|{word}")
+	p.a = "two"
+	settled(p)
+	println(f"{p.a}|{p.b}")
+}

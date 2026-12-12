@@ -1,25 +1,25 @@
 bounds in src/main.nika: 63 indexes, 63 proved; 107 operations, 83 proved
-  1963  depth_of(x) + 1                       justified: a count of nodes, which the memory holding them bounds: a tree's depth is at most its node count
-  1969  depth_of(e.key) + 1                   justified: a count of nodes, which the memory holding them bounds: a tree's depth is at most its node count
-  1969  depth_of(e.value) + 1                 justified: a count of nodes, which the memory holding them bounds: a tree's depth is at most its node count
-  2561  10 * nodes_in(d.root) + alias_nodes   justified: a count of nodes, which the memory holding them bounds
-  2561  10 * nodes_in(d.root)                 justified: a count of nodes, which the memory holding them bounds
-  2573  1 + items.iter().map(…).sum()         justified: a count of nodes, which the memory holding them bounds
-  2575  1 + entries.iter().map(…).sum()       justified: a count of nodes, which the memory holding them bounds
-  2575  nodes_in(e.key) + nodes_in(e.value)   justified: a count of nodes, which the memory holding them bounds
-  2611  self.made += 1                        justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
-  2626  self.made - before                    justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
-  2654  self.expanded + nodes                 justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
-  2663  self.expanded += nodes                justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
-  2664  self.made += nodes                    justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
-  3357  n + d                                 justified: a count over the input, which its length bounds: an indentation and an indicator digit
-  3381  from + (…)                            justified: a count over the input, which its length bounds: an offset into the scalar's text
-  3425  row - prev - 1                        justified: a count over the input, which its length bounds: a count of a block scalar's lines
-  3434  row += 1                              justified: a count over the input, which its length bounds: a count of a block scalar's lines
-  3452  rows - prev                           justified: a count over the input, which its length bounds: a count of a block scalar's lines
-  3589  value * radix + hex_value(…)          justified: at most 16 hex digits, the first at most 7, or 21 octal: `radix_value`'s guard keeps it within `i64`
-  3589  value * radix                         justified: at most 16 hex digits, the first at most 7, or 21 octal: `radix_value`'s guard keeps it within `i64`
-  3800  self.column += 1                      justified: a column of the text the library writes, which its length bounds
-  3859  self.indent += 2                      justified: an indentation of the text the library writes, at most twice the depth
-  4227  (width - 1) * 4                       justified: a width the callers write as a literal, 2 to 8 digits
-  4300  at + utf8_length(c)                   justified: a count over the input, which its length bounds: a byte offset into the scalar's text
+  1965  depth_of(x) + 1                       justified: a count of nodes, which the memory holding them bounds: a tree's depth is at most its node count
+  1971  depth_of(e.key) + 1                   justified: a count of nodes, which the memory holding them bounds: a tree's depth is at most its node count
+  1971  depth_of(e.value) + 1                 justified: a count of nodes, which the memory holding them bounds: a tree's depth is at most its node count
+  2613  10 * nodes_in(d.root) + alias_nodes   justified: a count of nodes, which the memory holding them bounds
+  2613  10 * nodes_in(d.root)                 justified: a count of nodes, which the memory holding them bounds
+  2625  1 + items.iter().map(…).sum()         justified: a count of nodes, which the memory holding them bounds
+  2627  1 + entries.iter().map(…).sum()       justified: a count of nodes, which the memory holding them bounds
+  2627  nodes_in(e.key) + nodes_in(e.value)   justified: a count of nodes, which the memory holding them bounds
+  2668  self.made += 1                        justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
+  2683  self.made - before                    justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
+  2711  self.expanded + nodes                 justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
+  2720  self.expanded += nodes                justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
+  2721  self.made += nodes                    justified: a count of nodes, which the memory holding them bounds: the nodes alias expansion made, at most `limit`
+  3416  n + d                                 justified: a count over the input, which its length bounds: an indentation and an indicator digit
+  3440  from + (…)                            justified: a count over the input, which its length bounds: an offset into the scalar's text
+  3484  row - prev - 1                        justified: a count over the input, which its length bounds: a count of a block scalar's lines
+  3493  row += 1                              justified: a count over the input, which its length bounds: a count of a block scalar's lines
+  3511  rows - prev                           justified: a count over the input, which its length bounds: a count of a block scalar's lines
+  3648  value * radix + hex_value(…)          justified: at most 16 hex digits, the first at most 7, or 21 octal: `radix_value`'s guard keeps it within `i64`
+  3648  value * radix                         justified: at most 16 hex digits, the first at most 7, or 21 octal: `radix_value`'s guard keeps it within `i64`
+  3859  self.column += 1                      justified: a column of the text the library writes, which its length bounds
+  3918  self.indent += 2                      justified: an indentation of the text the library writes, at most twice the depth
+  4286  (width - 1) * 4                       justified: a width the callers write as a literal, 2 to 8 digits
+  4359  at + utf8_length(c)                   justified: a count over the input, which its length bounds: a byte offset into the scalar's text
