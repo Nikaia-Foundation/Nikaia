@@ -275,6 +275,64 @@ fn arith_symbol(op: BinaryOp) -> String {
 	}
 }
 
+/// **The library type of `left` or `right` whose ledger lists no `op`
+/// between them** (Part III 13.5 `operators`, #2122), or nothing: a
+/// `time::Instant` has `- time::Instant` and no `+ 1`.
+fn arith_library_refused(
+	world: ref CheckWorld,
+	op: BinaryOp,
+	left: ref Ty,
+	right: ref Ty,
+) -> String? {
+	// A side whose type is not known yet is another check's.
+	if left.is_unknown() || right.is_unknown() {
+		return null
+	}
+	let symbol = arith_symbol(op)
+	let first = library_type_without(world.library, symbol, left, right, true)
+	if first != null {
+		return first
+	}
+	// What the left type's ledger takes stands: `time::Instant + time::Duration`
+	// is the instant's, though a span lists no `+` after an instant.
+	if world.library.types.contains_key(library_operand_named(left)) {
+		return null
+	}
+	return library_type_without(world.library, symbol, right, left, false)
+}
+
+/// What a library type's ledger lists of `operators`, as a note says it.
+fn arith_library_listed(world: ref CheckWorld, name: ref String) -> String {
+	let contract = world.library.types.get(name) ?? return ""
+	let mut said: Vec[String] = []
+	for entry in contract.operators {
+		let parts: Vec[ref String] = entry.split(" ").collect()
+		if parts.len() == 2 && a_number_name(parts[0]) {
+			said.push(f"`{parts[1]}` after a `{parts[0]}`")
+		} else if parts.len() == 2 {
+			said.push(f"`{parts[0]}` with {an_or_a_named(parts[1])} `{parts[1]}`")
+		} else if entry == "neg" {
+			said.push("`-` in front")
+		} else if entry == "not" {
+			said.push("`!` in front")
+		} else {
+			said.push(f"`{entry}`")
+		}
+	}
+	let mut out: String = ""
+	let mut at: i64 = 0
+	for one in said {
+		if at > 0 && at == said.len() as i64 - 1 {
+			out.push_str(" and ")
+		} else if at > 0 {
+			out.push_str(", ")
+		}
+		out.push_str(one)
+		at += 1
+	}
+	return out
+}
+
 /// `xs += [3]` is the one shape whose way out can be written whole.
 fn arith_extend_text(
 	world: ref CheckWorld,
@@ -508,6 +566,22 @@ impl CheckState {
 					[note],
 					help,
 				))
+			} else if arith_library_refused(world, op, left, right) != null {
+				let name = arith_library_refused(world, op, left, right) ?? ""
+				let listed = arith_library_listed(world, name)
+				let mut note: String = f"`{name}` has no arithmetic: its ledger lists no operator, so it has none, as a `struct` of your own has none."
+				if listed != "" {
+					note = f"`{name}` has {listed}, as its ledger lists, and no other arithmetic."
+				}
+				let shown_left = left.shown()
+				let shown_right = right.shown()
+				self.findings.push(check_refusal(
+					"NK1191",
+					span,
+					f"You can't use `{symbol}` between `{shown_left}` and `{shown_right}`.",
+					[note],
+					null,
+				))
 			} else if text_or_bool_in_arithmetic(op, left, right) {
 				let mut culprit = left.shown()
 				if is_text_type(left.unseen()) {
@@ -575,6 +649,10 @@ impl CheckState {
 		let mut wrong = is_text_type(seen)
 			|| is_a_collection_type(seen)
 			|| declared_with_no_arithmetic(world.here, seen) != null
+		let front: String = if negation { "neg" } else { "not" }
+		if library_type_without(world.library, front, seen, Ty::Unknown, true) != null {
+			wrong = true
+		}
 		if negation && is_a_bool_type(seen) {
 			wrong = true
 		}
