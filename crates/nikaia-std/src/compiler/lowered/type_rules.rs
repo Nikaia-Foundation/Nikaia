@@ -208,7 +208,7 @@ pub(crate) fn tr_collect(words: &winnow_grammar::InternerContext, intern: &mut i
     let mut ruled: collections::BTreeMap<String, TrRuled> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
-            Item::Struct { name, fields, rules, generics, .. } => {
+            Item::Struct { name, fields, rules, .. } => {
                 let name = *name;
                 if rules.is_empty() { continue; }
                 let type_name = nikaia_std::block::Text::from(words.resolve(name).to_string());
@@ -218,7 +218,6 @@ pub(crate) fn tr_collect(words: &winnow_grammar::InternerContext, intern: &mut i
                 read.reserve(rules.iter().size_hint().0); for rule in rules.iter() {
                     let found = tr_a_rule(words, &rule.node, tr_span(&rule.span));
                     if found.is_none() { return TrFound { ruled, refusal: Some(TrRefusal { span: tr_span(&rule.span), head: format!("A rule of `{}` has to be an `assert`.", type_name), help: String::from("Write it as `assert(claim)` or `assert(claim; message: \"…\")` after the fields.") }) }; }
-                    if !generics.is_empty() { return TrFound { ruled, refusal: Some(TrRefusal { span: tr_span(&rule.span), head: format!("`{}` is generic, and a generic struct states no rule yet.", type_name), help: String::from("Check what the methods need with an `assert` in each of them.") }) }; }
                     let one = match found { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let probe = Expr::Variable(name, node_id::NodeId::fresh());
                     let mapped = tr_on(words, &one.claim, &probe, &field_names, &mut *renew);
@@ -882,7 +881,7 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
     for arg in args.iter() {
         let named = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
         let of_arg = match ruled.get(nikaia_std::index::as_text(&named)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if changed.contains(nikaia_std::index::as_text(&named)) || !arg.ty.generics.is_empty() || arg.ty.is_tuple { continue; }
+        if changed.contains(nikaia_std::index::as_text(&named)) || arg.ty.is_tuple { continue; }
         let base = Expr::Variable(arg.name, node_id::NodeId::fresh());
         given.extend(tr_asserts(words, &mut *intern, &mut *renew, of_arg, &named, &base, &entry, true));
     }
@@ -927,7 +926,7 @@ pub(crate) fn tr_list_fields_of(words: &winnow_grammar::InternerContext, items: 
 
 pub(crate) fn tr_typed_name(words: &winnow_grammar::InternerContext, read: &mut TrElements, name: &str, ty: &Type) {
     let element = tr_element_of(words, ty);
-    if element.is_some() { read.lists.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(element, || "".into())); } else if ty.generics.is_empty() && !ty.is_tuple && !ty.is_nullable { read.holders.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(words.resolve(ty.name).to_string())); }
+    if element.is_some() { read.lists.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(element, || "".into())); } else if !ty.is_tuple && !ty.is_nullable { read.holders.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(words.resolve(ty.name).to_string())); }
 }
 
 pub(crate) fn tr_written_name(words: &winnow_grammar::InternerContext, read: &mut TrElements, name: &str, ty: Option<&Type>) { if ty.is_some() { tr_typed_name(words, read, name, ty.unwrap()); } }
@@ -936,7 +935,7 @@ pub(crate) fn tr_element_of(words: &winnow_grammar::InternerContext, ty: &Type) 
     let list = words.resolve(ty.name);
     if list != "Vec" && list != "Array" || ty.generics.len() != 1 || ty.is_nullable { return None; }
     let element = unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) };
-    if !element.generics.is_empty() || element.is_tuple || element.is_nullable { return None; }
+    if element.is_tuple || element.is_nullable { return None; }
     Some(nikaia_std::block::Text::from(words.resolve(element.name).to_string()))
 }
 

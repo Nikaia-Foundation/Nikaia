@@ -399,18 +399,6 @@ fn a_field_changed_outside_leaves_the_rule_no_fact() {
     assert!(err.contains("out of bounds"), "{err}");
 }
 
-/// A generic struct states no rule yet, so none is a fact: `NK1288`.
-#[test]
-fn a_generic_struct_states_no_rule() {
-    let source = "struct P[T] {\n    a: Vec[T],\n    assert(a.len() > 0)\n}\nfn main() throws {\n    let p = P { a: [1] }\n    print(f\"{p.a.len()}\")\n}\n";
-    let refused = match parse_to_ast(source) {
-        Ok(_) => panic!("a generic struct's rule is refused"),
-        Err(e) => format!("{e:#}"),
-    };
-    assert!(refused.contains("NK1288"), "{refused}");
-    assert!(refused.contains("`P` is generic"), "{refused}");
-}
-
 /// D2: a failure names the type, with the rule's message or without one.
 #[test]
 fn a_failure_names_the_type() {
