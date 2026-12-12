@@ -179,6 +179,143 @@ fn unsigned(count: impl Into<i64>) -> u64 {
     u64::try_from(count.into()).unwrap_or(0)
 }
 
+/// **A span's arithmetic stops the program on the line that wrote it**
+/// (#2144). `5.seconds() - 7.seconds()` stops the program as plain `-` on
+/// integers does ([ADR-402](../../../docs/specification/adr/adr-402.md) D1),
+/// but the language below's `Duration::sub` panics inside its own file,
+/// where [ADR-300](../../../docs/specification/adr/adr-300.md)'s table has no
+/// Nikaia line. The compiler writes each `+`, `-`, `*` and `/` with a span
+/// (and their `+=` forms) as a call to these instead, `#[track_caller]`, so
+/// the abort names the caller's place, as [`crate::num::to_i32`] does.
+pub trait SpanPlus<R> {
+    /// What the sum is.
+    type Output;
+    /// The sum, or an abort where it leaves the type.
+    fn plus(self, other: R) -> Self::Output;
+}
+
+/// `-` on a span or an instant (#2144), as [`SpanPlus`].
+pub trait SpanMinus<R> {
+    /// What the difference is.
+    type Output;
+    /// The difference, or an abort where it leaves the type.
+    fn minus(self, other: R) -> Self::Output;
+}
+
+/// `*` on a span (#2144), as [`SpanPlus`].
+pub trait SpanTimes<R> {
+    /// What the product is.
+    type Output;
+    /// The product, or an abort where it leaves the type.
+    fn times(self, other: R) -> Self::Output;
+}
+
+/// `/` on a span (#2144), as [`SpanPlus`].
+pub trait SpanOver<R> {
+    /// What the quotient is.
+    type Output;
+    /// The quotient, or an abort where the divisor is zero.
+    fn over(self, other: R) -> Self::Output;
+}
+
+impl SpanPlus<Duration> for Duration {
+    type Output = Duration;
+    #[track_caller]
+    fn plus(self, other: Duration) -> Duration {
+        match self.checked_add(other) {
+            Some(sum) => sum,
+            None => panic!("a span is too long: {self:?} plus {other:?}"),
+        }
+    }
+}
+
+impl SpanMinus<Duration> for Duration {
+    type Output = Duration;
+    #[track_caller]
+    fn minus(self, other: Duration) -> Duration {
+        match self.checked_sub(other) {
+            Some(difference) => difference,
+            None => panic!("a span cannot be negative: {self:?} minus {other:?}"),
+        }
+    }
+}
+
+impl SpanTimes<u32> for Duration {
+    type Output = Duration;
+    #[track_caller]
+    fn times(self, other: u32) -> Duration {
+        match self.checked_mul(other) {
+            Some(product) => product,
+            None => panic!("a span is too long: {self:?} times {other}"),
+        }
+    }
+}
+
+impl SpanTimes<Duration> for u32 {
+    type Output = Duration;
+    #[track_caller]
+    fn times(self, other: Duration) -> Duration {
+        other.times(self)
+    }
+}
+
+impl SpanOver<u32> for Duration {
+    type Output = Duration;
+    #[track_caller]
+    fn over(self, other: u32) -> Duration {
+        match self.checked_div(other) {
+            Some(quotient) => quotient,
+            None => panic!("a span cannot be divided by zero: {self:?} over 0"),
+        }
+    }
+}
+
+impl SpanPlus<Duration> for Instant {
+    type Output = Instant;
+    #[track_caller]
+    fn plus(self, other: Duration) -> Instant {
+        match self.checked_add(other) {
+            Some(later) => later,
+            None => panic!("an instant is past the clock's end: {other:?} after it"),
+        }
+    }
+}
+
+impl SpanMinus<Duration> for Instant {
+    type Output = Instant;
+    #[track_caller]
+    fn minus(self, other: Duration) -> Instant {
+        match self.checked_sub(other) {
+            Some(earlier) => earlier,
+            None => panic!("an instant is before the clock's start: {other:?} before it"),
+        }
+    }
+}
+
+/// `a += b` on a span or an instant (#2144): [`SpanPlus`] into the place.
+#[track_caller]
+pub fn plus_into<A: SpanPlus<B, Output = A> + Copy, B>(place: &mut A, other: B) {
+    *place = (*place).plus(other);
+}
+
+/// `a -= b` on a span or an instant (#2144): [`SpanMinus`] into the place.
+#[track_caller]
+pub fn minus_into<A: SpanMinus<B, Output = A> + Copy, B>(place: &mut A, other: B) {
+    *place = (*place).minus(other);
+}
+
+/// `a *= n` on a span (#2144): [`SpanTimes`] into the place.
+#[track_caller]
+pub fn times_into<A: SpanTimes<B, Output = A> + Copy, B>(place: &mut A, other: B) {
+    *place = (*place).times(other);
+}
+
+/// `a /= n` on a span (#2144): [`SpanOver`] into the place.
+#[track_caller]
+pub fn over_into<A: SpanOver<B, Output = A> + Copy, B>(place: &mut A, other: B) {
+    *place = (*place).over(other);
+}
+
 /// **Wait out a span** — Part II 12.4's own call, and a suspension point.
 ///
 /// The thread is given up rather than held: what this arranges is to be polled

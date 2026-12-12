@@ -2051,6 +2051,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if check_core_stmt_arithmetic(op) {
         let arithmetic: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         if !(*arithmetic == BinaryOp::Add && is_text_type(&into)) && (check_core_stmt_has_no_arithmetic(world, &into) || check_core_stmt_has_no_arithmetic(world, &found) || arith_library_refused(world, &arithmetic.clone(), &into, &found).is_some() || text_or_bool_in_arithmetic(&arithmetic.clone(), &into, &found)) { state.arithmetic_on_something_that_has_none(world, &arithmetic.clone(), target, &into, value, &found, true, span); }
+        if arith_on_a_span(&arithmetic.clone(), &into, &found) { state.facts.span_arithmetic.insert(span.start as i64); }
     }
     if op.is_none() {
         check_core_stmt_wraps_into_nullable(state, world, host, &found, &into, value, span);

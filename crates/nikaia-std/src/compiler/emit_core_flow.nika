@@ -48,6 +48,28 @@ fn emit_flow_is_binary_below(node: ref Expr, here: i64) -> bool {
 	}
 }
 
+/// **The call a span's operator is written as** (#2144), in
+/// `nikaia_std::time`.
+fn emit_flow_span_call(op: BinaryOp) -> String {
+	return match op {
+		BinaryOp::Add => "SpanPlus::plus",
+		BinaryOp::Sub => "SpanMinus::minus",
+		BinaryOp::Mul => "SpanTimes::times",
+		else => "SpanOver::over",
+	}
+}
+
+/// **The call a span's `+=` is written as** (#2144): the place lent, in
+/// `nikaia_std::time`.
+fn emit_flow_span_into(op: BinaryOp) -> String {
+	return match op {
+		BinaryOp::Add => "plus_into",
+		BinaryOp::Sub => "minus_into",
+		BinaryOp::Mul => "times_into",
+		else => "over_into",
+	}
+}
+
 /// The text of a comparison made between a `u64` and a signed integer.
 fn emit_flow_compared(op: BinaryOp) -> String {
 	return match op {
@@ -665,6 +687,31 @@ impl EmitState {
 			|| self.emit_expr_breaks_out(world, node, flow)
 	}
 
+	/// **One side of a span's operator** (#2144), read out of a view where
+	/// the checker lent it (`compared_views`, #1240).
+	fn emit_flow_span_operand[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		side: ref Expr,
+		site: i64,
+		named: ref String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let viewed = self.facts.compared_views.contains((site, named.clone()))
+		if viewed {
+			out.push("*(")
+		}
+		self.emit_expr(world, walk, out, host, side, depth, flow, scope)
+		if viewed {
+			out.push(")")
+		}
+	}
+
 	fn emit_core_binary[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -770,6 +817,39 @@ impl EmitState {
 			out.push(", ")
 			self.emit_core_concatenated(world, walk, out, host, rhs, depth, wide, scope)
 			out.push(f"){block_text_close(self.on_block_types())}")
+			return
+		}
+		// **A span's `+ - * /` is a call that stops on this line** (#2144): the
+		// language below's operator stops inside its own file, where no Nikaia
+		// line is; `nikaia_std::time`'s `#[track_caller]` twin keeps the caller's.
+		if self.facts.span_arithmetic.contains(site) {
+			out.push(f"nikaia_std::time::{emit_flow_span_call(op)}(")
+			self.emit_flow_span_operand(
+				world,
+				walk,
+				out,
+				host,
+				lhs,
+				site,
+				"lhs",
+				depth,
+				wide,
+				scope,
+			)
+			out.push(", ")
+			self.emit_flow_span_operand(
+				world,
+				walk,
+				out,
+				host,
+				rhs,
+				site,
+				"rhs",
+				depth,
+				wide,
+				scope,
+			)
+			out.push(")")
 			return
 		}
 		// **`x == null` asks whether there is one** (0.0.250): `x.is_none()`, which

@@ -3592,6 +3592,10 @@ fn check_core_stmt_assign[H: CheckHost](
 								span,
 							)
 						}
+		// **`d -= e` on a span stops on this line** (#2144), as `d - e` does.
+		if arith_on_a_span(arithmetic.clone(), into, found) {
+			state.facts.span_arithmetic.insert(span.start as i64)
+		}
 	}
 	// Only a plain assignment.
 	if op == null {
