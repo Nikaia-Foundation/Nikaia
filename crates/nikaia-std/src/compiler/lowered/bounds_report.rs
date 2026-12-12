@@ -261,7 +261,6 @@ pub(crate) fn bounds_report_symbol(op: &BinaryOp) -> &'static str {
 #[inline(always)]
 pub(crate) fn bounds_report_stmt(stmt: &Stmt, span: &Span, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
     let at = span.start as i64;
-    let line = bounds_report_line(source, at);
     walk.at = Span { start: span.start, end: span.end };
     match stmt {
         Stmt::Assign { target, op, value } => {
@@ -270,12 +269,12 @@ pub(crate) fn bounds_report_stmt(stmt: &Stmt, span: &Span, args: &[FnArg], body:
                 let proved = facts.proven_arithmetic.contains(&at);
                 let mut blocked: Option<String> = None;
                 if !proved { blocked = Some(blocked_operation(&which, target, value, args, body, words, source, &walk.gate)); }
-                walk.sites.push(BoundsReportSite { line, text: format!("{} {}= {}", written_expression(words, target), bounds_report_symbol(&which), written_expression(words, value)), index: false, proved, blocked, span: Span { start: span.start, end: span.end }, keeps: bounds_report_keeps(&which), guard: bounds_report_operation_guard(&which, words, target, value) });
+                walk.sites.push(BoundsReportSite { line: bounds_report_line(source, at), text: format!("{} {}= {}", written_expression(words, target), bounds_report_symbol(&which), written_expression(words, value)), index: false, proved, blocked, span: Span { start: span.start, end: span.end }, keeps: bounds_report_keeps(&which), guard: bounds_report_operation_guard(&which, words, target, value) });
             }
         },
         _ => { },
     }
-    for expr in bounds_report_roots(stmt) { bounds_report_visit(expr, line, args, body, words, source, facts, &mut *holes_of, walk); }
+    for expr in bounds_report_roots(stmt) { bounds_report_visit(expr, args, body, words, source, facts, &mut *holes_of, walk); }
 }
 
 pub(crate) fn bounds_report_roots(stmt: &Stmt) -> Vec<&Expr> {
@@ -304,14 +303,13 @@ pub(crate) fn bounds_report_roots(stmt: &Stmt) -> Vec<&Expr> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounds_report_visit(expr: &Expr, line: i64, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
-    bounds_report_site(expr, line, args, body, words, source, facts, walk);
-    if check_visit_has_holes(expr) { for hole in holes_of(expr) { bounds_report_visit(&hole, line, args, body, words, source, facts, &mut &mut *holes_of, walk); } }
-    for child in check_visit_children(expr) { bounds_report_visit(child, line, args, body, words, source, facts, &mut &mut *holes_of, walk); }
+pub(crate) fn bounds_report_visit(expr: &Expr, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
+    bounds_report_site(expr, args, body, words, source, facts, walk);
+    if check_visit_has_holes(expr) { for hole in holes_of(expr) { bounds_report_visit(&hole, args, body, words, source, facts, &mut &mut *holes_of, walk); } }
+    for child in check_visit_children(expr) { bounds_report_visit(child, args, body, words, source, facts, &mut &mut *holes_of, walk); }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn bounds_report_site(expr: &Expr, line: i64, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, walk: &mut BoundsReportWalk) {
+pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, walk: &mut BoundsReportWalk) {
     match expr {
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -321,7 +319,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, line: i64, args: &[FnArg], body: &
                 let proved = facts.proven_indices.contains(&key);
                 let mut blocked: Option<String> = None;
                 if !proved { blocked = Some(blocked_index(base, index, args, body, words, source, &walk.gate)); }
-                walk.sites.push(BoundsReportSite { line, text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, base, index) });
+                walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, base, index) });
             }
         },
         Expr::MethodCall { receiver, method, args: given, .. } => {
@@ -334,7 +332,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, line: i64, args: &[FnArg], body: &
                 if appends && !proved && !facts.open_appends.contains(&key) { return; }
                 let mut blocked: Option<String> = None;
                 if appends && !proved { blocked = Some(String::from("the room the list had does not hold here")); } else if !proved { blocked = Some(blocked_index(receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, args, body, words, source, &walk.gate)); }
-                walk.sites.push(BoundsReportSite { line, text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }) });
+                walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }) });
             }
         },
         Expr::Binary { op, lhs, rhs, span, .. } => {
@@ -355,7 +353,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, line: i64, args: &[FnArg], body: &
                 let mut blocked: Option<String> = None;
                 if !proved { blocked = Some(String::from("no fact keeps it above its type's least value")); }
                 let negated = written_expression(words, operand);
-                walk.sites.push(BoundsReportSite { line, text: written_expression(words, expr), index: false, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "above its type's least value", guard: format!("Keep `{}` above its type's least value where it arrives, with a guard the program handles (`return if {} < -LIMIT`, or a `throw` there). After that line, the negation is proved.", negated, negated) });
+                walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: false, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "above its type's least value", guard: format!("Keep `{}` above its type's least value where it arrives, with a guard the program handles (`return if {} < -LIMIT`, or a `throw` there). After that line, the negation is proved.", negated, negated) });
             }
         },
         _ => { },

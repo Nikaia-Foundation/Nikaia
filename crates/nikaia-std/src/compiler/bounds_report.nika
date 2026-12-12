@@ -520,7 +520,6 @@ fn bounds_report_stmt(
 	mut walk: BoundsReportWalk,
 ) {
 	let at = span.start as i64
-	let line = bounds_report_line(source, at)
 	walk.at = Span { start: span.start, end: span.end }
 	// **A compound assignment is its operation** (ADR-prover-checks-v1 D5): keyed by the
 	// statement's first byte, where no operator of an expression stands.
@@ -543,7 +542,7 @@ fn bounds_report_stmt(
 					)
 				}
 				walk.sites.push(BoundsReportSite {
-					line: line,
+					line: bounds_report_line(source, at),
 					text: f"{written_expression(words, target)} {bounds_report_symbol(which)}= {written_expression(words, value)}",
 					index: false,
 					proved: proved,
@@ -557,7 +556,7 @@ fn bounds_report_stmt(
 		else => {},
 	}
 	for expr in bounds_report_roots(stmt) {
-		bounds_report_visit(expr, line, args, body, words, source, facts, holes_of, walk)
+		bounds_report_visit(expr, args, body, words, source, facts, holes_of, walk)
 	}
 }
 
@@ -591,7 +590,6 @@ fn bounds_report_roots(stmt: ref Stmt) -> Vec[ref Expr] {
 /// after it (`contracts/sync.rs` `visit_expr`).
 fn bounds_report_visit(
 	expr: ref Expr,
-	line: i64,
 	args: ref Vec[FnArg],
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
@@ -600,20 +598,19 @@ fn bounds_report_visit(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut walk: BoundsReportWalk,
 ) {
-	bounds_report_site(expr, line, args, body, words, source, facts, walk)
+	bounds_report_site(expr, args, body, words, source, facts, walk)
 	if check_visit_has_holes(expr) {
 		for hole in holes_of(expr) {
-			bounds_report_visit(hole, line, args, body, words, source, facts, holes_of, walk)
+			bounds_report_visit(hole, args, body, words, source, facts, holes_of, walk)
 		}
 	}
 	for child in check_visit_children(expr) {
-		bounds_report_visit(child, line, args, body, words, source, facts, holes_of, walk)
+		bounds_report_visit(child, args, body, words, source, facts, holes_of, walk)
 	}
 }
 
 fn bounds_report_site(
 	expr: ref Expr,
-	line: i64,
 	args: ref Vec[FnArg],
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
@@ -632,7 +629,7 @@ fn bounds_report_site(
 					blocked = blocked_index(base, index, args, body, words, source, walk.gate)
 				}
 				walk.sites.push(BoundsReportSite {
-					line: line,
+					line: bounds_report_line(source, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: true,
 					proved: proved,
@@ -673,7 +670,7 @@ fn bounds_report_site(
 					)
 				}
 				walk.sites.push(BoundsReportSite {
-					line: line,
+					line: bounds_report_line(source, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: true,
 					proved: proved,
@@ -716,7 +713,7 @@ fn bounds_report_site(
 				}
 				let negated = written_expression(words, operand)
 				walk.sites.push(BoundsReportSite {
-					line: line,
+					line: bounds_report_line(source, walk.at.start as i64),
 					text: written_expression(words, expr),
 					index: false,
 					proved: proved,
