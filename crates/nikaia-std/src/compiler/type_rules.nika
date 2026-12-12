@@ -394,7 +394,7 @@ fn tr_collect(
 	let mut ruled: collections::BTreeMap[String, TrRuled] = collections::BTreeMap()
 	for item in items {
 		match item.node {
-			Item::Struct { name, fields, rules, generics, .. } => {
+			Item::Struct { name, fields, rules, .. } => {
 				if rules.len() == 0 {
 					continue
 				}
@@ -413,16 +413,6 @@ fn tr_collect(
 								span: tr_span(rule.span),
 								head: f"A rule of `{type_name}` has to be an `assert`.",
 								help: "Write it as `assert(claim)` or `assert(claim; message: \"…\")` after the fields.",
-							},
-						}
-					}
-					if generics.len() > 0 {
-						return TrFound {
-							ruled: ruled,
-							refusal: TrRefusal {
-								span: tr_span(rule.span),
-								head: f"`{type_name}` is generic, and a generic struct states no rule yet.",
-								help: "Check what the methods need with an `assert` in each of them.",
 							},
 						}
 					}
@@ -1489,7 +1479,7 @@ fn tr_rewrite_body(
 	for arg in args {
 		let named = words.resolve(arg.ty.name).clone()
 		let of_arg = ruled.get(named) ?? continue
-		if changed.contains(named) || arg.ty.generics.len() > 0 || arg.ty.is_tuple {
+		if changed.contains(named) || arg.ty.is_tuple {
 			continue
 		}
 		let base = Expr::Variable(arg.name, node_id::NodeId::fresh())
@@ -1551,7 +1541,7 @@ fn tr_typed_name(
 	let element = tr_element_of(words, ty)
 	if element != null {
 		read.lists.insert(name.clone(), element ?? "")
-	} else if ty.generics.len() == 0 && !ty.is_tuple && !ty.is_nullable {
+	} else if !ty.is_tuple && !ty.is_nullable {
 		read.holders.insert(name.clone(), words.resolve(ty.name).clone())
 	}
 }
@@ -1575,7 +1565,7 @@ fn tr_element_of(words: ref winnow_grammar::InternerContext, ty: ref Type) -> St
 		return null
 	}
 	let element = ty.generics[0]
-	if element.generics.len() > 0 || element.is_tuple || element.is_nullable {
+	if element.is_tuple || element.is_nullable {
 		return null
 	}
 	return words.resolve(element.name).clone()
