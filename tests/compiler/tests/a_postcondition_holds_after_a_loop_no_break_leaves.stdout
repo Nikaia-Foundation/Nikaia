@@ -1,0 +1,7 @@
+== check --asserts --unproved-claims=warn post.nika
+asserts in post.nika: 2 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 2 (proved 2, through a loop 1, preconditions proved at every call 0); derived from the callers 1
+  post.nika:5  assert(i >= 0)  proved inside the loop that changes `i`, with the invariant `i >= 0 && i < v.len() + 1 && (i == 0 || 0 + 1 <= v.len())`, found by closed forms and flag facts and checked by three queries
+  post.nika:14  assert(at >= 0)  proved
+  post.nika  derived  first_at_least: 0 <= low, proved at the calls on lines 13
+Checked post.nika
+exit 0
