@@ -1,0 +1,12 @@
+error[NK1138]: You're changing the parameter `x`, but it wasn't declared as mutable.
+  --> tests/raw_address_mut_of_a_plain_parameter_is_refused.nika:5:20
+   |
+ 3 | fn set(x: i64) {
+   |        - declared here without `mut`
+   ...
+ 5 | 		raw::address_mut(x).write(2)
+   |                    ^ handed to a `mut` parameter here
+   |
+   = note: A parameter declared `mut x` is changed in place, so the caller sees the change too.
+   = help: Write `mut x` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut x_own = x`.
+1 type error

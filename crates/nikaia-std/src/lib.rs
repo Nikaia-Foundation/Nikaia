@@ -661,6 +661,8 @@ pub mod prelude {
     pub use crate::simd;
     // `raw::Pointer`, `raw::PointerMut` and `raw::alloc` (ADR-pointers-v1).
     pub use crate::raw;
+    // `p.to_address()` of a raw pointer (ADR-pointers-v1 D2).
+    pub use crate::raw::Address as _;
     // A copy of bytes, from a `Bytes` or a `&[u8]` (ADR-320 D11).
     pub use crate::bytes::ByteCopy as _;
     // A text's graphemes, `s.graphemes` (ADR-320 D9).

@@ -1,0 +1,11 @@
+error[NK1139]: You're changing `x`, but it wasn't declared as mutable.
+  --> tests/raw_address_mut_of_a_let_without_mut_is_refused.nika:6:20
+   |
+ 4 | 	let x: i64 = 1
+   |      - declared here without `mut`
+   ...
+ 6 | 		raw::address_mut(x).write(2)
+   |                    ^ handed to a `mut` parameter here
+   |
+   = help: Add `mut` where it's declared: `let mut x`.
+1 type error

@@ -9815,6 +9815,50 @@ sync = true
 touches = []
 signature = "[T](self: raw::PointerMut[T]) -> raw::Pointer[T]"
 
+# A pointer to `place`, read through (D2). Any place may be read through, so
+# `place` is lent, not moved; outside `unsafe` it is `NK1143`.
+[fn."raw::address"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](place: ref T) -> raw::Pointer[T]"
+
+# A pointer to `place`, read and written through (D2, D3): `place` is handed
+# over `mut`, so of a place the function may not change it is `NK1138` (a
+# parameter) or `NK1139` (a `let`), as a change through it would be.
+[fn."raw::address_mut"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](mut place: ref T) -> raw::PointerMut[T]"
+
+# The address as an integer (D2). Addresses are unsigned and at most 64 bits
+# wide on every target this compiler builds for, so the integer is a `u64`.
+[fn."raw::Pointer::to_address"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](self: raw::Pointer[T]) -> u64"
+
+[fn."raw::PointerMut::to_address"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](self: raw::PointerMut[T]) -> u64"
+
+# The pointer at the integer address `a`, or `null` for `0` (D2, D7): it is
+# the program's, checked by nothing, and read and written as C's `T *` is.
+[fn."raw::from_address"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](a: u64) -> raw::PointerMut[T]?"
+
 # --- `regex`: a pattern searched (ADR-regex-1, run-time patterns) ------------
 #
 # **Everything on `regex::Dynamic`, the floor of D6** (owner, 2026-10-28): a

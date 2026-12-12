@@ -1292,6 +1292,11 @@ fn check_core_call_named_call[H: CheckHost](
 	filled: bool,
 ) -> Ty sync {
 	check_core_call_names(state, world, func, name, args, span)
+	// **A pointer is taken and made of an integer inside `unsafe`**
+	// (ADR-pointers-v1 D2).
+	if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" {
+		state.a_pointer_operation_outside_unsafe(name, span)
+	}
 	// **Raw memory is made and given back inside `unsafe`** (ADR-pointers-v1
 	// D2, D7), and the emitter writes the block's header around the call.
 	if name == "raw::alloc" || name == "raw::free" {

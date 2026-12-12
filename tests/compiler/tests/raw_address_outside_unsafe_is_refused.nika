@@ -1,0 +1,9 @@
+use std::raw
+
+fn main() throws {
+	let x: i64 = 1
+	let p = raw::address(x)
+	unsafe {
+		println(p.read())
+	}
+}

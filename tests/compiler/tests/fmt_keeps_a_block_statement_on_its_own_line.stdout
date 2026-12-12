@@ -1,0 +1,19 @@
+extern {
+	fn abs(n: i32) -> i32
+}
+
+fn main() throws {
+	{
+		println(1)
+	}
+	unsafe {
+		abs(-3)
+	}
+	{
+		println(2)
+	}
+}
+unchanged: true
+idempotent: true
+1
+2
