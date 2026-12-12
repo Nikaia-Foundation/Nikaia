@@ -1466,6 +1466,55 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **Raw memory carries its size before it** (ADR-pointers-v1 D7):
+		// `raw::free(p)` is handed only the address, and the language below's
+		// allocator wants the size and alignment back, so `raw::alloc` writes
+		// both into the two words before the first value. The call itself is
+		// `std`'s arithmetic, in safe Rust; what reads and writes the memory
+		// stands here, inside the program's own `unsafe` (ADR-218 D5).
+		let raw_call = self.facts.raw_calls[node_key(func)] ?? ""
+		if raw_call == "raw::alloc" {
+			out.push("{ let __room = ")
+		} else if raw_call == "raw::free" {
+			out.push("{ let __block = ")
+		}
+		self.emit_core_call_unwrapped(
+			world,
+			walk,
+			out,
+			host,
+			func,
+			args,
+			config,
+			depth,
+			flow,
+			scope,
+		)
+		if raw_call == "raw::alloc" {
+			out.push(
+				"; match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = ::std::alloc::alloc(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } }",
+			)
+		} else if raw_call == "raw::free" {
+			out.push(
+				"; let __size = (__block as *mut usize).sub(1).read(); let __align = (__block as *mut usize).sub(2).read(); ::std::alloc::dealloc(__block.sub(nikaia_std::raw::header(__align)), ::std::alloc::Layout::from_size_align_unchecked(__size, __align)) }",
+			)
+		}
+	}
+
+	/// The call of [`emit_core_call_inner`], without what is written around it.
+	fn emit_core_call_unwrapped[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		func: ref Expr,
+		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
 		// **An `assert` is a claim checked here** (ADR-269 D2, D4) unless it was
 		// proved, and the failure is written with what only this compiler knew -
 		// the claim as written and its operands by name.
@@ -6891,6 +6940,25 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let name = emit_text(world, method)
+		// **A raw pointer moves by `isize` and reads as itself**
+		// (ADR-pointers-v1 D1, D2): `NonNull::offset` counts in `isize`, and
+		// `reading()` is the same address. `read` and `write` are the
+		// language below's own, inside the program's `unsafe`.
+		let raw = self.facts.raw_methods[node_key(node)] ?? ""
+		if raw == "offset" && args.len() == 1 {
+			out.push("(")
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			out.push(").offset((")
+			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
+			out.push(") as isize)")
+			return
+		}
+		if raw == "reading" && args.len() == 0 {
+			out.push("(")
+			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		if self.emit_core_packed_call(
 			world,
 			walk,

@@ -511,6 +511,13 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     };
     state.flow.receiver_name = check_core_method_receiver_name(world, receiver);
     state.a_door_that_is_not_written(&on, written, span);
+    match on {
+        Ty::Named { name: ref pointer, .. } if pointer == "raw::Pointer" || pointer == "raw::PointerMut" => {
+            if name != "reading" { state.a_pointer_operation_outside_unsafe(&format!(".{}()", name), span); }
+            state.facts.raw_methods.insert(id_of(expr) as i64, nikaia_std::block::Text::from(name.to_string()));
+        },
+        _ => { },
+    }
     if state.inside_a_door {
         match on {
             Ty::Named { ref name, .. } => {
