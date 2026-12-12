@@ -453,14 +453,17 @@ fn check_core_args_other[H: CheckHost](
 	let mut wants_fn = false
 	let mut wants_pausing_fn = false
 	let mut wants_throwing_fn = false
+	let mut wants_never = false
 	let mut viewed: Vec[bool] = []
 	let mut generic: Vec[bool] = []
 	let mut any_generic = false
 	if at < expected.len() as i64 {
 		lends = expected[at].is_a_view()
 		match expected[at] {
-			Ty::Fn { params, is_sync, can_throw, .. } => {
+			Ty::Fn { params, result, is_sync, can_throw, .. } => {
 				wants_fn = true
+				let wanted: Ty = result?.clone() ?? Ty::Unknown
+				wants_never = wanted.is_never()
 				for p in params {
 					viewed.push(p.is_a_view())
 					let variable = match p {
@@ -545,9 +548,12 @@ fn check_core_args_other[H: CheckHost](
 	let mut found_fn = false
 	let mut found_throws = false
 	let mut found_sync = false
+	let mut found_never = false
 	let mut arity = 0
 	match found {
-		Ty::Fn { params, can_throw, is_sync, .. } => {
+		Ty::Fn { params, result, can_throw, is_sync, .. } => {
+			let gives: Ty = result?.clone() ?? Ty::Unknown
+			found_never = gives.is_never()
 			found_fn = true
 			found_throws = can_throw
 			found_sync = is_sync
@@ -565,6 +571,12 @@ fn check_core_args_other[H: CheckHost](
 	// the `Ok` the type's channel wants.
 	if declared_here && named && runs && wants_throwing_fn && found_fn && !found_throws {
 		state.facts.infallible_fn_values.insert(id_of(arg) as i64, arity)
+	}
+	// **A `never` function where a function type asks for a result**
+	// (ADR-never-v1 D9): never fits every type, and the lowering hands over a
+	// closure that turns what the call hands back into the jump.
+	if named && wants_fn && found_fn && found_never && !wants_never {
+		state.facts.never_fn_values.insert(id_of(arg) as i64, (arity, found_throws))
 	}
 	// **A declared function handed over as a value** (#757).
 	if named && wants_fn && found_fn {

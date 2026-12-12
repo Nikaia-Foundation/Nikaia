@@ -254,15 +254,21 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
     let mut wants_fn = false;
     let mut wants_pausing_fn = false;
     let mut wants_throwing_fn = false;
+    let mut wants_never = false;
     let mut viewed: Vec<bool> = vec![];
     let mut generic: Vec<bool> = vec![];
     let mut any_generic = false;
     if at < expected.len() as i64 {
         lends = (*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_a_view();
         match unsafe { nikaia_std::proven::read(&expected, (at) as usize) } {
-            Ty::Fn { params, is_sync, can_throw, .. } => {
-                let can_throw = *can_throw; let is_sync = *is_sync;
+            Ty::Fn { params, result, is_sync, can_throw, .. } => {
+                let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
                 wants_fn = true;
+                let wanted: Ty = nikaia_std::index::or(match result {
+                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                    None => None,
+                }, || Ty::Unknown);
+                wants_never = wanted.is_never();
                 for p in params.iter() {
                     viewed.push(p.is_a_view());
                     let variable = matches!(p, Ty::Var { .. });
@@ -295,9 +301,16 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
     let mut found_fn = false;
     let mut found_throws = false;
     let mut found_sync = false;
+    let mut found_never = false;
     let mut arity: i64 = 0;
     match found {
-        Ty::Fn { ref params, can_throw, is_sync, .. } => {
+        Ty::Fn { ref params, ref result, can_throw, is_sync, .. } => {
+            let result = nikaia_std::boxed::open(result);
+            let gives: Ty = nikaia_std::index::or(match result.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || Ty::Unknown);
+            found_never = gives.is_never();
             found_fn = true;
             found_throws = can_throw;
             found_sync = is_sync;
@@ -307,6 +320,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
     }
     if declared_here && named && runs && wants_throwing_fn && found_throws { state.facts.boxed_fn_values.insert(id_of(arg) as i64, arity); }
     if declared_here && named && runs && wants_throwing_fn && found_fn && !found_throws { state.facts.infallible_fn_values.insert(id_of(arg) as i64, arity); }
+    if named && wants_fn && found_fn && found_never && !wants_never { state.facts.never_fn_values.insert(id_of(arg) as i64, (arity, found_throws)); }
     if named && wants_fn && found_fn {
         state.facts.named_fn_values.insert(id_of(arg) as i64, viewed);
         if any_generic && declared_here { state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic); }
