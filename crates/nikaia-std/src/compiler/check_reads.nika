@@ -772,7 +772,10 @@ fn check_reads_keyed_by_text(on: ref Ty) -> bool sync {
 	}
 }
 
-/// Whether a map's or a set's key is a number or another copied scalar.
+/// Whether a map's or a set's key, or a list's item a `contains` looks for,
+/// is a number or another copied scalar: a loop's name of no pinned type,
+/// `for i in 0..<4`, looked for in a `Vec[i64]` is lent with `&`, which pins
+/// it, where `AsKey` would leave it to the language below's `i32`.
 fn check_reads_keyed_by_numbers(on: ref Ty) -> bool sync {
 	return match on {
 		Ty::Named { name, args, .. } => {
@@ -783,6 +786,8 @@ fn check_reads_keyed_by_numbers(on: ref Ty) -> bool sync {
 				|| base == "BTreeSet"
 				|| base == "Map"
 				|| base == "Set"
+				|| base == "Vec"
+				|| base == "Array"
 			keyed && args.len() > 0 && check_copied(args[0])
 		},
 		else => false,

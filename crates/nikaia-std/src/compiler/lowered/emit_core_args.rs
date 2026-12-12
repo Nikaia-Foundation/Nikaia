@@ -513,7 +513,7 @@ impl EmitState {
             let rust_text = method_callee.is_none() && self.emit_arg_library_variant_text(world, callee, i);
             if rust_text { out.push("::core::convert::Into::into("); }
             if kept_fold { out.push(emit_kept_fold_open(i)); }
-            if hoisted.contains(nikaia_std::index::AsKey::as_key(&i)) {
+            if hoisted.contains(&i) {
                 let mut one = EmitOut::empty();
                 self.emit_core_argument(world, walk, &mut one, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?;
                 lets.push(&format!("let __nikaia_arg{} = ", i));
