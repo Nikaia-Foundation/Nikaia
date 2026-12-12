@@ -31,12 +31,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn bounds_declared_by(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>) {
+    pub(crate) fn bounds_declared_by(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, target: Option<&str>, enclosing: &[GenericParam]) {
         match item {
             Item::Fn { name, generics, .. } => {
                 let name = *name;
                 let mut bounds: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-                for generic in generics.iter() {
+                for generic in enclosing.iter().chain(generics.iter()) {
                     if generic.bounds.is_empty() { continue; }
                     let mut traits: Vec<String> = vec![];
                     traits.reserve(generic.bounds.iter().size_hint().0); for bound in generic.bounds.iter() {

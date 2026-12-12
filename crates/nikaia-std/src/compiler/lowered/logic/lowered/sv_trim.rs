@@ -140,15 +140,15 @@ pub(crate) fn sv_trim_renumber(query: &SvQuery, log: &[SvStep], keep: &[bool], e
         if !*nikaia_std::index::get(&keep, (at) as usize) {
             let mut k: i64 = 0;
             while k < made {
-                entry_of.push(0);
+                entry_of.push(0u32);
                 k += 1;
             }
             match step {
                 SvStep::Split(_, _) => {
-                    atom_of.push(0);
-                    atom_of.push(0);
+                    atom_of.push(0u32);
+                    atom_of.push(0u32);
                 },
-                SvStep::Extend(_, _, _) => { column_of.push(0); },
+                SvStep::Extend(_, _, _) => { column_of.push(0u32); },
                 _ => { },
             }
             at += 1;

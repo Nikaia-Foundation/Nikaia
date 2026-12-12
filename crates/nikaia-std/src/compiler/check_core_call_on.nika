@@ -2531,6 +2531,16 @@ fn check_core_call_on_described[H: CheckHost](
 		if entry == "or_insert_with" && i < expected.len() as i64 {
 			state.a_lambdas_text_is_its_own(world, expected[i], given)
 		}
+		// **An integer literal is of the integer type its parameter says**
+		// (Part I 2.2, ADR-285 D3, #3613): `w.push(2147483648)` on a
+		// `Vec[u64]` is a `u64`, measured against it and written with its
+		// suffix, as at a function's call.
+		if i < expected.len() as i64 && an_integer_literal(given) {
+			let want: Ty = substitute(expected[i], bound)
+			if integer_named(want) != null {
+				state.constant_fits(world, given, want, span)
+			}
+		}
 		// **And a tuple with text literals beside other parts** (#750).
 		if i < expected.len() as i64
 			&& state.text_literal(world, expected[i], given, true) == null

@@ -1,0 +1,31 @@
+// A `return` inside an `unsafe` block leaves the function, as in any block
+// (ADR-c-boundary-v1 D3, #3614): as its last statement and in the middle.
+use std::raw
+
+fn first(p: raw::PointerMut[i64]) -> i64 {
+	unsafe {
+		let v = p.read()
+		return v
+	}
+}
+
+fn clamped(p: raw::PointerMut[i64], limit: i64) -> i64 {
+	unsafe {
+		let v = p.read()
+		if v > limit {
+			return limit
+		}
+		return v + 1
+	}
+}
+
+fn main() throws {
+	unsafe {
+		let p = raw::alloc[i64](1) ?? return
+		p.write(7)
+		println(first(p))
+		println(clamped(p, 5))
+		println(clamped(p, 9))
+		raw::free(p)
+	}
+}

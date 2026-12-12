@@ -68,11 +68,15 @@ impl CheckState {
 		world: ref CheckWorld,
 		item: ref Item,
 		target: ref String?,
+		enclosing: ref Vec[GenericParam],
 	) sync {
 		match item {
 			Item::Fn { name, generics, .. } => {
 				let mut bounds: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-				for generic in generics {
+				// **The `impl`'s own bounds bind through the receiver**
+				// (ADR-295 D20): a call on a `Table` whose `K` does not answer
+				// them is `NK1164`, as for a function (D16).
+				for generic in enclosing.iter().chain(generics.iter()) {
 					if generic.bounds.len() == 0 {
 						continue
 					}

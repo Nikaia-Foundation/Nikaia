@@ -117,7 +117,7 @@ impl CheckState {
 				} else {
 					message = f"`{key}` needs a `{trait_name}` here, but `{actual}` isn't one."
 					note = f"`{key}` declares `[{parameter}: {trait_name}]`, so the type passed has to have `{trait_name}`'s methods, and `{actual}` doesn't implement it."
-					way_out = f"Write `impl {trait_name} for {actual} {{{{ … }}}}`, or pass a type that already has one."
+					way_out = f"Write `impl {trait_name} for {actual} {{ … }}`, or pass a type that already has one."
 				}
 				self.findings.push(check_refusal("NK1164", span, message, [note], way_out))
 			}
