@@ -126,6 +126,7 @@ fn check_core_expr[H: CheckHost](
 	let narrowed: Ty? = state.kind_narrowed(flat)
 	if narrowed != null {
 		state.a_value_takes_the_arms_type(flat)
+		state.kind_test_narrows(flat, expr)
 	}
 	let ty = narrowed ?? flat
 	if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {

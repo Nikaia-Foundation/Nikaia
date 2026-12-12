@@ -680,6 +680,62 @@ touches = ["stdout write"]
 locks = true
 signature = "(line: bool?)"
 
+# The primitives of a kind test (ADR-type-kinds-v1 D11, ADR-platform-layer-v1):
+# a `match` on a kind whose arms only narrow is written once, generic, and
+# each arm taken where one of these says the type is of the arm's kind; the
+# value is handed to the arm as that kind. Each answers whether a type is one
+# representation, or hands a value over as it, and decides nothing else; the
+# test is a constant once inlined. The emitter writes the calls, so none is
+# a program's (`src/kind.rs`, over `text-key`).
+[fn."kind::is"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "[S, K]() -> bool"
+
+[fn."kind::scalar"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "[S, K](value: ref K) -> S?"
+
+[fn."kind::hand"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "[S, K](value: S) -> K?"
+
+[fn."kind::is_text"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "[K]() -> bool"
+
+[fn."kind::text"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "[K](value: ref K) -> ref(value) String?"
+
+[fn."kind::is_bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "[K]() -> bool"
+
+[fn."kind::bytes"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "[K](value: ref K) -> ref(value) Bytes?"
+
 # The same text, with the five characters HTML reads as markup written as
 # entities.
 #

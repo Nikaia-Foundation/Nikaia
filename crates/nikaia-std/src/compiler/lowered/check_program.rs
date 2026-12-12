@@ -269,7 +269,18 @@ pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckW
     let mut pending: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
     pending.reserve(state.facts.unrolled.iter().size_hint().0); for (key, _) in state.facts.unrolled.iter() { pending.push(key.clone()); }
     while !pending.is_empty() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
         let next = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        let mut through: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        for (caller, callee) in state.facts.copies_through.iter() { if *caller == next.0 { through.push(nikaia_std::block::Text::from(callee.to_string())); } }
+        for callee in through.iter() {
+            let key: (String, String) = (nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::Text::from(next.1.to_string()));
+            if !state.facts.unrolled.contains_key(&key) {
+                let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, &next.1), || vec![].into());
+                state.facts.unrolled.insert(key.clone(), fields);
+                pending.push(key);
+            }
+        }
         let reached = check_program_reached(&state, &next.1);
         for called in check_program_slot_calls(&state, world, &next.0) {
             for on in reached.iter() {
@@ -364,6 +375,11 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
     let mut walks_fields: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for file in files.iter() { check_function_field_walks(file, &mut walks_fields); }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for file in files.iter() { changed = check_function_walks_through(file, &mut walks_fields) || changed; }
+    }
     let mut boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     item_contain_themselves(files, &mut boxed_members);
     CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members }
