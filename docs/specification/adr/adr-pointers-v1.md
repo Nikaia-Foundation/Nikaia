@@ -1,7 +1,7 @@
 # ADR-pointers-v1: A Raw Pointer Is Written Inside `unsafe`; Where It Points Into a Value of the Program the Compiler Checks It, Where It Points Into Raw Memory It Does Not
 
 **Status:** Accepted
-**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605); D14: December 12, 2026 (owner, #3617)
+**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605); D14: December 12, 2026 (owner, #3617); D15: December 12, 2026 (owner, #3618)
 **Answers:** whether a program may hold a raw pointer, which operations on one
 are written where, and what the compiler checks about it
 ([#2486](https://github.com/Nikaia-Foundation/Nikaia/issues/2486))
@@ -265,6 +265,35 @@ writing the whole value (0), a pointer to a field (B) and a view as a value
 (C): it is the form C, Zig, Rust and Swift offer, it comes from the rules
 Nikaia has for a place, and it removes the write-back that cost the reference
 table of #3605 4.3 times hashbrown's data references.*
+
+### D15 — A pointer is cut as a run: `p[a..<b]`, inside `unsafe`.
+
+`p[a..<b]` is the run of elements `a` up to `b` behind `p`, a view as
+`xs[a..<b]` is of a list ([ADR-views-v4](adr-views-v4.md), Part I 6.5): read
+only through a `raw::Pointer[T]`, changeable in place through a
+`raw::PointerMut[T]`. Making it is the program's claim that the `b - a`
+elements exist and are initialised (D7), and it is written inside `unsafe`;
+outside, it is `NK1143` (D2). What is done with the run afterwards is checked
+as for any run: an index is checked against its length, `simd::load(run, at)`
+as the cut `run[at..<at + 16]` ([ADR-377](adr-377.md) D3), and a proof drops
+those checks as it does for a list. A view of the run that outlives the
+memory (`raw::free`) is the program's, as in D7.
+
+```nika
+unsafe {
+    let ctrl = bytes[0..<buckets + 16]                   // the program's claim
+    let g: simd::Fixed[u8, 16] = simd::load(ctrl, pos)   // checked against ctrl.len()
+    ctrl.fill(EMPTY)
+}
+```
+
+It lowers to `std::slice::from_raw_parts(p.as_ptr().add(a), b - a)`, and
+`from_raw_parts_mut` through a `PointerMut`.
+
+*Owner's decision (2026-12-12, option B of #3618), against two allocations
+(0), `simd::load` from a pointer (A) and a typed region (C): it follows D14
+from index to cut, only its making is unchecked, and it lets a table keep its
+control bytes and its slots in one allocation, as hashbrown does.*
 
 ## 5. Consequences
 
