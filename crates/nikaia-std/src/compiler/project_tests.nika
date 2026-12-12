@@ -1576,7 +1576,8 @@ fn project_tests_batch_carrier() -> String {
 /// that holds it and its entry. A batch whose build fails is built again
 /// without the programs whose modules rustc's messages cite (#1582), or, where
 /// they cite none, split in two and each half built again, down to a few
-/// programs; what is in no batch is built
+/// programs; a program a warning of a batch that built cites is left out of
+/// it (#3572); what is in no batch is built
 /// alone by `project_tests_program_test`. A program with a `.bounds` or
 /// `.asserts` report is batched too: the report is checked once per program
 /// (`project_tests_reports`), not at its build. Nothing is batched where there
@@ -1693,7 +1694,24 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 				) catch {
 					""
 				}
+				// **A program rustc warned about is built alone** (#3572):
+				// alone, its warning is said in the program's words, and a
+				// test that expects none fails; the batch's build cannot
+				// say it.
+				let said = fs::read_to_string(dir.join("batch.said"), fs::Root::Anywhere) catch {
+					""
+				}
+				let ranges = fs::read_to_string(
+					dir.join("batch.modules"),
+					fs::Root::Anywhere,
+				) catch {
+					""
+				}
+				let warned = project_batch_cited(said, ranges, "program_test")
 				for name in included.lines() {
+					if warned.contains(name) {
+						continue
+					}
 					let entry = dir.join("programs").join(name).join("src").join("main.nika")
 					found.insert(
 						name.clone(),

@@ -1116,7 +1116,17 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
                     Ok(value) => value,
                     Err(_error) => { String::from("") },
                 };
+                let said = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.said"))), &fs::Root::Anywhere).await {
+                    Ok(value) => value,
+                    Err(_error) => { String::from("") },
+                };
+                let ranges = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.modules"))), &fs::Root::Anywhere).await {
+                    Ok(value) => value,
+                    Err(_error) => { String::from("") },
+                };
+                let warned = project_batch_cited(&said, &ranges, "program_test");
                 for name in included.lines() {
+                    if nikaia_std::list::contains(&warned, &name) { continue; }
                     let entry = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs")))), std::path::Path::new(&(name)))), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika")));
                     found.insert(nikaia_std::block::Text::from(name.to_string()), ProjectTestsBatched { binary: nikaia_std::fs::path::clone(&(binary)), entry });
                 }
