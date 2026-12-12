@@ -1,0 +1,17 @@
+// A branch that ends in a call of a `never` function by its path, such as
+// `process::exit(…)`, leaves, so the name it checked is narrowed after it
+// (ADR-never-v1 D4, #3594).
+use std::process
+
+fn get(n: i64) -> String? {
+	return if n > 0 { "seen" } else { null }
+}
+
+fn main() throws {
+	let a = get(1)
+	let b = get(2)
+	if a == null || b == null {
+		process::exit(2)
+	}
+	println(a.len() + b.len())
+}
