@@ -1,0 +1,18 @@
+// Through raw memory, `read` moves a value out and `write` puts one in
+// without dropping what was there (ADR-pointers-v1 D13): a `String` written,
+// read out, the memory written again and read out again, then freed.
+use std::raw
+
+fn main() throws {
+	unsafe {
+		let p = raw::alloc[String](1) ?? return
+		p.write("first")
+		let s = p.read()
+		// The memory holds nothing now: the next write drops nothing.
+		p.write(f"{s}, then second")
+		let t = p.read()
+		println(s)
+		println(t)
+		raw::free(p)
+	}
+}

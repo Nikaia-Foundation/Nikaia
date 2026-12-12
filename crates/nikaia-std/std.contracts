@@ -9729,8 +9729,9 @@ panics = false
 sync = true
 signature = "[T](p: raw::PointerMut[T])"
 
-# The value `p` points at (D2). Built for a `T` that is copied: whether a read
-# of any other `T` moves it out of the memory is not decided yet (#2575).
+# The value `p` points at (D2). A `T` that is copied is copied; any other is
+# moved out, and the memory holds nothing afterwards (D13): reading it again
+# before a write is a double drop, the program's as all of D7 is.
 [fn."raw::Pointer::read"]
 pub = true
 panics = false
@@ -9743,8 +9744,8 @@ panics = false
 sync = true
 signature = "[T](self: raw::PointerMut[T]) -> T"
 
-# `v` written where `p` points, over whatever was there, which is not cleaned
-# up (D2, D7).
+# `v` moved in where `p` points, over whatever was there, which is not
+# dropped (D2, D7, D13): raw memory may hold nothing.
 [fn."raw::PointerMut::write"]
 pub = true
 panics = false
