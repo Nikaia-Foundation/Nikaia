@@ -193,13 +193,30 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_panic(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
-        match expr {
+        let plain = match expr {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
                 Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == "panic" && self.lookup("panic").is_none() && !world.own.functions.contains_key("panic") },
                 _ => false,
             } },
             _ => false,
-        }
+        };
+        plain || self.a_never_call(world, expr)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_never_call(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        let called = match expr {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+                _ => String::from(""),
+            } },
+            _ => String::from(""),
+        };
+        if called == "" || self.lookup(&called).is_some() { return false; }
+        let contract = match world.own.functions.get(nikaia_std::index::as_text(&called)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&called)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        result.is_never()
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

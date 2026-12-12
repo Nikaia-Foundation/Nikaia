@@ -304,7 +304,7 @@ impl CheckState {
 	/// that panics is not one of the answers that have to agree. The
 	/// prelude's `panic`, not a function or a binding of that name.
 	fn a_panic(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
-		return match expr {
+		let plain = match expr {
 			Expr::Call { func, .. } => match func {
 				Expr::Variable(name, _) => world.words.resolve(name) == "panic"
 					&& self.lookup("panic") == null
@@ -313,6 +313,27 @@ impl CheckState {
 			},
 			else => false,
 		}
+		return plain || self.a_never_call(world, expr)
+	}
+
+	/// **A call of a function declared `-> never` never comes back either**
+	/// (ADR-never-v1 D4): the program's own, or one a ledger describes, by its
+	/// name and not a binding of that name.
+	fn a_never_call(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		let called = match expr {
+			Expr::Call { func, .. } => match func {
+				Expr::Variable(name, _) => world.words.resolve(name).clone(),
+				else => "",
+			},
+			else => "",
+		}
+		if called == "" || self.lookup(called) != null {
+			return false
+		}
+		let contract = world.own.functions.get(called) ?? world.library.functions.get(called) ?? return false
+		let signature = contract.signature ?? return false
+		let result = signature.result ?? return false
+		return result.is_never()
 	}
 
 	/// Whether this expression **leaves** rather than coming to a value

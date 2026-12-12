@@ -130,7 +130,12 @@ impl EmitState {
 		let written = world.words.resolve(ty.name).clone()
 		// **`int` is an `i64` in memory until a narrowing is built** (ADR-285
 		// D37): the representation is the compiler's, and today it is this one.
-		let name = if written == "int" { "i64" } else { written }
+		let mut name = if written == "int" { "i64" } else { written }
+		// **`never` is a type with no value below** (ADR-never-v1): Rust's
+		// `!` stands only as a plain result, not in a `Result` or a future.
+		if name == "never" && !ty.is_tuple && ty.code == null && ty.generics.is_empty() {
+			name = "std::convert::Infallible"
+		}
 		return self.emit_core_ty_named(world, walk, crossings, overlaps, ty, name, lifetimes, count)
 	}
 

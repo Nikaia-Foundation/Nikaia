@@ -735,6 +735,10 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
+    if expected.is_never() {
+        state.findings.push(check_refusal("NK1392", span, String::from("This function is declared `-> never`, so it can't `return`."), vec![String::from("A function that says `-> never` never comes back to its caller; a `return` would (ADR-never-v1).")], Some(String::from("Leave the function another way - `throw`, `panic(…)` or a call of another `never` function - or declare the type it hands back."))));
+        return;
+    }
     let mut read_off_a_loan = false;
     if lending { found = view_of_type(&found); } else if value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };

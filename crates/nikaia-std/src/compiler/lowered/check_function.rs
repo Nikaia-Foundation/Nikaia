@@ -977,6 +977,17 @@ pub(crate) fn check_function_wrap_tail<H: CheckHost>(state: &mut CheckState, wor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_function_reaches_its_end(state: &mut CheckState, body: &Block, at: &Span) {
+    let mut r#where = Span { start: at.start, end: at.end };
+    if !body.stmts.is_empty() {
+        let last = unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) };
+        r#where = Span { start: last.span.start, end: last.span.end };
+    }
+    state.findings.push(check_refusal("NK1391", &r#where, String::from("This function is declared `-> never`, but it can reach its end."), vec![String::from("A function that says `-> never` never comes back to its caller, so its last statement has to leave: a `throw`, a `panic(…)`, a call of another `never` function, a `while true` no `break` leaves, or an `if` with `else` or a `match` whose every branch ends so (ADR-never-v1).")], Some(String::from("End the body with one of those, or declare the type it hands back."))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_function_hands_nothing(state: &mut CheckState, body: &Block, expected: &Ty, at: &Span, is_extern: bool, ends: bool) {
     let want = expected.shown();
     if body.stmts.is_empty() && !is_extern { state.findings.push(check_refusal("NK1104", at, format!("This function returns `()`, but it's declared to return `{}`.", want), vec![String::from("Its body is empty, so it hands nothing back.")], Some(format!("Write the `{}` it returns as the body's last expression, or remove `-> {}`.", want, want)))); }
@@ -1160,7 +1171,19 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.received_items = outer_received;
     state.flow.received_prints = outer_prints;
     let ends = !a_body_never_ends(body);
-    match expected {
+    let declared: Ty = nikaia_std::index::or(match expected.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || Ty::Unknown);
+    let never = declared.is_never();
+    if never && !is_extern && ends && !tail.is_never() { check_function_reaches_its_end(state, body, at); }
+    let asked: Option<Ty> = if never { None } else {
+        match expected.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }
+    };
+    match asked {
         Some(ref want) => {
             check_function_hands_nothing(state, body, want, at, is_extern, ends);
             match tail_span {

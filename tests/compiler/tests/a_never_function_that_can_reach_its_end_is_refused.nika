@@ -1,0 +1,11 @@
+// A function declared `-> never` does not reach its end (ADR-never-v1 D2,
+// `NK1391`): an `if` without `else` lets it come back.
+fn stop(why: String) -> never {
+    if why.len() > 0 {
+        panic(why)
+    }
+}
+
+fn main() {
+    stop("x")
+}

@@ -17,7 +17,7 @@ comptime SHAPE_BOUNDS: Array[ref String, 2] = ["Struct", "Enum"]
 comptime STANDARD_BOUNDS: Array[ref String, 4] = ["Eq", "Ord", "Hash", "Clone"]
 
 // Types every program has without declaring them.
-comptime BUILT_IN: Array[ref String, 29] = [
+comptime BUILT_IN: Array[ref String, 30] = [
 	"int",
 	"i8",
 	"i16",
@@ -47,6 +47,7 @@ comptime BUILT_IN: Array[ref String, 29] = [
 	"TaskHandle",
 	"Array",
 	"Bytes",
+	"never",
 ]
 
 // **The integer widths the language does not offer** (Part I 2.2): Rust's,
@@ -438,7 +439,7 @@ fn item_types(
 					)
 				}
 			}
-			maybe_written(names, ret_type, known, span, out)
+			result_written(names, ret_type, known, span, out)
 			widths_written_maybe(names, ret_type, is_extern, span, out)
 			if !is_extern {
 				types_word_by_ref_maybe(names, ret_type, plain, span, span, "", out)
@@ -569,7 +570,7 @@ fn item_types(
 						out,
 					)
 				}
-				maybe_written(names, method.node.ret_type, here, method.span, out)
+				result_written(names, method.node.ret_type, here, method.span, out)
 				widths_written_maybe(names, method.node.ret_type, false, method.span, out)
 				types_word_by_ref_maybe(
 					names,
@@ -905,6 +906,35 @@ fn maybe_written_foreign(
 	written_foreign(names, ty ?? return, known, false, span, out)
 }
 
+// **A result**, the one place `never` stands (ADR-never-v1 D1): a function's,
+// a method's, a function type's. Anything else it is part of is `written_at`'s.
+fn result_written(
+	names: ref winnow_grammar::InternerContext,
+	ty: ref Type?,
+	known: ref collections::BTreeSet[String],
+	span: ref Span,
+	mut out: Vec[Finding],
+) {
+	let written: ref Type = ty ?? return
+	if a_plain_never(names, written) {
+		return
+	}
+	written_at(names, written, known, false, span, out)
+}
+
+/// `never`, written alone: no `?`, no `ref`, no arguments.
+fn a_plain_never(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	return names.resolve(ty.name) == "never"
+		&& !ty.is_tuple
+		&& ty.code == null
+		&& ty.count == null
+		&& !ty.is_nullable
+		&& !ty.is_view
+		&& !ty.is_slice
+		&& !ty.is_mut
+		&& ty.generics.len() == 0
+}
+
 // The types a body writes on its `let`s, its nested blocks included.
 fn block_types(
 	names: ref winnow_grammar::InternerContext,
@@ -1093,6 +1123,18 @@ fn written_at_the_boundary(
 		))
 		return
 	}
+	// **`never` is a result and nothing else** (ADR-never-v1 D1, `NK1390`):
+	// no value of it exists, so as anything a value is of it says nothing.
+	if name == "never" && !ty.is_tuple && ty.code == null && ty.count == null {
+		out.push(refusal(
+			"NK1390",
+			span.clone(),
+			"`never` can only be written as what a function hands back.",
+			["A function that never comes back says `-> never`; no value of `never` exists, so a parameter, a field, a `let` or a type argument of it could never hold one (ADR-never-v1)."],
+			"Write `never` as the result: `fn fail(message: String) -> never`.",
+		))
+		return
+	}
 	// **A vector's lane type and count** (ADR-377 D1, D2, `NK1297`).
 	simd_written(names, name, ty, span, out)
 	if !a_parameter
@@ -1137,7 +1179,7 @@ fn written_at_the_boundary(
 	for argument in ty.generics {
 		written_at(names, argument, known, false, span, out)
 	}
-	maybe_written(names, ty.code?.result, known, span, out)
+	result_written(names, ty.code?.result, known, span, out)
 }
 
 // `NK1135` for a type, and where a module of `std` has one by the name, the

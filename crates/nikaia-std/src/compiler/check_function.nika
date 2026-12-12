@@ -1563,6 +1563,24 @@ fn check_function_wrap_tail[H: CheckHost](
 	}
 }
 
+/// **`NK1391`: a function declared `-> never` that can reach its end**
+/// (ADR-never-v1 D2), said at its last statement, or at the function where
+/// the body is empty.
+fn check_function_reaches_its_end(mut state: CheckState, body: ref Block, at: ref Span) sync {
+	let mut where = Span { start: at.start, end: at.end }
+	if body.stmts.len() > 0 {
+		let last = body.stmts[body.stmts.len() - 1]
+		where = Span { start: last.span.start, end: last.span.end }
+	}
+	state.findings.push(check_refusal(
+		"NK1391",
+		where,
+		"This function is declared `-> never`, but it can reach its end.",
+		["A function that says `-> never` never comes back to its caller, so its last statement has to leave: a `throw`, a `panic(…)`, a call of another `never` function, a `while true` no `break` leaves, or an `if` with `else` or a `match` whose every branch ends so (ADR-never-v1)."],
+		"End the body with one of those, or declare the type it hands back.",
+	))
+}
+
 /// **NK1104: a body that does not hand back what it declares** (#704): an
 /// empty body, and an `if` without `else` as the last statement.
 fn check_function_hands_nothing(
@@ -1869,7 +1887,16 @@ fn check_function_fn[H: CheckHost](
 	// answers to the declared type exactly as a `return` does - unless the
 	// body cannot get there (ADR-276).
 	let ends = !a_body_never_ends(body)
-	match expected {
+	// **A function that never comes back does not reach its end**
+	// (ADR-never-v1 D2, `NK1391`): its last statement leaves, and the checks
+	// of what a body hands back have nothing to ask.
+	let declared: Ty = expected?.clone() ?? Ty::Unknown
+	let never = declared.is_never()
+	if never && !is_extern && ends && !tail.is_never() {
+		check_function_reaches_its_end(state, body, at)
+	}
+	let asked: Ty? = if never { null } else { expected?.clone() }
+	match asked {
 		want => {
 			check_function_hands_nothing(state, body, want, at, is_extern, ends)
 			match tail_span {

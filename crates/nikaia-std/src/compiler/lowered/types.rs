@@ -5,7 +5,7 @@ pub(crate) const SHAPE_BOUNDS: [&str; 2] = ["Struct", "Enum"];
 
 pub(crate) const STANDARD_BOUNDS: [&str; 4] = ["Eq", "Ord", "Hash", "Clone"];
 
-pub(crate) const BUILT_IN: [&str; 29] = ["int", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char", "scalar", "String", "str", "Self", "Vec", "Shared", "SharedMut", "Locked", "Seen", "TaskHandle", "Array", "Bytes"];
+pub(crate) const BUILT_IN: [&str; 30] = ["int", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "bool", "char", "scalar", "String", "str", "Self", "Vec", "Shared", "SharedMut", "Locked", "Seen", "TaskHandle", "Array", "Bytes", "never"];
 
 pub(crate) const UNOFFERED_WIDTHS: [&str; 7] = ["usize", "isize", "i8", "i16", "u16", "i128", "u128"];
 
@@ -197,7 +197,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
                     types_text_by_ref(names, &option.ty, "parameter", views, "", span, span, &nikaia_std::block::Text::from(names.resolve(option.name).to_string()), out);
                 }
             }
-            maybe_written(names, (ret_type).as_ref(), known, span, out);
+            result_written(names, (ret_type).as_ref(), known, span, out);
             widths_written_maybe(names, (ret_type).as_ref(), is_extern, span, out);
             if !is_extern {
                 types_word_by_ref_maybe(names, (ret_type).as_ref(), plain, span, span, "", out);
@@ -259,7 +259,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
                     types_word_by_ref(names, &arg.ty, plain, "parameter", &method.span, &arg.span, &nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), out);
                     types_text_by_ref(names, &arg.ty, "parameter", views, "", &method.span, &arg.span, &nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), out);
                 }
-                maybe_written(names, (method.node.ret_type).as_ref(), &here, &method.span, out);
+                result_written(names, (method.node.ret_type).as_ref(), &here, &method.span, out);
                 widths_written_maybe(names, (method.node.ret_type).as_ref(), false, &method.span, out);
                 types_word_by_ref_maybe(names, (method.node.ret_type).as_ref(), plain, &method.span, &method.span, "", out);
             }
@@ -381,6 +381,14 @@ pub(crate) fn maybe_written(names: &winnow_grammar::InternerContext, ty: Option<
 
 pub(crate) fn maybe_written_foreign(names: &winnow_grammar::InternerContext, ty: Option<&Type>, known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) { written_foreign(names, match ty { Some(__nikaia_value) => __nikaia_value, None => return }, known, false, span, out); }
 
+pub(crate) fn result_written(names: &winnow_grammar::InternerContext, ty: Option<&Type>, known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
+    let written: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return };
+    if a_plain_never(names, written) { return; }
+    written_at(names, written, known, false, span, out);
+}
+
+pub(crate) fn a_plain_never(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { names.resolve(ty.name) == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.count.is_none() && !ty.is_nullable && !ty.is_view && !ty.is_slice && !ty.is_mut && ty.generics.is_empty() }
+
 pub(crate) fn block_types(names: &winnow_grammar::InternerContext, block: &Block, known: &collections::BTreeSet<String>, views: &collections::BTreeSet<String>, plain: &collections::BTreeSet<String>, out: &mut Vec<Finding>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
@@ -467,6 +475,10 @@ pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, t
         out.push(refusal("NK1135", span.clone(), String::from("There's no type called `char`."), vec![String::from("One Unicode character is a `scalar`, and one byte of text is a `u8`: which of the two a character is depends on how the text is read (Part I 2.6).")], String::from("Write `scalar` for a character, or `u8` for a byte.")));
         return;
     }
+    if name == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.count.is_none() {
+        out.push(refusal("NK1390", span.clone(), String::from("`never` can only be written as what a function hands back."), vec![String::from("A function that never comes back says `-> never`; no value of `never` exists, so a parameter, a field, a `let` or a type argument of it could never hold one (ADR-never-v1).")], String::from("Write `never` as the result: `fn fail(message: String) -> never`.")));
+        return;
+    }
     simd_written(names, &name, ty, span, out);
     if !a_parameter && !ty.is_view && !ty.is_slice && ty.count.is_none() && ty.generics.len() == 1 && name == "Array" {
         let element = nikaia_std::block::Text::from(names.resolve(unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }.name).to_string());
@@ -484,7 +496,7 @@ pub(crate) fn written_at_the_boundary(names: &winnow_grammar::InternerContext, t
         if unknown.is_some() { out.push(match unknown { Some(__nikaia_value) => __nikaia_value, None => return }); }
     }
     for argument in ty.generics.iter() { written_at(names, argument, known, false, span, out); }
-    maybe_written(names, (*ty.code).as_ref().and_then(|__nikaia_it| (*__nikaia_it.result).as_ref()), known, span, out);
+    result_written(names, (*ty.code).as_ref().and_then(|__nikaia_it| (*__nikaia_it.result).as_ref()), known, span, out);
 }
 
 pub(crate) fn nothing_declares(name: &str, known: &collections::BTreeSet<String>, span: &Span) -> Finding {

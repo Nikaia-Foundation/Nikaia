@@ -381,9 +381,12 @@ impl EmitState {
                     _ => func,
                 };
                 let copied = self.facts.copied_results.contains(&node_key(callee));
+                let never = emit_a_failing_never_call(world, node);
+                if never { out.push("match "); }
                 if copied { out.push("Clone::clone("); }
                 self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)?;
                 if copied { out.push(")"); }
+                if never { out.push(" {}"); }
                 if breaks { self.emit_expr_break_close(out, &flow); }
             },
             Expr::MethodCall { receiver, method, args, config, .. } => {
