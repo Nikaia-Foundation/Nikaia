@@ -2185,10 +2185,10 @@ impl EmitState {
 		}
 		// **A `mut` parameter is already a `&mut`** (ADR-094 D3), so it is lent
 		// on again rather than borrowed a second time.
-		let mut lent_on = false
+		let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
 		match base {
 			Expr::Variable(name, _) => {
-				lent_on = self.changes_in_place(scope.function, emit_text(world, name))
+				lent_on = lent_on || self.changes_in_place(scope.function, emit_text(world, name))
 			},
 			else => {},
 		}
