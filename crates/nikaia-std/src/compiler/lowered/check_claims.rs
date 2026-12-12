@@ -37,6 +37,8 @@ pub(crate) fn check_claims_refuted_at(findings: &[CheckFinding], start: i64) -> 
     false
 }
 
+pub fn check_function_shape_walks_in_std(facts: &CheckFacts) -> Vec<CheckFinding> { facts.public_shape_walks.copy_owned() }
+
 pub fn check_claims_assumes_in_std(claims: &collections::BTreeMap<(i64, i64), FactClaim>) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
     refused.reserve(claims.iter().size_hint().0); for ((start, _), claim) in claims.iter() {

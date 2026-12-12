@@ -2159,7 +2159,24 @@ impl EmitState {
         if self.emit_call_field_copy(world, walk, out, host, func, args, depth, flow, scope)? { return Ok(true); }
         if self.emit_call_filled(world, walk, out, host, func, args, depth, flow, scope)? { return Ok(true); }
         if self.facts.unrolled_calls.contains_key(&node_key(func)) {
-            let copy = match self.facts.unrolled_calls.get(&node_key(func)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+            let mut copy: String = match match self.facts.unrolled_calls.get(&node_key(func)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+            let pair: Option<EmitPair> = match walk.specialising.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            match pair {
+                None => { },
+                Some(ref held) => {
+                    let callee: String = match func {
+                        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+                        _ => String::from(""),
+                    };
+                    if callee != "" && copy == check_specialised(&callee, &held.first) { copy = check_specialised(&callee, &held.second); }
+                },
+            }
             if self.emit_call_walks(world, func, &copy) {
                 out.push(&format!("{}(", copy));
                 let mut at = 0;

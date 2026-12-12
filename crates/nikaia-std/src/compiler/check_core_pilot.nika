@@ -442,6 +442,10 @@ fn check_core_an_instantiation[H: CheckHost](
 	args: ref Vec[Expr],
 	span: ref Span,
 ) sync {
+	let tested: String = state.walks_fields.get(f"$test {name}")?.clone() ?? ""
+	if tested != "" {
+		check_core_kind_test_literals(state, world, name, tested, args)
+	}
 	if !state.walks_fields.contains_key(name) {
 		return
 	}
@@ -476,6 +480,45 @@ fn check_core_an_instantiation[H: CheckHost](
 	check_core_instantiate(state, world, name, call, given, literal)
 }
 
+/// **A number written where a kind test takes its type parameter has the
+/// type it is checked as** (ADR-type-kinds-v1 D11): the function is written
+/// once, generic, so the literal carries `i64` or `f64` to the language below,
+/// whose own default would be another type.
+fn check_core_kind_test_literals(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: ref String,
+	parameter: ref String,
+	args: ref Vec[Expr],
+) sync {
+	let resolved: CheckResolved = resolve_call(world, name) ?? return
+	let signature: Signature = resolved.contract.signature?.clone() ?? return
+	let mut at = 0
+	for param in signature.params {
+		if at >= args.len() as i64 {
+			return
+		}
+		let typed = match param.1 {
+			Ty::Named { name: written, args: parts, .. } => written == parameter
+				&& parts.len() == 0,
+			Ty::Var { name: written, .. } => written == parameter,
+			else => false,
+		}
+		if typed {
+			match args[at] {
+				Expr::LitInt { .. } => {
+					state.facts.unsigned_literals.insert(id_of(args[at]) as i64, "i64")
+				},
+				Expr::LitFloat(_, _) => {
+					state.facts.unsigned_literals.insert(id_of(args[at]) as i64, "f64")
+				},
+				else => {},
+			}
+		}
+		at += 1
+	}
+}
+
 /// The copy of `name` for the type `given`, kept for the emitter under the
 /// call `call`; `literal` where the type is an integer literal's.
 fn check_core_instantiate(
@@ -492,6 +535,17 @@ fn check_core_instantiate(
 		Ty::Named { name, .. } => name.clone(),
 		else => "",
 	}
+	// **A shape walk handed the caller's own type parameter** is copied for
+	// each type the caller is copied for (ADR-type-kinds-v1 D11), not for the
+	// parameter, which names no type.
+	let current: String = state.current?.clone() ?? ""
+	if named != ""
+		&& (state.walks_fields.get(current)?.clone() ?? "") == named
+		&& state.type_parameters.contains_key(named) {
+			state.facts.unrolled_calls.insert(call, check_specialised(name, named))
+			state.facts.copies_through.insert((current, name.clone()))
+			return
+		}
 	let mut on: String = named.clone()
 	let mut fields: Vec[FieldContract] = []
 	let shape: Vec[FieldContract]? = state.shape_of(world.here, world, named)
@@ -1270,6 +1324,22 @@ fn check_reflect_match[H: CheckHost](
 	}
 	let made = f"$new {subject}"
 	let made_before: String? = state.walks_fields.get(made)?.clone()
+	// **A kind test is written once** (ADR-type-kinds-v1 D11): in a function
+	// that is no copy per type, a `match` whose arms only narrow is emitted as
+	// a test of the value's type, and what it narrows is recorded for that.
+	let mut testing = state.type_parameters.contains_key(subject)
+		&& !state.walks_fields.contains_key(state.current?.clone() ?? "")
+	for arm in arms {
+		let read: (String, Vec[String])? = check_reflect_arm(world.words, arm.pattern)
+		let (case, names) = read ?? ("?", [])
+		if names.len() != 0 || !check_function_test_case(case) {
+			testing = false
+		}
+	}
+	if testing {
+		state.facts.kind_tests.insert(id_of(value) as i64, subject.clone())
+	}
+	let tested_before: String? = state.narrowing.tests.get(subject)?.clone()
 	let mut answered: Vec[CheckArm] = []
 	let mut seen: Ty = Ty::Unknown
 	let mut any = false
@@ -1311,10 +1381,16 @@ fn check_reflect_match[H: CheckHost](
 		// D10), in the guard and the body, and only there.
 		let narrowed_before: Ty? = state.narrowing.kinds.get(subject)?.clone()
 		let narrowed: Ty? = check_reflect_narrowed(case, names)
+		let narrows = narrowed != null
 		if narrowed != null && state.type_parameters.contains_key(subject) {
 			state.narrowing.kinds.insert(subject.clone(), narrowed ?? Ty::Unknown)
 		} else {
 			state.narrowing.kinds.remove(subject)
+		}
+		if testing && narrows {
+			state.narrowing.tests.insert(subject.clone(), case.clone())
+		} else {
+			state.narrowing.tests.remove(subject)
 		}
 		match arm.guard {
 			null => {},
@@ -1332,7 +1408,16 @@ fn check_reflect_match[H: CheckHost](
 		let as_handed: Ty? = state.kind_narrowed(handed)
 		if as_handed != null && got.fits(as_handed ?? Ty::Unknown) {
 			state.a_value_takes_the_arms_type(handed)
+			state.kind_test_hands_back(handed, arm.body)
 			got = handed
+		}
+		match tested_before {
+			null => {
+				state.narrowing.tests.remove(subject)
+			},
+			before => {
+				state.narrowing.tests.insert(subject.clone(), before.clone())
+			},
 		}
 		match narrowed_before {
 			null => {
@@ -1443,12 +1528,50 @@ impl CheckState {
 					return null
 				}
 				let narrowed: Ty = self.narrowing.kinds.get(name)?.clone() ?? return null
-				if !view {
+				// **A kind test hands a scalar over as its value** (ADR-type-kinds-v1
+				// D11): `std`'s primitive copies it out, so it is no view.
+				let scalar = match self.narrowing.tests.get(name) {
+					null => false,
+					case => case != "Text" && case != "Bytes",
+				}
+				if !view || scalar {
 					return narrowed
 				}
 				view_of_type(narrowed)
 			},
 			else => null,
+		}
+	}
+
+	/// **A value of a kind test's arm read with the arm's type**
+	/// (ADR-type-kinds-v1 D11): the emitter hands it over through `std`'s
+	/// primitive for the kind the arm names.
+	fn kind_test_narrows(mut self, ty: ref Ty, expr: ref Expr) sync {
+		match ty {
+			Ty::Named { name, .. } => {
+				let case: String = self.narrowing.tests.get(name)?.clone() ?? return
+				self.facts.kind_narrowed.insert(id_of(expr) as i64, f"{name} {case}")
+			},
+			else => {},
+		}
+	}
+
+	/// **An arm of a kind test whose value is handed out as the matched
+	/// type** (ADR-type-kinds-v1 D10): where the arm's value is the matched
+	/// value itself it stays that value; a scalar the arm computed is handed
+	/// back as the type it is.
+	fn kind_test_hands_back(mut self, ty: ref Ty, body: ref Expr) sync {
+		match ty {
+			Ty::Named { name, .. } => {
+				let case: String = self.narrowing.tests.get(name)?.clone() ?? return
+				let at = id_of(check_peeled(body)) as i64
+				if self.facts.kind_narrowed.contains_key(at) {
+					self.facts.kind_narrowed.remove(at)
+					return
+				}
+				self.facts.kind_handed.insert(at, f"{name} {case}")
+			},
+			else => {},
 		}
 	}
 

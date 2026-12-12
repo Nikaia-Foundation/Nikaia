@@ -121,6 +121,16 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A value a kind test's arm takes as its type is handed over by
+		// `std`'s primitive for the kind** (ADR-type-kinds-v1 D10, D11).
+		if self.facts.kind_narrowed.contains_key(at) && walk.specialising == null {
+			let read: String = self.facts.kind_narrowed.get(at)?.clone() ?? ""
+			let (open, close) = emit_kind_narrowed(read)
+			out.push(open)
+			self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(close)
+			return
+		}
 		// **An arm of a choice lent whole is put into one value made at the
 		// argument** (#894, `lent_arm_leaves`): a view as it is, a value the
 		// arm made as its own.

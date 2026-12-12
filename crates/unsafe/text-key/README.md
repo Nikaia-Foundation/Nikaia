@@ -30,6 +30,9 @@ as `dtolnay`'s `typeid` crate takes it.
 | `of` | a `&dyn NonStaticAny` transmuted to `&'static dyn NonStaticAny` | only the trait object's lifetime bound changes; the object is a `PhantomData` (no value), and the one call made through it returns a `TypeId`, which holds no reference |
 | `bytes`, `str` | `transmute_copy` of `&T` to `&str` | reached only where `T`'s id is `str`'s, so `&T` is `&str`, metadata included |
 | `bytes`, the sized types | `*const T` read as `*const U` for `U` one of `&str`, `String`, `&String`, `Box<str>`, `Rc<str>`, `Arc<str>`, `Cow<str>` | reached only where `T`'s id is `U`'s: the same type up to a lifetime inside it, which changes no layout; the bytes handed back are borrowed for the borrow of `x`, which the referent outlives |
+| `text` | `from_utf8_unchecked` of what `bytes` answers | `bytes` answers only for the text types, with the bytes of their `str`, which are UTF-8 |
+| `cast_ref` | `*const T` read as `*const U` for a `U: 'static` | reached only where `T`'s id is `U`'s; `U` has no lifetime the id could leave out, so `T` is `U`, and the borrow handed back is that of `x` (ADR-type-kinds-v1 D11) |
+| `hand` | `transmute_copy` of a `U: Copy + 'static` to `T` | reached only where `T`'s id is `U`'s, so `T` is `U`; `U` is `Copy`, nothing is dropped twice (ADR-type-kinds-v1 D10) |
 | `slice_bytes`, `[u8]` | `transmute_copy` of `&T` to `&[u8]` | reached only where `T`'s id is `[u8]`'s, so `&T` is `&[u8]`, metadata included |
 | `slice_bytes`, the sized types | `*const T` read as `*const U` for `U` one of `&[u8]`, `Vec<u8>`, `&Vec<u8>`, `Box<[u8]>` | as for `bytes`'s sized types |
 
