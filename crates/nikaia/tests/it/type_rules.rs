@@ -227,11 +227,12 @@ fn a_rule_is_an_assert_over_the_fields() {
     }
 }
 
-/// D3 holds only where every exit is checked: a method that changes `self`
-/// and fails through a call it does not catch leaves the value to a caller
-/// that may catch the failure, its rule broken, so the rule is no fact.
+/// A method that changes `self` and fails through a call it does not catch
+/// claims the rule before that call (ADR-369 D2, D3, #3425): the value a caller
+/// catches the failure with keeps its rule, so the rule is a fact at every
+/// entry, and the broken rule stops at the claim, not at a later read.
 #[test]
-fn a_failure_passed_on_leaves_the_rule_no_fact() {
+fn a_failure_passed_on_is_claimed_before_the_call() {
     let source = r#"
 comptime CAP: i64 = 4
 
@@ -279,10 +280,10 @@ fn main() throws {
 }
 "#;
     let rust = lowered(source);
-    assert!(!body(&rust, "at").contains("proven::read"), "{rust}");
+    assert!(body(&rust, "at").contains("proven::read"), "{rust}");
     let (ok, out, err) = run("fails", source);
-    assert!(!ok, "the slot read past the end:\n{out}");
-    assert!(err.contains("out of bounds"), "{err}");
+    assert!(!ok, "the rule broken before the call:\n{out}");
+    assert!(err.contains("a ring has CAP slots"), "{err}");
 }
 
 const RING_FILE: &str = r#"
