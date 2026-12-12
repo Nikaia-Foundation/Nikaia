@@ -2,10 +2,10 @@
 # It records what determined the build; build-time facts (the switches,
 # backend, the compiler's own identity) are deliberately absent - see
 # ADR-021 D5 and D3: the identity is in every unit's cache key instead.
-# `[dependencies]` is what Cargo resolved, listed per name because one
-# name can resolve twice.
+# `[[dependencies]]` are the crates Cargo resolved, written back as its
+# `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
+toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
 source = "7023dc5619ede816f75c8e9b0b7018dd33eaff292f14f48fe5bc7faff2c09349"
