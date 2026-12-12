@@ -2998,9 +2998,16 @@ pub(crate) fn bounding_lin(walk: &mut BoundsWalk, expr: &Expr, facts: &BoundsFac
         Expr::Binary { op, lhs, rhs, span, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::BitAnd {
-                let mask = match bounding_mask(walk, rhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => match bounding_mask(walk, lhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+                let mask = nikaia_std::index::or_maybe(bounding_mask(walk, rhs, facts, context, program, words), || bounding_mask(walk, lhs, facts, context, program, words));
+                if mask.is_some() {
+                    let (name, v) = bounding_defined(walk, "masked");
+                    ({ let __nikaia_arg1 = mask_facts(&mut walk.arena, v, nikaia_std::index::or(mask, || 0)); walk.defining.insert(name, __nikaia_arg1) });
+                    return Some(v);
+                }
+                let a = match bounding_lin(walk, lhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let b = match bounding_lin(walk, rhs, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let (name, v) = bounding_defined(walk, "masked");
-                ({ let __nikaia_arg1 = mask_facts(&mut walk.arena, v, mask); walk.defining.insert(name, __nikaia_arg1) });
+                ({ let __nikaia_arg1 = and_facts(&mut walk.arena, v, a, b); walk.defining.insert(name, __nikaia_arg1) });
                 return Some(v);
             }
             if *op == BinaryOp::Shr { return bounding_shifted(walk, lhs, rhs, span.start as i64, facts, context, program, words); }

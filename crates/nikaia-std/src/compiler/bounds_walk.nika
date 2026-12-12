@@ -5283,9 +5283,17 @@ fn bounding_lin(
 			if op == BinaryOp::BitAnd {
 				let mask = bounding_mask(walk, rhs, facts, context, program, words)
 					?? bounding_mask(walk, lhs, facts, context, program, words)
-					?? return null
+				if mask != null {
+					let (name, v) = bounding_defined(walk, "masked")
+					walk.defining.insert(name, mask_facts(walk.arena, v, mask ?? 0))
+					return v
+				}
+				// **`x & m` of a term `m` lies in `0..=m` where `m` is not
+				// negative** (#3637), as `i & self.mask` of a table's mask.
+				let a = bounding_lin(walk, lhs, facts, context, program, words) ?? return null
+				let b = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
 				let (name, v) = bounding_defined(walk, "masked")
-				walk.defining.insert(name, mask_facts(walk.arena, v, mask))
+				walk.defining.insert(name, and_facts(walk.arena, v, a, b))
 				return v
 			}
 			if op == BinaryOp::Shr {
