@@ -1444,12 +1444,15 @@ fn check_core_an_assert[H: CheckHost](
 	let viewed = Ty::Named { name: "str", args: [], view: true }
 	let mut message: i64 = -1
 	let mut index = 0
+	let mut before_call = false
 	for option in config {
 		let name = world.words.resolve(option.name).clone()
 		let given = check_core_expr(state, world, host, option.value, span)
-		// **A type's rule, given at an entry** (ADR-369 D3): an option no
-		// program can write, which the compiler adds.
-		if name == "rule of the type" {
+		// **A type's rule, given at an entry** (ADR-369 D3), or claimed
+		// before a call that may fail (D2, #3425): an option no program can
+		// write, which the compiler adds.
+		if name == "rule of the type" || name == "rule before a call" {
+			before_call = before_call || name == "rule before a call"
 			index += 1
 			continue
 		}
@@ -1506,7 +1509,14 @@ fn check_core_an_assert[H: CheckHost](
 	claimed = f"{claimed})"
 	state.facts.claims.insert(
 		(span.start as i64, id_of(condition) as i64),
-		FactClaim { held: null, written: claimed, left: left, right: right, assumed: assumed },
+		FactClaim {
+			held: null,
+			written: claimed,
+			left: left,
+			right: right,
+			assumed: assumed,
+			before_call: before_call,
+		},
 	)
 	return unit
 }
