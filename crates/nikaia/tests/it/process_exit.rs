@@ -61,7 +61,10 @@ const IN_MAIN: &str = r#"use std::process
 
 fn main() throws {
     println("before")
-    process::exit(3)
+    let code = 3
+    if code > 0 {
+        process::exit(code)
+    }
     println("after")
 }
 "#;
@@ -135,7 +138,6 @@ const PASSES: &str = r#"use std::process
 
 fn f() -> i64 throws {
     process::exit(5)
-    return 1
 }
 
 fn main() throws {
@@ -162,7 +164,6 @@ const NAMED: &str = r#"use std::process
 
 fn f() -> i64 throws {
     process::exit(5)
-    return 1
 }
 
 fn main() throws {
@@ -194,7 +195,6 @@ impl Error for E {
 fn f(x: i64) -> i64 throws {
     if x > 3 { throw E::A(x) }
     process::exit(6)
-    return x
 }
 
 fn main() throws {
@@ -233,7 +233,7 @@ fn exit_in_a_spawn_is_an_ordinary_error() {
 /// ADR-346 D5: the joiner receives the task's `Exit`, and `main` ends with it.
 #[test]
 fn exit_in_a_spawn_reaches_the_joiner() {
-    let source = "use std::process\n\nfn stop() -> i64 throws {\n    process::exit(3)\n    return 1\n}\n\nfn main() throws {\n    let h = async(detached) fn { stop() }\n    let v = h.join()\n    println(f\"never {v}\")\n}\n";
+    let source = "use std::process\n\nfn stop() -> i64 throws {\n    process::exit(3)\n}\n\nfn main() throws {\n    let h = async(detached) fn { stop() }\n    let v = h.join()\n    println(f\"never {v}\")\n}\n";
     let (out, err, code) = ran("spawn-exit", source, Build::default());
     assert_eq!(code, Some(3), "{err}");
     assert_eq!(out, "");
@@ -258,7 +258,7 @@ fn a_catch_at_join_names_the_body_error() {
     let (out, err, code) = ran("spawn-join-typed", source, Build::default());
     assert_eq!(code, Some(0), "{err}");
     assert_eq!(out.trim(), "7");
-    let exit = "use std::process\n\nfn stop() -> i64 throws {\n    process::exit(4)\n    return 1\n}\n\nfn main() throws {\n    let h = async(detached) fn { stop() }\n    let v = h.join()\n    println(f\"never {v}\")\n}\n";
+    let exit = "use std::process\n\nfn stop() -> i64 throws {\n    process::exit(4)\n}\n\nfn main() throws {\n    let h = async(detached) fn { stop() }\n    let v = h.join()\n    println(f\"never {v}\")\n}\n";
     let (out, err, code) = ran("spawn-exit-pool", exit, Build::default());
     assert_eq!(code, Some(4), "{err}");
     assert_eq!(out, "");
@@ -268,7 +268,7 @@ fn a_catch_at_join_names_the_body_error() {
 /// and the first fatal one's code is the program's; `main` itself runs on.
 #[test]
 fn a_detached_error_reaches_the_log_at_the_end() {
-    let source = "use std::process\nuse std::time\n\nenum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn stop() -> i64 throws {\n    process::exit(5)\n    return 1\n}\n\nfn main() throws {\n    let w = async(detached) fn { work(7) }\n    w.detach()\n    time::sleep(20.millis())\n    async(detached) fn { stop() }\n    time::sleep(20.millis())\n    println(\"end\")\n}\n";
+    let source = "use std::process\nuse std::time\n\nenum Bad { Oops(i64) }\nimpl Error for Bad {\n    fn message(ref self) -> String { return \"bad\" }\n}\n\nfn work(n: i64) -> i64 throws {\n    if n > 1 {\n        throw Bad::Oops(n)\n    }\n    return n\n}\n\nfn stop() -> i64 throws {\n    process::exit(5)\n}\n\nfn main() throws {\n    let w = async(detached) fn { work(7) }\n    w.detach()\n    time::sleep(20.millis())\n    async(detached) fn { stop() }\n    time::sleep(20.millis())\n    println(\"end\")\n}\n";
     for (purpose, how) in [
         ("detached", Build::default()),
         ("detached-pool", Build::default()),

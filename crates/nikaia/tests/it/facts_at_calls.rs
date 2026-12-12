@@ -77,7 +77,6 @@ impl Table {
             }
             at = (at + 1) & 16383
         }
-        panic(\"the table is full\")
     }
 
     fn add(ref mut self, key: i64, h: u64) {
