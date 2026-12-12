@@ -11,7 +11,7 @@ the tuned Rust YAML libraries, at three levels:
 
 ## The table
 
-Nikaia at `209b213c2` (winnow-grammar `5639175`), rustc 1.97.0,
+Nikaia at `d353fcb9` (winnow-grammar `b9026e3`), rustc 1.97.0,
 serde_yaml 0.9.34 over unsafe-libyaml 0.2.11, saphyr and saphyr-parser
 0.0.6; an Intel Xeon at 2.10 GHz; large input 10 MB. Millions of
 instructions and of mispredicted branches; the last column is the
@@ -20,42 +20,42 @@ row's input.
 
 | input | program | instructions, checks on | mispredicted, on | instructions, checks off | mispredicted, off | off / fastest Rust |
 |---|---|---:|---:|---:|---:|---:|
-| small | yaml::events | 0.9 | 0.0 | 0.8 | 0.0 | 1.31 |
+| small | yaml::events | 0.7 | 0.0 | 0.6 | 0.0 | 1.01 |
 | small | unsafe-libyaml | 0.7 | 0.0 | 0.7 | 0.0 | 1.09 |
 | small | saphyr-parser | 0.6 | 0.0 | 0.6 | 0.0 | 1.00 |
-| large | yaml::events | 4346.5 | 29.2 | 3812.4 | 26.9 | 1.25 |
+| large | yaml::events | 2829.2 | 21.6 | 2310.9 | 15.4 | 0.76 |
 | large | unsafe-libyaml | 3537.4 | 23.2 | 3562.5 | 22.5 | 1.17 |
 | large | saphyr-parser | 3142.4 | 23.8 | 3040.4 | 20.0 | 1.00 |
-| deep | yaml::events | 127.1 | 0.2 | 113.7 | 0.1 | 1.40 |
+| deep | yaml::events | 75.3 | 0.2 | 63.2 | 0.1 | 0.78 |
 | deep | unsafe-libyaml | 191.2 | 0.3 | 188.6 | 0.2 | 2.33 |
 | deep | saphyr-parser | 88.3 | 0.2 | 81.0 | 0.2 | 1.00 |
-| scalars | yaml::events | 127.6 | 0.6 | 120.0 | 0.5 | 0.77 |
+| scalars | yaml::events | 96.0 | 0.4 | 87.2 | 0.3 | 0.56 |
 | scalars | unsafe-libyaml | 363.6 | 0.3 | 378.4 | 0.3 | 2.43 |
 | scalars | saphyr-parser | 162.8 | 0.2 | 155.6 | 0.2 | 1.00 |
-| suite | yaml::events | 10.2 | 0.1 | 9.2 | 0.1 | 1.74 |
+| suite | yaml::events | 5.9 | 0.1 | 5.1 | 0.1 | 0.96 |
 | suite | unsafe-libyaml | 6.6 | 0.1 | 6.6 | 0.1 | 1.25 |
 | suite | saphyr-parser | 5.4 | 0.1 | 5.3 | 0.1 | 1.00 |
-| small | yaml::load | 1.0 | 0.0 | 0.9 | 0.0 | 1.29 |
-| small | serde_yaml::Value | 0.8 | 0.0 | 0.9 | 0.0 | 1.20 |
+| small | yaml::load | 0.8 | 0.0 | 0.7 | 0.0 | 1.05 |
+| small | serde_yaml::Value | 0.9 | 0.0 | 0.9 | 0.0 | 1.20 |
 | small | saphyr::Yaml | 0.7 | 0.0 | 0.7 | 0.0 | 1.00 |
-| large | yaml::load | 5395.7 | 43.2 | 4846.1 | 36.3 | 1.20 |
+| large | yaml::load | 4233.3 | 31.2 | 3923.7 | 27.8 | 0.97 |
 | large | serde_yaml::Value | 5756.9 | 36.7 | 5769.3 | 36.3 | 1.42 |
 | large | saphyr::Yaml | 4410.3 | 35.8 | 4054.4 | 30.1 | 1.00 |
-| deep | yaml::load | 152.0 | 0.4 | 137.2 | 0.2 | 1.15 |
+| deep | yaml::load | 92.9 | 0.2 | 85.9 | 0.2 | 0.72 |
 | deep | serde_yaml::Value | 240.0 | 0.4 | 237.3 | 0.3 | 1.99 |
 | deep | saphyr::Yaml | 130.9 | 0.3 | 119.5 | 0.3 | 1.00 |
-| scalars | yaml::load | 135.9 | 0.8 | 127.9 | 0.6 | 0.87 |
+| scalars | yaml::load | 113.4 | 0.5 | 99.0 | 0.5 | 0.67 |
 | scalars | serde_yaml::Value | 356.2 | 0.4 | 371.0 | 0.4 | 2.52 |
 | scalars | saphyr::Yaml | 165.5 | 0.6 | 147.1 | 0.4 | 1.00 |
-| suite | yaml::load | 11.0 | 0.1 | 10.0 | 0.1 | 1.69 |
+| suite | yaml::load | 6.4 | 0.1 | 5.9 | 0.1 | 1.00 |
 | suite | serde_yaml::Value | 8.7 | 0.1 | 8.7 | 0.1 | 1.47 |
 | suite | saphyr::Yaml | 6.4 | 0.1 | 5.9 | 0.1 | 1.00 |
-| large | nikaia_yaml::from_str | 5037.6 | 31.9 | 4466.2 | 30.6 | 1.09 |
+| large | nikaia_yaml::from_str | 3955.8 | 32.6 | 3632.2 | 27.4 | 0.88 |
 | large | serde_yaml::from_str | 4085.5 | 26.7 | 4107.7 | 27.7 | 1.00 |
 
 | program | tokens |
 |---|---:|
-| yaml::events | 550 |
+| yaml::events | 569 |
 | unsafe-libyaml | 1012 |
 | saphyr-parser | 616 |
 | yaml::load | 386 |
@@ -71,11 +71,11 @@ package's conformance is `packages/yaml/tests`, not this table).
 
 ## Where yaml is behind
 
-The events are within 1.5 times saphyr-parser on large (1.43) and deep
-(1.50) and ahead of it on scalars (0.78), not on the suite (1.85); the
-trees are within 1.5 times saphyr's on every input but the suite (0.87 to
-1.24, 1.72 on the suite) and ahead of serde_yaml on large, deep and
-scalars; typed records 1.22 times serde_yaml. The events program appends
+The events are ahead of saphyr-parser on large (0.76), deep (0.78),
+scalars (0.56) and the suite (0.96) and level on small (1.01); the trees
+are ahead of saphyr's on large, deep and scalars (0.67 to 0.97), level on
+small (1.05) and the suite (1.00), and ahead of serde_yaml on every input;
+typed records 0.88 times serde_yaml. The events program appends
 each event to its output, as the Rust programs do; until `6a21c8f5` it
 built a `String` per event, a fifth of large. #1548 asks for at most 1.5
 times saphyr-parser on the events; its causes, from `callgrind_annotate`

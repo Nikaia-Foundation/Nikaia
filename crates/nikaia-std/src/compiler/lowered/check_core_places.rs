@@ -1421,6 +1421,10 @@ pub(crate) fn check_pos_call(state: &mut CheckState, world: &CheckWorld<'_, '_, 
         check_pos_scalars(state, world, expr, receiver, span);
         return;
     }
+    if key == "text::Pos::bytes" {
+        if state.inside_an_action.is_some() && check_pos_text_of(&state, world, receiver).is_none() { state.facts.pos_input_bytes.insert(id_of(expr) as i64); }
+        return;
+    }
     if key == "str::before" || key == "str::after" || key == "str::between" || key == "str::split_at" {
         let mut proven = !args.is_empty();
         for arg in args.iter() { if !check_pos_in_text(state, world, receiver, arg, "cut", span) { proven = false; } }

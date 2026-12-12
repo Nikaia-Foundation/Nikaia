@@ -2273,6 +2273,15 @@ fn check_pos_call(
 		check_pos_scalars(state, world, expr, receiver, span)
 		return
 	}
+	// **A position's bytes count from its input's start** (ADR-text-positions-v3
+	// D11): in a grammar's action, a position the compiler cannot follow is one
+	// of the input (D7), whose start a `@stream` step's window does not hold.
+	if key == "text::Pos::bytes" {
+		if state.inside_an_action != null && check_pos_text_of(state, world, receiver) == null {
+			state.facts.pos_input_bytes.insert(id_of(expr) as i64)
+		}
+		return
+	}
 	if key == "str::before"
 		|| key == "str::after"
 		|| key == "str::between"

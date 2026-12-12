@@ -2893,16 +2893,17 @@ fn kind_of(n: ref Node) -> String sync {
 	}
 }
 
-// A scalar's value: for a double-quoted one what the grammar decoded (D11);
-// line folding (YAML 1.2.2 6.5) and `''` of a plain or a single-quoted one,
-// computed on request. Both kinds flow into the result, so it is mixed
-// (ADR-text-representation-v2 D22): where nothing is folded or decoded it is
-// a view of the input, and an event's `text` copies nothing (#2417).
+// A scalar's value: for a double-quoted one what the grammar decoded (D11),
+// handed back as the scalar holds it, not copied; line folding (YAML 1.2.2
+// 6.5) and `''` of a plain or a single-quoted one, computed on request. Both
+// kinds flow into the result, so it is mixed (ADR-text-representation-v2
+// D22): where nothing is folded it is a view of the input or of the decoded
+// value, and neither is copied (#2417).
 pub fn text(s: ref Scalar) -> String sync {
 	return match s.style {
 		Style::Plain => fold(s.raw, false)
 		Style::Single => fold(s.raw, true)
-		Style::Double => s.value.clone()
+		Style::Double => s.value
 		Style::Literal => block(s.raw, s.indent, s.chomp, false)
 		Style::Folded => block(s.raw, s.indent, s.chomp, true)
 	}

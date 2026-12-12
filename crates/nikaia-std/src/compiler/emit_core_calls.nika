@@ -6964,6 +6964,16 @@ impl EmitState {
 		// **A position's scalars are counted in its text** (ADR-text-positions-v3
 		// D11): the one the checker followed it to (D5), or in a grammar's
 		// action the input (D7).
+		// Its bytes in a grammar's action count from the input's start, before
+		// a `@stream` step's window (D11).
+		if name == "bytes"
+			&& args.len() == 0
+			&& self.facts.pos_input_bytes.contains(node_key(node)) {
+				out.push("nikaia_std::grammar::position_bytes(_state.origin, ")
+				self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)
+				out.push(")")
+				return
+			}
 		if name == "scalars" && args.len() == 0 {
 			if self.facts.pos_input_scalars.contains(node_key(node)) {
 				out.push("nikaia_std::grammar::position_scalars(input, ")

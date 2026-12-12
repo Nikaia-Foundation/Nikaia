@@ -428,6 +428,10 @@ pub struct CheckFacts {
 	pub lent_coalesces: collections::BTreeMap[i64, String],
 	pub plain_reaches: collections::BTreeSet[i64],
 	pub copied_jump_reads: collections::BTreeSet[i64],
+	/// **A call whose value is `never`** (ADR-never-v1 D4), by its id: below
+	/// it hands back `nikaia_std::Never` unless its callee is Rust's `-> !`,
+	/// and `.absurd()` after it is the jump. The prelude's `panic` is not one.
+	pub never_values: collections::BTreeSet[i64],
 	/// `let mut x = m[k] ?? <jump>` over a `mut` place, by the `??`'s id: `x`
 	/// is a mutable view of the entry (#816), lowered to `index::get_mut`;
 	/// the text is what lends the place: `&mut ` for a local or a field, and
@@ -727,6 +731,10 @@ pub struct CheckFacts {
 	/// (ADR-text-positions-v3 D7, D11), by the call: counted in the input the
 	/// action's rule reads.
 	pub pos_input_scalars: collections::BTreeSet[i64],
+	/// **`p.bytes()` in a grammar's action of a position of the input**
+	/// (ADR-text-positions-v3 D7, D11), by the call: counted from the start of
+	/// the input, which in a `@stream` step lies before the step's window.
+	pub pos_input_bytes: collections::BTreeSet[i64],
 	/// **A position is a view of its text while it is used** (ADR-text-positions-v3
 	/// D9, #2523): by the first byte of the `let` that binds one, the name
 	/// and the text it belongs to; by the first byte of a function, each
@@ -1443,6 +1451,7 @@ impl CheckFacts {
 			lent_coalesces: collections::BTreeMap(),
 			plain_reaches: collections::BTreeSet(),
 			copied_jump_reads: collections::BTreeSet(),
+			never_values: collections::BTreeSet(),
 			mut_view_reads: collections::BTreeMap(),
 			mut_view_gets: collections::BTreeSet(),
 			view_coalesces: collections::BTreeSet(),
@@ -1525,6 +1534,7 @@ impl CheckFacts {
 			pos_moves: collections::BTreeMap(),
 			pos_cursor_moves: collections::BTreeSet(),
 			pos_input_scalars: collections::BTreeSet(),
+			pos_input_bytes: collections::BTreeSet(),
 			pos_views: collections::BTreeMap(),
 			text_given: collections::BTreeMap(),
 			pos_cuts: collections::BTreeSet(),

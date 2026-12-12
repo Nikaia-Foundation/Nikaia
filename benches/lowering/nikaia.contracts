@@ -1070,11 +1070,12 @@ signature = "(mut s: Scalar) -> String"
 pub = true
 sync = true
 returns = "ref(s)"
+keeps = ["s"]
 mixed = ["<result>"]
 panics = true
 touches = []
 views = ["s: borrowed", "<result>: borrowed"]
-signature = "(s: ref Scalar) -> String"
+signature = "(keep s: ref Scalar) -> String"
 
 [fn."uri_decoded"]
 sync = true
