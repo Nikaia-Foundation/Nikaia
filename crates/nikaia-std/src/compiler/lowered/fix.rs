@@ -87,7 +87,7 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
             let mut broke = false;
             if part.line >= 0 && start <= size {
                 let from = fix_blanks_before(source, start);
-                if from > 0 && from <= size && *unsafe { nikaia_std::proven::read(&source.as_bytes(), (nikaia_std::proven::sub::<i64>(from, 1)) as usize) } != 10 {
+                if from > 0 && *nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(from, 1) })) != 10 {
                     text = format!("\n{}{}", fix_indent(source, edit.span.start as i64, part.line), part.text);
                     start = from;
                     broke = true;
@@ -167,14 +167,8 @@ pub(crate) fn fix_diff(path: &str, old: &str, new: &str) -> String {
             b = now.len() as i64;
         }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("@@ -{},{} +{},{} @@\n", unsafe { nikaia_std::proven::add::<i64>(i, 1) }, unsafe { nikaia_std::proven::sub::<i64>(a, i) }, unsafe { nikaia_std::proven::add::<i64>(j, 1) }, unsafe { nikaia_std::proven::sub::<i64>(b, j) })); };
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match was.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(i); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_count_2: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(a, i) }); for __nikaia_item in __nikaia_cursor {
-            if __nikaia_count_2 == 0 { break; } __nikaia_count_2 -= 1; let line = __nikaia_item; 
-            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("-{}\n", line)); };
-        } } } }
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match now.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(j); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_count_2: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(b, j) }); for __nikaia_item in __nikaia_cursor {
-            if __nikaia_count_2 == 0 { break; } __nikaia_count_2 -= 1; let line = __nikaia_item; 
-            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("+{}\n", line)); };
-        } } } }
+        for k in i..a { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("-{}\n", *unsafe { nikaia_std::proven::read(&was, (k) as usize) })); }; }
+        for k in j..b { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("+{}\n", *unsafe { nikaia_std::proven::read(&now, (k) as usize) })); }; }
         i = a;
         j = b;
     }
@@ -184,7 +178,7 @@ pub(crate) fn fix_diff(path: &str, old: &str, new: &str) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn fix_same_from(was: &[&str], a: i64, now: &[&str], b: i64) -> bool {
-    if a < 0 || b < 0 || a >= was.len() as i64 || b >= now.len() as i64 { return a == was.len() as i64 && b == now.len() as i64; }
+    if a == was.len() as i64 || b == now.len() as i64 { return a == was.len() as i64 && b == now.len() as i64; }
     *unsafe { nikaia_std::proven::read(&was, (a) as usize) } == *unsafe { nikaia_std::proven::read(&now, (b) as usize) }
 }
 
@@ -215,10 +209,10 @@ pub(crate) fn fix_indent(source: &str, at: i64, deeper: i64) -> String {
 #[inline(always)]
 pub(crate) fn fix_line_of(source: &str, at: i64) -> i64 {
     let mut line: i64 = 1;
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match source.bytes() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(at); for __nikaia_item in __nikaia_cursor {
-        if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let b = __nikaia_item; 
+    for b in nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(0..at)).iter() {
+        let b = nikaia_std::num::value(b);
         if b == 10 { line += 1; }
-    } } } }
+    }
     line
 }
 

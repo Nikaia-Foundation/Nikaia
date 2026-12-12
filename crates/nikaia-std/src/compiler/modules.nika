@@ -1410,10 +1410,9 @@ fn modules_one_namespace[H: ModulesHost](units: ref Vec[ModulesUnit], host: ref 
 		host.declared(unit.parsed)
 	}).collect()
 	let (at, finding) = declared_once(paths, declared) ?? return
-	let unit = units.get(at) ?? return
 	throw ModulesRefusal::Found {
-		path: unit.path.display(),
-		source: unit.source.clone(),
+		path: paths[at].clone(),
+		source: units[at].source.clone(),
 		finding: finding,
 	}
 }

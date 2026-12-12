@@ -749,8 +749,7 @@ impl ProverState {
 			// D2, D3): the guard, taking it as a parameter of `main`, whose
 			// preconditions are checked where the words arrive, or the
 			// `[trust]` line that says the operator chose them (ADR-trust-v1).
-			let from_the_command_line = (outside_unmarked(scope.sources[first]?.clone()) ?? "")
-				== "cli::args"
+			let from_the_command_line = (scope.sources[first]?.clone() ?? "") == "cli::args"
 			let help = if from_the_command_line {
 				f"{guard} Or take the word as a parameter of `main`: an `assert` about it there is checked where the words arrive (ADR-cli-v1 D4). Or write `args = true` under `[trust]` in the program's nikaia.toml where the operator chooses the command line."
 			} else {
@@ -1130,7 +1129,6 @@ impl ProverState {
 		args: ref Vec[Expr],
 		span: Span,
 		scope: ref ProverScope,
-		at: ref ProverWhere,
 		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 		model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 		mut outside: collections::BTreeMap[(i64, String), OutsideIndex],
@@ -1146,12 +1144,6 @@ impl ProverState {
 				if scope.tainted.contains(name) {
 					tainted = true
 				}
-			}
-			// In a function a caller hands data from outside, a check its
-			// parameters state is carried to that caller and asked there
-			// (#1778), as `an_unwritten_check` carries it.
-			if tainted && self.carried_to_caller(arena, goal, scope, at) {
-				continue
 			}
 			// **Data from outside reaches the check** (ADR-prover-refusals-v1 D6): proved
 			// at this call, or refused, `NK1302`.
@@ -1235,24 +1227,6 @@ impl ProverState {
 		return findings
 	}
 
-	/// Whether `goal`, at a call in a function a caller hands data from
-	/// outside, is stated over that function's parameters, so that caller
-	/// is asked it (#1778).
-	fn carried_to_caller(
-		ref self,
-		mut arena: logic::TermArena,
-		goal: i64,
-		scope: ref ProverScope,
-		at: ref ProverWhere,
-	) -> bool {
-		let owner = carrying_function(at.function) ?? return false
-		if at.lambda || !self.outside.entered.contains_key(owner) {
-			return false
-		}
-		return scope.precondition_at(arena, goal, at.params) != null
-			|| scope.claim_at_entry(arena, goal, at.params) != null
-	}
-
 	/// **A check nobody writes in a callee, at a call that hands it data
 	/// from outside the program** (ADR-prover-refusals-v1 D6, D7): proved here from what
 	/// is known - the guard where the value arrived - or refused, `NK1302`,
@@ -1282,7 +1256,7 @@ impl ProverState {
 				break
 			}
 		}
-		let source = outside_unmarked(scope.sources[first]?.clone())
+		let source = scope.sources[first]?.clone()
 		// **What became of it, for `--bounds`** (ADR-prover-refusals-v1 D10), by the call
 		// and the index as this call reaches it.
 		let mut written = f"`{check.written}` in `{callee}`"
@@ -1373,11 +1347,8 @@ impl ProverState {
 		}
 		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 		arena.variables(check.term, names)
-		// In a function a caller hands data from outside, a check over what
-		// it was handed is carried to that call (#1778).
-		let entered = self.outside.entered.contains_key(owner)
 		for name in names {
-			if scope.tainted.contains(name) && !entered {
+			if scope.tainted.contains(name) {
 				return
 			}
 		}

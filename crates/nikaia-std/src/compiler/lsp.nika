@@ -509,7 +509,7 @@ fn lsp_uri_of(path: ref String, uris: ref collections::BTreeMap[String, String])
 /// `.`, `_`, `~` and `/` written as `%XX` (RFC 3986 2.3).
 fn lsp_path_uri(path: ref String) -> String {
 	let mut out: String = "file://"
-	let digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F']
+	let digits: Vec[scalar] = "0123456789ABCDEF".scalars.collect()
 	for b in path.bytes() {
 		let d = b as i64
 		let kept = (d >= 48 && d <= 57)

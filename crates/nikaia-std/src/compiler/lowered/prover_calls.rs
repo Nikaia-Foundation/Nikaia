@@ -277,17 +277,6 @@ pub(crate) fn config_from_outside(config: &[ConfigArg], tainted: &collections::B
     false
 }
 
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn outside_entered_mark() -> String { String::from("entered ") }
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn outside_unmarked(source: Option<&str>) -> Option<String> {
-    let text = match source { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(nikaia_std::block::Text::from(nikaia_std::index::or(text.strip_prefix(&*outside_entered_mark()), || std::convert::AsRef::<str>::as_ref(text)).to_string()))
-}
-
 pub(crate) fn outside_source(expr: &Expr, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
     match expr {
         Expr::Variable(name, _) => {
@@ -623,12 +612,10 @@ pub struct ProverOutside {
     pub operand_valued: collections::BTreeSet<String>,
     pub starts: collections::BTreeMap<String, i64>,
     pub unstarted: collections::BTreeSet<String>,
-    pub entered: collections::BTreeMap<String, collections::BTreeMap<String, String>>,
-    pub params_of: collections::BTreeMap<String, Vec<String>>,
 }
 
 impl ProverOutside {
-    pub fn nothing() -> ProverOutside { ProverOutside { results: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), valued: collections::BTreeSet::new(), leads: collections::BTreeMap::new(), operand_valued: collections::BTreeSet::new(), starts: collections::BTreeMap::new(), unstarted: collections::BTreeSet::new(), entered: collections::BTreeMap::new(), params_of: collections::BTreeMap::new() } }
+    pub fn nothing() -> ProverOutside { ProverOutside { results: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), valued: collections::BTreeSet::new(), leads: collections::BTreeMap::new(), operand_valued: collections::BTreeSet::new(), starts: collections::BTreeMap::new(), unstarted: collections::BTreeSet::new() } }
     pub(crate) fn proved_result(&self, key: &str) -> bool { self.returning.contains(nikaia_std::index::as_text(&key)) && !self.valued.contains(nikaia_std::index::as_text(&key)) }
     pub fn operand_result(&self, key: &str) -> bool { self.returning.contains(nikaia_std::index::as_text(&key)) && !self.operand_valued.contains(nikaia_std::index::as_text(&key)) }
     pub fn start_of(&self, key: &str) -> Option<i64> {
@@ -660,7 +647,7 @@ impl ProverOutside {
 }
 
 pub(crate) fn prover_outside(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> ProverOutside {
-    let mut found = ProverOutside { results: state.outside.results.copy_owned(), fields: state.outside.fields.copy_owned(), returning: collections::BTreeSet::new(), valued: collections::BTreeSet::new(), leads: collections::BTreeMap::new(), operand_valued: collections::BTreeSet::new(), starts: collections::BTreeMap::new(), unstarted: collections::BTreeSet::new(), entered: state.outside.entered.copy_owned(), params_of: prover_private_params(program, words) };
+    let mut found = ProverOutside { results: state.outside.results.copy_owned(), fields: state.outside.fields.copy_owned(), returning: collections::BTreeSet::new(), valued: collections::BTreeSet::new(), leads: collections::BTreeMap::new(), operand_valued: collections::BTreeSet::new(), starts: collections::BTreeMap::new(), unstarted: collections::BTreeSet::new() };
     let leaving = ProverLeaving::of(program, own, words);
     let mut nodes: Vec<&Expr> = vec![];
     let mut blocks: Vec<&Block> = vec![];
@@ -675,67 +662,6 @@ pub(crate) fn prover_outside(program: &Program, words: &winnow_grammar::Interner
         }
     }
     found
-}
-
-pub(crate) fn prover_private_params(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<String>> {
-    let mut found: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    for item in program.items.iter() {
-        match &item.node {
-            Item::Fn { name, args, receiver, is_public, .. } => {
-                let is_public = *is_public; let name = *name;
-                let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if !is_public && receiver.is_none() {
-                    let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { nikaia_std::block::Text::from(words.resolve(arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                    found.insert(nikaia_std::block::Text::from(words.resolve(symbol).to_string()), params);
-                }
-            },
-            Item::Impl { methods, target, trait_name, .. } => {
-                let trait_name = *trait_name;
-                if trait_name.is_some() { continue; }
-                let owner = words.resolve(target.name);
-                for method in methods.iter() {
-                    match &method.node {
-                        Item::Fn { name, args, is_public, .. } => {
-                            let is_public = *is_public; let name = *name;
-                            let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            if !is_public {
-                                let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { nikaia_std::block::Text::from(words.resolve(arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                                found.insert(format!("{}::{}", owner, words.resolve(symbol)), params);
-                            }
-                        },
-                        _ => { },
-                    }
-                }
-            },
-            _ => { },
-        }
-    }
-    found
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_outside_entered(found: &mut ProverOutside, callee: &str, args: &[Expr], tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
-    let params = match match found.params_of.get(nikaia_std::index::as_text(&callee)) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let mut seeds = nikaia_std::index::or(match found.entered.get(nikaia_std::index::as_text(&callee)) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || collections::BTreeMap::new().into()); #[allow(clippy::redundant_locals)] let params = params;
-    let mut added = false;
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
-        if at >= params.len() as i64 { break; }
-        let param = nikaia_std::index::get(&params, nikaia_std::index::at(at));
-        if seeds.contains_key(nikaia_std::index::as_text(&param)) { continue; }
-        if from_outside(arg, tainted, words, library, state, &mut *holes_of) {
-            let source = nikaia_std::index::or(outside_source(arg, tainted, sources, words, library, state, &mut *holes_of), || nikaia_std::block::Text::from(param.to_string()).into());
-            seeds.insert(nikaia_std::block::Text::from(param.to_string()), source);
-            added = true;
-        }
-    } } } }
-    if added { found.entered.insert(nikaia_std::block::Text::from(callee.to_string()), seeds); }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -755,22 +681,6 @@ pub(crate) fn prover_outside_function<'a>(found: &mut ProverOutside, item: &'a S
                 let mut proof = OutsideProof::of(args, receiver.is_some(), here.clone(), ret_type.is_some(), words);
                 prover_outside_block(found, body, &key, ret_type.is_some(), &mut tainted, &mut sources, &mut proof, words, library, state, &mut *holes_of, nodes, blocks);
             }
-            let seeds = match match found.entered.get(nikaia_std::index::as_text(&key)) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            } { Some(__nikaia_value) => __nikaia_value, None => return };
-            let mut scratch = found.clone();
-            let mut seeded: collections::BTreeSet<String> = collections::BTreeSet::new();
-            let mut seeded_sources: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-            for (param, source) in seeds.iter() {
-                seeded.insert(nikaia_std::block::Text::from(param.to_string()));
-                seeded_sources.insert(nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::Text::from(source.to_string()));
-            }
-            for _ in 0..2 {
-                let mut proof = OutsideProof::of(args, receiver.is_some(), here.clone(), ret_type.is_some(), words);
-                prover_outside_block(&mut scratch, body, &key, ret_type.is_some(), &mut seeded, &mut seeded_sources, &mut proof, words, library, state, &mut *holes_of, nodes, blocks);
-            }
-            found.entered = scratch.entered;
         },
         _ => { },
     }
@@ -1713,19 +1623,6 @@ pub(crate) fn always_leaves(block: &Block, leaving: &ProverLeaving, words: &winn
 #[inline(always)]
 pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &str, tainted: &collections::BTreeSet<String>, sources: &collections::BTreeMap<String, String>, proof: &OutsideProof, words: &winnow_grammar::InternerContext, library: &Ledger, state: &ProverState, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) {
     match expr {
-        Expr::Call { func, args, .. } => {
-            let func = nikaia_std::boxed::open(func);
-            let callee = match outside_source_named(func, words) { Some(__nikaia_value) => __nikaia_value, None => return };
-            prover_outside_entered(found, &callee, args, tainted, sources, words, library, state, &mut *holes_of);
-        },
-        Expr::MethodCall { receiver, args, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver);
-            let callee = match match state.method_callees.get(&(id_of(receiver) as i64)) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            } { Some(__nikaia_value) => __nikaia_value, None => return };
-            prover_outside_entered(found, &callee, args, tainted, sources, words, library, state, &mut *holes_of);
-        },
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
             let returned = match value { Some(__nikaia_value) => __nikaia_value, None => return };

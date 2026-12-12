@@ -316,14 +316,6 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                     prover_dependency_fields(walk, &mut scope, &mut params, &arg_name, ty, Some(body), program, words, own, library);
                 }
             }
-            let entered = nikaia_std::index::or(match walk.state.outside.entered.get(nikaia_std::index::or(key.as_deref(), || "")) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            }, || collections::BTreeMap::new().into());
-            for (param, source) in entered.iter() {
-                scope.tainted.insert(nikaia_std::block::Text::from(param.to_string()));
-                scope.sources.insert(nikaia_std::block::Text::from(param.to_string()), format!("{}{}", outside_entered_mark(), source));
-            }
             let mut unchanged: collections::BTreeSet<String> = collections::BTreeSet::new();
             for arg in args.iter() { if !arg.mutable { unchanged.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } }
             prover_entry_properties(walk, &mut scope, &mut params, &unchanged, body, program, words);
@@ -412,10 +404,7 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
             prover_carry_fills(scope, &carried_fills);
             carried_kept = carried == scope.carried && carried_from == scope.carried_from;
         }
-        if prover_handed_any(&scope) {
-            let own = prover_unentered(&scope);
-            raw_sink_option_list(walk, &stmt.node, &own, words, library, &mut &mut *holes_of, &mut &mut *ask, &mut &mut *written_of);
-        } else { raw_sink_option_list(walk, &stmt.node, &scope, words, library, &mut &mut *holes_of, &mut &mut *ask, &mut &mut *written_of); }
+        raw_sink_option_list(walk, &stmt.node, &scope, words, library, &mut &mut *holes_of, &mut &mut *ask, &mut &mut *written_of);
         if prover_stmt(walk, stmt, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition) { return true; }
         let changes = match &stmt.node {
             Stmt::Expr(_) => true,
@@ -1452,19 +1441,10 @@ pub(crate) fn prover_carry_fills(scope: &mut ProverScope, fills: &collections::B
     }
 }
 
-pub(crate) fn prover_whole_element(walk: &mut ProverWalk, inner: &mut ProverScope, name: &str, ty: &str) {
+pub(crate) fn prover_whole_element(walk: &mut ProverWalk, inner: &mut ProverScope, name: &str, unsigned: bool) {
     inner.ints.insert(nikaia_std::block::Text::from(name.to_string()));
     inner.loose.insert(nikaia_std::block::Text::from(name.to_string()));
-    if ty.starts_with('u') { inner.not_negative(&mut walk.arena, name); }
-    if prover_proof_window(ty) != "" { return; }
-    let (lo, hi) = match prover_stated_range(ty) { Some(__nikaia_value) => __nikaia_value, None => return };
-    let n = walk.arena.var(name);
-    let low = walk.arena.int(lo);
-    inner.facts.push(walk.arena.le(low, n));
-    if hi.is_some() {
-        let high = walk.arena.int(nikaia_std::index::or(hi, || 0));
-        inner.facts.push(walk.arena.le(n, high));
-    }
+    if unsigned { inner.not_negative(&mut walk.arena, name); }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1570,10 +1550,10 @@ pub(crate) fn prover_for(walk: &mut ProverWalk, bindings: &[winnow_grammar::Symb
             None => { },
             Some(element) => {
                 if has_a_length(element) { inner.has_length(&mut walk.arena, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), None); } else if is_whole_number(element) {
-                    let ty = nikaia_std::block::Text::from(element.to_string());
+                    let unsigned = element.starts_with('u');
                     match iter {
                         Expr::Range { .. } => { },
-                        _ => { prover_whole_element(walk, &mut inner, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), &ty); },
+                        _ => { prover_whole_element(walk, &mut inner, words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }), unsigned); },
                     }
                 } else {
                     let kind = nikaia_std::block::Text::from(element.to_string());
@@ -2355,10 +2335,7 @@ pub(crate) fn prover_calls_in(walk: &mut ProverWalk, expr: &Expr, span: Span, sc
             let callee = prover_called(func, words, &mut &mut *unaliased);
             if callee.is_some() {
                 prover_a_call(walk, nikaia_std::index::or(callee.as_deref(), || ""), node_key(expr), args, config, span, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
-                if prover_handed_any(scope) {
-                    let own = prover_unentered(scope);
-                    prover_raw_sink(walk, nikaia_std::index::or(callee.as_deref(), || ""), args, config, span, &own, at, program, words, library, &mut &mut *holes_of, &mut &mut *ask, &mut &mut *written_of);
-                } else { prover_raw_sink(walk, nikaia_std::index::or(callee.as_deref(), || ""), args, config, span, scope, at, program, words, library, &mut &mut *holes_of, &mut &mut *ask, &mut &mut *written_of); }
+                prover_raw_sink(walk, nikaia_std::index::or(callee.as_deref(), || ""), args, config, span, scope, at, program, words, library, &mut &mut *holes_of, &mut &mut *ask, &mut &mut *written_of);
             }
         },
         _ => { },
@@ -2474,7 +2451,7 @@ pub(crate) fn prover_unwritten_check(walk: &mut ProverWalk, expr: &Expr, span: S
                 },
                 _ => { },
             }
-            if from_outside(index, &scope.tainted, words, library, &walk.state, &mut *holes_of) && !prover_entered_carried(walk, base, index, scope, at, words) {
+            if from_outside(index, &scope.tainted, words, library, &walk.state, &mut *holes_of) {
                 if !walk.state.collecting { prover_outside_index(walk, expr, base, index, span, scope, words, library, &mut *holes_of, &mut *ask, &mut *model, &mut *written_of); }
                 return;
             }
@@ -2502,7 +2479,7 @@ pub(crate) fn prover_unwritten_check(walk: &mut ProverWalk, expr: &Expr, span: S
                     let left = from_outside(lhs, &scope.tainted, words, library, &walk.state, &mut *holes_of);
                     if left || from_outside(rhs, &scope.tainted, words, library, &walk.state, &mut *holes_of) {
                         let goal = prover_overflow_goal(walk, expr, op_at.start as i64, scope, words);
-                        if left { prover_outside_operation(walk, expr, lhs, goal, op_at.start as i64, &span, scope, words, library, &mut *holes_of, &mut *ask, &mut *written_of, at); } else { prover_outside_operation(walk, expr, rhs, goal, op_at.start as i64, &span, scope, words, library, &mut *holes_of, &mut *ask, &mut *written_of, at); }
+                        if left { prover_outside_operation(walk, expr, lhs, goal, op_at.start as i64, &span, scope, words, library, &mut *holes_of, &mut *ask, &mut *written_of); } else { prover_outside_operation(walk, expr, rhs, goal, op_at.start as i64, &span, scope, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
                     }
                 }
                 prover_overflow_check(walk, expr, op_at.start as i64, span, scope, at, words, &mut *ask, &mut *model, &mut *written_of);
@@ -2515,7 +2492,7 @@ pub(crate) fn prover_unwritten_check(walk: &mut ProverWalk, expr: &Expr, span: S
             }
             if !walk.state.collecting && from_outside(rhs, &scope.tainted, words, library, &walk.state, &mut *holes_of) {
                 let goal = prover_division_goal(walk, lhs, rhs, op_at.start as i64, scope, words);
-                prover_outside_operation(walk, expr, rhs, goal, op_at.start as i64, &span, scope, words, library, &mut *holes_of, &mut *ask, &mut *written_of, at);
+                prover_outside_operation(walk, expr, rhs, goal, op_at.start as i64, &span, scope, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
             }
             let d = match lin_term(rhs, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return };
             if walk.arena.constant(d).is_some() { return; }
@@ -2531,26 +2508,6 @@ pub(crate) fn prover_unwritten_check(walk: &mut ProverWalk, expr: &Expr, span: S
         },
         _ => { },
     }
-}
-
-pub(crate) fn prover_entered_carried(walk: &mut ProverWalk, base: &Expr, index: &Expr, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext) -> bool {
-    if !walk.state.outside.entered.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(at.function.as_deref(), || "")))) { return false; }
-    match index {
-        Expr::Range { .. } => { return false; },
-        _ => { },
-    }
-    let i = match lin_term(index, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, scope, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let n = match prover_length_of(walk, base, scope, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let zero = walk.arena.int(0);
-    let from = walk.arena.le(zero, i);
-    let below = walk.arena.lt(i, n);
-    let goal = walk.arena.and(vec![from, below]);
-    prover_goal_carried(walk, goal, scope, at)
-}
-
-pub(crate) fn prover_goal_carried(walk: &mut ProverWalk, goal: i64, scope: &ProverScope, at: &ProverWhere) -> bool {
-    if !walk.state.outside.entered.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(at.function.as_deref(), || "")))) { return false; }
-    scope.precondition_at(&mut walk.arena, goal, &at.params).is_some() || scope.claim_at_entry(&mut walk.arena, goal, &at.params).is_some()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2594,7 +2551,7 @@ pub(crate) fn prover_outside_index(walk: &mut ProverWalk, expr: &Expr, base: &Ex
         },
     }
     let first = prover_outside_name(&walk, goal, index, scope, words, &mut *written_of);
-    let source = outside_unmarked((outside_source(index, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of)).as_deref());
+    let source = outside_source(index, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of);
     if goal.is_some() && prover_proves_here(walk, nikaia_std::index::or(goal, || 0), scope, &mut *ask) {
         ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, false, true, "", -1) });
         return;
@@ -2616,25 +2573,6 @@ pub(crate) fn prover_outside_index(walk: &mut ProverWalk, expr: &Expr, base: &Ex
         }
     } else { notes.push(format!("The prover cannot state `{}` here: a part of it is not a whole number it reads.", holds)); }
     walk.findings.push(Finding { code: String::from("NK1302"), span, message: format!("`{}` is not proved in bounds, and `{}` comes from outside the program.", written_of(expr), first), notes, help: Some(outside_help(&first, &guard)), warning: false, labels: vec![] });
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[inline(always)]
-pub(crate) fn prover_handed_any(scope: &ProverScope) -> bool {
-    let mark = outside_entered_mark();
-    for (name, source) in scope.sources.iter() { if source.starts_with(&*mark) && scope.tainted.contains(nikaia_std::index::as_text(&name)) { return true; } }
-    false
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-#[inline(always)]
-pub(crate) fn prover_unentered(scope: &ProverScope) -> ProverScope {
-    let mark = outside_entered_mark();
-    let mut own = scope.clone();
-    for (name, source) in scope.sources.iter() { if source.starts_with(&*mark) { own.tainted.remove(nikaia_std::index::as_text(&name)); } }
-    own
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3937,10 +3875,9 @@ pub(crate) fn prover_outside_record(walk: &mut ProverWalk, span: &Span, written:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_outside_operation(walk: &mut ProverWalk, expr: &Expr, reached: &Expr, goal: Option<i64>, site: i64, span: &Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String, at: &ProverWhere) {
-    if goal.is_some() && prover_goal_carried(walk, nikaia_std::index::or(goal, || 0), scope, at) { return; }
+pub(crate) fn prover_outside_operation(walk: &mut ProverWalk, expr: &Expr, reached: &Expr, goal: Option<i64>, site: i64, span: &Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut impl FnMut(&Expr) -> String) {
     let first = prover_outside_name(&walk, goal, reached, scope, words, &mut *written_of);
-    let source = outside_unmarked((outside_source(reached, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of)).as_deref());
+    let source = outside_source(reached, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of);
     if goal.is_some() && prover_proves_here(walk, nikaia_std::index::or(goal, || 0), scope, &mut *ask) {
         ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, true, true, "", site) });
         return;
@@ -4299,7 +4236,7 @@ pub(crate) fn prover_a_call(walk: &mut ProverWalk, callee: &str, call: i64, args
     if (walk.findings.len() as i64) == told && !walk.state.collecting && walk.state.unwritten.contains_key(nikaia_std::index::as_text(&callee)) {
         let function = match free_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return };
         let all = arguments_in_order(&function, args, config, words);
-        prover_unwritten_call(walk, callee, &function.params, &all, span, scope, at, words, &mut *ask, &mut *model);
+        prover_unwritten_call(walk, callee, &function.params, &all, span, scope, words, &mut *ask, &mut *model);
     }
 }
 
@@ -4373,7 +4310,7 @@ pub(crate) fn prover_a_method_call(walk: &mut ProverWalk, receiver: &Expr, metho
         let found = match pre { Some(__nikaia_value) => __nikaia_value, None => return };
         prover_record_call(walk, &callee, &params, &found.claims, &all, None, span, scope, at, words, &mut *ask, &mut *model, &mut *escape, &mut *written_of);
     }
-    if walk.state.collecting { walk.state.carry_unwritten(&mut walk.arena, words, &callee, &params, &all, span, scope, at, &mut *ask, &mut *model); } else if (walk.findings.len() as i64) == told { prover_unwritten_call(walk, &callee, &params, &all, span, scope, at, words, &mut *ask, &mut *model); }
+    if walk.state.collecting { walk.state.carry_unwritten(&mut walk.arena, words, &callee, &params, &all, span, scope, at, &mut *ask, &mut *model); } else if (walk.findings.len() as i64) == told { prover_unwritten_call(walk, &callee, &params, &all, span, scope, words, &mut *ask, &mut *model); }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4414,7 +4351,7 @@ pub(crate) fn prover_a_call_on(walk: &mut ProverWalk, receiver: &Expr, method: w
         let found = match pre { Some(__nikaia_value) => __nikaia_value, None => return };
         prover_record_call(walk, &callee, &params, &found.claims, &all, None, span, scope, at, words, &mut *ask, &mut *model, &mut *escape, &mut *written_of);
     }
-    if walk.state.collecting { walk.state.carry_unwritten(&mut walk.arena, words, &callee, &params, &all, span, scope, at, &mut *ask, &mut *model); } else if (walk.findings.len() as i64) == told { prover_unwritten_call(walk, &callee, &params, &all, span, scope, at, words, &mut *ask, &mut *model); }
+    if walk.state.collecting { walk.state.carry_unwritten(&mut walk.arena, words, &callee, &params, &all, span, scope, at, &mut *ask, &mut *model); } else if (walk.findings.len() as i64) == told { prover_unwritten_call(walk, &callee, &params, &all, span, scope, words, &mut *ask, &mut *model); }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4426,12 +4363,12 @@ pub(crate) fn prover_std_method_call(walk: &mut ProverWalk, callee: &str, call: 
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_unwritten_call(walk: &mut ProverWalk, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
+pub(crate) fn prover_unwritten_call(walk: &mut ProverWalk, callee: &str, params: &[String], args: &[Expr], span: Span, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) {
     let checks = match match *nikaia_std::index::get(&walk.state.unwritten, callee) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let found = walk.state.unwritten_call(&mut walk.arena, words, callee, params, &checks, args, span, scope, at, &mut *ask, &mut *model, &mut walk.outside);
+    let found = walk.state.unwritten_call(&mut walk.arena, words, callee, params, &checks, args, span, scope, &mut *ask, &mut *model, &mut walk.outside);
     walk.findings.extend(found);
 }
 

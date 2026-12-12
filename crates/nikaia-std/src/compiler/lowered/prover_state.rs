@@ -341,10 +341,10 @@ impl ProverState {
             if self.collecting { return outcome; }
             let first = nikaia_std::index::or(tainted_name, || "".into());
             let guard = format!("Check it where it arrives, with a guard the program handles: `throw BadInput({}) if !({})`, or `return … if !({})`. After that line, this `assert` is proved.", first, written, written);
-            let from_the_command_line = nikaia_std::index::or(outside_unmarked((match *nikaia_std::index::get(&scope.sources, &first) {
+            let from_the_command_line = nikaia_std::index::or(match *nikaia_std::index::get(&scope.sources, &first) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }).as_deref()), || "".into()) == "cli::args";
+            }, || "".into()) == "cli::args";
             let help = if from_the_command_line { format!("{} Or take the word as a parameter of `main`: an `assert` about it there is checked where the words arrive (ADR-cli-v1 D4). Or write `args = true` under `[trust]` in the program's nikaia.toml where the operator chooses the command line.", guard) } else { guard };
             outcome.findings.push(Finding { code: String::from("NK1202"), span, message: format!("`{}` is a claim about data from outside the program.", written), notes: vec![format!("`{}` comes from outside the program, so nothing the compiler can see says what it holds.", first), String::from("That it is wrong is a case the program has to handle, not a defect an `assert` catches.")], help: Some(help), warning: false, labels: vec![] });
             return outcome;
@@ -499,7 +499,7 @@ impl ProverState {
         GoalAtCall { goal, given_by, read }
     }
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn unwritten_call(&self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], checks: &[UnwrittenCheck], args: &[Expr], span: Span, scope: &ProverScope, at: &ProverWhere, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, outside: &mut collections::BTreeMap<(i64, String), OutsideIndex>) -> Vec<Finding> {
+    pub(crate) fn unwritten_call(&self, arena: &mut logic::TermArena, words: &winnow_grammar::InternerContext, callee: &str, params: &[String], checks: &[UnwrittenCheck], args: &[Expr], span: Span, scope: &ProverScope, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, outside: &mut collections::BTreeMap<(i64, String), OutsideIndex>) -> Vec<Finding> {
         let mut findings: Vec<Finding> = vec![];
         findings.reserve(checks.iter().size_hint().0); for check in checks.iter() {
             let at_call = self.goal_at_call(arena, words, params, check.term, args, scope);
@@ -508,7 +508,6 @@ impl ProverState {
             arena.variables(goal, &mut names);
             let mut tainted = false;
             for name in names.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { tainted = true; } }
-            if tainted && self.carried_to_caller(arena, goal, scope, at) { continue; }
             if tainted && check.index {
                 let found = self.outside_call(arena, callee, check, goal, &at_call, span, scope, &mut *ask, &mut *model, outside);
                 if found.is_some() { findings.push(match found { Some(__nikaia_value) => __nikaia_value, None => continue }); }
@@ -537,11 +536,6 @@ impl ProverState {
         }
         findings
     }
-    pub(crate) fn carried_to_caller(&self, arena: &mut logic::TermArena, goal: i64, scope: &ProverScope, at: &ProverWhere) -> bool {
-        let owner = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if at.lambda || !self.outside.entered.contains_key(nikaia_std::index::as_text(&owner)) { return false; }
-        scope.precondition_at(arena, goal, &at.params).is_some() || scope.claim_at_entry(arena, goal, &at.params).is_some()
-    }
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
     pub(crate) fn outside_call(&self, arena: &mut logic::TermArena, callee: &str, check: &UnwrittenCheck, goal: i64, at_call: &GoalAtCall, span: Span, scope: &ProverScope, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, outside: &mut collections::BTreeMap<(i64, String), OutsideIndex>) -> Option<Finding> {
@@ -554,10 +548,10 @@ impl ProverState {
                 break;
             }
         }
-        let source = outside_unmarked((match *nikaia_std::index::get(&scope.sources, &first) {
+        let source = match *nikaia_std::index::get(&scope.sources, &first) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }).as_deref());
+        };
         let mut written = format!("`{}` in `{}`", check.written, callee);
         if check.within != "" { written = format!("`{}` in `{}`, reached through `{}`", check.written, check.within, callee); }
         let at = span.start as i64;
@@ -596,8 +590,7 @@ impl ProverState {
         if at.lambda { return; }
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
         arena.variables(check.term, &mut names);
-        let entered = self.outside.entered.contains_key(nikaia_std::index::as_text(&owner));
-        for name in names.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) && !entered { return; } }
+        for name in names.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
         let carried = scope.precondition_at(arena, check.term, &at.params);
         if carried.is_none() && scope.claim_at_entry(arena, check.term, &at.params).is_none() { return; }
         if is_proved(&ask(&arena, &scope.facts, check.term)) || refuting_values(arena, &scope.facts, check.term, &mut *ask, &mut *model).is_some() { return; }

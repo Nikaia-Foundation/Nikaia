@@ -604,22 +604,6 @@ fn config_from_outside(
 }
 
 /// A call's callee as `std`'s ledger keys a source: a bare name, or a path.
-/// **The mark of a source a caller handed** (#1778): a parameter a caller
-/// fills with data from outside reads that source behind this mark, and
-/// so does each name filled from it, so the raw sinks leave it to their
-/// own check at the call (`raw_sink_carried_param`, ADR-raw-sinks-1) and only
-/// the bounds ask it in the callee. No source holds a space.
-fn outside_entered_mark() -> String sync {
-	return "entered "
-}
-
-/// **A source as the messages name it**: without the mark of
-/// `outside_entered_mark`.
-fn outside_unmarked(source: ref String?) -> String? sync {
-	let text = source ?? return null
-	return (text.strip_prefix(outside_entered_mark()) ?? text).clone()
-}
-
 /// **The source a value from outside reads** (ADR-prover-refusals-v1 D6), as the message
 /// of an index it reaches names it: the first call to an untrusted source
 /// inside it (`io::read_to_string`), or the source of a name in `tainted`
@@ -1305,15 +1289,6 @@ pub struct ProverOutside {
 	pub operand_valued: collections::BTreeSet[String],
 	pub starts: collections::BTreeMap[String, i64],
 	pub unstarted: collections::BTreeSet[String],
-	/// **The parameters a caller fills with data from outside**
-	/// (ADR-prover-refusals-v1 D6, #1778): for each private function or
-	/// method of the package, by its key, each such parameter and the source
-	/// of what it was handed. The walk reads them as outside data in the body.
-	pub entered: collections::BTreeMap[String, collections::BTreeMap[String, String]],
-	/// The parameters in order of each private function and inherent
-	/// method of the package, by its key, without the receiver: whom
-	/// `entered` may name.
-	pub params_of: collections::BTreeMap[String, Vec[String]],
 }
 
 impl ProverOutside {
@@ -1327,8 +1302,6 @@ impl ProverOutside {
 			operand_valued: collections::BTreeSet(),
 			starts: collections::BTreeMap(),
 			unstarted: collections::BTreeSet(),
-			entered: collections::BTreeMap(),
-			params_of: collections::BTreeMap(),
 		}
 	}
 
@@ -1412,8 +1385,6 @@ fn prover_outside(
 		operand_valued: collections::BTreeSet(),
 		starts: collections::BTreeMap(),
 		unstarted: collections::BTreeSet(),
-		entered: state.outside.entered.clone(),
-		params_of: prover_private_params(program, words),
 	}
 	let leaving = ProverLeaving::of(program, own, words)
 	// One list of nodes and one of blocks for the whole walk (#3327).
@@ -1454,89 +1425,6 @@ fn prover_outside(
 		}
 	}
 	return found
-}
-
-/// The parameters in order of each private free function of `program`, by
-/// its name, and of each private method of a type's own `impl`, by
-/// `Type::name`, without the receiver (#1778).
-fn prover_private_params(
-	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
-) -> collections::BTreeMap[String, Vec[String]] {
-	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
-	for item in program.items {
-		match item.node {
-			Item::Fn { name, args, receiver, is_public, .. } => {
-				let symbol = name ?? continue
-				if !is_public && receiver == null {
-					let params: Vec[String] = args.iter().map(fn(arg) {
-						words.resolve(arg.name).clone()
-					}).collect()
-					found.insert(words.resolve(symbol).clone(), params)
-				}
-			},
-			Item::Impl { methods, target, trait_name, .. } => {
-				if trait_name != null {
-					continue
-				}
-				let owner = words.resolve(target.name)
-				for method in methods {
-					match method.node {
-						Item::Fn { name, args, is_public, .. } => {
-							let symbol = name ?? continue
-							if !is_public {
-								let params: Vec[String] = args.iter().map(fn(arg) {
-									words.resolve(arg.name).clone()
-								}).collect()
-								found.insert(f"{owner}::{words.resolve(symbol)}", params)
-							}
-						},
-						else => {},
-					}
-				}
-			},
-			else => {},
-		}
-	}
-	return found
-}
-
-/// **A call that hands data from outside to a private function's
-/// parameter** (ADR-prover-refusals-v1 D6, #1778): the parameter is entered
-/// in `found.entered` with the argument's source, so the walk reads it as
-/// outside data in the callee's body.
-fn prover_outside_entered(
-	mut found: ProverOutside,
-	callee: ref String,
-	args: ref Vec[Expr],
-	tainted: ref collections::BTreeSet[String],
-	sources: ref collections::BTreeMap[String, String],
-	words: ref winnow_grammar::InternerContext,
-	library: ref Ledger,
-	state: ref ProverState,
-	holes_of: fn(ref Expr) -> Vec[Expr] sync,
-) {
-	let params = found.params_of.get(callee)?.clone() ?? return
-	let mut seeds = found.entered.get(callee)?.clone() ?? collections::BTreeMap()
-	let mut added = false
-	for (at, arg) in args.iter().enumerate() {
-		if at >= params.len() {
-			break
-		}
-		let param = params[at]
-		if seeds.contains_key(param) {
-			continue
-		}
-		if from_outside(arg, tainted, words, library, state, holes_of) {
-			let source = outside_source(arg, tainted, sources, words, library, state, holes_of)
-				?? param.clone()
-			seeds.insert(param.clone(), source)
-			added = true
-		}
-	}
-	if added {
-		found.entered.insert(callee.clone(), seeds)
-	}
 }
 
 /// One function or method of `owner`: its body read twice, so a binding a
@@ -1588,43 +1476,6 @@ fn prover_outside_function(
 					blocks,
 				)
 			}
-			// **Its parameters a caller fills with data from outside**
-			// (#1778): read once more with them tainted, for the calls they
-			// reach; only what that reading enters is kept, so a function
-			// does not hand back outside data for every caller.
-			let seeds = found.entered.get(key)?.clone() ?? return
-			let mut scratch = found.clone()
-			let mut seeded: collections::BTreeSet[String] = collections::BTreeSet()
-			let mut seeded_sources: collections::BTreeMap[String, String] = collections::BTreeMap()
-			for (param, source) in seeds {
-				seeded.insert(param.clone())
-				seeded_sources.insert(param.clone(), source.clone())
-			}
-			for _ in 0..<2 {
-				let mut proof = OutsideProof::of(
-					args,
-					receiver != null,
-					here.clone(),
-					ret_type != null,
-					words,
-				)
-				prover_outside_block(
-					scratch,
-					body,
-					key,
-					ret_type != null,
-					seeded,
-					seeded_sources,
-					proof,
-					words,
-					library,
-					state,
-					holes_of,
-					nodes,
-					blocks,
-				)
-			}
-			found.entered = scratch.entered
 		},
 		else => {},
 	}
@@ -3383,34 +3234,6 @@ fn prover_outside_expr(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) {
 	match expr {
-		Expr::Call { func, args, .. } => {
-			let callee = outside_source_named(func, words) ?? return
-			prover_outside_entered(
-				found,
-				callee,
-				args,
-				tainted,
-				sources,
-				words,
-				library,
-				state,
-				holes_of,
-			)
-		},
-		Expr::MethodCall { receiver, args, .. } => {
-			let callee = state.method_callees.get(id_of(receiver) as i64)?.clone() ?? return
-			prover_outside_entered(
-				found,
-				callee,
-				args,
-				tainted,
-				sources,
-				words,
-				library,
-				state,
-				holes_of,
-			)
-		},
 		Expr::Return(value, _) => {
 			let returned = value ?? return
 			prover_outside_result(
