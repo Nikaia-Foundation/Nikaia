@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1709 (Draft)
+**Version:** 0.0.1710 (Draft)
 **Date:** 2026-12-12
 
 ---
@@ -1185,7 +1185,7 @@ count. They offer lane by lane `wrapping_add`, `wrapping_sub`,
 (`NK1298`), and on `Fixed[u8, N]` `lookup(idx)`, lane `i` its lane `idx.lane(i)`, each index proved below `N` (`NK1298`), or `lookup_or_zero(idx)`, which answers 0 for an index outside ([ADR-377](adr/adr-377.md) D10), `dot_pairs(w)`, which multiplies lane by lane and adds each
 neighbouring pair into one lane of twice the width (`u8` by `i8` into `i16`,
 saturating, `i16` by `i16` into `i32`, wrapping), `widen` and `narrow_saturating`. A mask is read as
-positions: `first() -> i64?`, `positions() -> Seq[i64]` rising, `count()`,
+positions: `first() -> i64?`, `last() -> i64?`, `positions() -> Seq[i64]` rising, `count()`,
 `any()`, `all()`, and combined with `& | !`; each position is at least 0 and
 below the lane count, and a proof may use it. **Float lanes** (`f32`, `f64`, [ADR-377](adr/adr-377.md) D9) offer `+ - * /` lane by lane with the scalar's IEEE meaning, `sqrt`, `abs`, `min`, `max`, `select`, the comparisons, `min_lane` and `max_lane`, and on a `Fixed` `lane(i)`, `simd::Fixed.from([…])` and `sum()`, which adds neighbouring pairs to one lane in a fixed order; the integer operations are not theirs.
 

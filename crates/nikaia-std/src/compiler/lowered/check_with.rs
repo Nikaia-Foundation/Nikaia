@@ -98,5 +98,8 @@ impl CheckState {
         };
         self.findings.push(check_refusal("NK1133", span, format!("Nothing after `{}` in the same block can run.", word), vec![format!("`{}` takes no value, so `{} x` is two statements, and the second never runs.", word, word)], Some(format!("Delete it. To get a value out of the loop, assign to a `let` declared before it, or `return` the value if the function is done after the `{}`.", word))));
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn nothing_follows_a_leave(&mut self, what: &str, span: &Span) { self.findings.push(check_refusal("NK1133", span, format!("Nothing after {} in the same block can run.", what), vec![nikaia_std::block::Text::from("The statement before this one leaves the block on every path, so this one is never reached.")], Some(String::from("Delete it, or move it before the statement that leaves.")))); }
 }
 

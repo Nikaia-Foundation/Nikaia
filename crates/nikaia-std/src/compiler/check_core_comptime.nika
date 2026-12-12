@@ -179,7 +179,6 @@ fn check_core_comptime_value_below(
 		BuildValue::Variant { ty, .. } => { return ty.clone() },
 		BuildValue::Constant { constructor, .. } => { return constructed(constructor) },
 	}
-	return null
 }
 
 /// The elements of a computed list, or none.
