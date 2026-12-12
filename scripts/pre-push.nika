@@ -1,5 +1,6 @@
-// The fast gates CI runs first; seconds, no build. Run before each commit and
-// before a push.
+// The fast gates CI runs first; seconds, no build, but for `expectations`
+// (minutes, with the compiler built, only when compiler sources are staged).
+// Run before each commit and before a push.
 //
 //     nikaia run scripts/pre-push.nika
 //
@@ -50,9 +51,25 @@
 // first), and is red naming `cd DIR && nikaia build`, which records them.
 // Neither staged: the line says `skipped`.
 //
+// `expectations` (#3590: 1ac00d832 only guarded `host.eprint(notes)` for
+// test programs, and four expectations that still held the note went red on
+// CI), when a staged path is a compiler source (`crates/nikaia/src/`,
+// `crates/nikaia-std/src/`), runs every test of tests/compiler that expects
+// compiler output, the copy's `.stderr` (empty or not) and `.stops`, with
+// the repository's built compiler (`nikaia test --filter NAME` each, from
+// the copy): a change can remove, suppress or reroute output without its
+// diff naming it, so no smaller choice is sound. Build the compiler first.
+// Nothing of those staged: the line says `expectations skipped`.
+//
+// `--since REV` judges the paths changed between REV and what is staged
+// (`git diff --cached --name-only REV`) instead of the staged ones, for
+// `lowered-digest`, `derived`, `page-examples` and `expectations`: on the
+// merge commit of a hand push nothing is staged (`--since origin/develop`).
+//
 // `--only NAME,NAME` runs only the named checks after `index` (the names of
 // their lines: `fmt`, `adr-refs`, `badges`, `version`, `lowered-digest`,
-// `derived`, `page-examples`); the others print nothing and fail nothing.
+// `derived`, `page-examples`, `expectations`); the others print nothing and
+// fail nothing.
 // For the tests of one check (pre_push_generated.nika runs `lowered-digest`
 // and `derived` five times): `fmt` and `adr-refs` are most of a run's time,
 // and a test of five whole runs passed the 300 s limit on CI (#2901).
@@ -90,10 +107,9 @@ fn pre_push_below(here: String, named: String) -> String throws {
 }
 
 // The pages' examples, only when a staged path can change them.
-fn page_examples(copy: String) -> bool throws {
-    let staged = process::run("git", ["diff", "--cached", "--name-only"]).stdout.clone()
+fn page_examples(copy: String, staged: ref Vec[String]) -> bool throws {
     let mut touched = false
-    for line in staged.lines() {
+    for line in staged {
         if line.starts_with("guide/") || line.starts_with("website/") || line.starts_with("tests/page-examples/") {
             touched = true
         }
@@ -126,6 +142,93 @@ fn staged_paths() -> Vec[String] throws {
         out.push(line.clone())
     }
     return out
+}
+
+// The paths changed since REV in what is staged (`git diff --cached
+// --name-only REV`), for `--since REV`: on a merge commit before a hand push
+// nothing is staged, and the checks below judge what the push brings.
+fn changed_since(rev: String) -> Vec[String] throws {
+    if !process::is_operand(rev) {
+        eprintln(f"refused: --since {rev} reads as an option")
+        process::exit(2)
+    }
+    let mut out: Vec[String] = []
+    for line in process::run("git", ["diff", "--cached", "--name-only", rev]).stdout.lines() {
+        out.push(line.clone())
+    }
+    return out
+}
+
+// Whether a path is a compiler source: of the compiler's Rust, its `.nika`
+// and their lowered output, or the `std` a test program links.
+fn expectations_source(path: String) -> bool {
+    return path.starts_with("crates/nikaia/src/") || path.starts_with("crates/nikaia-std/src/")
+}
+
+// The test programs of the copy's tests/compiler whose expected compiler
+// output a compiler change can alter: each with a `.stderr`, empty or not,
+// or a `.stops`. Which output a change removes, suppresses, reroutes or adds
+// cannot be read off its diff (1ac00d832 only guarded `host.eprint(notes)`,
+// and four expectations held the note, #3590), so every expectation of
+// stderr is run: one that loses a line goes red, and so does an empty one
+// that gains a line. A `.stdout` holds the program's own output.
+fn expectations_tests(copy: String) -> Vec[String] throws {
+    let listed = process::run("sh", ["-c", "find . -maxdepth 1 \\( -name '*.stderr' -o -name '*.stops' \\) | sed 's|^\\./||' | LC_ALL=C sort"]; dir: f"{copy}/tests/compiler/tests").stdout.clone()
+    let mut out: Vec[String] = []
+    for file in listed.lines() {
+        let stem = file.strip_suffix(".stderr") ?? file.strip_suffix(".stops") ?? ""
+        if stem != "" && process::is_operand(stem) && !out.contains(stem) { out.push(stem.clone()) }
+    }
+    return out
+}
+
+// The tests of tests/compiler whose expected compiler output a staged
+// compiler source can alter, run with the repository's built compiler on the
+// copy's (staged) expectations (#3590).
+fn expectations(copy: String, staged: ref Vec[String]) -> bool throws {
+    let mut touched = false
+    for line in staged {
+        if expectations_source(line) { touched = true }
+    }
+    if !touched {
+        println("expectations skipped")
+        return true
+    }
+    let names = expectations_tests(copy)
+    let dir = f"{copy}/tests/compiler"
+    process::run("cp", ["-r", "tests/compiler/target", f"{dir}/"])
+    // The compiler is copied into the slot first, as the driver's suite does
+    // (`drive_compiler_lost`): another session rebuilding target/fast while
+    // the tests run deleted the binary under them. Named by a literal, one
+    // per slot of scripts/slot.nika (ADR-raw-sinks-1 D11).
+    let exe = match copy.rsplit("/").next() ?? "" {
+        "1" => "target/pre-push/1/expectations-nikaia",
+        "2" => "target/pre-push/2/expectations-nikaia",
+        "3" => "target/pre-push/3/expectations-nikaia",
+        else => "target/pre-push/0/expectations-nikaia",
+    }
+    process::run("cp", [pre_push_exe(), exe.clone()])
+    let mut args: Vec[String] = ["test", "--project", dir]
+    for name in names {
+        args.push("--filter")
+        args.push(name.clone())
+    }
+    let out = process::run(exe, args; env: [("NIKAIA_CACHE_LIMIT", "2G")])
+    let count = match names.len() == 1 {
+        true => "1 test",
+        false => f"{names.len()} tests",
+    }
+    if out.code == 0 {
+        println(f"expectations green ({count})")
+        return true
+    }
+    println(f"expectations red ({count})")
+    for line in out.stdout.lines() {
+        if !line.ends_with(" ... ok") { println(line) }
+    }
+    println(out.stderr.trim_end())
+    println("fix each expectation the change turned red in the same commit")
+    return false
 }
 
 // The lowered set's digest in the copy against the one `lowered.rs` names,
@@ -314,10 +417,12 @@ fn main() throws {
     let mut args: Vec[String] = []
     for a in cli::args() { args.push(a) }
     let mut given: String = ""
+    let mut since: String = ""
     let mut only: Vec[String] = []
     let mut i = 1
     while i + 1 < args.len() {
         if args[i] == "--in" { given = args[i + 1].clone() }
+        if args[i] == "--since" { since = args[i + 1].clone() }
         if args[i] == "--only" {
             for name in args[i + 1].split(",") { only.push(name.clone()) }
         }
@@ -356,7 +461,10 @@ fn main() throws {
         if all || only.contains("version") {
             ok = check("version", "python3", bump, copy) && ok
         }
-        let staged = staged_paths()
+        let staged = match since == "" {
+            true => staged_paths(),
+            false => changed_since(since),
+        }
         if all || only.contains("lowered-digest") {
             ok = lowered_digest(copy, staged) && ok
         }
@@ -364,7 +472,10 @@ fn main() throws {
             ok = derived_current(copy, staged) && ok
         }
         if all || only.contains("page-examples") {
-            ok = page_examples(copy) && ok
+            ok = page_examples(copy, staged) && ok
+        }
+        if all || only.contains("expectations") {
+            ok = expectations(copy, staged) && ok
         }
     }
     if !ok { process::exit(1) }
