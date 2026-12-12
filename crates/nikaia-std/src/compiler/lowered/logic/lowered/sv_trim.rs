@@ -74,11 +74,11 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &[SvStep]) -> Option<SvTrimScan
 pub(crate) fn sv_trim_reach(log: &[SvStep], scan: &SvTrimScan) -> Option<Vec<bool>> {
     let end = scan.end;
     let mut need: Vec<bool> = vec![];
-    while (need.len() as i64) < scan.entries { need.push(false); }
+    while (need.len() as i64) < scan.entries { need.push_in(false, nikaia_std::block::place::Outside); }
     let mut atom_need: Vec<bool> = vec![];
-    while (atom_need.len() as i64) < scan.atoms { atom_need.push(false); }
+    while (atom_need.len() as i64) < scan.atoms { atom_need.push_in(false, nikaia_std::block::place::Outside); }
     let mut column_need: Vec<bool> = vec![];
-    while (column_need.len() as i64) < scan.columns { column_need.push(false); }
+    while (column_need.len() as i64) < scan.columns { column_need.push_in(false, nikaia_std::block::place::Outside); }
     let mut keep: Vec<bool> = vec![];
     while (keep.len() as i64) <= end { keep.push(false); }
     let mut at = end;

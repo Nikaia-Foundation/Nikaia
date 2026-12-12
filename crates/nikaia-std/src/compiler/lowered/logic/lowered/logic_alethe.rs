@@ -445,7 +445,7 @@ pub(crate) fn lg_below(search: &mut LgSearch, depth: i64, chosen: &mut Vec<LgPar
     let mut all_lits: Vec<Vec<String>> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps;
     for part in clause.parts.iter() {
         let part = *part;
-        chosen.push(LgPart { id: part.id, positive: part.positive });
+        chosen.push_in(LgPart { id: part.id, positive: part.positive }, nikaia_std::block::place::Outside);
         let found = lg_below(search, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, chosen);
         chosen.pop();
         let here = match found { Some(__nikaia_value) => __nikaia_value, None => return None };
