@@ -1,0 +1,16 @@
+// Known defect: The result of text::escape_control cannot be returned as a String (NK1343) (#3568)
+use std::text
+
+fn make() -> String {
+	let mut g = String()
+	g.push_str("a\tb")
+	return g
+}
+
+fn shown(s: String) -> String {
+	return text::escape_control(s.clone())
+}
+
+fn main() throws {
+	println(shown(make()))
+}

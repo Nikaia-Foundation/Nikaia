@@ -1,0 +1,18 @@
+// Known defect: A list of held views, or one element of it, handed to a function lowers to Rust that rustc refuses (#2908)
+fn count(xs: Vec[String]) -> i64 {
+	return xs.len()
+}
+
+fn main() throws {
+	let mut recent: Vec[String] = []
+	for i in 0..<3 {
+		let text = f"a{i} b{i}"
+		for w in text.split(" ") {
+			recent.push(w)
+		}
+		while recent.len() > 2 {
+			recent.remove(0)
+		}
+	}
+	println(f"{count(recent)}")
+}

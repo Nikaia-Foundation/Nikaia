@@ -1,0 +1,5 @@
+// Known defect: A filter after a map over a range with two literal ends fails in rustc (NK1343, |x| where |&x| is needed) (#2968)
+fn main() throws {
+	let f = (0..<100).map(fn(i) { i * i }).filter(fn(x) { x > 40 }).count()
+	println(f"{f}")
+}

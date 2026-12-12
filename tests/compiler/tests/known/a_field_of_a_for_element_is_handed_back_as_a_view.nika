@@ -1,0 +1,28 @@
+// Known defect: A field of a `for` element over a list of views, handed back as `-> String`, is refused NK1104 (#2860)
+use std::fs
+
+struct Setting { key: String, value: String }
+
+fn load(path: String) -> Vec[Setting] throws {
+	let text = fs::read_to_string(path, fs::Root::Anywhere)
+	let mut settings: Vec[Setting] = []
+	for line in text.lines() {
+		let parts: Vec[String] = line.split("=").collect()
+		if parts.len() == 2 {
+			settings.push(Setting { key: parts[0].trim(), value: parts[1].trim() })
+		}
+	}
+	return settings
+}
+
+fn host_of(path: String) -> String throws {
+	let settings = load(path)
+	for s in settings { if s.key == "host" { return s.value } }
+	return "localhost"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("app.conf", tmp, "host = example.org\n")
+	println(host_of(f"{tmp.path().to_text()}/app.conf"))
+}

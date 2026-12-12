@@ -34,6 +34,99 @@ impl std::error::Error for HtmlError {}
 // this was written - see `contracts::sync`.
 pub fn is_operand(text: &str) -> bool { !text.starts_with('-') && !text.starts_with('/') }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn shells() -> Vec<String> { vec![String::from("sh"), String::from("bash"), String::from("zsh"), String::from("dash"), String::from("ksh"), String::from("fish"), String::from("cmd"), String::from("powershell"), String::from("pwsh"), String::from("python"), String::from("python3"), String::from("perl"), String::from("ruby"), String::from("node"), String::from("ssh")] }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn runners() -> Vec<String> { vec![String::from("env"), String::from("sudo"), String::from("nohup"), String::from("timeout"), String::from("nice"), String::from("xargs")] }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn program_base(program: &str) -> String {
+    let mut base = String::new();
+    for c in program.chars() { if c == '/' || c == '\\' { base = String::new(); } else { base.push(c); } }
+    let lower = nikaia_std::block::Text::from(base.to_lowercase());
+    if lower.ends_with(".exe") { return nikaia_std::block::Text::from(nikaia_std::index::or(lower.strip_suffix(".exe"), || "").to_string()); }
+    lower
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn is_shell(program: &str) -> bool { nikaia_std::list::contains(&shells(), &program_base(program)) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn is_runner(program: &str) -> bool { nikaia_std::list::contains(&runners(), &program_base(program)) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn runner_options(runner: &str) -> Vec<String> {
+    let base = program_base(runner);
+    if base == "env" { return vec![String::from("-i"), String::from("-0"), String::from("-v"), String::from("--ignore-environment"), String::from("--null"), String::from("--debug"), String::from("-u="), String::from("--unset="), String::from("-C="), String::from("--chdir="), String::from("-S!"), String::from("--split-string!")]; } else if base == "sudo" { return vec![String::from("-b"), String::from("-E"), String::from("-H"), String::from("-k"), String::from("-n"), String::from("-P"), String::from("-S"), String::from("--background"), String::from("--preserve-env"), String::from("--set-home"), String::from("--reset-timestamp"), String::from("--non-interactive"), String::from("--preserve-groups"), String::from("--stdin"), String::from("-u="), String::from("-g="), String::from("-C="), String::from("-D="), String::from("-p="), String::from("-r="), String::from("-t="), String::from("-T="), String::from("-U="), String::from("-h="), String::from("--user="), String::from("--group="), String::from("--close-from="), String::from("--chdir="), String::from("--prompt="), String::from("--role="), String::from("--type="), String::from("--command-timeout="), String::from("--other-user="), String::from("--host="), String::from("-s!"), String::from("-i!"), String::from("-e!"), String::from("--shell!"), String::from("--login!"), String::from("--edit!")]; } else if base == "timeout" { return vec![String::from("-v"), String::from("--foreground"), String::from("--preserve-status"), String::from("--verbose"), String::from("-k="), String::from("-s="), String::from("--kill-after="), String::from("--signal=")]; } else if base == "nice" { return vec![String::from("-n="), String::from("--adjustment=")]; } else if base == "xargs" { return vec![String::from("-0"), String::from("-r"), String::from("-t"), String::from("-p"), String::from("-x"), String::from("--null"), String::from("--no-run-if-empty"), String::from("--verbose"), String::from("--interactive"), String::from("--exit"), String::from("-n="), String::from("-L="), String::from("-P="), String::from("-s="), String::from("-d="), String::from("-a="), String::from("-E="), String::from("-I="), String::from("--max-args="), String::from("--max-lines="), String::from("--max-procs="), String::from("--max-chars="), String::from("--delimiter="), String::from("--arg-file="), String::from("--eof="), String::from("--replace="), String::from("--process-slot-var=")]; }
+    let none: Vec<String> = vec![];
+    none
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn runner_operand(runner: &str, written: &[String]) -> i64 {
+    let base = program_base(runner);
+    let known = runner_options(runner);
+    let mut k: i64 = 0;
+    let mut ended = false;
+    let mut duration = base == "timeout";
+    while ((k) as usize) < written.len() {
+        let item = unsafe { nikaia_std::proven::read(&written, (k) as usize) };
+        if !ended && item == "--" {
+            ended = true;
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+            continue;
+        }
+        if !ended && item.starts_with('-') && item != "-" {
+            if base == "nice" && item.len() > 1 && item.chars().skip(1).all(|c| { c.is_ascii_digit() }) {
+                k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+                continue;
+            }
+            let mut matched = false;
+            for entry in known.iter() {
+                if entry == item {
+                    matched = true;
+                    k += 1;
+                    break;
+                } else if (entry.len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.len() as i64, 1) } && entry.starts_with(AsRef::<str>::as_ref(item)) && entry.ends_with('!') { return -1; } else if (entry.len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.len() as i64, 1) } && entry.starts_with(AsRef::<str>::as_ref(item)) && entry.ends_with('=') {
+                    if ((k + 1) as usize) >= written.len() { return -1; }
+                    matched = true;
+                    k = unsafe { nikaia_std::proven::add::<i64>(k, 2) };
+                    break;
+                } else if entry.ends_with('=') && item.starts_with("--") && item.starts_with(AsRef::<str>::as_ref(entry)) {
+                    matched = true;
+                    k += 1;
+                    break;
+                }
+            }
+            if !matched { return -1; }
+            continue;
+        }
+        if (base == "env" || base == "sudo") && item.contains('=') {
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+            continue;
+        }
+        if duration {
+            duration = false;
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+            continue;
+        }
+        return k;
+    }
+    k
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn shell_refusal(program: &str, argument: &str) -> String { format!("process::run refused to start `{}`: the argument `{}` comes from outside the program, and `{}` runs it as code (ADR-raw-sinks-1 D19)", text::escape_control(&nikaia_std::block::Text::from(program.to_string())), text::escape_control(&nikaia_std::block::Text::from(argument.to_string())), text::escape_control(&nikaia_std::block::Text::from(program.to_string()))) }
+
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let markup = html::Raw::escaped("a < b & c");
     if !(markup.as_str() == "a &lt; b &amp; c") { nikaia_std::abort::assertion_failed("assert(markup.as_str() == \"a &lt; b &amp; c\")", None, &[("markup.as_str()", (&&nikaia_std::abort::Operand(&(markup.as_str()))).shown()), ]) };
@@ -54,11 +147,54 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    if !(is_shell("sh")) { nikaia_std::abort::assertion_failed("assert(is_shell(\"sh\"))", None, &[]) };
+    if !(is_shell("/bin/bash")) { nikaia_std::abort::assertion_failed("assert(is_shell(\"/bin/bash\"))", None, &[]) };
+    if !(is_shell("C:\\Windows\\System32\\cmd.exe")) { nikaia_std::abort::assertion_failed("assert(is_shell(\"C:\\\\Windows\\\\System32\\\\cmd.exe\"))", None, &[]) };
+    if !(is_shell("Python3")) { nikaia_std::abort::assertion_failed("assert(is_shell(\"Python3\"))", None, &[]) };
+    if !(is_shell("ssh")) { nikaia_std::abort::assertion_failed("assert(is_shell(\"ssh\"))", None, &[]) };
+    if !(!is_shell("git")) { nikaia_std::abort::assertion_failed("assert(!is_shell(\"git\"))", None, &[]) };
+    if !(!is_shell("shell")) { nikaia_std::abort::assertion_failed("assert(!is_shell(\"shell\"))", None, &[]) };
+    if !(!is_shell("env")) { nikaia_std::abort::assertion_failed("assert(!is_shell(\"env\"))", None, &[]) };
+    if !(is_runner("/usr/bin/env")) { nikaia_std::abort::assertion_failed("assert(is_runner(\"/usr/bin/env\"))", None, &[]) };
+    if !(is_runner("timeout")) { nikaia_std::abort::assertion_failed("assert(is_runner(\"timeout\"))", None, &[]) };
+    if !(!is_runner("sh")) { nikaia_std::abort::assertion_failed("assert(!is_runner(\"sh\"))", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let a: Vec<String> = vec![String::from("LC_ALL=C"), String::from("sh"), String::from("-c"), String::from("x")];
+    if !(runner_operand("env", &a) == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", a) == 1)", None, &[("runner_operand(\"env\", a)", (&&nikaia_std::abort::Operand(&(runner_operand("env", &a)))).shown()), ]) };
+    let b: Vec<String> = vec![String::from("-u"), String::from("root"), String::from("sh")];
+    if !(runner_operand("sudo", &b) == 2) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"sudo\", b) == 2)", None, &[("runner_operand(\"sudo\", b)", (&&nikaia_std::abort::Operand(&(runner_operand("sudo", &b)))).shown()), ]) };
+    let c: Vec<String> = vec![String::from("-s"), String::from("KILL"), String::from("5"), String::from("sh")];
+    if !(runner_operand("/usr/bin/timeout", &c) == 3) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"/usr/bin/timeout\", c) == 3)", None, &[("runner_operand(\"/usr/bin/timeout\", c)", (&&nikaia_std::abort::Operand(&(runner_operand("/usr/bin/timeout", &c)))).shown()), ]) };
+    let d: Vec<String> = vec![String::from("--signal=KILL"), String::from("5")];
+    if !(runner_operand("timeout", &d) == 2) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"timeout\", d) == 2)", None, &[("runner_operand(\"timeout\", d)", (&&nikaia_std::abort::Operand(&(runner_operand("timeout", &d)))).shown()), ]) };
+    let e: Vec<String> = vec![String::from("-10"), String::from("sh")];
+    if !(runner_operand("nice", &e) == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"nice\", e) == 1)", None, &[("runner_operand(\"nice\", e)", (&&nikaia_std::abort::Operand(&(runner_operand("nice", &e)))).shown()), ]) };
+    let f: Vec<String> = vec![String::from("-S"), String::from("sh -c x")];
+    if !(runner_operand("env", &f) == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", f) == -1)", None, &[("runner_operand(\"env\", f)", (&&nikaia_std::abort::Operand(&(runner_operand("env", &f)))).shown()), ]) };
+    let g: Vec<String> = vec![String::from("-s")];
+    if !(runner_operand("sudo", &g) == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"sudo\", g) == -1)", None, &[("runner_operand(\"sudo\", g)", (&&nikaia_std::abort::Operand(&(runner_operand("sudo", &g)))).shown()), ]) };
+    let h: Vec<String> = vec![String::from("--frobnicate"), String::from("sh")];
+    if !(runner_operand("env", &h) == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", h) == -1)", None, &[("runner_operand(\"env\", h)", (&&nikaia_std::abort::Operand(&(runner_operand("env", &h)))).shown()), ]) };
+    let i: Vec<String> = vec![String::from("--"), String::from("-x")];
+    if !(runner_operand("nohup", &i) == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"nohup\", i) == 1)", None, &[("runner_operand(\"nohup\", i)", (&&nikaia_std::abort::Operand(&(runner_operand("nohup", &i)))).shown()), ]) };
+    let j: Vec<String> = vec![String::from("-u")];
+    if !(runner_operand("sudo", &j) == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"sudo\", j) == -1)", None, &[("runner_operand(\"sudo\", j)", (&&nikaia_std::abort::Operand(&(runner_operand("sudo", &j)))).shown()), ]) };
+    let none: Vec<String> = vec![];
+    if !(runner_operand("env", &none) == 0) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", none) == 0)", None, &[("runner_operand(\"env\", none)", (&&nikaia_std::abort::Operand(&(runner_operand("env", &none)))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn raw_sinks_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("raw_sinks::escaped_text_becomes_markup", __nikaia_test_0),
         ("raw_sinks::an_operand_starts_with_neither_a_dash_nor_a_slash", __nikaia_test_1),
+        ("raw_sinks::a_shell_is_known_by_its_base_name", __nikaia_test_2),
+        ("raw_sinks::a_runner_s_program_stands_after_its_options", __nikaia_test_3),
     ]
 }

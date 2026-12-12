@@ -1,0 +1,17 @@
+a docs file staged:
+  expectations skipped
+  exit 0
+a package staged:
+  expectations skipped
+  exit 0
+a compiler source staged:
+  expectations green (2 tests)
+  exit 0
+a compiler source staged, an expectation holding output the build no longer prints:
+  expectations red (2 tests)
+  --- program "says" (tests/says.nika)
+  exit 1
+nothing staged, --since the commit before:
+  expectations red (2 tests)
+  --- program "says" (tests/says.nika)
+  exit 1

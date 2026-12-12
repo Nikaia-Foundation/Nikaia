@@ -1,0 +1,7 @@
+// Known defect: a generic type in a pathed call's type brackets is refused (#3539)
+use std::channel
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[Vec[i64]](1)
+	println("ok")
+}

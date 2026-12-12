@@ -43,9 +43,14 @@ fn project_batch_module(k: i64, rust: ref String) -> String? {
 
 /// **The header of the batch's crate**: what comes before its modules,
 /// with the recursion limit its programs' grammars need (#2714), as a
-/// program alone has it.
+/// program alone has it. rustc's warnings stay on, as for a program alone: a
+/// program a warning cites is built alone, where the warning is said in its
+/// words (#3572, `project_tests_batches`). Off are only the warnings the
+/// batch itself makes: a glob re-export a program's item shadows, which a
+/// program alone allows too (`EMIT_PROGRAM_GLOB_SHADOWING`), and a private
+/// type in the interface of a module, since each program is one.
 fn project_batch_header() -> String {
-	return "#![allow(warnings)]\n"
+	return "#![allow(hidden_glob_reexports, private_interfaces, private_bounds)]\n"
 		+ EMIT_PROGRAM_RECURSION_LIMIT
 		+ "#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;\n"
 }

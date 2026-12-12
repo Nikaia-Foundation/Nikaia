@@ -1,0 +1,8 @@
+// Known defect: Two chains over a list joined by if fail in rustc: no enum of their states (#2996)
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let k = if xs.len() > 3 { xs.iter().map(fn(x) { x * 2 }) } else {
+		xs.iter().map(fn(x) { x + 1 })
+	}
+	println(f"{k.count()}")
+}

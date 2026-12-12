@@ -1,0 +1,28 @@
+// Known defect: A struct of views sent on a channel to a task fails in rustc instead of travelling with its keep (#3099)
+use std::channel
+struct Item {
+	word: String,
+}
+fn produce(tx: channel::Sender[Item]) throws {
+	let input = f" a{3} "
+	tx.send(Item { word: input.trim() })
+}
+fn consume(rx: channel::Receiver[Item]) -> i64 throws {
+	let mut n = 0
+	while true {
+		let it = rx.recv() ?? break
+		println(it.word)
+		n += 1
+	}
+	return n
+}
+fn main() throws {
+	let (tx, rx) = channel::bounded[Item](2)
+	let consumer = async(detached) fn { consume(rx) }
+	produce(tx)
+	let got = consumer.join() catch {
+		println(f"consumer failed: {error}")
+		0
+	}
+	println(f"{got} received")
+}

@@ -1,0 +1,21 @@
+// Known defect: A `match` arm that looks into a boxed part and assigns a `mut` parameter whole ends in an internal compiler error (#3252)
+enum Expr {
+	Num(i64),
+	Add(Expr, Expr),
+	Mul(Expr, Expr),
+}
+
+fn strip(mut e: Expr) -> i64 {
+	match e {
+		Expr::Add(Expr::Num(0), x) => { e = x },
+		else => {},
+	}
+	return match e {
+		Expr::Num(n) => n,
+		else => -1,
+	}
+}
+
+fn main() throws {
+	println(f"{strip(Expr::Add(Expr::Num(0), Expr::Num(5)))}")
+}

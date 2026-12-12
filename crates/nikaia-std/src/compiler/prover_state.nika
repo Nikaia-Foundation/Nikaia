@@ -135,6 +135,10 @@ pub struct ProverState {
 	pub mut_starts: collections::BTreeMap[String, Expr],
 	/// The `mut` names whose every value starts proved (`mut_starts`).
 	pub mut_proved: collections::BTreeSet[String],
+	/// The `mut` names one value of which is the empty text (`""`): such a
+	/// name starts an argument with what follows it, since the empty text
+	/// proves nothing (ADR-raw-sinks-1 D18, #2919).
+	pub mut_empty: collections::BTreeSet[String],
 	/// What `raw_sink_mut_starts` found of each body, in the order the
 	/// passes walk them, and the place of the next (`MutPlan`).
 	pub mut_plans: Vec[MutPlan],
@@ -247,6 +251,7 @@ impl ProverState {
 			caught: 0,
 			mut_starts: collections::BTreeMap(),
 			mut_proved: collections::BTreeSet(),
+			mut_empty: collections::BTreeSet(),
 			mut_plans: [],
 			mut_plan_at: 0,
 			mut_judge_at: -1,

@@ -1,0 +1,16 @@
+// Known defect: x?.clone() on a local holding an optional reference lowers to a reference (NK1343) (#2875)
+use std::collections
+
+fn pick(places: ref collections::BTreeMap[i64, (i64, bool)]?, i: i64) -> (i64, bool)? {
+	let named = places?.get(i)
+	return named?.clone()
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[i64, (i64, bool)] = collections::BTreeMap()
+	m.insert(3, (3, true))
+	match pick(m, 3) {
+		null => println("none")
+		p => println(f"{p.0}")
+	}
+}

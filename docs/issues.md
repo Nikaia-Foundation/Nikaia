@@ -65,6 +65,18 @@ Before filing, run `nikaia run scripts/issue-check.nika -- --body - < FILE` (or
     defect (`docs/measuring.md`), nor is a census of sites by kind: only a group
     no gate or decision explains is filed, with one site's probe. A case half
     in a run's reach is split: the run fixes its part.
+* **I5a. The probe is a known defect**: whoever files a bug whose probe is one
+  program with a written-out expected output also files it as a test program
+  in `tests/compiler/tests/known/` (`tests/compiler/tests/known/README.md`):
+  `NAME.nika`, its first line `// Known defect: TITLE (#N)`, and beside it
+  the output it should give once fixed (`NAME.stdout`, `NAME.stderr`, a
+  refusal's path written `tests/NAME.nika`). It fails no run: `nikaia test`
+  never reads that directory. The issue names the file in its *To build* list
+  and carries the label `known-test`. The fix needs no second test: `nikaia
+  test --known` moves the known defect into `tests/` when it passes, and its
+  report says whether a known defect is left that names the issue (`Fixes #N`
+  only where none is). A probe that is no single program (a `--bounds`
+  report, a measured count, a script, several files) has none.
 * **I6. The governing decision**: the ADR decision (`ADR-text-representation-v2 D7`) or Part I-III
   section that says what is right; without one, "no decision yet" and a
   `decision` issue (CLAUDE.md, *A missing form stops the work*).
@@ -101,6 +113,8 @@ Before filing, run `nikaia run scripts/issue-check.nika -- --body - < FILE` (or
 * **I8. Done when**: one sentence, checkable without the author, with the result
   written out (the action, or the NK code and gist); it says which code step
   carries `Fixes #N` and asks a `Found:` line per finding, never issue numbers.
+  A bug with a known defect (I5a) is done when `nikaia test --known` moves it
+  into `tests/`.
 * **I8a. Measured sizes**: an item removing sites gives the measured count per
   group, one probe each (for the toolchain a real site from `lower-std
   --bounds`, its row from the binary of the day), checked against the ADR's

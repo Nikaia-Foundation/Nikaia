@@ -1,0 +1,18 @@
+// Known defect: An eager map whose lambda holds a pausing chain over the same list fails in rustc (#2995)
+use std::time
+
+fn p(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x * 2
+}
+
+fn pp(x: i64) -> bool {
+	time::sleep(0.millis())
+	return x % 2 == 0
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let ys = xs.map(fn(x) { xs.iter().filter(fn(y) { pp(y + x) }).count() })
+	println(f"{ys.len()}")
+}

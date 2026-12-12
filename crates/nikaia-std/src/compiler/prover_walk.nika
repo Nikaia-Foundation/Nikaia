@@ -317,6 +317,7 @@ fn prover_action(
 ) sync {
 	walk.state.mut_starts.clear()
 	walk.state.mut_proved.clear()
+	walk.state.mut_empty.clear()
 	walk.state.mut_judge_at = -1
 	let at = ProverWhere {
 		function: null,
@@ -518,6 +519,7 @@ fn prover_test(
 	walk.state.unsigned_lists.clear()
 	walk.state.mut_starts.clear()
 	walk.state.mut_proved.clear()
+	walk.state.mut_empty.clear()
 	walk.state.mut_judge_at = -1
 	prover_block(
 		walk,
@@ -4733,6 +4735,24 @@ fn prover_match(
 		fn(name) { prover_pinned(walk.state.pinned, scope, name) },
 		walk.arena.nodes,
 	)
+	// **A name an arm binds takes the scrutinee's origin**
+	// (ADR-raw-sinks-1 D18, #2919), as a `let` of it or a `for` over it
+	// does: the whole scrutinee or a part of it, from outside or carrying a
+	// parameter as the scrutinee does.
+	let value_tainted = from_outside(value, scope.tainted, words, library, walk.state, holes_of)
+	let mut value_source: String? = null
+	if value_tainted {
+		value_source = outside_source(
+			value,
+			scope.tainted,
+			scope.sources,
+			words,
+			library,
+			walk.state,
+			holes_of,
+		)
+	}
+	let value_carried = carried_param(value, scope, words, library, walk.state, holes_of)
 	let mut sides: Vec[ProverArm] = []
 	let mut going = 0
 	let mut lone: i64? = null
@@ -4765,6 +4785,14 @@ fn prover_match(
 		for name in bound {
 			arm_scope.rebind(walk.arena, name)
 			arm_scope.maps.remove(name)
+			arm_scope.carry(name, value_carried)
+			if value_tainted {
+				if value_source != null {
+					arm_scope.sources.insert(name.clone(), value_source?.clone() ?? "")
+				}
+				arm_scope.tainted.insert(name.clone())
+				arm_scope.loose.insert(name.clone())
+			}
 		}
 		if fact != null {
 			arm_scope.facts.push(fact ?? 0)
@@ -8111,7 +8139,7 @@ fn raw_sink_option_items(
 	for item in items {
 		// **An element of a followed list starts as the values that start
 		// with a parameter** (#3354, `prover_for`): judged as they are.
-		let start = raw_sink_first_part(item, written_of)
+		let start = raw_sink_first_part_seen(walk, item, scope, words, written_of)
 		let carried = match start {
 			part => raw_sink_element_carried(walk, part, words),
 			null => [],
@@ -8186,7 +8214,7 @@ fn raw_sink_text_param_item(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	written_of: fn(ref Expr) -> String sync,
 ) -> bool {
-	let first = raw_sink_first_part(item, written_of) ?? return false
+	let first = raw_sink_first_part_seen(walk, item, scope, words, written_of) ?? return false
 	let from = carried_param(first, scope, words, library, walk.state, holes_of) ?? return false
 	let owner = carrying_function(at.function) ?? return false
 	let function = free_function(program, words, owner) ?? return false
@@ -8233,6 +8261,75 @@ fn raw_sink_first_part(expr: ref Expr, written_of: fn(ref Expr) -> String sync) 
 	}
 }
 
+/// **The part an argument starts with, through a name that may be empty**
+/// (ADR-raw-sinks-1 D18 item 1, #2919): `raw_sink_first_part`, but a name
+/// bound to the empty text (`let s = ""`, through other names) or a `mut`
+/// name one value of which is it (`ProverState::mut_empty`) starts nothing:
+/// the empty text proves nothing of what follows it, so the part after it
+/// is the start.
+fn raw_sink_first_part_seen(
+	walk: ref ProverWalk,
+	expr: ref Expr,
+	scope: ref ProverScope,
+	words: ref winnow_grammar::InternerContext,
+	written_of: fn(ref Expr) -> String sync,
+) -> Expr? {
+	match expr {
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Text(text) => {
+						if !text.is_empty() {
+							return null
+						}
+					},
+					FPart::Hole { expr, .. } => {
+						if !raw_sink_may_be_empty(walk, expr, scope, words, written_of, 0) {
+							return raw_sink_first_part_seen(walk, expr, scope, words, written_of)
+						}
+					},
+				}
+			}
+			return null
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op != BinaryOp::Add {
+				return expr.clone()
+			}
+			if raw_sink_may_be_empty(walk, lhs, scope, words, written_of, 0) {
+				return raw_sink_first_part_seen(walk, rhs, scope, words, written_of)
+			}
+			return raw_sink_first_part_seen(walk, lhs, scope, words, written_of)
+		},
+		Expr::LitStr { .. } => return null,
+		else => return expr.clone(),
+	}
+}
+
+/// Whether `expr` is the empty text or a name that may hold it
+/// (`raw_sink_first_part_seen`); `depth` bounds a chain of names.
+fn raw_sink_may_be_empty(
+	walk: ref ProverWalk,
+	expr: ref Expr,
+	scope: ref ProverScope,
+	words: ref winnow_grammar::InternerContext,
+	written_of: fn(ref Expr) -> String sync,
+	depth: i64,
+) -> bool {
+	if written_of(expr) == "\"\"" {
+		return true
+	}
+	let name = raw_sink_name(expr, words) ?? return false
+	if walk.state.mut_empty.contains(name) {
+		return true
+	}
+	if depth > 16 {
+		return false
+	}
+	let bound = scope.starts[name]?.clone() ?? return false
+	return raw_sink_may_be_empty(walk, bound, scope, words, written_of, depth + 1)
+}
+
 /// **The part of an argument of `process::run` to judge**
 /// (`raw_sink_option_start`), none where the name it starts with is proved
 /// `process::is_operand` itself (ADR-raw-sinks-1 D18 item 1): `let dir =
@@ -8245,12 +8342,12 @@ fn raw_sink_option_judged(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	written_of: fn(ref Expr) -> String sync,
 ) -> Expr? {
-	let first = raw_sink_first_part(item, written_of) ?? return null
+	raw_sink_mut_judge(walk, words, written_of)
+	let first = raw_sink_first_part_seen(walk, item, scope, words, written_of) ?? return null
 	if raw_sink_name(first, words) != null
 		&& raw_sink_guarded(walk, first, "process::is_operand", scope, words, ask) {
 			return null
 		}
-	raw_sink_mut_judge(walk, words, written_of)
 	return raw_sink_option_start(walk, item, scope, words, written_of)
 }
 
@@ -8606,6 +8703,7 @@ fn raw_sink_mut_starts(
 ) {
 	walk.state.mut_starts.clear()
 	walk.state.mut_proved.clear()
+	walk.state.mut_empty.clear()
 	walk.state.mut_judge_at = -1
 	let at = walk.state.mut_plan_at
 	walk.state.mut_plan_at += 1
@@ -8647,6 +8745,14 @@ fn raw_sink_mut_judge(
 	let count = walk.state.mut_plans[at].names.len()
 	for i in 0..<count {
 		let name = walk.state.mut_plans[at].names[i].clone()
+		// A value that is the empty text leaves the start to what follows
+		// the name (#2919).
+		let given = walk.state.mut_plans[at].scan.values[name]?.clone() ?? []
+		for value in given {
+			if written_of(value) == "\"\"" {
+				walk.state.mut_empty.insert(name.clone())
+			}
+		}
 		let mut visiting: collections::BTreeSet[String] = collections::BTreeSet()
 		let mut carried: Vec[Expr] = []
 		if mut_starts_judged(
@@ -8893,7 +8999,7 @@ fn raw_sink_option_start(
 	words: ref winnow_grammar::InternerContext,
 	written_of: fn(ref Expr) -> String sync,
 ) -> Expr? {
-	let first = raw_sink_first_part(item, written_of) ?? return null
+	let first = raw_sink_first_part_seen(walk, item, scope, words, written_of) ?? return null
 	// A name bound to a text starts as its value does (#2722).
 	let bound = raw_sink_name(first, words) ?? ""
 	if scope.starts.contains_key(bound) {
