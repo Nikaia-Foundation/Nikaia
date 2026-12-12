@@ -218,7 +218,7 @@ fn tr_on(
 			let over = tr_on(words, inner, base, fields, renew) ?? return null
 			return Expr::Field { base: over, name: name, id: node_id::NodeId::fresh() }
 		},
-		Expr::MethodCall { receiver, method, args, config, .. } => {
+		Expr::MethodCall { receiver, method, types, args, config, .. } => {
 			if config.len() > 0 {
 				return null
 			}
@@ -227,6 +227,7 @@ fn tr_on(
 			return Expr::MethodCall {
 				receiver: over,
 				method: method,
+				types: types.clone(),
 				args: all,
 				config: [],
 				id: node_id::NodeId::fresh(),
@@ -2712,11 +2713,12 @@ fn tr_leaving(
 		tr_span(at),
 	)
 	match expr {
-		Expr::MethodCall { receiver, method, args, config, id } => {
+		Expr::MethodCall { receiver, method, types, args, config, id } => {
 			stmts.push(Spanned(
 				Stmt::Expr(Expr::MethodCall {
 					receiver: receiver,
 					method: method,
+					types: types,
 					args: args,
 					config: config,
 					id: id,

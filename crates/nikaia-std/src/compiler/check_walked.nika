@@ -162,6 +162,7 @@ pub fn check_walked_kept_call(
 				Expr::MethodCall {
 					receiver: first,
 					method: segments[segments.len() - 1],
+					types: [],
 					args: args,
 					config: [],
 					id: fresh_id(),

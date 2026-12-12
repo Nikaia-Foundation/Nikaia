@@ -778,6 +778,36 @@ fn check_core_method_maker(world: ref CheckWorld, receiver: ref Expr) -> String 
 	}
 }
 
+/// **The type arguments a method call names, as types** (Part I 5,
+/// `p.cast[U]()` of Part III 15.1, #3610): each is checked where it is
+/// written, as a type in a `let` is; the contract binds them to the method's
+/// own type parameters (`check_core_call_on_named_types`).
+fn check_core_method_named_types(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	span: ref Span,
+) -> Vec[Ty] sync {
+	let types: Vec[Type] = match expr {
+		Expr::MethodCall { types, .. } => types.clone(),
+		else => return [],
+	}
+	if types.len() == 0 {
+		return []
+	}
+	match expr {
+		Expr::MethodCall { receiver, .. } => {
+			state.facts.method_type_arguments.insert(id_of(receiver) as i64, types.clone())
+		},
+		else => {},
+	}
+	let mut named: Vec[Ty] = []
+	for ty in types {
+		named.push(check_walked_declared(state, world, ty, span))
+	}
+	return named
+}
+
 fn check_core_method_called[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1136,6 +1166,7 @@ fn check_core_method_called[H: CheckHost](
 	state.flow.walk_lent = false
 	state.flow.text_slot = false
 	state.flow.text_walk = false
+	state.flow.method_types = check_core_method_named_types(state, world, expr, span)
 	let answered: Ty = check_core_call_on(
 		state,
 		world,
@@ -1147,6 +1178,7 @@ fn check_core_method_called[H: CheckHost](
 		written,
 		span,
 	)
+	state.flow.method_types = []
 	// **A method of a seen value is the held value's** (ADR-281 D23, #2334):
 	// what follows reads the receiver and the result unstamped, and the
 	// stamp goes back on what the call hands back.

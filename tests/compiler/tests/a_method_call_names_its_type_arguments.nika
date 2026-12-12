@@ -1,0 +1,24 @@
+// A method call names its type arguments in brackets, as a function call
+// does (Part I 5, #3610): `w.conv[String]()` binds the method's own `U`.
+struct W {
+	x: i64,
+}
+
+impl W {
+	fn conv[U](self) -> Vec[U] {
+		let v: Vec[U] = []
+		v
+	}
+
+	fn pair[A, B](self, a: A, b: B) -> (B, A) {
+		(b, a)
+	}
+}
+
+fn main() throws {
+	let w = W { x: 1 }
+	let v = w.conv[String]()
+	println(v.len())
+	let (b, a) = w.pair[i64, String](7, "seven")
+	println(f"{b} {a}")
+}

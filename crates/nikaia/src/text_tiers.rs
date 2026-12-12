@@ -478,6 +478,7 @@ fn wrapped(expr: &mut Expr, method: winnow_grammar::Symbol) {
     *expr = Expr::MethodCall {
         receiver: nikaia_std::block::Boxed::new(value),
         method,
+        types: Vec::new(),
         args: Vec::new(),
         config: Vec::new(),
         id: crate::ast::NodeId::fresh(),

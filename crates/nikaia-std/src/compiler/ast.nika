@@ -663,6 +663,10 @@ pub enum Expr {
 	MethodCall {
 		receiver: Expr,
 		method: winnow_grammar::Symbol,
+		/// **The type arguments written in its brackets**, `p.cast[U]()`
+		/// (Part I 5, Part III 15.1, #3610): in the order the method's own
+		/// type parameters are declared; empty where none are written.
+		types: Vec[Type],
 		args: Vec[Expr],
 		/// Kap 5.1 at a method call: what stands after the `;`. A DSL's
 		/// deferred parameters arrive here (ADR-grammar-build-time-v1 D12), which is why a method
