@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1714] — 2026-12-12
+
+**Builders' changes (#3194, #3196)**
+- yaml: `load` checks tags and resolves plain scalars in its own walk instead of a second walk over the tree (load large 1.4 % fewer instructions); its first error as written now wins over a later tag mismatch.
+- yaml: `Yaml::events` no longer resolves plain scalars by the core schema (events large 3.8 % fewer instructions); a `mut` parameter may assign its own view fields into one another (was NK1343).
+
 ## [0.0.1713] — 2026-12-12
 
 **Builders' changes (#2522, #2730)**
