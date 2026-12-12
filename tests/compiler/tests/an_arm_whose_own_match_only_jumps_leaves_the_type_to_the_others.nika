@@ -1,0 +1,32 @@
+fn doubled_or_out(n: i64, k: i64) -> i64 {
+    let v = if n > 0 {
+        n * 2
+    } else {
+        match k {
+            0 => return 0,
+            else => return -1,
+        }
+    }
+    return v + 1
+}
+
+fn named(n: i64) -> String {
+    let word = match n {
+        1 => "one",
+        2 => match n % 2 {
+            0 => return "even",
+            else => panic("odd two"),
+        },
+        else => "many",
+    }
+    return word.clone()
+}
+
+fn main() throws {
+    println(doubled_or_out(4, 0))
+    println(doubled_or_out(-1, 0))
+    println(doubled_or_out(-1, 3))
+    println(named(1))
+    println(named(2))
+    println(named(7))
+}

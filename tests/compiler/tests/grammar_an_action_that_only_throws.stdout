@@ -1,0 +1,6 @@
++yes = yes
+-no: `no` is refused here at line 1, column 4
+   1 | -no
+          ^
+in item
+-no = 

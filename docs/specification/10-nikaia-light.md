@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1703 (Draft)
+**Version:** 0.0.1705 (Draft)
 **Date:** 2026-12-12
 
 ---
@@ -3749,6 +3749,25 @@ and a statement after a `break` in the same block is refused with `NK1133`
 (3.3). What a `return` written inside an expression hands back stands on its
 line: `let x = y ?? return` at the end of one returns nothing, and the next
 line is the next statement.
+
+**A function that never comes back says `-> never`.** A call of it is a jump,
+as a `throw` and `panic(…)` are, so it stands where they stand:
+
+```nika
+fn invalid(field: String) -> never throws {
+    throw Invalid(f"{field} is missing")
+}
+
+let name = form.get("name") ?? invalid("name")
+```
+
+`never` is written as the result of a function or of a function type
+(`fn(String) -> never`) and nowhere else (`NK1390`). The body does not reach
+its end: its last statement is a `throw`, a `panic(…)`, a call of another
+`never` function, a `while true` no `break` leaves, or an `if` with `else` or a
+`match` every branch of which ends so (`NK1391`). It has no `return`
+(`NK1392`). A `never` function may still fail, which its `throws` says, and may
+pause ([ADR-never-v1](adr/adr-never-v1.md)).
 
 **Propagation happens on its own, and nothing marks it.** A call that can fail
 stands inside a function that declares `throws`. There is no operator and no

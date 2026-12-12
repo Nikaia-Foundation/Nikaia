@@ -1,0 +1,23 @@
+// A value with a cleanup made under a `catch` in a `throws` function
+// (#3382): it dies at the function's settle point, whose failure the
+// `catch` does not keep, so the function's error type takes it in. Both a
+// caught block and a caught value task are lowered to Rust that builds.
+use std::fs
+
+fn main() throws {
+	let root = fs::scratch()
+	let opened = {
+		let mut f = fs::open("block.txt", root; write: true, create: true)
+		1
+	} catch {
+		-1
+	}
+	let written = async fn() {
+		let mut f = fs::open("task.txt", root; write: true, create: true)
+		2
+	} catch {
+		-1
+	}
+	println("the task runs")
+	println(f"{opened} {written}")
+}

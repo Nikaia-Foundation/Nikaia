@@ -2324,7 +2324,12 @@ impl EmitState {
 	) sync throws {
 		let mode = if cut { "Cut" } else { "Backtrack" }
 		let inside = EmitFlow::plain() with { can_throw: true }
-		out.push("{ let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { let __nikaia_done = ")
+		// **An action that leaves at its end has no `Ok` after it** (#3573):
+		// `-> { throw … }` refuses what it matched, and an `Ok` after the
+		// `throw` is code `rustc` warns is unreachable.
+		let leaves = emit_a_body_that_leaves(world, action)
+		out.push("{ let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| ")
+		out.push(if leaves { "" } else { "{ let __nikaia_done = " })
 		self.emit_core_block(
 			world,
 			walk,
@@ -2336,7 +2341,7 @@ impl EmitState {
 			EmitScope::plain(),
 			EmitTail::Value,
 		)
-		out.push("; Ok(__nikaia_done) })(); ")
+		out.push(if leaves { ")(); " } else { "; Ok(__nikaia_done) })(); " })
 		out.push(f"match __nikaia_acted {{ Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::{mode}(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) }} }}")
 	}
 }

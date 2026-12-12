@@ -5,6 +5,7 @@
 pub enum Ty {
     Unknown,
     OpenInteger,
+    Never,
     Named { name: String, args: Vec<Ty>, view: bool },
     Tuple(Vec<Ty>),
     Pointed { item: nikaia_std::block::Boxed<Ty>, slice: bool, mutable: bool },
@@ -98,6 +99,7 @@ pub fn text(ty: &Ty) -> String {
     match ty {
         Ty::Unknown => String::from("?"),
         Ty::OpenInteger => String::from("i64"),
+        Ty::Never => String::from("never"),
         Ty::Count(n) => { let n = *n; format!("{}", n) },
         Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; pointed(item, slice, mutable) },
         Ty::Tuple(parts) => format!("({})", listed(parts)),
@@ -1214,6 +1216,7 @@ pub fn a_seen_ty(inner: Ty) -> Ty { Ty::Named { name: nikaia_std::block::Text::f
 impl Ty {
     pub fn is_unknown(&self) -> bool { matches!(self, Ty::Unknown) }
     pub fn is_open(&self) -> bool { matches!(self, Ty::Unknown | Ty::OpenInteger) }
+    pub fn is_never(&self) -> bool { matches!(self, Ty::Never) }
     pub fn is_open_integer(&self) -> bool { matches!(self, Ty::OpenInteger) }
     pub(crate) fn as_a_view(&self) -> Ty {
         match self {
@@ -1258,6 +1261,8 @@ impl Ty {
         if self.is_open_integer() { return open_integer_fits(&expected.unseen()); }
         if expected.is_open_integer() { return open_integer_fits(&self.unseen()); }
         if self.is_unknown() || expected.is_unknown() { return true; }
+        if self.is_never() { return true; }
+        if expected.is_never() { return false; }
         if self.is_seen() || expected.is_seen() { return self.unseen().fits(&expected.unseen()); }
         match self {
             Ty::Tuple(parts) => { if a_tuple(expected) { return tuple_fits(parts, expected); } },
