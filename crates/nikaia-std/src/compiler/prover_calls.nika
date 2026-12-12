@@ -1517,12 +1517,16 @@ fn prover_outside_block(
 					&& !mutable
 					&& proof.operand_proved(value, state.outside, words)
 				let list = names.len() == 1 && proof.list_proved(value, state.outside, words)
+				let empty = names.len() == 1 && !mutable && proof.starts_nothing(value, words)
 				proof.bind(names, mutable, value, words, holes_of)
 				if starts_proved {
 					proof.add(OutsideSet::Operands, words.resolve(names[0]))
 				}
 				if list {
 					proof.add(OutsideSet::Lists, words.resolve(names[0]))
+				}
+				if empty {
+					proof.add(OutsideSet::Empty, words.resolve(names[0]))
 				}
 				let outside = from_outside(value, tainted, words, library, state, holes_of)
 				if names.len() == 1
@@ -1935,7 +1939,7 @@ fn prover_start(
 		},
 		else => {},
 	}
-	let first = prover_first_part(value) ?? return -1
+	let first = proof.first_part(value, words) ?? return -1
 	let name = raw_sink_name(first, words) ?? ""
 	if proof.params.contains_key(name) {
 		return proof.params.get(name)
@@ -2042,43 +2046,6 @@ fn prover_start_joined(one: i64?, other: i64?) -> i64? {
 	return null
 }
 
-/// The part a text starts with, as `raw_sink_first_part` reads it: the
-/// first hole of an f-string or the left operand of `+`, through an empty
-/// literal; null where it starts with a literal piece.
-fn prover_first_part(expr: ref Expr) -> Expr? {
-	match expr {
-		Expr::LitInterpolated { parts, .. } => {
-			for part in parts {
-				match part {
-					FPart::Text(text) => {
-						if !text.is_empty() {
-							return null
-						}
-					},
-					FPart::Hole { expr, .. } => return prover_first_part(expr),
-				}
-			}
-			return null
-		},
-		Expr::Binary { op, lhs, rhs, .. } => {
-			if op != BinaryOp::Add {
-				return expr.clone()
-			}
-			match lhs {
-				Expr::LitStr { text, .. } => {
-					if text.is_empty() {
-						return prover_first_part(rhs)
-					}
-				},
-				else => {},
-			}
-			return prover_first_part(lhs)
-		},
-		Expr::LitStr { .. } => return null,
-		else => return expr.clone(),
-	}
-}
-
 /// The root a `root.join(part)` chain is joined under (D11): the
 /// receiver of the first `join`.
 fn prover_root_base(arg: ref Expr) -> Expr {
@@ -2091,6 +2058,14 @@ fn prover_root_base(arg: ref Expr) -> Expr {
 		else => {},
 	}
 	return arg.clone()
+}
+
+/// Whether `value` is the empty text, written `""` (#2919).
+fn empty_text(value: ref Expr) -> bool {
+	return match value {
+		Expr::LitStr { text, .. } => text.is_empty(),
+		else => false,
+	}
 }
 
 /// Whether `value` is a literal without holes, or an `if`, a `match` or a
@@ -2149,6 +2124,10 @@ struct OutsideProof {
 	/// list, given only such elements since (`push`, `v[i] = ...`), so a
 	/// function that hands one back hands back its proof (#2694).
 	lists: collections::BTreeSet[String],
+	/// The fixed names bound to the empty text (`let s = ""`), which start
+	/// nothing: a value they head starts with what follows them (D18 item
+	/// 1, #2919).
+	empty: collections::BTreeSet[String],
 	/// The calls that never come back in this function (#2485).
 	leaving: ProverLeaving,
 	/// Whether the function hands back a value: only then is what starts
@@ -2167,6 +2146,7 @@ enum OutsideSet {
 	Clean,
 	Operands,
 	Lists,
+	Empty,
 }
 
 /// **One change to an `OutsideProof`**, as its `trail` keeps it (#3323).
@@ -2197,6 +2177,7 @@ impl OutsideProof {
 			clean: collections::BTreeSet(),
 			operands: collections::BTreeSet(),
 			lists: collections::BTreeSet(),
+			empty: collections::BTreeSet(),
 			leaving: leaving,
 			returns: returns,
 			trail: [],
@@ -2294,6 +2275,7 @@ impl OutsideProof {
 			OutsideSet::Clean => self.clean.contains(name),
 			OutsideSet::Operands => self.operands.contains(name),
 			OutsideSet::Lists => self.lists.contains(name),
+			OutsideSet::Empty => self.empty.contains(name),
 		}
 	}
 
@@ -2304,6 +2286,7 @@ impl OutsideProof {
 			OutsideSet::Clean => { self.clean.insert(name) },
 			OutsideSet::Operands => { self.operands.insert(name) },
 			OutsideSet::Lists => { self.lists.insert(name) },
+			OutsideSet::Empty => { self.empty.insert(name) },
 		}
 	}
 
@@ -2314,6 +2297,7 @@ impl OutsideProof {
 			OutsideSet::Clean => { self.clean.remove(name) },
 			OutsideSet::Operands => { self.operands.remove(name) },
 			OutsideSet::Lists => { self.lists.remove(name) },
+			OutsideSet::Empty => { self.empty.remove(name) },
 		}
 	}
 
@@ -2352,6 +2336,7 @@ impl OutsideProof {
 		self.take(OutsideSet::Clean, name)
 		self.take(OutsideSet::Operands, name)
 		self.take(OutsideSet::Lists, name)
+		self.take(OutsideSet::Empty, name)
 	}
 
 	/// **Whether `value` is a list whose every element starts proved**
@@ -2470,8 +2455,58 @@ impl OutsideProof {
 			},
 			else => {},
 		}
-		let first = raw_sink_first_part(value, fn(e) { "" }) ?? return true
+		let first = self.first_part(value, words) ?? return true
 		return self.operand_start(first, outside, words)
+	}
+
+	/// **The part `value` starts with** (`raw_sink_first_part`), through
+	/// the empty text and the names bound to it (`empty`), which start
+	/// nothing (D18 item 1, #2919); null where it starts with a literal
+	/// piece.
+	fn first_part(ref self, value: ref Expr, words: ref winnow_grammar::InternerContext) -> Expr? {
+		match value {
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Text(text) => {
+							if !text.is_empty() {
+								return null
+							}
+						},
+						FPart::Hole { expr, .. } => {
+							if !self.starts_nothing(expr, words) {
+								return self.first_part(expr, words)
+							}
+						},
+					}
+				}
+				return null
+			},
+			Expr::Binary { op, lhs, rhs, .. } => {
+				if op != BinaryOp::Add {
+					return value.clone()
+				}
+				if self.starts_nothing(lhs, words) {
+					return self.first_part(rhs, words)
+				}
+				return self.first_part(lhs, words)
+			},
+			Expr::LitStr { .. } => return null,
+			else => return value.clone(),
+		}
+	}
+
+	/// Whether `value` is the empty text or a name bound to it (`empty`).
+	fn starts_nothing(
+		ref self,
+		value: ref Expr,
+		words: ref winnow_grammar::InternerContext,
+	) -> bool {
+		if empty_text(value) {
+			return true
+		}
+		let name = raw_sink_name(value, words) ?? return false
+		return self.empty.contains(name)
 	}
 
 	/// Whether the part a value handed back starts with is proved: a `clean`
