@@ -353,6 +353,32 @@ Rejected: an `assert` in the program; a special rule for `split` in the walk
 (a fact belongs to the ledger entry that states the producer's other
 promises, so a package's own sequences can state theirs the same way).
 
+### D15 — A write to a path is learned, as an assignment to a `let mut` is.
+
+*December 12, 2026, supervisor.*
+
+D3 ends a fact about a path at the next write to it. The write itself is a
+fact: after `self.mask = e` (or `x.f op= e`), the path holds `e`'s value, and
+the walk reads the path as that value from there on, as it reads a `let mut`
+after `n = e`, until the next thing D3 names may change it again. A path that
+a `mut self` method writes is therefore a name of the walk in that method, not
+only where the body never changes it: before the first write it holds what it
+held at entry (with the type's rule, ADR-369 D3), and after each write what
+was written.
+
+```nika
+struct T { mask: i64, assert(mask >= 0) }
+impl T {
+    fn grow(mut self) {
+        self.mask = self.mask * 2 + 1      // mask >= 0 at entry, so this is >= 1
+    }                                      // the rule is proved at the end
+}
+```
+
+A method that writes its type's fields is where a rule is broken and made
+good again (ADR-369 D2); a walk that forgets the path at the write proves no
+rule a growing table keeps.
+
 ## 3. Consequences
 
 * The walk is a second client of the solver beside `assert` (ADR-269), with
