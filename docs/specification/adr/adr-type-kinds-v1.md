@@ -8,7 +8,7 @@ how a generic function works on a value of its type parameter in the arm of a
 `match` on the kind (#3546)
 **History:** the record this one replaces is archived in [`docs/history/adr`](../../history/adr/README.md): D1-D9 keep their numbers, D3 holds
 [ADR-332](adr-332.md) D1 (a function type's kind is `Fn(F)`); D10 is new
-(supervisor, 2026-12-11, #3546)
+(supervisor, 2026-12-11, #3546); D11 is new (owner, 2026-12-12)
 **Related:**
 [ADR-304](adr-304.md) D4, D6 (reflection, unrolled per type);
 [ADR-329](adr-329.md) D1 (`.ty`);
@@ -242,6 +242,56 @@ chooses its hash and equality per key type this way, which until now only a
 type-id test in Rust could (#3546). The rule is the one a `match` on an enum
 already follows for what a variant carries, and the copy per type makes it
 free; no new word is needed.
+
+### D11 — A `match` on a kind whose arms only narrow is a kind test, written once; one that needs the type's shape is a shape walk, a copy per type; a shape walk is refused in a `pub` generic of `std`.
+
+```nika
+fn size[K](k: K) -> i64 sync {           // a kind test: one function
+    match K::kind { Text => k.len(), I64 => k, else => 0 }
+}
+
+fn describe[T](x: T) -> String {          // a shape walk: a copy per type
+    match T::kind {
+        Struct(s) => { let mut out = ""; for f in s::fields { out += f"{f.name} " }; out }
+        else      => "?",
+    }
+}
+```
+
+**A kind test.** Every arm names a kind without parts - `I64`, `I32`, `U8`,
+`U64`, `U32`, `F64`, `Bool`, `Scalar`, `Text`, `Bytes` - or is `else`, and no
+arm asks a member of a type. The function is written once, generic, and the
+arm is chosen by a test of the type the value has, made through `std`'s
+primitive for it (one per representation of a kind: `Text` is `str`,
+`String`, `block::Text` and `tether::Held`); the value is handed to the arm as
+the arm's type (D10). The language below emits one function per type and
+folds the test away, so an optimised build runs the arm alone, as a copy
+would. The primitive answers *is this type that one*; which arm runs is
+decided in Nikaia ([ADR-platform-layer-v1](adr-platform-layer-v1.md) D2).
+
+**A shape walk.** The function, or a function it calls with its own type
+parameter, needs the type while the program is built: an arm that binds a
+type (`List(it)`, `Map(k, v)`, `Maybe(a)`, `Array(a, n)`, `Tuple(parts)`,
+`Struct(s)`, `Enum(e)`, `Opaque(t)`, `Fn(f)`), even one that only calls
+`k.len()`; a member of a type (`T::fields`, `T::variants`, `T::name`,
+`T::doc`, `T::access`, `field.ty`, `field.of(x)`, `field.attribute(X)`,
+`F::params`, `F::result`); a type as an argument (D1); a grammar that chooses
+its pattern by kind. It is emitted once per type it is used with (D4,
+[ADR-304](adr-304.md) D6). A generic function that calls a shape walk with its
+own type parameter is a shape walk itself, up to the call where the type is
+known.
+
+**Where no copy can be made.** `std` is lowered once, before any program that
+uses it exists. A `pub` generic of `std` that is, or calls with its own type
+parameter, a shape walk is refused with `NK1389`, naming the arm or member that
+makes it one. A kind test is written there as anywhere.
+
+**Why.** One way for what only narrows: the same function in a program and in
+`std`, no tracing of who calls it, and no copy named after a type parameter
+that is not known yet. A copy only where the build needs the type's shape,
+which generic code below cannot reach: a field's name, a part's type. D4's
+promise - only the arm the type takes runs - holds for both; a kind test keeps
+it by the language below folding the test.
 
 ## 5. Consequences
 
