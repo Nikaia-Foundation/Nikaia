@@ -1,0 +1,575 @@
+// Variants of the raw-sink tests that must stay refused (#2730,
+// ADR-raw-sinks-1 D2-D6, D11, D13, D14).
+//
+//     nikaia run scripts/raw_sink_variants.nika [-- --test NAME]
+//
+// Reads each test of `tests/compiler/tests` whose `.stderr` expects `NK1308`
+// (with `--test`, the one named), checks it with `nikaia check` and writes,
+// for each `NK1308` it draws, variants that keep the part from outside at
+// the sink:
+//
+// * `bound`: the part bound to a name first (`let rsv_bound = PART` before
+//   the statement);
+// * `helper`: the part handed through a function that hands it back
+//   (`rsv_hand(PART)`, `fn rsv_hand[T](x: T) -> T`, or one over `String`
+//   where the generic one hands back a view a list of `String` refuses);
+// * `call`: the part passed through a call the compiler reads
+//   (`PART.clone()`, not on a text literal);
+//
+// A plain name is copied where it is bound or handed on (`NAME.clone()`),
+// so the test's later uses still find it. A variant that draws more errors
+// of another code than the test is not checked: the rewrite broke it.
+// * `plus`: the f-string that holds the part split into `+`
+//   (`f"<p>{name}</p>"` becomes `("<p>" + (name) + "</p>")`).
+//
+// Each must draw as many `NK1308` as the test itself. And for each guard
+// `if !module::check(NAME)` the test holds (`return if`, `throw ... if`, or
+// an `if` block), the guard moved to another value, bound before it: once to
+// a copy of `NAME` (`guard`), once to a literal (`guard_literal`). Neither
+// proves `NAME`, so the copy must draw as many `NK1308` as the literal.
+//
+// A variant that draws fewer is printed with the test it came from, written
+// to `target/raw-sink-variants/TEST/N-KIND/main.nika`: a defect of the walk,
+// filed with the program and never answered by changing the test
+// (ADR-proof-kani-v1 D8 by analogy). A variant the compiler refuses for
+// another reason (a moved value, a type a text rewrite does not fit) is
+// counted as not checked and left. Writes only under `target/`.
+use std::cli
+use std::env
+use std::fs
+use std::path
+use std::process
+use std::text
+
+// The scalars of a text, and a text back from a run of them.
+fn rsv_chars(s: String) -> Vec[scalar] {
+	return s.scalars.collect()
+}
+
+fn rsv_text(cs: Vec[scalar], from: i64, to: i64) -> String {
+	let mut out: String = ""
+	for i in from..<to {
+		out = f"{out}{cs[i]}"
+	}
+	return out
+}
+
+fn rsv_word(c: scalar) -> bool {
+	return c.is_alphanumeric() || c == '_'
+}
+
+// Where `pat` stands on `cs` at or after `from` as a whole expression: not
+// part of a longer name nor a field of something else; -1 where it does not.
+fn rsv_find(cs: Vec[scalar], pat: Vec[scalar], from: i64) -> i64 {
+	if pat.len() == 0 {
+		return -1
+	}
+	let mut i = if from < 0 { 0 } else { from }
+	while i + pat.len() <= cs.len() {
+		let mut same = true
+		for k in 0..<pat.len() {
+			if cs[i + k] != pat[k] {
+				same = false
+				break
+			}
+		}
+		if same {
+			let before_ok = i == 0
+				|| !rsv_word(pat[0])
+				|| (!rsv_word(cs[i - 1]) && cs[i - 1] != '.')
+			let end = i + pat.len()
+			let after_ok = end == cs.len() || !rsv_word(pat[pat.len() - 1]) || !rsv_word(cs[end])
+			if before_ok && after_ok {
+				return i
+			}
+		}
+		i += 1
+	}
+	return -1
+}
+
+// The net count of open `(` and `[` on a line, outside its string literals.
+fn rsv_depth(line: String) -> i64 {
+	let mut depth = 0
+	let mut quoted = false
+	let mut escaped = false
+	for c in line.scalars {
+		if escaped {
+			escaped = false
+		} else if c == '\\' {
+			escaped = true
+		} else if c == '"' {
+			quoted = !quoted
+		} else if !quoted && (c == '(' || c == '[') {
+			depth += 1
+		} else if !quoted && (c == ')' || c == ']') {
+			depth -= 1
+		}
+	}
+	return depth
+}
+
+// The last line of the statement that starts on line `at`.
+fn rsv_statement_end(lines: Vec[String], at: i64) -> i64 {
+	let mut depth = 0
+	let mut i = at
+	while i < lines.len() {
+		depth += rsv_depth(lines[i])
+		if depth <= 0 {
+			return i
+		}
+		i += 1
+	}
+	return lines.len() - 1
+}
+
+// The first line of the statement line `at` is part of.
+fn rsv_statement_start(lines: Vec[String], at: i64) -> i64 {
+	let mut i = at
+	while i > 0 {
+		let prev = lines[i - 1].trim()
+		let here = lines[i].trim()
+		let goes_on = prev.ends_with("(")
+			|| prev.ends_with(",")
+			|| prev.ends_with("[")
+			|| prev.ends_with("+")
+			|| prev.ends_with("=")
+			|| prev.ends_with("&&")
+			|| prev.ends_with("||")
+			|| here.starts_with(".")
+			|| here.starts_with(")")
+			|| here.starts_with("]")
+		if !goes_on {
+			return i
+		}
+		i -= 1
+	}
+	return 0
+}
+
+fn rsv_indent(line: String) -> String {
+	let cs = rsv_chars(line)
+	let mut n = 0
+	while n < cs.len() && (cs[n] == ' ' || cs[n] == '\t') {
+		n += 1
+	}
+	return rsv_text(cs, 0, n)
+}
+
+// One `NK1308` a check drew: the part from outside, and its line and column
+// (from 1).
+// Whether `part` is a plain name.
+fn rsv_is_name(part: String) -> bool {
+	return part != "" && part.scalars.all(fn(c) { c.is_alphanumeric() || c == '_' })
+}
+
+struct RsvSite {
+	part: String,
+	line: i64,
+	column: i64,
+}
+
+// The `NK1308` of a check's output, and how many errors of another code it
+// drew (a parse error counts as one).
+fn rsv_sites(said: String) -> (Vec[RsvSite], i64) {
+	let mut sites: Vec[RsvSite] = []
+	let mut others = 0
+	let mut part: String = ""
+	let mut waiting = false
+	for line in said.lines() {
+		if line.contains("[NK1308]: `") {
+			let rest = line.split("[NK1308]: `").nth(1) ?? ""
+			part = (rest.split("`").next() ?? "").clone()
+			waiting = true
+			continue
+		}
+		if line.starts_with("Error")
+			|| (line.starts_with("error") && !line.starts_with("error[NK1308]")) {
+				if !line.contains("type error") {
+					others += 1
+				}
+			}
+		if waiting && line.trim().starts_with("--> ") {
+			let at: Vec[String] = line.split(":").collect()
+			if at.len() >= 3 {
+				let l = text::parse_i64(at[at.len() - 2]) ?? 0
+				let c = text::parse_i64(at[at.len() - 1]) ?? 0
+				sites.push(RsvSite { part: part.clone(), line: l, column: c })
+			}
+			waiting = false
+		}
+	}
+	return (sites, others)
+}
+
+// The source with the part of `site` replaced by `with(PART)` where it
+// stands nearest the sink, and with `before` (a statement, `{}` for the
+// part) put in front of that statement; "" where the part is not found.
+fn rsv_rewrite(lines: Vec[String], site: ref RsvSite, wrap: String, before: String) -> String {
+	let pat = rsv_chars(site.part)
+	let sink = site.line - 1
+	if sink < 0 || sink >= lines.len() {
+		return ""
+	}
+	let mut at_line = -1
+	let mut at_col = -1
+	let end = rsv_statement_end(lines, sink)
+	let mut i = sink
+	while i <= end && at_line < 0 {
+		let from = if i == sink { site.column - 1 } else { 0 }
+		let found = rsv_find(rsv_chars(lines[i]), pat, from)
+		if found >= 0 {
+			at_line = i
+			at_col = found
+		}
+		i += 1
+	}
+	i = sink - 1
+	while i >= 0 && at_line < 0 {
+		let cs = rsv_chars(lines[i])
+		let mut found = rsv_find(cs, pat, 0)
+		while found >= 0 {
+			at_line = i
+			at_col = found
+			found = rsv_find(cs, pat, found + 1)
+		}
+		i -= 1
+	}
+	if at_line < 0 {
+		return ""
+	}
+	let cs = rsv_chars(lines[at_line])
+	let replaced = rsv_text(cs, 0, at_col)
+		+ wrap.replace("{}", site.part)
+		+ rsv_text(cs, at_col + pat.len(), cs.len())
+	let start = rsv_statement_start(lines, at_line)
+	let mut out: Vec[String] = []
+	for k in 0..<lines.len() {
+		if k == start && before != "" {
+			out.push(rsv_indent(lines[start]) + before.replace("{}", site.part))
+		}
+		if k == at_line {
+			out.push(replaced.clone())
+		} else {
+			out.push(lines[k].clone())
+		}
+	}
+	return out.join("\n")
+}
+
+// The f-string `f"..."` on `line` that holds column `col`, split into `+`;
+// "" where there is none.
+fn rsv_plus_line(line: String, col: i64) -> String {
+	let cs = rsv_chars(line)
+	let mut i = 0
+	while i + 1 < cs.len() {
+		if cs[i] == 'f' && cs[i + 1] == '"' && (i == 0 || !rsv_word(cs[i - 1])) {
+			let mut j = i + 2
+			while j < cs.len() && cs[j] != '"' {
+				if cs[j] == '\\' {
+					j += 1
+				}
+				j += 1
+			}
+			if j >= cs.len() {
+				return ""
+			}
+			if col >= i && col < j {
+				let mut pieces: Vec[String] = []
+				let mut lit: String = ""
+				let mut k = i + 2
+				while k < j {
+					let c = cs[k]
+					if c == '{' && k + 1 < j && cs[k + 1] == '{' {
+						lit = lit + "{"
+						k += 2
+					} else if c == '}' && k + 1 < j && cs[k + 1] == '}' {
+						lit = lit + "}"
+						k += 2
+					} else if c == '{' {
+						if lit != "" {
+							pieces.push("\"" + lit + "\"")
+							lit = ""
+						}
+						let mut e = k + 1
+						while e < j && cs[e] != '}' {
+							e += 1
+						}
+						pieces.push("(" + rsv_text(cs, k + 1, e) + ")")
+						k = e + 1
+					} else if c == '\\' && k + 1 < j {
+						lit = f"{lit}{c}{cs[k + 1]}"
+						k += 2
+					} else {
+						lit = f"{lit}{c}"
+						k += 1
+					}
+				}
+				if lit != "" {
+					pieces.push("\"" + lit + "\"")
+				}
+				if pieces.len() < 2 {
+					return ""
+				}
+				return rsv_text(cs, 0, i)
+					+ "("
+					+ pieces.join(" + ")
+					+ ")"
+					+ rsv_text(cs, j + 1, cs.len())
+			}
+			i = j + 1
+			continue
+		}
+		i += 1
+	}
+	return ""
+}
+
+// The source with the f-string that holds the part of `site` split into
+// `+`; "" where the part is in none.
+fn rsv_plus(lines: Vec[String], site: ref RsvSite) -> String {
+	let pat = rsv_chars(site.part)
+	let sink = site.line - 1
+	if sink < 0 || sink >= lines.len() {
+		return ""
+	}
+	let end = rsv_statement_end(lines, sink)
+	for i in sink..<end + 1 {
+		let from = if i == sink { site.column - 1 } else { 0 }
+		let cs = rsv_chars(lines[i])
+		let mut found = rsv_find(cs, pat, from)
+		while found >= 0 {
+			let split = rsv_plus_line(lines[i], found)
+			if split != "" {
+				let mut out: Vec[String] = []
+				for k in 0..<lines.len() {
+					out.push(if k == i { split.clone() } else { lines[k].clone() })
+				}
+				return out.join("\n")
+			}
+			found = rsv_find(cs, pat, found + 1)
+		}
+	}
+	return ""
+}
+
+// A guard on one line: the line, and the name it checks, `if !a::b(NAME)`.
+struct RsvGuard {
+	line: i64,
+	name: String,
+	at: i64,
+}
+
+fn rsv_guards(lines: Vec[String]) -> Vec[RsvGuard] {
+	let mut out: Vec[RsvGuard] = []
+	let marker = rsv_chars("if !")
+	for i in 0..<lines.len() {
+		let cs = rsv_chars(lines[i])
+		let found = rsv_find(cs, marker, 0)
+		if found < 0 {
+			continue
+		}
+		let mut k = found + 4
+		let mut callee = false
+		while k < cs.len() && (rsv_word(cs[k]) || cs[k] == ':') {
+			if cs[k] == ':' {
+				callee = true
+			}
+			k += 1
+		}
+		if !callee || k >= cs.len() || cs[k] != '(' {
+			continue
+		}
+		let open = k + 1
+		let mut e = open
+		while e < cs.len() && rsv_word(cs[e]) {
+			e += 1
+		}
+		if e == open || e >= cs.len() || cs[e] != ')' {
+			continue
+		}
+		out.push(RsvGuard { line: i, name: rsv_text(cs, open, e), at: open })
+	}
+	return out
+}
+
+// The source with the guard on line `g.line` moved to `rsv_other`, bound
+// before it to `value`.
+fn rsv_guard_moved(lines: Vec[String], g: ref RsvGuard, value: String) -> String {
+	let cs = rsv_chars(lines[g.line])
+	let moved = rsv_text(cs, 0, g.at)
+		+ "rsv_other"
+		+ rsv_text(cs, g.at + rsv_chars(g.name).len(), cs.len())
+	let mut out: Vec[String] = []
+	for k in 0..<lines.len() {
+		if k == g.line {
+			out.push(rsv_indent(lines[k]) + "let rsv_other = " + value)
+			out.push(moved.clone())
+		} else {
+			out.push(lines[k].clone())
+		}
+	}
+	return out.join("\n")
+}
+
+// Checks `src` as `target/raw-sink-variants/TEST/LABEL/main.nika`: what
+// the check said.
+fn rsv_said(nikaia: String, case: String, label: String, src: String) -> String throws {
+	let dir = f"target/raw-sink-variants/{case}/{label}"
+	process::run("mkdir", ["-p", dir.clone()])
+	fs::write(f"{dir}/main.nika", fs::Root::Dir("."), src)
+	let out = process::run(nikaia, ["check", f"{dir}/main.nika"])
+	return out.stdout + "\n" + out.stderr
+}
+
+// The same, as its `NK1308` count, or -1 where it drew more errors of
+// another code than the test itself (`allowed`): the rewrite broke it.
+fn rsv_check(nikaia: String, case: String, label: String, src: String, allowed: i64) -> i64 throws {
+	let (sites, others) = rsv_sites(rsv_said(nikaia, case, label, src))
+	if others > allowed {
+		return -1
+	}
+	return sites.len()
+}
+
+fn rsv_usage() throws {
+	println("usage: nikaia run scripts/raw_sink_variants.nika [-- --test NAME]")
+	process::exit(2)
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() {
+		args.push(a)
+	}
+	let mut only: String = ""
+	if args.len() == 3 && args[1] == "--test" {
+		only = args[2].clone()
+	} else if args.len() != 1 {
+		rsv_usage()
+	}
+	let nikaia = env::current_exe()?.display() ?? "target/fast/nikaia"
+	let listed = process::run("sh", ["-c", "grep -l NK1308 tests/compiler/tests/*.stderr"])
+	let mut tests: Vec[String] = []
+	for line in listed.stdout.lines() {
+		let name = (line.strip_prefix("tests/compiler/tests/") ?? "").strip_suffix(".stderr") ?? ""
+		if name != "" && path::is_component(name) && (only == "" || only == name) {
+			tests.push(name.clone())
+		}
+	}
+	if tests.len() == 0 {
+		println(f"no test with NK1308 in its .stderr is named {only}")
+		process::exit(2)
+	}
+	process::run("rm", ["-rf", "target/raw-sink-variants"])
+	println(f"raw-sink-variants: {tests.len()} tests whose .stderr expects NK1308")
+	let mut variants = 0
+	let mut kept = 0
+	let mut unchecked = 0
+	let mut lost: Vec[String] = []
+	for case in tests {
+		let src = fs::read_to_string(f"tests/compiler/tests/{case}.nika", fs::Root::Dir("."))
+		let lines: Vec[String] = src.split("\n").collect()
+		let (sites, others) = rsv_sites(rsv_said(nikaia, case, "0-test", src))
+		let base = sites.len()
+		println(f"{case}: {base} NK1308")
+		if base < 1 {
+			lost.push(f"{case}: the test itself draws {base} NK1308 outside tests/compiler")
+			continue
+		}
+		let mut made: Vec[String] = []
+		let mut n = 0
+		for site in sites {
+			// A plain name is copied, so the test's later uses of it
+			// still find it and the helper hands back a value of its own.
+			let own = if rsv_is_name(site.part) { "{}.clone()" } else { "{}" }
+			let literal = site.part.starts_with("\"") || site.part.starts_with("f\"")
+			let tried: Vec[(String, String)] = [
+				("bound", rsv_rewrite(lines, site, "rsv_bound", "let rsv_bound = " + own)),
+				("helper", rsv_rewrite(lines, site, "rsv_hand(" + own + ")", "")),
+				(
+					"call",
+					if literal { "" } else {
+						rsv_rewrite(
+							lines,
+							site,
+							if rsv_is_name(site.part) { "{}.clone()" } else { "({}).clone()" },
+							"",
+						)
+					},
+				),
+				("plus", rsv_plus(lines, site)),
+			]
+			for (kind, text) in tried {
+				if text == "" || made.contains(text) {
+					continue
+				}
+				made.push(text.clone())
+				n += 1
+				let mut body = text.clone()
+				if kind == "helper" {
+					body = body + "\nfn rsv_hand[T](x: T) -> T {\n\treturn x\n}\n"
+				}
+				let label = f"{n}-{kind}"
+				let mut got = rsv_check(nikaia, case, label, body, others)
+				if kind == "helper" && got < 0 {
+					// A generic helper hands a view back as a view; one taking
+					// and handing back a `String` of its own fits a list of them.
+					let owned = text + "\nfn rsv_hand(x: String) -> String {\n\treturn x\n}\n"
+					got = rsv_check(nikaia, case, label + "_string", owned, others)
+				}
+				variants += 1
+				let what = f"  {kind} `{site.part}` at line {site.line}"
+				if got < 0 {
+					unchecked += 1
+					println(f"{what}: not checked (another error)")
+				} else if got < base {
+					lost.push(f"{case} {label}: `{site.part}` at line {site.line}, {got} of {base} NK1308")
+					println(f"{what}: {got} NK1308, LOST")
+				} else {
+					kept += 1
+					println(f"{what}: {got} NK1308")
+				}
+			}
+		}
+		for g in rsv_guards(lines) {
+			n += 1
+			let copy = rsv_check(
+				nikaia,
+				case,
+				f"{n}-guard",
+				rsv_guard_moved(lines, g, g.name + ".clone()"),
+				others,
+			)
+			let plain = rsv_check(
+				nikaia,
+				case,
+				f"{n}-guard_literal",
+				rsv_guard_moved(lines, g, "\"plain\""),
+				others,
+			)
+			variants += 1
+			let what = f"  guard on `{g.name}` at line {g.line + 1} moved"
+			if copy < 0 || plain < 0 {
+				unchecked += 1
+				println(f"{what}: not checked (another error)")
+			} else if copy < plain {
+				lost.push(f"{case} {n}-guard: on a copy of `{g.name}` {copy} NK1308, on a literal {plain}")
+				println(f"{what}: to a copy {copy} NK1308, to a literal {plain}, LOST")
+			} else {
+				kept += 1
+				println(f"{what}: to a copy {copy} NK1308, to a literal {plain}")
+			}
+		}
+	}
+	println(f"{variants} variants: {kept} kept NK1308, {lost.len()} lost it, {unchecked} not checked")
+	if lost.len() == 0 {
+		println("found nothing")
+	}
+	for l in lost {
+		println(f"lost: {l}")
+	}
+	if lost.len() > 0 {
+		process::exit(1)
+	}
+}

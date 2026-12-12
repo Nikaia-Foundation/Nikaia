@@ -1,0 +1,17 @@
+// A `pub` function's `assert` on a raw sink's predicate is its precondition
+// (ADR-raw-sinks-1 D6, #2522), so a call that hands it a name from outside
+// without the guard is refused at the call, `NK1308`, under `raw-sinks =
+// "warn"` too: `card`'s body leans on the claim, and nothing checks it where
+// it runs.
+use std::cli
+use std::html
+
+pub fn card(name: String) -> html::Raw throws {
+    assert(html::is_plain(name))
+    return html::Raw(f"<div>{name}</div>")
+}
+
+fn main() throws {
+    let name = cli::args().nth(1) ?? "given"
+    println(card(name).as_str())
+}
