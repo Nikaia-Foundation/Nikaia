@@ -1,0 +1,13 @@
+// Known defect: `for w in kept` over a held list of views fails in rustc: "cannot move out of `*w`" (#2857)
+fn main() throws {
+	let mut kept: Vec[String] = []
+	for i in 0..<100 {
+		let text = "word" + f"{i}" + " rest"
+		let w = text.split(" ").next() ?? ""
+		kept.push(w)
+		if kept.len() > 8 { kept.remove(0) }
+	}
+	let mut n = 0
+	for w in kept { n = n + w.len() }
+	println(n)
+}

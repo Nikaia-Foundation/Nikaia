@@ -40,6 +40,14 @@ use crate::io::IoError;
 /// `std.contracts`.
 pub use crate::runtime::is_operand;
 
+/// `process::is_shell(program)` and `process::is_runner(program)`: whether
+/// a program runs its arguments as code, or starts a program named among
+/// them ([ADR-raw-sinks-1](../../../docs/specification/adr/adr-raw-sinks-1.md)
+/// D19), and `process::shells()` / `process::runners()`, the one list.
+/// Their Nikaia half, `runtime/raw_sinks.nika`, the entries in
+/// `std.contracts`.
+pub use crate::runtime::{is_runner, is_shell, runner_operand, runner_options, runners, shells};
+
 /// What a program that ran to its end left behind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {

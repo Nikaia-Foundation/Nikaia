@@ -1,0 +1,22 @@
+// Known defect: A label that views the input, handed to an emitting @stream entry's repeated rule, is refused by the engine, not by Nikaia (#3321)
+struct Dirs {
+	name: String,
+}
+
+struct Ev {
+	n: i64,
+}
+
+grammar G {
+	@stream entry rule all -> Ev = d:Dirs Run(d)* eof
+	rule Dirs -> Dirs = "%" n:text("a") -> { Dirs { name: n } }
+	rule Run(d: Dirs) = "x" -> {
+		emit Ev { n: d.name.len() }
+	}
+}
+
+fn main() throws {
+	for e in G::all("%axx") {
+		println(e.n)
+	}
+}

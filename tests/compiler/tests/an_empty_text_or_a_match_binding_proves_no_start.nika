@@ -1,0 +1,86 @@
+// #2919: the empty text proves nothing of what follows it, and a name a
+// `match` arm binds takes the scrutinee's origin (ADR-raw-sinks-1 D18
+// item 1). Each function but the twins passes text from `cli::args` to the
+// start of an argument of `process::run`, so each warns `NK1308`: through a
+// name bound to `""` (`joined`, `fstr`, `chained`), a `mut` name one value
+// of which is `""` (`muts`), a function that hands back such a join
+// (`handed`) and a match binding (`matched`, `matched_let`). The twins
+// start with `"./"` (`twin`) or match a value from inside (`matched_twin`),
+// and stay silent.
+use std::cli
+use std::process
+
+fn joined() throws {
+    let s = ""
+    let arg = s + (cli::args().nth(1) ?? "")
+    process::run("git", ["show", arg])
+}
+
+fn fstr() throws {
+    let s = ""
+    let arg = f"{s}{cli::args().nth(1) ?? ""}"
+    process::run("git", ["show", arg])
+}
+
+fn chained() throws {
+    let s = ""
+    let t = s
+    process::run("git", ["show", t + (cli::args().nth(1) ?? "")])
+}
+
+fn muts() throws {
+    let mut s = ""
+    if cli::args().len() > 9 {
+        s = "./"
+    }
+    process::run("git", ["show", s + (cli::args().nth(1) ?? "")])
+}
+
+fn pick() -> String {
+    let s = ""
+    return s + (cli::args().nth(1) ?? "")
+}
+
+fn handed() throws {
+    process::run("git", ["show", pick()])
+}
+
+fn matched() throws {
+    match cli::args().nth(2) ?? "" {
+        tip => process::run("git", ["show", tip]),
+    }
+}
+
+fn matched_let() throws {
+    let a = cli::args().nth(2) ?? ""
+    match a {
+        tip => process::run("git", ["show", tip]),
+    }
+}
+
+fn twin() throws {
+    let s = "./"
+    let arg = s + (cli::args().nth(1) ?? "")
+    process::run("git", ["show", arg])
+}
+
+fn matched_twin() throws {
+    match "HEAD" {
+        tip => process::run("git", ["show", tip.clone()]),
+    }
+}
+
+fn main() throws {
+    if cli::args().len() > 7 {
+        joined()
+        fstr()
+        chained()
+        muts()
+        handed()
+        matched()
+        matched_let()
+        twin()
+        matched_twin()
+    }
+    println("checked")
+}

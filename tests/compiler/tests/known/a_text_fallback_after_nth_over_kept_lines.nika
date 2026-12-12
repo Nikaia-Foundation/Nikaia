@@ -1,0 +1,7 @@
+// Known defect: ?? with a text literal after nth over a kept chain over lines fails in rustc (NK1343, &'static str into Text) (#2975)
+use std::io
+
+fn main() throws {
+	let u = io::lines().filter(fn(l) { l.len() > 1 })
+	println(f"{u.nth(1) ?? "none"}")
+}

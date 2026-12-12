@@ -1,0 +1,5 @@
+// Known defect: `return` in an `async(detached) fn` body draws a false warning (#3540)
+fn main() throws {
+	let w = async(detached) fn { return 5 }
+	println(f"{w.join()}")
+}

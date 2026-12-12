@@ -1,0 +1,80 @@
+// `nikaia test --known` runs the known defects of `tests/known/`, each the
+// program and the output it should give once fixed. One that passes moves
+// into `tests/` with its files; one that fails stays and fails no run. An
+// issue no known defect left names is done; one still named stays open.
+// Each that fails is said in a line with its reason; `--details` adds the
+// whole report, as a plain run gives it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{at}/src", f"{at}/tests/known"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"known\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, "fn main() {}\n")
+	fs::write("tests/plain.nika", tmp, "fn main() throws {\n\tprintln(\"plain\")\n}\n")
+	fs::write("tests/plain.stdout", tmp, "plain\n")
+	fs::write(
+		"tests/known/fixed.nika",
+		tmp,
+		"// Known defect: prints one (#7)\nfn main() throws {\n\tprintln(\"one\")\n}\n",
+	)
+	fs::write("tests/known/fixed.stdout", tmp, "one\n")
+	fs::write(
+		"tests/known/broken.nika",
+		tmp,
+		"// Known defect: prints one (#7)\nfn main() throws {\n\tprintln(\"two\")\n}\n",
+	)
+	fs::write("tests/known/broken.stdout", tmp, "one\n")
+	fs::write(
+		"tests/known/alone.nika",
+		tmp,
+		"// Known defect: prints three (#8)\nfn main() throws {\n\tprintln(\"three\")\n}\n",
+	)
+	fs::write("tests/known/alone.stdout", tmp, "three\n")
+	let plain = process::run(nikaia, ["test"]; dir: at)
+	println(f"plain run: exit {plain.code}")
+	for line in plain.stdout.lines() {
+		if line.starts_with("test result") { println(line) }
+	}
+	let out = process::run(nikaia, ["test", "--known"]; dir: at)
+	println(f"known run: exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.starts_with("program ") || line.starts_with("  ") || line.starts_with("known") {
+			println(line)
+		}
+	}
+	for dir in ["tests", "tests/known"] {
+		let mut names: Vec[String] = []
+		for name in fs::read_dir(dir, tmp) {
+			let text = name.text_of()
+			if text.contains(".") { names.push(text.clone()) }
+		}
+		names.sort()
+		println(f"{dir}: {names.join(" ")}")
+	}
+	let after = process::run(nikaia, ["test"]; dir: at)
+	println(f"after: exit {after.code}")
+	for line in after.stdout.lines() {
+		if line.starts_with("test result") { println(line) }
+	}
+	let details = process::run(nikaia, ["test", "--known", "--details"]; dir: at)
+	println(f"details: exit {details.code}")
+	for line in details.stdout.lines() {
+		if line.starts_with("failures") || line.starts_with("--- ") || line.starts_with("  ") {
+			println(line)
+		}
+	}
+	let none = process::run(nikaia, ["test", "--known", "--filter", "nothing"]; dir: at)
+	println(f"filtered: exit {none.code}")
+	print(none.stdout)
+}

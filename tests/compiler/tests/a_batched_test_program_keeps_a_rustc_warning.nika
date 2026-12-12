@@ -1,0 +1,45 @@
+// Known defect: A test program built in a batch loses a warning that comes from rustc, and passes (#3572)
+// Nine quiet programs and one that warns make a batch (eight or more); the
+// warning `Unreachable expression.` of a detached task's `return` comes from
+// rustc's output mapped back. Its `.stderr` is empty, so it must fail, as it
+// does when it is built alone.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{at}/src", f"{at}/tests"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"warned\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, "fn main() {}\n")
+	for k in 0..<9 {
+		fs::write(
+			f"tests/quiet{k}.nika",
+			tmp,
+			f"fn main() throws {{\n\tprintln(\"quiet {k}\")\n}}\n",
+		)
+		fs::write(f"tests/quiet{k}.stdout", tmp, f"quiet {k}\n")
+	}
+	fs::write(
+		"tests/warns.nika",
+		tmp,
+		"fn main() throws {\n\tlet w = async(detached) fn { return 5 }\n\tprintln(f\"{w.join()}\")\n}\n",
+	)
+	fs::write("tests/warns.stdout", tmp, "5\n")
+	fs::write("tests/warns.stderr", tmp, "")
+	let out = process::run(nikaia, ["test"]; dir: at)
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.starts_with("program \"warns\"") || line.starts_with("test result") {
+			println(line)
+		}
+	}
+}

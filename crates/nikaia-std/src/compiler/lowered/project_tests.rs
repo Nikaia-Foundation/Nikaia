@@ -337,9 +337,19 @@ pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &Manifest
 }
 
 pub async fn program_tests(root: &std::path::Path) -> Result<Vec<ProgramTest>, __NikaiaThrows_ProjectTestsRefusal__io_IoError> {
-    let at = fs::Root::Dir(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests"))));
+    Ok(project_tests_programs_in(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))).await?)
+}
+
+pub async fn project_tests_known(root: &std::path::Path) -> Result<Vec<ProgramTest>, __NikaiaThrows_ProjectTestsRefusal__io_IoError> {
+    Ok(project_tests_programs_in(&project_tests_known_dir(root)).await?)
+}
+
+pub fn project_tests_known_dir(root: &std::path::Path) -> fs::Path { nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), std::path::Path::new(&("known"))) }
+
+pub(crate) async fn project_tests_programs_in(dir: &fs::Path) -> Result<Vec<ProgramTest>, __NikaiaThrows_ProjectTestsRefusal__io_IoError> {
+    let at = fs::Root::Dir(nikaia_std::fs::path::clone(&(dir)));
     let mut tests: Vec<ProgramTest> = vec![];
-    for stem in project_tests_stems(&at, ".loops.bounds", false) { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("tests/{}.loops.bounds: a test program has one `--bounds` expectation, `{}.bounds`, since every build asks a check through its loop (ADR-361 D14): move what it holds into `{}.bounds` and delete it", stem, stem, stem)), &"program_tests").into()); }
+    for stem in project_tests_stems(&at, ".loops.bounds", false) { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("tests/{}.loops.bounds: a test program has one `--bounds` expectation, `{}.bounds`, since every build asks a check through its loop (ADR-361 D14): move what it holds into `{}.bounds` and delete it", stem, stem, stem)), &"project_tests_programs_in").into()); }
     for name in project_tests_stems(&at, ".nika", false) {
         let stdout = project_tests_optional(std::path::Path::new(&(format!("{}.stdout", name))), &at).await?;
         let stderr = project_tests_optional(std::path::Path::new(&(format!("{}.stderr", name))), &at).await?;
@@ -348,7 +358,7 @@ pub async fn program_tests(root: &std::path::Path) -> Result<Vec<ProgramTest>, _
         let sharing = project_tests_optional(std::path::Path::new(&(format!("{}.sharing", name))), &at).await?;
         let stops = project_tests_optional(std::path::Path::new(&(format!("{}.stops", name))), &at).await?;
         let stdin = nikaia_std::index::or(project_tests_optional(std::path::Path::new(&(format!("{}.stdin", name))), &at).await?, || Bytes(vec![]).into());
-        tests.push(ProgramTest { name: nikaia_std::block::Text::from(name.to_string()), dir: nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests"))), stdout, stderr, stops, bounds, asserts, sharing, stdin });
+        tests.push(ProgramTest { name: nikaia_std::block::Text::from(name.to_string()), dir: nikaia_std::fs::path::clone(&(dir)), stdout, stderr, stops, bounds, asserts, sharing, stdin });
     }
     Ok(tests)
 }
@@ -508,9 +518,201 @@ pub fn project_tests_result(total: i64, failed: i64) -> Result<i32, nikaia_std::
     })
 }
 
+pub async fn project_tests_finish(root: &std::path::Path, total: i64, programs: &[ProgramTest], failed: &[ProjectTestsFailed], known: bool, details: bool) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
+    if known {
+        if details { project_tests_report_failures(failed)?; }
+        return Ok(project_tests_promote_known(root, programs, failed).await?);
+    }
+    project_tests_report_failures(failed)?;
+    Ok(project_tests_result(total, failed.len() as i64)?)
+}
+
+pub(crate) fn project_tests_program_endings() -> Vec<&'static str> { vec![".nika", ".stdout", ".stderr", ".stops", ".bounds", ".asserts", ".sharing", ".stdin"] }
+
+pub(crate) fn project_tests_named_issues(text: &str) -> Vec<i64> {
+    let mut found: Vec<i64> = vec![];
+    for line in text.lines() {
+        if !line.trim().starts_with("//") { break; }
+        for piece in line.split('#').skip(1) {
+            let digits: String = piece.chars().take_while(|&c| { c.is_ascii_digit() }).collect();
+            let issue = match text::parse_i64(&digits) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !found.contains(&issue) { found.push(issue); }
+        }
+    }
+    found
+}
+
+pub(crate) async fn project_tests_issues_of(program: &ProgramTest) -> Vec<i64> {
+    let at = fs::Root::Dir(nikaia_std::fs::path::clone(&(program.dir)));
+    let read = match fs::read(std::path::Path::new(&(format!("{}.nika", program.name))), &at).await {
+        Ok(value) => value,
+        Err(_error) => { return vec![]; },
+    };
+    project_tests_named_issues(&read.text_lossy())
+}
+
+pub(crate) fn project_tests_issues_said(issues: &[i64]) -> String {
+    if issues.is_empty() { return String::from("no issue named"); }
+    let said: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match issues.iter().copied() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |issue| { format!("#{}", issue) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    nikaia_std::block::Text::from(said.join(", "))
+}
+
+#[inline(always)]
+pub(crate) fn project_tests_moved(program: &ProgramTest, root: &std::path::Path) -> Result<Option<String>, std::boxed::Box<dyn std::error::Error>> {
+    let into = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")));
+    if project_tests_is_file(&nikaia_std::fs::path::join(&(into), std::path::Path::new(&(format!("{}.nika", program.name))))) { return Ok(Some(format!("tests/{}.nika exists already", program.name))); }
+    for ending in project_tests_program_endings() {
+        let from = nikaia_std::fs::path::join(&(program.dir), std::path::Path::new(&(format!("{}{}", program.name, ending))));
+        if !project_tests_is_file(&from) { continue; }
+        match fs::rename(&from, &nikaia_std::fs::path::join(&(into), std::path::Path::new(&(format!("{}{}", program.name, ending)))), &fs::Root::Anywhere) {
+            Ok(_) => {},
+            Err(error) => { return Ok(Some(format!("moving {}: {}", nikaia_std::fs::path::display(&(from)), error))); },
+        };
+    }
+    Ok(None)
+}
+
+#[inline(always)]
+pub(crate) fn project_tests_known_reason(program: &ProgramTest, outcomes: &[(String, ProjectTestsOutcome)]) -> String {
+    if outcomes.is_empty() { return String::from("did not run"); }
+    if !project_tests_agree(outcomes) { return String::from("the settings disagree"); }
+    let outcome = &unsafe { nikaia_std::proven::read(&outcomes, (0) as usize) }.1;
+    let wanted_stderr = match &program.stderr {
+        None => String::from(""),
+        Some(want) => want.text_lossy(),
+    };
+    if outcome.stderr != wanted_stderr {
+        let mut coded: Option<String> = None;
+        let mut plain: Option<String> = None;
+        let mut rustc: Option<String> = None;
+        for line in outcome.stderr.lines() {
+            if coded.is_none() && line.starts_with("error[") { coded = Some(nikaia_std::block::Text::from(line.to_string())); } else if plain.is_none() && line.starts_with("error") { plain = Some(nikaia_std::block::Text::from(line.to_string())); }
+            let said = line.trim();
+            if rustc.is_none() && said.starts_with("= note: Rustc output: ") { rustc = Some(nikaia_std::block::Text::from(nikaia_std::index::or(said.strip_prefix("= note: Rustc output: "), || "").to_string())); }
+        }
+        if coded.is_some() {
+            let line = nikaia_std::index::or(coded, || "".into());
+            if rustc.is_none() { return line; }
+            let why = nikaia_std::index::or(rustc, || "".into());
+            return format!("{} rustc: {}", line, why);
+        }
+        if plain.is_some() {
+            let line = nikaia_std::index::or(plain, || "".into());
+            return line;
+        }
+    }
+    let wanted_end = program.stops.is_none();
+    if wanted_end && !outcome.ended_well {
+        let first = nikaia_std::index::or(outcome.stderr.lines().next(), || "");
+        return format!("did not end successfully: {}", first);
+    }
+    match &program.stdout {
+        None => { },
+        Some(want) => { if *want != outcome.stdout { return format!("standard output differs: {}", project_tests_first_difference(&want.text_lossy(), &outcome.stdout.text_lossy())); } },
+    }
+    if outcome.stderr != wanted_stderr && (program.stderr.is_some() || program.stops.is_some()) {
+        let want = match &program.stops {
+            None => wanted_stderr,
+            Some(stops) => stops.text_lossy(),
+        };
+        return format!("standard error differs: {}", project_tests_first_difference(&want, &outcome.stderr));
+    }
+    String::from("its report differs (--details shows it)")
+}
+
+pub(crate) fn project_tests_first_difference(want: &str, got: &str) -> String {
+    let wanted: Vec<String> = want.lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
+    let found: Vec<String> = got.lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>(); #[allow(clippy::redundant_locals)] let wanted = wanted;
+    let mut at: i64 = 0;
+    while ((at) as usize) < wanted.len() && ((at) as usize) < found.len() && *unsafe { nikaia_std::proven::read(&wanted, (at) as usize) } == *unsafe { nikaia_std::proven::read(&found, (at) as usize) } { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+    let expected = match ((at) as usize) < wanted.len() {
+        true => format!("`{}`", *nikaia_std::index::get(&wanted, (at) as usize)),
+        false => String::from("nothing"),
+    };
+    let produced = match ((at) as usize) < found.len() {
+        true => format!("`{}`", *nikaia_std::index::get(&found, (at) as usize)),
+        false => String::from("nothing"),
+    };
+    format!("line {} expected {}, got {}", unsafe { nikaia_std::proven::add::<i64>(at, 1) }, expected, produced)
+}
+
+pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[ProgramTest], failed: &[ProjectTestsFailed]) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
+    #[allow(unused_mut)] let mut moved: Vec<(String, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut stuck: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved;
+    let mut still: Vec<(String, Vec<i64>, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved; #[allow(unused_mut, clippy::redundant_locals)] let mut stuck = stuck;
+    for program in programs.iter() {
+        let issues = project_tests_issues_of(program).await;
+        let label = project_tests_program_label(program);
+        let mut reason: Option<String> = None;
+        for one in failed.iter() {
+            if one.label == label {
+                reason = Some(project_tests_known_reason(program, &one.outcomes));
+                break;
+            }
+        }
+        if reason.is_some() {
+            still.push((nikaia_std::block::Text::from(program.name.to_string()), issues, nikaia_std::index::or(reason, || "".into())));
+            continue;
+        }
+        match project_tests_moved(program, root)? {
+            None => { moved.push((nikaia_std::block::Text::from(program.name.to_string()), issues)); },
+            Some(why) => { stuck.push((nikaia_std::block::Text::from(program.name.to_string()), why)); },
+        }
+    }
+    let total = programs.len() as i64;
+    nikaia_std::io::println(format_args!("\nknown defects: {} run, {} now pass, {} still fail", total, moved.len() as i64, still.len() as i64))?;
+    if !moved.is_empty() {
+        nikaia_std::io::println(format_args!("\nnow passing, moved from tests/known/ into tests/:"))?;
+        for (name, issues) in moved.iter() { nikaia_std::io::println(format_args!("  {} ({})", name, project_tests_issues_said(issues)))?; }
+    }
+    if !stuck.is_empty() {
+        nikaia_std::io::println(format_args!("\npassing, but not moved:"))?;
+        for (name, why) in stuck.iter() { nikaia_std::io::println(format_args!("  {}: {}", name, why))?; }
+    }
+    if !still.is_empty() {
+        nikaia_std::io::println(format_args!("\nstill failing, left in tests/known/:"))?;
+        for (name, issues, reason) in still.iter() { nikaia_std::io::println(format_args!("  {} ({}): {}", name, project_tests_issues_said(issues), text::escape_control(&nikaia_std::block::Text::from(reason.to_string()))))?; }
+    }
+    let mut done: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (name, issues) in moved.iter() {
+        for issue in issues.iter() {
+            let issue = nikaia_std::num::value(issue);
+            if !done.contains(&issue) { done.push(issue); }
+        }
+    }
+    if !done.is_empty() {
+        let left = project_tests_known(root).await?;
+        let left_issues: Vec<(String, Vec<i64>)> = (async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(left.iter()); fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async |program| { (nikaia_std::block::Text::from(program.name.to_string()), project_tests_issues_of(program).await) }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out }).await;
+        nikaia_std::io::println(format_args!("\nissues:"))?;
+        for issue in done.iter() {
+            let issue = nikaia_std::num::value(issue);
+            let open: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match left_issues.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |entry| { entry.1.contains(&issue) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { nikaia_std::block::Text::from(entry.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            match open.is_empty() {
+                true => { nikaia_std::io::println(format_args!("  #{}: no known defect left names it, the commit may say `Fixes #{}`", issue, issue))?; },
+                false => { nikaia_std::io::println(format_args!("  #{}: still named by {} in tests/known/, the commit says `Part of #{}`", issue, nikaia_std::block::Text::from(open.join(", ")), issue))?; },
+            }
+        }
+    }
+    let unnamed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match moved.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |entry| { entry.1.is_empty() }) as i64; } __nikaia_count } } }) + ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match still.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |entry| { entry.1.is_empty() }) as i64; } __nikaia_count } } });
+    if unnamed > 0 { nikaia_std::io::println(format_args!("\n{} known defect(s) name no issue: their first comment line should name it, `// Known defect: TITLE (#N)`", unnamed))?; }
+    Ok(match stuck.is_empty() {
+        true => 0,
+        false => 1,
+    })
+}
+
 pub(crate) fn project_tests_output_label(output: &OutputTest) -> String { format!("output \"{}\" (tests/{})", output.name, named_by(output)) }
 
-pub(crate) fn project_tests_program_label(program: &ProgramTest) -> String { format!("program \"{}\" (tests/{}.nika)", program.name, program.name) }
+pub(crate) fn project_tests_program_label(program: &ProgramTest) -> String {
+    let place = match nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(program.dir)).as_ref() {
+        Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
+        None => None,
+    }, || "".into()) == "known" {
+        true => "tests/known",
+        false => "tests",
+    };
+    format!("program \"{}\" ({}/{}.nika)", program.name, place, program.name)
+}
 
 pub(crate) fn project_tests_wrote(got: &[(String, Option<Bytes>)], want: &[(String, Bytes)], at: i64) -> bool {
     match &nikaia_std::index::get(&got, nikaia_std::index::at(at)).1 {
@@ -914,7 +1116,17 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
                     Ok(value) => value,
                     Err(_error) => { String::from("") },
                 };
+                let said = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.said"))), &fs::Root::Anywhere).await {
+                    Ok(value) => value,
+                    Err(_error) => { String::from("") },
+                };
+                let ranges = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.modules"))), &fs::Root::Anywhere).await {
+                    Ok(value) => value,
+                    Err(_error) => { String::from("") },
+                };
+                let warned = project_batch_cited(&said, &ranges, "program_test");
                 for name in included.lines() {
+                    if nikaia_std::list::contains(&warned, &name) { continue; }
                     let entry = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs")))), std::path::Path::new(&(name)))), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika")));
                     found.insert(nikaia_std::block::Text::from(name.to_string()), ProjectTestsBatched { binary: nikaia_std::fs::path::clone(&(binary)), entry });
                 }

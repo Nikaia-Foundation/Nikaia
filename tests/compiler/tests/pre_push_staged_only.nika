@@ -32,9 +32,10 @@ fn sh(dir: String, script: String) -> String throws {
 // The step lines of a pre-push run, strict (`-- push`) or a builder's,
 // without the output of a red one.
 fn steps(nikaia: String, work: ref fs::Root, strict: bool) -> String throws {
-    let mut args: Vec[String] = ["run", "scripts/pre-push.nika"]
+    // Every check but `expectations`, which a staged compiler source makes
+    // run tests/compiler's tests (pre_push_expectations.nika tests it).
+    let mut args: Vec[String] = ["run", "scripts/pre-push.nika", "--", "--only", "fmt,adr-refs,badges,version,lowered-digest,derived,page-examples"]
     if strict {
-        args.push("--")
         args.push("push")
     }
     let out = process::run(nikaia, args; dir: work.path().to_text())
