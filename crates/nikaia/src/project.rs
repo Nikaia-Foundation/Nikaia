@@ -209,6 +209,7 @@ impl Settings {
         build.prove_through_loops = prove_through_loops(&words.optimization);
         build.called_from_c = words.artifact == "c-library";
         build.offered_to_rust = words.artifact == "rust-library";
+        build.kani = words.kani;
         Ok(Settings { build, words })
     }
 
@@ -236,6 +237,16 @@ impl Settings {
             project_settings::project_settings_unproved_checks(&self.words, unproved)
                 .map_err(refusal)?;
         Ok(())
+    }
+
+    /// **`--kani`** (#2721): the lowering writes the crate `cargo kani`
+    /// checks. The programs `nikaia test` builds are asked for it too.
+    pub fn kani(&mut self, kani: bool) {
+        if kani {
+            self.words.kani = true;
+            self.build.kani = true;
+            KANI_ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// **The command line's `--environment` over the manifest's**
@@ -3038,6 +3049,15 @@ pub struct Explain {
 /// command line, which `Explain` cannot hold and stay `Copy`.
 pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
 
+/// **`--kani` was asked** (#2721, `Settings::kani`): each test program
+/// `nikaia test` builds is asked for it too, and built alone.
+static KANI_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether `--kani` was asked of this process.
+fn kani_asked() -> bool {
+    KANI_ASKED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 impl Explain {
     pub fn asked(&self) -> bool {
         self.comptime || !self.kinds().is_empty()
@@ -4375,6 +4395,10 @@ fn build_program_batches(
     setting: &str,
     place: &Path,
 ) -> Result<BTreeMap<String, project_tests::ProjectTestsBatched>> {
+    // The crate `cargo kani` checks is one program's (#2721).
+    if kani_asked() {
+        return Ok(BTreeMap::new());
+    }
     let host = ProgramHost {
         exe: std::env::current_exe().context("finding this compiler")?,
         failed: RefCell::new(None),
@@ -4631,6 +4655,9 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
+        if kani_asked() {
+            command.arg("--kani");
+        }
         let (seed, cache) = seed_var();
         command.env(seed, cache);
         if verb == "build" {

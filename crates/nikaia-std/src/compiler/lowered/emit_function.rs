@@ -857,6 +857,8 @@ impl EmitState {
                 }, || vec![].into());
                 let mut check_lines: String = String::from("");
                 for each in checks.iter() { check_lines.push_str(&emit_call_failed_check(each)); }
+                let mut harness: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+                if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && checks.is_empty() && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(written, body) { harness = Some(emit_kani_harness(world, &emitted, &params, &args)); }
                 let mut pending: Option<&'static str> = None;
                 out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &params, &ret));
                 if !checks.is_empty() && copy {
@@ -906,6 +908,10 @@ impl EmitState {
                         out.push("\n");
                     },
                     None => { out.push("\n"); },
+                }
+                match harness {
+                    Some(ref text) => { out.push(text); },
+                    None => { },
                 }
             },
             _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("not a function"), at: None }, &"emit_function")); },
@@ -1433,4 +1439,83 @@ pub(crate) fn emit_fn_a_match_by_value(world: &EmitWorld<'_, '_, '_, '_>, ty: &T
     let name = emit_text(world, ty.name);
     name == "text::Match" || name == "std::text::Match"
 }
+
+impl EmitState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn kani_all_proved(&self, written: &Spanned<Item>, body: &Block) -> bool {
+        let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut nodes: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        for expr in visited_in_block(body) { nodes.insert(node_key(expr)); }
+        let start = written.span.start as i64;
+        let end = written.span.end as i64;
+        let mut sites = 0;
+        for at in self.facts.list_indices.iter() {
+            let at = nikaia_std::num::value(at);
+            if nodes.contains(&at) {
+                if !proven.indices.contains(&at) { return false; }
+                sites += 1;
+            }
+        }
+        for at in self.facts.negations.keys().copied() {
+            if nodes.contains(&at) {
+                if !proven.negations.contains(&at) { return false; }
+                sites += 1;
+            }
+        }
+        for at in self.facts.arithmetic.keys().copied() {
+            if at >= start && at < end {
+                if !proven.arithmetic.contains(&at) { return false; }
+                sites += 1;
+            }
+        }
+        for at in self.facts.slice_indices.iter() {
+            let at = nikaia_std::num::value(at);
+            if nodes.contains(&at) { return false; }
+        }
+        for at in self.facts.shifts.keys().copied().chain(self.facts.divisions.keys().copied()) { if at >= start && at < end { return false; } }
+        sites > 0
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_>, name: &str, params: &[String], args: &[FnArg]) -> String {
+    let mut lets: String = String::from("");
+    let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for at in 0..params.len() as i64 {
+        let spelled = nikaia_std::index::or((*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1), || "");
+        match emit_kani_argument(spelled) {
+            Some(ref made) => {
+                let binding = if made.1 == "&mut " { "let mut" } else { "let" };
+                { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("    {} a{} = {};\n", binding, at, made.0)); };
+                handed.push_in(format!("{}a{}", made.1, at), nikaia_std::block::place::Block);
+            },
+            None => {
+                let ty = main_written_type(&nikaia_std::index::get(&args, (at) as usize).ty, world.words);
+                return format!("// not harnessed: {}: argument {} has no Arbitrary\n", name, ty);
+            },
+        }
+    }
+    let call = nikaia_std::block::Text::from(handed.join(", "));
+    format!("#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(10)]\nfn __nikaia_kani_{}() {{\n{}    let _ = {}({});\n}}\n", name, lets, name, call)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn emit_kani_argument(spelled: &str) -> Option<(String, String)> {
+    if emit_kani_scalar(spelled) { return Some((format!("kani::any::<{}>()", spelled), String::from(""))); }
+    let forms: Vec<(&'static str, &'static str, &'static str)> = nikaia_std::block::List::from_array_in([("&[", "]", "&"), ("&mut [", "]", "&mut "), ("&Vec<", ">", "&"), ("&mut Vec<", ">", "&mut "), ("Vec<", ">", "")], nikaia_std::block::place::Block);
+    for form in forms.iter() {
+        let rest = match spelled.strip_prefix(AsRef::<str>::as_ref(form.0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let element = match rest.strip_suffix(AsRef::<str>::as_ref(form.1)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if emit_kani_scalar(element) { return Some((format!("kani::vec::any_vec::<{}, 8>()", element), nikaia_std::block::Text::from(form.2.to_string()))); }
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_kani_scalar(spelled: &str) -> bool { matches!(spelled, "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize" | "f32" | "f64" | "bool" | "char") }
 

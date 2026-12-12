@@ -1213,7 +1213,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
                 ))
             });
         // A package spliced under a hand-written root is no crate root (#2714).
-        needs.preamble(self.build.crate_root == "crate")
+        needs.preamble(self.build.crate_root == "crate", self.build.kani)
     }
 
     fn emit_unit(
