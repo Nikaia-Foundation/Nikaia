@@ -1,0 +1,502 @@
+// Small programs whose loops the prover reasons about, built so that a wrong
+// proof shows (#2730, ADR-proof-kani-v1 D7, D8).
+//
+//     nikaia run scripts/prover_fuzz.nika -- [--seed S] [--count N]
+//
+// Writes N programs from the seed S (default 1 and 20) into the project
+// `target/prover-fuzz/seed-S`, each a `main` over lists in some of the
+// shapes the prover proves bounds for: an index by the loop variable over
+// `len`, `i + K` and `i - K` with a guard and through the range, a `while`
+// with its own counter (up, down, in a window), nested loops over one list
+// and over two, a list grown or shrunk inside the loop, the list handed to a
+// call inside the loop (one that reads it, one that grows it, one that
+// shrinks it), a part of it. Lengths, values, offsets and the shapes of each
+// program come from the seed alone, so a seed names its programs.
+//
+// They are built and run by `nikaia test`, the suite's own driver, twice:
+//
+// 1. at `remove-bounds-checks:off,remove-overflow-checks:off`, where every
+//    check the walk proved still runs and one that fails names the proof
+//    (ADR-prover-checks-v1 D14). This is the first leg of the daily run on
+//    `main` (ADR-proof-kani-v1 D7, as changed on 2026-12-11); Rust's debug
+//    assertions stay off (ADR-002 D5). What each program prints is written
+//    beside it (`--bless`).
+// 2. at the default, `on`, where a proved check is dropped: a program that
+//    then prints otherwise, or stops, read past what was proved
+//    (ADR-prover-checks-v1 D8: where every proof holds the two print the
+//    same).
+//
+// The generator writes only correct programs (each read in bounds or never
+// reached), so a refusal of one with a claim shown false (`NK1207` and its
+// kin) is a wrong proof too, found at the first leg.
+//
+// A program that fails either way is copied to `target/prover-fuzz/found/`
+// with its seed and named in the output: a defect of the prover, filed with
+// the program (ADR-proof-kani-v1 D8). A program that stops otherwise at
+// `off` is a fault of this generator, and is named too. Writes only under
+// `target/`. Run by hand or by the main-only run, never by `develop`'s CI.
+use std::cli
+use std::env
+use std::fs
+use std::process
+use std::text
+
+// Every shape the generator writes, by the name it gives it in a program's
+// name.
+fn fuzz_kinds() -> Vec[String] {
+	return [
+		"index",
+		"next_guarded",
+		"next_range",
+		"prev_guarded",
+		"prev_range",
+		"while_counter",
+		"while_window",
+		"while_down",
+		"nested",
+		"nested_triangle",
+		"nested_pair",
+		"grow",
+		"grow_while",
+		"shrink",
+		"shrink_for",
+		"call_read",
+		"call_grow",
+		"call_shrink",
+		"call_sum",
+		"slice",
+		"slice_loop",
+	]
+}
+
+// The generator's state: a linear congruential sequence modulo 2^31, whose
+// products stay far inside an `i64`.
+struct FuzzRandom {
+	state: i64,
+}
+
+fn fuzz_next(mut r: FuzzRandom) -> i64 {
+	r.state = (r.state * 1103515245 + 12345) % 2147483648
+	return r.state / 65536
+}
+
+// A number in `0..<n`.
+fn fuzz_below(mut r: FuzzRandom, n: i64) -> i64 {
+	return fuzz_next(r) % n
+}
+
+// The sequence of program `at` of seed `seed`: the same pair, the same
+// program.
+fn fuzz_random(seed: i64, at: i64) -> FuzzRandom {
+	let mut r = FuzzRandom { state: (seed * 7919 + at * 104729 + 1) % 2147483648 }
+	for _ in 0..<3 {
+		fuzz_next(r)
+	}
+	return r
+}
+
+fn fuzz_pad(n: i64) -> String {
+	let s = f"{n}"
+	if s.len() == 1 {
+		return f"00{s}"
+	}
+	if s.len() == 2 {
+		return f"0{s}"
+	}
+	return s
+}
+
+// A list literal of `n` values below 100.
+fn fuzz_list(mut r: FuzzRandom, n: i64) -> String {
+	let mut parts: Vec[String] = []
+	for _ in 0..<n {
+		parts.push(f"{fuzz_below(r, 100)}")
+	}
+	return "[" + parts.join(", ") + "]"
+}
+
+// The lines of one shape, numbered `k` in its program, each indented one
+// level inside `main`; `s` is the program's sum.
+fn fuzz_shape(kind: String, k: i64, mut r: FuzzRandom) -> Vec[String] {
+	let l = f"xs{k}"
+	let y = f"ys{k}"
+	let n = fuzz_below(r, 10)
+	let off = 1 + fuzz_below(r, 3)
+	let decl = f"let {l}: Vec[i64] = {fuzz_list(r, n)}"
+	let decl_mut = f"let mut {l}: Vec[i64] = {fuzz_list(r, n)}"
+	let open = "for i in 0..<" + l + ".len() {"
+	if kind == "index" {
+		return [decl, open, f"\ts += {l}[i]", "}"]
+	}
+	if kind == "next_guarded" {
+		return [decl, open, f"\tif i + {off} < {l}.len() {{", f"\t\ts += {l}[i + {off}]", "\t}", "}"]
+	}
+	if kind == "next_range" {
+		return [decl, f"for i in 0..<{l}.len() - {off} {{", f"\ts += {l}[i + {off}]", "}"]
+	}
+	if kind == "prev_guarded" {
+		return [decl, open, f"\tif i >= {off} {{", f"\t\ts += {l}[i - {off}]", "\t}", "}"]
+	}
+	if kind == "prev_range" {
+		return [decl, f"for i in {off}..<{l}.len() {{", f"\ts += {l}[i - {off}] + {l}[i]", "}"]
+	}
+	if kind == "while_counter" {
+		return [
+			decl,
+			f"let mut j{k} = 0",
+			f"while j{k} < {l}.len() {{",
+			f"\ts += {l}[j{k}]",
+			f"\tj{k} += {off}",
+			"}",
+		]
+	}
+	if kind == "while_window" {
+		return [
+			decl,
+			f"let mut j{k} = 0",
+			f"while j{k} + {off} < {l}.len() {{",
+			f"\ts += {l}[j{k} + {off}] - {l}[j{k}]",
+			f"\tj{k} += 1",
+			"}",
+		]
+	}
+	if kind == "while_down" {
+		return [
+			decl,
+			f"let mut j{k} = {l}.len()",
+			f"while j{k} > 0 {{",
+			f"\tj{k} -= 1",
+			f"\ts += {l}[j{k}]",
+			"}",
+		]
+	}
+	if kind == "nested" {
+		let m = fuzz_below(r, 8)
+		return [
+			decl,
+			f"let {y}: Vec[i64] = {fuzz_list(r, m)}",
+			open,
+			f"\tfor j in 0..<{y}.len() {{",
+			f"\t\ts += {l}[i] * {y}[j]",
+			"\t}",
+			"}",
+		]
+	}
+	if kind == "nested_triangle" {
+		return [decl, open, f"\tfor j in i..<{l}.len() {{", f"\t\ts += {l}[j] - {l}[i]", "\t}", "}"]
+	}
+	if kind == "nested_pair" {
+		let m = fuzz_below(r, 10)
+		return [
+			decl,
+			f"let {y}: Vec[i64] = {fuzz_list(r, m)}",
+			open,
+			f"\tif i < {y}.len() {{",
+			f"\t\ts += {l}[i] + {y}[i]",
+			"\t}",
+			"}",
+		]
+	}
+	if kind == "grow" {
+		return [
+			decl_mut,
+			open,
+			f"\t{l}.push({l}[i] + {off})",
+			"}",
+			f"if {l}.len() > 0 {{",
+			f"\ts += {l}[{l}.len() - 1]",
+			"}",
+		]
+	}
+	if kind == "grow_while" {
+		let limit = n + 1 + fuzz_below(r, 6)
+		return [
+			decl_mut,
+			f"let mut j{k} = 0",
+			f"while j{k} < {l}.len() && {l}.len() < {limit} {{",
+			f"\t{l}.push({l}[j{k}] % 7)",
+			f"\tj{k} += 1",
+			"}",
+			f"s += {l}.len()",
+		]
+	}
+	if kind == "shrink" {
+		return [
+			decl_mut,
+			f"let mut j{k} = 0",
+			f"while j{k} < {l}.len() {{",
+			f"\ts += {l}[j{k}]",
+			f"\tif {l}.len() > {off} {{",
+			f"\t\t{l}.truncate({l}.len() - 1)",
+			"\t}",
+			f"\tj{k} += 1",
+			"}",
+		]
+	}
+	if kind == "shrink_for" {
+		return [
+			decl_mut,
+			f"for i in 0..<{l}.len() + {off} {{",
+			f"\tif i < {l}.len() {{",
+			f"\t\ts += {l}[i]",
+			"\t}",
+			f"\tif {l}.len() > 0 {{",
+			f"\t\t{l}.truncate({l}.len() - 1)",
+			"\t}",
+			"}",
+		]
+	}
+	if kind == "call_read" {
+		return [decl, open, f"\ts += fuzz_at_or({l}, i + {off}) + {l}[i]", "}"]
+	}
+	if kind == "call_grow" {
+		return [
+			decl_mut,
+			f"let n{k} = {l}.len()",
+			f"for i in 0..<n{k} {{",
+			f"\tfuzz_grow({l}, {off})",
+			f"\ts += {l}[i]",
+			"}",
+		]
+	}
+	if kind == "call_shrink" {
+		return [
+			decl_mut,
+			f"let n{k} = {l}.len()",
+			f"for i in 0..<n{k} {{",
+			f"\tif i < {l}.len() {{",
+			f"\t\ts += {l}[i]",
+			"\t}",
+			f"\tfuzz_drop_last({l})",
+			"}",
+		]
+	}
+	if kind == "call_sum" {
+		return [decl, open, f"\ts += fuzz_sum_from({l}, i) - {l}[i]", "}"]
+	}
+	if kind == "slice" {
+		let a = fuzz_below(r, 4)
+		let b = a + fuzz_below(r, 5)
+		return [
+			decl,
+			f"if {b} <= {l}.len() {{",
+			f"\tlet part{k} = {l}[{a}..<{b}]",
+			f"\tfor j in 0..<part{k}.len() {{",
+			f"\t\ts += part{k}[j]",
+			"\t}",
+			"}",
+		]
+	}
+	// slice_loop
+	return [
+		decl,
+		open,
+		f"\tlet part{k} = {l}[i..<{l}.len()]",
+		f"\tif part{k}.len() > {off - 1} {{",
+		f"\t\ts += part{k}[{off - 1}]",
+		"\t}",
+		"}",
+	]
+}
+
+// The helpers a shape calls, each written once where a program uses it.
+fn fuzz_helper(name: String) -> String {
+	if name == "fuzz_at_or" {
+		return "fn fuzz_at_or(xs: Vec[i64], i: i64) -> i64 {\n\tif i < xs.len() {\n\t\treturn xs[i]\n\t}\n\treturn 0\n}\n"
+	}
+	if name == "fuzz_grow" {
+		return "fn fuzz_grow(mut xs: Vec[i64], v: i64) {\n\txs.push(v)\n}\n"
+	}
+	if name == "fuzz_drop_last" {
+		return "fn fuzz_drop_last(mut xs: Vec[i64]) {\n\tif xs.len() > 0 {\n\t\txs.truncate(xs.len() - 1)\n\t}\n}\n"
+	}
+	return "fn fuzz_sum_from(xs: Vec[i64], from: i64) -> i64 {\n\tlet mut t = 0\n\tfor j in from..<xs.len() {\n\t\tt += xs[j]\n\t}\n\treturn t\n}\n"
+}
+
+// Program `at` of seed `seed`: its name and its text.
+fn fuzz_program(seed: i64, at: i64) -> (String, String) {
+	let kinds = fuzz_kinds()
+	let mut r = fuzz_random(seed, at)
+	let shapes = 2 + fuzz_below(r, 3)
+	let mut name = f"p{seed}_{fuzz_pad(at)}"
+	let mut body: Vec[String] = []
+	let mut helpers: Vec[String] = []
+	for k in 0..<shapes {
+		let kind = kinds[fuzz_below(r, kinds.len())]
+		name = name + "_" + kind
+		for line in fuzz_shape(kind, k, r) {
+			body.push("\t" + line)
+		}
+		let wanted = match kind {
+			"call_read" => "fuzz_at_or",
+			"call_grow" => "fuzz_grow",
+			"call_shrink" => "fuzz_drop_last",
+			"call_sum" => "fuzz_sum_from",
+			else => "",
+		}
+		if wanted != "" && !helpers.contains(wanted) {
+			helpers.push(wanted)
+		}
+	}
+	let mut src = f"// prover_fuzz.nika, seed {seed}, program {at}\n"
+	for h in helpers {
+		src = src + "\n" + fuzz_helper(h)
+	}
+	src = src
+		+ "\nfn main() throws {\n\tlet mut s = 0\n"
+		+ body.join("\n")
+		+ "\n\tprintln(f\"{s}\")\n}\n"
+	return (name, src)
+}
+
+// The programs a `nikaia test` run names as failed, each with the lines it
+// said under `failures:`.
+fn fuzz_failures(said: String) -> Vec[(String, String)] {
+	let mut out: Vec[(String, String)] = []
+	let mut name: String = ""
+	let mut lines: String = ""
+	let mut inside = false
+	for line in said.lines() {
+		if line == "failures:" {
+			inside = true
+			continue
+		}
+		if !inside {
+			continue
+		}
+		if line.starts_with("--- program \"") || line.starts_with("test result") {
+			if name != "" {
+				out.push((name.clone(), lines.clone()))
+			}
+			let rest = line.strip_prefix("--- program \"") ?? ""
+			name = (rest.split("\"").next() ?? "").clone()
+			lines = ""
+			continue
+		}
+		if line.trim() != "" {
+			lines = lines + line + "\n"
+		}
+	}
+	return out
+}
+
+// Whether a failure's lines name a proof that did not hold: a proved
+// check that fails when run (ADR-prover-checks-v1 D14), or a claim the
+// prover shows false in a program the generator wrote correct (each
+// read is in bounds or never reached).
+fn fuzz_at_a_proof(lines: String) -> bool {
+	return lines.contains("the compiler proved this")
+		|| lines.contains("a proved index is outside")
+		|| lines.contains("shown false")
+}
+
+fn fuzz_usage() throws {
+	println("usage: nikaia run scripts/prover_fuzz.nika -- [--seed S] [--count N]")
+	process::exit(2)
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() {
+		args.push(a)
+	}
+	let mut seed = 1
+	let mut count = 20
+	let mut i = 1
+	while i < args.len() {
+		if i + 1 >= args.len() {
+			fuzz_usage()
+		}
+		let value = text::parse_i64(args[i + 1]) ?? -1
+		if args[i] == "--seed" {
+			seed = value
+		} else if args[i] == "--count" {
+			count = value
+		} else {
+			fuzz_usage()
+		}
+		i += 2
+	}
+	if seed < 0 || seed > 1000000000 || count < 1 || count > 999 {
+		println("refused: the seed is a number from 0 to 1000000000, the count one from 1 to 999")
+		process::exit(2)
+	}
+	let nikaia = env::current_exe()?.display() ?? "target/fast/nikaia"
+	let project = f"target/prover-fuzz/seed-{seed}"
+	process::run("rm", ["-rf", f"{project}/tests"])
+	process::run("mkdir", ["-p", f"{project}/src", f"{project}/tests", "target/prover-fuzz/found"])
+	fs::write(
+		f"{project}/nikaia.toml",
+		fs::Root::Dir("."),
+		f"[package]\nname = \"prover_fuzz_{seed}\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write(
+		f"{project}/src/lib.nika",
+		fs::Root::Dir("."),
+		"pub fn unused() -> i64 {\n\treturn 0\n}\n",
+	)
+	println(f"prover-fuzz: seed {seed}, {count} programs in {project}")
+	let mut sources: Vec[(String, String)] = []
+	for at in 0..<count {
+		let (name, src) = fuzz_program(seed, at)
+		fs::write(f"{project}/tests/{name}.nika", fs::Root::Dir("."), src.clone())
+		println(name)
+		sources.push((name, src))
+	}
+	// The refusals and panics go to stderr, the program names to stdout:
+	// merged, each `--- program` block holds its own lines.
+	let off = process::run(
+		"sh",
+		[
+			"-c",
+			f"'{nikaia}' test --project '{project}' --optimization=remove-bounds-checks:off,remove-overflow-checks:off --bless 2>&1",
+		],
+	)
+	let failed_off = fuzz_failures(off.stdout)
+	let on = process::run("sh", ["-c", f"'{nikaia}' test --project '{project}' 2>&1"])
+	let failed_on = fuzz_failures(on.stdout)
+	let mut found = 0
+	let mut other = 0
+	for (name, lines) in failed_off {
+		if fuzz_at_a_proof(lines) {
+			found += 1
+			println(f"found: {name} stops at a proof at off (seed {seed}):")
+		} else {
+			other += 1
+			println(f"not built or stopped, not at a proof (a fault of the generator): {name}:")
+		}
+		print(lines)
+	}
+	for (name, lines) in failed_on {
+		if failed_off.iter().any(fn(f) { f.0 == name }) {
+			continue
+		}
+		found += 1
+		println(f"found: {name} prints otherwise at on than at off (seed {seed}):")
+		print(lines)
+	}
+	let mut keep: Vec[String] = []
+	for (name, lines) in failed_off {
+		if fuzz_at_a_proof(lines) {
+			keep.push(name.clone())
+		}
+	}
+	for (name, _) in failed_on {
+		if !failed_off.iter().any(fn(f) { f.0 == name }) {
+			keep.push(name.clone())
+		}
+	}
+	for (name, src) in sources {
+		if keep.contains(name) {
+			fs::write(f"target/prover-fuzz/found/{name}.nika", fs::Root::Dir("."), src.clone())
+			println(f"written: target/prover-fuzz/found/{name}.nika")
+		}
+	}
+	println(f"{count} programs at off and at on: {found} found, {other} failed otherwise")
+	if found == 0 && other == 0 {
+		println("found nothing")
+	}
+	if found > 0 || other > 0 {
+		process::exit(1)
+	}
+}

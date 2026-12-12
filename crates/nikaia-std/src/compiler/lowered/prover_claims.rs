@@ -20,10 +20,11 @@ pub struct ParamSink {
     pub operation: String,
     pub root_part: bool,
     pub guard: String,
+    pub stated: bool,
 }
 
 impl ParamSink {
-    pub(crate) fn same(&self, other: &ParamSink) -> bool { self.index == other.index && self.kind == other.kind && self.sink == other.sink && self.operation == other.operation && self.root_part == other.root_part && self.guard == other.guard }
+    pub(crate) fn same(&self, other: &ParamSink) -> bool { self.index == other.index && self.kind == other.kind && self.sink == other.sink && self.operation == other.operation && self.root_part == other.root_part && self.guard == other.guard && self.stated == other.stated }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
