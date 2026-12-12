@@ -384,7 +384,7 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
                         let kept = check_function_kept_params(world, words.resolve(callee));
                         let mut at: i64 = 0;
                         for arg in args.iter() {
-                            if kept.contains(nikaia_std::index::AsKey::as_key(&at)) { leaving.push(arg); }
+                            if kept.contains(&at) { leaving.push(arg); }
                             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                         }
                     },
@@ -425,7 +425,7 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
                         let from = check_function_from_params(world, words.resolve(callee));
                         let mut at: i64 = 0;
                         for arg in args.iter() {
-                            if from.contains(nikaia_std::index::AsKey::as_key(&at)) { leaving.push(arg); }
+                            if from.contains(&at) { leaving.push(arg); }
                             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                         }
                     },
