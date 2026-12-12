@@ -357,6 +357,19 @@ pub fn position<C: winnow_grammar::Ctx>(
     crate::text::Pos::at(at - winnow_grammar::Ctx::cx(&input.state).origin)
 }
 
+/// **`p.bytes()` in an action, of a position of the input**
+/// (ADR-text-positions-v3 D7, D11): the bytes of the input before `p`, from
+/// the input's start, so the window's `origin` [`position`] took off is put
+/// back (0 outside a stream).
+#[doc(hidden)]
+#[inline]
+pub fn position_bytes<C: winnow_grammar::Ctx>(
+    input: &winnow_grammar::ParseInputOf<'_, C>,
+    p: crate::text::Pos,
+) -> i64 {
+    (p.byte() + winnow_grammar::Ctx::cx(&input.state).origin) as i64
+}
+
 /// **`p.scalars()` in an action, of a position of the input**
 /// (ADR-text-positions-v3 D7, D11): the scalars of the input before `p`, one
 /// pass over them; the input is the text [`position`] counts from.
