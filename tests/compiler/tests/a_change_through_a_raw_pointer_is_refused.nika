@@ -1,0 +1,22 @@
+use std::raw
+
+struct Slot {
+	value: i64,
+}
+
+fn bump(p: raw::Pointer[Slot]) {
+	unsafe {
+		p[0].value += 1
+	}
+}
+
+fn main() throws {
+	let p = unsafe { raw::alloc[Slot](1) } ?? return
+	unsafe {
+		p.write(Slot { value: 1 })
+	}
+	bump(p.reading())
+	unsafe {
+		raw::free(p)
+	}
+}

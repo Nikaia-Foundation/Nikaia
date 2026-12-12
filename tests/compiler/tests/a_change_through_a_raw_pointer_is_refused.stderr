@@ -1,0 +1,9 @@
+error[NK1139]: You're changing `p[0].value`, but it is reached through a `raw::Pointer`, which only reads.
+  --> tests/a_change_through_a_raw_pointer_is_refused.nika:9:3
+   |
+ 9 | 		p[0].value += 1
+   |   ^^^^^^^^^^^^^^^
+   |
+   = note: Through a `raw::Pointer[T]` the value it points at is read only, as a `let` without `mut` is; a `raw::PointerMut[T]` reads and changes it.
+   = help: Change it through a `raw::PointerMut[T]`, such as the one this pointer was taken from with `reading()`.
+1 type error

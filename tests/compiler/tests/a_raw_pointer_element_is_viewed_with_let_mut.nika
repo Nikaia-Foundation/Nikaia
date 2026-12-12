@@ -1,0 +1,25 @@
+// `let mut e = p[i]` is a view of the value behind the pointer, as one of a
+// list element is (ADR-pointers-v1 D14, ADR-views-v4 D18): a change through
+// the view is a change of the value, and the pointer itself is no `let mut`.
+use std::raw
+
+struct Entry {
+	name: String,
+	count: i64,
+}
+
+fn main() throws {
+	unsafe {
+		let p = raw::alloc[Entry](2) ?? return
+		p.write(Entry { name: "a", count: 1 })
+		p.offset(1).write(Entry { name: "b", count: 2 })
+		let mut e = p[1]
+		e.count = e.count * 21
+		e.name = f"{e.name}{e.name}"
+		let seen = p[0]
+		println(f"{seen.name} {seen.count} {p[1].name} {p[1].count}")
+		p.read()
+		p.offset(1).read()
+		raw::free(p)
+	}
+}

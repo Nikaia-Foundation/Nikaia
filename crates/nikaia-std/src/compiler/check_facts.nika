@@ -401,6 +401,10 @@ pub struct CheckFacts {
 	/// the language below writes otherwise (`offset` counts in `isize`,
 	/// `reading` is the same address).
 	pub raw_methods: collections::BTreeMap[i64, String],
+	/// **`p[i]` on a raw pointer** (ADR-pointers-v1 D14), by the node of the
+	/// indexed base: the place behind the pointer, written
+	/// `(*p.as_ptr().add(i))` below, with no check of the position.
+	pub raw_indices: collections::BTreeSet[i64],
 	/// **The type arguments a method call names**, by its receiver's node
 	/// (Part I 5, #3610): `p.cast[U]()` is `.cast::<U>()` below.
 	pub method_type_arguments: collections::BTreeMap[i64, Vec[Type]],
@@ -1467,6 +1471,7 @@ impl CheckFacts {
 			simd_loads: collections::BTreeMap(),
 			raw_calls: collections::BTreeMap(),
 			raw_methods: collections::BTreeMap(),
+			raw_indices: collections::BTreeSet(),
 			method_type_arguments: collections::BTreeMap(),
 			negations: collections::BTreeMap(),
 			copied_slots: collections::BTreeSet(),

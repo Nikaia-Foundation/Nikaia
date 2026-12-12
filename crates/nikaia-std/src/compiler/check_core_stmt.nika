@@ -479,9 +479,23 @@ fn check_core_stmt_mut_view_of_an_element(
 	world: ref CheckWorld,
 	value: ref Expr,
 	a_copy_type: bool,
+	span: ref Span,
 ) sync {
 	match value {
 		Expr::Index { base, .. } => {
+			// **A view of the value behind a pointer** (ADR-pointers-v1 D14)
+			// is one of its place, the pointer unchanged; a `raw::Pointer`
+			// only reads.
+			if check_core_places_a_pointer(state, world, base) != null {
+				if !state.a_change_through_a_reading_pointer(
+					world,
+					value,
+					check_span_at(world, value, span),
+				) {
+					state.facts.mut_view_reads.insert(id_of(value) as i64, "")
+				}
+				return
+			}
 			let path = dotted_path(world, base) ?? return
 			let parts: Vec[ref String] = path.split(".").collect()
 			let root = parts[0].clone()
@@ -2531,6 +2545,7 @@ fn check_core_stmt_let[H: CheckHost](
 				world,
 				value,
 				state.a_package_copy(world, bound),
+				span,
 			)
 		}
 	// **A `let mut` of an entry's `or_insert` is the `&mut` Rust hands back**
@@ -3250,6 +3265,7 @@ fn check_core_stmt_assign[H: CheckHost](
 	}
 	// **D3**: an assignment into a parameter says `mut`.
 	let shared = check_core_stmt_shared(state, world, target)
+	state.a_change_through_a_reading_pointer(world, target, span)
 	if !shared {
 		let rooted = state.rooted_at(world, target)
 		if rooted != null {

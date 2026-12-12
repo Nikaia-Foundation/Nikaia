@@ -1024,6 +1024,18 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **`p[i]` on a raw pointer** (ADR-pointers-v1 D14): the place, lent
+		// where the read is a reference.
+		if self.facts.raw_indices.contains(node_key(base)) {
+			if deref {
+				self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)
+			} else {
+				out.push("(&")
+				self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)
+				out.push(")")
+			}
+			return
+		}
 		let slicing = self.slices(index)
 		// **A function value read by index is a copy** (Part I, #1018): the
 		// list keeps its `Kept`, and the read is a clone of that handle, so

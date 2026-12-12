@@ -1,0 +1,27 @@
+// `p[i]` on a raw pointer is the value at element `i` as a place
+// (ADR-pointers-v1 D14): a field of it is changed in place, with no read
+// and write-back of the whole value; `p[0]` is the value `p` points at.
+use std::raw
+
+struct Slot {
+	key: i64,
+	value: i64,
+}
+
+fn main() throws {
+	unsafe {
+		let slots = raw::alloc[Slot](3) ?? return
+		for i in 0..<3 {
+			slots.offset(i).write(Slot { key: i, value: 0 })
+		}
+		for round in 0..<5 {
+			slots[round % 3].value += 1
+		}
+		slots[0].value *= 10
+		slots[2] = Slot { key: 99, value: slots[2].value + 100 }
+		for i in 0..<3 {
+			println(f"{slots[i].key} {slots[i].value}")
+		}
+		raw::free(slots)
+	}
+}

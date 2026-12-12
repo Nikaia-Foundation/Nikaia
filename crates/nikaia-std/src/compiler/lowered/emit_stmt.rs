@@ -1046,6 +1046,12 @@ impl EmitState {
         } else { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; }
         if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         out.push(&after);
+        if self.facts.raw_indices.contains(&node_key(base)) {
+            out.push("; ");
+            self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)?;
+            out.push(" = __nikaia_stored; }");
+            return Ok(());
+        }
         let mut lent_on = false;
         match base {
             Expr::Variable(name, _) => {
