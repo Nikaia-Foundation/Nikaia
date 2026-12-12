@@ -56,6 +56,7 @@ pub struct FactClaim {
     pub left: Option<String>,
     pub right: Option<String>,
     pub assumed: bool,
+    pub before_call: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -603,7 +604,7 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
         let rule = check_claim_rule(&claim.written);
         if rule.is_some() {
             let label = nikaia_std::index::or(rule, || "".into());
-            let point = check_claim_point(source, start, line, &label);
+            let point = check_claim_point(source, start, line, &label, claim.before_call);
             let paint = check_claim_paint(&how, claim.held.is_some());
             ruled.insert(nikaia_std::block::Text::from(row.to_string()));
             let shown = format!("    {}:{}  {}  {}", path, line, point, how);
@@ -679,7 +680,8 @@ pub(crate) fn check_claim_rule(written: &str) -> Option<String> {
     Some(format!("the rule of `{}", message))
 }
 
-pub(crate) fn check_claim_point(source: &str, start: i64, line: i64, rule: &str) -> &'static str {
+pub(crate) fn check_claim_point(source: &str, start: i64, line: i64, rule: &str, before_call: bool) -> &'static str {
+    if before_call { return "before a call that may fail out of a method that changes it"; }
     let text = nikaia_std::block::Text::from(nikaia_std::index::or(source.lines().nth(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(line, 1) })), || "").to_string());
     let lead = text.trim_start();
     if start < source.as_bytes().len() as i64 && *nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::at(start)) == b'}' { return "where a method that changes it ends"; }

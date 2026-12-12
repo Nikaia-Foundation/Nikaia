@@ -368,7 +368,11 @@ impl ProverState {
         } else if claim.is_none() {
             why = String::from("it is not a comparison of whole numbers the prover reads");
             let unread = unread_name(names, &scope);
-            if unread.is_some() { why = format!("`{}` is not a whole number the prover reads", nikaia_std::index::or(unread.as_deref(), || "")); }
+            if unread.is_some() {
+                let root = nikaia_std::index::or(unread, || "".into());
+                let path = unread_path(cond, &root, &scope, words);
+                if path.is_none() { why = format!("`{}` is not a whole number the prover reads", root); } else if scope.fixed.contains(nikaia_std::index::as_text(&root)) { why = format!("`{}` is not a whole number the prover reads", nikaia_std::index::or(path.as_deref(), || "")); } else { why = format!("`{}` is not a whole number the prover reads: the function may change it, and a field of `{}` it changes is not followed", nikaia_std::index::or(path.as_deref(), || ""), root); }
+            }
         } else if only_params && at.no_precondition.is_some() {
             let no = nikaia_std::index::or(claim_text_of(Option::as_deref(&at.no_precondition)), || "".into());
             why = format!("nothing before it shows it; {}", lowered_first(&without_full_stops(&no)));
@@ -632,6 +636,35 @@ impl ProverState {
         let mut found = nikaia_std::index::or(self.preconditions.remove(nikaia_std::index::as_text(&owner)), || Precondition::none());
         found.claims.push(carried);
         self.preconditions.insert(owner, found);
+    }
+}
+
+pub(crate) fn unread_path(expr: &Expr, root: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<String> {
+    match expr {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if args.is_empty() && words.resolve(method) == "len" {
+                let path = nikaia_std::index::or(path_of(receiver, words), || "".into());
+                if path != root && path_root(&path) == root && !scope.ints.contains(nikaia_std::index::as_text(&(length_of(&path)))) { return Some(length_of(&path)); }
+            }
+            let inner = unread_path(receiver, root, scope, words);
+            if inner.is_some() { return std::convert::identity(inner); }
+            for arg in args.iter() {
+                let found = unread_path(arg, root, scope, words);
+                if found.is_some() { return std::convert::identity(found); }
+            }
+            return None;
+        },
+        Expr::Field { .. } => {
+            let path = match path_of(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if path_root(&path) == root && !scope.ints.contains(nikaia_std::index::as_text(&path)) && !scope.ints.contains(nikaia_std::index::as_text(&(length_of(&path)))) { return Some(path); }
+            return None;
+        },
+        Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); return nikaia_std::index::or_maybe(unread_path(lhs, root, scope, words), || unread_path(rhs, root, scope, words)) },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return unread_path(inner, root, scope, words) },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); return unread_path(inner, root, scope, words) },
+        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); return nikaia_std::index::or_maybe(unread_path(base, root, scope, words), || unread_path(index, root, scope, words)) },
+        _ => return None,
     }
 }
 
