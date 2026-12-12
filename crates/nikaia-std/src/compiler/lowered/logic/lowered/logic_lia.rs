@@ -676,9 +676,9 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
     let mut ups: Vec<i64> = vec![];
     let mut downs: Vec<i64> = vec![];
     for _ in quotients.iter() {
-        present.push(false);
-        ups.push(0);
-        downs.push(0);
+        present.push_in(false, nikaia_std::block::place::Outside);
+        ups.push_in(0, nikaia_std::block::place::Outside);
+        downs.push_in(0, nikaia_std::block::place::Outside);
     }
     let mut index = 0;
     for at in places.iter() {
@@ -841,7 +841,7 @@ pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budge
 }
 
 pub(crate) fn lg_stopped(stop: &mut Vec<LgClosed>, why: LgUnknown) -> Vec<i64> {
-    stop.push(LgClosed::Unknown(why));
+    stop.push_in(LgClosed::Unknown(why), nikaia_std::block::place::Outside);
     vec![]
 }
 
