@@ -31,6 +31,14 @@ pub fn written_ty(
 	if ty.count != null {
 		return Ty::Count(count)
 	}
+	// **`never`, what a function that never comes back hands back**
+	// (ADR-never-v1 D1): the type a jump has (Part I 7.1).
+	if names.resolve(ty.name) == "never" && !ty.is_tuple && ty.code == null && ty.generics.len() == 0 {
+		if ty.is_nullable {
+			return Ty::Nullable(Ty::Never)
+		}
+		return Ty::Never
+	}
 	// **`Array[T]` with no count is the run itself** (ADR-184 D3), and under
 	// a `ref` it is a view of one.
 	if ty.is_view && !ty.is_slice && names.resolve(ty.name) == ARRAY && ty.generics.len() == 1 {

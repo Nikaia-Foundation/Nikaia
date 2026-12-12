@@ -172,25 +172,23 @@ pub struct Lockfile {
     /// The toolchain actually used - a record, not a constraint (D4). The
     /// constraint lives in the manifest.
     pub toolchain: String,
-    /// The versions Cargo resolved, per dependency name (D2).
+    /// The crates Cargo resolved, as the build pins them (D2; §5 as amended
+    /// 2026-11-29, #2948): the file's tail from its first `[[dependencies]]`
+    /// line on, held byte for byte. The compiler's `project_pins` reads,
+    /// writes and decides it; this type only keeps it across a save of the
+    /// units or the `git` pins. A lock with the earlier `[dependencies]` table
+    /// has no such tail: serde passes over the table, and the next save drops
+    /// it.
     ///
-    /// **Recorded, and deliberately not in the key.** They belong in the file
-    /// because the question it exists to answer - *does this build the same
-    /// thing for you as for me?* - is only half answered without them: since
-    /// ADR-002 D1 a project build generates a `Cargo.toml` and Cargo resolves a
-    /// real graph beside it, and a reviewer or a second machine could not see
-    /// any of it. They are **not** dimensions of [`Key`], because Stage 0 lowers
-    /// name for name: a dependency bump changes the machine code Cargo
-    /// produces, never the Rust this compiler emits, and the envelope a key
-    /// holds is exactly that Rust and the ledger. Keying on them would
-    /// invalidate every unit's lowering for a change that cannot alter one -
-    /// D7's "too much" direction, and the half Cargo's own fingerprinting
-    /// already covers (D1).
-    ///
-    /// A list per name because one name can resolve to two versions in one
-    /// graph, and a record that drops one is not the whole answer.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub dependencies: BTreeMap<String, BTreeSet<String>>,
+    /// **Recorded, and deliberately not in the key.** Since ADR-002 D1 a
+    /// project build generates a `Cargo.toml` and Cargo resolves a real graph
+    /// beside it; a reviewer or a second machine sees it here. It is **not** a
+    /// dimension of [`Key`], because Stage 0 lowers name for name: a
+    /// dependency bump changes the machine code Cargo produces, never the Rust
+    /// this compiler emits (D7's "too much" direction, and the half Cargo's
+    /// own fingerprinting already covers, D1).
+    #[serde(skip)]
+    pub pins: String,
     /// The Nikaia packages by `git`, per dependency name: where each was
     /// fetched from and the content hash of what was there
     /// ([ADR-registry-1](../../../docs/specification/adr/adr-registry-1.md)
@@ -215,12 +213,15 @@ pub struct GitPin {
     pub hash: String,
 }
 
+/// Where the crates' record starts in `nikaia.lock`: its first table.
+const PINS: &str = "\n[[dependencies]]\n";
+
 impl Lockfile {
     pub fn new(toolchain: impl Into<String>) -> Self {
         Self {
             version: LOCK_VERSION,
             toolchain: toolchain.into(),
-            dependencies: BTreeMap::new(),
+            pins: String::new(),
             git: BTreeMap::new(),
             units: BTreeMap::new(),
         }
@@ -254,6 +255,10 @@ impl Lockfile {
             lock.version
         );
         lock.toolchain = toolchain;
+        lock.pins = text
+            .find(PINS)
+            .map(|at| text[at + 1..].to_string())
+            .unwrap_or_default();
         Ok(lock)
     }
 
@@ -264,9 +269,14 @@ impl Lockfile {
              # It records what determined the build; build-time facts (the switches,\n\
              # backend, the compiler's own identity) are deliberately absent - see\n\
              # ADR-021 D5 and D3: the identity is in every unit's cache key instead.\n\
-             # `[dependencies]` is what Cargo resolved, listed per name because one\n\
-             # name can resolve twice.\n{body}"
+             # `[[dependencies]]` are the crates Cargo resolved, written back as its\n\
+             # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.\n{body}"
         );
+        let text = if self.pins.is_empty() {
+            text
+        } else {
+            format!("{text}\n{}", self.pins)
+        };
         if let Some(parent) = path.parent()
             && !parent.as_os_str().is_empty()
         {
@@ -1551,8 +1561,7 @@ mod tests {
 
         let mut lock = Lockfile::new("rustc-x");
         lock.units.insert("src/main.nika".into(), record("fn main"));
-        lock.dependencies
-            .insert("regex".into(), BTreeSet::from(["1.13.1".to_string()]));
+        lock.pins = "[[dependencies]]\nname = \"regex\"\nversion = \"1.13.1\"\n".into();
         lock.save(&path).unwrap();
 
         let text = std::fs::read_to_string(&path).unwrap();
@@ -1566,7 +1575,8 @@ mod tests {
         );
 
         let reloaded = Lockfile::load(&path, "rustc-x").unwrap();
-        assert_eq!(reloaded.dependencies, lock.dependencies);
+        assert_eq!(reloaded.pins, lock.pins, "the record is kept byte for byte");
+        assert!(reloaded.units.contains_key("src/main.nika"));
 
         // The key is built from the unit's own inputs and the identity, and a
         // bumped dependency is none of those.
@@ -1577,8 +1587,7 @@ mod tests {
             "src/main.nika",
             lock.units.get("src/main.nika").unwrap(),
         );
-        lock.dependencies
-            .insert("regex".into(), BTreeSet::from(["1.14.0".to_string()]));
+        lock.pins = "[[dependencies]]\nname = \"regex\"\nversion = \"1.14.0\"\n".into();
         let after = Key::build(
             "0.1.0",
             &lock.toolchain,
@@ -1596,40 +1605,22 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// Byte-determinism, in the sense ADR-005 D8 requires: the same inputs
-    /// discovered in a different order are the same file.
-    ///
-    /// The dependency record is a map, and D8's first banned item is iterating
-    /// an unordered one to produce output. `BTreeMap`/`BTreeSet` is what makes
-    /// that unrepresentable here; this is the test that says so, and the
-    /// cross-process half is in `crates/nikaia/tests/project.rs`, where two
-    /// `nikaia build` processes are compared.
+    /// A lock in the form before #2948 (`[dependencies]`, a name to its
+    /// versions) loads, pins nothing, and its next save drops the table.
     #[test]
-    fn the_dependency_record_does_not_depend_on_discovery_order() {
-        let names = ["regex", "aho-corasick", "memchr", "windows-sys"];
-
-        let mut forwards = Lockfile::new("rustc-x");
-        for name in names {
-            forwards
-                .dependencies
-                .insert(name.into(), BTreeSet::from(["1.0.0".to_string()]));
-        }
-        let mut backwards = Lockfile::new("rustc-x");
-        for name in names.iter().rev() {
-            backwards
-                .dependencies
-                .insert((*name).into(), BTreeSet::from(["1.0.0".to_string()]));
-        }
-
-        let dir = scratch("lockfile-order");
-        let (a, b) = (dir.join("a.lock"), dir.join("b.lock"));
-        forwards.save(&a).unwrap();
-        backwards.save(&b).unwrap();
-        assert_eq!(
-            std::fs::read(&a).unwrap(),
-            std::fs::read(&b).unwrap(),
-            "the order the dependencies were found in is not a fact about the build"
-        );
+    fn the_earlier_dependency_table_pins_nothing() {
+        let dir = scratch("lockfile-earlier");
+        let path = dir.join("nikaia.lock");
+        std::fs::write(
+            &path,
+            "version = 1\ntoolchain = \"rustc-x\"\n\n[dependencies]\nregex = [\"1.13.1\"]\n",
+        )
+        .unwrap();
+        let lock = Lockfile::load(&path, "rustc-x").unwrap();
+        assert!(lock.pins.is_empty());
+        lock.save(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("regex"), "{text}");
 
         std::fs::remove_dir_all(&dir).ok();
     }

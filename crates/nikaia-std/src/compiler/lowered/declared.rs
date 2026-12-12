@@ -10,6 +10,10 @@ pub struct DeclaredFn {
 pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: &Type) -> Ty {
     let count = nikaia_std::index::or(ty.count, || -1);
     if ty.count.is_some() { return Ty::Count(count); }
+    if names.resolve(ty.name) == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.generics.is_empty() {
+        if ty.is_nullable { return Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Never)); }
+        return Ty::Never;
+    }
     if ty.is_view && !ty.is_slice && names.resolve(ty.name) == ARRAY && ty.generics.len() == 1 {
         let item = written_ty(names, aliases, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) });
         if ty.is_nullable { return Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice: true, mutable: ty.is_mut }; }

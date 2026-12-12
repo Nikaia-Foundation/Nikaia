@@ -434,3 +434,54 @@ test "toml_refuses_an_array_of_tables_it_cannot_read" {
 	let nested = toml_lock_said("version = 4\n[[package]]\nname = \"a\"\nversion = \"1\"\n[[package.dependencies]]\n")
 	assert(nested == "error: `[[package.dependencies]]` inside an element of an array of tables is not read yet at line 5, column 25")
 }
+
+// **The reading half of `nikaia.lock`'s pins** (ADR-021 §5, #2948, `project_pins.nika`
+// renders them): here, beside the grammar, since a call `Toml::read[T]` is
+// copied only in the file that declares `Toml` (`expand_grammar_types`).
+
+/// **One crate as Cargo's lock records it**: its name and version, where it
+/// comes from (`registry+…`, `git+…`; none for a package by path), the
+/// checksum of a registry crate and the crates it depends on, each as Cargo
+/// spells the edge (`name`, or `name version` where two versions are in the
+/// graph).
+pub struct ProjectPinsCrate {
+	pub name: String,
+	pub version: String,
+	pub source: String?,
+	pub checksum: String?,
+	pub dependencies: Vec[String]?,
+}
+
+/// `Cargo.lock` as Cargo writes it: its format's version and the crates.
+struct ProjectPinsCargoLock {
+	version: i64,
+	package: Vec[ProjectPinsCrate],
+}
+
+/// The record's tail of `nikaia.lock`: the crates, in Cargo's order.
+struct ProjectPinsRecord {
+	dependencies: Vec[ProjectPinsCrate],
+}
+
+/// **The crates of a `Cargo.lock`**, in the order Cargo wrote them (by name,
+/// then version): every package of the resolved graph, the workspace's own
+/// members included, so the record gives Cargo its whole lock back and a
+/// `--locked` build finds nothing to add.
+pub fn project_pins_of_cargo_lock(text: ref String) -> Vec[ProjectPinsCrate] throws {
+	let lock: ProjectPinsCargoLock = Toml::read[ProjectPinsCargoLock](text) catch {
+		throw Refused::Because(f"{error}")
+	}
+	return lock.package
+}
+
+/// **The crates `nikaia.lock` pins**, read from its record (`tail`, empty
+/// where the file pins nothing).
+pub fn project_pins_of_record(tail: ref String) -> Vec[ProjectPinsCrate] throws {
+	if tail.trim().is_empty() {
+		return []
+	}
+	let record: ProjectPinsRecord = Toml::read[ProjectPinsRecord](tail) catch {
+		throw Refused::Because(f"{error}")
+	}
+	return record.dependencies
+}

@@ -1,0 +1,17 @@
+error[NK1390]: `never` can only be written as what a function hands back.
+  --> tests/never_is_written_only_as_a_result.nika:3:1
+   |
+ 3 | fn take(n: never) -> i64 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A function that never comes back says `-> never`; no value of `never` exists, so a parameter, a field, a `let` or a type argument of it could never hold one (ADR-never-v1).
+   = help: Write `never` as the result: `fn fail(message: String) -> never`.
+error[NK1390]: `never` can only be written as what a function hands back.
+  --> tests/never_is_written_only_as_a_result.nika:8:5
+   |
+ 8 |     let x: Vec[never] = []
+   |     ^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A function that never comes back says `-> never`; no value of `never` exists, so a parameter, a field, a `let` or a type argument of it could never hold one (ADR-never-v1).
+   = help: Write `never` as the result: `fn fail(message: String) -> never`.
+2 type errors

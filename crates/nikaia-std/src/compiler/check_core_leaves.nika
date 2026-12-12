@@ -1287,6 +1287,18 @@ fn check_core_returns[H: CheckHost](
 	// **A position handed back is of the function's text** (#743).
 	check_pos_returned(state, world, value, span)
 	let expected: Ty = state.expected?.clone() ?? return
+	// **A function that never comes back has no `return`** (ADR-never-v1
+	// D3, `NK1392`): a `return` comes back, with a value or without one.
+	if expected.is_never() {
+		state.findings.push(check_refusal(
+			"NK1392",
+			span,
+			"This function is declared `-> never`, so it can't `return`.",
+			["A function that says `-> never` never comes back to its caller; a `return` would (ADR-never-v1)."],
+			"Leave the function another way - `throw`, `panic(…)` or a call of another `never` function - or declare the type it hands back.",
+		))
+		return
+	}
 	let mut read_off_a_loan = false
 	if lending {
 		found = view_of_type(found)
