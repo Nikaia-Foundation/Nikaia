@@ -657,6 +657,10 @@ pub struct BoundsBeside {
 	/// Each variant of its enums that carries values, as `Enum::Variant`,
 	/// with a `false` for each value: it changes none of them (#3371).
 	pub constructors: collections::BTreeMap[String, Vec[bool]],
+	/// The field types its structs declare ([`fields_types`]): a write
+	/// another file names by a path through a type declared here
+	/// (`Holder.others[].rows`) is named with its type (#1924).
+	pub field_types: collections::BTreeMap[String, String],
 }
 
 /// **The constructors of `program`'s enums**, as [`Around`]'s functions
@@ -730,6 +734,7 @@ pub fn bounds_beside(
 		changed: scan.changed,
 		returns: fields_returns(program, words),
 		constructors,
+		field_types: scan.field_types,
 	}
 }
 
@@ -814,6 +819,10 @@ fn fields_types(
 /// the file's struct declarations (`field_types`), an item of a list it
 /// knows the items of, a `clone()` of any of these, a method's result
 /// and an `if` both of whose branches end in one of them; `""` otherwise.
+/// A field or a method of a type this file does not declare it in is the
+/// path to it (`Holder.others[]`, `Holder.view()`): another file of the
+/// package may declare that type, and `rules_changed_name` reads the path
+/// against them all (#1924).
 fn fields_type_of(
 	expr: ref Expr,
 	words: ref winnow_grammar::InternerContext,
@@ -832,7 +841,8 @@ fn fields_type_of(
 			if of.is_empty() {
 				return ""
 			}
-			return scan.field_types.get(f"{of}.{words.resolve(name)}")?.clone() ?? ""
+			let path = f"{of}.{words.resolve(name)}"
+			return scan.field_types.get(path)?.clone() ?? path
 		},
 		Expr::Index { base, .. } => return fields_items_of(base, words, scan),
 		Expr::MethodCall { receiver, method, args, .. } => {
@@ -845,7 +855,8 @@ fn fields_type_of(
 			if of.is_empty() {
 				return ""
 			}
-			return scan.field_types.get(f"{of}.{words.resolve(method)}()")?.clone() ?? ""
+			let path = f"{of}.{words.resolve(method)}()"
+			return scan.field_types.get(path)?.clone() ?? path
 		},
 		// Both branches ending in a value of one type it can tell (#2777):
 		// `if upper { self.upper[v] } else { self.lower[v] }`.
@@ -868,7 +879,9 @@ fn fields_type_of(
 
 /// The last name of the item type of the list `expr` is, where the scan
 /// can tell: a local or parameter in `items`, a list field of a value whose
-/// type it knows, and a `clone()` or `iter()` of one; `""` otherwise.
+/// type it knows (the path to it where this file does not declare that
+/// type, as [`fields_type_of`]), and a `clone()` or `iter()` of one; `""`
+/// otherwise.
 fn fields_items_of(
 	expr: ref Expr,
 	words: ref winnow_grammar::InternerContext,
@@ -881,7 +894,8 @@ fn fields_items_of(
 			if of.is_empty() {
 				return ""
 			}
-			return scan.field_types.get(f"{of}.{words.resolve(name)}[]")?.clone() ?? ""
+			let path = f"{of}.{words.resolve(name)}[]"
+			return scan.field_types.get(path)?.clone() ?? path
 		},
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let m = words.resolve(method)
