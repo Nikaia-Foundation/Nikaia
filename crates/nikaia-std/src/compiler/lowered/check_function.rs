@@ -39,11 +39,12 @@ pub(crate) fn check_function_reflects_on(here: &ParsedView<'_, '_, '_, '_, '_, '
             _ => { },
         }
     }
+    let tested = check_function_kind_tests_in(here, body, parameter);
     for expr in visited_in_block(body) {
         match expr {
             Expr::Path(segments, at) => {
                 let at = *at;
-                if segments.len() == 2 && !called.contains(&at.get()) {
+                if segments.len() == 2 && !called.contains(&at.get()) && !tested.contains(&at.get()) {
                     let member = here.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) });
                     if here.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == parameter && (member == "kind" || member == "name" || member == "access" || member == "doc") { return true; }
                 }
@@ -53,6 +54,56 @@ pub(crate) fn check_function_reflects_on(here: &ParsedView<'_, '_, '_, '_, '_, '
     }
     false
 }
+
+pub(crate) fn check_function_test_case(case: &str) -> bool { nikaia_std::list::contains(&vec!["", "I64", "I32", "U8", "U64", "U32", "F64", "Bool", "Scalar", "Text", "Bytes"], &case) }
+
+pub(crate) fn check_function_kind_tests_in(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> collections::BTreeSet<u32> {
+    let mut tested: collections::BTreeSet<u32> = collections::BTreeSet::new();
+    for expr in visited_in_block(body) {
+        match expr {
+            Expr::Match { value, arms, .. } => { let value = nikaia_std::boxed::open(value); match value {
+                Expr::Path(segments, at) => {
+                    let at = *at;
+                    if segments.len() != 2 || here.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) != parameter || here.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) != "kind" { continue; }
+                    let mut only_narrows = true;
+                    for arm in arms.iter() {
+                        let read: Option<(String, Vec<String>)> = check_reflect_arm(here.words, &arm.pattern);
+                        let (case, names) = nikaia_std::index::or(read, || ("?".into(), vec![].into()));
+                        if !names.is_empty() || !check_function_test_case(&case) { only_narrows = false; }
+                    }
+                    if only_narrows { tested.insert(at.get()); }
+                },
+                _ => { },
+            }; },
+            _ => { },
+        }
+    }
+    tested
+}
+
+pub(crate) fn check_function_tests_text_or_bytes(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool {
+    let tested = check_function_kind_tests_in(here, body, parameter);
+    for expr in visited_in_block(body) {
+        match expr {
+            Expr::Match { value, arms, .. } => { let value = nikaia_std::boxed::open(value); match value {
+                Expr::Path(_, at) => {
+                    let at = *at;
+                    if !tested.contains(&at.get()) { continue; }
+                    for arm in arms.iter() {
+                        let read: Option<(String, Vec<String>)> = check_reflect_arm(here.words, &arm.pattern);
+                        let (case, _) = match read { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        if case == "Text" || case == "Bytes" { return true; }
+                    }
+                },
+                _ => { },
+            }; },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn check_function_tests_kind_of(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str) -> bool { !check_function_kind_tests_in(here, body, parameter).is_empty() }
 
 pub(crate) fn check_function_compared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, structs: &collections::BTreeMap<String, Vec<FieldContract>>, enums: &collections::BTreeMap<String, collections::BTreeSet<String>>, payloads: &collections::BTreeMap<String, Vec<Ty>>, parameters: &collections::BTreeMap<String, Vec<String>>) -> CompareDeclared {
     let asking = CheckComparable { beside, structs, enums, payloads, parameters, own: world.own, library: world.library };
@@ -64,7 +115,7 @@ pub(crate) fn check_function_compared(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 pub(crate) fn check_function_field_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>) {
     for item in file.items.iter() {
         match &item.node {
-            Item::Fn { name, generics, args, body, .. } => {
+            Item::Fn { name, generics, args, body, ret_type, .. } => {
                 let name = *name;
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let mut walked: Option<String> = None;
@@ -84,6 +135,21 @@ pub(crate) fn check_function_field_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
                     }
                 }
                 for g in generics.iter() { if walked.is_none() && check_function_reflects_on(file, body, &file.text(g.name)) { walked = Some(nikaia_std::block::Text::from(file.text(g.name).to_string())); } }
+                if walked.is_none() {
+                    for g in generics.iter() {
+                        let parameter = file.text(g.name);
+                        if !check_function_tests_kind_of(file, body, &parameter) { continue; }
+                        let handed = match ret_type {
+                            None => false,
+                            Some(written) => file.text(written.name) == parameter,
+                        };
+                        if handed && check_function_tests_text_or_bytes(file, body, &parameter) {
+                            walked = Some(nikaia_std::block::Text::from(parameter.to_string()));
+                            continue;
+                        }
+                        walks.insert(format!("$test {}", file.text(called)), nikaia_std::block::Text::from(parameter.to_string()));
+                    }
+                }
                 let parameter = match walked { Some(__nikaia_value) => __nikaia_value, None => continue };
                 walks.insert(file.text(called), parameter);
             },
@@ -100,6 +166,11 @@ impl CheckState {
             None => {
                 check_function_field_walks(&world.here, &mut self.walks_fields);
                 for other in world.beside.iter() { check_function_field_walks(other, &mut self.walks_fields); }
+                let mut changed = true;
+                while changed {
+                    changed = check_function_walks_through(&world.here, &mut self.walks_fields);
+                    for other in world.beside.iter() { changed = check_function_walks_through(other, &mut self.walks_fields) || changed; }
+                }
             },
             Some(given) => { for (function, parameter) in given.walks_fields.iter() { self.walks_fields.insert(nikaia_std::block::Text::from(function.to_string()), nikaia_std::block::Text::from(parameter.to_string())); } },
         }
@@ -1150,5 +1221,121 @@ pub(crate) fn check_function_channel_items(state: &mut CheckState) {
         let item: &Ty = match state.flow.channel_items.get(&pair) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if check_arguments_text(item) { state.facts.printed_text.insert(node); }
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_function_walks_through(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, walks: &mut collections::BTreeMap<String, String>) -> bool {
+    let mut added = false;
+    for item in file.items.iter() {
+        match &item.node {
+            Item::Fn { name, generics, args, body, .. } => {
+                let name = *name;
+                let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let own = file.text(called);
+                if generics.is_empty() || walks.contains_key(nikaia_std::index::as_text(&own)) { continue; }
+                let mut typed: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+                for g in generics.iter() { typed.insert(nikaia_std::block::Text::from(file.text(g.name).to_string()), nikaia_std::block::Text::from(file.text(g.name).to_string())); }
+                for arg in args.iter() {
+                    let written = file.text(arg.ty.name);
+                    if arg.ty.generics.is_empty() && typed.contains_key(nikaia_std::index::as_text(&written)) { typed.insert(nikaia_std::block::Text::from(file.text(arg.name).to_string()), nikaia_std::block::Text::from(written.to_string())); }
+                }
+                let mut through: Option<String> = None;
+                for expr in visited_in_block(body) {
+                    match expr {
+                        Expr::Call { func, args: given, .. } => {
+                            let func = nikaia_std::boxed::open(func);
+                            let callee: String = match func {
+                                Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
+                                _ => continue,
+                            };
+                            if !walks.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
+                            for arg in given.iter() {
+                                let handed: String = match arg {
+                                    Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(file.text(symbol).to_string()) },
+                                    _ => continue,
+                                };
+                                let parameter: String = match match typed.get(nikaia_std::index::as_text(&handed)) {
+                                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                    None => None,
+                                } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                                through = Some(parameter);
+                            }
+                        },
+                        _ => { },
+                    }
+                }
+                let parameter = match through { Some(__nikaia_value) => __nikaia_value, None => continue };
+                walks.insert(nikaia_std::block::Text::from(own.to_string()), parameter);
+                added = true;
+            },
+            _ => { },
+        }
+    }
+    added
+}
+
+pub fn check_function_public_shape_walks(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, walks: &collections::BTreeMap<String, String>) -> Vec<CheckFinding> {
+    let mut refused: Vec<CheckFinding> = vec![];
+    for item in file.items.iter() {
+        match &item.node {
+            Item::Fn { name, generics, body, is_public, .. } => {
+                let is_public = *is_public; let name = *name;
+                let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let own = file.text(called);
+                if !is_public || generics.is_empty() { continue; }
+                let parameter: String = match match walks.get(nikaia_std::index::as_text(&own)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let (what, at) = check_function_shape_reason(file, body, &parameter, walks);
+                let span: Span = nikaia_std::index::or(match file.spans.get(&at) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || item.span.clone());
+                refused.push(CheckFinding { severity: CheckSeverity::Error, span, code: String::from("NK1389"), message: format!("`{}` is a shape walk, which `std` cannot copy per type: {} needs the shape of `{}`.", own, what, parameter), notes: vec![String::from("`std` is lowered once, before the programs that use it exist, so no copy per type can be made of a `pub` generic there (ADR-type-kinds-v1 D11).")], help: Some(String::from("Write the `match` with arms that only narrow (`Text`, `Bytes`, `I64`, ..., `else`), a kind test written once; or keep the function out of `std`'s public names.")), labels: vec![], edit: None });
+            },
+            _ => { },
+        }
+    }
+    refused
+}
+
+pub(crate) fn check_function_shape_reason(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, body: &Block, parameter: &str, walks: &collections::BTreeMap<String, String>) -> (String, u32) {
+    let tested = check_function_kind_tests_in(file, body, parameter);
+    for expr in visited_in_block(body) {
+        match expr {
+            Expr::Match { value, arms, .. } => { let value = nikaia_std::boxed::open(value); match value {
+                Expr::Path(segments, at) => {
+                    let at = *at;
+                    if segments.len() != 2 || file.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) != parameter || file.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) != "kind" || tested.contains(&at.get()) { continue; }
+                    for arm in arms.iter() {
+                        let read: Option<(String, Vec<String>)> = check_reflect_arm(file.words, &arm.pattern);
+                        let (case, names) = match read { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        if !names.is_empty() || !check_function_test_case(&case) {
+                            let mut written: String = nikaia_std::block::Text::from(case.to_string());
+                            if !names.is_empty() { written = format!("{}({})", case, nikaia_std::block::Text::from(names.join(", "))); }
+                            return (format!("the arm `{}` of the `match` on `{}::kind`", written, parameter), at.get());
+                        }
+                    }
+                },
+                _ => { },
+            }; },
+            Expr::Path(segments, at) => {
+                let at = *at;
+                if segments.len() == 2 && file.text(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == parameter && file.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) != "kind" { return (format!("`{}::{}`", parameter, file.text(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })), at.get()); }
+            },
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+                Expr::Variable(symbol, at) => {
+                    let at = *at; let symbol = *symbol;
+                    let callee = file.text(symbol);
+                    if walks.contains_key(nikaia_std::index::as_text(&callee)) { return (format!("the call of the shape walk `{}`", callee), at.get()); }
+                },
+                _ => { },
+            }; },
+            _ => { },
+        }
+    }
+    (format!("`{}` in its parameter list", parameter), 0)
 }
 
