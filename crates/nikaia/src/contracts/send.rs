@@ -218,8 +218,9 @@ mod tests {
         assert!(matches!(of("Lines"), Crossing::Undecided { .. }));
     }
 
-    /// **Nothing written down answers `MayNot` but a lock and a shared count**,
-    /// at either destination: every type either ledger describes is asked.
+    /// **Nothing written down answers `MayNot` but a lock, a shared count and
+    /// a raw pointer** (ADR-pointers-v1 D9), at either destination: every
+    /// type either ledger describes is asked.
     #[test]
     fn nothing_but_a_lock_or_a_count_is_refused_at_either_destination() {
         let own = Ledger::empty();
@@ -229,7 +230,7 @@ mod tests {
                 let answer = crossing(&Ty::named(name.clone()), &own, &library, into);
                 assert!(
                     answer.refused().is_none()
-                        || ["Locked", "SharedMut", "Shared"].contains(
+                        || ["Locked", "SharedMut", "Shared", "Pointer", "PointerMut"].contains(
                             &nikaia_std::compiler::check_types::type_last_segment(name).as_str()
                         ),
                     "`{name}` into {into:?}: {answer:?}"
