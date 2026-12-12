@@ -6439,7 +6439,7 @@ locks = "?"
 keeps = ["raw"]
 mixed = ["<result>"]
 views = ["raw: borrowed", "<result>: borrowed"]
-signature = "[R: Decode](raw: ref String, rule: R) -> String"
+signature = "[R: text::Decode](raw: ref String, rule: ref R) -> String"
 
 # Whether the scalar `code` steers a log: C0, DEL, C1, a line or paragraph
 # separator, or a bidi control (ADR-398 D2).
