@@ -120,6 +120,11 @@ in its environment to do this (ADR-243 D5, ADR-218: no `unsafe`); it reads the
 two on the call. Where neither is set, both functions give the operating
 system's path of the running binary.
 
+*Amended December 12, 2026 (#2449):* a third such variable, `NIKAIA_SHOWN`,
+holds the canonical path of the file `nikaia run` was given and the spelling
+it was given as; only the abort hook reads it (ADR-300 D10), and it is the
+launcher's like the two above.
+
 ## 5. Consequences
 
 * A program run from its file finds the files beside it from
