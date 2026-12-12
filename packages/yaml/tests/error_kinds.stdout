@@ -18,3 +18,6 @@ ok, 1 document(s)
 ok, 1 document(s)
 1:1 UnknownAnchor tag `` text ``
 1:8 DuplicateKey tag `` text ``
+1:8 DuplicateKey tag `` text ``
+1:5 InvalidTagged tag `tag:yaml.org,2002:int` text `x`
+1:1 UnknownAnchor tag `` text ``

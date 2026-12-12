@@ -2377,6 +2377,17 @@ pub struct Documents {
 // (`!!bool str`, D5) fails at the scalar. The first failure fails the whole
 // stream; `read` gives the documents before it too.
 pub fn documents(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Document] sync throws {
+	let mut docs = parsed(input, limits)
+	for mut d in docs {
+		tags_fit(input, d.directives, d.root)
+	}
+	return docs
+}
+
+// The stream's documents as the grammar reads them, within `limits`: no tag
+// checked and no plain scalar resolved yet, which the caller's walk does
+// (`documents`' `tags_fit`, `load`'s `Loader::resolved`, #3194).
+fn parsed(input: ref Bytes, limits: Limits) -> Vec[Document] sync throws {
 	if input.len() as i64 > limits.bytes {
 		throw error_at(
 			input,
@@ -2386,13 +2397,9 @@ pub fn documents(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Doc
 		)
 	}
 	let depth = limits.depth
-	let mut docs = Yaml::stream(input, limits) catch {
+	return Yaml::stream(input, limits) catch {
 		throw syntax_error(input, f"{error}", depth)
 	}
-	for mut d in docs {
-		tags_fit(input, d.directives, d.root)
-	}
-	return docs
 }
 
 // The stream's documents as `documents` reads them, up to the first that
@@ -2471,6 +2478,17 @@ fn tags_fit(input: ref Bytes, ds: ref Vec[Dir], mut n: Node) sync throws {
 				tags_fit(input, ds, x.value)
 			}
 		}
+		else => leaf_fits(input, ds, n)
+	}
+}
+
+// A scalar's part of `tags_fit`, which `load` runs in its own walk: a plain
+// scalar the grammar read as a string resolved (`settled`), any other scalar
+// whose text does not fit its core tag an `InvalidTagged` error.
+fn leaf_fits(input: ref Bytes, ds: ref Vec[Dir], mut n: Node) sync throws {
+	match n.value {
+		Value::Seq(_) => {}
+		Value::Map(_) => {}
 		Value::Alias(_) => {}
 		Value::Str(s) => if s.style == Style::Plain {
 			settled(ds, n)
@@ -2580,10 +2598,12 @@ struct Loader {
 // is `tag:example.com,2000:foo`, `!!str` is `tag:yaml.org,2002:str`, a local
 // `!x` and the non-specific `!` stay. The handles are presentation and are not
 // kept. The nodes the aliases produce in a document may not exceed ten times its own
-// nodes plus `limits.alias_nodes`, checked before each copy (D8).
+// nodes plus `limits.alias_nodes`, checked before each copy (D8). Once the
+// stream parses, its first error in the order it is written fails it, a
+// scalar that does not fit its core tag (D5) among them.
 pub fn load(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Node] sync throws {
 	let alias_nodes = limits.alias_nodes
-	let mut docs = documents(input; limits: limits)
+	let mut docs = parsed(input, limits)
 	let mut out: Vec[Node] = []
 	for d in docs.drain() {
 		let mut ld = Loader {
@@ -2616,6 +2636,9 @@ fn load_error(input: ref Bytes, start: u32, kind: ErrorKind, message: String) ->
 impl Loader {
 	// A node with its aliases replaced, its anchor recorded for the aliases
 	// after it.
+	// A scalar is checked against its core tag and a plain one resolved here,
+	// as `documents`' `tags_fit` does, so that `load` walks the tree once
+	// (#3194).
 	fn resolved(ref mut self, n: Node, input: ref Bytes) -> Node sync throws {
 		let name = match n.value {
 			Value::Alias(a) => a
@@ -2624,6 +2647,8 @@ impl Loader {
 		if name != "" {
 			return self.expansion(name, n.start, input)
 		}
+		let mut n = n
+		leaf_fits(input, self.directives, n)
 		let before = self.made
 		let anchor = n.anchor
 		if anchor != null {

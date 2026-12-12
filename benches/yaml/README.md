@@ -168,6 +168,17 @@ of `events.off`, checks off:
   large 3,874.0 to 3,862.0, deep 87.29 to 87.24, scalars 96.008 to 96.008,
   small 0.749 to 0.748 (`events` and `load` of this directory, built with
   `opt-level = 3`, LTO, one codegen unit, 2026-12-12, on `ea323aa9`).
+* **A second walk over every node to check the tags**: fixed (#3194).
+  `load` checks each scalar against its core tag and resolves a plain one
+  in the walk it makes anyway (`Loader::resolved`), so `tags_fit`, which
+  `documents`, `parse` and `read` keep, is no longer called (on large
+  before: 103.5 million in its own body, the core-schema resolution
+  inlined into it, which `load` still does). The events program, through
+  `Yaml::events`, never called it. Checks off, callgrind, millions, outputs
+  identical: load large 3,861.9 to 3,809.2, deep 87.24 to 85.82, scalars
+  95.94 to 95.84, small 0.748 to 0.745; events large 2,225.66 to 2,225.66
+  (293 fewer), deep, scalars and small 41 fewer each (2026-12-12, on
+  `16688fe2`, built as above).
 * **The engine's alternatives**: the choices of `FlowItem` and `FlowAny` and
   `winnow_grammar::rt::expected` are 15 % of deep.
 * **Allocation and the UTF-8 check of slices**: `malloc` and `free` are
