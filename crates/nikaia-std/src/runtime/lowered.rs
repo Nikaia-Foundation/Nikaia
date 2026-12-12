@@ -308,7 +308,7 @@ pub use time_spans_lowered::*;
 
 pub mod abort_lines {
     #[allow(unused_imports)]
-    pub use super::{lookup, place_key, proof_failed};
+    pub use super::{lookup, shown_value, shown_file, place_key, proof_failed};
 }
 pub mod build_time {
     #[allow(unused_imports)]
@@ -437,4 +437,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e1852dd1b54fc93b9a21d1edd2485036bedaafd11148bac5564a194a1a0c61bc";
+pub const LOWERED_DIGEST: &str = "ead4b20df4b98b09f950978918ba53fda61314e39a525af4912f2284015f8159";

@@ -4480,8 +4480,12 @@ grammar! {
 
         rule match_guard -> Expr = KW_IF e:head_expr -> { e }
 
-        rule match_arm_body -> Expr =
-            b:block -> { Expr::Block(b, NodeId::parsed()) }
+        // **A block body carries where it was read**, as an `expr` body does
+        // ([ADR-383](../../../../docs/specification/adr/adr-383.md) D4): the
+        // arm has no span of its own, so this is the line `--constructs`
+        // gives its pattern (#3666).
+        rule match_arm_body -> Expr @=
+            b:block -> { ast::spanned(Expr::Block(b, NodeId::parsed()), _state.user().cut(_span)) }
           | a:assigned_arm -> { a }
           | e:expr -> { e }
 

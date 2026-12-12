@@ -3032,6 +3032,8 @@ pub struct Explain {
     /// ADR-races-v1 D6's `--races`: every place tasks meet; what it keeps
     /// is [`RACES_ASKED`].
     pub races: bool,
+    /// #3666's report: each syntax construct a file uses, with its line.
+    pub constructs: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the
@@ -3054,6 +3056,7 @@ impl Explain {
             self.bounds,
             self.trust,
             self.order_free,
+            self.constructs,
             self.races
                 .then(|| RACES_ASKED.get().map_or("", |asked| asked.as_str())),
         )
@@ -3229,6 +3232,12 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 // D2, #1502); an explanation runs before it, so it asks the
                 // check's walk the emitter asks.
                 Some(&self.propagation(at as usize)),
+            ),
+            // The constructs the parser read (#3666); the walk is Nikaia's.
+            "constructs" => nikaia_std::compiler::constructs_report(
+                &unit.parsed.program,
+                &unit.parsed.expr_spans,
+                &unit.source,
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),
@@ -4867,9 +4876,11 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             settings = &dependency;
         }
         let outer = WARNED.with(|warned| warned.replace(project.warned));
+        // The canonical path, not the spelling (#2449): what the abort
+        // table bakes in; `launch_vars` hands the spelling to the program.
         let shown = match &project.written {
             Some(written) if canonical(&member.entry) == canonical(&project.entry()) => {
-                Some(written.display().to_text())
+                Some(canonical(written).display().to_text())
             }
             _ => None,
         };
@@ -5289,6 +5300,7 @@ impl DriveHost<'_> {
 /// for where no launcher named one: also a run that finds its program built
 /// (#2421).
 fn launch_vars(main: Option<&Path>) -> std::vec::Vec<(std::string::String, std::ffi::OsString)> {
+    let given = main;
     let mut vars = std::vec::Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         vars.push((
@@ -5307,6 +5319,18 @@ fn launch_vars(main: Option<&Path>) -> std::vec::Vec<(std::string::String, std::
         })
         .unwrap_or_default();
     vars.push((std::string::String::from(nikaia_std::env::MAIN_VAR), main));
+    // **The spelling the run was given** (#2449): the program was built under
+    // the file's canonical path, and its stops name the file as it was given.
+    if let Some(given) = given {
+        let shown = nikaia_std::runtime::shown_value(
+            &canonical(given).display().to_text(),
+            &given.display().to_text(),
+        );
+        vars.push((
+            std::string::String::from(nikaia_std::env::SHOWN_VAR),
+            std::ffi::OsString::from(shown.as_str()),
+        ));
+    }
     vars
 }
 

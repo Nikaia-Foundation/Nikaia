@@ -179,7 +179,8 @@ fn started(
     // (ADR-program-path-1 D3).
     command
         .env_remove(crate::env::EXE_VAR)
-        .env_remove(crate::env::MAIN_VAR);
+        .env_remove(crate::env::MAIN_VAR)
+        .env_remove(crate::env::SHOWN_VAR);
     #[cfg(unix)]
     if within.is_some() {
         use std::os::unix::process::CommandExt;
@@ -581,6 +582,7 @@ pub fn spawn(
         .current_dir(dir)
         .env_remove(crate::env::EXE_VAR)
         .env_remove(crate::env::MAIN_VAR)
+        .env_remove(crate::env::SHOWN_VAR)
         .stdin(stdin.stdio())
         .stdout(stdout)
         .stderr(stderr)
