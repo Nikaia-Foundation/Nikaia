@@ -1,0 +1,13 @@
+// Known defect: A task whose lambda has `?? return` is warned as an unreachable expression (#3528)
+use std::channel
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[i64](1)
+	tx.send(7)
+	let a = async(detached) fn {
+		let got = rx.recv() ?? return 0
+		return got
+	}
+	println("started")
+	println(f"{a.join()}")
+}

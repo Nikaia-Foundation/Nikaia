@@ -14,6 +14,7 @@
 // `db::is_identifier` is the `db` package's (`packages/db/src/main.nika`).
 
 use std::html
+use std::text
 
 /// Whether `part` holds none of the characters markup reads as more than
 /// text: `&`, `<`, `>`, `"` and `'` (ADR-raw-sinks-1 D2, the precondition of
@@ -65,6 +66,154 @@ pub fn is_operand(text: ref String) -> bool sync {
     return !text.starts_with("-") && !text.starts_with("/")
 }
 
+/// **The programs that run their arguments as code** (ADR-raw-sinks-1 D19
+/// item 1): the shells `sh`, `bash`, `zsh`, `dash`, `ksh`, `fish`, `cmd`,
+/// `powershell` and `pwsh`; the interpreters `python`, `python3`, `perl`,
+/// `ruby` and `node`; and `ssh`, whose remote side runs its text in a shell.
+/// The one list: the prover reads it, and the help of `NK1308` names it.
+pub fn shells() -> Vec[String] sync {
+    return ["sh", "bash", "zsh", "dash", "ksh", "fish", "cmd", "powershell", "pwsh", "python", "python3", "perl", "ruby", "node", "ssh"]
+}
+
+/// **The programs that start a program named among their arguments**
+/// (ADR-raw-sinks-1 D19 item 4): `env`, `sudo`, `nohup`, `timeout`, `nice`
+/// and `xargs`, which pass the check on to their first operand.
+pub fn runners() -> Vec[String] sync {
+    return ["env", "sudo", "nohup", "timeout", "nice", "xargs"]
+}
+
+/// The name a program is matched by (ADR-raw-sinks-1 D19 item 1): its base
+/// name, after the last `/` or `\`, without case and without `.exe`, since
+/// a program is built once for every target, Windows among them (as D18
+/// item 6 reasons for `/`).
+fn program_base(program: String) -> String sync {
+    let mut base = String()
+    for c in program.scalars {
+        if c == '/' || c == '\\' {
+            base = String()
+        } else {
+            base.push(c)
+        }
+    }
+    let lower = base.to_lowercase()
+    if lower.ends_with(".exe") {
+        return (lower.strip_suffix(".exe") ?? "").clone()
+    }
+    return lower
+}
+
+/// Whether `program` names a shell or an interpreter of `shells()`
+/// (ADR-raw-sinks-1 D19): `sh`, `/bin/bash`, `cmd.exe`, `Python3`. Each
+/// element of the arguments of such a program with a part from outside is
+/// a raw sink, and no check proves it.
+pub fn is_shell(program: String) -> bool sync {
+    return shells().contains(program_base(program))
+}
+
+/// Whether `program` names a runner of `runners()` (ADR-raw-sinks-1 D19
+/// item 4): `env`, `/usr/bin/timeout`.
+pub fn is_runner(program: String) -> bool sync {
+    return runners().contains(program_base(program))
+}
+
+/// **The options a runner knows** (ADR-raw-sinks-1 D19 item 4, the
+/// amendment of 2026-11-22): each entry an option as written, ending in
+/// `=` where it takes a value (the next element, or after `=` in a long
+/// one: `--signal=KILL`), in `!` where it runs a command line of its own
+/// (`env -S`, `sudo -s`), bare where it takes nothing. Empty for a program
+/// that is no runner.
+pub fn runner_options(runner: String) -> Vec[String] sync {
+    let base = program_base(runner)
+    if base == "env" {
+        return ["-i", "-0", "-v", "--ignore-environment", "--null", "--debug", "-u=", "--unset=", "-C=", "--chdir=", "-S!", "--split-string!"]
+    } else if base == "sudo" {
+        return ["-b", "-E", "-H", "-k", "-n", "-P", "-S", "--background", "--preserve-env", "--set-home", "--reset-timestamp", "--non-interactive", "--preserve-groups", "--stdin", "-u=", "-g=", "-C=", "-D=", "-p=", "-r=", "-t=", "-T=", "-U=", "-h=", "--user=", "--group=", "--close-from=", "--chdir=", "--prompt=", "--role=", "--type=", "--command-timeout=", "--other-user=", "--host=", "-s!", "-i!", "-e!", "--shell!", "--login!", "--edit!"]
+    } else if base == "timeout" {
+        return ["-v", "--foreground", "--preserve-status", "--verbose", "-k=", "-s=", "--kill-after=", "--signal="]
+    } else if base == "nice" {
+        return ["-n=", "--adjustment="]
+    } else if base == "xargs" {
+        return ["-0", "-r", "-t", "-p", "-x", "--null", "--no-run-if-empty", "--verbose", "--interactive", "--exit", "-n=", "-L=", "-P=", "-s=", "-d=", "-a=", "-E=", "-I=", "--max-args=", "--max-lines=", "--max-procs=", "--max-chars=", "--delimiter=", "--arg-file=", "--eof=", "--replace=", "--process-slot-var="]
+    }
+    let none: Vec[String] = []
+    return none
+}
+
+/// **Where a runner's program stands among its arguments**
+/// (ADR-raw-sinks-1 D19 item 4): `written` the literal elements the list
+/// starts with, up to its first element that is no literal. The index of
+/// the first operand, after the options of `runner_options` with their
+/// values, after `env`'s and `sudo`'s `NAME=VALUE` and the duration of
+/// `timeout`; `nice -10` is an option. `--` ends the options. The length of
+/// `written` where the operand is the element after them, which is no
+/// literal or missing. `-1`, fail closed, where an option is not in the
+/// table, runs a command line of its own, or lacks its value.
+pub fn runner_operand(runner: String, written: ref Vec[String]) -> i64 sync {
+    let base = program_base(runner)
+    let known = runner_options(runner)
+    let mut k = 0
+    let mut ended = false
+    let mut duration = base == "timeout"
+    while k < written.len() {
+        let item = written[k]
+        if !ended && item == "--" {
+            ended = true
+            k += 1
+            continue
+        }
+        if !ended && item.starts_with("-") && item != "-" {
+            if base == "nice" && item.len() > 1 && item.scalars.skip(1).all(fn(c) { c.is_ascii_digit() }) {
+                k += 1
+                continue
+            }
+            let mut matched = false
+            for entry in known {
+                if entry == item {
+                    matched = true
+                    k += 1
+                    break
+                } else if entry.len() == item.len() + 1 && entry.starts_with(item) && entry.ends_with("!") {
+                    return -1
+                } else if entry.len() == item.len() + 1 && entry.starts_with(item) && entry.ends_with("=") {
+                    if k + 1 >= written.len() {
+                        return -1
+                    }
+                    matched = true
+                    k += 2
+                    break
+                } else if entry.ends_with("=") && item.starts_with("--") && item.starts_with(entry) {
+                    matched = true
+                    k += 1
+                    break
+                }
+            }
+            if !matched {
+                return -1
+            }
+            continue
+        }
+        if (base == "env" || base == "sudo") && item.contains("=") {
+            k += 1
+            continue
+        }
+        if duration {
+            duration = false
+            k += 1
+            continue
+        }
+        return k
+    }
+    return k
+}
+
+/// **What a call of a shell with an argument from outside throws under
+/// `raw-sinks = "warn"`** (ADR-raw-sinks-1 D7, D19), as
+/// `io::IoError::Other`, before the process starts: the program and the
+/// argument as written, escaped as the log escapes it.
+pub fn shell_refusal(program: String, argument: String) -> String sync {
+    return f"process::run refused to start `{text::escape_control(program.clone())}`: the argument `{text::escape_control(argument.clone())}` comes from outside the program, and `{text::escape_control(program.clone())}` runs it as code (ADR-raw-sinks-1 D19)"
+}
+
 /// The safe way in: escape first, and the result is markup by construction,
 /// not escaped twice when it is written out again (`src/html.rs`, #2304).
 test "escaped text becomes markup" {
@@ -85,4 +234,48 @@ test "an operand starts with neither a dash nor a slash" {
     assert(!is_operand("--checkpoint-action=exec=sh"))
     assert(!is_operand("/G:secrets.txt"))
     assert(!is_operand("/etc/passwd"))
+}
+
+/// A program matches the list on its base name, without case and `.exe`
+/// (ADR-raw-sinks-1 D19 item 1).
+test "a shell is known by its base name" {
+    assert(is_shell("sh"))
+    assert(is_shell("/bin/bash"))
+    assert(is_shell("C:\\Windows\\System32\\cmd.exe"))
+    assert(is_shell("Python3"))
+    assert(is_shell("ssh"))
+    assert(!is_shell("git"))
+    assert(!is_shell("shell"))
+    assert(!is_shell("env"))
+    assert(is_runner("/usr/bin/env"))
+    assert(is_runner("timeout"))
+    assert(!is_runner("sh"))
+}
+
+/// A runner's program is its first operand, past the options its table
+/// knows; what the table does not know fails closed (ADR-raw-sinks-1 D19
+/// item 4).
+test "a runner's program stands after its options" {
+    let a: Vec[String] = ["LC_ALL=C", "sh", "-c", "x"]
+    assert(runner_operand("env", a) == 1)
+    let b: Vec[String] = ["-u", "root", "sh"]
+    assert(runner_operand("sudo", b) == 2)
+    let c: Vec[String] = ["-s", "KILL", "5", "sh"]
+    assert(runner_operand("/usr/bin/timeout", c) == 3)
+    let d: Vec[String] = ["--signal=KILL", "5"]
+    assert(runner_operand("timeout", d) == 2)
+    let e: Vec[String] = ["-10", "sh"]
+    assert(runner_operand("nice", e) == 1)
+    let f: Vec[String] = ["-S", "sh -c x"]
+    assert(runner_operand("env", f) == -1)
+    let g: Vec[String] = ["-s"]
+    assert(runner_operand("sudo", g) == -1)
+    let h: Vec[String] = ["--frobnicate", "sh"]
+    assert(runner_operand("env", h) == -1)
+    let i: Vec[String] = ["--", "-x"]
+    assert(runner_operand("nohup", i) == 1)
+    let j: Vec[String] = ["-u"]
+    assert(runner_operand("sudo", j) == -1)
+    let none: Vec[String] = []
+    assert(runner_operand("env", none) == 0)
 }

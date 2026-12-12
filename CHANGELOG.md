@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1708] — 2026-12-12
+
+**Raw-sink prover: the empty text and a match binding prove no start (ADR-raw-sinks-1 D18) (#2919)**
+- Raw-sink prover: an empty text proves no start — `"" + outside`, `f"{empty}{outside}"`, a name bound to "" and a match arm's binding of an outside value now warn NK1308 at process::run (ADR-raw-sinks-1 D18).
+
 ## [0.0.1707] — 2026-12-12
 
 **A method or function value declared `-> never` is a jump**

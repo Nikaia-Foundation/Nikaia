@@ -1,0 +1,13 @@
+// Known defect: An owned line assigned where a held line view went refuses to compile (NK1343) (#3499)
+use std::io
+
+fn main() throws {
+	let first = io::read_line() ?? ""
+	let mut before: String = ""
+	let mut prev: String = first
+	for line in io::lines() {
+		before = prev
+		prev = line
+	}
+	println(f"{before} {prev}")
+}

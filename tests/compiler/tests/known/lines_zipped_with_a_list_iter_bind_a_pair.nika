@@ -1,0 +1,6 @@
+// Known defect: zip over io::lines() is refused with NK2701 (its item is typed (String, ?)) (#2930)
+use std::io
+fn main() throws {
+	let xs = [1, 2, 3]
+	for (l, x) in io::lines().zip(xs.iter()) { println(f"{l} {x}") }
+}

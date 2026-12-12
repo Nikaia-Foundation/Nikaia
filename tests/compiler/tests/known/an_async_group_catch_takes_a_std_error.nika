@@ -1,0 +1,16 @@
+// Known defect: An async group whose task throws io::IoError panics in its catch (#3480)
+fn load(keep which: String) -> String throws {
+	if which == "a" {
+		throw io::IoError::NotFound(which)
+	}
+	return which
+}
+fn group_caught() -> String {
+	let pair = async { (async load("a"), async load("b")) } catch {
+		return f"caught: {error}"
+	}
+	return f"{pair.0} {pair.1}"
+}
+fn main() throws {
+	println(group_caught())
+}

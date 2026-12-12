@@ -814,6 +814,67 @@ sync = true
 touches = []
 signature = "(text: ref String) -> bool"
 
+# The shells and interpreters `process::run` may name as its program, each of
+# whose arguments with a part from outside is a raw sink (ADR-raw-sinks-1
+# D19): `sh`, `bash`, `zsh`, `dash`, `ksh`, `fish`, `cmd`, `powershell`,
+# `pwsh`, `python`, `python3`, `perl`, `ruby`, `node` and `ssh`. Written in
+# Nikaia, `src/runtime/raw_sinks.nika`.
+[fn."process::shells"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> Vec[String]"
+
+# The runners, which start a program named among their arguments and pass
+# the check of D19 on to it: `env`, `sudo`, `nohup`, `timeout`, `nice` and
+# `xargs` (ADR-raw-sinks-1 D19 item 4).
+[fn."process::runners"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> Vec[String]"
+
+# Whether `program` is one of `process::shells()`, matched on its base name,
+# without case and without `.exe` (ADR-raw-sinks-1 D19 item 1).
+[fn."process::is_shell"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(program: ref String) -> bool"
+
+# Whether `program` is one of `process::runners()`, matched as `is_shell`
+# matches (ADR-raw-sinks-1 D19 item 4).
+[fn."process::is_runner"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(program: ref String) -> bool"
+
+# The options a runner knows, each ending in `=` where it takes a value and
+# in `!` where it runs a command line of its own (ADR-raw-sinks-1 D19 item 4,
+# the amendment of 2026-11-22); empty for a program that is no runner.
+[fn."process::runner_options"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(runner: ref String) -> Vec[String]"
+
+# Where a runner's program stands among the literal elements its arguments
+# start with: past its options, `NAME=VALUE` and `timeout`'s duration; -1
+# where the table does not know an option, which fails closed
+# (ADR-raw-sinks-1 D19 item 4).
+[fn."process::runner_operand"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(runner: ref String, written: ref Vec[String]) -> i64"
+
 # Promise that `markup` is already HTML: the one constructor of `html::Raw`,
 # and the one line to review, because everything downstream of it trusts this
 # call.

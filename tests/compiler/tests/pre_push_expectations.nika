@@ -1,0 +1,98 @@
+// scripts/pre-push.nika's `expectations` step (#3590): 1ac00d832 only
+// guarded `host.eprint(notes)` for test programs, its diff named no output,
+// and four expectations that still held the note went red on CI. In a temp
+// repository with this checkout's scripts and a small tests/compiler: a docs
+// file or a package staged skips the step; a compiler source staged runs
+// every test with a `.stderr` (empty or not) or a `.stops`, and not one with
+// a `.stdout` alone; an expectation that holds a line the build no longer
+// prints turns it red and names that test; `--since REV` judges what was
+// committed since REV when nothing is staged (the merge of a hand push).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// The step's lines of a run, the failing tests it names, and its exit code.
+fn steps(nikaia: String, work: ref fs::Root, since: String) -> String throws {
+	let mut args: Vec[String] = ["run", "scripts/pre-push.nika", "--", "--only", "expectations"]
+	if since != "" {
+		args.push("--since")
+		args.push(since)
+	}
+	let out = process::run(nikaia, args; dir: work.path().to_text())
+	let mut lines = String()
+	for line in out.stdout.lines() {
+		if line.starts_with("expectations ") || line.starts_with("--- program ") {
+			lines.push_str(f"  {line}\n")
+		}
+	}
+	return f"{lines}  exit {out.code}"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let work = tmp.join("work")
+	let dir = work.path().to_text()
+	let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+	sh(tmp.path().to_text(), "git init -q -b develop work")
+	sh(
+		dir.clone(),
+		f"mkdir -p scripts target/fast docs packages/p/src crates/nikaia/src tests/compiler/src tests/compiler/tests; cp {repo}/scripts/pre-push.nika {repo}/scripts/slot.nika scripts/; ln -s {nikaia} target/fast/nikaia; echo a > docs/a.md; echo 'pub fn p() -> i64 {{ 1 }}' > packages/p/src/lib.nika; echo '// x' > crates/nikaia/src/x.rs",
+	)
+	let t = f"{dir}/tests/compiler"
+	sh(
+		t.clone(),
+		"printf '[package]\\nname = \"compiler_tests\"\\nversion = \"0.1.0\"\\n' > nikaia.toml; echo 'pub fn one() -> i64 { 1 }' > src/lib.nika",
+	)
+	sh(
+		t.clone(),
+		"printf 'fn main() throws {\\n\\tprintln(\"out\")\\n\\teprintln(\"note: said\")\\n}\\n' > tests/says.nika; echo out > tests/says.stdout; echo 'note: said' > tests/says.stderr",
+	)
+	sh(
+		t.clone(),
+		"printf 'fn main() throws {\\n\\tprintln(\"quiet\")\\n}\\n' > tests/quiet.nika; echo quiet > tests/quiet.stdout; : > tests/quiet.stderr",
+	)
+	sh(
+		t.clone(),
+		"printf 'fn main() throws {\\n\\tprintln(\"plain\")\\n}\\n' > tests/plain.nika; echo plain > tests/plain.stdout",
+	)
+	sh(dir.clone(), f"{id}; git add scripts docs packages crates tests; git commit -q -m base")
+	sh(dir.clone(), "echo b >> docs/a.md; git add docs/a.md")
+	println("a docs file staged:")
+	println(steps(nikaia, work, ""))
+	sh(
+		dir.clone(),
+		"git reset -q; echo 'pub fn q() -> i64 { 2 }' >> packages/p/src/lib.nika; git add packages",
+	)
+	println("a package staged:")
+	println(steps(nikaia, work, ""))
+	sh(dir.clone(), "git reset -q; echo '// y' >> crates/nikaia/src/x.rs; git add crates")
+	println("a compiler source staged:")
+	println(steps(nikaia, work, ""))
+	sh(
+		dir.clone(),
+		"echo 'note: no longer printed' >> tests/compiler/tests/says.stderr; git add tests",
+	)
+	println("a compiler source staged, an expectation holding output the build no longer prints:")
+	println(steps(nikaia, work, ""))
+	sh(dir.clone(), "git commit -q -m change")
+	println("nothing staged, --since the commit before:")
+	println(steps(nikaia, work, "HEAD~1"))
+}

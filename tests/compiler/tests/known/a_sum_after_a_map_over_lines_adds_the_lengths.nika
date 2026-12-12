@@ -1,0 +1,6 @@
+// Known defect: `sum`, `fold` and `any` after a step over a pausing sequence are refused by rustc (#2895)
+use std::io
+fn main() throws {
+	let total = io::lines().map(fn(l) { l.len() }).sum()
+	println(total)
+}

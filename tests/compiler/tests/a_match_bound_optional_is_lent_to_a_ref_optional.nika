@@ -1,0 +1,12 @@
+// Known defect: A match-bound optional passed to a `ref T?` parameter lowers to Rust that does not compile (NK1343) (#2863)
+struct R { m: bool }
+enum I { F { r: R? } }
+
+fn g(r: ref R?) -> bool { return r?.m ?? false }
+
+fn f(i: ref I) -> bool {
+	let r = match i { I::F { r } => r, }
+	return g(r)
+}
+
+fn main() throws { println(f(I::F { r: R { m: true } })) }

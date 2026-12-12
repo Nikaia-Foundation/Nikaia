@@ -1,0 +1,7 @@
+// Known defect: A sum of a chain over a range whose numbers nothing types does not compile (NK1343: type annotations needed) (#2947)
+fn main() throws {
+	let n = 10
+	let mut total = 0
+	for r in 0..<2 { total += (0..<n).map(fn(i) { i * 2 + r }).sum() }
+	println(f"{total}")
+}
