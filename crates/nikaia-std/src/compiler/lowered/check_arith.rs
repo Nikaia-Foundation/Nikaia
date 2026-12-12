@@ -158,6 +158,11 @@ pub(crate) fn arith_library_refused(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     library_type_without(world.library, &symbol, right, left, false)
 }
 
+pub(crate) fn arith_on_a_span(op: &BinaryOp, left: &Ty, right: &Ty) -> bool {
+    let spelled = matches!(op, BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div);
+    spelled && (library_operand_named(left) == "time::Duration" || library_operand_named(right) == "time::Duration")
+}
+
 pub(crate) fn arith_library_listed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> String {
     let contract = match world.library.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

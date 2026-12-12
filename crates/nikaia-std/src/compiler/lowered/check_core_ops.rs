@@ -360,6 +360,7 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
         state.arithmetic_on_something_that_has_none(world, &op, lhs, left, rhs, right, false, span);
         return Ty::Unknown;
     }
+    if arith_on_a_span(&op, left, right) { state.facts.span_arithmetic.insert(at.start as i64); }
     if check_core_ops_arithmetic(&op) {
         let here = at.start as i64;
         if check_core_ops_a_lent_copy(&left.unseen()) { let added = state.facts.compared_views.insert((here, String::from("lhs"))); }

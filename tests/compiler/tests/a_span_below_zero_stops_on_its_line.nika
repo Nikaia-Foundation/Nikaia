@@ -1,0 +1,8 @@
+// A span taken below zero stops the program on the line that wrote it, as an
+// integer's overflow does, not inside the language below's file (#2144).
+use std::time
+fn main() throws {
+	let a = 5.seconds()
+	let b = 7.seconds()
+	println((a - b).in_nanos())
+}

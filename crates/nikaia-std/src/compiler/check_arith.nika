@@ -301,6 +301,21 @@ fn arith_library_refused(
 	return library_type_without(world.library, symbol, right, left, false)
 }
 
+/// **Whether `left op right` is a span's arithmetic** (#2144): `+`, `-`,
+/// `*` or `/` with a `time::Duration` on either side, a span's own or an
+/// instant moved by one. The language below's operators stop the program
+/// inside its own file there, so the emitter writes a call that keeps this
+/// line (`nikaia_std::time::SpanMinus`).
+fn arith_on_a_span(op: BinaryOp, left: ref Ty, right: ref Ty) -> bool {
+	let spelled = match op {
+		BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => true,
+		else => false,
+	}
+	return spelled
+		&& (library_operand_named(left) == "time::Duration"
+				|| library_operand_named(right) == "time::Duration")
+}
+
 /// What a library type's ledger lists of `operators`, as a note says it.
 fn arith_library_listed(world: ref CheckWorld, name: ref String) -> String {
 	let contract = world.library.types.get(name) ?? return ""

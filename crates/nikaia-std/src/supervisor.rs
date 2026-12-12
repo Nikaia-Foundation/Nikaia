@@ -62,7 +62,7 @@ impl Restart for Backoff {
         self.seed = self.seed ^ self.seed << 17;
         let quarter = delay.in_nanos() / 4;
         let off = if quarter <= 0 { 0 } else { i64::try_from(self.seed % u64::try_from(quarter).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")) };
-        Next::Delay(delay - nikaia_std::runtime::span_nanos_i64(off))
+        Next::Delay(nikaia_std::time::SpanMinus::minus(delay, nikaia_std::runtime::span_nanos_i64(off)))
     }
 }
 
