@@ -4876,9 +4876,11 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             settings = &dependency;
         }
         let outer = WARNED.with(|warned| warned.replace(project.warned));
+        // The canonical path, not the spelling (#2449): what the abort
+        // table bakes in; `launch_vars` hands the spelling to the program.
         let shown = match &project.written {
             Some(written) if canonical(&member.entry) == canonical(&project.entry()) => {
-                Some(written.display().to_text())
+                Some(canonical(written).display().to_text())
             }
             _ => None,
         };
@@ -5298,6 +5300,7 @@ impl DriveHost<'_> {
 /// for where no launcher named one: also a run that finds its program built
 /// (#2421).
 fn launch_vars(main: Option<&Path>) -> std::vec::Vec<(std::string::String, std::ffi::OsString)> {
+    let given = main;
     let mut vars = std::vec::Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         vars.push((
@@ -5316,6 +5319,18 @@ fn launch_vars(main: Option<&Path>) -> std::vec::Vec<(std::string::String, std::
         })
         .unwrap_or_default();
     vars.push((std::string::String::from(nikaia_std::env::MAIN_VAR), main));
+    // **The spelling the run was given** (#2449): the program was built under
+    // the file's canonical path, and its stops name the file as it was given.
+    if let Some(given) = given {
+        let shown = nikaia_std::runtime::shown_value(
+            &canonical(given).display().to_text(),
+            &given.display().to_text(),
+        );
+        vars.push((
+            std::string::String::from(nikaia_std::env::SHOWN_VAR),
+            std::ffi::OsString::from(shown.as_str()),
+        ));
+    }
     vars
 }
 

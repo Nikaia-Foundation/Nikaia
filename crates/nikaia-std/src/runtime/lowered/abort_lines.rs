@@ -10,6 +10,18 @@ pub fn lookup<T>(table: &[T], generated: i64, line: &mut impl FnMut(&T) -> i64) 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn shown_value(canonical: &str, written: &str) -> String { format!("{}\u{1f}{}", canonical, written) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn shown_file(file: &str, shown: &str) -> Option<String> {
+    let (canonical, written) = match shown.split_once("\u{1f}") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if AsRef::<str>::as_ref(&(canonical)) != AsRef::<str>::as_ref(&(file)) || written.is_empty() { return None; }
+    Some(nikaia_std::block::Text::from(written.to_string()))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn place_key(line: i64, column: i64) -> i64 { line * 4294967296i64 + column }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -36,6 +48,14 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let shown = shown_value("/home/a/slot.nika", "scripts/../slot.nika");
+    if !(nikaia_std::index::or(shown_file("/home/a/slot.nika", &shown), || "".into()) == "scripts/../slot.nika") { nikaia_std::abort::assertion_failed("assert((shown_file(\"/home/a/slot.nika\", shown) ?? \"\") == \"scripts/../slot.nika\")", None, &[("shown_file(\"/home/a/slot.nika\", shown) ?? \"\"", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(shown_file("/home/a/slot.nika", &shown), || "".into())))).shown()), ]) };
+    if !(shown_file("src/main.nika", &shown).is_none()) { nikaia_std::abort::assertion_failed("assert(shown_file(\"src/main.nika\", shown) == null)", None, &[("shown_file(\"src/main.nika\", shown)", (&&nikaia_std::abort::Operand(&(shown_file("src/main.nika", &shown)))).shown()), ]) };
+    if !(shown_file("/home/a/slot.nika", "").is_none()) { nikaia_std::abort::assertion_failed("assert(shown_file(\"/home/a/slot.nika\", \"\") == null)", None, &[("shown_file(\"/home/a/slot.nika\", \"\")", (&&nikaia_std::abort::Operand(&(shown_file("/home/a/slot.nika", "")))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     if !(place_key(3, 90) < place_key(4, 1)) { nikaia_std::abort::assertion_failed("assert(place_key(3, 90) < place_key(4, 1))", None, &[("place_key(3, 90)", (&&nikaia_std::abort::Operand(&(place_key(3, 90)))).shown()), ("place_key(4, 1)", (&&nikaia_std::abort::Operand(&(place_key(4, 1)))).shown()), ]) };
     if !(place_key(4, 1) < place_key(4, 2)) { nikaia_std::abort::assertion_failed("assert(place_key(4, 1) < place_key(4, 2))", None, &[("place_key(4, 1)", (&&nikaia_std::abort::Operand(&(place_key(4, 1)))).shown()), ("place_key(4, 2)", (&&nikaia_std::abort::Operand(&(place_key(4, 2)))).shown()), ]) };
     Ok(())
@@ -45,7 +65,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 // this was written - see `contracts::sync`.
 pub(crate) fn sites() -> Vec<(i64, String, i64)> { vec![(10, String::from("src/main.nika"), 3), (24, String::from("src/parse.nika"), 41), (99, String::from("src/main.nika"), 7)] }
 
-pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let table = sites();
     let eleven = lookup(&table, 11, &mut |site| { site.0 });
     if !(eleven.is_none()) { nikaia_std::abort::assertion_failed("assert(eleven == null)", None, &[("eleven", (&&nikaia_std::abort::Operand(&(eleven))).shown()), ]) };
@@ -59,7 +79,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let table = sites();
     let found = lookup(&table, 24, &mut |site| { site.0 });
     if !(nikaia_std::index::or(found, || -1) == 1) { nikaia_std::abort::assertion_failed("assert((found ?? -1) == 1)", None, &[("found ?? -1", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(found, || -1)))).shown()), ]) };
@@ -73,8 +93,9 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn abort_lines_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("abort_lines::a_failed_proof_is_named_only_for_its_own_kind", __nikaia_test_0),
-        ("abort_lines::a_place_sorts_by_line_then_column", __nikaia_test_1),
-        ("abort_lines::an_unknown_line_is_not_guessed_at", __nikaia_test_2),
-        ("abort_lines::a_known_line_is_answered", __nikaia_test_3),
+        ("abort_lines::a_stop_names_the_file_as_the_run_was_given_it", __nikaia_test_1),
+        ("abort_lines::a_place_sorts_by_line_then_column", __nikaia_test_2),
+        ("abort_lines::an_unknown_line_is_not_guessed_at", __nikaia_test_3),
+        ("abort_lines::a_known_line_is_answered", __nikaia_test_4),
     ]
 }
