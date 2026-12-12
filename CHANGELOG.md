@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1716] — 2026-12-12
+
+**One filter over the block's memory answers outside first**
+- A free or a growth of memory the build does not place asks one filter over every segment the running block holds before the block's own checks, so memory outside the block is answered in a few instructions (ADR-327 D19; part of "develop red: perf check.game +4.3 %, check.drive +5.9 % since Collections keep no place", #3596).
+
 ## [0.0.1715] — 2026-12-12
 
 **A free or a growth outside the chain answers in a few instructions**
