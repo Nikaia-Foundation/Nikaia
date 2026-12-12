@@ -293,4 +293,18 @@ impl CheckState {
 			f"Delete it. To get a value out of the loop, assign to a `let` declared before it, or `return` the value if the function is done after the `{word}`.",
 		))
 	}
+
+	/// **Nor after any other statement that leaves** (ADR-never-v1 D10):
+	/// a `return`, a `throw`, a `while true` no `break` leaves, a call that
+	/// never comes back, or an `if` or a `match` every branch of which leaves.
+	/// `what` names the statement; `span` is the one after it.
+	fn nothing_follows_a_leave(ref mut self, what: ref String, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK1133",
+			span,
+			f"Nothing after {what} in the same block can run.",
+			[f"The statement before this one leaves the block on every path, so this one is never reached."],
+			"Delete it, or move it before the statement that leaves.",
+		))
+	}
 }

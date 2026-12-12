@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1710] — 2026-12-12
+
+**A statement after one that leaves is refused**
+- `NK1133` refuses a statement after any statement that leaves the block on every path, not only after `break` and `continue`: after a `return`, a `throw`, a call that never comes back, a `while true` no `break` leaves, an `if` or a `match` every branch of which leaves (ADR-never-v1 D10). The `return` ADR-276 D6 leaves legal after a `while true` stays legal.
+
 ## [0.0.1709] — 2026-12-12
 
 **`process::exit` is `-> never throws`, and a `never` function fits `fn(..) -> T`**

@@ -3980,7 +3980,6 @@ fn keeps_uses_of(
 			return null
 		},
 	}
-	return null
 }
 
 /// Whether a declared result is a number, a `bool` or a `char`, alone or

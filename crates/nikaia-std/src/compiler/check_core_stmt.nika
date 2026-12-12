@@ -5068,6 +5068,33 @@ fn check_core_stmt_emit[H: CheckHost](
 }
 
 /// A `break` or a `continue`.
+/// What a statement that leaves the block on every path is called, for
+/// `NK1133` (ADR-never-v1 D10): `ty` is what checking it found. Empty where
+/// it does not leave.
+fn check_core_stmt_leaves_as(world: ref CheckWorld, stmt: ref Stmt, ty: ref Ty) -> String sync {
+	return match stmt {
+		Stmt::Return(..) => "`return`",
+		Stmt::While { cond, body } => if a_true_literal(cond) && !breaks(body, world.words) {
+			"`while true`"
+		} else {
+			""
+		},
+		Stmt::Expr(value) => if !ty.is_never() {
+			""
+		} else {
+			match value {
+				Expr::Throw(..) => "`throw`",
+				Expr::Call { .. } | Expr::MethodCall { .. } => "a call that never comes back",
+				Expr::If { .. } | Expr::Match { .. } => "a statement every branch of which leaves",
+				// A task started here (`async fn { panic(…) }`) is not the
+				// block leaving, whatever its own body does.
+				else => "",
+			}
+		},
+		else => "",
+	}
+}
+
 fn check_core_stmt_is_a_jump(stmt: ref Stmt) -> bool sync {
 	return match stmt {
 		Stmt::Break => true,
@@ -5569,6 +5596,18 @@ fn check_core_block[H: CheckHost](
 		// next statement's span, because that is what the author would delete.
 		if at < last && check_core_stmt_is_a_jump(stmt.node) {
 			state.nothing_follows_a_jump(stmt.node, block.stmts[at + 1].span)
+		} else if at < last {
+			// **Nor after another statement that leaves** (ADR-never-v1
+			// D10), but for the `return` ADR-276 D6 leaves legal after a
+			// `while true` nothing leaves.
+			let leaves = check_core_stmt_leaves_as(world, stmt.node, ty)
+			let a_return_next = match block.stmts[at + 1].node {
+				Stmt::Return(..) => true,
+				else => false,
+			}
+			if leaves != "" && !(leaves == "`while true`" && a_return_next) {
+				state.nothing_follows_a_leave(leaves, block.stmts[at + 1].span)
+			}
 		}
 		if at == last {
 			tail = ty
