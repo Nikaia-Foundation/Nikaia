@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1706 (Draft)
+**Version:** 0.0.1707 (Draft)
 **Date:** 2026-12-12
 
 ---
@@ -922,6 +922,8 @@ User code may run on several CPU cores at once, in every program (Part I 1.2). T
 
 
 **A task has a memory budget** ([ADR-327](adr/adr-327.md)). What a task allocates comes from a block of its own, and what a door of a `SharedMut` or the construction of a `Shared` allocates comes from that value's block. The budget counts what the task holds: memory it frees, it can allocate again. A value that can outlive the task - sent on a channel, stored into a shared value outside its door, handed to Rust to own, the task's result - is not in the block: it is counted against the task while the task holds it, and the block is emptied whole when the task ends. From the hand-over it counts against its receiver - the task that takes it from a channel or joins the task that produced it, the shared value it is stored into - and a receiver it does not fit is a full block. A shared value whose block is full is poisoned (Part I 6.3). How large a block is, a strategy of the runtime decides; a package may provide another. Memory a Rust crate or a C library allocates and keeps for itself is in no block.
+
+**Where a collection lives is known while building** ([ADR-327](adr/adr-327.md) D19): the compiler places it where it is made and tells each call that allocates for it - `push`, `insert`, a map's growth - that place, so what the call makes goes where the collection is. Nothing of the place is kept in the value or read while the program runs; where the build cannot tell, the address answers.
 
 **A full block ends the task with `task::OverBudget`.** The task unwinds from the allocation that did not fit, as a panic does, and its cleanups run; inside the task it cannot be caught, and an allocation declares no `throws`. The panic hook does not run for it. Where the task meets its receiver it arrives as its own error, beside `task::Crashed`: `h.join()` throws it, an `async` value or a child handle hands it on as any failure of its task (Part I 8.1.2), a supervisor counts it in the child's failures (12.8), and `http` under `serve` answers `503` where the response has not begun. A free task nobody waits for prints it on standard error, unless its fallback handles it (Part I 8.2). Every task - a child task of an `async` form, an element of a pausing `par_iter` chain, a `select` arm - allocates from a block of its own in the same way and ends the same way; in a group, `task::OverBudget` fails only that task, and only a panic cancels its siblings. **What the block costs is paid only where it is needed:** a `par_iter` lambda that never pauses runs each element as a task for its memory too: the element has a task's budget in its piece's block, nothing it builds outlives it there (what it hands back is built outside, [ADR-327](adr/adr-327.md) D9), so the block needs no reset between elements, and a full block unwinds only that element, whose `task::OverBudget` joins the call's kept failures; a lambda that places no allocation in the block needs no block at all ([ADR-327](adr/adr-327.md) D13; [ADR-async-v7](adr/adr-async-v7.md) D28).
 

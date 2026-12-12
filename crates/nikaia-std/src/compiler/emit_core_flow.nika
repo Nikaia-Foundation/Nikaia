@@ -29,10 +29,10 @@ fn emit_flow_null(node: ref Expr) -> bool {
 }
 
 /// `a ?? return …` and the other `??`s lowered as a `match` (ADR-276 D20).
-fn emit_flow_a_jumping_coalesce(world: ref EmitWorld, node: ref Expr) -> bool {
+fn emit_flow_a_jumping_coalesce(world: ref EmitWorld, facts: ref CheckFacts, node: ref Expr) -> bool {
 	return match node {
 		Expr::Coalesce { fallback, .. } => jumps_at_the_end(fallback)
-			|| emit_flow_never_returns(world, fallback),
+			|| emit_flow_never_returns(world, facts, fallback),
 		else => false,
 	}
 }
@@ -105,8 +105,8 @@ fn emit_flow_proven(op: BinaryOp) -> String {
 
 /// Whether an expression is the call `panic(..)`, which never comes back
 /// (Part III A.2).
-fn emit_flow_never_returns(world: ref EmitWorld, node: ref Expr) -> bool {
-	return emit_never_returns(world, node)
+fn emit_flow_never_returns(world: ref EmitWorld, facts: ref CheckFacts, node: ref Expr) -> bool {
+	return emit_never_returns(world, facts, node)
 }
 
 /// Whether the fallback of a `??` is a struct written out or a `bool`: the type
@@ -430,7 +430,7 @@ impl EmitState {
 		let value_tail = if valueless { EmitTail::Statement } else { EmitTail::Value }
 		let return_tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
 		// **A body that leaves at its end has no `Ok` after it** (#1369).
-		let leaves = emit_a_body_that_leaves(world, body)
+		let leaves = emit_a_body_that_leaves(world, self.facts, body)
 		if !copied && self.facts.failing_lambdas.contains(node_key(node)) {
 			// **A lambda a `std` step fails through names its `Result`**
 			// (#2736): the walk below takes any, so nothing else says which.
@@ -581,7 +581,7 @@ impl EmitState {
 		// would be unreachable, and `Ok` of no value is no `Result` of the
 		// type's.
 		let valueless = self.facts.valueless_lambdas.contains(node_key(node))
-		let leaves = emit_a_body_that_leaves(world, body)
+		let leaves = emit_a_body_that_leaves(world, self.facts, body)
 		if pauses {
 			walk.in_a_pausing_kept_lambda += 1
 		}
@@ -657,7 +657,7 @@ impl EmitState {
 		node: ref Expr,
 		flow: EmitFlow,
 	) -> bool {
-		return emit_flow_a_jumping_coalesce(world, node)
+		return emit_flow_a_jumping_coalesce(world, self.facts, node)
 			|| self.emit_expr_breaks_out(world, node, flow)
 	}
 
@@ -1077,7 +1077,7 @@ impl EmitState {
 			&& walk.statements_open > 0
 			&& !flow.in_lambda
 		let fails = !slotted && self.branch_can_fail(world, node_key(node), fallback)
-		if jumps_at_the_end(fallback) || emit_flow_never_returns(world, fallback) || fails {
+		if jumps_at_the_end(fallback) || emit_flow_never_returns(world, self.facts, fallback) || fails {
 			// **A `let mut` of a `mut` place is a mutable view of the entry**
 			// (#816): `get_mut`, and the answer is the `&mut` itself.
 			if self.facts.mut_view_reads.contains_key(node_key(node)) {

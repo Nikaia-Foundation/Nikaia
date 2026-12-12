@@ -1211,7 +1211,7 @@ impl EmitState {
     pub(crate) fn emit_failing_action<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, action: &Block, cut: bool) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mode = if cut { "Cut" } else { "Backtrack" };
         let inside = EmitFlow { can_throw: true, ..EmitFlow::plain() };
-        let leaves = emit_a_body_that_leaves(world, action);
+        let leaves = emit_a_body_that_leaves(world, &self.facts, action);
         out.push("{ let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| ");
         out.push(if leaves { "" } else { "{ let __nikaia_done = " });
         self.emit_core_block(world, walk, out, host, action, 3, inside, &EmitScope::plain(), &EmitTail::Value)?;

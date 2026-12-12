@@ -67,6 +67,8 @@ pub mod map;
 pub mod mem;
 #[cfg(feature = "async-io")]
 pub mod net;
+pub mod never;
+pub use never::Never;
 pub mod node_id;
 pub mod num;
 pub mod par;
