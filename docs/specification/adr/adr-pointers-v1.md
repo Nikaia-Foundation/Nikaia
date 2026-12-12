@@ -1,7 +1,7 @@
 # ADR-pointers-v1: A Raw Pointer Is Written Inside `unsafe`; Where It Points Into a Value of the Program the Compiler Checks It, Where It Points Into Raw Memory It Does Not
 
 **Status:** Accepted
-**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed)
+**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605)
 **Answers:** whether a program may hold a raw pointer, which operations on one
 are written where, and what the compiler checks about it
 ([#2486](https://github.com/Nikaia-Foundation/Nikaia/issues/2486))
@@ -209,6 +209,35 @@ of D4-D6.
 Each crate under `crates/unsafe/` keeps its place; whether one is rewritten in
 Nikaia with this record's pointers is decided for that crate, by its own
 issue, not here.
+
+### D13 — Through a pointer into raw memory, `read` moves the value out and `write` puts one in without dropping what was there.
+
+For a type that is copied, `p.read()` copies, as before. For any other `T`,
+`p.read()` through a pointer of D7 *moves* the value out: the memory behind
+`p` is uninitialised afterwards, and the value read is the program's, dropped
+when its last name ends. `p.write(v)` moves `v` in and does not drop what the
+memory held; raw memory may hold nothing. Reading the same memory twice
+without a write between, or writing over a value that was never read out, is
+the program's, like everything else of D7: the first is a double drop, the
+second a leak. A value is dropped in place by reading it and letting it go
+(`p.read()` as a statement).
+
+```nika
+unsafe {
+    let slot = slots.offset(i)
+    let old = slot.read()          // moved out: the slot is empty now
+    slot.write(Entry { key, value: old.value + 1 })
+}
+```
+
+Through a pointer into a place of the program (D3-D6), `read` of a type that
+is not copied is refused: moving out of a place is the place's own move,
+which the compiler follows; the code is reserved when D3-D6 are built.
+
+*Decided by the supervisor (2026-12-12): D2 and D7 said only "reads"; the
+meaning that raw memory needs is Rust's `ptr::read` and `ptr::write`, the
+only one under which a table over raw memory can move keys when it grows and
+drop one when it erases. Found by the reference table of #3605.*
 
 ## 5. Consequences
 

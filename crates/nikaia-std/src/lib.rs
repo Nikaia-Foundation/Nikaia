@@ -79,6 +79,7 @@ pub mod path {
 }
 pub mod process;
 pub mod range;
+pub mod raw;
 pub mod regex;
 pub mod rt;
 pub mod search;
@@ -658,6 +659,8 @@ pub mod prelude {
     pub use crate::bytes::ByteReads as _;
     // `simd::Lanes`, `simd::Fixed`, `simd::Mask` and their operations (ADR-377).
     pub use crate::simd;
+    // `raw::Pointer`, `raw::PointerMut` and `raw::alloc` (ADR-pointers-v1).
+    pub use crate::raw;
     // A copy of bytes, from a `Bytes` or a `&[u8]` (ADR-320 D11).
     pub use crate::bytes::ByteCopy as _;
     // A text's graphemes, `s.graphemes` (ADR-320 D9).

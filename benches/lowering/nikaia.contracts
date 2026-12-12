@@ -655,6 +655,14 @@ touches = []
 views = ["n: borrowed", "ds: borrowed", "<result>: borrowed"]
 signature = "(mut n: Node, ds: ref Vec[Dir]) -> Event"
 
+[fn."leaf_fits"]
+sync = true
+throws = ["Error"]
+panics = true
+touches = []
+views = ["input: borrowed", "ds: borrowed", "n: borrowed"]
+signature = "(input: ref Bytes, ds: ref Vec[Dir], mut n: Node)"
+
 [fn."line_part"]
 sync = true
 panics = false
@@ -838,6 +846,15 @@ panics = true
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
 signature = "(keep input: ref Bytes; limits: Limits = Limits { alias_nodes: 10000, bytes: 4294967295, depth: 128 }) -> Vec[Node]"
+
+[fn."parsed"]
+sync = true
+throws = ["Error"]
+returns = "ref(input)"
+keeps = ["input", "limits"]
+touches = []
+views = ["input: borrowed", "<result>: borrowed"]
+signature = "(keep input: ref Bytes, keep limits: Limits) -> Vec[Document]"
 
 [fn."place_of"]
 sync = true

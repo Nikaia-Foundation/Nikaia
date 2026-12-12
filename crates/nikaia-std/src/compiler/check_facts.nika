@@ -392,6 +392,15 @@ pub struct CheckFacts {
 	/// `Lanes` reads on any CPU level where its count is the build's. A
 	/// store (D14), three arguments to a load's two, by the bytes it writes.
 	pub simd_loads: collections::BTreeMap[i64, i64],
+	/// **`raw::alloc` and `raw::free`** (ADR-pointers-v1 D7), by the node of
+	/// the called path: the name, which the emitter writes around the call
+	/// as the allocation or the release of the block and its header.
+	pub raw_calls: collections::BTreeMap[i64, String],
+	/// **A method of `raw::Pointer[T]` or `raw::PointerMut[T]`**
+	/// (ADR-pointers-v1 D1, D2), by the call's node: its name, for the ones
+	/// the language below writes otherwise (`offset` counts in `isize`,
+	/// `reading` is the same address).
+	pub raw_methods: collections::BTreeMap[i64, String],
 	pub copied_slots: collections::BTreeSet[i64],
 	pub owned_copies: collections::BTreeSet[i64],
 	/// **A door over values that copy** (ADR-327 D11): an `update` by its
@@ -1453,6 +1462,8 @@ impl CheckFacts {
 			bound_at: collections::BTreeMap(),
 			declared_at: collections::BTreeMap(),
 			simd_loads: collections::BTreeMap(),
+			raw_calls: collections::BTreeMap(),
+			raw_methods: collections::BTreeMap(),
 			negations: collections::BTreeMap(),
 			copied_slots: collections::BTreeSet(),
 			owned_copies: collections::BTreeSet(),
