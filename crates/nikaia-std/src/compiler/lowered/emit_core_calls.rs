@@ -305,6 +305,21 @@ pub(crate) fn emit_chain_over_plain(world: &EmitWorld<'_, '_, '_, '_>, facts: &C
     }
 }
 
+pub(crate) fn emit_kept_map_chain(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, expr: &Expr, outer: bool, steps: &mut Vec<Expr>) -> Expr {
+    match expr {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if emit_text(world, method) == "map" && args.len() == 1 && (outer || facts.fused_maps.contains(&node_key(expr))) {
+                let root = emit_kept_map_chain(world, facts, receiver, false, steps);
+                steps.push(expr.clone());
+                return root;
+            }
+        },
+        _ => { },
+    }
+    expr.clone()
+}
+
 pub(crate) fn emit_chain_over_list(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, expr: &Expr, steps: &mut Vec<Expr>) -> Option<Expr> {
     match expr {
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -2457,6 +2472,25 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_kept_maps<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+        if walk.hoisted_args.is_some() || !(self.facts.fused_maps.contains(&node_key(node)) || self.facts.float_maps.contains(&node_key(node))) { return Ok(false); }
+        let mut steps: Vec<Expr> = vec![];
+        let root = emit_kept_map_chain(world, &self.facts, node, true, &mut steps);
+        if steps.len() < 2 || !self.emit_list_steps_plain(world, &steps) { return Ok(false); }
+        out.push("::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ");
+        self.emit_core_receiver(world, walk, out, host, Some(&root), depth, flow, scope, false)?;
+        out.push(".map(|__nikaia_item| { ");
+        let mut lets = EmitOut::empty();
+        let mut heads = EmitOut::empty();
+        let mut body = EmitOut::empty();
+        self.emit_list_steps(world, walk, &mut lets, &mut heads, &mut body, host, &steps, 0, steps.len() as i64, depth, flow, scope)?;
+        out.append(&body);
+        out.push("__nikaia_item }) })");
+        Ok(true)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_kept_walk<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, on: &Expr, on_node: i64, name: &str, args: &[Expr], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if !nikaia_std::list::contains(&vec!["count", "join", "fold", "any", "all"], &name) || !self.method_pauses(on_node) || !self.method_can_fail(on_node) { return Ok(false); }
         let callee = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &on_node) {
@@ -3396,7 +3430,7 @@ impl EmitState {
             let made = self.emit_place_all_defaults(world, nikaia_std::index::or(*nikaia_std::index::get(&self.facts.defaulted_entries, &(node_key(node))), || ""));
             self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)?;
             out.push(&format!(".or_insert_with(|| {})", made));
-        } else {
+        } else if name == "map" && !walk.fused.contains(&node_key(node)) && self.emit_kept_maps(world, walk, out, host, node, depth, flow, scope)? { } else {
             if name == "map" && walk.fused.contains(&node_key(node)) { walk.stepping_receiver = node_key(receiver); }
             self.emit_core_method_call(world, walk, out, host, Some(receiver), node_key(receiver), method, args, config, depth, flow, scope)?;
         }
@@ -3432,8 +3466,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple249087| {
-        let (i, word) = __nikaia_tuple249087;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple252004| {
+        let (i, word) = __nikaia_tuple252004;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

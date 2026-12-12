@@ -9790,6 +9790,23 @@ panics = false
 sync = true
 signature = "[T, U](self: raw::PointerMut[T]) -> raw::PointerMut[U]"
 
+# The bytes one `T` takes in raw memory, the step of `offset(1)` (D16). Known
+# while building and read from nothing: no `unsafe`.
+[fn."raw::size_of"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T]() -> i64"
+
+# The alignment `raw::alloc[T]` gives (D16). No `unsafe`.
+[fn."raw::align_of"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T]() -> i64"
+
 # The same address, only read through (D1). Not an operation: no `unsafe`.
 [fn."raw::PointerMut::reading"]
 pub = true

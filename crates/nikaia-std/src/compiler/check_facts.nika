@@ -942,6 +942,11 @@ pub struct CheckFacts {
 	/// `text += x` on a text place (#760): the right side goes as a `str`.
 	pub appended_texts: collections::BTreeSet[i64],
 	pub path_comparisons: collections::BTreeSet[i64],
+	/// **`+`, `-`, `*` or `/` with a `time::Duration`** (#2144), by the
+	/// operator's span, and their `+=` forms by the assignment's: written as a
+	/// call that stops the program on this line, not inside the span's own
+	/// Rust.
+	pub span_arithmetic: collections::BTreeSet[i64],
 	pub mixed_comparisons: collections::BTreeMap[i64, bool],
 	pub path_holes: collections::BTreeMap[i64, Vec[bool]],
 	/// **An `f"…"` whose holes are all text** (#2405), by the literal: no
@@ -1639,6 +1644,7 @@ impl CheckFacts {
 			lent_concatenated: collections::BTreeSet(),
 			appended_texts: collections::BTreeSet(),
 			path_comparisons: collections::BTreeSet(),
+			span_arithmetic: collections::BTreeSet(),
 			mixed_comparisons: collections::BTreeMap(),
 			path_holes: collections::BTreeMap(),
 			text_formats: collections::BTreeSet(),
