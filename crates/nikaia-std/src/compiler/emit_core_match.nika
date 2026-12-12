@@ -2439,3 +2439,49 @@ fn emit_kind_handed(read: ref String) -> (String, String) {
 	}
 	return (f"nikaia_std::kind::hand::<{scalar}, {parts[0]}>(", ").unwrap()")
 }
+
+impl EmitState {
+	/// **Whether `parameter` is a kind test's type taken only by `ref`**
+	/// (ADR-type-kinds-v1 D11): a body that tests its kind, a signature that
+	/// names it only as a whole `ref P` parameter. Such a parameter lowers as
+	/// `?Sized`: `std`'s kind primitives read `str` and `[u8]` as text and
+	/// bytes, and `std`'s own Rust asks a kind test about a key it holds as one
+	/// (a map's lookup by `&str`, #3546).
+	fn emit_kind_tested_by_ref(
+		ref self,
+		world: ref EmitWorld,
+		parameter: ref String,
+		args: ref Vec[FnArg],
+		ret_type: ref Type?,
+		body: ref Block,
+	) -> bool {
+		let mut tested = false
+		for expr in visited_in_block(body) {
+			match expr {
+				Expr::Match { value, .. } => {
+					if (self.facts.kind_tests.get(node_key(value))?.clone() ?? "") == parameter {
+						tested = true
+					}
+				},
+				else => {},
+			}
+		}
+		if !tested {
+			return false
+		}
+		for each in args {
+			let whole = each.ty.is_view
+				&& !each.ty.is_nullable
+				&& !each.ty.is_tuple
+				&& each.ty.generics.is_empty()
+				&& emit_text(world, each.ty.name) == parameter
+			if !whole && emit_type_names(world, each.ty, parameter) {
+				return false
+			}
+		}
+		return match ret_type {
+			null => true,
+			ty => !emit_type_names(world, ty, parameter),
+		}
+	}
+}
