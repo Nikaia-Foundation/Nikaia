@@ -240,7 +240,7 @@ impl CheckState {
         let known = self.binding(name).is_some() || resolve_call(world, name).is_some() || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || self.modules.contains(nikaia_std::index::as_text(&name)) || self.grammars.contains_key(nikaia_std::index::as_text(&name)) || name == "access_all" || name == "update_all" || is_hull(name);
         if known { return; }
         let suffix = format!("::{}", name);
-        let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (key, contract) in world.library.functions.iter() { if contract.public && key.ends_with(AsRef::<str>::as_ref(&suffix)) { keys.push(nikaia_std::block::Text::from(key.to_string())); } }
         if keys.len() != 1 { return; }
         let key = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keys, (0) as usize) }).to_string());

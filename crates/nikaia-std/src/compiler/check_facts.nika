@@ -578,15 +578,15 @@ pub struct CheckFacts {
 	pub view_list_assigns: collections::BTreeSet[i64],
 	/// **The list literals placed in the running task's block** (ADR-327
 	/// D9, step 5 of #490), by the literal's node, and the texts by the
-	/// `String` of their `String()`: the emitter writes `Place::Block`
-	/// there, `Place::Outside` everywhere else
+	/// `String` of their `String()`: the emitter writes `place::Block`
+	/// there, `place::Outside` everywhere else
 	/// (`check_core_place_in_block`). And the box sites of a recursive type
 	/// (D16, #2406), by a variant call's callee or a struct literal: the
 	/// emitter writes `Boxed::placed` there (`check_core_place_boxes`).
 	pub placed_in_block: collections::BTreeSet[i64],
 	/// **The sites of `placed_in_block` that end with their loop turn**
 	/// (ADR-327 D18, #3551), by the same keys: the emitter writes
-	/// `Place::Turn` there (`Boxed::turned`, `block::list(Place::Turn)`).
+	/// `place::Turn` there (`Boxed::turned`, `block::list(place::Turn)`).
 	pub placed_in_turn: collections::BTreeSet[i64],
 	/// **The loops whose turn takes a mark of the region** (ADR-327 D18),
 	/// by the loop's start: a turn-local site stands in the body, or a call

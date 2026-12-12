@@ -1021,7 +1021,7 @@ impl OutsideProof {
     }
     pub(crate) fn mark(&self) -> i64 { self.trail.len() as i64 }
     pub(crate) fn restore(&mut self, mark: i64) {
-        let mut unproved: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut unproved: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut at = mark;
         while at < self.trail.len() as i64 {
             match unsafe { nikaia_std::proven::read(&self.trail, (at) as usize) } {
@@ -1503,7 +1503,7 @@ impl ProverLeaving {
     }
     pub(crate) fn within(&self, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> ProverLeaving {
         let mut here = self.clone();
-        let mut alone: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut alone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if self.panic { alone.push(String::from("panic")); }
         alone.reserve(self.exit_names.iter().size_hint().0); for name in self.exit_names.iter() { alone.push(nikaia_std::block::Text::from(name.to_string())); }
         let mut wanted: collections::BTreeSet<String> = collections::BTreeSet::new();

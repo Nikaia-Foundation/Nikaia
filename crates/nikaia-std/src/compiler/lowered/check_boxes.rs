@@ -52,7 +52,7 @@ impl CheckState {
             CheckDepth::InsideABox => { why = "inside a part that is itself behind a pointer"; },
             CheckDepth::InAlternative => { why = "in one alternative of an `|` below the top of the arm's pattern"; },
         }
-        let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve(path.iter().size_hint().0); for symbol in path.iter() {
             let symbol = *symbol;
             written.push(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
@@ -257,7 +257,7 @@ impl CheckState {
                 _ => { if !self.looks_inside_a_box(world, &arm.pattern) { variants_named(world, &arm.pattern, &mut named); } },
             }
         }
-        let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for variant in variants.iter() { if !named.contains(nikaia_std::index::as_text(&variant)) { missing.push(format!("{}::{}", name, variant)); } }
         if !missing.is_empty() {
             let text = nikaia_std::block::Text::from(missing.join("`, `"));
@@ -268,7 +268,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn a_type_named_whole(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Option<String> {
-        let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         match pattern {
             MatchPattern::Path(path) => {
                 parts.reserve(path.iter().size_hint().0); for symbol in path.iter() {
@@ -288,7 +288,7 @@ impl CheckState {
     pub(crate) fn a_closed_set_that_misses_a_case(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, members: &[Ty], arms: &[MatchArm], span: &Span) {
         let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
         for arm in arms.iter() { if arm.guard.is_none() { check_boxes_qualified(world, &arm.pattern, &mut named); } }
-        let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for member in members.iter() {
             let name: String = match member {
                 Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
@@ -330,7 +330,7 @@ pub(crate) fn check_boxes_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     let n = path.len() as i64;
     if n == 1 { out.insert(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string())); } else if n >= 2 {
         out.insert(format!("{}::{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) })));
-        let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         whole.reserve(path.iter().size_hint().0); for symbol in path.iter() {
             let symbol = *symbol;
             whole.push(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
@@ -345,7 +345,7 @@ pub(crate) fn check_boxes_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 pub(crate) fn check_boxes_a_whole_struct(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, name: &str) -> bool {
     match pattern {
         MatchPattern::Named { path, fields, .. } => {
-            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve(path.iter().size_hint().0); for symbol in path.iter() {
                 let symbol = *symbol;
                 parts.push(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));

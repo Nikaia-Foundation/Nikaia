@@ -377,7 +377,7 @@ pub(crate) fn check_core_flow_member(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     }
-    let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     whole.reserve(path.iter().size_hint().0); for symbol in path.iter() {
         let symbol = *symbol;
         whole.push(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
@@ -422,7 +422,7 @@ pub(crate) fn check_core_flow_a_lent_name(state: &CheckState, world: &CheckWorld
 pub(crate) fn check_core_flow_guard<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &MatchPattern, guard: &Expr, span: &Span) {
     let boxed = state.boxed_names(world, pattern);
     let last = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
-    let mut saved: Vec<CheckLocal> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut saved: Vec<CheckLocal> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if last >= 0 {
         saved = (*unsafe { nikaia_std::proven::read(&state.scope, (last) as usize) }).copy_owned();
         for at in 0..saved.len() as i64 {
@@ -965,7 +965,7 @@ pub(crate) fn check_core_flow_owned_texts(state: &mut CheckState, world: &CheckW
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, at: i64, parts: &collections::BTreeMap<String, Ty>, lent_parts: bool, owned_text: &collections::BTreeSet<String>) -> Vec<CheckLocal> {
     let names = pattern_names(world, pattern);
-    let mut bound: Vec<CheckLocal> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut bound: Vec<CheckLocal> = nikaia_std::block::list(nikaia_std::block::place::Block);
     bound.reserve(names.iter().size_hint().0); for name in names.iter() {
         let id = state.a_new_binding();
         bound.push(CheckLocal::free(nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, id));
@@ -1336,7 +1336,7 @@ pub(crate) fn check_core_flow_changed_through_a_mut_element(state: &mut CheckSta
     if local.view_of == "" { return; }
     let mut bodies: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for arm in arms.iter() { bodies.insert(id_of(&arm.body) as i64); }
-    let mut changed: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut changed: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for one in state.facts.changed_bindings.iter() { if bodies.contains(&one.0) { changed.push(one.clone()); } }
     if changed.is_empty() { return; }
     for one in changed.iter() { state.facts.changed_bindings.remove(one); }
@@ -1452,7 +1452,7 @@ pub(crate) fn check_core_flow_lambda_caught(state: &mut CheckState, caught: bool
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_caught_type(guarded: &CheckGuarded) -> Ty {
     if guarded.unanswered { return Ty::Unknown; }
-    let mut thrown: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut thrown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut unknown = false;
     thrown.reserve(guarded.thrown.iter().size_hint().0); for name in guarded.thrown.iter() {
         if name == "?" || throws_given(name) { unknown = true; }
@@ -1511,7 +1511,7 @@ pub(crate) fn check_core_flow_fallbacks_per_task(state: &CheckState, world: &Che
     if tasks.is_empty() { return None; }
     match guarded {
         Expr::Tuple(items, _) => {
-            let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             for item in items.iter() {
                 let mut own: Vec<String> = vec![];
                 check_core_flow_fallbacks_written(state, world, item, past, &mut own);
@@ -1521,7 +1521,7 @@ pub(crate) fn check_core_flow_fallbacks_per_task(state: &CheckState, world: &Che
         },
         _ => { },
     }
-    let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     quoted.reserve(tasks.iter().size_hint().0); for task in tasks.iter() { quoted.push(format!("`{}`", task)); }
     Some(nikaia_std::block::Text::from(quoted.join(", ")))
 }
@@ -1531,7 +1531,7 @@ pub(crate) fn check_core_flow_fallbacks_per_task(state: &CheckState, world: &Che
 pub(crate) fn check_core_flow_grouped(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> String {
     let inner = match guarded {
         Expr::Tuple(items, _) => {
-            let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             for item in items.iter() {
                 match item {
                     Expr::Async(task, _, _, _, _) => { let task = nikaia_std::boxed::open(task); shown.push(format!("async {}", written_expression(world.words, task))); },

@@ -496,7 +496,7 @@ impl BigInt {
         if self.sign == 0 { return String::from("0"); }
         if self.digits.is_empty() { return if self.sign < 0 { format!("-{}", self.low) } else { format!("{}", self.low) }; }
         let n = self.digits.len() as i64;
-        let mut chunks: Vec<u64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(n, n / 64), 1) }), nikaia_std::block::Place::Block);
+        let mut chunks: Vec<u64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(n, n / 64), 1) }), nikaia_std::block::place::Block);
         let mut rest = self.digits.copy_owned();
         while !rest.is_empty() {
             let (q, r) = magnitude_div_digit(&rest, 10000000000000000000u64);

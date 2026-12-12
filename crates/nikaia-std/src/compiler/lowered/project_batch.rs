@@ -12,7 +12,7 @@ pub(crate) fn project_batch_header() -> String { nikaia_std::block::Text::from(n
 
 pub(crate) fn project_batch_ranges(names: &[String], modules: &[String]) -> String {
     let mut first = project_batch_header().lines().count() as i64 + 1;
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, module) in names.iter().zip(modules.iter()) {
         let last = first + module.lines().count() as i64 - 1;
         parts.push(format!("{}\t{}\t{}\n", name, first, last));
@@ -22,7 +22,7 @@ pub(crate) fn project_batch_ranges(names: &[String], modules: &[String]) -> Stri
 }
 
 pub(crate) fn project_batch_cited(said: &str, ranges: &str, file: &str) -> Vec<String> {
-    let mut lines: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut lines: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for piece in said.split(&*format!("{}.rs:", file)).skip(1) {
         let digits: String = piece.chars().take_while(|&c| { c.is_ascii_digit() }).collect();
         let line = match text::parse_i64(&digits) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -40,7 +40,7 @@ pub(crate) fn project_batch_cited(said: &str, ranges: &str, file: &str) -> Vec<S
 }
 
 pub(crate) fn project_batch_crate(names: &[String], ks: &[i64], modules: &[String]) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::List::from_array_in([project_batch_header()], nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::List::from_array_in([project_batch_header()], nikaia_std::block::place::Block);
     parts.reserve(modules.iter().size_hint().0); for module in modules.iter() { parts.push(nikaia_std::block::Text::from(module.to_string())); }
     parts.push(String::from("fn main() -> std::process::ExitCode {\n    match std::env::args().nth(1).as_deref().unwrap_or(\"\") {\n"));
     for (name, k) in names.iter().zip(ks.iter().copied()) { parts.push(format!("        {:?} => std::process::Termination::report(p{}::main()),\n", name, k)); }
@@ -55,7 +55,7 @@ pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, 
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(ProjectDriveRefusal::Failed(format!("reading the batch list {}: {}", nikaia_std::fs::path::display(&(list)), error)), &"project_batch_lowered")) },
     };
-    #[allow(unused_mut)] let mut listed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut listed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut entries: Vec<fs::Path> = vec![];
     let mut roots: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut listed = listed;
     for line in text.lines() {

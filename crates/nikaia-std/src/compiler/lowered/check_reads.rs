@@ -305,7 +305,7 @@ impl CheckState {
         for repeat in self.repeats.iter() { if repeat.what == "lambda" { return; } }
         if self.scope.is_empty() { return; }
         let frame = (*unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) }).copy_owned();
-        let mut found: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut found: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (name, _) in parts.iter() {
             for local in frame.iter() {
                 if local.name == *name {

@@ -198,7 +198,7 @@ pub(crate) fn check_arguments_named_for_positional(state: &CheckState, world: &C
     let message = format!("`{}` takes {} by position, but you passed {} and {} by position.", key, takes, counted(passed.len() as i64, "named argument"), given.len() as i64);
     let declared = format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, keeps)));
     if (unsafe { nikaia_std::proven::add::<i64>(given.len() as i64, passed.len() as i64) }) != wanted.len() as i64 { return check_refusal("NK1101", span, message, vec![declared], Some(help)); }
-    #[allow(unused_mut)] let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     texts.reserve(given.iter().size_hint().0); for value in given.iter() { texts.push(check_walked_written(value, world.words)); }
     let mut at = given.len() as i64;
     while at < wanted.len() as i64 {
@@ -227,7 +227,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
     if (wanted.len() as i64) != found.len() as i64 {
         let mut help: String = format!("Call it without arguments: `{}()`.", key);
         if !wanted.is_empty() {
-            let mut takes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut takes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             takes.reserve(wanted.iter().size_hint().0); for (n, t) in wanted.iter() { takes.push(format!("`{}: {}`", n, t.shown())); }
             help = format!("It takes {}{}.", nikaia_std::block::Text::from(takes.join(", ")), a_root_is_one_of_two(&wanted));
         }
@@ -311,7 +311,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if check_holds_a_symbol(&state, world, &result, &mut seen) { state.findings.push(check_refusal("NK1330", span, format!("`{}` hands back `{}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.", key, result.shown()), vec![String::from("Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11).")], Some(format!("Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{}(input; words: table)`; `table.resolve(symbol)` reads a name back.", key)))); }
     }
     let text_view = Ty::Named { name: String::from("str"), args: vec![], view: true };
-    let mut expanded: Vec<CheckArgument<'_>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut expanded: Vec<CheckArgument<'_>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut position: i64 = 0;
     while ((position) as usize) < found.len() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -319,7 +319,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
         let found_here = (*unsafe { nikaia_std::proven::read(&found, (at) as usize) }).clone();
         let known_want = at < wanted.len() as i64 && wholly_known(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1) && !check_arguments_a_var(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1);
-        let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if found_here.is_open() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
         if arms.is_empty() {
             let here: Option<&Expr> = if at < given.len() as i64 { Some(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) } else { None };

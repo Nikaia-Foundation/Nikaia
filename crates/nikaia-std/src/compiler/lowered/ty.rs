@@ -185,7 +185,7 @@ pub(crate) fn named_text(name: &str, args: &[Ty], view: bool) -> String {
         out.push_str(&format!("[{}]", (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).text()));
         let raw = handle_marker_set(unsafe { nikaia_std::proven::read(&args, (1) as usize) });
         if !raw.is_empty() {
-            let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             names.reserve(raw.iter().size_hint().0); for error in raw.iter() { names.push(nikaia_std::block::Text::from(error.to_string())); }
             out.push_str(&format!(" throws {}", nikaia_std::block::Text::from(names.join(", "))));
         }
@@ -1785,7 +1785,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let pairs = nikaia_std::block::List::from_array_in([("&str", "ref String"), ("&String", "ref String"), ("&Stats", "ref Stats"), ("&mut sqlite3", "ref mut sqlite3"), ("&[u8]", "ref Array[u8]"), ("ref [u8]", "ref Array[u8]"), ("&$V", "ref $V"), ("HashMap[&str, Stats]", "HashMap[ref String, Stats]")], nikaia_std::block::Place::Block);
+    let pairs = nikaia_std::block::List::from_array_in([("&str", "ref String"), ("&String", "ref String"), ("&Stats", "ref Stats"), ("&mut sqlite3", "ref mut sqlite3"), ("&[u8]", "ref Array[u8]"), ("ref [u8]", "ref Array[u8]"), ("&$V", "ref $V"), ("HashMap[&str, Stats]", "HashMap[ref String, Stats]")], nikaia_std::block::place::Block);
     for (old, new) in pairs.iter() {
         let old = *old;let new = *new;
         if !(parse(old) == parse(new)) { nikaia_std::abort::assertion_failed("assert(parse(old) == parse(new))", None, &[("parse(old)", (&&nikaia_std::abort::Operand(&(parse(old)))).shown()), ("parse(new)", (&&nikaia_std::abort::Operand(&(parse(new)))).shown()), ]) };

@@ -457,8 +457,8 @@ impl SvSmtReader {
                 LgSexp::Atom(_) => { },
             }
         }
-        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut values: Vec<SvVal> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut values: Vec<SvVal> = nikaia_std::block::list(nikaia_std::block::place::Block);
         names.reserve(bindings.iter().size_hint().0); for binding in bindings.iter() {
             let pair = match binding.clone() {
                 LgSexp::List(inside) => inside,
@@ -569,7 +569,7 @@ impl SvSmtReader {
             self.reads(id, &mut seen, &mut names);
         }
         let mut done: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let mut todo: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut todo: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         todo.reserve(names.iter().size_hint().0); for name in names.iter() { todo.push(nikaia_std::block::Text::from(name.to_string())); }
         while !todo.is_empty() {
             let name = nikaia_std::index::or(todo.pop(), || "".into());
@@ -598,7 +598,7 @@ impl SvSmtReader {
             self.reads(definition, &mut seen, &mut more);
             todo.reserve(more.iter().size_hint().0); for m in more.iter() { todo.push(nikaia_std::block::Text::from(m.to_string())); }
         }
-        let mut unread: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut unread: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (name, _) in self.ites.iter() { if !done.contains(nikaia_std::index::as_text(&name)) { unread.push(nikaia_std::block::Text::from(name.to_string())); } }
         for name in unread.iter() {
             self.ints.remove(nikaia_std::index::as_text(&name));
@@ -638,7 +638,7 @@ impl SvSmtReader {
             Some(fun) => { return self.apply_fun(sexp, &fun.clone(), &args); },
         }
         let mut formulas: Vec<i64> = vec![];
-        let mut lins: Vec<SvLin> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut lins: Vec<SvLin> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for a in args.iter() {
             match a {
                 SvVal::Formula(id) => { let id = *id; formulas.push(id); },
@@ -875,7 +875,7 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
     }
     if queries > 1 { return SvSmtRead::Failed(SvReadWhy::Unsupported(format!("{} check-sat commands: a query is self-contained (ADR-270 D3)", queries))); }
     let mut reader = SvSmtReader { arena: TermArena::empty(), ints: collections::BTreeSet::new(), reals: collections::BTreeSet::new(), bools: collections::BTreeSet::new(), bound_names: vec![], bound_values: vec![], defined: collections::BTreeMap::new(), funs: collections::BTreeMap::new(), side: vec![], fresh: 0, ites: collections::BTreeMap::new(), folds: collections::BTreeMap::new(), made: collections::BTreeMap::new(), nl: vec![], nl_names: collections::BTreeMap::new(), depth: 0 };
-    let mut stack: Vec<Vec<i64>> = nikaia_std::block::List::from_array_in([vec![]], nikaia_std::block::Place::Block);
+    let mut stack: Vec<Vec<i64>> = nikaia_std::block::List::from_array_in([vec![]], nikaia_std::block::place::Block);
     let mut asserted = 0;
     for command in commands.iter() {
         let items = match command.clone() {
@@ -987,12 +987,12 @@ pub fn sv_smtlib_read(source: &str) -> LgRead {
 pub(crate) fn sv_smtlib_test_row(name: &str, source: &'static str) -> String {
     match sv_smtlib_script(source) {
         SvSmtRead::Script(ref s, ref sorts) => {
-            #[allow(unused_mut)] let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            #[allow(unused_mut)] let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             shown.reserve(s.assertions.iter().size_hint().0); for id in s.assertions.iter() {
                 let id = nikaia_std::num::value(id);
                 shown.push(s.arena.text(id));
             }
-            let mut reals: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut reals: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             reals.reserve(sorts.reals.iter().size_hint().0); for r in sorts.reals.iter() { reals.push(nikaia_std::block::Text::from(r.to_string())); }
             let real = if !reals.is_empty() { format!("; reals {}", nikaia_std::block::Text::from(reals.join(" "))) } else { String::from("") }; #[allow(unused_mut, clippy::redundant_locals)] let mut shown = shown;
             format!("{}: yes, {}: {}{}\n", name, s.assertions.len() as i64, nikaia_std::block::Text::from(shown.join(" ; ")), real)

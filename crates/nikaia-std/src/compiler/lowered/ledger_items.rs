@@ -193,7 +193,7 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn FnMut(f64) -> String)
         },
         BuildValue::Text(text) => return Some(format!("\"{}\"", as_a_literal(text))),
         BuildValue::Struct { name, fields } => {
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve(fields.iter().size_hint().0); for (field, held) in fields.iter() {
                 let text = match literal_of(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push(format!("{}: {}", field, text));
@@ -202,7 +202,7 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn FnMut(f64) -> String)
         },
         BuildValue::List(items) => {
             for item in items.iter() { if !is_a_scalar_value(item) { return None; } }
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve(items.iter().size_hint().0); for item in items.iter() {
                 let text = match literal_of(item, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push(text);
@@ -211,7 +211,7 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn FnMut(f64) -> String)
         },
         BuildValue::Variant { ty, variant, payload } => {
             if payload.is_empty() { return Some(format!("{}::{}", ty, variant)); }
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve(payload.iter().size_hint().0); for held in payload.iter() {
                 let text = match literal_of(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push(text);
@@ -219,7 +219,7 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn FnMut(f64) -> String)
             return Some(format!("{}::{}({})", ty, variant, nikaia_std::block::Text::from(written.join(", "))));
         },
         BuildValue::Constant { constructor, parts } => {
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve(parts.iter().size_hint().0); for held in parts.iter() {
                 let text = match literal_of(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push(text);
@@ -284,7 +284,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], bo
     let mut borrowing_names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for held in borrowing.iter() { borrowing_names.extend(held.iter().cloned()); }
     let mut defaults: Vec<ComputedAt> = vec![];
-    let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (u, view) = __nikaia_item; 
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -547,8 +547,8 @@ pub struct UnitPreconditions {
 
 pub(crate) fn ledger_requires<H: LedgerInferHost>(ledger: &mut Ledger, count: i64, host: &H) {
     if count < 2 { return; }
-    let mut mine: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut asked: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut mine: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut asked: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in 0..count {
         mine.push(collections::BTreeSet::new());
         asked.push(collections::BTreeSet::new());

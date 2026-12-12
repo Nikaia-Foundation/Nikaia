@@ -4,7 +4,7 @@
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn members_named(members: &[Ty]) -> String {
-    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve(members.iter().size_hint().0); for member in members.iter() { names.push(format!("`{}`", member.shown())); }
     nikaia_std::block::Text::from(names.join(", "))
 }

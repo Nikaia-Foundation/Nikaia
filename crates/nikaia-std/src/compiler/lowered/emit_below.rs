@@ -40,7 +40,7 @@ pub(crate) fn emit_callee_text(world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -
             return Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
         },
         Expr::Path(segments, _) => {
-            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
                 let segment = *segment;
                 parts.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
@@ -296,7 +296,7 @@ impl EmitState {
         if self.facts.mixed_choices.contains(&node_key(choice)) { return; }
         let mut leaves: Vec<&Expr> = vec![];
         emit_choice_leaves(choice, &mut leaves);
-        let mut either: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut either: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut owned = false;
         for leaf in leaves.iter() {
             let leaf = *leaf;
@@ -484,7 +484,7 @@ impl EmitState {
             if chosen == "HashMap" { return String::from("HashMap::<_, _>::default"); }
             if chosen != *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } { return format!("{}::default", chosen); }
         }
-        let mut mapped: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut mapped: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         mapped.reserve(segments.iter().size_hint().0); for segment in segments.iter() { mapped.push(escaped_name(&self.map_name(trusting, segment))); }
         let joined = nikaia_std::block::Text::from(mapped.join("::"));
         unaliased_in(world.aliases, &joined)
@@ -509,7 +509,7 @@ impl EmitState {
         let mut written: String = String::from("");
         if !args.is_empty() { written = nikaia_std::index::or(emit_callee_text(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }), || "".into()); }
         let asked = unaliased_in(world.aliases, &written);
-        let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for text in texts.iter() {
             let parts: Vec<&str> = text.split(" { ").collect::<Vec<_>>();
             if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == asked { values.push(self.attribute_in_rust(world, text)); }
@@ -558,7 +558,7 @@ pub(crate) fn emit_is_the_hash_bound(world: &EmitWorld<'_, '_, '_, '_>, bound: &
 
 pub(crate) fn emit_bounded(world: &EmitWorld<'_, '_, '_, '_>, param: &GenericParam) -> String {
     let name = escaped_name(world.words.resolve(param.name));
-    let mut bounds: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut bounds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for bound in param.bounds.iter() {
         let bound = *bound;
         let written = escaped_name(world.words.resolve(bound));

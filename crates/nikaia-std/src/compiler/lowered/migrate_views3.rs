@@ -255,7 +255,7 @@ pub(crate) fn migrate_receivers(tokens: &[MigrateToken]) -> Vec<(i64, bool)> {
 // this was written - see `contracts::sync`.
 pub(crate) fn migrate_in_params(tokens: &[MigrateToken]) -> Vec<bool> {
     let mut out: Vec<bool> = vec![];
-    let mut params: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut params: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut fn_depth: i64 = -1;
     out.reserve(tokens.iter().size_hint().0); for token in tokens.iter() {
         let t = nikaia_std::block::Text::from(token.text.to_string());
@@ -279,7 +279,7 @@ pub(crate) fn migrate_in_params(tokens: &[MigrateToken]) -> Vec<bool> {
 // this was written - see `contracts::sync`.
 pub(crate) fn migrate_parameters(tokens: &[MigrateToken]) -> Vec<i64> {
     let in_params = migrate_in_params(tokens);
-    let mut unnamed: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut unnamed: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut out: Vec<i64> = vec![];
     for k in 0..tokens.len() as i64 {
         match unsafe { nikaia_std::proven::read(&tokens, (k) as usize) }.kind {
@@ -324,7 +324,7 @@ pub(crate) fn migrate_a_ref_code(tokens: &[MigrateToken], k: i64, in_brackets: b
 pub(crate) fn migrate_name_a_code(tokens: &[MigrateToken], k: i64, prefix: &mut Vec<String>, suffix: &mut Vec<String>) {
     let open = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     let close = migrate_closing(tokens, open);
-    let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut start = unsafe { nikaia_std::proven::add::<i64>(open, 1) };
     let mut depth = 0;
     let mut position: i64 = 0;
@@ -381,7 +381,7 @@ pub(crate) fn migrate_from_of_a_declaration(tokens: &[MigrateToken], k: i64, suf
     let close = migrate_closing(tokens, open);
     if migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 1) }) != "->" || migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 2) }) != "ref" || migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 3) }) == "mut" || migrate_text_at(tokens, unsafe { nikaia_std::proven::add::<i64>(close, 3) }) == "(" { return; }
     let mut takes_one = false;
-    let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut depth = 0;
     for j in open + 1..close {
         if migrate_a_ref_code(tokens, j, false) { takes_one = true; }
@@ -416,7 +416,7 @@ pub(crate) fn migrate_trait_result(tokens: &[MigrateToken], k: i64) -> (i64, i64
     while migrate_text_at(tokens, after) == "sync" || migrate_text_at(tokens, after) == "throws" { after += 1; }
     if migrate_text_at(tokens, after) == "from" || migrate_text_at(tokens, after) == "{" { return none; }
     let mut lent_self = false;
-    #[allow(unused_mut)] let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut depth = 0;
     for j in open + 1..close {
         match unsafe { nikaia_std::proven::read(&tokens, (j) as usize) }.kind {
@@ -551,10 +551,10 @@ pub fn migrate_views3_code(code: &str, keep_at: &[i64], by_value: &[bool], lent:
     let n = tokens.len() as i64;
     let receivers = migrate_receivers(tokens);
     let parameters = migrate_parameters(tokens);
-    let mut dropped: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut gapless: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut dropped: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut gapless: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut prefix: Vec<String> = vec![];
-    let mut guarded: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut guarded: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut suffix: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut prefix = prefix;
     for _t in tokens.iter() {
         dropped.push(false);
@@ -565,9 +565,9 @@ pub fn migrate_views3_code(code: &str, keep_at: &[i64], by_value: &[bool], lent:
     }
     let in_params = migrate_in_params(tokens);
     let mut in_trait: i64 = -1;
-    let mut kept_ref: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut kept_ref: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     kept_ref.reserve(tokens.iter().size_hint().0); for _t in tokens.iter() { kept_ref.push(false); }
-    let mut brackets: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut brackets: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut until: i64 = -1;
     let mut k: i64 = 0;
     while k < n {

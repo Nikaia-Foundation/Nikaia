@@ -11,8 +11,10 @@
 //! page takes a run of free pages. So a task can allocate again what it freed
 //! (D10), and its end hands the block back whole, whatever it still held.
 //!
-//! **Where a value lives is its handle, [`Place`]**: the task's block, or
-//! outside it, where `std`'s global allocator answers (D8, D9). Where a value
+//! **Where a value lives is known while building** (D19): a [`Place`], the
+//! task's block or outside it, where `std`'s global allocator answers (D8,
+//! D9), handed to the operations that allocate, never kept in the value; where
+//! the build cannot tell, the address answers ([`Where`]). Where a value
 //! is *freed* is decided by its address: a pointer inside the running task's
 //! block goes back to it, any other to the global allocator. So a list placed
 //! in the block but built where no task runs (`main`, a thread of a Rust
@@ -24,7 +26,7 @@
 //! the emitter's decision (#490 step 5); until it decides, every site is
 //! outside.
 //!
-//! **A full block refuses, it does not panic**: [`Place::allocate`] hands back
+//! **A full block refuses, it does not panic**: [`Where::allocate`] hands back
 //! an `AllocError`, a collection's `try_reserve` hands it on, and the
 //! collection's call ends the task in [`full`], outside the allocator (D6).
 //! That is why every growth of [`List`] and [`Text`] goes through
@@ -105,7 +107,7 @@ pub struct Block {
     /// handed over. A free counts against whoever runs, so it may go below
     /// zero where a task frees what another built.
     outside: Cell<isize>,
-    /// **The turn region** (ADR-327 D18): the space a [`Place::Turn`] cut
+    /// **The turn region** (ADR-327 D18): the space a [`place::Turn`] cut
     /// is bumped from, null where no turn of the task is open (its cuts then
     /// go to the pages).
     turn_base: Cell<*mut u8>,
@@ -1335,23 +1337,90 @@ fn current<'a>() -> Option<&'a Block> {
     CURRENT.with(|current| unsafe { current.get().as_ref() })
 }
 
-/// **Where a value lives** (D8, D9): the running task's block, or outside
-/// it, with `std`'s global allocator. One byte beside a collection's
-/// pointer, length and capacity.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Place {
-    /// Outside every block: what can outlive the task, and whatever the
-    /// emitter cannot yet place (#490 step 5).
-    #[default]
-    Outside,
+/// **Where a value lives, known while building** (D8, D9, D19): a type of
+/// no size per place, handed to the operations that allocate, never kept
+/// beside a collection. Each implements [`Allocator`] without a branch on
+/// the place, so an operation is one copy per place.
+pub mod place {
+    /// Outside every block, with `std`'s global allocator: what can outlive
+    /// the task, and whatever the compiler cannot place (D9).
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct Outside;
+
     /// The running task's block; outside where no task runs.
-    Block,
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct Block;
+
     /// **The open loop turn's region of the running task's block** (ADR-327
     /// D18): bumped, and given back whole when the turn ends, never one by
     /// one; the block's pages where no turn is open, outside where no task
     /// runs.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub struct Turn;
+}
+
+/// **A place handed to an operation that allocates** (D19): one of
+/// [`place`]'s types, known while building, or [`Where`], the address's
+/// answer where the build cannot tell.
+pub trait Place: Allocator + Copy {
+    /// Its name at run time.
+    fn at(self) -> Where;
+}
+
+impl Place for place::Outside {
+    #[inline(always)]
+    fn at(self) -> Where {
+        Where::Outside
+    }
+}
+
+impl Place for place::Block {
+    #[inline(always)]
+    fn at(self) -> Where {
+        Where::Block
+    }
+}
+
+impl Place for place::Turn {
+    #[inline(always)]
+    fn at(self) -> Where {
+        Where::Turn
+    }
+}
+
+impl Place for Where {
+    #[inline(always)]
+    fn at(self) -> Where {
+        self
+    }
+}
+
+/// **Where a value is, as its address answers** (D19): the fallback for an
+/// operation the build cannot tell the place of, never kept in a value.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Where {
+    /// Outside every block.
+    #[default]
+    Outside,
+    /// The running task's block; outside where no task runs.
+    Block,
+    /// The open loop turn's region (D18).
     Turn,
 }
+
+/// **The address an empty collection of a place points at** (D19): an
+/// empty collection has no memory whose address could answer, so one
+/// placed in the block or the turn points, with no room, at its place's
+/// mark. Nothing is allocated there and nothing is freed; its first growth
+/// reads the mark. Aligned to a page, so it serves every element type a
+/// block takes.
+#[repr(C, align(4096))]
+struct Mark(u8);
+
+const _: () = assert!(align_of::<Mark>() == PAGE);
+
+static BLOCK_MARK: Mark = Mark(0);
+static TURN_MARK: Mark = Mark(0);
 
 /// A block's answer as an allocator's.
 #[inline(always)]
@@ -1366,35 +1435,95 @@ fn answered(ptr: Option<*mut u8>, size: usize) -> Result<NonNull<[u8]>, AllocErr
     }
 }
 
-impl Place {
-    /// The running task's block where this handle places there and one runs.
+impl Where {
+    /// The running task's block where this place is there and one runs.
     #[inline(always)]
     fn block<'a>(self) -> Option<&'a Block> {
         match self {
-            Place::Block | Place::Turn => current(),
-            Place::Outside => None,
+            Where::Block | Where::Turn => current(),
+            Where::Outside => None,
         }
     }
 
-    /// Whether `ptr` is in the running task's block, where this handle
-    /// places.
+    /// Whether `ptr` is in the running task's block, where this place is.
     #[inline(always)]
     pub fn holds(self, ptr: *mut u8) -> bool {
         self.block().is_some_and(|block| {
-            (self == Place::Turn && block.in_turn(ptr)) || block.ours(ptr) || block.chained(ptr)
+            (self == Where::Turn && block.in_turn(ptr)) || block.ours(ptr) || block.chained(ptr)
         })
     }
+
+    /// **Where `ptr` is**: the open turn's region, the running task's block,
+    /// or outside.
+    #[inline]
+    pub fn of_address(ptr: *const u8) -> Where {
+        let at = ptr.cast_mut();
+        match current() {
+            Some(block) if block.in_turn(at) => Where::Turn,
+            Some(block) if block.ours(at) || block.chained(at) => Where::Block,
+            _ => Where::Outside,
+        }
+    }
+
+    /// **The place an empty collection's pointer marks**, if it is a mark.
+    #[inline(always)]
+    pub fn marked<T>(ptr: *const T) -> Option<Where> {
+        if std::ptr::addr_eq(ptr, &raw const BLOCK_MARK) {
+            Some(Where::Block)
+        } else if std::ptr::addr_eq(ptr, &raw const TURN_MARK) {
+            Some(Where::Turn)
+        } else {
+            None
+        }
+    }
+
+    /// **Where a collection's memory is** (D19): its mark where it has no
+    /// room, else its address.
+    #[inline]
+    pub fn of<T>(ptr: *const T, capacity: usize) -> Where {
+        if capacity == 0 || size_of::<T>() == 0 {
+            Where::marked(ptr).unwrap_or(Where::Outside)
+        } else {
+            Where::of_address(ptr.cast())
+        }
+    }
+
+    /// **The pointer of an empty collection of `T` placed here**: the
+    /// place's mark, or a dangling one outside (and for an element of no
+    /// size, or aligned past a page, which a block does not take).
+    #[inline(always)]
+    pub fn mark<T>(self) -> NonNull<T> {
+        let mark = match self {
+            _ if size_of::<T>() == 0 || align_of::<T>() > PAGE => None,
+            Where::Outside => None,
+            Where::Block => Some(&raw const BLOCK_MARK),
+            Where::Turn => Some(&raw const TURN_MARK),
+        };
+        match mark {
+            // SAFETY: a static's address is never null.
+            Some(mark) => unsafe { NonNull::new_unchecked(mark.cast_mut().cast::<T>()) },
+            None => NonNull::dangling(),
+        }
+    }
 }
+
+/// **Where a value is in the operations the build does not tell** (D19):
+/// what a collection holds instead of a place, and of no size. A free and a
+/// growth ask the address, as [`Where::Turn`]'s do, which serve every place;
+/// a new allocation, from a collection with no memory whose mark it cannot
+/// see, is outside (D9). A collection's own growth reads its mark first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Address;
 
 // SAFETY: a block allocation stays valid until it is given back or its task
 // ends, and no block allocation outlives its task (D9, the module's
 // invariant); everything else is the global allocator's.
-unsafe impl Allocator for Place {
+unsafe impl Allocator for Where {
     #[inline]
     fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
         match self.block() {
             Some(block) if layout.size() != 0 && layout.align() <= PAGE => {
-                let taken = if *self == Place::Turn {
+                let taken = if *self == Where::Turn {
                     block.bump(layout.size(), layout.align())
                 } else {
                     block.take(layout.size(), layout.align())
@@ -1432,7 +1561,7 @@ unsafe impl Allocator for Place {
         let at = ptr.as_ptr();
         match self.block() {
             // A cut of the turn region goes with its turn (D18).
-            Some(block) if *self == Place::Turn && block.in_turn(at) => {}
+            Some(block) if *self == Where::Turn && block.in_turn(at) => {}
             Some(block) if block.ours(at) => {
                 block.give(at, layout.size());
                 tally(false, -layout.size().cast_signed());
@@ -1453,7 +1582,7 @@ unsafe impl Allocator for Place {
         new: Layout,
     ) -> Result<NonNull<[u8]>, AllocError> {
         let at = ptr.as_ptr();
-        if *self == Place::Turn
+        if *self == Where::Turn
             && let Some(block) = self.block().filter(|block| block.in_turn(at))
         {
             let before = block.turn_bytes.get();
@@ -1470,7 +1599,7 @@ unsafe impl Allocator for Place {
             // turn, which an inner turn's reset must not take back, so the
             // grown value moves to the pages and is freed there. The old cut
             // goes with its turn.
-            let moved = Place::Block.allocate(new)?;
+            let moved = Where::Block.allocate(new)?;
             // SAFETY: two live allocations of at least `old` bytes.
             unsafe { std::ptr::copy_nonoverlapping(at, moved.as_ptr().cast::<u8>(), old.size()) };
             return Ok(moved);
@@ -1506,6 +1635,139 @@ unsafe impl Allocator for Place {
         block.give_any(ptr.as_ptr(), old.size());
         tally(false, -old.size().cast_signed());
         Ok(moved)
+    }
+}
+
+/// One place's allocator, delegating to [`Where`]'s with the place a
+/// constant, so the branches on it fold away.
+macro_rules! placed_allocator {
+    ($ty:ty, $at:expr) => {
+        // SAFETY: as `Where`'s.
+        unsafe impl Allocator for $ty {
+            #[inline(always)]
+            fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+                $at.allocate(layout)
+            }
+
+            #[inline(always)]
+            fn allocate_zeroed(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+                $at.allocate_zeroed(layout)
+            }
+
+            #[inline(always)]
+            unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+                // SAFETY: the caller's.
+                unsafe { Address.deallocate(ptr, layout) }
+            }
+
+            #[inline(always)]
+            unsafe fn grow(
+                &self,
+                ptr: NonNull<u8>,
+                old: Layout,
+                new: Layout,
+            ) -> Result<NonNull<[u8]>, AllocError> {
+                // SAFETY: the caller's.
+                unsafe { $at.grow(ptr, old, new) }
+            }
+        }
+    };
+}
+
+placed_allocator!(place::Block, Where::Block);
+placed_allocator!(place::Turn, Where::Turn);
+
+// SAFETY: the global allocator's: nothing outside is a block's (D9).
+unsafe impl Allocator for place::Outside {
+    #[inline(always)]
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        Global.allocate(layout)
+    }
+
+    #[inline(always)]
+    fn allocate_zeroed(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        Global.allocate_zeroed(layout)
+    }
+
+    #[inline(always)]
+    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+        // SAFETY: the caller's.
+        unsafe { Global.deallocate(ptr, layout) }
+    }
+
+    #[inline(always)]
+    unsafe fn grow(
+        &self,
+        ptr: NonNull<u8>,
+        old: Layout,
+        new: Layout,
+    ) -> Result<NonNull<[u8]>, AllocError> {
+        // SAFETY: the caller's.
+        unsafe { Global.grow(ptr, old, new) }
+    }
+}
+
+// SAFETY: as `Where`'s; a free and a growth by the address, a new
+// allocation outside (D9).
+unsafe impl Allocator for Address {
+    #[inline(always)]
+    fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        Global.allocate(layout)
+    }
+
+    #[inline(always)]
+    fn allocate_zeroed(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        Global.allocate_zeroed(layout)
+    }
+
+    /// **By the address** (D16, D19): [`Where::Turn`]'s free asks the turn's
+    /// region, the block and its chain, and else the global allocator.
+    #[inline]
+    unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+        // SAFETY: the caller's.
+        unsafe { Where::Turn.deallocate(ptr, layout) }
+    }
+
+    /// **By the address** (D19): [`Where::Turn`]'s growth grows a cut of
+    /// the turn's region there, one of the block in the block, and any other
+    /// with the global allocator.
+    #[inline]
+    unsafe fn grow(
+        &self,
+        ptr: NonNull<u8>,
+        old: Layout,
+        new: Layout,
+    ) -> Result<NonNull<[u8]>, AllocError> {
+        // SAFETY: the caller's.
+        unsafe { Where::Turn.grow(ptr, old, new) }
+    }
+
+    /// **By the address**: smaller where it is, a cut of a block in the
+    /// block, as a growth moves it.
+    #[inline]
+    unsafe fn shrink(
+        &self,
+        ptr: NonNull<u8>,
+        old: Layout,
+        new: Layout,
+    ) -> Result<NonNull<[u8]>, AllocError> {
+        match Where::of_address(ptr.as_ptr()) {
+            // SAFETY: not a block's, so the global allocator's.
+            Where::Outside => unsafe { Global.shrink(ptr, old, new) },
+            at => {
+                let moved = at.allocate(new)?;
+                // SAFETY: two live allocations of at least `new` bytes.
+                unsafe {
+                    std::ptr::copy_nonoverlapping(
+                        ptr.as_ptr(),
+                        moved.as_ptr().cast::<u8>(),
+                        new.size(),
+                    );
+                    self.deallocate(ptr, old);
+                }
+                Ok(moved)
+            }
+        }
     }
 }
 
@@ -1632,7 +1894,7 @@ pub use text::Text;
 
 /// A new, empty list placed at `place`.
 #[inline]
-pub fn list<T>(place: Place) -> List<T> {
+pub fn list<T, P: Place>(place: P) -> List<T> {
     List::new_in(place)
 }
 
@@ -1669,7 +1931,7 @@ mod tests {
 
     #[test]
     fn without_a_task_a_block_list_lives_outside() {
-        let mut xs: List<i64> = list(Place::Block);
+        let mut xs: List<i64> = list(place::Block);
         for i in 0..100 {
             push(&mut xs, i);
         }
@@ -1680,8 +1942,8 @@ mod tests {
     fn a_task_allocates_in_its_block_and_outside_where_told() {
         let block = Block::default();
         let _in = enter(&block);
-        let mut inside: List<u64> = list(Place::Block);
-        let mut outside: List<u64> = list(Place::Outside);
+        let mut inside: List<u64> = list(place::Block);
+        let mut outside: List<u64> = list(place::Outside);
         push(&mut inside, 1);
         push(&mut outside, 2);
         assert!(in_block(inside.as_ptr()));
@@ -1693,9 +1955,9 @@ mod tests {
         // D10: a megabyte, a kilobyte at a time, under a 64 KiB block.
         let block = Block::default();
         let _in = enter(&block);
-        let mut kept: List<List<u8>> = list(Place::Block);
+        let mut kept: List<List<u8>> = list(place::Block);
         for turn in 0..1000_usize {
-            let mut chunk: List<u8> = list(Place::Block);
+            let mut chunk: List<u8> = list(place::Block);
             extend(&mut chunk, &[turn as u8; 1024]);
             assert!(in_block(chunk.as_ptr()));
             if turn % 100 == 0 {
@@ -1711,9 +1973,9 @@ mod tests {
         let block = Block::default();
         let _in = enter(&block);
         for _ in 0..50 {
-            let mut big: List<u8> = list(Place::Block);
+            let mut big: List<u8> = list(place::Block);
             reserve(&mut big, 20 * 1024);
-            let mut other: List<u8> = list(Place::Block);
+            let mut other: List<u8> = list(place::Block);
             reserve(&mut other, 20 * 1024);
             assert!(in_block(big.as_ptr()) && in_block(other.as_ptr()));
         }
@@ -1723,16 +1985,16 @@ mod tests {
     fn a_full_block_refuses_and_the_list_call_ends_the_task() {
         let block = Block::default();
         let _in = enter(&block);
-        let mut held: List<List<u8>> = list(Place::Block);
+        let mut held: List<List<u8>> = list(place::Block);
         reserve(&mut held, 64);
         let refused = (0..64).any(|_| {
-            let mut chunk: List<u8> = list(Place::Block);
+            let mut chunk: List<u8> = list(place::Block);
             let refused = chunk.try_reserve(4000).is_err();
             held.push(chunk);
             refused
         });
         assert!(refused);
-        let mut more: List<u8> = list(Place::Block);
+        let mut more: List<u8> = list(place::Block);
         let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             reserve(&mut more, 4000);
         }));
@@ -1748,7 +2010,7 @@ mod tests {
     fn the_last_cut_grows_where_it_is() {
         let block = Block::default();
         let _in = enter(&block);
-        let mut xs: List<u8> = list(Place::Block);
+        let mut xs: List<u8> = list(place::Block);
         reserve(&mut xs, 16);
         let at = xs.as_ptr();
         extend(&mut xs, &[7; 16]);
@@ -1761,8 +2023,8 @@ mod tests {
     fn a_list_moves_with_its_elements_when_it_cannot_grow_in_place() {
         let block = Block::default();
         let _in = enter(&block);
-        let mut xs: List<u32> = list(Place::Block);
-        let mut ys: List<u32> = list(Place::Block);
+        let mut xs: List<u32> = list(place::Block);
+        let mut ys: List<u32> = list(place::Block);
         for i in 0..2000 {
             push(&mut xs, i);
             push(&mut ys, i * 2);
@@ -1775,12 +2037,12 @@ mod tests {
     fn a_task_polled_inside_another_leaves_its_block_in_place() {
         let outer = Block::default();
         let _outer = enter(&outer);
-        let mut a: List<u8> = list(Place::Block);
+        let mut a: List<u8> = list(place::Block);
         push(&mut a, 1);
         {
             let inner = Block::default();
             let _inner = enter(&inner);
-            let mut b: List<u8> = list(Place::Block);
+            let mut b: List<u8> = list(place::Block);
             push(&mut b, 2);
             assert!(!outer.ours(b.as_mut_ptr()));
         }
@@ -1793,14 +2055,14 @@ mod tests {
         let first = {
             let block = Block::default();
             let _in = enter(&block);
-            let mut xs: List<u8> = list(Place::Block);
+            let mut xs: List<u8> = list(place::Block);
             push(&mut xs, 1);
             drop(xs);
             block.start.get()
         };
         let block = Block::default();
         let _in = enter(&block);
-        let mut xs: List<u8> = list(Place::Block);
+        let mut xs: List<u8> = list(place::Block);
         push(&mut xs, 1);
         assert_eq!(block.start.get(), first);
     }
@@ -1811,7 +2073,7 @@ mod tests {
         struct Wide(#[allow(dead_code)] u8);
         let block = Block::default();
         let _in = enter(&block);
-        let mut xs: List<Wide> = list(Place::Block);
+        let mut xs: List<Wide> = list(place::Block);
         push(&mut xs, Wide(1));
         assert!(!in_block(xs.as_ptr()));
     }
@@ -1822,11 +2084,11 @@ mod tests {
         // of four, and a run of two segments; then all of it given back.
         let block = Block::with_budget(4 * BLOCK);
         let _in = enter(&block);
-        let mut held: List<List<u8>> = list(Place::Outside);
+        let mut held: List<List<u8>> = list(place::Outside);
         for turn in 0..30_u8 {
-            let mut chunk: List<u8> = list(Place::Block);
+            let mut chunk: List<u8> = list(place::Block);
             extend(&mut chunk, &[turn; 4000]);
-            assert!(Place::Block.holds(chunk.as_mut_ptr()));
+            assert!(Where::Block.holds(chunk.as_mut_ptr()));
             push(&mut held, chunk);
         }
         assert!(
@@ -1834,11 +2096,11 @@ mod tests {
                 .enumerate()
                 .all(|(i, c)| c[..] == [i as u8; 4000])
         );
-        let mut large: List<u8> = list(Place::Block);
+        let mut large: List<u8> = list(place::Block);
         reserve(&mut large, 100 * 1024);
-        assert!(Place::Block.holds(large.as_mut_ptr()));
+        assert!(Where::Block.holds(large.as_mut_ptr()));
         let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut more: List<u8> = list(Place::Block);
+            let mut more: List<u8> = list(place::Block);
             reserve(&mut more, 100 * 1024);
         }));
         assert!(ended.is_err(), "past the budget the task ends");
@@ -1855,19 +2117,19 @@ mod tests {
         // after it takes a page of its own, not one of the run's.
         let block = Block::with_budget(4 * BLOCK);
         let _in = enter(&block);
-        let mut first: List<u8> = list(Place::Block);
+        let mut first: List<u8> = list(place::Block);
         reserve(&mut first, BLOCK);
-        let mut small: List<u8> = list(Place::Block);
+        let mut small: List<u8> = list(place::Block);
         extend(&mut small, &[7; 100]);
-        let mut second: List<u8> = list(Place::Block);
+        let mut second: List<u8> = list(place::Block);
         reserve(&mut second, BLOCK);
         extend(&mut first, &[1; BLOCK]);
         extend(&mut second, &[2; BLOCK]);
-        assert!(Place::Block.holds(first.as_mut_ptr()) && Place::Block.holds(second.as_mut_ptr()));
+        assert!(Where::Block.holds(first.as_mut_ptr()) && Where::Block.holds(second.as_mut_ptr()));
         assert!(small[..] == [7; 100] && first.iter().all(|&b| b == 1));
         drop(first);
         drop(second);
-        let mut again: List<u8> = list(Place::Block);
+        let mut again: List<u8> = list(place::Block);
         reserve(&mut again, BLOCK);
         extend(&mut again, &[3; BLOCK]);
         assert!(small[..] == [7; 100] && again.iter().all(|&b| b == 3));
@@ -1877,7 +2139,7 @@ mod tests {
     fn text_grows_by_whole_strs_and_is_read_unchecked() {
         let block = Block::default();
         let _in = enter(&block);
-        let mut text = Text::new_in(Place::Block);
+        let mut text = Text::new_in(place::Block);
         text.push_str("Grüße, ");
         text.push('ü');
         write!(text, "{}", 42).unwrap();

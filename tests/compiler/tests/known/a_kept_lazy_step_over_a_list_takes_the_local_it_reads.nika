@@ -2,6 +2,6 @@
 fn main() throws {
 	let xs = [1, 2, 3]
 	let mut ss = []
-	for i in 1..3 { ss.push(xs.iter().filter(fn(x) { x >= i })) }
+	for i in 1..<3 { ss.push(xs.iter().filter(fn(x) { x >= i })) }
 	for s in ss.drain() { println(f"{s.count()}") }
 }

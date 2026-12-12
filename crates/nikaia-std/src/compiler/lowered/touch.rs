@@ -62,7 +62,7 @@ pub(crate) fn touches_of(unknown: &collections::BTreeMap<String, bool>, outside:
         if !holds { continue; }
         let mut found: Vec<Touch> = vec![];
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::Place::Turn);
+        let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::place::Turn);
         while !todo.is_empty() {
             let here = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
             if seen.contains(nikaia_std::index::as_text(&here)) { continue; }
@@ -258,7 +258,7 @@ pub(crate) fn touches_of_unit(unit: &[String], reaches: &collections::BTreeMap<S
         if !holds { continue; }
         let mut found: Vec<Touch> = vec![];
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::Place::Turn);
+        let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::place::Turn);
         while !todo.is_empty() {
             let here = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
             if seen.contains(nikaia_std::index::as_text(&here)) { continue; }

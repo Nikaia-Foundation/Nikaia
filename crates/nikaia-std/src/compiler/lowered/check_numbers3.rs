@@ -80,7 +80,7 @@ impl CheckState {
             let _nikaia_turn = nikaia_std::block::Turn::start(); let head_at = nikaia_std::num::value(head_at);
             let mut head = nikaia_std::index::get(&members, 0).1.clone();
             for member in members.iter() { if member.0 == head_at { head = member.1.clone(); } }
-            let mut beside: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+            let mut beside: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut indexed = false;
             for member in members.iter() {
                 for ask in member.1.asks.iter() {
@@ -91,7 +91,7 @@ impl CheckState {
                     } else { indexed = true; }
                 }
             }
-            #[allow(unused_mut)] let mut types: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+            #[allow(unused_mut)] let mut types: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for ask in beside.iter() {
                 let mut seen = false;
                 for one in types.iter() { if one.0 == ask.0 { seen = true; } }

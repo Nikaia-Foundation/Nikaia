@@ -520,7 +520,7 @@ pub(crate) fn cx_handed(words: &winnow_grammar::InternerContext, plains: &[CxPla
 }
 
 pub(crate) fn cx_parameter_names(params: &[String]) -> Vec<String> {
-    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve(params.iter().size_hint().0); for list in params.iter() {
         let mut depth = 0;
         let mut current: String = String::from("");

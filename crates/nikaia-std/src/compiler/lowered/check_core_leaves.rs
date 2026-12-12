@@ -289,7 +289,7 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
                     if check_core_a_kept_let_lambda(state, world, host, want, params, &named, span) { state.facts.kept_fn_copies.insert(id_of(value) as i64); }
                 },
                 Expr::Path(segments, _) => {
-                    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     names.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
                         let segment = *segment;
                         names.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
@@ -576,7 +576,7 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
     let mut ends_in_a_return = false;
     if !body.stmts.is_empty() { ends_in_a_return = matches!(unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node, Stmt::Return(_)); }
     let mut first: Option<Ty> = None;
-    let mut seen: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut seen: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if !ends_in_a_return { seen.push(tail.clone()); }
     let mut result: Ty = tail.clone();
     seen.reserve(returns.iter().size_hint().0); for one in returns.iter() {

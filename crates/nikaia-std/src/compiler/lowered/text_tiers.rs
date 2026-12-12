@@ -166,8 +166,8 @@ pub(crate) fn owned_text_list(names: &winnow_grammar::InternerContext, ty: &Type
 }
 
 pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
-    let mut declared: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut called: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut declared: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut called: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for file in files.iter() {
         let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -1700,7 +1700,7 @@ pub(crate) fn compared_whole(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_,
 }
 
 pub(crate) fn literals_beside_null(value: &Expr) -> bool {
-    let mut tails: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut tails: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match value {
         Expr::If { then_branch, else_branch, .. } => {
             let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -5004,7 +5004,7 @@ pub(crate) fn field_value_kinds(field: &FieldInit, shorthand: &Expr, ask: &TierA
 
 pub(crate) fn call_kinds(func: &Expr, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     let mut given: Vec<Kinds> = vec![];
-    let mut params: Vec<Type> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut params: Vec<Type> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_lambda(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         let found = match *nikaia_std::index::get(&walk.declared.fns, &(nikaia_std::index::or(tier_callee(func, ask), || "".into()))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -5949,7 +5949,7 @@ pub(crate) fn bind_rule_value(name: winnow_grammar::Symbol, ty: &Type, ask: &Tie
 pub(crate) fn own_stream_items(ret_type: Option<&Type>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return };
     let item = nikaia_std::block::Text::from(ask.names.resolve(ty.name).to_string());
-    let mut owners: Vec<(TextOwner, Type)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut owners: Vec<(TextOwner, Type)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let prefix = format!("{}::", item);
     for (key, field) in walk.declared.fields.iter() { if key.0 == item { owners.push((TextOwner::Field(nikaia_std::block::Text::from(key.0.to_string()), nikaia_std::block::Text::from(key.1.to_string())), field.ty.clone())); } }
     for (key, ty) in walk.declared.variant_fields.iter() { if key.0.starts_with(&*prefix) { owners.push((TextOwner::Field(nikaia_std::block::Text::from(key.0.to_string()), nikaia_std::block::Text::from(key.1.to_string())), ty.clone())); } }
@@ -6669,9 +6669,9 @@ pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) 
     walk.late_params = found.params;
     walk.late_lent = found.lent;
     let units = tier_units(program);
-    let mut found_flows: Vec<Flows> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut found_reads: Vec<TierReads> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut dirty: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut found_flows: Vec<Flows> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut found_reads: Vec<TierReads> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut dirty: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in units.iter() {
         found_flows.push(no_flows());
         found_reads.push(no_reads());
@@ -6803,7 +6803,7 @@ pub(crate) fn tw_tiers(decided: &TextTiers) -> collections::BTreeMap<(i64, Strin
     for (at, target) in decided.adopted.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start(); let at = nikaia_std::num::value(at);
         let owner = tw_key(&target.owner, &no_path());
-        let mut inherited: Vec<(Vec<i64>, Tier)> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut inherited: Vec<(Vec<i64>, Tier)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for (key, tier) in tiers.iter() {
             let tier = *tier;
             if key.0 == owner.0 && key.1 == owner.1 && key.2 == owner.2 && key.3 == owner.3 { inherited.push((key.4.copy_owned(), tier)); }

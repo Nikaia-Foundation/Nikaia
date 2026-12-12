@@ -2,7 +2,7 @@
 // Edit project_check.nika in the directory above, not this file.
 
 pub fn project_check_summary(findings: &[CheckFinding], violations: i64) -> String {
-    let mut refused: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut refused: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let refuted = project_check_count(findings, "NK1207");
     if refuted > 0 { refused.push(format!("{} claim{} shown false", refuted, project_check_plural(refuted))); }
     let types = project_check_count(findings, "NK1") - refuted;
@@ -139,7 +139,7 @@ pub(crate) fn project_check_raw_sink_key(help: &str) -> (String, String) {
 #[inline(always)]
 pub(crate) fn project_check_raw_sink_allowed(help: &str, allow: &[String], package: &str) -> bool {
     let (key, source) = project_check_raw_sink_key(help);
-    let mut keys: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(key.to_string())], nikaia_std::block::Place::Block);
+    let mut keys: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(key.to_string())], nikaia_std::block::place::Block);
     if key.starts_with("untrusted-paths-") && key != "untrusted-paths-anywhere" { keys.push(String::from("untrusted-paths-anywhere")); }
     for one in keys.iter() {
         let word = if package.is_empty() { nikaia_std::block::Text::from(one.to_string()) } else { format!("{}:{}", package, one) };
@@ -264,7 +264,7 @@ pub fn project_check_explain<H: ProjectCheckExplainHost>(host: &H, comptime_aske
     if !comptime_asked && kinds.is_empty() { return Ok(()); }
     if comptime_asked { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(host.unrolling_report()))), false, false)?; }
     let mut races: Option<String> = None;
-    let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for kind in kinds.iter() { if kind.starts_with("races") { races = Some(nikaia_std::block::Text::from(kind.to_string())); } else { each.push(nikaia_std::block::Text::from(kind.to_string())); } }
     let units = host.units();
     if !each.is_empty() {

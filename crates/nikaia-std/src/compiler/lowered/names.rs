@@ -155,7 +155,7 @@ pub fn diamond_waiters(block: &Block, words: &winnow_grammar::InternerContext) -
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let shared = nikaia_std::index::or(diamond_bare_binding(&unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node, words), || "".into());
         if shared != "" {
-            let mut readers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+            let mut readers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut main_line = false;
             let mut later = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             while later < count {

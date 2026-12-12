@@ -118,8 +118,8 @@ pub(crate) fn sv_nl_repair(arena: &TermArena, facts: &[i64], goal: i64, reals: &
         let v = sv_real_named(values, &t.name);
         let a = sv_real_named(values, &t.a);
         let b = sv_real_named(values, &t.b);
-        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
-        let mut moved: Vec<SvRat> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        let mut moved: Vec<SvRat> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if t.op == "*" && t.a == t.b {
             match sv_nl_root(&v) {
                 None => { },
@@ -284,7 +284,7 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
     let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "", &defs) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve(nl.lemmas.iter().size_hint().0); for l in nl.lemmas.iter() { names.push(nikaia_std::block::Text::from(l.schema.to_string())); }
     let out = format!("; lemmas [{}]", nikaia_std::block::Text::from(names.join(", ")));
     let steps = match nl.run.driven {

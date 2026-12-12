@@ -298,7 +298,7 @@ impl SvTseitin {
 }
 
 pub(crate) fn sv_cnf_clause(lits: &[i64]) -> Option<Vec<u32>> {
-    let mut out: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut out: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for l in lits.iter() {
         let l = nikaia_std::num::value(l);
         if l == -1 { return None; }
@@ -394,7 +394,7 @@ pub(crate) fn sv_cnf_test_row(r: &SvRow, names: &[String]) -> String {
 pub(crate) fn sv_cnf_test_lit(l: u32) -> String { if l % 2u32 == 0u32 { format!("a{}", l / 2u32) } else { format!("-a{}", l / 2u32) } }
 
 pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool {
-    let mut truth: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut truth: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut d = 0;
     let mut a: i64 = 0;
     while ((a) as usize) < cnf.query.atoms.len() {
@@ -477,10 +477,10 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
         }
         a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };
     }
-    let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let cnf = cnf;
+    let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let cnf = cnf;
     texts.reserve(cnf.query.clauses.iter().size_hint().0); for clause in cnf.query.clauses.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         parts.reserve(clause.iter().size_hint().0); for l in clause.iter() {
             let l = nikaia_std::num::value(l);
             parts.push(sv_cnf_test_lit(l));
@@ -488,7 +488,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
         texts.push(format!("[{}]", nikaia_std::block::Text::from(parts.join(" "))));
     }
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  clauses: {}\n", nikaia_std::block::Text::from(texts.join(" ")))));
-    let mut vars: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut vars: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut free: Vec<i64> = vec![];
     let mut c: i64 = 0;
     while c < cnf.names.len() as i64 {

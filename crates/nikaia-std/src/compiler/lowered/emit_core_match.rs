@@ -14,7 +14,7 @@ pub(crate) fn emit_match_else_unreachable(world: &EmitWorld<'_, '_, '_, '_>, arm
     let count = arms.len() as i64;
     if count < 2 || !emit_match_is_otherwise(&unsafe { nikaia_std::proven::read(&arms, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.pattern) { return false; }
     let mut owner: String = String::from("");
-    let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for arm in arms.iter() {
         if arm.guard.is_some() || emit_match_is_otherwise(&arm.pattern) { continue; }
         let path = match emit_match_whole_variant(&arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -182,7 +182,7 @@ pub(crate) fn emit_match_list_positions(pattern: &MatchPattern, sliced: &mut Vec
 }
 
 pub(crate) fn emit_match_path(world: &EmitWorld<'_, '_, '_, '_>, path: &[winnow_grammar::Symbol]) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve(path.iter().size_hint().0); for each in path.iter() {
         let each = *each;
         parts.push(emit_text(world, each));
@@ -576,7 +576,7 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
-            let mut held: Vec<(String, Option<String>)> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(clippy::redundant_locals)] let parts = parts;
+            let mut held: Vec<(String, Option<String>)> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let parts = parts;
             for at in 0..names.len() as i64 {
                 let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string());
                 if name == "_" { continue; }
@@ -644,7 +644,7 @@ impl EmitState {
         let mut taken_apart = nikaia_std::block::Text::from(lead.to_string());
         let read_by_body = self.emit_holes_names_read(world, host, body);
         let mut allow = ""; #[allow(clippy::redundant_locals)] let read_by_body = read_by_body;
-        #[allow(unused_mut)] let mut guard_only: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let read_by_body = read_by_body;
+        #[allow(unused_mut)] let mut guard_only: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let read_by_body = read_by_body;
         match self.facts.guards_reading_boxes.get(&node_key(body)) {
             None => { },
             Some(names) => {
@@ -663,13 +663,13 @@ impl EmitState {
             if self.nest_alternatives(world, pattern, at, 0).1 { bound = format!("({})", bound); }
             { use ::core::fmt::Write as _; let _ = taken_apart.write_fmt(format_args!("let __nikaia_box{} = nikaia_std::boxed::open(__nikaia_box{}); {}let {} = __nikaia_box{} else {{ unreachable!(\"the guard matched it\") }}; ", at, at, allow, bound, at)); };
         }
-        #[allow(unused_mut)] let mut opened: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut guard_only = guard_only;
+        #[allow(unused_mut)] let mut opened: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut guard_only = guard_only;
         for name in self.boxed_bindings(world, pattern) { if !nikaia_std::list::contains(&guard_only, &name) { opened.push(nikaia_std::block::Text::from(name.to_string())); } }
         let read = read_by_body;
-        #[allow(unused_mut)] let mut copied: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut opened = opened; #[allow(clippy::redundant_locals)] let read = read;
+        #[allow(unused_mut)] let mut copied: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut opened = opened; #[allow(clippy::redundant_locals)] let read = read;
         for name in self.emit_copied_bindings(node_key(body)) { if nikaia_std::list::contains(&read, &name) && self.facts.changed_copies.contains(&(node_key(body), nikaia_std::block::Text::from(name.to_string()))) { copied.push(format!("let mut {} = *{}; ", name, name)); } else if nikaia_std::list::contains(&read, &name) { copied.push(format!("let {} = *{}; ", name, name)); } }
         for one in self.facts.changed_bindings.iter() { if one.0 == node_key(body) { copied.push(format!("let mut {} = {}; ", one.1, one.1)); } }
-        let mut cloned: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut opened = opened; #[allow(unused_mut, clippy::redundant_locals)] let mut copied = copied;
+        let mut cloned: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut opened = opened; #[allow(unused_mut, clippy::redundant_locals)] let mut copied = copied;
         for one in self.facts.cloned_bindings.iter() { if one.0 == node_key(body) { cloned.push(nikaia_std::block::Text::from(one.1.to_string())); } }
         let statements = flow.arms_are_statements;
         let inside = EmitFlow { arms_are_statements: false, subject_copies: false, ..flow };
@@ -751,7 +751,7 @@ impl EmitState {
         let listed = self.sum_members(sum);
         if listed.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("There's no error set called `{}`.", sum), at: Some(flow.statement) }, &"emit_core_match_over_a_sum")); }
         let members = match listed { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-        let mut home: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut home: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut catch_all = 0;
         home.reserve(arms.iter().size_hint().0); for arm in arms.iter() {
             let mut at: i64 = -1;
@@ -831,8 +831,8 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_match_over_a_box<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let __keep_frame = nikaia_std::tether::Keep::new();
-        #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut home: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut home: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut catch_all = 0;
         home.reserve(arms.iter().size_hint().0); for arm in arms.iter() {
             let mut at: i64 = -1;
@@ -1061,7 +1061,7 @@ impl EmitState {
             if arm.guard.is_some() {
                 let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 let guard_read = self.emit_holes_names_read(world, host, guard);
-                let mut guard_copied: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(clippy::redundant_locals)] let guard_read = guard_read;
+                let mut guard_copied: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let guard_read = guard_read;
                 for name in self.emit_copied_bindings(node_key(&arm.body)) { if nikaia_std::list::contains(&guard_read, &name) { guard_copied.push(name); } }
                 if nests == 0 && !guard_copied.is_empty() {
                     out.push(" if { ");

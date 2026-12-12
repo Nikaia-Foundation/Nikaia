@@ -92,7 +92,7 @@ pub(crate) fn same_sinks(now: &collections::BTreeMap<String, Vec<ParamSink>>, be
 
 #[inline(always)]
 pub(crate) fn strike_broken(state: &mut ProverState) {
-    let mut broken: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut broken: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     broken.reserve(state.broken.iter().size_hint().0); for one in state.broken.iter() { broken.push(one.clone()); }
     let mut k = broken.len() as i64;
     while k > 0 {
@@ -209,7 +209,7 @@ pub(crate) fn carried_to(state: &ProverState) -> collections::BTreeMap<String, c
 
 pub(crate) fn checked_through(checked: &collections::BTreeMap<String, i64>, carried: &collections::BTreeMap<String, collections::BTreeSet<String>>, findings: &[Finding], function: &str) -> i64 {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(function.to_string())], nikaia_std::block::Place::Block);
+    let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(function.to_string())], nikaia_std::block::place::Block);
     let mut total: i64 = 0;
     while !todo.is_empty() {
         let next = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -228,7 +228,7 @@ pub(crate) fn checked_through(checked: &collections::BTreeMap<String, i64>, carr
 }
 
 pub(crate) fn hold_unreached(walk: &mut ProverWalk, program: &Program, words: &winnow_grammar::InternerContext) {
-    let mut tests: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut tests: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in program.items.iter() {
         match &item.node {
             Item::Test { .. } => { tests.push((item.span.start as i64, item.span.end as i64)); },

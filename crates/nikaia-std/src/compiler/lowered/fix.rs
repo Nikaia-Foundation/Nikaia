@@ -74,7 +74,7 @@ pub(crate) fn fix_diagnosed<H: LspHost>(host: &H, file: &str, key: &str, open: &
 pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[String]) -> FixPlan {
     for shown in found.iter() { if !shown.warning && shown.edit.is_none() { return FixPlan { text: nikaia_std::block::Text::from(source.to_string()), said: vec![format!("{}: not fixed: its check has errors", path)], left: true }; } }
     let size = source.as_bytes().len() as i64;
-    let mut edits: Vec<FixEdit> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut edits: Vec<FixEdit> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut group: i64 = 0;
     for shown in found.iter() {
         let edit = match shown.edit.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };

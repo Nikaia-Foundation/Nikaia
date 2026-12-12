@@ -10,7 +10,7 @@ pub struct SpecBlock {
 }
 
 pub fn blocks_in(text: &str) -> Vec<SpecBlock> {
-    let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for line in text.split("\n") { lines.push(nikaia_std::block::Text::from(line.to_string())); }
     let mut found: Vec<SpecBlock> = vec![];
     let mut at: i64 = 0;
@@ -93,7 +93,7 @@ pub(crate) fn wrapped(body: &str) -> String {
 }
 
 pub(crate) fn split_at_the_first_statement(code: &str) -> Vec<String> {
-    #[allow(unused_mut)] let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for line in code.trim_end().split("\n") { lines.push(nikaia_std::block::Text::from(line.to_string())); }
     let mut head: i64 = 0;
     let mut depth: i64 = 0;
@@ -195,7 +195,7 @@ pub fn specbook_report(lines: &[SpecLine]) -> String {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let ordinal = nikaia_std::index::or(nth.get(nikaia_std::index::as_text(&v.file)), || 0) + 1;
         nth.insert(nikaia_std::block::Text::from(v.file.to_string()), ordinal);
-        #[allow(unused_mut)] let mut notes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        #[allow(unused_mut)] let mut notes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if v.discusses_a_refusal { notes.push(String::from("about-a-refusal")); }
         if v.sketch { notes.push(String::from("sketch")); }
         if !v.codes.is_empty() { notes.push(nikaia_std::block::Text::from(v.codes.join(","))); }
