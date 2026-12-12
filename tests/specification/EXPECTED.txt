@@ -174,7 +174,7 @@
 30-nikaia-tooling.md #8 lowered (as written)  extern {
 30-nikaia-tooling.md #9 lowered (as written)  extern {
 30-nikaia-tooling.md #10 lowered (as written)  use std::foreign
-30-nikaia-tooling.md #11 refused (as written) [NK1186]  use std::raw
+30-nikaia-tooling.md #11 refused (as written) [NK1171]  use std::raw
 30-nikaia-tooling.md #12 lowered (as written)  // In code
 30-nikaia-tooling.md #13 refused (as written) [NK1109,NK1171]  // main.nika
 30-nikaia-tooling.md #14 refused (as written)  use std::backend::x86
