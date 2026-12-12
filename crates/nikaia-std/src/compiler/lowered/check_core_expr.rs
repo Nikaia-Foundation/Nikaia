@@ -366,7 +366,8 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let func = nikaia_std::boxed::open(func);
             state.declared_callee_at(world, expr, func);
             state.a_raw_sink_checked(world, host, func, args);
-            check_core_call(state, world, host, func, args, config, span)
+            let called = check_core_call(state, world, host, func, args, config, span);
+            if state.a_panic(world, expr) { Ty::Never } else { called }
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -543,7 +544,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let value = nikaia_std::boxed::open(value);
             check_core_returns(state, world, host, (value).as_ref(), span, true);
             state.a_way_out("return", "", span);
-            Ty::Unknown
+            Ty::Never
         },
         Expr::Break(_) => check_core_expr_jump(state, "break", span),
         Expr::Continue(_) => check_core_expr_jump(state, "continue", span),
@@ -870,12 +871,15 @@ pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world:
         state.flow.guarded = Some(guarded);
     }
     if !stops_at_the_lambda { state.a_throw_here(&thrown, span); }
-    Ty::Unknown
+    Ty::Never
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_expr_jump(state: &mut CheckState, word: &str, span: &Span) -> Ty { check_core_stmt_jump(state, word, span) }
+pub(crate) fn check_core_expr_jump(state: &mut CheckState, word: &str, span: &Span) -> Ty {
+    check_core_stmt_jump(state, word, span);
+    Ty::Never
+}
 
 pub(crate) fn check_core_expr_one_entry(state: &CheckState, name: &str) -> bool {
     let entries = match state.grammars.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };

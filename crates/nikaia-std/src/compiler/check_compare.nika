@@ -269,6 +269,8 @@ impl CheckComparable {
 			Ty::Unknown | Ty::OpenInteger => true,
 			Ty::Var { .. } => true,
 			Ty::Count(_) => true,
+			// A jump has no value to compare (Part I 7.1).
+			Ty::Never => true,
 			Ty::Tuple(parts) => self.all_of(parts, how, seen),
 			Ty::Nullable(inner) => self.asking(inner, how, seen),
 			Ty::Seq { .. } => false,

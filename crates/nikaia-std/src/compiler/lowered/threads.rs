@@ -108,6 +108,7 @@ pub(crate) fn crossing_walk(ty: &Ty, walking: &Walking<'_, '_>, seen: &mut colle
     match ty {
         Ty::Unknown | Ty::OpenInteger => Crossing::Undecided { part: String::from("?") },
         Ty::Count(_) => Crossing::May,
+        Ty::Never => Crossing::May,
         Ty::Pointed { .. } => Crossing::Undecided { part: ty.text() },
         Ty::Var { .. } => Crossing::Undecided { part: ty.text() },
         Ty::Fn { .. } => Crossing::Undecided { part: ty.text() },
