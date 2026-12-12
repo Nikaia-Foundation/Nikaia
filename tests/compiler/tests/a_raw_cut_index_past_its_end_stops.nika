@@ -1,0 +1,19 @@
+// An index past the end of a pointer's cut stops the program as one past
+// the end of a list's does (ADR-pointers-v1 D15): the cut's length is the
+// program's claim, every read of the run is checked against it.
+use std::cli
+use std::raw
+
+fn main() throws {
+	// The program's own name is the one word: 8.
+	let mut at = 7
+	for _ in cli::args() {
+		at += 1
+	}
+	unsafe {
+		let bytes = raw::alloc[u8](16) ?? return
+		let mut run = bytes[0..<8]
+		run.fill(1)
+		println(run[at])
+	}
+}

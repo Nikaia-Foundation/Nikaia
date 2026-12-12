@@ -944,6 +944,14 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_cut_write<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, index: &Expr, value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let copies = nikaia_std::index::or(self.facts.cut_writes.get(&node_key(base)), || true);
+        if self.facts.raw_indices.contains(&node_key(base)) {
+            out.push("{ let __nikaia_stored = &");
+            self.emit_expr_written(world, walk, out, host, value, depth, flow, scope)?;
+            out.push("; ");
+            self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow.place(), scope)?;
+            if copies { out.push(".copy_from_slice(__nikaia_stored); }"); } else { out.push(".clone_from_slice(__nikaia_stored); }"); }
+            return Ok(());
+        }
         let mut lent_on = false;
         match base {
             Expr::Variable(name, _) => {

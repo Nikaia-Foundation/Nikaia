@@ -1975,6 +1975,31 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let copies = self.facts.cut_writes.get(node_key(base)) ?? true
+		// **A cut of a raw pointer is written as its run** (ADR-pointers-v1
+		// D15): the value lent, then copied over the run, which stops the
+		// program where the lengths differ.
+		if self.facts.raw_indices.contains(node_key(base)) {
+			out.push("{ let __nikaia_stored = &")
+			self.emit_expr_written(world, walk, out, host, value, depth, flow, scope)
+			out.push("; ")
+			self.emit_core_raw_place(
+				world,
+				walk,
+				out,
+				host,
+				base,
+				index,
+				depth,
+				flow.place(),
+				scope,
+			)
+			if copies {
+				out.push(".copy_from_slice(__nikaia_stored); }")
+			} else {
+				out.push(".clone_from_slice(__nikaia_stored); }")
+			}
+			return
+		}
 		let mut lent_on = false
 		match base {
 			Expr::Variable(name, _) => {
