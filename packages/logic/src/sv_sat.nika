@@ -8,7 +8,12 @@
 // * **Clauses** live in one `u32` arena, each a header of three words - its
 //   size, `glue << 2 | deleted << 1 | learned`, its entry in the log - and
 //   its literals; a clause is named by the place of its header. The first two
-//   literals are the watched ones.
+//   literals are the watched ones. Since the arena mixes header words with
+//   literals, no found bound holds for its values, and a literal read out of
+//   it (`assign`'s `l`, through `propagate`, `analyze` and `add_lemma`)
+//   keeps its checked index into the per-variable lists: a literal read from
+//   a mixed arena. Splitting it into a literal list and a header list cost
+//   instructions on the rod (callgrind, #3420), so the arena stays one list.
 // * **Watch lists** per literal hold the clauses watching it, each entry a
 //   clause and a *blocking literal*: where that literal is true the clause is
 //   not read. A binary clause carries its other literal as the blocker and
