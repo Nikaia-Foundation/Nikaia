@@ -1,0 +1,69 @@
+// A write to a `pub` field of a dependency's type through a `let mut`
+// binding or a `mut` parameter keeps the type's rule when the rule reads
+// another field the rest of the block or body never changes
+// (ADR-prover-walk-v1 D3, ADR-369 D2, #3419): `let mut p = lib::Piece {
+// start: 1, end: 2 }` knows `p.end == 2` (`prover_mutable_literal`), and
+// `p.end` of `mut p: lib::Piece` is a name read from the ledger
+// (`prover_dependency_fields`). A write the rule breaks, or one where the
+// other field is changed too, is still refused.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn library() -> String {
+	return "pub struct Piece {\n    pub start: i64,\n    pub end: i64,\n    assert(0 <= start && start <= end; message: \"a piece starts before it ends\")\n}\n"
+}
+
+// The consumer: `place` takes a `mut` parameter, `main` runs `body`.
+fn consumer(place: String, body: String) -> String {
+	return f"use lib\nuse std::cli\n\nfn place(mut p: lib::Piece, n: i64) -> i64 {{\n{place}\n    return p.start\n}}\n\nfn main() throws {{\n    let n = cli::args().len()\n    let mut p = lib::Piece {{ start: 1, end: 2 }}\n{body}\n    println(p.start + place(lib::Piece {{ start: 0, end: 4 }}, n))\n}}\n"
+}
+
+fn shown(tmp: String, label: String, out: ref process::Output) throws {
+	println(f"-- {label}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.contains("error[") || line.contains("-->") || line.starts_with("Checked") {
+			println(line.replace(tmp, "TMP").trim())
+		}
+	}
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let scratch = fs::scratch()
+	let tmp = f"{scratch.path().display()}"
+	fs::create_dir("lib", scratch)
+	fs::create_dir("lib/src", scratch)
+	fs::create_dir("app", scratch)
+	fs::create_dir("app/src", scratch)
+	fs::write("lib/nikaia.toml", scratch, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("lib/src/lib.nika", scratch, library())
+	fs::write(
+		"app/nikaia.toml",
+		scratch,
+		f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {{ path = \"{tmp}/lib\" }}\n",
+	)
+	let guarded = "    if 0 <= n && n <= p.end {\n        p.start = n\n    }"
+	for (label, place, body) in [
+		("a let mut and a mut parameter, proved", guarded, "    p.start = 2"),
+		("a write the rule breaks", guarded, "    p.start = 3"),
+		("the other field changed too", guarded, "    p.end = n\n    p.start = 2"),
+		(
+			"a mut parameter's other field changed",
+			"    p.end = n\n    p.start = 1",
+			"    p.start = 2",
+		),
+	] {
+		fs::write("app/src/main.nika", scratch, consumer(place, body))
+		shown(
+			tmp.clone(),
+			label,
+			process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp}/app"),
+		)
+	}
+}

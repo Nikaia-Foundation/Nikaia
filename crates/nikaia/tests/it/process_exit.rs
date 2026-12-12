@@ -61,7 +61,9 @@ const IN_MAIN: &str = r#"use std::process
 
 fn main() throws {
     println("before")
-    process::exit(3)
+    if true {
+        process::exit(3)
+    }
     println("after")
 }
 "#;
@@ -162,7 +164,6 @@ const NAMED: &str = r#"use std::process
 
 fn f() -> i64 throws {
     process::exit(5)
-    return 1
 }
 
 fn main() throws {

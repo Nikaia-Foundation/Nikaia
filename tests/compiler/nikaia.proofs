@@ -6,8 +6,10 @@
 # Every entry is checked when it is read; a wrong one is searched again.
 !-h`]mP5(GL.J@@TY.d#i59T2M)-=zZK(DEPW*zR proved R(h9,h32,c1:1:0:1)
 (`/9{egx*(}T]mnjU]km)LsvbCN*gsGVFQBRK1M1 refuted b2.0
+(iZ=_0p/BBOm0h+ftwk)Iwt9sUqAFSNkbiFM4z^d proved S0[R(h3)|R(h2,h4,c1:1:0:1)]
 *0!l+bj$dwm}XxQ6rSYt*f^[QR#jqj=IhKvfJkw` refuted d-4611686018427387904
 *Xxkaq`6G/-WlPZs+9MjE]U^W8ZMN0QTvw9i[wlO proved S0[R(h6,h10,c0:1:1:1)|R(h5,h11,c1:1:0:1)]
+*{_ByctI3N)]lKDQFB3Wz882/q#vu-!J*Yb-^TVK refuted b3.1
 trace +L@WaPcmE[+)kV:xcn/zwFX6n._Bk@zxHBnwnmqE
 0#-t-mfQSv]=BFKMVBDklIj^Wj$_2Xt`!@lpWo3K unknown fourier-motzkin-1+sv-1
 0gvCj*%KT3=YXXCI?=8~gA{-$BHqdVXd13~fT_5b refuted b1.1
@@ -22,6 +24,7 @@ trace +L@WaPcmE[+)kV:xcn/zwFX6n._Bk@zxHBnwnmqE
 8#*dw4qK.@9-=5VJ+h~=F=1P`-~7`Tg(WLbpIpk~ unknown fourier-motzkin-1+sv-1
 809U!jN(7)QqtFKEUoBRJACJ#vnWX1`X!^3bNb*` refuted b1.0
 trace 8e6yDcfwS_a{=g^Zairn]8$RsoVi8hPt^gU{QYqR
+:y+.lleZu*9^@]yUT}{lUV9fvxF0hUeT~)h1Oh`( refuted b2.2
 trace =_FEfl[b^X]wq7ckow#^b5t_tS*/4Si+mXrZ:v!Z
 ?9C?f1%]gw/:FLQDiPfrmy)uH2{-AJ4a2xB9-opN unknown fourier-motzkin-1+sv-1
 @Q#!1huu}M5qTC?7am[VCn}/1q!kDK)G7V0Cvq`u refuted d0,-1
@@ -72,11 +75,13 @@ m^YjyP]pC*Snw=AoVK{cVsa!pSL3GjH?cuQC.2Dq proved R(h0,h1,c1:1:0:1)
 n-*{7/4=$F_]x`7?^d):hwiGn6)yK]lMJVs?G@}- refuted b1.0
 nl[k=j+:%=0M+0}YDHhfF*Fd%eO2F}HlH-+/~md] refuted b2.2
 t-3sOWfn)]4y.8!AXdA:Cg#qT{v=8vfr`W~r`[cG proved R(h1,h32,c1:1:0:1)
+u8)h2f@U2%qc_o^wy_lAKm0Y3x`E}i5#R.PS1s1o refuted d0,0,-1
 uQhb2ICuRdbR}[dukI3-@:WA9o._+U+)UMT13Q3c proved R(h2,h3,c1:1:0:1)
 vV#h+Q8.qLgEh`m79tg6!]Pn~dbrE`0jW~{u5_8* refuted d0,2
 yNjDgc^[Z0Q%J1S!`6^Ep$hm4.rn95P(8eDWPRNc refuted b1.1
 yPX$H*FYSJG$3SaBrQgiW}}B.Hcl5yK+zfp7K:2B refuted d4611686018427387904,4611686018427387905,4611686018427387905,0,4611686018427387905,4611686018427387905
 y`s}txgBNSr/Rib9fF(9OCElTR#S+Uv@wO{QF_Cq refuted b1.0
+}H9y)PJwEay)a.i?#%pwM+aOR.cU-lQG%NfHvd)o refuted b3.4
 }UNG#NZo}4`N3U0i:cz)AGzC%(d8ioP^sYeqcJl~ proved R(h8,h28,h31,h32,c1:1:0:1,c4:1:2:1,c5:1:3:1)
 ~dlblniGrkgMje)weQyKFcOOimy8le1BFt#!ZrTD proved R(h3,h4,c1:1:0:1)
 ~zCLvtRkx@1z?tmy}.CKAR#f+KiT0+HtMbP_i?1U proved S0[R(h6,h9,c0:1:1:1)|R(h5,h10,c1:1:0:1)]

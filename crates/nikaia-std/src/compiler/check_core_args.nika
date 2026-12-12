@@ -462,8 +462,7 @@ fn check_core_args_other[H: CheckHost](
 		match expected[at] {
 			Ty::Fn { params, result, is_sync, can_throw, .. } => {
 				wants_fn = true
-				let wanted: Ty = result?.clone() ?? Ty::Unknown
-				wants_never = wanted.is_never()
+				wants_never = result?.is_never() ?? false
 				for p in params {
 					viewed.push(p.is_a_view())
 					let variable = match p {
@@ -552,8 +551,7 @@ fn check_core_args_other[H: CheckHost](
 	let mut arity = 0
 	match found {
 		Ty::Fn { params, result, can_throw, is_sync, .. } => {
-			let gives: Ty = result?.clone() ?? Ty::Unknown
-			found_never = gives.is_never()
+			found_never = result?.is_never() ?? false
 			found_fn = true
 			found_throws = can_throw
 			found_sync = is_sync

@@ -1,0 +1,6 @@
+seq ab|_|map cd
+tagged !x yz|_|tagged !<q> r
+opt ''|_|opt 'a'|_|opt 'a'|plain c
+plain xyz|_|plain q
+refused
+refused
