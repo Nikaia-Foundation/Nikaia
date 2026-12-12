@@ -782,13 +782,12 @@ pub(crate) fn emit_race_chunk(count: i64) -> i64 {
 
 pub(crate) fn emit_race_groups(count: i64) -> i64 {
     let size = emit_race_chunk(count);
-    (count + size - 1) / size
+    (count - 1) / size + 1
 }
 
 pub(crate) fn emit_race_held(count: i64, at: i64) -> i64 {
     let size = emit_race_chunk(count);
-    let lo = at / size * size;
-    if count - lo < size { return count - lo; }
+    if at / size == (count - 1) / size { return (count - 1) % size + 1; }
     size
 }
 
@@ -797,37 +796,35 @@ pub(crate) fn emit_race_pattern(count: i64, at: i64, binding: String) -> String 
     let group = at / size;
     let held = emit_race_held(count, at);
     let mut inside = binding;
-    if held > 1 { inside = emit_race_pattern(held, at - group * size, inside); }
+    if held > 1 { inside = emit_race_pattern(held, at % size, inside); }
     format!("nikaia_std::task::Race{}::{}({})", emit_race_groups(count), emit_race_ordinal(group), inside)
 }
 
 pub(crate) fn emit_race_before(count: i64, at: i64, ok: bool, pad: &str) -> String {
     let size = emit_race_chunk(count);
-    let lo = at / size * size;
     let held = emit_race_held(count, at);
     if held == 1 {
         if ok && size > 1 { return String::from("async { "); }
         return String::from("");
     }
     let mut text = String::from("");
-    if at == lo {
+    if at % size == 0 {
         let mut name = "race";
         if ok { name = "race_ok"; }
         text = format!("async {{ nikaia_std::task::{}{}(\n{}", name, emit_race_groups(held), pad);
     }
-    nikaia_std::block::Text::from(nikaia_std::concat::plus(text, emit_race_before(held, at - lo, ok, pad)))
+    nikaia_std::block::Text::from(nikaia_std::concat::plus(text, emit_race_before(held, at % size, ok, pad)))
 }
 
 pub(crate) fn emit_race_after(count: i64, at: i64, ok: bool, pad: &str) -> String {
     let size = emit_race_chunk(count);
-    let lo = at / size * size;
     let held = emit_race_held(count, at);
     if held == 1 {
         if ok && size > 1 { return String::from(".await.map_err(|__nikaia_failed| std::vec![__nikaia_failed]) }"); }
         return String::from("");
     }
-    let mut text = emit_race_after(held, at - lo, ok, pad);
-    if at == lo + held - 1 { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!(",\n{}).await{} }}", pad, emit_race_flatten(held, ok)))); }
+    let mut text = emit_race_after(held, at % size, ok, pad);
+    if at % size + 1 == held { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!(",\n{}).await{} }}", pad, emit_race_flatten(held, ok)))); }
     text
 }
 
