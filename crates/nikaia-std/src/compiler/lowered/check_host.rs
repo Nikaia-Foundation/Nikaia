@@ -577,7 +577,7 @@ impl CheckState {
                 },
                 Expr::Block(inner, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
                 Expr::AsyncGroup(inner, _, _, _, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
-                Expr::LitInterpolated { .. } => { pending.extend(host.literal_holes(expr)); },
+                Expr::LitInterpolated { .. } => { pending.extend_in(host.literal_holes(expr), nikaia_std::block::place::Block); },
                 _ => { },
             }
         }
@@ -593,7 +593,7 @@ impl CheckState {
                     },
                     Expr::Block(inner, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
                     Expr::AsyncGroup(inner, _, _, _, _) => { if lent_binds_again(world, inner, lent) { bound_again = true; } },
-                    Expr::LitInterpolated { .. } => { pending.extend(host.literal_holes(expr)); },
+                    Expr::LitInterpolated { .. } => { pending.extend_in(host.literal_holes(expr), nikaia_std::block::place::Block); },
                     _ => { },
                 }
             }

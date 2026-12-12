@@ -141,8 +141,8 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
     let mut handed: Vec<Vec<(String, Vec<String>)>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in program.items.iter() {
         match &item.node {
-            Item::Fn { .. } => { handed.push(derived_handed(&item.node, &defined, words)); },
-            Item::Impl { methods, .. } => { handed.reserve(methods.iter().size_hint().0); for method in methods.iter() { handed.push(derived_handed(&method.node, &defined, words)); } },
+            Item::Fn { .. } => { handed.push_in(derived_handed(&item.node, &defined, words), nikaia_std::block::place::Block); },
+            Item::Impl { methods, .. } => { handed.reserve_in(methods.iter().size_hint().0, nikaia_std::block::place::Block); for method in methods.iter() { handed.push_in(derived_handed(&method.node, &defined, words), nikaia_std::block::place::Block); } },
             _ => { },
         }
     }
@@ -172,7 +172,7 @@ pub(crate) fn derived_of(program: &Program, beside: &[&BoundsBeside], words: &wi
         if !changed { break; }
     }
     let mut beside_only: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (name, gate) in derived.gates.iter() { if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)" && !own_values.contains(nikaia_std::index::as_text(&name)) { beside_only.push(nikaia_std::block::Text::from(name.to_string())); } }
+    for (name, gate) in derived.gates.iter() { if gate == "a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)" && !own_values.contains(nikaia_std::index::as_text(&name)) { beside_only.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
     for name in beside_only.iter() { derived.gates.insert(nikaia_std::block::Text::from(name.to_string()), String::from("a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)")); }
     derived.order = derived_callers_first(&derived, &called);
     derived
@@ -227,7 +227,7 @@ pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, m
     if handed.is_empty() { return false; }
     let passed = derived_passed(handed, &derived);
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    written.reserve(passed.iter().size_hint().0); for claim in passed.iter() { written.push(derived_written(claim)); }
+    written.reserve_in(passed.iter().size_hint().0, nikaia_std::block::place::Block); for claim in passed.iter() { written.push_in(derived_written(claim), nikaia_std::block::place::Block); }
     let now = nikaia_std::block::Text::from(written.join(", "));
     if now == *nikaia_std::index::get(&was, nikaia_std::index::at(position)) { return false; }
     { let __nikaia_stored = now; unsafe { nikaia_std::proven::write(&mut *was, (position) as usize, __nikaia_stored) }; }
@@ -353,7 +353,7 @@ pub(crate) fn derived_body(args: &[FnArg], config: &[ConfigParam], body: &Block,
 
 pub(crate) fn derived_callers_first(derived: &Derived, called: &[collections::BTreeSet<String>]) -> Vec<i64> {
     let mut waiting: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for _k in 0..called.len() as i64 { waiting.push(0); }
+    for _k in 0..called.len() as i64 { waiting.push_in(0, nikaia_std::block::place::Block); }
     for k in 0..called.len() as i64 {
         for name in (*unsafe { nikaia_std::proven::read(&called, (k) as usize) }).iter() {
             let callee = match *nikaia_std::index::get(&derived.functions, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -398,7 +398,7 @@ pub(crate) fn derived_in_cycle(derived: &Derived, called: &[collections::BTreeSe
                 if callee.position == k { return Some(k); }
                 if !placed.contains(&callee.position) && !seen.contains(&callee.position) {
                     seen.insert(callee.position);
-                    todo.push(callee.position);
+                    todo.push_in(callee.position, nikaia_std::block::place::Turn);
                 }
             }
         }
@@ -416,7 +416,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
         if arg.ty.generics.is_empty() && is_whole_number(&ty) {
             if ty.starts_with('u') { unsigned.insert(nikaia_std::block::Text::from(name.to_string())); }
             ints.push(name);
-        } else if ty == "Vec" || ty == "List" || ty == "Array" || ty == "Bytes" { lists.push(name); }
+        } else if ty == "Vec" || ty == "List" || ty == "Array" || ty == "Bytes" { lists.push_in(name, nikaia_std::block::place::Block); }
     }
     let mut literals: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     for stmt in body.stmts.iter() {
@@ -479,7 +479,7 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                         }
                         if method && path.starts_with("self.") && !nikaia_std::list::contains(&lists, &path) {
                             indexed.insert(nikaia_std::block::Text::from(path.to_string()));
-                            lists.push(path);
+                            lists.push_in(path, nikaia_std::block::place::Block);
                         }
                     },
                     _ => { },
@@ -792,7 +792,7 @@ pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<
             }
         }
         waiting.insert(nikaia_std::block::Text::from(name.to_string()), count);
-        if count == 0 { ready.push(nikaia_std::block::Text::from(name.to_string())); }
+        if count == 0 { ready.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
     }
     while !ready.is_empty() {
         let name = match ready.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -810,7 +810,7 @@ pub(crate) fn derived_counts(program: &Program, called: &[collections::BTreeSet<
         }, || vec![].into()) {
             let left = nikaia_std::index::or(*nikaia_std::index::get(&waiting, &caller), || 0) - 1;
             waiting.insert(nikaia_std::block::Text::from(caller.to_string()), left);
-            if left == 0 { ready.push(caller); }
+            if left == 0 { ready.push_in(caller, nikaia_std::block::place::Block); }
         }
     }
     counts
@@ -1131,12 +1131,12 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
                 let root = path_root(&list);
                 let a_path = list != root && fixed.contains(nikaia_std::index::as_text(&root));
                 if !a_path && !nikaia_std::list::contains(&lists, &list) { continue; }
-                if !nikaia_std::list::contains(&indexed, &list) { indexed.push(nikaia_std::block::Text::from(list.to_string())); }
-                if derived_first_or_last(index, &list, words) && !nikaia_std::list::contains(&nonempty, &list) { nonempty.push(nikaia_std::block::Text::from(list.to_string())); }
+                if !nikaia_std::list::contains(&indexed, &list) { indexed.push_in(nikaia_std::block::Text::from(list.to_string()), nikaia_std::block::place::Block); }
+                if derived_first_or_last(index, &list, words) && !nikaia_std::list::contains(&nonempty, &list) { nonempty.push_in(nikaia_std::block::Text::from(list.to_string()), nikaia_std::block::place::Block); }
                 match index {
                     Expr::Field { .. } => {
                         let at = match path_of(index, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if fixed.contains(nikaia_std::index::as_text(&(path_root(&at)))) && !nikaia_std::list::contains(&positions, &at) { positions.push(at); }
+                        if fixed.contains(nikaia_std::index::as_text(&(path_root(&at)))) && !nikaia_std::list::contains(&positions, &at) { positions.push_in(at, nikaia_std::block::place::Block); }
                     },
                     _ => { },
                 }
@@ -1149,8 +1149,8 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
                             let name = *name;
                             let g = nikaia_std::block::Text::from(words.resolve(name).to_string());
                             if ints.contains(nikaia_std::index::as_text(&g)) && !nikaia_std::list::contains(&divisors, &g) {
-                                if signed.contains(nikaia_std::index::as_text(&g)) && !nikaia_std::list::contains(&floors, &g) { floors.push(nikaia_std::block::Text::from(g.to_string())); }
-                                divisors.push(g);
+                                if signed.contains(nikaia_std::index::as_text(&g)) && !nikaia_std::list::contains(&floors, &g) { floors.push_in(nikaia_std::block::Text::from(g.to_string()), nikaia_std::block::place::Block); }
+                                divisors.push_in(g, nikaia_std::block::place::Block);
                             }
                         },
                         _ => { },
@@ -1163,7 +1163,7 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
                     };
                     let k = match derived_number(rhs) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if !ints.contains(nikaia_std::index::as_text(&p)) || k < 1 || k > 64 { continue; }
-                    if signed.contains(nikaia_std::index::as_text(&p)) && !nikaia_std::list::contains(&floors, &p) { floors.push(nikaia_std::block::Text::from(p.to_string())); }
+                    if signed.contains(nikaia_std::index::as_text(&p)) && !nikaia_std::list::contains(&floors, &p) { floors.push_in(nikaia_std::block::Text::from(p.to_string()), nikaia_std::block::place::Block); }
                     if *op == BinaryOp::Add && k > nikaia_std::index::or(*nikaia_std::index::get(&added, &p), || 0) { added.insert(nikaia_std::block::Text::from(p.to_string()), k); }
                 }
             },
@@ -1509,11 +1509,11 @@ pub(crate) fn derived_rows(around: &Around) -> Vec<String> {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let held = match *nikaia_std::index::get(&around.derived.entry, &function.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         #[allow(unused_mut)] let mut claims: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        claims.reserve(held.iter().size_hint().0); for claim in held.iter() { claims.push(derived_written(claim)); }
+        claims.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Turn); for claim in held.iter() { claims.push_in(derived_written(claim), nikaia_std::block::place::Turn); }
         let mut sites: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut claims = claims;
-        sites.reserve(function.sites.iter().size_hint().0); for site in function.sites.iter() {
+        sites.reserve_in(function.sites.iter().size_hint().0, nikaia_std::block::place::Turn); for site in function.sites.iter() {
             let site = *site;
-            sites.push(nikaia_std::block::Text::from(site.1.to_string()));
+            sites.push_in(nikaia_std::block::Text::from(site.1.to_string()), nikaia_std::block::place::Turn);
         }
         rows.push(format!("{}\t{}\t{}", name, nikaia_std::block::Text::from(claims.join(", ")), nikaia_std::block::Text::from(sites.join(" "))));
     }

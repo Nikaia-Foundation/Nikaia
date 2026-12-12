@@ -42,7 +42,7 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                             let name = *name;
                             let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
-                            given.push(nikaia_std::block::Text::from(written.to_string()));
+                            given.push_in(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::place::Turn);
                             if !declared.contains(nikaia_std::index::as_text(&(&written))) {
                                 found.push(not_in_the_trait(&named, &target_name, &written, method.span.clone()));
                                 continue;
@@ -102,12 +102,12 @@ pub(crate) fn language_trait(names: &winnow_grammar::InternerContext, own: &Ledg
 pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledger, target: &str, methods: &[Spanned<Item>], words: &[String], span: &Span) -> Vec<Finding> {
     let mut found: Vec<Finding> = vec![];
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    said.reserve(words.iter().size_hint().0); for word in words.iter() {
+    said.reserve_in(words.iter().size_hint().0, nikaia_std::block::place::Block); for word in words.iter() {
         if nikaia_std::list::contains(&said, &nikaia_std::block::Text::from(word.to_string())) {
             let notes: Vec<String> = vec![String::from("Each of `replays`, `ends` and `sized` is one claim about the whole sequence, said once (ADR-iterator-v2 D3).")];
             found.push(refusal("NK1130", span.clone(), format!("`{}` stands twice after `impl Iterator for {}`.", word, target), notes, format!("Write `{}` once.", word)));
         }
-        said.push(nikaia_std::block::Text::from(word.to_string()));
+        said.push_in(nikaia_std::block::Text::from(word.to_string()), nikaia_std::block::place::Block);
     }
     let ends = nikaia_std::list::contains(&said, &"ends");
     let sized = nikaia_std::list::contains(&said, &"sized");
@@ -118,7 +118,7 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
                 let name = *name;
                 let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let written = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
-                given.push(nikaia_std::block::Text::from(written.to_string()));
+                given.push_in(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::place::Block);
                 if written == "next" || written == "next_back" {
                     if written == "next_back" && !ends {
                         let notes: Vec<String> = vec![String::from("`next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v2 D5).")];

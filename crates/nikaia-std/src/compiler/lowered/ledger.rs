@@ -249,7 +249,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                             None => None,
                         }, || FnContract::empty());
                     }
-                    functions.push(nikaia_std::block::Text::from(current.to_string()));
+                    functions.push_in(nikaia_std::block::Text::from(current.to_string()), nikaia_std::block::place::Block);
                     section = Section::Function;
                 } else if kind == "type" {
                     if ledger.types.contains_key(nikaia_std::index::as_text(&current)) {
@@ -261,10 +261,10 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                     section = Section::Kind;
                 } else if kind == "trait" {
                     if !ledger.traits.contains_key(nikaia_std::index::as_text(&current)) { ledger.traits.insert(nikaia_std::block::Text::from(current.to_string()), collections::BTreeSet::new()); }
-                    traits.push(nikaia_std::block::Text::from(current.to_string()));
+                    traits.push_in(nikaia_std::block::Text::from(current.to_string()), nikaia_std::block::place::Block);
                     section = Section::Nothing;
                 } else {
-                    answers.push(implemented(&current, n)?);
+                    answers.push_in(implemented(&current, n)?, nikaia_std::block::place::Block);
                     section = Section::Nothing;
                 }
             },
@@ -317,7 +317,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             let mut types: collections::BTreeSet<String> = collections::BTreeSet::new();
             for (other, answering) in answers.iter() { if other == trait_name { types.insert(nikaia_std::block::Text::from(answering.to_string())); } }
             ledger.implementations.insert(nikaia_std::block::Text::from(trait_name.to_string()), types);
-            done.push(nikaia_std::block::Text::from(trait_name.to_string()));
+            done.push_in(nikaia_std::block::Text::from(trait_name.to_string()), nikaia_std::block::place::Block);
         }
     }
     ledger_twins_linked(&mut ledger);
@@ -1040,7 +1040,7 @@ pub(crate) fn pointed_into(result: &str, order: &[String]) -> Vec<String> {
     for group in groups.iter() {
         for name in group.iter() {
             let name = *name;
-            if !nikaia_std::list::contains(&named, &name) { named.push(nikaia_std::block::Text::from(name.to_string())); }
+            if !nikaia_std::list::contains(&named, &name) { named.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
         }
     }
     let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
@@ -1145,7 +1145,7 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
     #[allow(unused_mut)] let mut parameters: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for part in split_args(&positional) {
         let part = trimmed(&part);
-        if !part.is_empty() { parameters.push(part); }
+        if !part.is_empty() { parameters.push_in(part, nikaia_std::block::place::Block); }
     }
     let mut mutates_said = false;
     let mut written_parameters: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;
@@ -1164,7 +1164,7 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
         borrows_said = true;
     }
     #[allow(unused_mut)] let mut seen: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
-    seen.reserve(declared.iter().size_hint().0); for entry in declared.iter() { seen.push(before_colon(entry)); }
+    seen.reserve_in(declared.iter().size_hint().0, nikaia_std::block::place::Block); for entry in declared.iter() { seen.push_in(before_colon(entry), nikaia_std::block::place::Block); }
     let mut body = joined_by(&written_parameters, ", "); #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared; #[allow(unused_mut, clippy::redundant_locals)] let mut seen = seen;
     if semicolon >= 0 {
         let options = trimmed(&slice(&inside, unsafe { nikaia_std::proven::add::<i64>(semicolon, 1) }, inside.len() as i64));
@@ -1172,7 +1172,7 @@ pub fn spell(text: &str, key: &str, borrows: &[String], keeps: &[String], mutate
     }
     for variable in variables(&format!("{}{}", body, result)) {
         if !nikaia_std::list::contains(&seen, &variable) {
-            seen.push(nikaia_std::block::Text::from(variable.to_string()));
+            seen.push_in(nikaia_std::block::Text::from(variable.to_string()), nikaia_std::block::place::Block);
             declared.push(nikaia_std::block::Text::from(variable.to_string()));
         }
     }

@@ -227,9 +227,9 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
     let mut sync_claim = Sync::No;
     if is_sync { sync_claim = Sync::Asserted; } else if !sync_by.is_empty() {
         let mut lambdas: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        lambdas.reserve(sync_by.iter().size_hint().0); for lambda in sync_by.iter() {
+        lambdas.reserve_in(sync_by.iter().size_hint().0, nikaia_std::block::place::Block); for lambda in sync_by.iter() {
             let lambda = *lambda;
-            lambdas.push(nikaia_std::block::Text::from(names.resolve(lambda).to_string()));
+            lambdas.push_in(nikaia_std::block::Text::from(names.resolve(lambda).to_string()), nikaia_std::block::place::Block);
         }
         sync_claim = Sync::From(nikaia_std::block::Text::from(lambdas.join(", ")));
     }

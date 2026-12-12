@@ -853,7 +853,11 @@ fn check_core_stmt_a_hull_of_an_unknown_list(ty: ref Ty) -> bool sync {
 /// **Whether a view of a type copies**: a type with no view (a tuple, a
 /// function, a sequence) has none that copies; a tuple's parts are asked one
 /// by one where it is walked.
-fn check_core_stmt_a_view_copies(state: ref CheckState, world: ref CheckWorld, ty: ref Ty) -> bool sync {
+fn check_core_stmt_a_view_copies(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+) -> bool sync {
 	let view = a_view_of_type(ty) ?? return false
 	return state.a_view_that_copies(world, view)
 }
@@ -6385,6 +6389,16 @@ fn check_core_place_in_block(mut state: CheckState, world: ref CheckWorld, block
 									Expr::Call { func, .. } => {
 										state.facts.placed_in_block.insert(node_key(func))
 										check_core_place_in_turn(state, node_key(func))
+										let turned = state.facts.placed_in_turn.contains(node_key(func))
+										check_core_grown_at(
+											state,
+											world,
+											block,
+											at,
+											name,
+											turned,
+											true,
+										)
 									},
 									else => {},
 								}
@@ -6420,6 +6434,16 @@ fn check_core_place_in_block(mut state: CheckState, world: ref CheckWorld, block
 									}
 									state.facts.placed_in_block.insert(key)
 									check_core_place_in_turn(state, key)
+									let turned = state.facts.placed_in_turn.contains(key)
+									check_core_grown_at(
+										state,
+										world,
+										block,
+										at,
+										name,
+										turned,
+										false,
+									)
 								}
 							}
 					}
@@ -6442,6 +6466,149 @@ fn check_core_place_in_turn(mut state: CheckState, key: i64) sync {
 	}
 	state.facts.placed_in_turn.insert(key)
 	state.facts.turn_loops.insert(state.repeats[count - 1].opened)
+}
+
+/// **The calls that grow the site placed at statement `at`, told its
+/// place** (ADR-327 D19, #3587): each later `name.push(…)`, `reserve`,
+/// `insert`, `extend` or `resize` of a list, `push`, `push_str` or `+=` of
+/// a text, keyed by its receiver in `grown_in_block` (and `grown_in_turn`
+/// where the site ends with its turn). The placing rule kept every later
+/// use of the name in its function, so whatever value the name holds when
+/// the call runs ends there too. A nested `let` of the same name ends the
+/// walk of its block, and a closure, or an arm or a loop that binds the
+/// name, is not walked: their calls keep the plain form, the address answering.
+fn check_core_grown_at(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	name: ref String,
+	turned: bool,
+	text: bool,
+) sync {
+	let count = block.stmts.len() as i64
+	let mut later = at + 1
+	while later < count {
+		check_core_grown_in_stmt(state, world, block.stmts[later].node, name, turned, text)
+		later += 1
+	}
+}
+
+/// Whether `method` grows a list (`text` false) or a text, the calls
+/// `check_core_grown_at` hands a place.
+fn check_core_a_growing_method(method: ref String, text: bool) -> bool sync {
+	if text {
+		return method == "push" || method == "push_str"
+	}
+	return method == "push"
+		|| method == "reserve"
+		|| method == "insert"
+		|| method == "extend"
+		|| method == "resize"
+}
+
+/// `check_core_grown_at` in a nested block: up to a `let` that binds
+/// `name` again.
+fn check_core_grown_in_block(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	name: ref String,
+	turned: bool,
+	text: bool,
+) sync {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				for one in names {
+					if world.words.resolve(one) == name {
+						return
+					}
+				}
+			},
+			else => {},
+		}
+		check_core_grown_in_stmt(state, world, stmt.node, name, turned, text)
+	}
+}
+
+/// `check_core_grown_at` in one statement.
+fn check_core_grown_in_stmt(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	name: ref String,
+	turned: bool,
+	text: bool,
+) sync {
+	match stmt {
+		Stmt::Let { value, .. } => check_core_grown_in(state, world, value, name, turned, text),
+		Stmt::Expr(value) => check_core_grown_in(state, world, value, name, turned, text),
+		Stmt::Assign { target, op, value } => {
+			// `s += t` of a text appends to it, as `push_str` does.
+			if text && op != null && check_core_is_the_name(world, target, name) {
+				state.facts.grown_in_block.insert(node_key(target))
+				if turned {
+					state.facts.grown_in_turn.insert(node_key(target))
+				}
+			}
+			check_core_grown_in(state, world, value, name, turned, text)
+		},
+		Stmt::For { bindings, iter, body, .. } => {
+			check_core_grown_in(state, world, iter, name, turned, text)
+			for one in bindings {
+				if world.words.resolve(one) == name {
+					return
+				}
+			}
+			check_core_grown_in_block(state, world, body, name, turned, text)
+		},
+		Stmt::While { cond, body } => {
+			check_core_grown_in(state, world, cond, name, turned, text)
+			check_core_grown_in_block(state, world, body, name, turned, text)
+		},
+		else => {},
+	}
+}
+
+/// `check_core_grown_at` in one expression: a growing call on the name
+/// itself, and the blocks of an `if` or a block.
+fn check_core_grown_in(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	name: ref String,
+	turned: bool,
+	text: bool,
+) sync {
+	match expr {
+		Expr::MethodCall { receiver, method, config, .. } => {
+			if config.len() == 0
+				&& check_core_is_the_name(world, receiver, name)
+				&& check_core_a_growing_method(f"{world.words.resolve(method)}", text) {
+					state.facts.grown_in_block.insert(node_key(receiver))
+					if turned {
+						state.facts.grown_in_turn.insert(node_key(receiver))
+					}
+				}
+		},
+		Expr::Block(inner, _) => check_core_grown_in_block(state, world, inner, name, turned, text),
+		// An arm whose pattern binds the name again is not followed.
+		Expr::Match { value, arms, .. } => {
+			check_core_grown_in(state, world, value, name, turned, text)
+			for arm in arms {
+				if !pattern_names(world, arm.pattern).contains(name) {
+					check_core_grown_in(state, world, arm.body, name, turned, text)
+				}
+			}
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			check_core_grown_in_block(state, world, then_branch, name, turned, text)
+			let other = else_branch ?? return
+			check_core_grown_in_block(state, world, other, name, turned, text)
+		},
+		else => {},
+	}
 }
 
 /// Whether `value` is a list literal the emitter can place.

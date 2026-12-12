@@ -366,7 +366,7 @@ pub(crate) fn check_core_places_code_keys(state: &CheckState, world: &CheckWorld
                         let ty: Ty = nikaia_std::index::or(found, || Ty::Unknown);
                         match ty {
                             Ty::Named { name: ref owner, .. } => {
-                                owners.push(nikaia_std::block::Text::from(owner.to_string()));
+                                owners.push_in(nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::place::Block);
                                 typed = true;
                             },
                             _ => { },
@@ -378,7 +378,7 @@ pub(crate) fn check_core_places_code_keys(state: &CheckState, world: &CheckWorld
             if !typed {
                 for item in world.here.items.iter() {
                     match &item.node {
-                        Item::Struct { name: declared, .. } => { let declared = *declared; owners.push(world.here.text(declared)); },
+                        Item::Struct { name: declared, .. } => { let declared = *declared; owners.push_in(world.here.text(declared), nikaia_std::block::place::Block); },
                         _ => { },
                     }
                 }

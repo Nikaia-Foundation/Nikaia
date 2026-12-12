@@ -12,7 +12,7 @@ pub fn distance(a: &str, b: &str) -> i64 {
     for i in 0..rows {
         let mut row: Vec<i64> = Vec::new();
         for j in 0..cols { if i == 0 { row.push(j); } else if j == 0 { row.push(i); } else { row.push(0); } }
-        d.push(row);
+        d.push_in(row, nikaia_std::block::place::Block);
     }
     for i in 1..rows {
         for j in 1..cols {

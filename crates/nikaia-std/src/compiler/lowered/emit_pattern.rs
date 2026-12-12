@@ -175,8 +175,8 @@ impl EmitState {
                                 let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.grammar_value_names, (i) as usize) }).to_string());
                                 if name != x && emit_mentions(world, cond, &name) {
                                     if (*nikaia_std::index::get(&walk.grammar_value_params, (i) as usize)).contains('\'') { return Ok(false); }
-                                    params.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.grammar_value_params, (i) as usize) }).to_string()));
-                                    handed.push(format!("{} = {}", name, name));
+                                    params.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.grammar_value_params, (i) as usize) }).to_string()), nikaia_std::block::place::Block);
+                                    handed.push_in(format!("{} = {}", name, name), nikaia_std::block::place::Block);
                                 }
                             }
                             let mut written = EmitOut::empty();
@@ -350,7 +350,7 @@ impl EmitState {
         out.push(&if raw_any { String::from("byte") } else { nikaia_std::block::Text::from(called.to_string()) });
         if !generics.is_empty() {
             let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            params.reserve(generics.iter().size_hint().0); for g in generics.iter() { params.push(host.ty_named(walk, g)?); }
+            params.reserve_in(generics.iter().size_hint().0, nikaia_std::block::place::Block); for g in generics.iter() { params.push_in(host.ty_named(walk, g)?, nikaia_std::block::place::Block); }
             out.push(&format!("<{}>", nikaia_std::block::Text::from(params.join(", "))));
         }
         if args.len() == 1 && called == "intern" && emit_groups_parts(&unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node) {
@@ -406,36 +406,36 @@ pub(crate) fn emit_label_names(world: &EmitWorld<'_, '_, '_, '_>, pattern: &Patt
 pub(crate) fn emit_scan_function(grammar_name: &str, at: i64, params: &str, x: &str, cond: &str) -> String {
     #[allow(unused_mut)] let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let taken = if !params.is_empty() { format!(", {}", params) } else { String::from("") }; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
-    out.push(String::from("#[allow(non_snake_case, dead_code, unused_variables)]\n#[inline]\n"));
-    out.push(format!("fn __nikaia_scan_{}_{}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>{}) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n", grammar_name, at, taken));
-    out.push(String::from("where\n"));
-    out.push(String::from("    B: ::winnow_grammar::rt::Slice,\n"));
-    out.push(String::from("    C: ::winnow_grammar::Ctx,\n"));
-    out.push(String::from("{\n"));
-    out.push(String::from("    let n = {\n"));
-    out.push(String::from("        let hay: &[u8] = ::winnow::stream::AsBStr::as_bstr(&*i);\n"));
-    out.push(String::from("        let mut n = 0usize;\n"));
-    out.push(String::from("        while n < hay.len() {\n"));
-    out.push(String::from("            let lead = hay[n];\n"));
-    out.push(String::from("            let width = if lead < 0x80 { 1 } else if lead < 0xE0 { 2 } else if lead < 0xF0 { 3 } else { 4 };\n"));
-    out.push(format!("            let {}: char = if width == 1 {{\n", x));
-    out.push(String::from("                lead as char\n"));
-    out.push(String::from("            } else {\n"));
-    out.push(String::from("                match hay.get(n..n + width).map(::core::str::from_utf8) {\n"));
-    out.push(String::from("                    Some(Ok(s)) => match s.chars().next() { Some(c) => c, None => break },\n"));
-    out.push(String::from("                    _ => break,\n"));
-    out.push(String::from("                }\n"));
-    out.push(String::from("            };\n"));
-    out.push(format!("            if !({}) {{\n", cond));
-    out.push(String::from("                break;\n"));
-    out.push(String::from("            }\n"));
-    out.push(String::from("            n += width;\n"));
-    out.push(String::from("        }\n"));
-    out.push(String::from("        n\n"));
-    out.push(String::from("    };\n"));
-    out.push(String::from("    let _ = ::winnow::stream::Stream::next_slice(i, n);\n"));
-    out.push(String::from("    Ok(())\n"));
-    out.push(String::from("}\n"));
+    out.push_in(String::from("#[allow(non_snake_case, dead_code, unused_variables)]\n#[inline]\n"), nikaia_std::block::place::Block);
+    out.push_in(format!("fn __nikaia_scan_{}_{}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>{}) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n", grammar_name, at, taken), nikaia_std::block::place::Block);
+    out.push_in(String::from("where\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    B: ::winnow_grammar::rt::Slice,\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    C: ::winnow_grammar::Ctx,\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("{\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    let n = {\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("        let hay: &[u8] = ::winnow::stream::AsBStr::as_bstr(&*i);\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("        let mut n = 0usize;\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("        while n < hay.len() {\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("            let lead = hay[n];\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("            let width = if lead < 0x80 { 1 } else if lead < 0xE0 { 2 } else if lead < 0xF0 { 3 } else { 4 };\n"), nikaia_std::block::place::Block);
+    out.push_in(format!("            let {}: char = if width == 1 {{\n", x), nikaia_std::block::place::Block);
+    out.push_in(String::from("                lead as char\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("            } else {\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("                match hay.get(n..n + width).map(::core::str::from_utf8) {\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("                    Some(Ok(s)) => match s.chars().next() { Some(c) => c, None => break },\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("                    _ => break,\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("                }\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("            };\n"), nikaia_std::block::place::Block);
+    out.push_in(format!("            if !({}) {{\n", cond), nikaia_std::block::place::Block);
+    out.push_in(String::from("                break;\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("            }\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("            n += width;\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("        }\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("        n\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    };\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    let _ = ::winnow::stream::Stream::next_slice(i, n);\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    Ok(())\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("}\n"), nikaia_std::block::place::Block);
     nikaia_std::block::Text::from(out.join(""))
 }
 

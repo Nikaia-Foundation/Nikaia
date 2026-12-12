@@ -648,7 +648,7 @@ impl<'a> MpBody<'a> {
         let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut todo: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        todo.reserve(dep.names.iter().size_hint().0); for n in dep.names.iter() { todo.push(nikaia_std::block::Text::from(n.to_string())); }
+        todo.reserve_in(dep.names.iter().size_hint().0, nikaia_std::block::place::Block); for n in dep.names.iter() { todo.push_in(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::place::Block); }
         while !todo.is_empty() {
             let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&todo, (nikaia_std::proven::sub::<i64>(todo.len() as i64, 1)) as usize) }).to_string());
             todo.pop();
@@ -661,7 +661,7 @@ impl<'a> MpBody<'a> {
             if local.is_some() {
                 let l = nikaia_std::index::or(local, || mp_unknown().into());
                 if l.unknown { return None; }
-                todo.reserve(l.names.iter().size_hint().0); for n in l.names.iter() { todo.push(nikaia_std::block::Text::from(n.to_string())); }
+                todo.reserve_in(l.names.iter().size_hint().0, nikaia_std::block::place::Block); for n in l.names.iter() { todo.push_in(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::place::Block); }
             } else if self.params.contains(nikaia_std::index::as_text(&name)) { out.insert(name); } else { return None; }
         }
         Some(out)
@@ -779,7 +779,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
         let mut labels = found.copy_owned();
         labels.sort();
         #[allow(unused_mut)] let mut distinct: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for l in labels.iter() { if distinct.is_empty() || *unsafe { nikaia_std::proven::read(&distinct, (nikaia_std::proven::sub::<i64>(distinct.len() as i64, 1)) as usize) } != *l { distinct.push(nikaia_std::block::Text::from(l.to_string())); } }
+        for l in labels.iter() { if distinct.is_empty() || *unsafe { nikaia_std::proven::read(&distinct, (nikaia_std::proven::sub::<i64>(distinct.len() as i64, 1)) as usize) } != *l { distinct.push_in(nikaia_std::block::Text::from(l.to_string()), nikaia_std::block::place::Turn); } }
         let mut said: String = String::from("keyed"); #[allow(unused_mut, clippy::redundant_locals)] let mut distinct = distinct;
         let entry = match *nikaia_std::index::get(&how, &class) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -789,7 +789,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
             let h = nikaia_std::index::or(entry, || MpHow { known: false, names: collections::BTreeSet::new() });
             if h.known {
                 let mut from: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                from.reserve(h.names.iter().size_hint().0); for n in h.names.iter() { from.push(nikaia_std::block::Text::from(n.to_string())); }
+                from.reserve_in(h.names.iter().size_hint().0, nikaia_std::block::place::Turn); for n in h.names.iter() { from.push_in(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::place::Turn); }
                 said = format!("from({})", nikaia_std::block::Text::from(from.join(", ")));
             }
         }
@@ -797,7 +797,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<St
     }
     out.sort();
     #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut b = b;
-    for at in 0..positions.len() as i64 { if exact { keys.push(format!("{}", b.find(at))); } else { keys.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&positions, (at) as usize) }.group.to_string())); } }
+    for at in 0..positions.len() as i64 { if exact { keys.push_in(format!("{}", b.find(at)), nikaia_std::block::place::Block); } else { keys.push_in(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&positions, (at) as usize) }.group.to_string()), nikaia_std::block::place::Block); } }
     let mut first: collections::BTreeMap<String, i64> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
     let mut conflict = false;
     for at in 0..keys.len() as i64 {

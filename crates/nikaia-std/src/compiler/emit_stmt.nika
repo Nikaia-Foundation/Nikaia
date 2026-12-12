@@ -1760,8 +1760,22 @@ impl EmitState {
 		if reput_place != null {
 			out.push(f", __place_{reput_place ?? 0})")
 		}
+		// **`s += t` of a text the checker placed is told its place**
+		// (ADR-327 D19, `grown_in_block`): `push_str_in`, as `+=` appends.
+		let grown: String = if op != null
+			&& self.on_block_types()
+			&& reput_place == null
+			&& self.facts.appended_texts.contains(at)
+			&& self.facts.grown_in_block.contains(node_key(target))
+			&& self.emit_stmt_reput(walk, scope.function, at) == null {
+				if self.facts.grown_in_turn.contains(node_key(target)) { "Turn" } else { "Block" }
+			} else {
+				""
+			}
 		if op == null {
 			out.push(" = ")
+		} else if grown != "" {
+			out.push(".push_str_in(")
 		} else {
 			out.push(f" {emit_stmt_op_text(op)} ")
 		}
@@ -1911,6 +1925,9 @@ impl EmitState {
 			out.push(")")
 		}
 		out.push(after)
+		if grown != "" {
+			out.push(f", nikaia_std::block::place::{grown})")
+		}
 		if reputted {
 			out.push(")")
 		}
@@ -3149,9 +3166,17 @@ impl EmitState {
 			let grown = self.emit_stmt_for_grown(world, bindings, body)
 			if grown != null {
 				let name = grown ?? return
-				out.push(f"{self.emit_stmt_local(name)}.reserve(")
+				// Where the list's pushes are told its place (ADR-327 D19),
+				// the room is made there too.
+				let place = self.emit_stmt_for_grown_place(world, body, name)
+				let reserve: String = if place != "" { "reserve_in" } else { "reserve" }
+				out.push(f"{self.emit_stmt_local(name)}.{reserve}(")
 				self.emit_core_postfix_base(world, walk, out, host, iter, depth, flow, scope)
-				out.push(".iter().size_hint().0); ")
+				out.push(if place != "" {
+					f".iter().size_hint().0, nikaia_std::block::place::{place}); "
+				} else {
+					".iter().size_hint().0); "
+				})
 			}
 		}
 		out.push(f"{allowed}for {bound} in ")
@@ -3471,6 +3496,36 @@ impl EmitState {
 			return null
 		}
 		return name
+	}
+
+	/// **The place the pushes of the list `emit_stmt_for_grown` found are
+	/// told** (ADR-327 D19, `grown_in_block`): `Block`, `Turn`, or `""`.
+	fn emit_stmt_for_grown_place(
+		ref self,
+		world: ref EmitWorld,
+		body: ref Block,
+		name: ref String,
+	) -> String {
+		for stmt in body.stmts {
+			match stmt.node {
+				Stmt::Expr(e) => {
+					match e {
+						Expr::MethodCall { receiver, method, .. } => {
+							let on_name = match receiver {
+								Expr::Variable(v, _) => emit_text(world, v) == name,
+								else => false,
+							}
+							if on_name && emit_text(world, method) == "push" {
+								return self.grown_place(node_key(receiver))
+							}
+						},
+						else => {},
+					}
+				},
+				else => {},
+			}
+		}
+		return ""
 	}
 
 	/// Whether the `for` body indexes a list by its binding.

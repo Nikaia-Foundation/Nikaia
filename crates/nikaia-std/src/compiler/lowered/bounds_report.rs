@@ -162,7 +162,7 @@ pub fn bounds_report_derived(derived: &[String], source: &str) -> Vec<String> {
         let parts: Vec<&str> = row.split("\t").collect::<Vec<_>>();
         if parts.len() != 3 { continue; }
         let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let parts = parts;
-        for byte in (*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).split(' ') { lines.push(nikaia_std::block::Text::from(bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0)).to_string())); }
+        for byte in (*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).split(' ') { lines.push_in(nikaia_std::block::Text::from(bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0)).to_string()), nikaia_std::block::place::Turn); }
         out.push(format!("{}: {}, proved at the calls on lines {}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, nikaia_std::block::Text::from(lines.join(", "))));
     }
     out
@@ -212,7 +212,7 @@ pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
 pub fn bounds_report_trace_rows(source: &str, asked: &str, rows: &[String]) -> String {
     if rows.is_empty() { return format!("bounds trace {}: no goal\n", asked); }
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    lines.reserve(rows.iter().size_hint().0); for row in rows.iter() { lines.push(bounds_report_trace_lines(source, row)); }
+    lines.reserve_in(rows.iter().size_hint().0, nikaia_std::block::place::Block); for row in rows.iter() { lines.push_in(bounds_report_trace_lines(source, row), nikaia_std::block::place::Block); }
     format!("bounds trace {}:\n{}\n", asked, nikaia_std::block::Text::from(lines.join("\n")))
 }
 

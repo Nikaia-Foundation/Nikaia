@@ -96,7 +96,7 @@ impl CheckState {
                         parts = held.copy_owned();
                     } else {
                         let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(field.ty.clone()); }
+                        parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Turn); for field in fields.iter() { parts.push_in(field.ty.clone(), nikaia_std::block::place::Turn); }
                     }
                 } else {
                     let held = match world.parts_beside.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };

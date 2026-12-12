@@ -1307,7 +1307,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
             let mut starts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
             for at in fb_vec_of(&ix.methods, &fb_key(&nikaia_std::block::Text::from(acc.name.to_string()), "")) {
                 let fun = match ix.fns.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if fun.args.is_empty() { starts.push(at); }
+                if fun.args.is_empty() { starts.push_in(at, nikaia_std::block::place::Block); }
             }
             if starts.is_empty() { return none; }
             for at in starts.iter() {
@@ -1359,13 +1359,13 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
             for n in nikaia_std::index::or(match uses.names.get(&at) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || collections::BTreeSet::new().into()) { queue.push(n); }
+            }, || collections::BTreeSet::new().into()) { queue.push_in(n, nikaia_std::block::place::Block); }
         }
     }
     for (owner, names) in uses.names.iter() {
         let owner = nikaia_std::num::value(owner);
         let inside = if owner >= 0 { region.contains(&owner) } else { owner == me };
-        if !inside { queue.reserve(names.iter().size_hint().0); for n in names.iter() { queue.push(nikaia_std::block::Text::from(n.to_string())); } }
+        if !inside { queue.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for n in names.iter() { queue.push_in(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::place::Block); } }
     }
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut queue = queue;
     while !queue.is_empty() {
@@ -1383,7 +1383,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
                 for n in nikaia_std::index::or(match uses.names.get(&at) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                }, || collections::BTreeSet::new().into()) { queue.push(n); }
+                }, || collections::BTreeSet::new().into()) { queue.push_in(n, nikaia_std::block::place::Block); }
             }
         }
     }
@@ -1417,9 +1417,9 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         let grown = match k.checked_mul(steps) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let bound = match grown.checked_add(k0 * pieces) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut sites: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        sites.extend(fb_vec_of(&step.sites, field));
-        sites.extend(fb_vec_of(&merge.sites, field));
-        sites.extend(fb_vec_of(&init.sites, field));
+        sites.extend_in(fb_vec_of(&step.sites, field), nikaia_std::block::place::Turn);
+        sites.extend_in(fb_vec_of(&merge.sites, field), nikaia_std::block::place::Turn);
+        sites.extend_in(fb_vec_of(&init.sites, field), nikaia_std::block::place::Turn);
         for site in sites.iter() {
             let site = nikaia_std::num::value(site);
             let ty = match arithmetic.get(&site) { Some(__nikaia_value) => __nikaia_value, None => continue };

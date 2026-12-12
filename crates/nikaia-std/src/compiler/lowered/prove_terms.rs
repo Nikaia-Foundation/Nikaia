@@ -276,7 +276,7 @@ pub(crate) fn property_paths(args: &[Expr], from: i64, words: &winnow_grammar::I
     let mut paths: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
-        if i >= from { paths.push(match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+        if i >= from { paths.push_in(match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block); }
     } } } }
     Some(nikaia_std::block::Text::from(paths.join(", ")))
 }

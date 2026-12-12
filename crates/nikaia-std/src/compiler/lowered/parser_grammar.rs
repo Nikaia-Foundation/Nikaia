@@ -1343,9 +1343,9 @@ pub fn pg_render(source: &str) -> String {
         Err(error) => { return format!("refused: {}", error); },
     };
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    parts.reserve(ts.iter().size_hint().0); for t in ts.iter() {
+    parts.reserve_in(ts.iter().size_hint().0, nikaia_std::block::place::Block); for t in ts.iter() {
         let b = if t.broke { "\\n" } else { "" };
-        parts.push(format!("{}{}@{}", b, pg_kind_text(&t.kind), t.start));
+        parts.push_in(format!("{}{}@{}", b, pg_kind_text(&t.kind), t.start), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join(" | "))
 }

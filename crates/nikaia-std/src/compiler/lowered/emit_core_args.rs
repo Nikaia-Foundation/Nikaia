@@ -113,19 +113,19 @@ pub(crate) fn emit_rust_crossing_tuple(parts: &[Ty], toward: bool, depth: i64) -
     #[allow(unused_mut)] let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     let mut any = false;
     let mut k = 0;
-    names.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+    names.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let name = format!("t{}_{}", depth, k);
         k = k + 1;
         let crossing = emit_rust_crossing(part, toward, depth + 1);
         if crossing.is_none() {
             if emit_ty_holds_text(part) { return None; }
-            made.push(nikaia_std::block::Text::from(name.to_string()));
+            made.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
         } else {
             let (open, close) = match crossing { Some(__nikaia_value) => __nikaia_value, None => return None };
-            made.push(format!("{}{}{}", open, name, close));
+            made.push_in(format!("{}{}{}", open, name, close), nikaia_std::block::place::Block);
             any = true;
         }
-        names.push(name);
+        names.push_in(name, nikaia_std::block::place::Block);
     }
     if !any { return None; }
     let mut open = String::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut made = made;
@@ -231,9 +231,9 @@ pub(crate) fn emit_arg_function_key(world: &EmitWorld<'_, '_, '_, '_>, arg: &Exp
 
 pub(crate) fn emit_arg_joined(world: &EmitWorld<'_, '_, '_, '_>, parts: &[winnow_grammar::Symbol]) -> String {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    names.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+    names.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = *part;
-        names.push(emit_text(world, part));
+        names.push_in(emit_text(world, part), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(names.join("::"))
 }
@@ -760,9 +760,9 @@ impl EmitState {
         match arg {
             Expr::Closure { params, mutable, body, .. } => {
                 let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                names.reserve(params.iter().size_hint().0); for p in params.iter() {
+                names.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for p in params.iter() {
                     let p = *p;
-                    names.push(emit_local_name(&self.facts.comptime_names, &emit_text(world, p)));
+                    names.push_in(emit_local_name(&self.facts.comptime_names, &emit_text(world, p)), nikaia_std::block::place::Block);
                 }
                 let joined = nikaia_std::block::Text::from(names.join(", "));
                 let runs = self.facts.run_lambdas.contains(&node_key(arg));
@@ -812,9 +812,9 @@ impl EmitState {
         if buffers.is_some() {
             let held_buffers: Vec<i64> = nikaia_std::index::or(buffers, || vec![].into());
             let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            keeps.reserve(held_buffers.iter().size_hint().0); for b in held_buffers.iter() {
+            keeps.reserve_in(held_buffers.iter().size_hint().0, nikaia_std::block::place::Block); for b in held_buffers.iter() {
                 let b = nikaia_std::num::value(b);
-                keeps.push(self.keep_clone(&walk, &scope.function, b));
+                keeps.push_in(self.keep_clone(&walk, &scope.function, b), nikaia_std::block::place::Block);
             }
             let joined = nikaia_std::block::Text::from(keeps.join(", "));
             let place: Option<(i64, bool)> = match match walk.hold_places.as_ref() {
@@ -830,7 +830,7 @@ impl EmitState {
         let kept_arity = nikaia_std::index::or(self.facts.kept_args_run_async.get(&node), || -1);
         if kept_arity >= 0 {
             let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for n in 0..kept_arity { names.push(format!("__nikaia_a{}", n)); }
+            for n in 0..kept_arity { names.push_in(format!("__nikaia_a{}", n), nikaia_std::block::place::Block); }
             let joined = nikaia_std::block::Text::from(names.join(", "));
             if !out.buf.ends_with('&') && !out.buf.ends_with("&mut ") { out.push("&"); }
             if host.overlaps_user_code() {
@@ -962,14 +962,14 @@ impl EmitState {
                     let mut typed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                     for at in 0..args.len() as i64 {
                         if ((at) as usize) >= generic.len() || !*unsafe { nikaia_std::proven::read(&generic, (at) as usize) } {
-                            typed.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()));
+                            typed.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()), nikaia_std::block::place::Turn);
                             continue;
                         }
                         let mut ty = unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.clone();
                         ty.is_view = false;
                         let written = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &ty, &EmitLifetimes::Elided);
                         let lends = ((at) as usize) < viewed.len() && *unsafe { nikaia_std::proven::read(&viewed, (at) as usize) };
-                        typed.push(format!("{}: {}{}", *unsafe { nikaia_std::proven::read(&names, (at) as usize) }, if lends { "&" } else { "" }, written));
+                        typed.push_in(format!("{}: {}{}", *unsafe { nikaia_std::proven::read(&names, (at) as usize) }, if lends { "&" } else { "" }, written), nikaia_std::block::place::Turn);
                     }
                     return nikaia_std::block::Text::from(typed.join(", "));
                 },
@@ -996,7 +996,7 @@ impl EmitState {
                     let name = *name;
                     let declared = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if receiver.is_some() || !generics.is_empty() || emit_text(world, declared) != wanted || (args.len() as i64) != lent.len() as i64 { continue; }
-                    written.reserve(args.iter().size_hint().0); for arg in args.iter() { written.push(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &arg.ty, &EmitLifetimes::Elided)); }
+                    written.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { written.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &arg.ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); }
                 },
                 _ => { },
             }
@@ -1006,7 +1006,7 @@ impl EmitState {
         let mut typed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
         for n in 0..lent.len() as i64 {
             names.push(format!("__nikaia_a{}", n));
-            typed.push(format!("__nikaia_a{}: {}", n, *unsafe { nikaia_std::proven::read(&written, (n) as usize) }));
+            typed.push_in(format!("__nikaia_a{}: {}", n, *unsafe { nikaia_std::proven::read(&written, (n) as usize) }), nikaia_std::block::place::Block);
         }
         out.push(&format!("|{}| ", nikaia_std::block::Text::from(typed.join(", "))));
         self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
@@ -1026,7 +1026,7 @@ pub(crate) fn emit_arg_passing(names: &[String], lent: &[i64]) -> String {
     let mut passed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut at: i64 = 0;
     for name in names.iter() {
-        if ((at) as usize) < lent.len() && *unsafe { nikaia_std::proven::read(&lent, (at) as usize) } == 1 { passed.push(format!("&{}", name)); } else if ((at) as usize) < lent.len() && *unsafe { nikaia_std::proven::read(&lent, (at) as usize) } == 2 { passed.push(format!("*{}", name)); } else { passed.push(nikaia_std::block::Text::from(name.to_string())); }
+        if ((at) as usize) < lent.len() && *unsafe { nikaia_std::proven::read(&lent, (at) as usize) } == 1 { passed.push_in(format!("&{}", name), nikaia_std::block::place::Block); } else if ((at) as usize) < lent.len() && *unsafe { nikaia_std::proven::read(&lent, (at) as usize) } == 2 { passed.push_in(format!("*{}", name), nikaia_std::block::place::Block); } else { passed.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     nikaia_std::block::Text::from(passed.join(", "))
@@ -1076,7 +1076,7 @@ pub(crate) fn emit_async_taken(walk: &EmitWalk, takes: Option<&Vec<String>>, id:
         if walk.async_handles.contains_key(nikaia_std::index::as_text(&name)) { continue; }
         let mut pending = false;
         for each in walk.async_pending.iter() { if each.0 == *name { pending = true; } }
-        if !pending { names.push(escaped_name(name)); }
+        if !pending { names.push_in(escaped_name(name), nikaia_std::block::place::Block); }
     }
     if names.is_empty() { return (String::from(""), String::from(""), String::from("")); }
     let mut tuple = nikaia_std::block::Text::from(names.join(", "));
@@ -1257,7 +1257,7 @@ impl EmitState {
             let mut fill: &'static str = "nikaia_std::hash::Keyed";
             if self.trusted_input { fill = "nikaia_std::hash::Fast"; }
             let mut fills: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for at in 0..hidden.0 { if at < hidden.1 { fills.push(String::from("_")); } else { fills.push(nikaia_std::block::Text::from(fill.to_string())); } }
+            for at in 0..hidden.0 { if at < hidden.1 { fills.push_in(String::from("_"), nikaia_std::block::place::Block); } else { fills.push_in(nikaia_std::block::Text::from(fill.to_string()), nikaia_std::block::place::Block); } }
             out.push(&format!("::<{}>", nikaia_std::block::Text::from(fills.join(", "))));
         }
         out.push("(");
@@ -1935,12 +1935,12 @@ impl EmitState {
                         Expr::Async(inner, id, within, admission, _) => {
                             let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
                             if names.len() == 1 {
-                                tasks.push((inner.clone(), id.get() as i64));
-                                deadlines.push(self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?);
-                                admissions.push(self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?);
+                                tasks.push_in((inner.clone(), id.get() as i64), nikaia_std::block::place::Block);
+                                deadlines.push_in(self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?, nikaia_std::block::place::Block);
+                                admissions.push_in(self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?, nikaia_std::block::place::Block);
                                 named = emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) });
                                 fallback = true;
-                                fallbacks.push(true);
+                                fallbacks.push_in(true, nikaia_std::block::place::Block);
                             }
                         },
                         _ => { },
@@ -1948,11 +1948,11 @@ impl EmitState {
                     Expr::Async(inner, id, within, admission, _) => {
                         let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
                         if names.len() == 1 {
-                            tasks.push((inner.clone(), id.get() as i64));
-                            deadlines.push(self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?);
-                            admissions.push(self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?);
+                            tasks.push_in((inner.clone(), id.get() as i64), nikaia_std::block::place::Block);
+                            deadlines.push_in(self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?, nikaia_std::block::place::Block);
+                            admissions.push_in(self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?, nikaia_std::block::place::Block);
                             named = emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) });
-                            fallbacks.push(false);
+                            fallbacks.push_in(false, nikaia_std::block::place::Block);
                         }
                     },
                     Expr::Tuple(parts, _) => {
@@ -1969,10 +1969,10 @@ impl EmitState {
                             match task {
                                 Expr::Async(inner, id, within, admission, _) => {
                                     let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let id = *id;
-                                    tasks.push((inner.clone(), id.get() as i64));
-                                    deadlines.push(self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?);
-                                    admissions.push(self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?);
-                                    fallbacks.push(own);
+                                    tasks.push_in((inner.clone(), id.get() as i64), nikaia_std::block::place::Block);
+                                    deadlines.push_in(self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?, nikaia_std::block::place::Block);
+                                    admissions.push_in(self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?, nikaia_std::block::place::Block);
+                                    fallbacks.push_in(own, nikaia_std::block::place::Block);
                                     fallback = fallback || own;
                                 },
                                 _ => { whole = false; },
@@ -2024,13 +2024,13 @@ impl EmitState {
                 alone = format!("(*{})", alone);
                 if self.facts.async_shared_copies.contains(&each.1) { joined = format!("*{}", joined); }
             }
-            inside.push(alone);
+            inside.push_in(alone, nikaia_std::block::place::Block);
             out.append(&started);
             if named != "" && (shared || self.facts.async_abandoned.contains_key(&each.1)) { out.push(&format!(".named(\"{}\")", named)); }
             if shared { out.push(")"); }
             out.push(";");
             walk.async_joining.insert(each.1, nikaia_std::block::Text::from(joined.to_string()));
-            joins.push(joined);
+            joins.push_in(joined, nikaia_std::block::place::Block);
         }
         if waits < 0 && fallback { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate the fallback of `async e` yet where nothing names its binding or only another task does (#986): name it in a statement of this group."), at: Some(span.start as i64) }, &"emit_async_binding")); }
         if waits < 0 {
@@ -2127,8 +2127,8 @@ impl EmitState {
                     out.push(&format!("let {} = ", handle));
                     out.append(&started);
                     out.push("; ");
-                    joins.push(joined);
-                    ids.push(id.get() as i64);
+                    joins.push_in(joined, nikaia_std::block::place::Block);
+                    ids.push_in(id.get() as i64, nikaia_std::block::place::Block);
                 },
                 _ => { },
             }
@@ -2349,8 +2349,8 @@ impl EmitState {
             };
             for part in parts.iter() {
                 match part {
-                    Expr::Variable(name, _) => { let name = *name; types.push(nikaia_std::block::Text::from(emit_text(world, name).to_string())); },
-                    Expr::TypeArgument(ty, _) => { types.push(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided)); },
+                    Expr::Variable(name, _) => { let name = *name; types.push_in(nikaia_std::block::Text::from(emit_text(world, name).to_string()), nikaia_std::block::place::Block); },
+                    Expr::TypeArgument(ty, _) => { types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); },
                     _ => { return Ok(false); },
                 }
             }
@@ -2395,9 +2395,9 @@ impl EmitState {
         let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for part in parts.iter() {
             match part {
-                Expr::Variable(name, _) => { let name = *name; types.push(nikaia_std::block::Text::from(emit_text(world, name).to_string())); },
-                Expr::Path(named, _) => { types.push(unaliased_in(world.aliases, &emit_arg_joined(world, named))); },
-                Expr::TypeArgument(ty, _) => { types.push(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided)); },
+                Expr::Variable(name, _) => { let name = *name; types.push_in(nikaia_std::block::Text::from(emit_text(world, name).to_string()), nikaia_std::block::place::Block); },
+                Expr::Path(named, _) => { types.push_in(unaliased_in(world.aliases, &emit_arg_joined(world, named)), nikaia_std::block::place::Block); },
+                Expr::TypeArgument(ty, _) => { types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); },
                 _ => { return None; },
             }
         }

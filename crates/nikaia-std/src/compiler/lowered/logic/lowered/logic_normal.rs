@@ -29,7 +29,7 @@ pub fn lg_normal_of(arena: &TermArena, facts: &[i64], goal: i64) -> LgNormal {
         if !seen {
             let mut at = ordered.len() as i64;
             while at > 0 && AsRef::<str>::as_ref(&(shape)) < AsRef::<str>::as_ref(&(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape)) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
-            ordered.insert(nikaia_std::count::of(at), LgOrdered { shape, named, fact });
+            ordered.insert_in(nikaia_std::count::of(at), LgOrdered { shape, named, fact }, nikaia_std::block::place::Block);
         }
     }
     #[allow(unused_mut)] let mut normal = LgNormal { arena: TermArena::empty(), facts: vec![], goal: 0, names: vec![] };
@@ -340,16 +340,16 @@ pub fn lg_certificate_text(certificate: &LgCertificate) -> String {
     match certificate {
         LgCertificate::Refuted(refutation) => {
             let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            steps.reserve(refutation.steps.iter().size_hint().0); for step in refutation.steps.iter() {
+            steps.reserve_in(refutation.steps.iter().size_hint().0, nikaia_std::block::place::Block); for step in refutation.steps.iter() {
                 let step = *step;
-                steps.push(lg_step_text(&step));
+                steps.push_in(lg_step_text(&step), nikaia_std::block::place::Block);
             }
             format!("R({})", nikaia_std::block::Text::from(steps.join(",")))
         },
         LgCertificate::Split { disjunction, cases } => {
             let disjunction = *disjunction;
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            parts.reserve(cases.iter().size_hint().0); for one in cases.iter() { parts.push(lg_certificate_text(one)); }
+            parts.reserve_in(cases.iter().size_hint().0, nikaia_std::block::place::Block); for one in cases.iter() { parts.push_in(lg_certificate_text(one), nikaia_std::block::place::Block); }
             format!("S{}[{}]", disjunction, nikaia_std::block::Text::from(parts.join("|")))
         },
     }
@@ -430,9 +430,9 @@ pub(crate) fn lg_step_of(word: &str) -> Option<LgStep> {
 pub fn lg_model_text(model: &LgModel) -> String {
     if model.values.is_empty() { return String::from("-"); }
     let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    values.reserve(model.values.iter().size_hint().0); for (name, value) in model.values.iter() {
+    values.reserve_in(model.values.iter().size_hint().0, nikaia_std::block::place::Block); for (name, value) in model.values.iter() {
         let value = nikaia_std::num::value(value);
-        values.push(format!("{}={}", name, value));
+        values.push_in(format!("{}={}", name, value), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(values.join(","))
 }

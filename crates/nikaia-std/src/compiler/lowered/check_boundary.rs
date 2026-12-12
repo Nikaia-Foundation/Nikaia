@@ -78,16 +78,16 @@ impl CheckState {
     pub(crate) fn only_reads_its_receiver(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, method: &str) -> bool {
         let mut candidates: Vec<FnContract> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for key in ledger_candidates(world.own, world.own_methods, method) {
-            candidates.push(nikaia_std::index::or(match *nikaia_std::index::get(&world.own.functions, &key) {
+            candidates.push_in(nikaia_std::index::or(match *nikaia_std::index::get(&world.own.functions, &key) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || FnContract::empty()));
+            }, || FnContract::empty()), nikaia_std::block::place::Block);
         }
         for key in ledger_candidates(world.library, world.library_methods, method) {
-            candidates.push(nikaia_std::index::or(match *nikaia_std::index::get(&world.library.functions, &key) {
+            candidates.push_in(nikaia_std::index::or(match *nikaia_std::index::get(&world.library.functions, &key) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || FnContract::empty()));
+            }, || FnContract::empty()), nikaia_std::block::place::Block);
         }
         if candidates.is_empty() { return false; }
         for contract in candidates.iter() {

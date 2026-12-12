@@ -352,7 +352,7 @@ pub(crate) fn proofs_trail_proved(t: &mut ProofsThread) {
             }
             let entry = match book.entries.get(nikaia_std::index::as_text(&held.key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if *entry != held.entry { continue; }
-            keys.push(nikaia_std::block::Text::from(held.key.to_string()));
+            keys.push_in(nikaia_std::block::Text::from(held.key.to_string()), nikaia_std::block::place::Block);
         }
     }
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -364,7 +364,7 @@ pub fn proofs_keep_written(t: &mut ProofsThread, texts: &[String]) -> bool {
     let mut missing = 0;
     {
         let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
-        keys.reserve(texts.iter().size_hint().0); for text in texts.iter() {
+        keys.reserve_in(texts.iter().size_hint().0, nikaia_std::block::place::Block); for text in texts.iter() {
             let held = match t.known.get(nikaia_std::index::as_text(&text)) { Some(__nikaia_value) => __nikaia_value, None => {
                 missing += 1;
                 continue;
@@ -377,7 +377,7 @@ pub fn proofs_keep_written(t: &mut ProofsThread, texts: &[String]) -> bool {
                 missing += 1;
                 continue;
             }
-            keys.push(nikaia_std::block::Text::from(held.key.to_string()));
+            keys.push_in(nikaia_std::block::Text::from(held.key.to_string()), nikaia_std::block::place::Block);
         }
     }
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return true };
@@ -542,14 +542,14 @@ pub fn proofs_model_text(model: &logic::LgModel) -> String {
     while i < n {
         let value = match model.values.get(nikaia_std::index::as_text(&(format!("v{}", i)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return format!("n{}", logic::lg_model_text(model)) };
         if value != 0 && value != 1 { bits = false; }
-        values.push(value);
+        values.push_in(value, nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     if !bits {
         let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        words.reserve(values.iter().size_hint().0); for value in values.iter() {
+        words.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for value in values.iter() {
             let value = nikaia_std::num::value(value);
-            words.push(format!("{}", value));
+            words.push_in(format!("{}", value), nikaia_std::block::place::Block);
         }
         return format!("d{}", nikaia_std::block::Text::from(words.join(",")));
     }
@@ -592,7 +592,7 @@ pub fn proofs_model_of(text: &str) -> Option<logic::LgModel> {
     let mut nibbles: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for b in pair.1.bytes() {
         let c = b as i64;
-        if c >= 48 && c <= 57 { nibbles.push(unsafe { nikaia_std::proven::sub::<i64>(c, 48) }); } else if c >= 97 && c <= 102 { nibbles.push(unsafe { nikaia_std::proven::sub::<i64>(c, 87) }); } else { return None; }
+        if c >= 48 && c <= 57 { nibbles.push_in(unsafe { nikaia_std::proven::sub::<i64>(c, 48) }, nikaia_std::block::place::Block); } else if c >= 97 && c <= 102 { nibbles.push_in(unsafe { nikaia_std::proven::sub::<i64>(c, 87) }, nikaia_std::block::place::Block); } else { return None; }
     }
     if (nibbles.len() as i64) != (n + 3) / 4 { return None; }
     let mut i: i64 = 0;
@@ -851,19 +851,19 @@ pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
         if trace.is_some() {
             let held = nikaia_std::index::or(trace, || "");
             if !book.traces.contains(nikaia_std::index::as_text(&held)) { return false; }
-            traced.push(nikaia_std::block::Text::from(held.to_string()));
+            traced.push_in(nikaia_std::block::Text::from(held.to_string()), nikaia_std::block::place::Block);
             continue;
         }
         let key = line.strip_prefix("a ");
         if key.is_some() {
             let held = nikaia_std::index::or(key, || "");
             if !book.entries.contains_key(nikaia_std::index::as_text(&held)) { return false; }
-            asked.push(nikaia_std::block::Text::from(held.to_string()));
+            asked.push_in(nikaia_std::block::Text::from(held.to_string()), nikaia_std::block::place::Block);
             continue;
         }
         let place = match line.strip_prefix("u ") { Some(__nikaia_value) => __nikaia_value, None => return false };
         if !book.invariants.contains_key(nikaia_std::index::as_text(&place)) { return false; }
-        used.push(nikaia_std::block::Text::from(place.to_string()));
+        used.push_in(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::place::Block);
     }
     if !named { return false; }
     for key in asked.iter() { book.asked.insert(nikaia_std::block::Text::from(key.to_string())); }

@@ -663,7 +663,7 @@ pub(crate) fn names_in_order(counted: &[String], binding: &str, looped: &Block, 
     while step >= 0 && (shifted.len() as i64) < counted.len() as i64 {
         let target = match assigned_name(&nikaia_std::index::get(&looped.stmts, nikaia_std::index::at(step)).node, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if assigned_from(&unsafe { nikaia_std::proven::read(&looped.stmts, (step) as usize) }.node, ask) != from || !nikaia_std::list::contains(&counted, &target) || nikaia_std::list::contains(&shifted, &target) { return false; }
-        shifted.push(nikaia_std::block::Text::from(target.to_string()));
+        shifted.push_in(nikaia_std::block::Text::from(target.to_string()), nikaia_std::block::place::Block);
         from = target;
         step = unsafe { nikaia_std::proven::sub::<i64>(step, 1) };
     }
@@ -860,7 +860,7 @@ pub(crate) fn stream_channel(sender: &str, body: &Block, callee: &str, ask: &Buf
     let mut tasks: Vec<Expr> = vec![];
     block_spawns(body, &mut *holes_of, &mut tasks);
     let mut receiving: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for task in tasks.iter() { if task_names(task, ask, &mut *holes_of).contains(nikaia_std::index::as_text(&receiver)) { receiving.push(task.clone()); } }
+    for task in tasks.iter() { if task_names(task, ask, &mut *holes_of).contains(nikaia_std::index::as_text(&receiver)) { receiving.push_in(task.clone(), nikaia_std::block::place::Block); } }
     if receiving.len() != 1 { return (None, Some((format!("no task this function starts takes `{}` where the loop can see it, so the compiler cannot count what its receiver holds.", receiver), Span { start: 0, end: 0 }))); }
     let task_body = match unsafe { nikaia_std::proven::read(&receiving, (0) as usize) } {
         Expr::Closure { body, .. } => body,
@@ -1392,10 +1392,10 @@ pub(crate) fn held_in(held: Option<&collections::BTreeMap<i64, collections::BTre
 
 pub(crate) fn late_puts(walk: &BufferWalk, plan: &mut BufferPlan) {
     let mut found: Vec<(i64, Mutated)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    found.reserve(plan.puts.iter().size_hint().0); for (at, _) in plan.puts.iter() {
+    found.reserve_in(plan.puts.iter().size_hint().0, nikaia_std::block::place::Block); for (at, _) in plan.puts.iter() {
         let at = nikaia_std::num::value(at);
         let changed = match walk.mutated.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        found.push((at.clone(), changed.clone()));
+        found.push_in((at.clone(), changed.clone()), nikaia_std::block::place::Block);
     }
     for (at, changed) in found.iter() {
         let at = nikaia_std::num::value(at);
@@ -1769,11 +1769,11 @@ pub(crate) fn tails_made_here(names: &[winnow_grammar::Symbol], value: &Expr, at
     match value {
         Expr::If { then_branch, else_branch, .. } => {
             let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return None };
-            tails.push(match ending_of(then_branch) { Some(__nikaia_value) => __nikaia_value, None => return None });
-            tails.push(match ending_of(other) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            tails.push_in(match ending_of(then_branch) { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block);
+            tails.push_in(match ending_of(other) { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block);
         },
-        Expr::Match { arms, .. } => { tails.reserve(arms.iter().size_hint().0); for arm in arms.iter() { tails.push(arm.body.clone()); } },
-        Expr::Block(block, _) => { tails.push(match ending_of(block) { Some(__nikaia_value) => __nikaia_value, None => return None }); },
+        Expr::Match { arms, .. } => { tails.reserve_in(arms.iter().size_hint().0, nikaia_std::block::place::Block); for arm in arms.iter() { tails.push_in(arm.body.clone(), nikaia_std::block::place::Block); } },
+        Expr::Block(block, _) => { tails.push_in(match ending_of(block) { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block); },
         _ => { return None; },
     }
     let mut made: Option<String> = None;
@@ -3590,7 +3590,7 @@ pub(crate) fn element_refusals(walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_
         let written = keeper_type(keeper, walk);
         #[allow(unused_mut)] let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let held = not_held_maybe((written).as_ref(), ask); #[allow(unused_mut, clippy::redundant_locals)] let mut whys = whys;
-        if held.is_some() { whys.push(nikaia_std::index::or(held, || "".into())); }
+        if held.is_some() { whys.push_in(nikaia_std::index::or(held, || "".into()), nikaia_std::block::place::Turn); }
         if walk.struct_puts.contains_key(nikaia_std::index::as_text(&keeper)) {
             #[allow(unused_mut)] let mut seen: Vec<String> = vec![];
             let named = nikaia_std::index::or(match *nikaia_std::index::get(&walk.struct_puts, keeper) {
@@ -3598,11 +3598,11 @@ pub(crate) fn element_refusals(walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_
                 None => None,
             }, || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut seen = seen;
             let why = ask.context.struct_not_held(ask.names, &named, &mut seen);
-            if why.is_some() { whys.push(nikaia_std::index::or(why, || "".into())); }
+            if why.is_some() { whys.push_in(nikaia_std::index::or(why, || "".into()), nikaia_std::block::place::Turn); }
         }
         let sequence = a_sequence_container((written).as_ref(), ask);
         let not_a_list = plan.struct_keepers.contains(nikaia_std::index::as_text(&keeper)) && !sequence;
-        if !not_a_list { found.reserve(whys.iter().size_hint().0); for why in whys.iter() { found.push(element_refusal(keeper, &format!("it holds {}, which isn't supported there yet", why), "Keep text, or structs of text views, in it, or store copies made with `.clone()`.", &plan)); } } else { found.push(element_refusal(keeper, "it isn't a list, and only a list can hold structs of views here yet", "Keep the structs in a list, or store copies made with `.clone()`.", &plan)); }
+        if !not_a_list { found.reserve_in(whys.iter().size_hint().0, nikaia_std::block::place::Block); for why in whys.iter() { found.push_in(element_refusal(keeper, &format!("it holds {}, which isn't supported there yet", why), "Keep text, or structs of text views, in it, or store copies made with `.clone()`.", &plan), nikaia_std::block::place::Block); } } else { found.push_in(element_refusal(keeper, "it isn't a list, and only a list can hold structs of views here yet", "Keep the structs in a list, or store copies made with `.clone()`.", &plan), nikaia_std::block::place::Block); }
     }
     for one in found.iter() { plan.refusals.push(one.clone()); }
 }
@@ -3850,7 +3850,7 @@ pub(crate) fn untethered_method_list(method: &str, ask: &BufferAsk<'_, '_, '_, '
                                     None => false,
                                     Some(returned) => untethered_owned_list(returned, ask),
                                 };
-                                found.push(owned);
+                                found.push_in(owned, nikaia_std::block::place::Block);
                             }
                         },
                         _ => { },
@@ -3869,7 +3869,7 @@ pub(crate) fn untethered_method_list(method: &str, ask: &BufferAsk<'_, '_, '_, '
                     None => false,
                     Some(returned) => untethered_owned_list_ty(returned),
                 };
-                found.push(owned);
+                found.push_in(owned, nikaia_std::block::place::Block);
             }
         }
     }

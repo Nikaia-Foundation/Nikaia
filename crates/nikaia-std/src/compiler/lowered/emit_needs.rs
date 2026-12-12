@@ -109,9 +109,9 @@ pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], checks: &[Em
 pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths: &[String], sources: &[&str], files: &mut Vec<String>) -> String {
     let starts = emit_needs_line_starts(rust);
     let mut nika: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    nika.reserve(sources.iter().size_hint().0); for source in sources.iter() {
+    nika.reserve_in(sources.iter().size_hint().0, nikaia_std::block::place::Block); for source in sources.iter() {
         let source = *source;
-        nika.push(emit_needs_line_starts(source));
+        nika.push_in(emit_needs_line_starts(source), nikaia_std::block::place::Block);
     }
     let mut lines: collections::BTreeMap<i64, (i64, i64)> = collections::BTreeMap::new();
     for (generated_at, source_at, unit) in rows.iter() {
@@ -162,7 +162,7 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
         for at in 0..proofs.len() as i64 { if *unsafe { nikaia_std::proven::read(&proofs, (at) as usize) } == *what { index = at; } }
         if index < 0 {
             index = proofs.len() as i64;
-            proofs.push(nikaia_std::block::Text::from(what.to_string()));
+            proofs.push_in(nikaia_std::block::Text::from(what.to_string()), nikaia_std::block::place::Block);
         }
         { use ::core::fmt::Write as _; let _ = rows.write_fmt(format_args!("    ({}, {}, {}),\n", line, column, index)); };
     }

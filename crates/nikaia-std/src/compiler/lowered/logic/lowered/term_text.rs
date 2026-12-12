@@ -40,9 +40,9 @@ pub(crate) fn term_binary(op: &str, a: i64, b: i64, r: i64, arrow: bool, term_of
 
 pub(crate) fn term_joined(op: &str, parts: &[i64], r: i64, arrow: bool, term_of: &mut dyn FnMut(i64) -> SolverTerm) -> String {
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+    written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = nikaia_std::num::value(part);
-        written.push(term_inner(part, r + 1, arrow, &mut &mut *term_of));
+        written.push_in(term_inner(part, r + 1, arrow, &mut &mut *term_of), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(written.join(op))
 }

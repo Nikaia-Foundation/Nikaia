@@ -151,17 +151,17 @@ impl CheckState {
                 owned.push(node_key(leaf));
                 continue;
             }
-            if a_view || literal && ty.is_a_view() { viewed.push(node_key(leaf)); } else if check_arm_is_a_place(leaf) || ty.is_a_view() { return false; } else { made.push(node_key(leaf)); }
+            if a_view || literal && ty.is_a_view() { viewed.push_in(node_key(leaf), nikaia_std::block::place::Block); } else if check_arm_is_a_place(leaf) || ty.is_a_view() { return false; } else { made.push_in(node_key(leaf), nikaia_std::block::place::Block); }
         }
         if made.is_empty() && !owned.is_empty() && !text {
             self.facts.lent_reads.extend(owned);
             return true;
         }
         if (names + owned.len() as i64) == 0 || (unsafe { nikaia_std::proven::add::<i64>(made.len() as i64, owned.len() as i64) }) == 0 { return false; }
-        viewed.reserve(owned.iter().size_hint().0); for node in owned.iter() {
+        viewed.reserve_in(owned.iter().size_hint().0, nikaia_std::block::place::Block); for node in owned.iter() {
             let node = nikaia_std::num::value(node);
             self.facts.lent_reads.insert(node);
-            viewed.push(node);
+            viewed.push_in(node, nikaia_std::block::place::Block);
         }
         for node in viewed.iter() {
             let node = nikaia_std::num::value(node);
@@ -194,7 +194,7 @@ impl CheckState {
             if ends_in_null(check_peeled(leaf)) { continue; }
             let ty = nikaia_std::index::or(self.arm_type_of(leaf), || Ty::Unknown);
             let made = view && ty == text && self.flow.made_element_reads.contains(&node_key(check_peeled(leaf)));
-            if ty == text && self.a_place_of_a_lent_parameter(world, leaf) || world.here.viewed_arms.contains(&node_key(check_peeled(leaf))) || made { lent.push(node_key(leaf)); } else if arm_leaves_a_text_literal(leaf) { literals.push(node_key(check_peeled(leaf))); } else if !views_into_text(&ty, &text) { others_view = false; }
+            if ty == text && self.a_place_of_a_lent_parameter(world, leaf) || world.here.viewed_arms.contains(&node_key(check_peeled(leaf))) || made { lent.push_in(node_key(leaf), nikaia_std::block::place::Block); } else if arm_leaves_a_text_literal(leaf) { literals.push_in(node_key(check_peeled(leaf)), nikaia_std::block::place::Block); } else if !views_into_text(&ty, &text) { others_view = false; }
         }
         if lent.is_empty() || !either && !others_view { return false; }
         if !either {
@@ -253,7 +253,7 @@ impl CheckState {
             }
             let ty = match self.arm_type_of(leaf) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if ty == text && self.a_place_of_a_lent_parameter(world, leaf) { lent.push(node_key(leaf)); } else if arm_leaves_a_text_literal(leaf) {
-                literals.push(node_key(check_peeled(leaf)));
+                literals.push_in(node_key(check_peeled(leaf)), nikaia_std::block::place::Block);
                 views += 1;
             } else if views_into_text(&ty, &text) { views += 1; } else if ty == text { owned += 1; } else if ty == maybe_text {
                 owned += 1;

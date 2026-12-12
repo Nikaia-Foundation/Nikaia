@@ -349,7 +349,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
                 let key = format!("{} {}", *nikaia_std::index::get(&r.row.cols, 0), r.row.constant);
                 if !second.contains_key(nikaia_std::index::as_text(&key)) { second.insert(key, k); }
             }
-            rows.push(r);
+            rows.push_in(r, nikaia_std::block::place::Turn);
         }
         let mut found = false;
         let mut i: i64 = 0;
@@ -362,11 +362,11 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
             let j: i64 = nikaia_std::index::or(second.get(nikaia_std::index::as_text(&(format!("{} {}", x, v)))), || -1);
             if j >= 0 && (column < 0 || x == column) {
                 column = x;
-                values.push(v);
-                ps.push(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })));
-                ns.push(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }, nikaia_std::index::at(j)));
-                p_ids.push(*nikaia_std::index::get(nikaia_std::index::get(&short_id, nikaia_std::index::at(a)), nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })));
-                n_ids.push(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_id, (a) as usize) }, nikaia_std::index::at(j)));
+                values.push_in(v, nikaia_std::block::place::Block);
+                ps.push_in(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })), nikaia_std::block::place::Block);
+                ns.push_in(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_lit, (a) as usize) }, nikaia_std::index::at(j)), nikaia_std::block::place::Block);
+                p_ids.push_in(*nikaia_std::index::get(nikaia_std::index::get(&short_id, nikaia_std::index::at(a)), nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(i, 1) })), nikaia_std::block::place::Block);
+                n_ids.push_in(*nikaia_std::index::get(unsafe { nikaia_std::proven::read(&short_id, (a) as usize) }, nikaia_std::index::at(j)), nikaia_std::block::place::Block);
                 found = true;
             }
         }

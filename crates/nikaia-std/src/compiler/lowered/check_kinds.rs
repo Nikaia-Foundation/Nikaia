@@ -172,9 +172,9 @@ pub(crate) fn kind_callee_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn kind_path_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
+    parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
-        parts.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
+        parts.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join("::"))
 }
@@ -280,10 +280,10 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_type_that_cannot_arrive(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr, arms: &[MatchArm], span: &Span) {
         let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for member in several_errors_of(on) { members.push(member.text()); }
+        for member in several_errors_of(on) { members.push_in(member.text(), nikaia_std::block::place::Block); }
         if members.is_empty() {
             match on {
-                Ty::Named { name, args, .. } => { if args.is_empty() { members.push(nikaia_std::block::Text::from(name.to_string())); } },
+                Ty::Named { name, args, .. } => { if args.is_empty() { members.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } },
                 _ => { },
             }
         }

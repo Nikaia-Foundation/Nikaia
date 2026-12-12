@@ -54,33 +54,33 @@ pub(crate) fn emit_default_ws() -> String { String::from("multispace0") }
 
 pub(crate) fn emit_same_line_function(name: &str, stream: bool) -> String {
     let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    out.push(String::from("#[allow(non_snake_case, dead_code)]\n"));
+    out.push_in(String::from("#[allow(non_snake_case, dead_code)]\n"), nikaia_std::block::place::Block);
     if stream {
-        out.push(format!("fn {}_{}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n", emit_same_line_rule(), name));
-        out.push(String::from("where\n"));
-        out.push(String::from("    B: ::winnow_grammar::rt::Slice,\n"));
-        out.push(String::from("    C: ::winnow_grammar::Ctx,\n"));
-        out.push(String::from("    C::State: ::winnow_grammar::StateOf<::nikaia_std::grammar::LineBreaks>,\n"));
-        out.push(String::from("{\n"));
-        out.push(String::from("    let at = ::winnow::stream::Location::current_token_start(&*i) as i64;\n"));
-        out.push(String::from("    if ::winnow_grammar::StateOf::<::nikaia_std::grammar::LineBreaks>::state(&mut ::winnow_grammar::Ctx::cx_mut(&mut i.state).user_state).began_a_line(at) {\n"));
-        out.push(String::from("        return Err(::winnow_grammar::ParseError::from_stream(&*i));\n"));
-        out.push(String::from("    }\n"));
-        out.push(String::from("    Ok(())\n"));
-        out.push(String::from("}\n"));
+        out.push_in(format!("fn {}_{}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n", emit_same_line_rule(), name), nikaia_std::block::place::Block);
+        out.push_in(String::from("where\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("    B: ::winnow_grammar::rt::Slice,\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("    C: ::winnow_grammar::Ctx,\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("    C::State: ::winnow_grammar::StateOf<::nikaia_std::grammar::LineBreaks>,\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("{\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("    let at = ::winnow::stream::Location::current_token_start(&*i) as i64;\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("    if ::winnow_grammar::StateOf::<::nikaia_std::grammar::LineBreaks>::state(&mut ::winnow_grammar::Ctx::cx_mut(&mut i.state).user_state).began_a_line(at) {\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("        return Err(::winnow_grammar::ParseError::from_stream(&*i));\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("    }\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("    Ok(())\n"), nikaia_std::block::place::Block);
+        out.push_in(String::from("}\n"), nikaia_std::block::place::Block);
         return nikaia_std::block::Text::from(out.join(""));
     }
-    out.push(format!("fn {}_{}<B, S>(i: &mut ::winnow_grammar::rt::Input<B, S>) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n", emit_same_line_rule(), name));
-    out.push(String::from("where\n"));
-    out.push(String::from("    B: ::winnow_grammar::rt::Slice,\n"));
-    out.push(String::from("    S: Clone + ::std::fmt::Debug + ::winnow_grammar::StateOf<::nikaia_std::grammar::LineBreaks>,\n"));
-    out.push(String::from("{\n"));
-    out.push(String::from("    let at = ::winnow::stream::Location::current_token_start(&*i) as i64;\n"));
-    out.push(String::from("    if ::winnow_grammar::StateOf::<::nikaia_std::grammar::LineBreaks>::state(&mut i.state.user_state).began_a_line(at) {\n"));
-    out.push(String::from("        return Err(::winnow_grammar::ParseError::from_input(i));\n"));
-    out.push(String::from("    }\n"));
-    out.push(String::from("    Ok(())\n"));
-    out.push(String::from("}\n"));
+    out.push_in(format!("fn {}_{}<B, S>(i: &mut ::winnow_grammar::rt::Input<B, S>) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n", emit_same_line_rule(), name), nikaia_std::block::place::Block);
+    out.push_in(String::from("where\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    B: ::winnow_grammar::rt::Slice,\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    S: Clone + ::std::fmt::Debug + ::winnow_grammar::StateOf<::nikaia_std::grammar::LineBreaks>,\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("{\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    let at = ::winnow::stream::Location::current_token_start(&*i) as i64;\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    if ::winnow_grammar::StateOf::<::nikaia_std::grammar::LineBreaks>::state(&mut i.state.user_state).began_a_line(at) {\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("        return Err(::winnow_grammar::ParseError::from_input(i));\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    }\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("    Ok(())\n"), nikaia_std::block::place::Block);
+    out.push_in(String::from("}\n"), nikaia_std::block::place::Block);
     nikaia_std::block::Text::from(out.join(""))
 }
 
@@ -255,14 +255,14 @@ impl EmitState {
         let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
         for i in 0..rule.args.len() as i64 {
             let value_ty = host.ty_named(walk, &unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.ty)?;
-            { use ::core::fmt::Write as _; let _ = params.write_fmt(format_args!(", __wg_value{}: {}", i, value_ty)); };
+            { params.write_fmt_in(format_args!(", __wg_value{}: {}", i, value_ty), nikaia_std::block::place::Block); };
             let lent = if self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name))))) { "&" } else { "" };
-            { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("{}__wg_value{}, ", lent, i)); };
+            { handed.write_fmt_in(format_args!("{}__wg_value{}, ", lent, i), nikaia_std::block::place::Block); };
         }
         for j in 0..rule.config.len() as i64 {
             let option_ty = host.ty_named(walk, &unsafe { nikaia_std::proven::read(&rule.config, (j) as usize) }.ty)?;
-            { use ::core::fmt::Write as _; let _ = params.write_fmt(format_args!(", __wg_given{}: ::std::option::Option<{}>", j, option_ty)); };
-            { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("__wg_option{}, ", j)); };
+            { params.write_fmt_in(format_args!(", __wg_given{}: ::std::option::Option<{}>", j, option_ty), nikaia_std::block::place::Block); };
+            { handed.write_fmt_in(format_args!("__wg_option{}, ", j), nikaia_std::block::place::Block); };
         }
         if !viewing {
             out.push(&format!("\n#[doc(hidden)]\n#[allow(non_snake_case, dead_code, clippy::too_many_arguments)]\npub fn {}(__wg_source: ::std::result::Result<::std::string::String, ::std::vec::Vec<u8>>{}, __wg_words: ::std::option::Option<winnow_grammar::InternerContext>) -> impl Iterator<Item = {}<{}, nikaia_std::grammar::ParseError>> {{ ", emit_stream_walk_name(name, &rule_name), params, self.rust_result(), item));
@@ -614,9 +614,9 @@ impl EmitState {
         };
         let mut chosen: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut folds = 0;
-        chosen.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+        chosen.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
             let fold = stream_fold(world, &part.node).is_some() && (!emitting || stream_item_emits(world, &part.node, emitters));
-            chosen.push(fold);
+            chosen.push_in(fold, nikaia_std::block::place::Block);
             if fold { folds += 1; }
         }
         if folds != 1 { return Err(nikaia_std::error::raise(EmitRefused { message: String::from("The compiler can't translate this `@stream` entry: its body has to hold one repetition of a rule, `item*`, `item+`, `item{2,5}` or `list(item, sep)`."), at: Some(rule.span.start as i64) }, &"emit_stream_rule")); }
@@ -640,7 +640,7 @@ impl EmitState {
                 for label in labels.iter() {
                     if !stream_label_used(world, &repeated.node, label) { continue; }
                     let ty = match stream_label_type(world, &walk, &unsafe { nikaia_std::proven::read(&parts, (i) as usize) }.node, label) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(EmitRefused { message: format!("The compiler can't hand `{}` to the repeated rule of this `@stream` entry yet: only a label bound to a rule of the grammar that declares its type.", label), at: Some(rule.span.start as i64) }, &"emit_stream_rule")) };
-                    carried_params.push(format!("{}: {}", label, ty));
+                    carried_params.push_in(format!("{}: {}", label, ty), nikaia_std::block::place::Block);
                     carried_args.push(format!("{} = {}", label, label));
                 }
             }
@@ -1016,15 +1016,15 @@ impl EmitState {
                     }
                     match wire {
                         Some(ref one) => {
-                            names.push(rust_string(one));
-                            read.push(rust_string(one));
-                            slot_of.push(format!("{}", i));
+                            names.push_in(rust_string(one), nikaia_std::block::place::Block);
+                            read.push_in(rust_string(one), nikaia_std::block::place::Block);
+                            slot_of.push_in(format!("{}", i), nikaia_std::block::place::Block);
                         },
-                        None => { names.push(rust_string(&emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name))); },
+                        None => { names.push_in(rust_string(&emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name)), nikaia_std::block::place::Block); },
                     }
                     nothing.push(String::from("None"));
                 }
-                slot_of.push(format!("{}", fields.len() as i64));
+                slot_of.push_in(format!("{}", fields.len() as i64), nikaia_std::block::place::Block);
                 let piece = emit_members_tuple(&slots);
                 let mut held = self.members_held(world, walk, host, key, "__wg_key")?;
                 held.extend(self.members_held(world, walk, host, sep, "__wg_sep")?);
@@ -1051,7 +1051,7 @@ impl EmitState {
                         None => if unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { format!("match f{} {{ Some(Some(v)) => v, _ => None }}", i) } else { format!("match f{} {{ Some(Some(v)) => v, Some(None) => {}, None => {} }}", i, refused, missing) },
                     };
                     if self.is_boxed_field(&owner, &field) { given = format!("nikaia_std::block::Boxed::new({})", given); }
-                    built_fields.push(format!("{}: {}", escaped_name(&field), given));
+                    built_fields.push_in(format!("{}: {}", escaped_name(&field), given), nikaia_std::block::place::Block);
                 }
                 out.push(&format!("{} {{ {} }} }}\n", escaped_name(&owner), nikaia_std::block::Text::from(built_fields.join(", "))));
                 out.push(&format!("\n        rule {}_all{} -> Vec<{}> =\n", rule, params, piece));
@@ -1115,7 +1115,7 @@ impl EmitState {
         let held = self.members_held(world, walk, host, part, prefix)?;
         if !held.is_empty() {
             let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            given.reserve(held.iter().size_hint().0); for one in held.iter() { given.push(format!("{} = {}", one.arg, one.param)); }
+            given.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for one in held.iter() { given.push_in(format!("{} = {}", one.arg, one.param), nikaia_std::block::place::Block); }
             out.push(&format!("{}({}{})", unsafe { nikaia_std::proven::read(&held, (0) as usize) }.callee, nikaia_std::block::Text::from(given.join(", ")), unsafe { nikaia_std::proven::read(&held, (0) as usize) }.options));
             return Ok(());
         }
@@ -1249,14 +1249,14 @@ pub(crate) struct MembersHeld {
 pub(crate) fn members_held_params(held: &[MembersHeld]) -> String {
     if held.is_empty() { return String::from(""); }
     let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    all.reserve(held.iter().size_hint().0); for one in held.iter() { all.push(format!("{}: {}", one.param, one.ty)); }
+    all.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for one in held.iter() { all.push_in(format!("{}: {}", one.param, one.ty), nikaia_std::block::place::Block); }
     format!("({})", nikaia_std::block::Text::from(all.join(", ")))
 }
 
 pub(crate) fn members_held_passed(held: &[MembersHeld]) -> String {
     if held.is_empty() { return String::from(""); }
     let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    all.reserve(held.iter().size_hint().0); for one in held.iter() { all.push(format!("{} = {}", one.param, one.param)); }
+    all.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for one in held.iter() { all.push_in(format!("{} = {}", one.param, one.param), nikaia_std::block::place::Block); }
     format!("({})", nikaia_std::block::Text::from(all.join(", ")))
 }
 
