@@ -70,3 +70,4 @@ together with the specification section and an example test.
 * nikaia build always goes through Cargo (issue-3490)
 * The generated root manifest of a project build is `target/nikaia/build/Cargo.toml`, written before Cargo runs, so a test can read its profile tables after `nikaia build`. (issue-3490)
 * Cargo profiles of program builds (`[profile.dev]`, per-package entries) are written by Rust `Workspace::render` in crates/orchestrator/src/project.rs; only comptime_driver.nika writes its own in Nikaia. (issue-3490)
+* A compiler `.nika` that calls a new `std` fn (a `process::` entry added to `std.contracts` and `runtime/*.nika` in the same change) needs a bootstrap round: the old binary's `lower-std` lowers the runtime first, the build then knows the fn, and a second `lower-std` lowers the compiler file; plan two cycles. (issue-2723)
