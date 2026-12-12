@@ -24,7 +24,7 @@ pub type PointerMut<T> = NonNull<T>;
 /// The header before the first value: at least two words, and a multiple of
 /// the alignment so the values after it stay aligned.
 pub fn header(align: usize) -> usize {
-    align.max(2 * size_of::<usize>())
+    align.max(2 * std::mem::size_of::<usize>())
 }
 
 /// The block for `count` values of `T` and the offset of the first one, or
@@ -104,4 +104,17 @@ impl<T> Address for NonNull<T> {
     fn to_address(self) -> u64 {
         self.as_ptr().expose_provenance() as u64
     }
+}
+
+/// `raw::size_of[T]()`: the bytes one `T` takes in raw memory, the step of
+/// `p.offset(1)` (D16). Rust's `size_of`, as a whole number of the program.
+#[inline(always)]
+pub const fn size_of<T>() -> i64 {
+    std::mem::size_of::<T>() as i64
+}
+
+/// `raw::align_of[T]()`: the alignment `raw::alloc[T]` gives (D16).
+#[inline(always)]
+pub const fn align_of<T>() -> i64 {
+    std::mem::align_of::<T>() as i64
 }

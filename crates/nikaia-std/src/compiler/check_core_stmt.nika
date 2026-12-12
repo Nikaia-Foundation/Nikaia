@@ -485,17 +485,20 @@ fn check_core_stmt_mut_view_of_an_element(
 		Expr::Index { base, .. } => {
 			// **A view of the value behind a pointer** (ADR-pointers-v1 D14)
 			// is one of its place, the pointer unchanged; a `raw::Pointer`
-			// only reads.
-			if check_core_places_a_pointer(state, world, base) != null {
-				if !state.a_change_through_a_reading_pointer(
-					world,
-					value,
-					check_span_at(world, value, span),
-				) {
-					state.facts.mut_view_reads.insert(id_of(value) as i64, "")
+			// only reads. So is a cut of a `raw::PointerMut` the program
+			// computes, `p.offset(n).cast[u8]()[a..<b]` (D15), whose type no
+			// declaration says.
+			if check_core_places_a_pointer(state, world, base) != null
+				|| state.facts.raw_mut_cuts.contains(id_of(base) as i64) {
+					if !state.a_change_through_a_reading_pointer(
+						world,
+						value,
+						check_span_at(world, value, span),
+					) {
+						state.facts.mut_view_reads.insert(id_of(value) as i64, "")
+					}
+					return
 				}
-				return
-			}
 			let path = dotted_path(world, base) ?? return
 			let parts: Vec[ref String] = path.split(".").collect()
 			let root = parts[0].clone()

@@ -1130,6 +1130,7 @@ pub(crate) fn signature_type_variables(signature: &Signature) -> Vec<String> {
         }, || Ty::Unknown);
         check_core_call_variables_in(&result, &mut found);
     }
+    if found.is_empty() { found.reserve(signature.bounds.iter().size_hint().0); for bound in signature.bounds.iter() { found.push(nikaia_std::block::Text::from(bound.0.to_string())); } }
     found
 }
 

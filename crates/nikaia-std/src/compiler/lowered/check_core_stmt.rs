@@ -318,7 +318,7 @@ pub(crate) fn check_core_stmt_mut_view_of_an_element(state: &mut CheckState, wor
     match value {
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            if check_core_places_a_pointer(&state, world, base).is_some() {
+            if check_core_places_a_pointer(&state, world, base).is_some() || state.facts.raw_mut_cuts.contains(&(id_of(base) as i64)) {
                 if !state.a_change_through_a_reading_pointer(world, value, &check_span_at(world, value, span)) { state.facts.mut_view_reads.insert(id_of(value) as i64, String::from("")); }
                 return;
             }

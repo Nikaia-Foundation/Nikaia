@@ -1,0 +1,59 @@
+// A `let mut` cut of a pointer the program computes is written through
+// (ADR-pointers-v1 D15): `p.offset(n).cast[u8]()[a..<b]` is a run of a
+// `raw::PointerMut` though no declaration says its type, so `run[i] = v`,
+// `run[i] += v`, `fill` and `simd::store` change the memory behind it. It
+// was lowered as a reading run, which rustc refused (NK1343).
+use std::raw
+use std::simd
+
+struct Slot {
+	key: i64,
+	value: i64,
+}
+
+struct Table {
+	slots: raw::PointerMut[Slot]?,
+	buckets: i64,
+}
+
+impl Table {
+	/// The control bytes, right after the slots.
+	fn control(ref self, slots: raw::PointerMut[Slot]) -> raw::PointerMut[u8] {
+		unsafe {
+			return slots.offset(self.buckets).cast[u8]()
+		}
+	}
+
+	fn set(mut self, i: i64, tag: u8) {
+		let slots = self.slots ?? return
+		unsafe {
+			let mut ctrl = self.control(slots)[0..<self.buckets + 16]
+			let marks: simd::Fixed[u8, 16] = simd::splat(3)
+			simd::store(ctrl, 1, marks)
+			ctrl[i] = tag
+			ctrl[i + 1] += tag
+		}
+	}
+
+	fn get(ref self, i: i64) -> u8 {
+		let slots = self.slots ?? return 0
+		unsafe {
+			return self.control(slots)[0..<self.buckets + 16][i]
+		}
+	}
+}
+
+fn main() throws {
+	let slots: raw::PointerMut[Slot]? = unsafe { raw::alloc(4) }
+	let base = slots ?? return
+	unsafe {
+		let mut ctrl = base.offset(2).cast[u8]()[0..<32]
+		ctrl.fill(1)
+	}
+	let mut table = Table { slots, buckets: 2 }
+	table.set(3, 7)
+	println(f"{table.get(2)} {table.get(3)} {table.get(4)} {table.get(17)}")
+	unsafe {
+		raw::free(base)
+	}
+}

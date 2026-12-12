@@ -1282,6 +1282,21 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 		result = typed(result_text, variables)
 		borrows = pointed_into(result_text, order)
 	}
+	// **A type parameter only the brackets say** (ADR-pointers-v1 D16,
+	// `raw::size_of[T]() -> i64`) is kept without a bound too: no parameter
+	// and no result names it, so a call fills it from the brackets alone.
+	for declared in parts.declared {
+		if declared.traits.len() > 0 || key.len() == 0 {
+			continue
+		}
+		let mut named = result != null && a_variable_in(result ?? Ty::Unknown, declared.name)
+		for param in params {
+			named = named || a_variable_in(param.1, declared.name)
+		}
+		if !named {
+			bounds.push(a_bound(declared.name, []))
+		}
+	}
 	return Spelling {
 		signature: Signature {
 			bounds: bounds,
@@ -1294,6 +1309,23 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 		borrows: borrows,
 		mutates: receiver_changes,
 		keeps: keeps,
+	}
+}
+
+/// Whether `ty` names the type variable `name` anywhere inside.
+fn a_variable_in(ty: ref Ty, name: ref String) -> bool {
+	return match ty {
+		Ty::Var { name: written, .. } => written == name,
+		Ty::Named { args, .. } => args.iter().any(fn(arg) { a_variable_in(arg, name) }),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { a_variable_in(part, name) }),
+		Ty::Nullable(inner) => a_variable_in(inner, name),
+		Ty::Pointed { item, .. } => a_variable_in(item, name),
+		Ty::Seq { item, .. } => a_variable_in(item, name),
+		Ty::Fn { params, result, .. } => {
+			params.iter().any(fn(param) { a_variable_in(param, name) })
+				|| a_variable_in(result?.clone() ?? Ty::Unknown, name)
+		},
+		else => false,
 	}
 }
 
