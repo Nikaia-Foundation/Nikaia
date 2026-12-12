@@ -1546,6 +1546,20 @@ impl EmitState {
 										bounded = f"{bounded}: ::core::default::Default"
 									}
 								}
+							if walk.specialising == null
+								&& self.emit_kind_tested_by_ref(
+									world,
+									emit_text(world, each.name),
+									args,
+									ret_type,
+									body,
+								) {
+									if bounded.contains(": ") {
+										bounded = f"{bounded} + ?Sized"
+									} else {
+										bounded = f"{bounded}: ?Sized"
+									}
+								}
 							declared.push(bounded)
 						}
 						if has_dsl {
