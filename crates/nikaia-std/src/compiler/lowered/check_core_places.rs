@@ -1591,6 +1591,56 @@ pub(crate) fn check_core_index<H: CheckHost>(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_through_a_pointer(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    match place {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_places_through_a_pointer(state, world, base) },
+        Expr::Index { base, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            let kind: Option<String> = check_core_places_a_pointer(state, world, base);
+            if kind.is_some() { std::convert::identity(kind) } else { check_core_places_through_a_pointer(state, world, base) }
+        },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_a_pointer(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr) -> Option<String> {
+    let ty: Ty = match check_core_places_declared_ty(state, world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match ty.unseen() {
+        Ty::Named { ref name, ref args, .. } if args.len() == 1 && (name == "raw::Pointer" || name == "raw::PointerMut") => Some(nikaia_std::block::Text::from(name.to_string())),
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_declared_ty(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<Ty> {
+    match place {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let named: String = format!("{}", world.words.resolve(name));
+            let local: CheckLocal = match state.binding(&named) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            return Some(local.ty.clone());
+        },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let held: Ty = match check_core_places_declared_ty(state, world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let owner: String = match held.unseen() {
+                Ty::Named { name: ref n, .. } => nikaia_std::block::Text::from(n.to_string()),
+                _ => return None,
+            };
+            let field: String = format!("{}", world.words.resolve(name));
+            let fields: Vec<FieldContract> = match state.fields_of(world, &owner) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            for each in fields.iter() { if each.name == field { return Some(each.ty.clone()); } }
+            return None;
+        },
+        _ => return None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, base: &Expr, index: &Expr, first: &Ty, key: Ty, writing: bool, span: &Span) -> Ty {
     let mut on: Ty = first.clone();
@@ -1622,6 +1672,13 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
             args = a.copy_owned();
         },
         _ => { return Ty::Unknown; },
+    }
+    if (name == "raw::Pointer" || name == "raw::PointerMut") && args.len() == 1 && !written_range {
+        let at = check_span_at(world, expr, span);
+        state.a_pointer_operation_outside_unsafe(&written_expression(world.words, expr), &at);
+        state.number_asked(world, index, &check_core_places_named("i64"), span, false);
+        state.facts.raw_indices.insert(id_of(base) as i64);
+        return (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone();
     }
     if state.opaque_handles.contains(nikaia_std::index::as_text(&name)) {
         state.a_handle_has_nothing_inside(&name, "an index", span);

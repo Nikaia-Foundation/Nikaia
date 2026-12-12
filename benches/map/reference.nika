@@ -146,15 +146,11 @@ impl Table[K: Key + Eq + Clone, V] {
 		return index
 	}
 
-	/// Whether bucket `index` holds `key`: the pair is moved out to compare
-	/// and put back (ADR-pointers-v1 D13).
+	/// Whether bucket `index` holds `key`, compared in place (ADR-pointers-v1
+	/// D14).
 	fn holds(ref self, slots: raw::PointerMut[Slot[K, V]], index: i64, key: ref K) -> bool {
 		unsafe {
-			let at = slots.offset(index)
-			let pair = at.read()
-			let same = pair.key == key
-			at.write(pair)
-			return same
+			return slots[index].key == key
 		}
 	}
 
@@ -220,9 +216,7 @@ impl Table[K: Key + Eq + Clone, V] {
 		let slots = self.slots ?? return
 		if found >= 0 {
 			unsafe {
-				let at = slots.offset(found)
-				let pair = at.read()
-				at.write(Slot { key: pair.key, value: plus(pair.value, value) })
+				slots[found].value = plus(slots[found].value, value)
 			}
 			return
 		}
@@ -334,15 +328,11 @@ impl Table[K: Key + Eq + Clone, V] {
 			}
 			let mut settled = false
 			while !settled {
-				let pair = unsafe { slots.offset(at).read() }
-				let hash = pair.key.hash64()
+				let hash = unsafe { slots[at].key.hash64() }
 				let index = self.insert_index(hash)
 				let probe = (hash & (self.mask as u64)) as i64
 				if ((at - probe) & self.mask) / 16 == ((index - probe) & self.mask) / 16 {
 					self.set_ctrl(at, tag_of(hash))
-					unsafe {
-						slots.offset(at).write(pair)
-					}
 					settled = true
 				} else {
 					let previous = self.ctrl[index]
@@ -350,14 +340,14 @@ impl Table[K: Key + Eq + Clone, V] {
 					if previous == 0xFF {
 						self.set_ctrl(at, 0xFF)
 						unsafe {
-							slots.offset(index).write(pair)
+							slots.offset(index).write(slots.offset(at).read())
 						}
 						settled = true
 					} else {
 						unsafe {
-							let other = slots.offset(index).read()
+							let pair = slots.offset(at).read()
+							slots.offset(at).write(slots.offset(index).read())
 							slots.offset(index).write(pair)
-							slots.offset(at).write(other)
 						}
 					}
 				}

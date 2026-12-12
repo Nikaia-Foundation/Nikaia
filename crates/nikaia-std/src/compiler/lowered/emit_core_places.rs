@@ -383,6 +383,17 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_raw_place<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        out.push("(*(");
+        self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
+        out.push(").as_ptr().add((");
+        if only_literals(index) { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)?; } else { self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?; }
+        out.push(") as usize))");
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_index<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let taken: Option<String> = match self.facts.taken_parts.get(&node_key(node)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -393,6 +404,10 @@ impl EmitState {
             if stand_in == "" { out.push("std::mem::take(&mut "); } else { out.push("std::mem::replace(&mut "); }
             self.emit_core_index(world, walk, out, host, node, base, index, depth, flow.place(), scope)?;
             if stand_in == "" { out.push(")"); } else { out.push(&format!(", {})", stand_in)); }
+            return Ok(());
+        }
+        if self.facts.raw_indices.contains(&node_key(base)) {
+            self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)?;
             return Ok(());
         }
         if !flow.in_a_place {
