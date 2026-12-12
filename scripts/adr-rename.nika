@@ -86,7 +86,6 @@ fn rename_table(text: String) -> Vec[Move] throws {
 		if left == null || right == null {
 			eprintln(f"table line {n}: not `OLD [Dn] -> NEW [Dn]`: {line}")
 			process::exit(2)
-			return out
 		}
 		let old = (left.group(1) ?? return out).text().clone()
 		let new = (right.group(1) ?? return out).text().clone()
