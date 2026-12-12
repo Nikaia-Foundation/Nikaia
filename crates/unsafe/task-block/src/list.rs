@@ -133,7 +133,15 @@ pub(crate) fn grow_in_place<T>(items: &mut PlacedVec<T, Address>, more: usize) {
 #[inline(never)]
 #[track_caller]
 fn grown_here<T>(ptr: *mut T, len: usize, capacity: usize, more: usize) -> (*mut T, usize) {
-    grown(ptr, len, capacity, Where::of(ptr, capacity), more)
+    // A `Vec` with room grows, never allocates afresh, and [`Address`]'s
+    // growth asks the address itself: asking it here first as well
+    // (`Where::of`) looked twice (#3596). Only an empty one reads its mark.
+    if capacity == 0 {
+        let at = Where::marked(ptr).unwrap_or(Where::Outside);
+        grown(ptr, len, capacity, at, more)
+    } else {
+        grown(ptr, len, capacity, Address, more)
+    }
 }
 
 /// **Room for `more` in the place the build tells** (D19), through

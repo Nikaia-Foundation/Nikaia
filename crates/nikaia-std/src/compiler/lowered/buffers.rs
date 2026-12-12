@@ -3110,7 +3110,7 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, args: &[Expr]
         if parts.len() != 2 { continue; }
         let place = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) });
         let k = parameter_index(contract, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
-        if place < 0 || k < 0 || place >= args.len() as i64 || k >= args.len() as i64 { continue; }
+        if place < 0 || k < 0 || place == k || place >= args.len() as i64 || k >= args.len() as i64 { continue; }
         if !lends_in(contract, k, &copying) { continue; }
         if !makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }) {
             if k < each.len() as i64 {

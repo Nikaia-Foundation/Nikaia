@@ -1552,10 +1552,10 @@ pub grammar Yaml {
 	// proved by the guard before it.
 	// `k` is the node's tag: a core tag that fixes a kind other than a string
 	// reads the text between the quotes as that kind, its shape checked by
-	// `mistagged` once the document is read.
+	// `tags_fit` once the document is read.
 	rule Double(n: i64, k: TagKind) -> Node =
 		a:here "\"" s:text((not("\"") not("\\") not("\n") any)*) "\"" b:here if(scalar_fits(k), "a scalar its tag fits") -> {
-			let v = match resolve(k, s, false) {
+			let v = match tag_fixed(k, s) {
 				Kind::Null => Value::Null
 				Kind::True => Value::Bool(true)
 				Kind::False => Value::Bool(false)
@@ -1585,7 +1585,7 @@ pub grammar Yaml {
 			for p in parts {
 				d.push_str(p)
 			}
-			let v = match resolve(k, s, false) {
+			let v = match tag_fixed(k, s) {
 				Kind::Null => Value::Null
 				Kind::True => Value::Bool(true)
 				Kind::False => Value::Bool(false)
@@ -1716,7 +1716,7 @@ pub grammar Yaml {
 	// `c-single-quoted`: `''` is a quote.
 	rule Single(n: i64, k: TagKind) -> Node =
 		a:here "'" s:text(SingleChar(n)*) "'" b:here if(scalar_fits(k), "a scalar its tag fits") -> {
-			let v = match resolve(k, s, false) {
+			let v = match tag_fixed(k, s) {
 				Kind::Null => Value::Null
 				Kind::True => Value::Bool(true)
 				Kind::False => Value::Bool(false)
@@ -1746,13 +1746,15 @@ pub grammar Yaml {
 		| "\n" Empty* Indent(n) -> { }
 		| (not("'") not("\n") any)+ -> { }
 
-	// A plain scalar, resolved by the core schema. In flow the flow
-	// indicators end it; `multi` lets it go on over lines indented past `n`.
-	// `k` is the node's tag: a core tag fixes the kind, its shape checked
-	// by `mistagged`; no tag, or another, resolves by the core schema.
+	// A plain scalar. In flow the flow indicators end it; `multi` lets it
+	// go on over lines indented past `n`. `k` is the node's tag: a core tag
+	// fixes the kind, its shape checked by `tags_fit`; with no tag, or
+	// another, it is a string here, and `documents` resolves it by the core
+	// schema, once, in the walk that checks the tags (`settled`), so that
+	// `Yaml::events`, which needs no kind, resolves none (#3196).
 	rule Plain(n: i64, flow: bool, multi: bool; k: TagKind = TagKind::Untagged) -> Node =
 		a:here s:text(PlainFirst(flow) PlainMore(n, flow, multi)*) b:here if(scalar_fits(k), "a scalar its tag fits") -> {
-			let v = match resolve(k, s, true) {
+			let v = match tag_fixed(k, s) {
 				Kind::Null => Value::Null
 				Kind::True => Value::Bool(true)
 				Kind::False => Value::Bool(false)
@@ -1915,7 +1917,7 @@ fn fits(k: TagKind, s: String) -> bool sync {
 
 // Whether a scalar may carry the tag: any but a collection's. Whether a
 // flow scalar's text fits a core tag is checked once the document is read
-// (`mistagged`), so that a mismatch is an error of its own kind at the
+// (`tags_fit`), so that a mismatch is an error of its own kind at the
 // scalar, not a syntax error where the grammar gave up.
 fn scalar_fits(k: TagKind) -> bool sync {
 	return match k {
@@ -2055,17 +2057,15 @@ fn fits_node(k: TagKind, v: ref Node) -> bool sync {
 	}
 }
 
-// What a scalar's text is, by its tag `k` (D5): a core tag fixes the kind;
-// with none, or another, a plain scalar resolves by the core schema and a
-// quoted one is a string.
-fn resolve(k: TagKind, s: String, plain: bool) -> Kind sync {
+// What a scalar's tag `k` makes of its text `s` (D5): a core tag fixes the
+// kind; with none, or another, it is a string as the grammar reads it, and
+// a plain one is resolved by the core schema in `documents` (`settled`).
+fn tag_fixed(k: TagKind, s: String) -> Kind sync {
 	return match k {
 		TagKind::Null => Kind::Null
 		TagKind::Bool => if is_true(s) { Kind::True } else { Kind::False }
 		TagKind::Int => Kind::Int
 		TagKind::Float => Kind::Float
-		TagKind::Untagged => if plain { plain_kind(s) } else { Kind::Str }
-		TagKind::Other => if plain { plain_kind(s) } else { Kind::Str }
 		else => Kind::Str
 	}
 }
@@ -2377,6 +2377,17 @@ pub struct Documents {
 // (`!!bool str`, D5) fails at the scalar. The first failure fails the whole
 // stream; `read` gives the documents before it too.
 pub fn documents(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Document] sync throws {
+	let mut docs = parsed(input, limits)
+	for mut d in docs {
+		tags_fit(input, d.directives, d.root)
+	}
+	return docs
+}
+
+// The stream's documents as the grammar reads them, within `limits`: no tag
+// checked and no plain scalar resolved yet, which the caller's walk does
+// (`documents`' `tags_fit`, `load`'s `Loader::resolved`, #3194).
+fn parsed(input: ref Bytes, limits: Limits) -> Vec[Document] sync throws {
 	if input.len() as i64 > limits.bytes {
 		throw error_at(
 			input,
@@ -2386,13 +2397,9 @@ pub fn documents(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Doc
 		)
 	}
 	let depth = limits.depth
-	let docs = Yaml::stream(input, limits) catch {
+	return Yaml::stream(input, limits) catch {
 		throw syntax_error(input, f"{error}", depth)
 	}
-	for d in docs {
-		tags_fit(input, d.directives, d.root)
-	}
-	return docs
 }
 
 // The stream's documents as `documents` reads them, up to the first that
@@ -2456,21 +2463,36 @@ fn is_marker_at(input: ref Bytes, i: i64) -> bool sync {
 // Fails at the first scalar of a document's tree, in the order it is
 // written, whose text does not fit its core tag (D5). A block scalar's
 // content is checked by the grammar, which knows its indentation and
-// chomping.
-fn tags_fit(input: ref Bytes, ds: ref Vec[Dir], n: ref Node) sync throws {
+// chomping. A plain scalar with no core tag, a string as the grammar read
+// it, is resolved here by the core schema (`settled`), once (#3196).
+fn tags_fit(input: ref Bytes, ds: ref Vec[Dir], mut n: Node) sync throws {
 	match n.value {
 		Value::Seq(items) => {
-			for x in items {
+			for mut x in items {
 				tags_fit(input, ds, x)
 			}
 		}
 		Value::Map(entries) => {
-			for x in entries {
+			for mut x in entries {
 				tags_fit(input, ds, x.key)
 				tags_fit(input, ds, x.value)
 			}
 		}
+		else => leaf_fits(input, ds, n)
+	}
+}
+
+// A scalar's part of `tags_fit`, which `load` runs in its own walk: a plain
+// scalar the grammar read as a string resolved (`settled`), any other scalar
+// whose text does not fit its core tag an `InvalidTagged` error.
+fn leaf_fits(input: ref Bytes, ds: ref Vec[Dir], mut n: Node) sync throws {
+	match n.value {
+		Value::Seq(_) => {}
+		Value::Map(_) => {}
 		Value::Alias(_) => {}
+		Value::Str(s) => if s.style == Style::Plain {
+			settled(ds, n)
+		}
 		else => {
 			let k = tag_kind(ds, n.tag)
 			let block = n.style == Style::Literal || n.style == Style::Folded
@@ -2478,6 +2500,34 @@ fn tags_fit(input: ref Bytes, ds: ref Vec[Dir], n: ref Node) sync throws {
 				throw invalid_tagged(input, n, core_name(k))
 			}
 		}
+	}
+}
+
+// A plain scalar the grammar read as a string: with no tag, or one that is
+// no core tag, what its text is by the core schema (D5); any other tag (`!`,
+// `!!str`) keeps it a string. Its text fits either way.
+fn settled(ds: ref Vec[Dir], mut n: Node) sync {
+	let k = tag_kind(ds, n.tag)
+	if k != TagKind::Untagged && k != TagKind::Other {
+		return
+	}
+	match plain_kind(n.raw) {
+		Kind::Null => {
+			n.value = Value::Null
+		}
+		Kind::True => {
+			n.value = Value::Bool(true)
+		}
+		Kind::False => {
+			n.value = Value::Bool(false)
+		}
+		Kind::Int => {
+			n.value = Value::Int(n.raw)
+		}
+		Kind::Float => {
+			n.value = Value::Float(n.raw)
+		}
+		Kind::Str => {}
 	}
 }
 
@@ -2548,10 +2598,12 @@ struct Loader {
 // is `tag:example.com,2000:foo`, `!!str` is `tag:yaml.org,2002:str`, a local
 // `!x` and the non-specific `!` stay. The handles are presentation and are not
 // kept. The nodes the aliases produce in a document may not exceed ten times its own
-// nodes plus `limits.alias_nodes`, checked before each copy (D8).
+// nodes plus `limits.alias_nodes`, checked before each copy (D8). Once the
+// stream parses, its first error in the order it is written fails it, a
+// scalar that does not fit its core tag (D5) among them.
 pub fn load(input: ref Bytes; limits: Limits = default_limits()) -> Vec[Node] sync throws {
 	let alias_nodes = limits.alias_nodes
-	let mut docs = documents(input; limits: limits)
+	let mut docs = parsed(input, limits)
 	let mut out: Vec[Node] = []
 	for d in docs.drain() {
 		let mut ld = Loader {
@@ -2584,6 +2636,9 @@ fn load_error(input: ref Bytes, start: u32, kind: ErrorKind, message: String) ->
 impl Loader {
 	// A node with its aliases replaced, its anchor recorded for the aliases
 	// after it.
+	// A scalar is checked against its core tag and a plain one resolved here,
+	// as `documents`' `tags_fit` does, so that `load` walks the tree once
+	// (#3194).
 	fn resolved(ref mut self, n: Node, input: ref Bytes) -> Node sync throws {
 		let name = match n.value {
 			Value::Alias(a) => a
@@ -2592,6 +2647,8 @@ impl Loader {
 		if name != "" {
 			return self.expansion(name, n.start, input)
 		}
+		let mut n = n
+		leaf_fits(input, self.directives, n)
 		let before = self.made
 		let anchor = n.anchor
 		if anchor != null {
@@ -2971,7 +3028,9 @@ pub enum EventKind {
 // resolved to its full name by the document's directives (`!!int` is
 // `tag:yaml.org,2002:int`, a verbatim `!<t>` is `t`); `style` and `value` a
 // scalar's as written (`Node.raw`), and `text` a `Value::Str`'s value through
-// `text()` (null for every other event); `value` is an alias's name; `""` and
+// `text()` (null for every other event; `Yaml::events` resolves no plain
+// scalar, so there every plain one without a core tag that fixes its kind
+// has its `text`, `1` and `true` too, #3196); `value` is an alias's name; `""` and
 // `Plain` elsewhere. An event views its input (ADR-grammar-typed-read-v2 D7,
 // #2834): `anchor` and `value` are the tree's views of it, so an event lives
 // as long as the input it was read from, and nothing is copied for it.

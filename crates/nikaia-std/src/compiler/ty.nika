@@ -1994,7 +1994,8 @@ pub struct FnContract {
 	pub returns: String,
 	/// **Views of a parameter kept in a place another parameter holds**
 	/// (ADR-tether-v1 D27): `v:s` where a view of `s` is pushed, inserted or
-	/// assigned into `mut v`'s place, `self:s` into the receiver's. Worked
+	/// assigned into `mut v`'s place, `self:s` into the receiver's; `v:v`
+	/// where a view `v` holds goes back into its own place. Worked
 	/// out from the body for this unit's own functions; not spelled.
 	pub stores: Vec[String],
 	/// **Parameters of this unit's own method lowered by value though the
