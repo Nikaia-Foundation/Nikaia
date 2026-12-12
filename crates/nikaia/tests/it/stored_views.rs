@@ -85,7 +85,7 @@ fn no_program_in_the_repository_keeps_a_naked_view() {
             let name = path.display().to_text();
             let own = Ledger::infer(&parsed);
             let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-            for finding in nikaia::views::check(&parsed, &own, &library) {
+            for finding in nikaia::views::check(&parsed, &own, &library, &Default::default()) {
                 reported.push_str(&nikaia::diagnostics::render_finding(
                     &finding, &name, &source,
                 ));

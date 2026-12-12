@@ -188,12 +188,12 @@ pub(crate) fn views_stored_in(asked: &Asked<'_, '_, '_>, package: &ResultPackage
     in_source_order(&round)
 }
 
-pub fn views_checked(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool) -> Vec<Finding> { views_checked_in(asked, &result_package(asked), items, &mut *own_buffer) }
+pub fn views_checked(asked: &Asked<'_, '_, '_>, lets: &collections::BTreeMap<i64, Ty>, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool) -> Vec<Finding> { views_checked_in(asked, &result_package(asked), lets, items, &mut *own_buffer) }
 
-pub fn views_checked_in(asked: &Asked<'_, '_, '_>, package: &ResultPackage, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool) -> Vec<Finding> {
+pub fn views_checked_in(asked: &Asked<'_, '_, '_>, package: &ResultPackage, lets: &collections::BTreeMap<i64, Ty>, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool) -> Vec<Finding> {
     let mut out: Vec<Finding> = vec![];
     for stored in views_stored_in(asked, package, items, &mut *own_buffer) { if !stored.carried { out.push(finding(&stored)); } }
-    rsrc_findings(asked, package, items, &mut *own_buffer, &mut out);
+    rsrc_findings(asked, package, lets, items, &mut *own_buffer, &mut out);
     out
 }
 
@@ -1537,6 +1537,7 @@ pub(crate) struct ResultSrcFlow {
     pub(crate) annotated: collections::BTreeMap<String, Type>,
     pub(crate) matched: collections::BTreeMap<String, Type>,
     pub(crate) built: collections::BTreeMap<String, Type>,
+    pub(crate) library: collections::BTreeMap<String, String>,
     pub(crate) places: collections::BTreeSet<String>,
     pub(crate) stores: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub(crate) grown: collections::BTreeSet<String>,
@@ -1636,7 +1637,7 @@ pub(crate) fn rsrc_all_loose(entries: &collections::BTreeSet<String>) -> collect
 
 pub(crate) fn rsrc_flow(at: &Span) -> ResultSrcFlow {
     let env: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    ResultSrcFlow { env, ways: vec![], at: Span { start: at.start, end: at.end }, depth: 0, inner: rsrc_none(), shadow: rsrc_none(), annotated: collections::BTreeMap::new(), matched: collections::BTreeMap::new(), built: collections::BTreeMap::new(), places: rsrc_none(), stores: collections::BTreeMap::new(), grown: rsrc_none(), held: rsrc_none() }
+    ResultSrcFlow { env, ways: vec![], at: Span { start: at.start, end: at.end }, depth: 0, inner: rsrc_none(), shadow: rsrc_none(), annotated: collections::BTreeMap::new(), matched: collections::BTreeMap::new(), built: collections::BTreeMap::new(), library: collections::BTreeMap::new(), places: rsrc_none(), stores: collections::BTreeMap::new(), grown: rsrc_none(), held: rsrc_none() }
 }
 
 pub(crate) fn rsrc_shadow(asked: &Asked<'_, '_, '_>, here: &Here, name: &str, flow: &mut ResultSrcFlow) { if variable_type(asked, here, name).is_some() { flow.shadow.insert(nikaia_std::block::Text::from(name.to_string())); } }
@@ -1904,7 +1905,7 @@ pub(crate) fn rsrc_maybe(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rsrc_field(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, base: &Expr, name: &str, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let inner = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, base, flow);
-    if rsrc_library_position(unit, asked, here, base, name) { return rsrc_none(); }
+    if rsrc_library_position(unit, asked, here, &flow, base, name) { return rsrc_none(); }
     let hidden = rsrc_type(unit, asked, here, &flow, base);
     if hidden.is_none() && rsrc_root_name(asked, base).is_some() && !is_self(asked, base) { return rsrc_out_of(name, &inner); }
     let declared = match field_type(unit, asked, here, base, name) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_out_of(name, &inner) };
@@ -1919,10 +1920,20 @@ pub(crate) fn rsrc_field(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
     rsrc_out_of(name, &inner)
 }
 
-pub(crate) fn rsrc_library_position(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, base: &Expr, name: &str) -> bool {
-    let ty = match type_of(unit, asked, here, base) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if ty.is_view || !ty.generics.is_empty() { return false; }
-    let described = match *nikaia_std::index::get(&asked.library.types, asked.names.resolve(ty.name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+pub(crate) fn rsrc_library_position(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, flow: &ResultSrcFlow, base: &Expr, name: &str) -> bool {
+    let mut named: Option<String> = match base {
+        Expr::Variable(local, _) => { let local = *local; match *nikaia_std::index::get(&flow.library, asked.names.resolve(local)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } },
+        _ => None,
+    };
+    if named.is_none() {
+        let ty = match rsrc_local_type(asked, flow, base) { Some(__nikaia_value) => __nikaia_value, None => match rsrc_type(unit, asked, here, flow, base) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+        if ty.is_view || !ty.generics.is_empty() { return false; }
+        named = Some(nikaia_std::block::Text::from(asked.names.resolve(ty.name).to_string()));
+    }
+    let described = match *nikaia_std::index::get(&asked.library.types, &(match named { Some(__nikaia_value) => __nikaia_value, None => return false })) { Some(__nikaia_value) => __nikaia_value, None => return false };
     for field in described.fields.iter() {
         if field.name == name {
             return match &field.ty {
@@ -2174,6 +2185,7 @@ pub(crate) fn rsrc_block(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
                 for name in names.iter() {
                     let name = *name;
                     flow.built.remove(nikaia_std::index::as_text(&(asked.names.resolve(name))));
+                    flow.library.remove(nikaia_std::index::as_text(&(asked.names.resolve(name))));
                 }
                 if names.len() == 1 && ty.is_some() {
                     let annotation = match ty { Some(__nikaia_value) => __nikaia_value, None => return tail };
@@ -2187,7 +2199,12 @@ pub(crate) fn rsrc_block(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, kn
                     };
                     if found.is_some() {
                         let written = tier_written_type(nikaia_std::index::or(found.as_ref(), || &Ty::Unknown), asked.names);
-                        if written.is_some() { flow.annotated.insert(local, match written { Some(__nikaia_value) => __nikaia_value, None => return tail }); }
+                        if written.is_some() { flow.annotated.insert(local, match written { Some(__nikaia_value) => __nikaia_value, None => return tail }); } else {
+                            match nikaia_std::index::or(found, || Ty::Unknown) {
+                                Ty::Named { ref name, ref args, view } => { if !view && args.is_empty() && name.contains("::") { flow.library.insert(local, nikaia_std::block::Text::from(name.to_string())); } },
+                                _ => { },
+                            }
+                        }
                     }
                     match value {
                         Expr::StructLit { name, .. } => {
@@ -3129,8 +3146,9 @@ pub(crate) fn rsrc_returns_text(params: &[String], reach: &collections::BTreeSet
     nikaia_std::block::Text::from(parts.join(", "))
 }
 
-pub(crate) fn rsrc_findings(asked: &Asked<'_, '_, '_>, package: &ResultPackage, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool, out: &mut Vec<Finding>) {
-    let unit = plain_unit(package, package_borrowing_types(asked, items), view_fields(asked.names, items));
+pub(crate) fn rsrc_findings(asked: &Asked<'_, '_, '_>, package: &ResultPackage, lets: &collections::BTreeMap<i64, Ty>, items: &[Spanned<Item>], own_buffer: &mut impl FnMut(&Expr) -> bool, out: &mut Vec<Finding>) {
+    let mut unit = plain_unit(package, package_borrowing_types(asked, items), view_fields(asked.names, items));
+    unit.lets = lets.copy_owned();
     let mut known: collections::BTreeMap<String, ResultSrcKnown> = collections::BTreeMap::new();
     rsrc_solve(&unit, asked, items, &mut *own_buffer, &mut known, out);
 }
