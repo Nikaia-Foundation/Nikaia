@@ -12,5 +12,4 @@ fn main() throws {
     seen.insert("n", n + 1)
     println(f"{seen.len()} {n + 1}")
     p::exit(0)
-    println("not reached")
 }
