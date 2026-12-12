@@ -1,0 +1,50 @@
+// scripts/raw_sink_variants.nika rewrites each part a test expects NK1308
+// on (bound to a name first, handed through a helper, passed through a
+// call, an f-string split into `+`) and moves each path guard to another
+// value; each variant must still draw NK1308 (#2730, ADR-raw-sinks-1).
+// Run on one test, copied with the script into a scratch directory, so the
+// variants it writes under `target/raw-sink-variants/` lie there.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+// The repository: a test program runs in `tests/compiler`, two below the
+// root; `.` where it is run from the root.
+fn root() -> String throws {
+	return if fs::exists("scripts/drive.nika", fs::Root::Dir(".")) { "." } else { "../.." }
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = fs::scratch()
+	let base = f"{dir.path().display()}"
+	let from = fs::Root::Dir(repo)
+	fs::write(
+		"raw_sink_variants.nika",
+		dir,
+		fs::read_to_string("scripts/raw_sink_variants.nika", from),
+	)
+	fs::create_dir("tests/compiler/tests", dir; recursive: true)
+	let name = "tests/compiler/tests/a_join_under_a_root_from_outside_stays_a_raw_sink"
+	fs::write(f"{name}.nika", dir, fs::read_to_string(f"{name}.nika", from))
+	fs::write(f"{name}.stderr", dir, fs::read_to_string(f"{name}.stderr", from))
+	let out = process::run(
+		nikaia,
+		[
+			"run",
+			"raw_sink_variants.nika",
+			"--",
+			"--test",
+			"a_join_under_a_root_from_outside_stays_a_raw_sink",
+		];
+		dir: base,
+	)
+	print(out.stdout)
+	println(f"exit {out.code}")
+}

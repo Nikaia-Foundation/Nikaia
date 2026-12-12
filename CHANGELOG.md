@@ -8,6 +8,34 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1714] — 2026-12-12
+
+**Builders' changes (#3194, #3196)**
+- yaml: `load` checks tags and resolves plain scalars in its own walk instead of a second walk over the tree (load large 1.4 % fewer instructions); its first error as written now wins over a later tag mismatch.
+- yaml: `Yaml::events` no longer resolves plain scalars by the core schema (events large 3.8 % fewer instructions); a `mut` parameter may assign its own view fields into one another (was NK1343).
+
+## [0.0.1713] — 2026-12-12
+
+**Builders' changes (#2522, #2730)**
+- A pub function's assert on a raw-sink predicate is its precondition: an `assert(html::is_plain(p))` leading a pub function whose `p` reaches `html::Raw` is asked at each call as the sink, so an unguarded outside value is NK1308 at the call (refused under `raw-sinks = "warn"` too) and a literal or a guarded caller builds (ADR-raw-sinks-1 D6, #2522).
+- check: reading a field through `?.` of an optional member whose type copies (`m.trust?.stdin`) no longer moves the member
+- std gains process::shells, runners, is_shell, is_runner, runner_options and runner_operand, the list of ADR-raw-sinks-1 D19; the prover check comes later
+- Tools: prover_fuzz.nika runs generated loop programs at off and at on to find wrong proofs, and raw_sink_variants.nika checks that rewrites of each NK1308 test stay refused (#2730)
+
+## [0.0.1712] — 2026-12-12
+
+**Builders' changes (#2417, #2496, #2521, #2703, #2835, #2879, #2883)**
+- yaml: `text()` no longer copies a double-quoted scalar's decoded value; its result keeps the scalar (breaking). The bench table: events 0.56-1.01 and load 0.67-1.05 times saphyr with checks off.
+- A typed grammar read keeps a string without escapes as a view of the input and decodes one with escapes into text of its own (ADR-grammar-typed-read-v1 D5): a struct field read by `members[S]` is a view, or either per value where a decoding arm stands beside the view; a rule whose `String` result has both a view arm and a decoding arm builds instead of drawing NK1104.
+- A grammar entry called with an input made in the call (`G::entry(Bytes(...))`, `G::entry(f"...")`) whose result views the input builds: the input is kept beside the call.
+- A text takes no brackets: `t[a..<b]`, its ends and a literal's length included, is NK1214 and the help names `before`, `after` and `between`; the ADR-320 D5 number trail is removed (ADR-374 D3)
+- Grammar engine pinned to winnow-grammar a310181: a stream lends its context to each step and short streams allocate less; 20 000 short `@stream` parses take 87 % fewer instructions, deep.yaml as before (+0.06 %), the compiler's parser 0.67 % fewer.
+- Changed: `for e in G::entry(input)` over a `@stream` entry runs its body inside the parser's walk, with no thread or channel; `return`, `throw`, `break` and `continue` work in it as in any loop (yaml-deep's stream walk 188.8M to 176.0M instructions). Fixed: a call to a function that fails in two ways, from one that fails in those and more, no longer fails to compile.
+- An emitting `@stream` entry whose item type can view the input no longer fails rustc with "missing lifetime specifier" on its item rule.
+- A text field of a lent struct parameter, of a `for` binding over a lent list or of `ns[0]`, put into a struct literal that is handed back or pushed into a `mut` parameter, is a view of the parameter again: `fn walk(n: Node, mut out: Vec[Event]) { out.push(Event { value: n.raw }) }` lowers to `fn walk<'a>(n: &'a Node, out: &mut Vec<Event<'a>>)` with no copy (ADR-views-v4 D5, D16, D32)
+- The yaml package parses its input as text after one UTF-8 check (`@text`), with no second check per scalar, key or tag: 3.5 % fewer instructions loading the large benchmark input, 0.9 % fewer for its event stream.
+- A `@text` grammar's positions read with `p.bytes()` in a `@stream` walk count from the start of the input, also in the later steps.
+
 ## [0.0.1711] — 2026-12-12
 
 **A function value's never result is read in place**

@@ -188,6 +188,7 @@ fn comptime_turn_function(
 	let push = Expr::MethodCall {
 		receiver: Expr::Variable(kept, fresh_id()),
 		method: intern("push"),
+		types: [],
 		args: [pushed],
 		config: [],
 		id: fresh_id(),
@@ -282,6 +283,7 @@ fn comptime_turn_call(
 	return Expr::MethodCall {
 		receiver: called,
 		method: intern("remove"),
+		types: [],
 		args: [Expr::LitInt { value: 0, negative: false, id: fresh_id() }],
 		config: [],
 		id: fresh_id(),
@@ -452,7 +454,7 @@ pub fn comptime_drop_readers(
 	let mut kept: Vec[Spanned[Item]] = []
 	for item in items.drain() {
 		match item.node {
-			Item::Impl { trait_name, target, methods, words: said } => {
+			Item::Impl { trait_name, target, methods, words: said, bounds } => {
 				let mut left: Vec[Spanned[Item]] = []
 				for method in methods {
 					if comptime_reads_any(words, method.node, gone) {
@@ -466,6 +468,7 @@ pub fn comptime_drop_readers(
 					target: target,
 					methods: left,
 					words: said,
+					bounds: bounds,
 				}
 				kept.push(Spanned {
 					node: node,
@@ -1020,7 +1023,7 @@ pub fn comptime_without_foreign(
 	for item in items.drain() {
 		match item.node {
 			Item::Extern { .. } => {},
-			Item::Impl { trait_name, target, methods, words: said } => {
+			Item::Impl { trait_name, target, methods, words: said, bounds } => {
 				let owner = f"{a_symbols_text(words, target.name)}::"
 				let whole = methods.len()
 				let mut left = methods
@@ -1036,6 +1039,7 @@ pub fn comptime_without_foreign(
 					target: target,
 					methods: left,
 					words: said,
+					bounds: bounds,
 				}
 				kept.push(Spanned {
 					node: node,

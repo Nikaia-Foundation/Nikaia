@@ -1292,6 +1292,17 @@ fn check_core_call_named_call[H: CheckHost](
 	filled: bool,
 ) -> Ty sync {
 	check_core_call_names(state, world, func, name, args, span)
+	// **Raw memory is made and given back inside `unsafe`** (ADR-pointers-v1
+	// D2, D7), and the emitter writes the block's header around the call.
+	if name == "raw::alloc" || name == "raw::free" {
+		state.a_pointer_operation_outside_unsafe(name, span)
+		// `raw::alloc[T](count)`: the emitter calls the path its type fills.
+		let called = match func {
+			Expr::Index { base, .. } => id_of(base),
+			else => id_of(func),
+		}
+		state.facts.raw_calls.insert(called as i64, name.clone())
+	}
 	// **A vector is made in the type it is written down as** (ADR-377 D3):
 	// `let v: simd::Fixed[u8, 16] = simd::load(b, at)`.
 	let lanes = name.starts_with("simd::")
@@ -1872,8 +1883,9 @@ fn check_core_call_filled[H: CheckHost](
 	// **The brackets bind what no argument does** (#1562):
 	// `channel::bounded[String](4)` is a `(Sender[String], Receiver[String])`,
 	// not a pair over an unknown item, so a literal handed on beside the
-	// sender is the `String` it is sent as.
-	if !pathed || !needed {
+	// sender is the `String` it is sent as. A function of this file's the
+	// same (#3610): `make[String](3)` is a `Vec[String]`.
+	if !needed {
 		return got
 	}
 	// No value parameter names the type parameter (`needed`), so no

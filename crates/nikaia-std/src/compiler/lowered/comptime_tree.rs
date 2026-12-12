@@ -93,7 +93,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, intern
     #[allow(unused_mut)] let mut nowhere: nikaia_std::func::Kept<dyn Fn(Stmt) -> Spanned<Stmt> + std::marker::Send + std::marker::Sync> = nikaia_std::func::Kept(std::sync::Arc::new(move |node| { Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] } }));
     let mut pushed = turn.value.clone();
     if every { pushed = Expr::Call { func: nikaia_std::block::Boxed::new(turn.value.clone()), args: vec![Expr::Variable(local, fresh_id())], config: vec![], id: fresh_id() }; }
-    let push = Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(Expr::Variable(kept, fresh_id())), method: intern("push"), args: vec![pushed], config: vec![], id: fresh_id() };
+    let push = Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(Expr::Variable(kept, fresh_id())), method: intern("push"), types: vec![], args: vec![pushed], config: vec![], id: fresh_id() };
     let at_field = Expr::Binary { op: BinaryOp::Eq, lhs: nikaia_std::block::Boxed::new(Expr::Field { base: nikaia_std::block::Boxed::new(Expr::Variable(local, fresh_id())), name: intern("name"), id: fresh_id() }), rhs: nikaia_std::block::Boxed::new(Expr::LitStr { text: nikaia_std::block::Text::from(turn.field.to_string()), id: fresh_id() }), span: Span::nowhere(), grouped: false, id: fresh_id() };
     let mut pick = Expr::If { cond: nikaia_std::block::Boxed::new(at_field), then_branch: Block { stmts: vec![nowhere(Stmt::Expr(push.clone()))] }, else_branch: None, id: fresh_id() };
     if every { pick = push; }
@@ -115,7 +115,7 @@ pub(crate) fn comptime_turn_call(turn: &ComptimeTurn, intern: &mut impl FnMut(&s
     let instance = Expr::Index { base: nikaia_std::block::Boxed::new(Expr::Variable(intern(TURN_MARK), fresh_id())), index: nikaia_std::block::Boxed::new(on), id: fresh_id() };
     let called = Expr::Call { func: nikaia_std::block::Boxed::new(instance), args: vec![], config: vec![], id: fresh_id() };
     if turn.field == "" { return called; }
-    Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(called), method: intern("remove"), args: vec![Expr::LitInt { value: 0, negative: false, id: fresh_id() }], config: vec![], id: fresh_id() }
+    Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(called), method: intern("remove"), types: vec![], args: vec![Expr::LitInt { value: 0, negative: false, id: fresh_id() }], config: vec![], id: fresh_id() }
 }
 
 pub(crate) fn comptime_constants_as_lets(source: &[Spanned<Item>], words: &winnow_grammar::InternerContext, bound: &str, known: &mut impl FnMut(&str) -> Option<BuildValue>, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Vec<Spanned<Stmt>> {
@@ -190,10 +190,10 @@ pub fn comptime_drop_readers(items: &mut Vec<Spanned<Item>>, words: &winnow_gram
     let mut kept: Vec<Spanned<Item>> = vec![];
     for item in items.drain(..) {
         match item.node {
-            Item::Impl { trait_name, target, ref methods, words: said } => {
+            Item::Impl { trait_name, target, ref methods, words: said, bounds } => {
                 let mut left: Vec<Spanned<Item>> = vec![];
                 for method in methods.iter() { if comptime_reads_any(words, &method.node, gone) { comptime_note_own(words, &method.node, &mut dropped); } else { left.push(method.clone()); } }
-                let node = Item::Impl { trait_name, target, methods: left, words: said };
+                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
             other => { if comptime_reads_any(words, &other, gone) { comptime_note_own(words, &other, &mut dropped); } else { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },
@@ -494,13 +494,13 @@ pub fn comptime_without_foreign(items: &mut Vec<Spanned<Item>>, words: &winnow_g
     for item in items.drain(..) {
         match item.node {
             Item::Extern { .. } => { },
-            Item::Impl { trait_name, target, methods, words: said } => {
+            Item::Impl { trait_name, target, methods, words: said, bounds } => {
                 let owner = format!("{}::", a_symbols_text(words, Some(target.name)));
                 let whole = methods.len() as i64;
                 let mut left = methods;
                 left.retain(|method| { comptime_runs(&method.node, words, &owner, &mut *runs) });
                 if trait_name.is_some() && (left.len() as i64) != whole { continue; }
-                let node = Item::Impl { trait_name, target, methods: left, words: said };
+                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
             other => { if comptime_runs(&other, words, "", &mut *runs) { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },

@@ -9693,6 +9693,99 @@ sync = true
 touches = []
 signature = "(self) -> bool"
 
+# --- `raw`: pointers into raw memory (ADR-pointers-v1) -----------------------
+#
+# **`raw::Pointer[T]` reads, `raw::PointerMut[T]` reads and writes** (D1):
+# a non-null address, lowered to Rust's `NonNull<T>`, so `raw::Pointer[T]?`
+# is one machine word. Moved, copied, stored and compared with `==` like a
+# number; it does not cross a thread (D9). Every operation below is written
+# inside `unsafe`, and outside one it is `NK1143` (D2).
+[type."raw::Pointer"]
+pub = true
+crosses = false
+compares = true
+equates = true
+copies = true
+
+[type."raw::PointerMut"]
+pub = true
+crosses = false
+compares = true
+equates = true
+copies = true
+
+# Room for `count` values of `T`, aligned for `T` and not initialised, or
+# `null` where none is left (D7). Nothing frees it but `raw::free`.
+[fn."raw::alloc"]
+pub = true
+panics = false
+sync = true
+signature = "[T](count: i64) -> raw::PointerMut[T]?"
+
+# Gives back what `raw::alloc` handed out (D7).
+[fn."raw::free"]
+pub = true
+panics = false
+sync = true
+signature = "[T](p: raw::PointerMut[T])"
+
+# The value `p` points at (D2). A `T` that is copied is copied; any other is
+# moved out, and the memory holds nothing afterwards (D13): reading it again
+# before a write is a double drop, the program's as all of D7 is.
+[fn."raw::Pointer::read"]
+pub = true
+panics = false
+sync = true
+signature = "[T](self: raw::Pointer[T]) -> T"
+
+[fn."raw::PointerMut::read"]
+pub = true
+panics = false
+sync = true
+signature = "[T](self: raw::PointerMut[T]) -> T"
+
+# `v` moved in where `p` points, over whatever was there, which is not
+# dropped (D2, D7, D13): raw memory may hold nothing.
+[fn."raw::PointerMut::write"]
+pub = true
+panics = false
+sync = true
+signature = "[T](self: raw::PointerMut[T], v: T)"
+
+# The pointer `n` values of `T` further on (D2).
+[fn."raw::Pointer::offset"]
+pub = true
+panics = false
+sync = true
+signature = "[T](self: raw::Pointer[T], n: i64) -> raw::Pointer[T]"
+
+[fn."raw::PointerMut::offset"]
+pub = true
+panics = false
+sync = true
+signature = "[T](self: raw::PointerMut[T], n: i64) -> raw::PointerMut[T]"
+
+# The same address, read as a pointer to `U` (D2).
+[fn."raw::Pointer::cast"]
+pub = true
+panics = false
+sync = true
+signature = "[T, U](self: raw::Pointer[T]) -> raw::Pointer[U]"
+
+[fn."raw::PointerMut::cast"]
+pub = true
+panics = false
+sync = true
+signature = "[T, U](self: raw::PointerMut[T]) -> raw::PointerMut[U]"
+
+# The same address, only read through (D1). Not an operation: no `unsafe`.
+[fn."raw::PointerMut::reading"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "[T](self: raw::PointerMut[T]) -> raw::Pointer[T]"
+
 # --- `regex`: a pattern searched (ADR-regex-1, run-time patterns) ------------
 #
 # **Everything on `regex::Dynamic`, the floor of D6** (owner, 2026-10-28): a

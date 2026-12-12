@@ -40,10 +40,20 @@ pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
-pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Type, methods: &[Spanned<Item>]) {
+pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam]) {
     let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    for name in host.impl_parameters(target) { outer.insert(name, vec![]); }
+    for name in host.impl_parameters(target) {
+        let mut traits: Vec<String> = vec![];
+        for written in bounds.iter() {
+            if world.words.resolve(written.name) == name {
+                traits.reserve(written.bounds.iter().size_hint().0); for bound in written.bounds.iter() {
+                    let bound = *bound;
+                    traits.push(nikaia_std::block::Text::from(world.words.resolve(bound).to_string()));
+                }
+            }
+        }
+        outer.insert(name, traits);
+    }
     let mut arguments: Vec<Ty> = vec![];
     arguments.reserve(target.generics.iter().size_hint().0); for g in target.generics.iter() { arguments.push(host.type_of(g)); }
     let named: Option<String> = Some(world.here.text(target.name));
@@ -81,7 +91,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
                 state.an_extern_struct(world, &item.node, &item.span);
             },
             Item::Enum { .. } => { state.an_extern_enum(world, &item.node, &item.span); },
-            Item::Impl { target, methods, trait_name, .. } => {
+            Item::Impl { target, methods, trait_name, bounds, .. } => {
                 let trait_name = *trait_name;
                 for method in methods.iter() { state.an_entry_point(world, &method.node, &method.span, trait_name.is_some()); }
                 if trait_name.is_some() {
@@ -96,7 +106,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
                     if written == "Fatal" { state.a_fatal_type_that_is_no_error(world, &owner, &item.span); }
                     state.a_trait_nothing_declares(&world.here, world, &written, &item.span);
                 }
-                check_program_impl(state, world, host, target, methods);
+                check_program_impl(state, world, host, target, methods, bounds);
                 state.inside_a_drop = false;
             },
             Item::Test { body, .. } => { check_program_body(state, world, host, body); },

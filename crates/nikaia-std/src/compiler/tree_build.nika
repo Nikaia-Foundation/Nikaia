@@ -19,6 +19,9 @@ pub enum Postfix {
 	/// receiver holds something (ADR-278).
 	SafeMethod(winnow_grammar::Symbol, Vec[Expr], Vec[ConfigArg]),
 	Method(winnow_grammar::Symbol, Vec[Expr], Vec[ConfigArg]),
+	/// `.name[T](..)`: a method call that names its type arguments
+	/// (Part I 5, Part III 15.1's `p.cast[U]()`, #3610).
+	TypedMethod(winnow_grammar::Symbol, Vec[Type], Vec[Expr], Vec[ConfigArg]),
 	Index(Expr),
 	/// `[a..]`: from `a` to the end, and the word `len` the end is read with.
 	IndexFrom(Expr, winnow_grammar::Symbol),
@@ -215,6 +218,15 @@ pub fn fold_postfix(base: Expr, start: u32, tail: Vec[(Postfix, u32)]) -> Expr {
 			Postfix::Method(method, args, config) => Expr::MethodCall {
 				receiver: recv,
 				method: method,
+				types: [],
+				args: args,
+				config: config,
+				id: id,
+			},
+			Postfix::TypedMethod(method, types, args, config) => Expr::MethodCall {
+				receiver: recv,
+				method: method,
+				types: types,
 				args: args,
 				config: config,
 				id: id,
@@ -229,6 +241,7 @@ pub fn fold_postfix(base: Expr, start: u32, tail: Vec[(Postfix, u32)]) -> Expr {
 					end: Expr::MethodCall {
 						receiver: recv,
 						method: len,
+						types: [],
 						args: [],
 						config: [],
 						id: node_id::NodeId::parsed(),
@@ -297,5 +310,104 @@ fn tree_build_written_count(e: ref Expr) -> u32? {
 			null
 		},
 		else => null,
+	}
+}
+
+/// **The brackets of `f[…](…)`, as the call's type arguments or an index**
+/// (ADR-type-kinds-v1 D9, #3610). A name stays a name, which the checker
+/// tells a type from a value by; a part that spells a type with parts,
+/// `Slot[i64]` or `(i64, String)`, is that type, since an index into a value
+/// that is called again is not a form the language has. The list is read
+/// here, where it still says how many parts were written: one tuple is one
+/// type argument, two parts are two.
+pub fn bracket_arguments(
+	args: Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Expr {
+	let mut parts: Vec[Expr] = []
+	for arg in args.drain() {
+		parts.push(tree_build_type_argument(arg, words, intern))
+	}
+	if parts.len() == 1 {
+		return parts.remove(0)
+	}
+	return Expr::Tuple(parts, node_id::NodeId::parsed())
+}
+
+/// One part of the brackets: a type with parts as its `TypeArgument`, under
+/// the part's own id (so a message stands where it was written), any other
+/// part as written.
+fn tree_build_type_argument(
+	arg: Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Expr {
+	let id = match arg {
+		Expr::Index { id, .. } => id,
+		Expr::Tuple(_, id) => id,
+		else => return arg,
+	}
+	let ty: Type = tree_build_type_of(arg, words, intern) ?? return arg
+	return Expr::TypeArgument(ty, id)
+}
+
+/// The type an expression spells, `raw::Pointer[u8]`, `Vec[(i64, V)]`;
+/// nothing where it holds a value, `xs[0]`.
+fn tree_build_type_of(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Type? {
+	match expr {
+		Expr::Variable(name, _) => return tree_build_type_named(name, [], false),
+		Expr::Path(segments, _) => {
+			let spelled: Vec[String] = segments.iter().map(fn(s) {
+				words.resolve(s).clone()
+			}).collect()
+			return tree_build_type_named(intern(spelled.join("::")), [], false)
+		},
+		// An index's brackets hold one expression, so `Vec[(i64, V)]` is a
+		// list of one tuple, never two type arguments.
+		Expr::Index { base, index, .. } => {
+			let outer: Type = match base {
+				Expr::Variable(_, _) => tree_build_type_of(base, words, intern) ?? return null,
+				Expr::Path(_, _) => tree_build_type_of(base, words, intern) ?? return null,
+				else => return null,
+			}
+			let inner: Type = tree_build_type_of(index, words, intern) ?? return null
+			return tree_build_type_named(outer.name, [inner], false)
+		},
+		Expr::Tuple(parts, _) => {
+			let mut types: Vec[Type] = []
+			for part in parts {
+				types.push(tree_build_type_of(part, words, intern) ?? return null)
+			}
+			return tree_build_type_named(intern("tuple"), types, true)
+		},
+		Expr::TypeArgument(ty, _) => return ty.clone(),
+		else => return null,
+	}
+}
+
+/// A plain type of the name `name` and the type arguments `generics`, or the
+/// tuple of them.
+fn tree_build_type_named(
+	name: winnow_grammar::Symbol,
+	generics: Vec[Type],
+	tuple: bool,
+) -> Type {
+	return Type {
+		name: name,
+		generics: generics,
+		is_view: false,
+		is_tuple: tuple,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
 	}
 }

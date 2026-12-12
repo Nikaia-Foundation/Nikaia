@@ -47,4 +47,8 @@ fn main() throws {
 	// the load's own
 	show("*a\n", yaml::default_limits())
 	show("{a: 1, a: 2}\n", yaml::default_limits())
+	// the first error as written, whether a tag's or the load's own (#3194)
+	show("{a: 1, a: !!int x}\n", yaml::default_limits())
+	show("{a: !!int x, a: 1}\n", yaml::default_limits())
+	show("*a\n---\n!!int x\n", yaml::default_limits())
 }

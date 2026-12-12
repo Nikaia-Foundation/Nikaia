@@ -182,6 +182,10 @@ pub enum Item {
 		/// D3): `replays`, `ends` and `sized`, as written, in order. Empty
 		/// for every other `impl`.
 		words: Vec[String],
+		/// **The bounds the head's slots write** (ADR-295 D20): `impl
+		/// Table[K: Hash + Clone, V]` declares `K` with its bounds, one entry
+		/// per bounded slot, in source order. Empty where no slot writes one.
+		bounds: Vec[GenericParam],
 	},
 
 	// Kap 4.7: trait Summarize { fn summary(&self) -> String }
@@ -663,6 +667,10 @@ pub enum Expr {
 	MethodCall {
 		receiver: Expr,
 		method: winnow_grammar::Symbol,
+		/// **The type arguments written in its brackets**, `p.cast[U]()`
+		/// (Part I 5, Part III 15.1, #3610): in the order the method's own
+		/// type parameters are declared; empty where none are written.
+		types: Vec[Type],
 		args: Vec[Expr],
 		/// Kap 5.1 at a method call: what stands after the `;`. A DSL's
 		/// deferred parameters arrive here (ADR-grammar-build-time-v1 D12), which is why a method

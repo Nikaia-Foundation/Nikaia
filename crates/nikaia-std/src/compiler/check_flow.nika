@@ -136,6 +136,10 @@ pub struct CheckFlow {
 	/// parameters (#1696).
 	pub option_written: Vec[String],
 	pub call_written: String,
+	/// **The type arguments a method call names**, `p.cast[U]()` (Part I 5,
+	/// #3610): set where the call is checked, taken by the contract's
+	/// binding of the method's own type parameters.
+	pub method_types: Vec[Ty],
 	/// **The types the receiver binds a method's arguments to**, by
 	/// position: a list whose element the text tiers made a view takes the
 	/// view without a hand-over (ADR-views-v4 D5, #2478).
@@ -696,6 +700,7 @@ impl CheckFlow {
 			option_integers: Vec(),
 			option_written: Vec(),
 			call_written: "",
+			method_types: [],
 			call_expected: [],
 			method_passed: collections::BTreeMap(),
 			method_moved: collections::BTreeMap(),

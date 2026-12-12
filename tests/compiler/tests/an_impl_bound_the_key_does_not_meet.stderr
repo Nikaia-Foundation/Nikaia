@@ -1,0 +1,9 @@
+error[NK1164]: `Keyed::hashed` needs a `Key` here, but `bool` isn't one.
+   --> tests/an_impl_bound_the_key_does_not_meet.nika:26:2
+    |
+ 26 | 	println(a.hashed())
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `Keyed::hashed` declares `[K: Key]`, so the type passed has to have `Key`'s methods, and `bool` doesn't implement it.
+    = help: Write `impl Key for bool { … }`, or pass a type that already has one.
+1 type error

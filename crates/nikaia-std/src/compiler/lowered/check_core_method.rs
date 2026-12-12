@@ -496,6 +496,26 @@ pub(crate) fn check_core_method_maker(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_named_types(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> Vec<Ty> {
+    let types: Vec<Type> = match expr {
+        Expr::MethodCall { types, .. } => types.copy_owned(),
+        _ => return vec![],
+    };
+    if types.is_empty() { return vec![]; }
+    match expr {
+        Expr::MethodCall { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            state.facts.method_type_arguments.insert(id_of(receiver) as i64, types.copy_owned());
+        },
+        _ => { },
+    }
+    let mut named: Vec<Ty> = vec![];
+    named.reserve(types.iter().size_hint().0); for ty in types.iter() { named.push(check_walked_declared(state, world, ty, span)); }
+    named
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, on: Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], written: &str, span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
@@ -511,6 +531,13 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     };
     state.flow.receiver_name = check_core_method_receiver_name(world, receiver);
     state.a_door_that_is_not_written(&on, written, span);
+    match on {
+        Ty::Named { name: ref pointer, .. } if pointer == "raw::Pointer" || pointer == "raw::PointerMut" => {
+            if name != "reading" { state.a_pointer_operation_outside_unsafe(&format!(".{}()", name), span); }
+            state.facts.raw_methods.insert(id_of(expr) as i64, nikaia_std::block::Text::from(name.to_string()));
+        },
+        _ => { },
+    }
     if state.inside_a_door {
         match on {
             Ty::Named { ref name, .. } => {
@@ -693,7 +720,9 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     state.flow.walk_lent = false;
     state.flow.text_slot = false;
     state.flow.text_walk = false;
+    state.flow.method_types = check_core_method_named_types(state, world, expr, span);
     let answered: Ty = check_core_call_on(state, world, host, &on.clone(), receiver, method, args, written, span);
+    state.flow.method_types = vec![];
     let restamp = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64)) && answered.is_seen();
     let on: Ty = on.unseen();
     let mut value: Ty = answered.clone();

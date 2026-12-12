@@ -14,8 +14,8 @@ pub use nikaia_std::compiler::parse_errors::RESERVED_WORDS;
 /// What the grammar's actions build the tree with - the postfix steps and the folds of
 /// a head and its tails - is `tools/tree_build.nika`'s (ADR-294, #125).
 pub use nikaia_std::compiler::tree_build::{
-    Postfix, counted_pattern, flat_shape, fold_binary, fold_postfix, grouped, guarded, lambda,
-    marked_names, params_of, split_mut, unpacked,
+    Postfix, bracket_arguments, counted_pattern, flat_shape, fold_binary, fold_postfix, grouped,
+    guarded, lambda, marked_names, params_of, split_mut, unpacked,
 };
 
 /// A lambda's parameter: written `mut`, its name, and - for a tuple pattern -
@@ -1233,17 +1233,55 @@ grammar! {
         // first and the `for` is what tells the two apart, so the grammar reads
         // a name and only then finds out which form it was in.
         rule impl_item -> Item =
-            KW_IMPL first:type_ref rest:impl_for_target? words:impl_word*
+            KW_IMPL first:impl_type rest:impl_for_target? words:impl_word*
             "{" methods:impl_method* "}"
             -> {
-                let (trait_name, target) = match rest {
-                    Some(t) => (Some(first.name), t),
+                let (trait_name, (target, bounds)) = match rest {
+                    Some(t) => (Some(first.0.name), t),
                     None => (None, first),
                 };
-                Item::Impl { trait_name, target, methods, words }
+                Item::Impl { trait_name, target, methods, words, bounds }
             }
 
-        rule impl_for_target -> Type = KW_FOR t:type_ref -> { t }
+        rule impl_for_target -> (Type, Vec<GenericParam>) = KW_FOR t:impl_type -> { t }
+
+        // **A bound stands in the slot that declares the parameter**
+        // ([ADR-295](../../../../docs/specification/adr/adr-295.md) D20):
+        // `impl Table[K: Hash + Clone, V]` declares `K` and bounds it, with
+        // the reading D7 gives a function's brackets. The type keeps its
+        // arguments as `type_ref` reads them; each bounded slot is one
+        // `GenericParam`, in source order.
+        rule impl_type -> (Type, Vec<GenericParam>) =
+            name:type_name [ head:impl_slot tail:impl_slot_tail* ] not("?") -> {
+                let mut generics = Vec::new();
+                let mut bounds = Vec::new();
+                for (ty, bound) in std::iter::once(head).chain(tail) {
+                    if !bound.is_empty() {
+                        bounds.push(GenericParam { name: ty.name, bounds: bound });
+                    }
+                    generics.push(ty);
+                }
+                let target = Type {
+                    name,
+                    generics,
+                    is_view: false,
+                    is_tuple: false,
+                    is_nullable: false,
+                    code: nikaia_std::block::Boxed::new(None),
+                    count: None,
+                    is_mut: false,
+                    is_slice: false,
+                    either: false,
+                    lasting: false,
+                };
+                (target, bounds)
+            }
+          | t:type_ref -> { (t, Vec::new()) }
+
+        rule impl_slot -> (Type, Vec<Symbol>) =
+            t:type_ref bound:generic_bound? -> { (t, bound.unwrap_or_default()) }
+
+        rule impl_slot_tail -> (Type, Vec<Symbol>) = "," s:impl_slot -> { s }
 
         // **What a sequence is as a whole**, after the type of an `impl`
         // ([ADR-iterator-v2](../../../../docs/specification/adr/adr-iterator-v2.md)
@@ -3533,6 +3571,17 @@ grammar! {
           | "." name:SEGMENT lambda:trailing_lambda -> {
                 Postfix::Method(name, vec![lambda], Vec::new())
             }
+          // **A method call names its type arguments as a call does**
+          // (Part I 5, Part III 15.1's `p.cast[U]()`, #3610): the brackets
+          // stand on the line of the name and a `(` follows them, so
+          // `xs.items[i]` stays a field and an index. Only types: a method's
+          // brackets are never an index into a value.
+          | "." name:SEGMENT same_line "[" types:type_refs "]" args:called
+            lambda:trailing_lambda? -> {
+                let (mut positional, config) = args;
+                positional.extend(lambda);
+                Postfix::TypedMethod(name, types, positional, config)
+            }
           // **A path after a member access, `field.ty::kind`**
           // ([ADR-type-kinds-v1](../../../../docs/specification/adr/adr-type-kinds-v1.md) D5): a
           // reflected field's `.ty` is a type, and a type is asked with `::`.
@@ -5018,12 +5067,13 @@ grammar! {
             }
 
         rule type_arguments -> Expr =
+            // **A part that spells a type with parts is read as that type**
+            // (#3610): `make[Slot[i64]](3)` and `make[(i64, String)](3)`; a
+            // tuple is one part here, where the list still says how many
+            // were written.
             same_line "[" args:call_args "]" peek("(") -> {
-                if args.len() == 1 {
-                    args.into_iter().next().unwrap()
-                } else {
-                    Expr::Tuple(args, NodeId::parsed())
-                }
+                let words = _state.interner.clone();
+                bracket_arguments(args, &words, &mut |text| words.intern_string(text))
             }
           // A type no expression spells (`id[i64?](null)`, ADR-type-kinds-v1 D9,
           // #1079): tried after the expressions, so `f[T](…)` and

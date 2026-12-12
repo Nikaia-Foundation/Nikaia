@@ -1372,9 +1372,14 @@ fn vc_kept_in_places(
 		let source = entry.bytes[place.len() + 1..<entry.bytes.len()].text() catch { continue }
 		let held_at = vc_param_index(signature, place)
 		let source_at = vc_param_index(signature, source)
-		if held_at < 0 || source_at < 0 || held_at >= args.len() || source_at >= args.len() {
-			continue
-		}
+		// A value storing its own views (`v:v`) holds no view of another.
+		if held_at < 0
+			|| source_at < 0
+			|| held_at == source_at
+			|| held_at >= args.len()
+			|| source_at >= args.len() {
+				continue
+			}
 		let holder = root_of(ask.names, args[held_at]) ?? continue
 		let root = root_of(ask.names, args[source_at]) ?? continue
 		let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
