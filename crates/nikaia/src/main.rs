@@ -426,6 +426,18 @@ pub enum Command {
         #[arg(long)]
         project: Option<PathBuf>,
     },
+    /// Build the project with the crates resolved afresh, and record them in
+    /// `nikaia.lock` (ADR-021 §5).
+    ///
+    /// A build writes the crates `nikaia.lock` records as Cargo's lock before
+    /// Cargo runs, so a clean checkout builds what was recorded; `update`
+    /// drops them, lets Cargo choose the newest the manifest allows, and
+    /// records that.
+    Update {
+        /// The project directory, as for `build`.
+        #[arg(long)]
+        project: Option<PathBuf>,
+    },
     /// Build the project as a library and write a binding over it for another
     /// language ([ADR-284](../../../docs/specification/adr/adr-284.md) D26).
     ///
@@ -764,6 +776,7 @@ fn describe(crate_name: &str, project: Option<PathBuf>) -> Result<i32> {
 fn project_command(args: &Cli, command: &Command) -> Result<i32> {
     let (subcommand, directory, program_args) = match command {
         Command::Build { project } => ("build", project.clone(), Vec::new()),
+        Command::Update { project } => ("update", project.clone(), Vec::new()),
         Command::Bind {
             language,
             project,
