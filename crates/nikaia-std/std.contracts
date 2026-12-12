@@ -6419,27 +6419,27 @@ variants = ["Raw(i64, i64)", "Char(scalar)"]
 pub = true
 sync = true
 # No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
-views = ["raw: borrowed"]
 signature = "(ref self, raw: String) -> bool"
 
 [fn."text::Decode::pieces"]
 pub = true
 sync = true
 # No `touches` line (ADR-touch-kinds-v1 D6): a trait method, whose implementations answer for themselves (ADR-288 D25).
-views = ["raw: borrowed"]
-signature = "(ref self, raw: String, each: fn(text::Piece) -> bool sync)"
+signature = "(ref self, raw: String, each: fn(ref text::Piece) -> bool sync)"
 
 # The text `raw` says, decoded by `rule` (ADR-text-representation-v2 D36):
 # `raw` itself where there is nothing to decode, else the pieces written once
 # into text of its own (D38). Written in Nikaia, `src/text.nika`.
 [fn."text::decoded"]
 pub = true
-panics = false
+panics = true
 sync = true
-touches = []
-views = ["raw: borrowed"]
 returns = "ref(raw)"
-signature = "[R: text::Decode](raw: ref String, rule: ref R) -> ref String"
+locks = "?"
+keeps = ["raw"]
+mixed = ["<result>"]
+views = ["raw: borrowed", "<result>: borrowed"]
+signature = "[R: Decode](raw: ref String, rule: R) -> String"
 
 # Whether the scalar `code` steers a log: C0, DEL, C1, a line or paragraph
 # separator, or a bidi control (ADR-398 D2).
