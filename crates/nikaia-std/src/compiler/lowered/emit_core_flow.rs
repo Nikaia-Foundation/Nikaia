@@ -11,9 +11,9 @@ pub(crate) fn emit_flow_null_side(lhs: &Expr, rhs: &Expr) -> i64 {
 
 pub(crate) fn emit_flow_null(node: &Expr) -> bool { matches!(node, Expr::LitNull(_)) }
 
-pub(crate) fn emit_flow_a_jumping_coalesce(world: &EmitWorld<'_, '_, '_, '_>, node: &Expr) -> bool {
+pub(crate) fn emit_flow_a_jumping_coalesce(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, node: &Expr) -> bool {
     match node {
-        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); jumps_at_the_end(fallback) || emit_flow_never_returns(world, fallback) },
+        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); jumps_at_the_end(fallback) || emit_flow_never_returns(world, facts, fallback) },
         _ => false,
     }
 }
@@ -63,7 +63,7 @@ pub(crate) fn emit_flow_proven(op: &BinaryOp) -> String {
     }
 }
 
-pub(crate) fn emit_flow_never_returns(world: &EmitWorld<'_, '_, '_, '_>, node: &Expr) -> bool { emit_never_returns(world, node) }
+pub(crate) fn emit_flow_never_returns(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, node: &Expr) -> bool { emit_never_returns(world, facts, node) }
 
 pub(crate) fn emit_flow_a_struct_written(node: &Expr) -> bool {
     match node {
@@ -238,7 +238,7 @@ impl EmitState {
         let valueless = self.facts.valueless_lambdas.contains(&node_key(node));
         let value_tail = if valueless { EmitTail::Statement } else { EmitTail::Value };
         let return_tail = if valueless { EmitTail::Statement } else { EmitTail::Return };
-        let leaves = emit_a_body_that_leaves(world, body);
+        let leaves = emit_a_body_that_leaves(world, &self.facts, body);
         if !copied && self.facts.failing_lambdas.contains(&node_key(node)) {
             let through: Option<Vec<String>> = match self.facts.failing_through_lambdas.get(&node_key(node)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -322,7 +322,7 @@ impl EmitState {
             out.push("std::boxed::Box::pin(async move ");
         }
         let valueless = self.facts.valueless_lambdas.contains(&node_key(node));
-        let leaves = emit_a_body_that_leaves(world, body);
+        let leaves = emit_a_body_that_leaves(world, &self.facts, body);
         if pauses { walk.in_a_pausing_kept_lambda += 1; }
         if fails {
             out.push(if leaves { "{ " } else { "{ let __nikaia_done = " });
@@ -347,7 +347,7 @@ impl EmitState {
         if block { out.push(" }"); }
         Ok(())
     }
-    pub(crate) fn emit_flow_leads_with_a_match(&self, world: &EmitWorld<'_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { emit_flow_a_jumping_coalesce(world, node) || self.emit_expr_breaks_out(world, node, &flow) }
+    pub(crate) fn emit_flow_leads_with_a_match(&self, world: &EmitWorld<'_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { emit_flow_a_jumping_coalesce(world, &self.facts, node) || self.emit_expr_breaks_out(world, node, &flow) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -555,7 +555,7 @@ impl EmitState {
         }
         let slotted = self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !flow.in_lambda;
         let fails = !slotted && self.branch_can_fail(world, node_key(node), fallback);
-        if jumps_at_the_end(fallback) || emit_flow_never_returns(world, fallback) || fails {
+        if jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback) || fails {
             if self.facts.mut_view_reads.contains_key(&node_key(node)) {
                 match value {
                     Expr::Field { .. } => {

@@ -1784,12 +1784,6 @@ impl EmitState {
 					ret = f" -> {self.rust_result()}<{returned}, {channel}>"
 				} else if ret_type != null {
 					ret = f" -> {returned}"
-					// **A `never` function that does not fail is Rust's `!`**
-					// (ADR-never-v1): a call of it is then a jump below too,
-					// with no `match` around it that rustc calls unreachable.
-					if returned == "std::convert::Infallible" {
-						ret = " -> !"
-					}
 				}
 				// **A type parameter a std operation weighs is `DeepSize`**
 				// (ADR-327 D9, #1559): the weight is the language's, so no

@@ -1572,7 +1572,7 @@ impl EmitState {
 				// **A body that leaves at its end has no `Ok` after it**
 				// (#1369): it would be unreachable, and `Ok` of no value is no
 				// `Result` of the type's.
-				let leaves = emit_a_body_that_leaves(world, body)
+				let leaves = emit_a_body_that_leaves(world, self.facts, body)
 				if self.facts.failing_lambdas.contains(node_key(arg)) {
 					let plain = EmitFlow::plain().at(inside.statement)
 					let failing = plain with { can_throw: true }
@@ -2971,7 +2971,7 @@ impl EmitState {
 						EmitTail::Value,
 					)
 					ran = true
-					leaves = emit_a_body_that_leaves(world, block)
+					leaves = emit_a_body_that_leaves(world, self.facts, block)
 				}
 			},
 			else => {},

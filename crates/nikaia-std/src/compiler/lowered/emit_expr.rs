@@ -381,12 +381,11 @@ impl EmitState {
                     _ => func,
                 };
                 let copied = self.facts.copied_results.contains(&node_key(callee));
-                let never = emit_a_failing_never_call(world, node);
-                if never { out.push("match "); }
+                let never = self.facts.never_values.contains(&node_key(node));
                 if copied { out.push("Clone::clone("); }
                 self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)?;
                 if copied { out.push(")"); }
-                if never { out.push(" {}"); }
+                if never { out.push(".absurd()"); }
                 if breaks { self.emit_expr_break_close(out, &flow); }
             },
             Expr::MethodCall { receiver, method, args, config, .. } => {
@@ -399,7 +398,10 @@ impl EmitState {
                     out.push(", __cut); nikaia_std::index::given_cut(");
                     self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?;
                     out.push(", __span) })");
-                } else { self.emit_expr_method(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?; }
+                } else {
+                    self.emit_expr_method(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?;
+                    if self.facts.never_values.contains(&at) { out.push(".absurd()"); }
+                }
             },
             Expr::SafeMethod { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;

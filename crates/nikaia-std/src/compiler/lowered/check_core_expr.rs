@@ -367,7 +367,9 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.declared_callee_at(world, expr, func);
             state.a_raw_sink_checked(world, host, func, args);
             let called = check_core_call(state, world, host, func, args, config, span);
-            if state.a_panic(world, expr) { Ty::Never } else { called }
+            let never = state.a_panic(world, expr) || called.is_never();
+            if never && !check_core_call_the_prelude_claim(&state, world, func, "panic") { state.facts.never_values.insert(id_of(expr) as i64); }
+            if never { Ty::Never } else { called }
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -376,6 +378,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             if args.is_empty() && world.words.resolve(method) == "clone" { state.a_clone_seen(world, expr, receiver, &read, span); }
             if args.is_empty() && world.words.resolve(method) == "len" { state.a_collect_only_counted(world, expr, receiver, span); }
             if world.here.given_pushes.contains(&node_key(expr)) && read.is_a_view() && check_core_expr_pushed_cut(state, world, expr, span) { return a_string_type(); }
+            if read.is_never() && check_core_expr_a_never_method(&state, world, receiver) { state.facts.never_values.insert(id_of(expr) as i64); }
             read
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
@@ -675,6 +678,19 @@ pub(crate) fn check_core_expr_another_part(state: &CheckState, world: &CheckWorl
     let part = format!("{}.{}", name, world.words.resolve(field));
     if held.0 == part || nikaia_std::text::find_first(&held.0, &".").is_none() { return none; }
     (at, held)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_a_never_method(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+    let key: String = match match *nikaia_std::index::get(&state.facts.method_callees, &(id_of(receiver) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    result.is_never()
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
