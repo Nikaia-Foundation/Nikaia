@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1718] — 2026-12-12
+
+**winnow-grammar 9562bd0: an arm that begins with a capture is skipped where its first byte does not stand (#3192)**
+- Grammars: an alternative that begins with `text(..)`, `bytes(..)` or `intern(..)` is skipped when the next byte cannot start it (winnow-grammar 9562bd0); yaml events on the 10 MB input 3 % fewer instructions, load 3 % fewer
+
 ## [0.0.1717] — 2026-12-12
 
 **A throwing `mut self` method claims its type's rule before each call that may fail, so the rule is a fact at every entry (ADR-369 D2, D3) (#3425)**
