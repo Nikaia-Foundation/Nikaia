@@ -111,7 +111,7 @@ fn expected_emission() -> String {
     let (header, rest) = EXPECTED
         .split_once("\n\n")
         .expect("the fixture has a header");
-    format!("{header}\n\n#![allow(hidden_glob_reexports)]\n{rest}")
+    format!("{header}\n\n#![allow(hidden_glob_reexports, unused_unsafe)]\n{rest}")
 }
 
 #[test]
