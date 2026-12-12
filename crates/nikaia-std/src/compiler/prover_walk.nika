@@ -11223,26 +11223,70 @@ fn prover_blocks_in(
 		},
 		// **What `??` falls back to is reached too** (ADR-369 D2, #3653): the
 		// rule claimed at `?? return` stands in the block that leaves, which
-		// reads what is known where the `??` stands.
-		Expr::Coalesce { fallback, .. } => prover_blocks_in(
-			walk,
-			fallback,
-			scope,
-			at,
-			program,
-			words,
-			own,
-			library,
-			ask,
-			model,
-			escape,
-			holes_of,
-			unaliased,
-			written_of,
-			condition,
-		),
+		// reads what is known where the `??` stands. So is every part of an
+		// index, a range, an operator, a conversion, a field read and the
+		// value of `??` (#3605): a rule claimed before a call that hands
+		// `self` on, `self.control(slots)[0..<n]`, stands where the call does.
+		Expr::Coalesce { .. }
+			| Expr::Index { .. }
+			| Expr::Range { .. }
+			| Expr::Binary { .. }
+			| Expr::Unary { .. }
+			| Expr::Cast { .. }
+			| Expr::Field { .. }
+			| Expr::Try(..) => {
+				for part in prover_operand_parts(expr) {
+					prover_blocks_in(
+						walk,
+						part,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				}
+			},
 		else => {},
 	}
+}
+
+/// The operands of an index, a range, an operator, a conversion, a field
+/// read, a `?` and a `??`, in the order they are read.
+fn prover_operand_parts(expr: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match expr {
+		Expr::Coalesce { value, fallback, .. } => {
+			out.push(value)
+			out.push(fallback)
+		},
+		Expr::Index { base, index, .. } => {
+			out.push(base)
+			out.push(index)
+		},
+		Expr::Range { start, end, .. } => {
+			out.push(start)
+			out.push(end)
+		},
+		Expr::Binary { lhs, rhs, .. } => {
+			out.push(lhs)
+			out.push(rhs)
+		},
+		Expr::Unary { expr: inner, .. } => out.push(inner),
+		Expr::Cast { expr: inner, .. } => out.push(inner),
+		Expr::Field { base, .. } => out.push(base),
+		Expr::Try(inner, _) => out.push(inner),
+		else => {},
+	}
+	return out
 }
 
 /// The parts a list, tuple or struct literal (or a `with`) is built of.
