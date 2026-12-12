@@ -23,7 +23,7 @@
 // `saphyr`) or a 1BRC program (`naive`, `ai1`, `ai2`, the human-written
 // `human-NAME`; `human-lehuyduc` is C++ and no Rust program's figure the
 // ratios divide by). Safe is a program with no `unsafe` in its own source,
-// whose checks the compiler keeps unless it proves them (ADR-prover-checks-v1
+// whose checks the compiler keeps unless it proves them (ADR-prover-checks-v2
 // D11); unsafe is one that may use `unsafe`, such as an `assume` a check is
 // dropped on (#3476). `first` (Nikaia as first written) stays in older rows
 // and is no longer drawn. `append` adds R's rows to the
@@ -833,7 +833,7 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 // unsafe row, the unsafe program (where none pays, the safe one again) over
 // the fastest entry, each program with its tokens and `unsafe` blocks.
 fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: String) -> String {
-	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source, and the default build drops only the checks the compiler proves (ADR-prover-checks-v1 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.\n\n"
+	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source, and the default build drops only the checks the compiler proves (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.\n\n"
 	out.push_str(
 		table_head(
 			[
@@ -941,7 +941,7 @@ fn yaml_unsafe(variant: String) -> String {
 // 2026-12-10: its name (`code` where it is a file or binary's name), a link
 // to its source, who wrote it, which build of it a row counts (for the two
 // programs counted both ways), its style, its language and mode (safe is no
-// `unsafe` in its own source, ADR-prover-checks-v1 D11; the safety of
+// `unsafe` in its own source, ADR-prover-checks-v2 D11; the safety of
 // `human-*` counted on 2026-12-08, #3476: sheplu's `v12_pairs` has no
 // `unsafe` on x86-64, `benches/brc/README.md`), what of the input it checks
 // as UTF-8, whether this project patched it, whether its tokens are a bound

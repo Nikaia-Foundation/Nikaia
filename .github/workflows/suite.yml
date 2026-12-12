@@ -863,7 +863,7 @@ jobs:
             # itself, so the accepted-sweep would only check and prove them again.
             # **The daily run on `main` checks the proofs** (ADR-proof-kani-v1
             # D7, `main-checks.yml`): at `keep` every check the prover proved
-            # runs and names the proof where it fails (ADR-prover-checks-v1
+            # runs and names the proof where it fails (ADR-prover-checks-v2
             # D14). Every other run hands no words, so its programs build at
             # their own settings.
             checks=""

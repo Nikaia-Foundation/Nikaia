@@ -831,7 +831,7 @@ fn loop_grown(
 				return ("", 0)
 			}
 			// **And `n` more past `list.extend(items)` of a count fixed
-			// where it is written** (ADR-prover-checks-v1 D13, as the turn's
+			// where it is written** (ADR-prover-checks-v2 D13, as the turn's
 			// steps count it, #3086): the items written out, an
 			// `Array[T, N]`'s `N` (`appended`).
 			let by: i64 = match words.resolve(method) {

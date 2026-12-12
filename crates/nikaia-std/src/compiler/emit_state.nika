@@ -87,7 +87,7 @@ pub struct EmitState {
 	pub proven_arithmetic: collections::BTreeMap[i64, String],
 	/// The negations whose overflow check the build drops, with the type.
 	pub proven_negations: collections::BTreeMap[i64, String],
-	/// **A proved check the build keeps** (ADR-prover-checks-v1 D14): at
+	/// **A proved check the build keeps** (ADR-prover-checks-v2 D14): at
 	/// `proven-bounds-checks:keep` the index nodes proved, written as an
 	/// unproved one is and listed in the table of sites by their place.
 	pub tested_indices: collections::BTreeSet[i64],
@@ -698,7 +698,7 @@ impl EmitState {
 	}
 
 	/// **An index check about to be written** at `proven-bounds-checks:keep`
-	/// (ADR-prover-checks-v1 D14): its place goes into the table of sites,
+	/// (ADR-prover-checks-v2 D14): its place goes into the table of sites,
 	/// with what was proved of it where the walk proved it. `kind` is
 	/// `index`, `cut` or `copy`.
 	fn check_index(ref self, mut out: EmitOut, base: ref Expr, kind: ref String) {

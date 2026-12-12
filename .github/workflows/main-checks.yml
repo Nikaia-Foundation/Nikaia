@@ -4,7 +4,7 @@
 # programs of `tests/compiler` are built at
 # `proven-bounds-checks:keep,proven-overflow-checks:keep`: there every check
 # the prover proved still runs, and one that fails stops with a message that
-# names the proof (ADR-prover-checks-v1 D14), where `remove`, the default, would
+# names the proof (ADR-prover-checks-v2 D14), where `remove`, the default, would
 # have dropped it. A Nikaia setting, not Rust's debug assertions: ADR-002 D5
 # keeps those off in every build, this one too.
 #

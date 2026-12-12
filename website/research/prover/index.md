@@ -415,7 +415,7 @@ and intervals to k-induction, guess and check, and property-directed
 reachability ([ADR-361](/docs/specification/adr/adr-361.html) D5). Effort is counted in units of
 work and not in time, so the same question gets the same answer on every
 machine, and the `proving` setting says how much a build may spend
-([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html), [ADR-270](/docs/specification/adr/adr-270.html) D25).
+([ADR-prover-checks-v2](/docs/specification/adr/adr-prover-checks-v2.html), [ADR-270](/docs/specification/adr/adr-270.html) D25).
 
 Two parts are open. One is how a budget is shared between strategies, and
 whether engines of another kind, algebraic ones such as linear algebra over a
@@ -452,12 +452,12 @@ programs above it.
 | Idea | Recorded in |
 | :--- | :--- |
 | An `assert` is a contract, proved where possible and a refused program where not | [ADR-269](/docs/specification/adr/adr-269.html), [ADR-380](/docs/specification/adr/adr-380.html) |
-| A check is dropped only where a proof shows it cannot fail | [ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html) |
+| A check is dropped only where a proof shows it cannot fail | [ADR-prover-checks-v2](/docs/specification/adr/adr-prover-checks-v2.html) |
 | What a grammar matched and what a callee promises are facts | [ADR-314](/docs/specification/adr/adr-314.html), [ADR-359](/docs/specification/adr/adr-359.html) |
 | A type's rule about its fields is proved where values are built and known where they are read | [ADR-369](/docs/specification/adr/adr-369.html) |
 | A pure `bool` call is a property the prover knows by name | [ADR-381](/docs/specification/adr/adr-381.html) |
 | A loop is a problem in Horn clauses, and invariants are found, checked, and may be proposed from outside | [ADR-361](/docs/specification/adr/adr-361.html) |
 | A function says what it keeps and changes, and a view of a value forbids changing it | [ADR-views-v4](/docs/specification/adr/adr-views-v4.html) |
 | The solver is written in Nikaia, untrusted, its proofs checked and committed | [ADR-270](/docs/specification/adr/adr-270.html) |
-| A strategy layer switches engines during a search, and effort is counted in work, not time | [ADR-270](/docs/specification/adr/adr-270.html) D14, D25, [ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html) |
+| A strategy layer switches engines during a search, and effort is counted in work, not time | [ADR-270](/docs/specification/adr/adr-270.html) D14, D25, [ADR-prover-checks-v2](/docs/specification/adr/adr-prover-checks-v2.html) |
 | A library promises properties its callers use as facts | [ADR-381](/docs/specification/adr/adr-381.html), [#798](https://github.com/Nikaia-Foundation/Nikaia/issues/798) |

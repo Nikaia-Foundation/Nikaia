@@ -28,7 +28,7 @@
 /// in `files`, and a row costs nothing until a stop reads it.
 pub type Site = (u32, u32, u32);
 
-/// **A check the compiler proved, at its place** ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md)
+/// **A check the compiler proved, at its place** ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md)
 /// D14): the line and column of the generated file where Rust's panic names
 /// it, and what was proved of it as the number of its line in its table's
 /// `proofs`.
@@ -204,7 +204,7 @@ pub fn report_in_nikaia_terms(table: impl Into<Places>) {
             return previous(info);
         };
         // **A check the compiler proved names the proof** where it fails
-        // (ADR-prover-checks-v1 D14); the choice is Nikaia's
+        // (ADR-prover-checks-v2 D14); the choice is Nikaia's
         // (`runtime/abort_lines.nika`), this hands the place through.
         let said = said(info);
         let said = at

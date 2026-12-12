@@ -145,7 +145,7 @@ each kind: `proven-bounds-checks` for an index, `proven-overflow-checks` for `+`
 checks = "proven-bounds-checks:keep,proven-overflow-checks:keep"
 ```
 
-([ADR-prover-checks-v1](../docs/specification/adr/adr-prover-checks-v1.md) D11, D15). What is proved is the same either way;
+([ADR-prover-checks-v2](../docs/specification/adr/adr-prover-checks-v2.md) D11, D15). What is proved is the same either way;
 the setting only decides whether it is used, and the header of the report says which:
 
 ```text

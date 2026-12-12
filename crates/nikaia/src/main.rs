@@ -51,7 +51,7 @@ pub struct Cli {
     pub target: Option<String>,
 
     /// An optimization that changes nothing a program means, as `NAME:on` or
-    /// `NAME:off` (ADR-prover-checks-v1 D1). `skip-free-at-exit:on` leaves
+    /// `NAME:off` (ADR-prover-checks-v2 D1). `skip-free-at-exit:on` leaves
     /// what `main` holds at its end to the operating system; it is `off`
     /// unless the build says `on`.
     ///
@@ -61,7 +61,7 @@ pub struct Cli {
     pub optimization: Vec<String>,
 
     /// What becomes of a check the compiler proved can never fail, as
-    /// `NAME:remove` or `NAME:keep` (ADR-prover-checks-v1 D15).
+    /// `NAME:remove` or `NAME:keep` (ADR-prover-checks-v2 D15).
     /// `proven-bounds-checks` is an index the compiler proved inside its list,
     /// `proven-overflow-checks` a `+`, `-` or `*` it proved stays inside its
     /// type. `remove`, the default, writes it without its check; `keep` keeps
@@ -223,7 +223,7 @@ pub struct Cli {
     /// Print every index into a list and every `+`, `-` and `*` the
     /// optimizations may drop the check of, and for each whether it was proved
     /// or why it is still checked (#389). At the build's
-    /// `--checks` levels, `remove` where it names none (ADR-prover-checks-v1 D11, D15).
+    /// `--checks` levels, `remove` where it names none (ADR-prover-checks-v2 D11, D15).
     ///
     /// Like `--asserts`, it explains a decision rather than changing one.
     #[arg(long, global = true)]
@@ -732,7 +732,7 @@ fn lower_std(sysroot: Option<PathBuf>) -> Result<i32> {
 
 /// `nikaia lower-std --bounds` (#1053): the tools package's `--bounds`
 /// report, each file seeing the package, at the `--checks` levels
-/// given (each `remove` where none is, ADR-prover-checks-v1 D11, D15). With `--asserts`, each file's
+/// given (each `remove` where none is, ADR-prover-checks-v2 D11, D15). With `--asserts`, each file's
 /// `check --asserts` block too, after its `--bounds` one; `--asserts` alone
 /// prints those blocks alone. With `--findings`, each file's warnings
 /// (#1625), after the others.

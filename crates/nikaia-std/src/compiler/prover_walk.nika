@@ -10305,7 +10305,7 @@ fn prover_outside_name(
 	return written_of(index)
 }
 
-/// **An operation stays inside its type** (ADR-prover-refusals-v1 D1, ADR-prover-checks-v1 D6): `lo <= a + b
+/// **An operation stays inside its type** (ADR-prover-refusals-v1 D1, ADR-prover-checks-v2 D6): `lo <= a + b
 /// <= hi` for a `+`, `-` or `*` of the type the checker gave it, by the byte
 /// its operator starts at. A refutation is `NK1207`, as an index's is; the
 /// check stays in the machine code. Asked of the type's true ends

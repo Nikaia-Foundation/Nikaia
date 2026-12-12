@@ -69,7 +69,7 @@ fn write(path: String, body: String) throws {
 // --- the builds ------------------------------------------------------------
 
 // The build every Nikaia program is counted at: the default build of a
-// program (ADR-prover-checks-v1 D11, D15: `checks` at `remove`, a check the
+// program (ADR-prover-checks-v2 D11, D15: `checks` at `remove`, a check the
 // compiler proved is written without it, ADR-prover-walk-v1 D6; an `assume`
 // is believed, ADR-378), and `skip-free-at-exit:on` (ADR-348). Safe and
 // unsafe Nikaia differ in their source, not in their build: a safe program
@@ -78,7 +78,7 @@ fn default_build() -> String {
 	return "skip-free-at-exit:on"
 }
 
-// The `checks` of every build, the default named (ADR-prover-checks-v1 D15).
+// The `checks` of every build, the default named (ADR-prover-checks-v2 D15).
 fn default_checks() -> String {
 	return "proven-bounds-checks:remove,proven-overflow-checks:remove"
 }

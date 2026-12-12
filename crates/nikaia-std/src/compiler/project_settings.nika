@@ -31,12 +31,12 @@ pub struct ProjectWords {
 	pub reentrancy_check: String,
 	/// `--optimization`, or `[build] optimization`: `name:level` words,
 	/// comma-separated, the last one for a name deciding
-	/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1). Empty where
+	/// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1). Empty where
 	/// neither says anything.
 	pub optimization: String,
 	/// `--checks`, or `[build] checks`: `name:remove` or `name:keep` words
 	/// for the checks the compiler proved, comma-separated, the last one for
-	/// a name deciding ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md)
+	/// a name deciding ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md)
 	/// D15). Empty where neither says anything: every proved check removed.
 	pub proven_checks: String,
 	/// **What a claim shown false with values is**
@@ -152,7 +152,7 @@ pub fn environment(word: String) -> String throws {
 }
 
 /// **`name:remove` or `name:keep` words, comma-separated**, to what they
-/// decide ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D15). The
+/// decide ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D15). The
 /// names are `proven-bounds-checks` and `proven-overflow-checks`; a later
 /// word for a name wins over an earlier one. **A name the words leave out is
 /// `remove`** (D11): a check the walk proved is dropped unless the build says
@@ -183,7 +183,7 @@ pub fn proven_checks(words: String) -> (BoundsChecks, OverflowChecks) throws {
 }
 
 /// **`name:on` or `name:off` words, comma-separated**, checked
-/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1, D15). The one
+/// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1, D15). The one
 /// name left is `skip-free-at-exit` ([ADR-348](../../../docs/specification/adr/adr-348.md) D1), which
 /// [`skip_free_at_exit`] reads. `remove-bounds-checks` and
 /// `remove-overflow-checks` moved to `checks` (D15): they are refused naming
@@ -231,7 +231,7 @@ pub fn skip_free_at_exit(words: String) -> bool {
 		== "on"
 }
 
-/// **The words before ADR-prover-checks-v1 D15**: `remove-bounds-checks`
+/// **The words before ADR-prover-checks-v2 D15**: `remove-bounds-checks`
 /// and `remove-overflow-checks` under `optimization`, `on` or `off`. The
 /// refusal names the word that replaces the one written.
 fn project_settings_moved_to_checks(name: ref String, level: ref String) -> String {
@@ -246,7 +246,7 @@ fn project_settings_moved_to_checks(name: ref String, level: ref String) -> Stri
 	return f"`{name}` is now `{checked}` under `checks`, and its levels are `remove` (the default) and `keep`: write `checks = \"{checked}:{kept}\"` in `[build]`, or `--checks={checked}:{kept}`"
 }
 
-/// **The levels before ADR-prover-checks-v1 D15**: `on` removed a proved
+/// **The levels before ADR-prover-checks-v2 D15**: `on` removed a proved
 /// check, `off` kept it; `basic` and `aggressive`, older still, were `on`.
 fn project_settings_level_renamed(level: ref String) -> String {
 	return match level {
@@ -385,10 +385,10 @@ comptime PROJECT_SETTINGS_TARGET_VAR: ref String = "NIKAIA_BUILD_TARGET"
 /// ([ADR-281](../../../docs/specification/adr/adr-281.md) D36).
 comptime PROJECT_SETTINGS_REENTRANCY_VAR: ref String = "NIKAIA_REENTRANCY_CHECK"
 /// `--optimization`'s words, resolved
-/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1).
+/// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1).
 comptime PROJECT_SETTINGS_OPTIMIZATION_VAR: ref String = "NIKAIA_OPTIMIZATION"
 /// `--checks`'s words, resolved
-/// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D15).
+/// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D15).
 comptime PROJECT_SETTINGS_CHECKS_VAR: ref String = "NIKAIA_CHECKS"
 /// `--refuted-claims`, resolved ([ADR-269](../../../docs/specification/adr/adr-269.md) D8).
 comptime PROJECT_SETTINGS_REFUTED_VAR: ref String = "NIKAIA_REFUTED_CLAIMS"

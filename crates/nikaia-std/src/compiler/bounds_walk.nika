@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/bounds_walk.nika
 //
-// **The aggressive bounds and overflow walk** (ADR-prover-walk-v1 D1, ADR-prover-checks-v1 D6, ADR-prover-found-facts-v1 D1), moved
+// **The aggressive bounds and overflow walk** (ADR-prover-walk-v1 D1, ADR-prover-checks-v2 D6, ADR-prover-found-facts-v1 D1), moved
 // from the compiler's `bounds` (ADR-294, #435 step 3): each body walked
 // forward, keeping the linear facts that hold at each point - ranges, branch
 // and loop conditions, the operands of `&&` and `||`, `let`s and
@@ -216,7 +216,7 @@ pub struct BoundsProven {
 	pub negations: collections::BTreeSet[i64],
 	/// **Each append whose room was known and did not suffice** (#3177),
 	/// by its receiver: `--bounds` lists it checked, with why, where no walk
-	/// proved it (ADR-prover-checks-v1 D13).
+	/// proved it (ADR-prover-checks-v2 D13).
 	pub appends_open: collections::BTreeSet[i64],
 	/// **The method calls whose callee's precondition holds where they
 	/// stand** (ADR-269 D5, D20, #776), by the receiver's node, with the
@@ -3695,7 +3695,7 @@ fn bounding_fits_asked(
 		let above = walk.arena.ge(t, low)
 		let below = walk.arena.le(t, high)
 		// **A constant that is not negative moves a value of the type one way
-		// only** (ADR-prover-checks-v1 D6): `i + k` cannot leave below, nor `i - k` above,
+		// only** (ADR-prover-checks-v2 D6): `i + k` cannot leave below, nor `i - k` above,
 		// so the bound on that side is not asked.
 		let side = bounding_one_way(op, lhs, rhs)
 		let mut goal = walk.arena.and([above, below])
@@ -4279,7 +4279,7 @@ fn bounding_in_elements(path: ref String, name: ref String) -> bool {
 /// more, its own length aside: a method changed the value they are part of.
 fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
 	let length = length_of(name)
-	// Its room aside too (ADR-prover-checks-v1 D13): what is known of it is
+	// Its room aside too (ADR-prover-checks-v2 D13): what is known of it is
 	// at least what it is, and a change that may shrink it forgets it
 	// itself (`bounding_forget_room`).
 	let room = capacity_of(name)
@@ -4368,7 +4368,7 @@ fn bounding_forget_pushed(walk: ref BoundsWalk, mut facts: BoundsFacts, name: re
 	facts.facts = kept
 }
 
-/// **The room of the list `name`** (ADR-prover-checks-v1 D13): the walk
+/// **The room of the list `name`** (ADR-prover-checks-v2 D13): the walk
 /// knows only that it is at least something, never that it is at most,
 /// since Rust may give more than asked.
 fn capacity_of(name: ref String) -> String {
@@ -5675,7 +5675,7 @@ fn bounding_derived_asked(
 	if args.len() == callee.params.len() {
 		for k in 0..<callee.claims.len() {
 			let claim = callee.claims[k].clone()
-			// **The room the callee's appends need** (ADR-prover-checks-v1
+			// **The room the callee's appends need** (ADR-prover-checks-v2
 			// D13, across a call, #3126), of the list handed for it.
 			if claim.room {
 				let goal = bounding_room_claim_at(
@@ -5824,7 +5824,7 @@ fn bounding_link_of(walk: ref BoundsWalk, element: i64) -> i64? {
 	return link
 }
 
-/// **A room claim at a call** (ADR-prover-checks-v1 D13, across a call,
+/// **A room claim at a call** (ADR-prover-checks-v2 D13, across a call,
 /// #3126): `xs.len() + k + c <= xs.capacity()` of the list handed for
 /// `right` and the value handed for `left`; none where the list handed is no
 /// path of the caller's or nothing is known of its room.
@@ -5867,7 +5867,7 @@ fn bounding_room_claim_at(
 	return walk.arena.le(grown, room)
 }
 
-/// **What a call leaves of a list it hands** (ADR-prover-checks-v1 D13,
+/// **What a call leaves of a list it hands** (ADR-prover-checks-v2 D13,
 /// across a call, #3126): the list, the name its length had before the
 /// call, the most items the call appends (a term read before the call,
 /// #3126), and what was known of its room.
@@ -5935,7 +5935,7 @@ fn bounding_call_leaves(
 	return out
 }
 
-/// **What the call left** (ADR-prover-checks-v1 D13, across a call, #3126):
+/// **What the call left** (ADR-prover-checks-v2 D13, across a call, #3126):
 /// each list's length lies between its old value and that plus the most
 /// items the callee appends, and its room is what it was, since each append
 /// was proved under the claim: of what was known of the room, the facts
@@ -6242,7 +6242,7 @@ fn bounding_derived_entry(
 	let key = derived_key(args, body) ?? return
 	let held = context.around.derived.entry[key] ?? return
 	for claim in held {
-		// **The room every call left for the appends** (ADR-prover-checks-v1
+		// **The room every call left for the appends** (ADR-prover-checks-v2
 		// D13, across a call, #3126).
 		if claim.room {
 			walk.typed.insert(length_of(claim.right), "i64")
@@ -9471,7 +9471,7 @@ fn bounding_while(
 		}
 	}
 	// **A counter each turn grows by the same constant counts the turns
-	// too** (ADR-361 D13; ADR-prover-checks-v1 D13, across a call, #3126):
+	// too** (ADR-361 D13; ADR-prover-checks-v2 D13, across a call, #3126):
 	// `pos += 4` is `4 * t` past `t` turns. Taken only where the body calls
 	// a function that appends at most a constant to a list it is handed
 	// (`0 <= n - n@ <= 5 * t`), which the loop's record, following exact
@@ -10321,7 +10321,7 @@ fn bounding_steps_block(
 /// `xs.len()`, and what `v` changes is no counter. False where the
 /// statement is no such push: a jump in `v` may end the turn before it.
 /// **`xs.extend(...)` of a count the turn always appends** counts it too
-/// (ADR-prover-checks-v1 D13, as #3086 grows the length by it): the items
+/// (ADR-prover-checks-v2 D13, as #3086 grows the length by it): the items
 /// written out, an `Array[T, N]`'s `N`.
 fn bounding_steps_push(
 	each: ref Spanned[Stmt],
@@ -10365,7 +10365,7 @@ fn bounding_steps_push(
 }
 
 /// **A call to a function that only appends counted items to a list it
-/// is handed** (ADR-prover-checks-v1 D13, across a call, #3126): the list's
+/// is handed** (ADR-prover-checks-v2 D13, across a call, #3126): the list's
 /// length grows by at least nothing and at most what the callee appends
 /// (`DerivedFunction.leaves`), whatever the call proves; what else the call
 /// changes is no counter. False where the statement is no such call.
@@ -13262,7 +13262,7 @@ fn bounding_if_leaves(
 /// reads what held where `found` was set. Both forms hold past the `if`,
 /// whatever the flag's type: each is true in either branch.
 ///
-/// **Where a block changes only lengths** (ADR-prover-checks-v1 D13, #3177),
+/// **Where a block changes only lengths** (ADR-prover-checks-v2 D13, #3177),
 /// only the room of those lists is kept so: past `if first { a.push(x) }` the
 /// room `reserve` made is known under `first <= 0` only, and a later `if !first
 /// { a.push(x) }` reads it there.
@@ -14170,7 +14170,7 @@ fn bounding_binary(
 			}
 		return
 	}
-	// **An operation that stays inside its type** (ADR-prover-checks-v1 D6): its
+	// **An operation that stays inside its type** (ADR-prover-checks-v2 D6): its
 	// operands first, in the order they run.
 	let arithmetic = match op {
 		BinaryOp::Add => true,
@@ -14326,7 +14326,7 @@ fn bounding_method_call(
 	rules_after_call(walk, facts, call, path_of(receiver, words), context, true, nothing_changed())
 }
 
-/// **An append into room the list has** (ADR-prover-checks-v1 D13): `push`
+/// **An append into room the list has** (ADR-prover-checks-v2 D13): `push`
 /// and `extend` of a count the walk knows (`bounding_extend_count`), where
 /// `len + k <= capacity` is proved, are written without the growth path,
 /// and what is known of the room stays; one not proved may grow the list,
@@ -14396,7 +14396,7 @@ fn bounding_append_room(
 /// D45): after it `capacity >= len + k`, and what was known of the room
 /// still holds, since the room never shrinks there. Its count is checked,
 /// a negative one stops the program; proved `k >= 0`, the check is dropped
-/// (ADR-prover-checks-v1 D13), keyed by the receiver.
+/// (ADR-prover-checks-v2 D13), keyed by the receiver.
 fn bounding_room_reserved(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
@@ -14490,7 +14490,7 @@ fn bounding_method(
 		let least = walk.arena.ge(len, zero)
 		bounding_push(walk, facts, least)
 		if method == "resize" {
-			// **The room holds what `resize` laid out** (ADR-prover-checks-v1 D13).
+			// **The room holds what `resize` laid out** (ADR-prover-checks-v2 D13).
 			let room = walk.arena.var(capacity_of(name))
 			let holds = walk.arena.ge(room, len)
 			bounding_push(walk, facts, holds)
@@ -14607,7 +14607,7 @@ fn bounding_method(
 }
 
 /// **A list made with room ahead has room for at least what it asked**
-/// (ADR-prover-checks-v1 D13): `Vec(capacity: n)` holds no item and room
+/// (ADR-prover-checks-v2 D13): `Vec(capacity: n)` holds no item and room
 /// for `n` or more; Rust may give more, so it is a least and never a most.
 /// Read before the name is bound anew: an `n` that reads the name's old
 /// value is not carried.
@@ -15340,7 +15340,7 @@ fn bounding_by_frame(
 		bounding_push(walk, facts, fact)
 	}
 	// **A list a call changes loses what was known of its room**
-	// (ADR-prover-checks-v1 D13): the call may grow it, or set it anew.
+	// (ADR-prover-checks-v2 D13): the call may grow it, or set it anew.
 	for name in changed.lengths {
 		bounding_forget_room(walk, facts, name)
 	}

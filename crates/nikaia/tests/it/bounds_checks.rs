@@ -1,4 +1,4 @@
-//! **`--checks=proven-bounds-checks`** ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md)):
+//! **`--checks=proven-bounds-checks`** ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md)):
 //! an index's check is dropped where it is proved inside, and only there.
 //!
 //! Every program here is lowered at each level, compiled and run, and prints
@@ -271,7 +271,7 @@ fn main() throws {
 fn the_option_is_read_and_a_wrong_word_is_refused() {
     use nikaia::project::{optimizations, proven_checks};
     let bounds = |words: &str| proven_checks(words).unwrap().0;
-    // ADR-prover-checks-v1 D11: a name the words leave out is `remove`.
+    // ADR-prover-checks-v2 D11: a name the words leave out is `remove`.
     assert_eq!(bounds(""), BoundsChecks::Removed);
     assert_eq!(
         proven_checks("proven-bounds-checks:keep").unwrap().1,
@@ -519,7 +519,7 @@ fn main() throws {
     );
 }
 
-/// ADR-prover-checks-v1 D4: a field of an element is written through the element's place,
+/// ADR-prover-checks-v2 D4: a field of an element is written through the element's place,
 /// and a position proved inside is that place without its check, as it is
 /// read - a local list and a `mut` parameter alike. One nothing proves keeps
 /// its check, and stops at the index: `put` is `pub`, so its callers bound

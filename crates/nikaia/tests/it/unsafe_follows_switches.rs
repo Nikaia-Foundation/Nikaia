@@ -1,7 +1,7 @@
 //! **The emitted code is `unsafe` only where a switch or the program says so**
-//! ([ADR-378](../../../docs/specification/adr/adr-378.md)): with every
-//! `remove-*` off it holds no `unsafe` the program text does not, and with
-//! them on each one it adds is a call into `nikaia_std::proven`, which asserts
+//! ([ADR-378](../../../docs/specification/adr/adr-378.md)): with both
+//! `checks` at `keep` it holds no `unsafe` the program text does not, and at
+//! `remove` each one it adds is a call into `nikaia_std::proven`, which asserts
 //! the dropped check in a debug build.
 
 use crate::common;
@@ -45,7 +45,7 @@ fn main() throws {
 "#;
 
 const ON: &str = "proven-bounds-checks:remove,proven-overflow-checks:remove";
-/// Both `off`, named: the default is `on` (ADR-prover-checks-v1 D11).
+/// Both `off`, named: the default is `on` (ADR-prover-checks-v2 D11).
 const OFF: &str = "proven-bounds-checks:keep,proven-overflow-checks:keep";
 
 fn lowered(name: &str, source: &str, optimization: Option<&str>) -> String {

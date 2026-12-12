@@ -3,7 +3,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // crates/nikaia/src/bounds_report.rs
 //
 // `--bounds`: every index into a list and every `+`, `-` and `*` the
-// optimizations of ADR-prover-checks-v1 may drop the check of, and what became of each
+// optimizations of ADR-prover-checks-v2 may drop the check of, and what became of each
 // (#389).
 //
 // An author could see what `proven-bounds-checks` and `proven-overflow-checks`
@@ -39,7 +39,7 @@ pub fn trace_at(asked: String) {
 }
 
 /// The report, for one file. What is proved does not depend on what the
-/// build drops (ADR-prover-checks-v1 D9), only on `through_loops`
+/// build drops (ADR-prover-checks-v2 D9), only on `through_loops`
 /// (`prove-through-loops:on`, ADR-361 D10); the first line says whether this
 /// build writes it without its check. `unproved_warn`
 /// (`unproved-claims = "warn"`) says an index data from outside reaches and

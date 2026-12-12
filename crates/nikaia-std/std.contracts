@@ -5379,7 +5379,7 @@ signature = "[T](mut self: ref Vec[T], length: i64, value: T)"
 # Rust's `reserve`, with its amortising growth; the length and the items
 # stay. The count is converted as `insert`'s position is (ADR-chain-loop-v2
 # D8): a negative one stops the program, unless the bounds walk proves it
-# is not (ADR-prover-checks-v1 D13).
+# is not (ADR-prover-checks-v2 D13).
 # Make room for at least `more` items beyond the length, writing none.
 [fn."Vec::reserve"]
 pub = true

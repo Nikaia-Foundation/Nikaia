@@ -14,7 +14,7 @@ type its counts are (D8)
 takes every decision of the record before with its number, D1-D7, and as D8 the decision on a sequence's pipeline from the record on maps, sequences and takings now in the history (one loop with nothing allocated between its steps, stated as D6 lowers it);
 [ADR-collections-v4](adr-collections-v4.md) D27-D30 (what a sequence says it is as a whole, and every place it is taken), D33 (a list's `windows` and `chunks` hand out runs);
 [ADR-285](adr-285.md) D1 (no `usize` a program meets);
-[ADR-prover-checks-v1](./adr-prover-checks-v1.md) (a check a proof shows unneeded is not emitted, and the program means the same either way);
+[ADR-prover-checks-v2](./adr-prover-checks-v2.md) (a check a proof shows unneeded is not emitted, and the program means the same either way);
 [ADR-327](adr-327.md) D5, D10 (what a task allocates counts against its budget);
 [ADR-375](adr-375.md) D4 (a consumer right after a `std` sequence is the one the ledger names);
 [ADR-stream-buffers-v1](adr-stream-buffers-v1.md) D1, D2 (a stream's item views a pool buffer for one turn);

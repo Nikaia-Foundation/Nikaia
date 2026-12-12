@@ -1,5 +1,5 @@
 //! **Which index checks a proof shows are not needed**
-//! ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md)).
+//! ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md)).
 //!
 //! An index into a list stops the program where it is outside (Part III A.2).
 //! `--checks=proven-bounds-checks:<level>` drops that check where it is
@@ -22,7 +22,7 @@
 //! reads where it writes an index of a list.
 //!
 //! **`--checks=proven-overflow-checks:remove`**
-//! ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D6) asks the same walk
+//! ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D6) asks the same walk
 //! whether a `+`, `-` or `*` stays inside its type, and the walk knows more
 //! than ADR-prover-found-facts-v1 gave it: a bound on **every value a list holds**, the join of
 //! what each write puts in, proved where it is written (D2); `x % n` (D3); and
@@ -39,7 +39,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::parser::Parsed;
 
-/// What happens to an index or overflow check the walk proved (ADR-prover-checks-v1
+/// What happens to an index or overflow check the walk proved (ADR-prover-checks-v2
 /// D9): `tools/emit_build.nika`. The default of both is `Kept`.
 pub use nikaia_std::compiler::emit_build::{BoundsChecks, OverflowChecks};
 
@@ -57,7 +57,7 @@ pub struct Proven {
     /// (ADR-314 D5), by node.
     pub negations: HashSet<i64>,
     /// **The appends the walk left checked where the list had room it
-    /// knew** (ADR-prover-checks-v1 D13, #3177), by the receiver's node: the
+    /// knew** (ADR-prover-checks-v2 D13, #3177), by the receiver's node: the
     /// report lists them.
     pub appends_open: HashSet<i64>,
     /// **Each walked body's counters that are never negative**

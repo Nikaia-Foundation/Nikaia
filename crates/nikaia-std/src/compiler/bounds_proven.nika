@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/bounds_proven.nika
 //
-// **Which index checks a proof shows are not needed** (ADR-prover-checks-v1), moved from
+// **Which index checks a proof shows are not needed** (ADR-prover-checks-v2), moved from
 // the compiler's `bounds::proven` (ADR-294, #125, #1431).
 //
 // An index into a list stops the program where it is outside (Part III A.2).
@@ -66,7 +66,7 @@ pub struct BoundsAllProven {
 }
 
 /// **Every index and every operation the walks prove**, whatever a build
-/// does with them (ADR-prover-checks-v1 D9). `facts` are the checker's: what may be read
+/// does with them (ADR-prover-checks-v2 D9). `facts` are the checker's: what may be read
 /// and proved. `ledgers` answer what a callee ensures (ADR-314 D3);
 /// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
 /// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11).

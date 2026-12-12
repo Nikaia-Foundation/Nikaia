@@ -501,9 +501,9 @@ fn emit_build_rust_targets() -> Vec[ref String] sync {
 	]
 }
 
-/// What happens to an index check the walk proved (ADR-prover-checks-v1 D9, D15): `remove`
+/// What happens to an index check the walk proved (ADR-prover-checks-v2 D9, D15): `remove`
 /// writes it without its check, `keep` (`Kept`) keeps it. A program's build is `remove`
-/// unless it says `keep` (ADR-prover-checks-v1 D11). What is proved does not depend on it.
+/// unless it says `keep` (ADR-prover-checks-v2 D11). What is proved does not depend on it.
 pub enum BoundsChecks {
 	/// Every index is checked: `keep`.
 	Kept,
@@ -512,7 +512,7 @@ pub enum BoundsChecks {
 }
 
 impl BoundsChecks {
-	/// The word after `proven-bounds-checks:` (ADR-prover-checks-v1 D15).
+	/// The word after `proven-bounds-checks:` (ADR-prover-checks-v2 D15).
 	pub fn parse(word: String) -> BoundsChecks? sync {
 		return match word {
 			"keep" => BoundsChecks::Kept,
@@ -529,7 +529,7 @@ impl BoundsChecks {
 	}
 }
 
-/// What happens to an overflow check the walk proved (ADR-prover-checks-v1 D9), as for
+/// What happens to an overflow check the walk proved (ADR-prover-checks-v2 D9), as for
 /// `BoundsChecks`; a program's build is `Removed` unless it says `keep`.
 pub enum OverflowChecks {
 	/// Every `+`, `-` and `*` is checked: `keep`.
@@ -539,7 +539,7 @@ pub enum OverflowChecks {
 }
 
 impl OverflowChecks {
-	/// The word after `proven-overflow-checks:` (ADR-prover-checks-v1 D15).
+	/// The word after `proven-overflow-checks:` (ADR-prover-checks-v2 D15).
 	pub fn parse(word: String) -> OverflowChecks? sync {
 		return match word {
 			"keep" => OverflowChecks::Kept,

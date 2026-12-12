@@ -132,7 +132,7 @@ impl project_settings::ProjectSettingsHost for SettingsHost {
 }
 
 /// `--checks`'s words to what they decide
-/// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D15):
+/// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D15):
 /// `project_settings::proven_checks`, its refusal as an error.
 pub fn proven_checks(
     words: &str,
@@ -141,7 +141,7 @@ pub fn proven_checks(
 }
 
 /// `--optimization`'s words, checked
-/// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D1, D15):
+/// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D1, D15):
 /// `project_settings::optimizations`, its refusal as an error.
 pub fn optimizations(words: &str) -> Result<()> {
     project_settings::optimizations(words).map_err(refusal)
@@ -221,7 +221,7 @@ impl Settings {
     }
 
     /// **The command line's `--optimization` over the manifest's**
-    /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D1). Nothing a
+    /// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D1). Nothing a
     /// program means depends on it, so a single build may say it, as it may
     /// say `--target`.
     /// **The command line's `--refuted-claims` over the manifest's**
@@ -316,7 +316,7 @@ impl Settings {
     }
 
     /// **The command line's `--optimization` and `--checks` over the
-    /// manifest's** ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md)
+    /// manifest's** ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md)
     /// D1, D15), each only where it is given.
     pub fn optimize(&mut self, flags: &[String], checks: &[String]) -> Result<()> {
         if !flags.is_empty() {

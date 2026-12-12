@@ -282,7 +282,7 @@ hand-written one:
   (−0.0 %), and **watch 10.44 M, +0.7 %** - which §8.2 traces to one
   addition, `start + at`, not to `2 * v + 1` as first written. The same proof that drops an index check can
   drop an overflow check ([ADR-269](specification/adr/adr-269.md) §6's
-  implicit checks); that is [ADR-prover-checks-v1](specification/adr/adr-prover-checks-v1.md)'s
+  implicit checks); that is [ADR-prover-checks-v2](specification/adr/adr-prover-checks-v2.md)'s
   next step.
 * **What `basic` buys here: nothing measurable.** Its one shape is the loop
   that LLVM already proves for itself. It exists for a check LLVM does not
@@ -291,7 +291,7 @@ hand-written one:
 
 ### 8.2 What a bound on a list's values would buy (0.0.378)
 
-For [ADR-prover-checks-v1](specification/adr/adr-prover-checks-v1.md). **One correction to §8.1 first:**
+For [ADR-prover-checks-v2](specification/adr/adr-prover-checks-v2.md). **One correction to §8.1 first:**
 the watch kernel's overflow cost is not `2 * v + 1` and `c * size`. Each check
 was removed by hand from the lowered Rust (`<u32>::wrapping_*`) and counted
 alone, with `-C overflow-checks=on` and fat LTO:
@@ -352,7 +352,7 @@ the kernel row says "index-heavy code pays tens of milliseconds", no more.
 
 ### 8.3 Built (0.0.386)
 
-ADR-prover-checks-v1 as built, measured as §8.2 was: both options at `aggressive`,
+ADR-prover-checks-v2 as built, measured as §8.2 was: both options at `aggressive`,
 overflow checks on, fat LTO, against the same optimised `std`.
 
 | | `off` | `aggressive` |
@@ -364,7 +364,7 @@ overflow checks on, fat LTO, against the same optimised `std`.
 The watch row is §8.2's upper bound exactly: every check it removed by hand
 is proved - `start + at`, `value[blocks[k]]`, `value[arena[…]]`,
 `arena[start + at]` - and 32 index sites are written without their check
-(22 under ADR-prover-checks-v1 alone). All three print the same checksums at both levels.
+(22 under ADR-prover-checks-v2 alone). All three print the same checksums at both levels.
 
 **What it costs**, `nikaia lower --no-cache`, release build:
 
@@ -384,7 +384,7 @@ options off.
 **1BRC gains nothing**, as expected: `examples/1brc.nika` over a million
 rows lowers to the same Rust at both levels. Its hot code is the grammar's
 actions, which the walk does not enter, and `+=` in `Stats::add`, which keeps
-its check (ADR-prover-checks-v1 D4). All its overflow checks together cost 1.4 %
+its check (ADR-prover-checks-v2 D4). All its overflow checks together cost 1.4 %
 (481.4 M against 474.6 M with `-C overflow-checks=off`).
 
 ### 8.4 What blocks an overflow proof in the corpus (0.0.393)

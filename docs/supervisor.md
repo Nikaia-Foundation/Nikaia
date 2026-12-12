@@ -767,7 +767,7 @@ own driver run:
   It checks the daily run on `main` that builds the tests' programs at `off`
   (`.github/workflows/main-checks.yml`, ADR-proof-kani-v1 D7) the same way:
   a test that stops with the message of a proved check
-  (ADR-prover-checks-v1 D14) is a `prover` defect, filed with the test and
+  (ADR-prover-checks-v2 D14) is a `prover` defect, filed with the test and
   the run.
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the

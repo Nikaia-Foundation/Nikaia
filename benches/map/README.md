@@ -38,7 +38,7 @@ between two buckets of the rehash.
 
 Both programs built by `nikaia build` with `opt-level = 3`,
 `codegen-units = 1`, `incremental = false`, the default checks on (no
-`remove-*-checks`), run with `user-pool = 1` and `io-method = "blocking"`.
+`proven-*-checks`), run with `user-pool = 1` and `io-method = "blocking"`.
 Counted with `valgrind --tool=callgrind --branch-sim=yes` (Ir, mispredicts)
 and `valgrind --tool=cachegrind --cache-sim=yes` (D1, LL misses). The
 outputs are the same, byte for byte. The totals include the workload

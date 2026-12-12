@@ -1,4 +1,4 @@
-// ADR-prover-checks-v1 D14 (#3557): at `off` a proved check is written as
+// ADR-prover-checks-v2 D14 (#3557): at `off` a proved check is written as
 // an unproved one is, and the program's table of sites lists its place; a
 // proof that does not hold stops the program as a failed check of Part III
 // A.2 does, at the `.nika` line, with a message that names the proof and the

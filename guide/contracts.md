@@ -82,7 +82,7 @@ What the compiler did:
   [Carcara](https://github.com/ufmg-smite/carcara).
 * **A proved check is removed.** Where a proof shows that an index or overflow check
   cannot fail, the build removes the check by default; `checks` in `[build]` or `--checks`
-  keeps it with `keep` ([ADR-prover-checks-v1](../docs/specification/adr/adr-prover-checks-v1.md) D15).
+  keeps it with `keep` ([ADR-prover-checks-v2](../docs/specification/adr/adr-prover-checks-v2.md) D15).
 
 ## A claim decided while building
 

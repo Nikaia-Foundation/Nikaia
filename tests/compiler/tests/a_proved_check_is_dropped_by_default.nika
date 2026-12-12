@@ -1,4 +1,4 @@
-// #1474, ADR-prover-checks-v1 D11: a build that names neither `proven-bounds-checks` nor
+// #1474, ADR-prover-checks-v2 D11: a build that names neither `proven-bounds-checks` nor
 // `proven-overflow-checks` drops the index and overflow checks a proof shows
 // unneeded, as `on` does; the two `off` words keep them. `pick`'s index is
 // proved by the claim derived from its one call (ADR-prover-found-facts-v1 D11; kept until

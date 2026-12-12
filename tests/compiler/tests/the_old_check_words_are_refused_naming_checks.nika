@@ -1,4 +1,4 @@
-// ADR-prover-checks-v1 D15: whether a proved check is removed is `[build]
+// ADR-prover-checks-v2 D15: whether a proved check is removed is `[build]
 // checks` and `--checks`, its names `proven-bounds-checks` and
 // `proven-overflow-checks`, its levels `remove` (the default) and `keep`. The
 // words before it, `remove-bounds-checks` and `remove-overflow-checks` under

@@ -13,7 +13,7 @@ callee's growth of a list is a found fact)
 **Supersedes / Related:** takes the decisions on found facts from the
 numbered records now in the history, with new numbers;
 [ADR-prover-walk-v1](adr-prover-walk-v1.md) (the walk that reads them),
-[ADR-prover-checks-v1](adr-prover-checks-v1.md) (what is done with a proof),
+[ADR-prover-checks-v2](adr-prover-checks-v2.md) (what is done with a proof),
 [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D6 (an obligation on
 outside data is not dropped) ·
 [ADR-269](adr-269.md) D5 (a precondition is an `assert` at the top), D18 (only what is written is a contract);
@@ -87,7 +87,7 @@ and what does it keep?**
 * **Whole-program optimisers** (LLVM's IPSCCP, GCC's IPA-VRP) propagate
   argument ranges into internal functions whose every call site they see.
 
-For what a list holds, [ADR-prover-checks-v1](adr-prover-checks-v1.md) §2
+For what a list holds, [ADR-prover-checks-v2](adr-prover-checks-v2.md) §2
 weighs two families: the programmer writes a bound in the element type (Wuffs,
 Ada, Liquid Haskell, Dafny), or the tool infers one interval per array from
 every write (Astrée's smashing, Clousot's FunArray). D1 is the second.
@@ -141,7 +141,7 @@ bound in the type is written by the program for the prover to read: a value
 the compiler cannot bound stays checked where it is read, and the gap is an
 issue of the derivation, visible in the measurement (owner, 2026-11-08: a
 written fact hides the prover's gap). This replaces step 3 of
-`docs/facts-about-data.md` and option E ([ADR-prover-checks-v1](adr-prover-checks-v1.md) §3) for element bounds.
+`docs/facts-about-data.md` and option E ([ADR-prover-checks-v2](adr-prover-checks-v2.md) §3) for element bounds.
 
 *Widened (supervisor, 2026-11-15, #1688):* a field's list of whole numbers
 may also have the found rule **ascending** (`xs[i] <= xs[i + 1]`): proved at
@@ -555,7 +555,7 @@ a package boundary.
 ## 5. Consequences
 
 * A bound that is not found costs only speed, never a refusal
-  ([ADR-prover-checks-v1](adr-prover-checks-v1.md) §5); its gap is an issue
+  ([ADR-prover-checks-v2](adr-prover-checks-v2.md) §5); its gap is an issue
   of the derivation, visible in the measurement (D2).
 * Precision is smashing's: one interval for the whole list. A list whose
   first half is small and second half large gets the large bound.
@@ -568,7 +568,7 @@ a package boundary.
 
 * **A type's invariant** written by the program is [ADR-369](adr-369.md)'s.
 * **A bound written in the type** (option E of
-  [ADR-prover-checks-v1](adr-prover-checks-v1.md) §3): not for element
+  [ADR-prover-checks-v2](adr-prover-checks-v2.md) §3): not for element
   bounds, which are found (D2).
 * **Segments** (Clousot's FunArray), for lists whose parts hold different
   ranges.

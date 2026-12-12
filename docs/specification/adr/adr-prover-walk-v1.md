@@ -8,7 +8,7 @@ an operation or a shift can fail, how it gathers them, and how it asks the
 solver
 **Supersedes / Related:** takes the decisions on the walk from the numbered
 records now in the history, with new numbers;
-[ADR-prover-checks-v1](adr-prover-checks-v1.md) (what is done with a proof),
+[ADR-prover-checks-v2](adr-prover-checks-v2.md) (what is done with a proof),
 [ADR-prover-found-facts-v1](adr-prover-found-facts-v1.md) (what the compiler
 finds about data and across calls),
 [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) (what a build refuses) ·
@@ -38,7 +38,7 @@ nothing. About 160 indexes of constant position and many counters in
 `tools/*.nika` stopped at these two (D13, D14).
 
 How others do it, and the options weighed, are
-[ADR-prover-checks-v1](adr-prover-checks-v1.md) §2 and §3: the walk is the
+[ADR-prover-checks-v2](adr-prover-checks-v2.md) §2 and §3: the walk is the
 range-check elimination of HotSpot C1 and RyuJIT, widened to the facts a
 program's own guards give.
 
@@ -158,7 +158,7 @@ makes.
 
 `xs[c]`, one element of a list that is a name or a path (D3), indexed by a
 name or an integer literal, is a name of the walk as `t.slots[at].sum` is
-(D4): a number at it is one, `xs[c] += k` asks its overflow goal ([ADR-prover-checks-v1](adr-prover-checks-v1.md) D2, [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D1),
+(D4): a number at it is one, `xs[c] += k` asks its overflow goal ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D2, [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D1),
 and `xs[c] / d` reads it as a term. A list literal bound by a `let` or a
 `let mut` gives what it holds at each literal index (`let mut xs = [2147483647,
 0]` gives `xs[0] == 2147483647`). What is known of `xs[c]` holds until what
@@ -220,7 +220,7 @@ dropped fact can only fail to prove, never prove wrongly, so the choice is
 free; the connected facts are the ones the goal can use.
 
 The cost of a question stays bounded by 48 facts; selecting them is linear in
-the facts held. A slower walk slows every `lower-std` ([ADR-prover-checks-v1](adr-prover-checks-v1.md) D12), so the build is
+the facts held. A slower walk slows every `lower-std` ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D12), so the build is
 measured against the binary before it: `check --bounds` of the slowest tool
 file within 1.2 times its time before, and the `--bounds` figures of the
 toolchain not lower at any site.
@@ -243,7 +243,7 @@ for the rest of the walk, and the overflow check of the `*` is proved when
 it lies within the type (`hex_value * 16` with the value in `0..=15`,
 `value * radix` with the radix in `2..=16` and the value proved below
 `i64::MAX / 16`). A product whose interval is not within the type stays
-checked ([ADR-prover-checks-v1](adr-prover-checks-v1.md) D2).
+checked ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D2).
 
 Decided by the supervisor as obvious under the language principles
 (`docs/supervisor.md`, *Language decisions*): the answer the open question already named,

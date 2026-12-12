@@ -19,12 +19,12 @@ pub fn lookup[T](table: ref Vec[T], generated: int, line: fn(ref T) -> int sync)
 }
 
 /// **The key a proved check's place is sorted and found by**
-/// (ADR-prover-checks-v1 D14): its line, then its column.
+/// (ADR-prover-checks-v2 D14): its line, then its column.
 pub fn place_key(line: int, column: int) -> int sync {
 	return line * 4294967296 + column
 }
 
-/// **The message of a proved check that failed** (ADR-prover-checks-v1
+/// **The message of a proved check that failed** (ADR-prover-checks-v2
 /// D14): where `said`, the language's own message, is the failure of the
 /// kind of check `what` names (`sum inside i64`, `index inside the list`),
 /// the message that names the proof and the compiler as at fault, with the

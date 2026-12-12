@@ -73,12 +73,12 @@ pub struct Build {
     pub target: Target,
     pub reentrancy_check: ReentrancyCheck,
     /// `--checks=proven-bounds-checks:remove`
-    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1): how hard the
+    /// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D1): how hard the
     /// compiler works to prove an index inside. Nothing a program means
     /// depends on it.
     pub bounds: crate::bounds::BoundsChecks,
     /// `--checks=proven-overflow-checks:remove`
-    /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D6).
+    /// ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D6).
     pub overflow: crate::bounds::OverflowChecks,
     /// `--optimization=skip-free-at-exit:on`
     /// ([ADR-348](../../docs/specification/adr/adr-348.md) D1): what `main`
@@ -245,8 +245,8 @@ pub struct SourceMap {
     /// range that contains the offset. A single-file program has one unit,
     /// and it is 0.
     entries: Vec<nikaia_std::compiler::emit_out::EmitMapEntry>,
-    /// The checks written at `remove-*-checks:off`, by byte
-    /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md)
+    /// The checks written at `proven-*-checks:keep`, by byte
+    /// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md)
     /// D14): handed through to the table of sites.
     checks: Vec<nikaia_std::compiler::emit_out::EmitCheck>,
 }
@@ -376,7 +376,7 @@ pub fn emit_std_against(
     // and the committed text must not depend on where it was lowered.
     let build = Build {
         target: Target::X86_64Linux,
-        // **The D26 default** ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D12).
+        // **The D26 default** ([ADR-prover-checks-v2](../../../../docs/specification/adr/adr-prover-checks-v2.md) D12).
         bounds: crate::bounds::BoundsChecks::Removed,
         overflow: crate::bounds::OverflowChecks::Removed,
         ..Build::default()

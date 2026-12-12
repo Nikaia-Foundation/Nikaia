@@ -16,7 +16,7 @@ the program only (D6)
 **Supersedes / Related:** takes the decisions on refusals from the numbered
 records now in the history, with new numbers;
 [ADR-prover-walk-v1](adr-prover-walk-v1.md) (the walk that shows a check
-fails or holds), [ADR-prover-checks-v1](adr-prover-checks-v1.md) (what is
+fails or holds), [ADR-prover-checks-v2](adr-prover-checks-v2.md) (what is
 done with a proof) ·
 [ADR-269](adr-269.md) D6 (`NK1202`, a guard where outside data arrives), D8
 (a refutation is a model checked by evaluation);
@@ -97,7 +97,7 @@ check would stop the program where the line runs; it would not rescue it. A
 program the compiler has shown wrong does not build, whichever kind of check
 showed it. **Only on a refutation**, never on *unknown*, and on ADR-269 D8's
 terms: a model checked by evaluation, for values the program reaches. The walk
-runs at every build for this, whatever `remove-*-checks` says.
+runs at every build for this, whatever `proven-*-checks` says.
 
 ### D2 — A divisor the walk shows is zero is refused, on D1's terms.
 
@@ -111,7 +111,7 @@ with the check, a warning where it is reached.
 
 `d != 0` for each divisor `d` that is not a literal is a goal of the walk, as
 `0 <= i < xs.len()` is for an index, and the walk runs for it at every build,
-whatever `remove-*-checks` says. A divisor that is a constant zero stays
+whatever `proven-*-checks` says. A divisor that is a constant zero stays
 `NK1118`, refused before the walk.
 
 ### D4 — No setting drops the check.
@@ -125,7 +125,7 @@ of this decision; it is a question of speed and is asked with a measurement.
 The owner asked (2026-11-09) whether a value from outside should not need a
 guard anyway, since otherwise nobody can be sure the program does not stop
 at run time. For a written `assert` that is already so (ADR-269 D6, ADR-380).
-For the checks nobody writes it is not: [ADR-prover-checks-v1](adr-prover-checks-v1.md) §5 keeps Nikaia on the "check what is
+For the checks nobody writes it is not: [ADR-prover-checks-v2](adr-prover-checks-v2.md) §5 keeps Nikaia on the "check what is
 not proved" side, and ADR-269 §6 left SPARK's *all checks proved* open until
 a package wants it. A package that wants it is now the case.
 
@@ -137,15 +137,15 @@ a package wants it. A package that wants it is now the case.
   arrives (`return … if i >= xs.len()`, `throw BadInput(n) if n > 100`),
   after which the check is proved from the guard and costs nothing.
 * The setting is per package and part of the cache key. `std` and the
-  toolchain are lowered at `allow` ([ADR-prover-checks-v1](adr-prover-checks-v1.md) D12) until their own figure reaches every
+  toolchain are lowered at `allow` ([ADR-prover-checks-v2](adr-prover-checks-v2.md) D12) until their own figure reaches every
   site.
 * The default stays `allow` for now: a bound not found costs speed, never a
-  refusal ([ADR-prover-checks-v1](adr-prover-checks-v1.md) §5), because a program must build before the prover is complete.
+  refusal ([ADR-prover-checks-v2](adr-prover-checks-v2.md) §5), because a program must build before the prover is complete.
 * **The goal is `error` as the default** (owner, 2026-11-09): "only a matter
   of time, once the figure is at every site, and that is the goal". That the
   goal can be reached is not provable in general; it is pursued anyway. The
   default changes when `lower-std --bounds` proves every index, overflow and
-  division of `std` and the toolchain (or guards them), and the line [ADR-prover-checks-v1](adr-prover-checks-v1.md) §5 draws moves
+  division of `std` and the toolchain (or guards them), and the line [ADR-prover-checks-v2](adr-prover-checks-v2.md) §5 draws moves
   with it.
 
 Decided by the supervisor as the opt-in that ADR-269 §6 and ADR-380 D2

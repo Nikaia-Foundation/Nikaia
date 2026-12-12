@@ -1743,7 +1743,7 @@ impl EmitState {
 			return
 		}
 		// At `off` a proved negation is written as an unproved one is, and
-		// its place goes into the table of sites (ADR-prover-checks-v1 D14).
+		// its place goes into the table of sites (ADR-prover-checks-v2 D14).
 		if negation && self.overflow_tested {
 			let ty = self.tested_negations.get(node_key(node))
 			if ty == null {

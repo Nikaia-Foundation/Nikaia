@@ -249,8 +249,8 @@ impl EmitNeeds {
 /// With `has_main` the table is also `__NIKAIA_SITES`, the one `fn main`
 /// hands the hook.
 ///
-/// **And the places of the proved checks** (ADR-prover-checks-v1 D14):
-/// `checks` are the checks written at `remove-*-checks:off`, by byte; each
+/// **And the places of the proved checks** (ADR-prover-checks-v2 D14):
+/// `checks` are the checks written at `proven-*-checks:keep`, by byte; each
 /// the walk proved is listed by the line and column Rust's panic names it at,
 /// with what was proved (`proofs`), so the hook names the proof where it
 /// fails.
@@ -327,7 +327,7 @@ fn emit_needs_abort_rows(
 	return out
 }
 
-/// **The proved places** (ADR-prover-checks-v1 D14): `proofs`, what was
+/// **The proved places** (ADR-prover-checks-v2 D14): `proofs`, what was
 /// proved, each once and a line each, and `proved`, one `(line, column,
 /// proof)` per place, sorted. A place where a check the walk did not prove, of the same kind,
 /// stands too (`a + b + c`, both sums start at `a`) is left out: a failure
