@@ -1,0 +1,10 @@
+error[NK2106]: `h.b` is given to `??`, but `h` is only borrowed here.
+   --> tests/an_optional_part_of_a_loan_is_copied_with_a_question_mark.nika:10:2
+    |
+ 10 | 	return size(h.b ?? Bytes([]))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `h` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.
+    = note: Nikaia never makes a copy behind your back.
+    = help: Hand over a copy: `h.b?.clone()`.
+
