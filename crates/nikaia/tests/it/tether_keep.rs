@@ -36,6 +36,12 @@ fn lowered(source: &str, how: Build) -> String {
     emit_program(&parsed, how).expect("the source lowers").rust
 }
 
+/// The lowering without the crate root's `#![allow(.., unused_unsafe)]`
+/// (ADR-pointers-v1 D2), which names a lint, not an `unsafe` the code holds.
+fn code(rust: &str) -> String {
+    String::from(rust.replace("unused_unsafe", ""))
+}
+
 /// Compile the lowering and run it in a directory holding the two files.
 fn ran(purpose: &str, source: &str, how: Build) -> String {
     let rust = lowered(source, how);
@@ -244,7 +250,7 @@ fn each_representation_is_the_one_the_plan_chose() {
         "{task}"
     );
     assert!(task.contains("settings.get()"), "{task}");
-    assert!(!task.contains("unsafe"), "{task}");
+    assert!(!code(task.as_str()).contains("unsafe"), "{task}");
     assert!(task.contains("__keep.put_viewed("), "{task}");
 
     let cache = lowered(CACHE, Build::default());
@@ -258,7 +264,7 @@ fn each_representation_is_the_one_the_plan_chose() {
     assert!(cache.contains(".put_viewed_at("), "{cache}");
     // **No `unsafe` for a held view** (ADR-tether-v1 D14): the keep finds the view
     // again by address, so what the plan claims is checked, not trusted.
-    assert!(!cache.contains("unsafe"), "{cache}");
+    assert!(!code(cache.as_str()).contains("unsafe"), "{cache}");
 }
 
 /// **Nothing is kept that needs no keep**: a buffer whose views stay in its
@@ -332,7 +338,7 @@ fn a_list_of_structs_of_views_that_drops_entries_is_held() {
     );
     assert!(rust.contains("enum __Views_Record {}"), "{rust}");
     assert!(rust.contains(".map(|held| held.get())"), "{rust}");
-    assert!(!rust.contains("unsafe"), "{rust}");
+    assert!(!code(rust.as_str()).contains("unsafe"), "{rust}");
 }
 
 /// **A value whose views point into two buffers carries a handle on each**
@@ -433,7 +439,7 @@ fn an_element_taken_out_stays_held_and_a_field_is_written_through_the_handle() {
         rust.contains(".with_mut(|held, keeps| held.name = "),
         "{rust}"
     );
-    assert!(!rust.contains("unsafe"), "{rust}");
+    assert!(!code(rust.as_str()).contains("unsafe"), "{rust}");
 }
 
 /// **A buffer assigned whole is moved, not viewed**: `inner = args` takes the
