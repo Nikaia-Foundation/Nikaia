@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1707] — 2026-12-12
+
+**A method or function value declared `-> never` is a jump**
+- A method declared `-> never` and a function value of a type `fn(..) -> never` are jumps as a function declared so is (ADR-never-v1 D4, D6): beside `??`, as an arm, as the end of a body. Below, `never` is `nikaia_std::Never`, a type with no value, and each such call is followed by its `.absurd()`.
+
 ## [0.0.1706] — 2026-12-12
 
 **A function that never comes back says -> never (ADR-never-v1)**
