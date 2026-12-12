@@ -53,7 +53,8 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_ty_counted(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
         let written = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
-        let name = if written == "int" { String::from("i64") } else { written };
+        let mut name = if written == "int" { String::from("i64") } else { written };
+        if name == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.generics.is_empty() { name = String::from("std::convert::Infallible"); }
         self.emit_core_ty_named(world, walk, crossings, overlaps, ty, &name, &lifetimes, &count)
     }
     #[allow(clippy::too_many_arguments)]
@@ -92,6 +93,7 @@ impl EmitState {
         let parameter = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
         if walk.specialising.is_some() && ty.generics.is_empty() && (*ty.code).is_none() && name == parameter && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()))) {
             let on = nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string());
+            if on.contains('[') || on.contains('?') || on.contains('(') { return self.copy_type_spelled(&parse(&on)); }
             let held = match walk.specialising.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -280,6 +282,32 @@ impl EmitState {
         let text = format!("/// A value that carries the keep its views point into (ADR-tether-v1 D11), as a `Holding` over it.\n#[allow(non_camel_case_types)]\nenum __Tethered{} {{}}\n\nimpl nikaia_std::tether::Views for __Tethered{} {{\n    type Of<'a> = {};\n    fn shorten<'long: 's, 's>(x: &'s {}) -> &'s {} {{\n        x\n    }}\n}}\n", n, n, any, long, shortened);
         walk.wrappers.push(text);
         format!("__Tethered{}", n)
+    }
+}
+
+impl EmitState {
+    pub(crate) fn copy_type_spelled(&self, ty: &Ty) -> String {
+        match ty {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("{}<{}>", self.rust_option(), self.copy_type_spelled(inner)) },
+            Ty::Tuple(parts) => {
+                let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { self.copy_type_spelled(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                if spelled.len() == 1 { format!("({},)", *unsafe { nikaia_std::proven::read(&spelled, (0) as usize) }) } else { format!("({})", nikaia_std::block::Text::from(spelled.join(", "))) }
+            },
+            Ty::Named { name, args, .. } => {
+                let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { self.copy_type_spelled(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                if name == ARRAY && spelled.len() == 2 { return format!("[{}; {}]", *unsafe { nikaia_std::proven::read(&spelled, (0) as usize) }, *unsafe { nikaia_std::proven::read(&spelled, (1) as usize) }); }
+                let mut head: String = match AsRef::<str>::as_ref(&name) {
+                    "scalar" => String::from("char"),
+                    "str" => String::from("String"),
+                    _ => nikaia_std::block::Text::from(name.to_string()),
+                }; #[allow(clippy::redundant_locals)] let spelled = spelled;
+                if nikaia_std::list::contains(&vec!["HashMap", "HashSet", "BTreeMap", "BTreeSet"], &name) { head = format!("collections::{}", self.map_name(false, name)); }
+                if spelled.is_empty() { return head; }
+                format!("{}<{}>", head, nikaia_std::block::Text::from(spelled.join(", ")))
+            },
+            Ty::Count(n) => { let n = *n; format!("{}", n) },
+            _ => String::from("_"),
+        }
     }
 }
 

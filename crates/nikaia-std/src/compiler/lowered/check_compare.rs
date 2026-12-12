@@ -119,6 +119,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             Ty::Unknown | Ty::OpenInteger => true,
             Ty::Var { .. } => true,
             Ty::Count(_) => true,
+            Ty::Never => true,
             Ty::Tuple(parts) => self.all_of(parts, &how, seen),
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.asking(inner, &how, seen) },
             Ty::Seq { .. } => false,

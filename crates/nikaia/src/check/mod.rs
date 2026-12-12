@@ -885,8 +885,20 @@ pub fn check_result_from(
 ) {
     let view = parsed_view_of(parsed);
     let inferred = match results {
-        Some(package) => crate::views::result_sources_inferred_in(parsed, own, library, package),
-        None => crate::views::result_sources_inferred(parsed, own, library),
+        Some(package) => crate::views::result_sources_inferred_in(
+            parsed,
+            own,
+            library,
+            package,
+            &checked.facts.let_types,
+        ),
+        None => crate::views::result_sources_inferred_in(
+            parsed,
+            own,
+            library,
+            &crate::views::result_package(parsed, own, library),
+            &checked.facts.let_types,
+        ),
     };
     let found = nikaia_std::compiler::check_result_from::result_from_check(&view, &inferred);
     checked.findings.extend(found);
@@ -897,6 +909,11 @@ pub fn refuse_assumes_in_std(checked: &mut Checked) {
     let refused =
         nikaia_std::compiler::check_claims::check_claims_assumes_in_std(&checked.facts.claims);
     checked.findings.extend(refused);
+    // **A `pub` generic of `std` is no shape walk** (`NK1389`,
+    // ADR-type-kinds-v1 D11): `tools/check_claims.nika`.
+    let walks =
+        nikaia_std::compiler::check_claims::check_function_shape_walks_in_std(&checked.facts);
+    checked.findings.extend(walks);
 }
 
 /// **`std` reaches its own helpers** (`NK1110`, #1606):

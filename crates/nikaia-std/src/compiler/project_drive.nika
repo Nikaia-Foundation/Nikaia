@@ -174,9 +174,13 @@ pub trait ProjectDriveHost {
 	fn bind_features(ref self) -> Vec[String]? sync
 	/// The program built in the shared directory, under the project's name.
 	fn own_copy(ref self, built: ref fs::Path) -> fs::Path sync throws
-	/// Records the versions Cargo resolved in `nikaia.lock`: why it could
-	/// not, or null.
-	fn record_resolved_dependencies(ref self) -> String? sync
+	/// The crates `nikaia.lock` pins (ADR-021 §5): its record, from its first
+	/// `[[dependencies]]` on, empty where it pins none; null where the project
+	/// has no `nikaia.lock`.
+	fn lock_pins(ref self) -> String? sync throws
+	/// Writes `pins` as `nikaia.lock`'s record of the crates, the rest of the
+	/// file as it was: why it could not, or null.
+	fn write_lock_pins(ref self, pins: ref String) -> String? sync
 	/// The program's own arguments, which `cargo run` hands it after `--`.
 	fn program_args(ref self) -> Vec[String] sync
 	/// What `nikaia run` hands the program it starts in its environment
@@ -228,6 +232,10 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	no_cache: bool,
 	locked: bool,
 ) -> (i32, fs::Path?) throws {
+	// **`nikaia update` is a build that pins nothing** (ADR-021 §5): Cargo
+	// resolves afresh, and the record is what it chose.
+	let update = subcommand == "update"
+	let subcommand = if update { "build" } else { subcommand }
 	// **A package offered to Rust** (ADR-393 D1, Part III 15.2) is built as
 	// a lib crate and has no entry point: what it offers is its `pub` items.
 	let rust_library = project_drive_artifact(host) == "rust-library"
@@ -487,6 +495,36 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 
 	let manifest = host.write_workspace(rust)
 
+	// **The crates `nikaia.lock` records are the crates built** (ADR-021 §5
+	// as amended 2026-11-29, #2948): written as Cargo's lock before Cargo
+	// runs, so a clean checkout builds them and not the newest that
+	// crates.io holds that day; Cargo keeps each that still fits the
+	// manifest. A project without `nikaia.lock`, or a build that keeps no
+	// cache, has no record; `update` lets Cargo choose afresh.
+	let cargo_lock = manifest.parent()?.join("Cargo.lock") ?? host.gen_dir().join("Cargo.lock")
+	let held: String? = if no_cache { null } else { host.lock_pins() }
+	let has_lock = held != null
+	let mut pins: String = ""
+	if update && has_lock {
+		fs::remove(cargo_lock, fs::Root::Anywhere) catch {}
+	}
+	if !update {
+		let tail = held ?? ""
+		let crates = project_pins_of_record(tail) catch {
+			throw ProjectDriveRefusal::Failed(f"nikaia.lock's record of the crates cannot be read ({error}); `nikaia update` writes it afresh.")
+		}
+		pins = project_pins_record(crates)
+		if !crates.is_empty() {
+			host.write_if_changed(cargo_lock, project_pins_cargo_lock(crates))
+		}
+	}
+	// **`--locked` reaches Cargo** (D10) where there is a record to hold it
+	// to: Cargo then refuses a graph that differs from the one written.
+	let held_to = locked && !pins.is_empty()
+	if held_to {
+		build_args.push("--locked")
+	}
+
 	// **A `run` of a program that needs nothing but `std` skips Cargo**
 	// (`crate::run_fast`): `rustc` compiles it against `std` as a dynamic
 	// library. The workspace above is still written, for whoever reads it;
@@ -658,13 +696,16 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// to it (#281) and nothing after that point runs. What is recorded is
 	// what the *build* resolved, so the program's own exit status was never
 	// the right condition for it.
-	if code == 0 {
-		match host.record_resolved_dependencies() {
-			null => {},
-			// D12: the record costs the *next* reader some information. It
-			// never costs this build, which has already succeeded.
-			error => host.eprint(f"warning: the resolved dependency versions could not be recorded in nikaia.lock: {error}\n"),
-		}
+	// Written only where it changed, so a build that resolved what was
+	// pinned leaves the committed file as it was; not under `--locked`,
+	// which asks whether the committed file holds and changes nothing.
+	if code == 0 && has_lock && !locked {
+		project_drive_record_pins(host, cargo_lock, pins)
+	}
+	// **Cargo's refusal under `--locked`, in the project's words**: its own
+	// line names a lock file in the build directory the author never wrote.
+	if code != 0 && held_to && messages.trim().is_empty() {
+		host.eprint("note: `--locked` holds the build to the crates nikaia.lock records; where Cargo refused above because its lock file needs to be updated, nikaia.toml now needs crates that record does not hold: a build without `--locked` records them, and `nikaia update` resolves them all afresh.\n")
 	}
 
 	if code == 0 && subcommand == "run" {
@@ -703,6 +744,34 @@ comptime PROJECT_DRIVE_CARGO_READS: Array[ref String, 10] = [
 	"RUSTUP_TOOLCHAIN",
 	"RUSTUP_HOME",
 ]
+
+/// **The crates Cargo resolved, recorded in `nikaia.lock`** (ADR-021 §5),
+/// read from the `Cargo.lock` it wrote: written only where they differ from
+/// the record the build was pinned to (`pins`), so a build that resolved
+/// what was pinned leaves the committed file as it was.
+fn project_drive_record_pins[H: ProjectDriveHost](
+	host: ref H,
+	cargo_lock: ref fs::Path,
+	pins: ref String,
+) {
+	// A `cargo` subcommand that resolved nothing wrote no lock, and there is
+	// then nothing to record.
+	let resolved = fs::read_to_string(cargo_lock, fs::Root::Anywhere) catch { return }
+	let crates = project_pins_of_cargo_lock(resolved) catch {
+		host.eprint(f"warning: the resolved crates could not be recorded in nikaia.lock: Cargo's lock cannot be read ({error})\n")
+		return
+	}
+	let record = project_pins_record(crates)
+	if record == pins {
+		return
+	}
+	match host.write_lock_pins(record) {
+		null => {},
+		// D12: the record costs the *next* reader some information. It
+		// never costs this build, which has already succeeded.
+		error => host.eprint(f"warning: the resolved crates could not be recorded in nikaia.lock: {error}\n"),
+	}
+}
 
 /// **What Cargo is handed for this build**, as a digest (#1750): the verb and
 /// its arguments (not `--quiet`, which only quiets it), the environment the

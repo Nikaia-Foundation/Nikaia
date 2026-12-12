@@ -397,6 +397,22 @@ fn check_program_copies_called(mut state: CheckState, world: ref CheckWorld) syn
 	}
 	while pending.len() > 0 {
 		let next = pending.pop() ?? break
+		// **A copy calls the copy of the shape walk it hands its type to**
+		// (ADR-type-kinds-v1 D11).
+		let mut through: Vec[String] = []
+		for (caller, callee) in state.facts.copies_through {
+			if caller == next.0 {
+				through.push(callee.clone())
+			}
+		}
+		for callee in through {
+			let key: (String, String) = (callee.clone(), next.1.clone())
+			if !state.facts.unrolled.contains_key(key) {
+				let fields: Vec[FieldContract] = state.shape_of(world.here, world, next.1) ?? []
+				state.facts.unrolled.insert(key.clone(), fields)
+				pending.push(key)
+			}
+		}
 		let reached = check_program_reached(state, next.1)
 		for called in check_program_slot_calls(state, world, next.0) {
 			for on in reached {
@@ -513,6 +529,15 @@ pub fn check_program_package(files: ref Vec[ParsedView]) -> CheckPackage {
 	let mut walks_fields: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for file in files {
 		check_function_field_walks(file, walks_fields)
+	}
+	// A generic function handing its own type parameter to a shape walk is
+	// one itself (ADR-type-kinds-v1 D11).
+	let mut changed = true
+	while changed {
+		changed = false
+		for file in files {
+			changed = check_function_walks_through(file, walks_fields) || changed
+		}
 	}
 	let mut boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	item_contain_themselves(files, boxed_members)

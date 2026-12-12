@@ -130,7 +130,12 @@ impl EmitState {
 		let written = world.words.resolve(ty.name).clone()
 		// **`int` is an `i64` in memory until a narrowing is built** (ADR-285
 		// D37): the representation is the compiler's, and today it is this one.
-		let name = if written == "int" { "i64" } else { written }
+		let mut name = if written == "int" { "i64" } else { written }
+		// **`never` is a type with no value below** (ADR-never-v1): Rust's
+		// `!` stands only as a plain result, not in a `Result` or a future.
+		if name == "never" && !ty.is_tuple && ty.code == null && ty.generics.is_empty() {
+			name = "std::convert::Infallible"
+		}
 		return self.emit_core_ty_named(world, walk, crossings, overlaps, ty, name, lifetimes, count)
 	}
 
@@ -267,6 +272,11 @@ impl EmitState {
 			&& name == parameter
 			&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone())) {
 				let on = (walk.specialising?.second ?? "").clone()
+				// **A copy for a type with parts writes it whole** (ADR-type-kinds-v1
+				// D10): `Vec[i64]` is `Vec<i64>`, `i64?` an option of it.
+				if on.contains("[") || on.contains("?") || on.contains("(") {
+					return self.copy_type_spelled(parse(on))
+				}
 				let held = walk.specialising?.clone()
 				walk.specialising = null
 				let written = self.emit_core_ty_named(
@@ -724,5 +734,49 @@ impl EmitState {
 		let text = f"/// A value that carries the keep its views point into (ADR-tether-v1 D11), as a `Holding` over it.\n#[allow(non_camel_case_types)]\nenum __Tethered{n} {{}}\n\nimpl nikaia_std::tether::Views for __Tethered{n} {{\n    type Of<'a> = {any};\n    fn shorten<'long: 's, 's>(x: &'s {long}) -> &'s {shortened} {{\n        x\n    }}\n}}\n"
 		walk.wrappers.push(text)
 		return f"__Tethered{n}"
+	}
+}
+
+impl EmitState {
+	/// **The type a copy is made for, as the language below writes it**
+	/// (ADR-type-kinds-v1 D10): the copy of a function whose value takes an
+	/// arm's type writes its type in the parameter's place, read back from
+	/// the copy's name for it (`check_reflect_plain`).
+	fn copy_type_spelled(ref self, ty: ref Ty) -> String {
+		return match ty {
+			Ty::Nullable(inner) => f"{self.rust_option()}<{self.copy_type_spelled(inner)}>",
+			Ty::Tuple(parts) => {
+				let spelled: Vec[String] = parts.iter().map(fn(part) {
+					self.copy_type_spelled(part)
+				}).collect()
+				if spelled.len() == 1 {
+					f"({spelled[0]},)"
+				} else {
+					f"({spelled.join(", ")})"
+				}
+			},
+			Ty::Named { name, args, .. } => {
+				let spelled: Vec[String] = args.iter().map(fn(part) {
+					self.copy_type_spelled(part)
+				}).collect()
+				if name == ARRAY && spelled.len() == 2 {
+					return f"[{spelled[0]}; {spelled[1]}]"
+				}
+				let mut head: String = match name {
+					"scalar" => "char",
+					"str" => "String",
+					else => name.clone(),
+				}
+				if ["HashMap", "HashSet", "BTreeMap", "BTreeSet"].contains(name) {
+					head = f"collections::{self.map_name(false, name)}"
+				}
+				if spelled.len() == 0 {
+					return head
+				}
+				f"{head}<{spelled.join(", ")}>"
+			},
+			Ty::Count(n) => f"{n}",
+			else => "_",
+		}
 	}
 }

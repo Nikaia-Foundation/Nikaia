@@ -112,8 +112,17 @@ pub(crate) fn emit_match_yes_or_no(arms: &[MatchArm]) -> Option<bool> {
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_match_subject<H: EmitHost>(state: &EmitState, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope, deref: &str, text: bool, copied_view: bool) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    let plain = matches!(value, Expr::Variable(..) | Expr::Field { .. });
+    if text && state.facts.viewed_text_scrutinees.contains(&node_key(value)) {
+        out.push("AsRef::<str>::as_ref(&");
+        out.push(deref);
+        if !plain { out.push("("); }
+        state.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+        if !plain { out.push(")"); }
+        out.push(")");
+        return Ok(());
+    }
     if text {
-        let plain = matches!(value, Expr::Variable(..) | Expr::Field { .. });
         out.push("&*");
         out.push(deref);
         if !plain { out.push("("); }
@@ -501,9 +510,63 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_kind_test<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, parameter: &str, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let body_flow = EmitFlow { arms_are_statements: false, ..flow };
+        let mut first = true;
+        for arm in arms.iter() {
+            let read: Option<(String, Vec<String>)> = check_reflect_arm(world.words, &arm.pattern);
+            let (case, _) = match read { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let asked = emit_kind_test_of(&case, parameter);
+            let guarded = arm.guard.is_some();
+            let whole = asked == "" && !guarded;
+            if !first { out.push(" else "); }
+            if !whole {
+                out.push("if ");
+                out.push(&asked);
+                if guarded {
+                    let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                    if asked != "" { out.push(" && ("); }
+                    self.emit_expr(world, walk, out, host, guard, depth, body_flow, scope)?;
+                    if asked != "" { out.push(")"); }
+                }
+                out.push(" ");
+            }
+            first = false;
+            out.push("{ ");
+            let handed: String = nikaia_std::index::or(match self.facts.kind_handed.get(&node_key(check_peeled(&arm.body))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            let (open, close) = emit_kind_handed(&handed);
+            out.push(&open);
+            self.emit_expr(world, walk, out, host, &arm.body, depth, body_flow, scope)?;
+            out.push(&close);
+            if flow.arms_are_statements { out.push(";"); }
+            out.push(" }");
+            if whole { return Ok(()); }
+        }
+        if first {
+            out.push("unreachable!(\"no arm takes this kind\")");
+            return Ok(());
+        }
+        out.push(" else { unreachable!(\"no arm takes this kind\") }");
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_kind_match<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let tested: String = nikaia_std::index::or(match self.facts.kind_tests.get(&node_key(value)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if tested != "" && walk.specialising.is_none() {
+            self.emit_kind_test(world, walk, out, host, &tested, arms, depth, flow, scope)?;
+            return Ok(());
+        }
         let kind = self.kind_named(world, &walk, value);
         let ty: String = self.kind_subject(world, &walk, value);
+        let mut opened: i64 = 0;
         for arm in arms.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let read: Option<(String, Vec<String>)> = check_reflect_arm(world.words, &arm.pattern);
@@ -528,6 +591,13 @@ impl EmitState {
                 walk.type_names.insert(name, part);
             }
             let body_flow = EmitFlow { arms_are_statements: false, ..flow };
+            let guarded = arm.guard.is_some();
+            if guarded {
+                let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                out.push("if ");
+                self.emit_expr(world, walk, out, host, guard, depth, body_flow, scope)?;
+                out.push(" { ");
+            }
             if flow.arms_are_statements {
                 out.push("{ ");
                 self.emit_expr(world, walk, out, host, &arm.body, depth, body_flow, scope)?;
@@ -544,9 +614,16 @@ impl EmitState {
                     Some(before) => { walk.type_names.insert(nikaia_std::block::Text::from(one.0.to_string()), nikaia_std::block::Text::from(before.to_string())); },
                 }
             }
+            if guarded {
+                out.push(" } else { ");
+                opened = unsafe { nikaia_std::proven::add::<i64>(opened, 1) };
+                continue;
+            }
+            for _ in 0..opened { out.push(" }"); }
             return Ok(());
         }
         out.push("unreachable!(\"no arm takes this kind\")");
+        for _ in 0..opened { out.push(" }"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1020,4 +1097,74 @@ pub(crate) fn emit_match_shorthand(world: &EmitWorld<'_, '_, '_, '_>, field: &Pa
 }
 
 pub(crate) fn emit_match_alternatives(pattern: &MatchPattern) -> bool { matches!(pattern, MatchPattern::Or(_)) }
+
+pub(crate) fn emit_kind_scalar(case: &str) -> &'static str {
+    match case {
+        "I64" => "i64",
+        "I32" => "i32",
+        "U8" => "u8",
+        "U64" => "u64",
+        "U32" => "u32",
+        "F64" => "f64",
+        "Bool" => "bool",
+        "Scalar" => "char",
+        _ => "",
+    }
+}
+
+pub(crate) fn emit_kind_test_of(case: &str, parameter: &str) -> String {
+    if case == "Text" { return format!("nikaia_std::kind::is_text::<{}>()", parameter); }
+    if case == "Bytes" { return format!("nikaia_std::kind::is_bytes::<{}>()", parameter); }
+    let scalar = emit_kind_scalar(case);
+    if scalar == "" { return String::from(""); }
+    format!("nikaia_std::kind::is::<{}, {}>()", scalar, parameter)
+}
+
+pub(crate) fn emit_kind_narrowed(read: &str) -> (String, String) {
+    let parts: Vec<String> = read.split(' ').map(|part| { nikaia_std::block::Text::from(part.to_string()) }).collect::<Vec<_>>();
+    if parts.len() != 2 { return (String::from(""), String::from("")); }
+    let parameter = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
+    let case = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string());
+    let close: String = String::from(").unwrap()");
+    if case == "Text" { return (format!("nikaia_std::kind::text::<{}>(&", parameter), close); }
+    if case == "Bytes" { return (format!("nikaia_std::kind::bytes::<{}>(&", parameter), close); }
+    let scalar = emit_kind_scalar(&case);
+    if scalar == "" { return (String::from(""), String::from("")); }
+    (format!("nikaia_std::kind::scalar::<{}, {}>(&", scalar, parameter), close)
+}
+
+pub(crate) fn emit_kind_handed(read: &str) -> (String, String) {
+    let parts: Vec<String> = read.split(' ').map(|part| { nikaia_std::block::Text::from(part.to_string()) }).collect::<Vec<_>>();
+    if parts.len() != 2 { return (String::from(""), String::from("")); }
+    let scalar = emit_kind_scalar(unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
+    if scalar == "" { return (String::from(""), String::from("")); }
+    (format!("nikaia_std::kind::hand::<{}, {}>(", scalar, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), String::from(").unwrap()"))
+}
+
+impl EmitState {
+    pub(crate) fn emit_kind_tested_by_ref(&self, world: &EmitWorld<'_, '_, '_, '_>, parameter: &str, args: &[FnArg], ret_type: Option<&Type>, body: &Block) -> bool {
+        let mut tested = false;
+        for expr in visited_in_block(body) {
+            match expr {
+                Expr::Match { value, .. } => {
+                    let value = nikaia_std::boxed::open(value);
+                    if nikaia_std::index::or(match self.facts.kind_tests.get(&node_key(value)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || "".into()) == parameter { tested = true; }
+                },
+                _ => { },
+            }
+        }
+        if !tested { return false; }
+        for each in args.iter() {
+            let whole = each.ty.is_view && !each.ty.is_nullable && !each.ty.is_tuple && each.ty.generics.is_empty() && emit_text(world, each.ty.name) == parameter;
+            if !whole && emit_type_names(world, &each.ty, parameter) { return false; }
+        }
+        match ret_type {
+            None => true,
+            Some(ty) => !emit_type_names(world, ty, parameter),
+        }
+    }
+}
 

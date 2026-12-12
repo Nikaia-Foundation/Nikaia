@@ -11,10 +11,11 @@
 //! compares the two keys' first and last words (or halves, or bytes, for a
 //! key under 8 bytes) and never calls `memcmp`, which Rust's `str` `==`
 //! always does; with the fast hasher the hash is the one [`FxHasher`] gives
-//! the text, worked out inline for a key of up to 16 bytes. Which key type it
-//! is, is known when compiling: `text-key` answers from two type ids, and the
-//! optimiser keeps one branch. Every other key, and every key under the keyed
-//! hasher, is hashed and compared by its own `Hash` and `Eq`.
+//! the text, worked out inline for a key of up to 16 bytes. Which keys the map
+//! reads, and how, is chosen in Nikaia (`runtime/hash.nika`: `key_words`,
+//! `key_hash`, `same_key`), by kind tests the optimiser folds to one branch
+//! (ADR-type-kinds-v1 D11, #3546). Every other key, and every key under the
+//! keyed hasher, is hashed and compared by its own `Hash` and `Eq`.
 //!
 //! Keys are not copied into the slot: a view handed in is the view handed
 //! back by `keys()` and `drain`.
@@ -49,140 +50,87 @@ pub struct HashMap<K, V, S = Keyed> {
 // The hash and the equality
 // ---------------------------------------------------------------------------
 
-/// The hash of a key: under the fast hasher, a key whose bytes the map reads
-/// itself (`key_bytes`) is hashed from them alone, `runtime::hash_bytes`,
-/// with no hasher round after it and no length or closing byte before it
-/// (#3541); every other key, and every key under another hasher, by
-/// `hash_one`. A lookup hashes its key the same way only where the stored
-/// type is read too (`known`), so a stored type the map does not know keeps
-/// `hash_one` on both sides.
+/// The hash of a stored key: `runtime::key_hash`, a kind test in Nikaia
+/// (ADR-type-kinds-v1 D11, #3546), which under the fast hasher hashes a key
+/// whose bytes the map reads from them alone, `runtime::hash_bytes`, with no
+/// hasher round after it and no length or closing byte before it (#3541);
+/// every other key, and every key under another hasher, by `hash_one`. A
+/// lookup hashes its key the same way only where the stored type is read
+/// too (`runtime::reads_key`), so a stored type the map does not read keeps
+/// `hash_one` on both sides. Whether `S` is the fast hasher is a fact about
+/// the Rust type handed through (ADR-platform-layer-v1 D2).
 #[inline(always)]
 fn hash_of<Q: Hash + ?Sized, S: BuildHasher>(hash_builder: &S, key: &Q) -> u64 {
-    if text_key::same::<S, Fast>()
-        && let Some(bytes) = key_bytes(key)
-    {
-        return runtime::hash_bytes(bytes);
-    }
-    hash_builder.hash_one(key)
-}
-
-/// A key's bytes where its type is text (`text_key::bytes`, `block::Text`,
-/// a `tether::Held`) or a run of bytes (`text_key::slice_bytes`); `None` for
-/// every other type. Which, and whether any, is a constant once inlined.
-#[inline(always)]
-fn key_bytes<Q: ?Sized>(key: &Q) -> Option<&[u8]> {
-    if let Some(bytes) = text_key::bytes(key) {
-        return Some(bytes);
-    }
-    if let Some(bytes) = text_key::slice_bytes(key) {
-        return Some(bytes);
-    }
-    if let Some(bytes) = crate::block::Text::bytes_of(key) {
-        return Some(bytes);
-    }
-    crate::tether::held_text(key).map(str::as_bytes)
-}
-
-/// Whether `key_bytes` reads keys of type `K`: a constant once inlined.
-#[inline(always)]
-fn known<K>() -> bool {
-    text_key::is_text::<K>()
-        || text_key::is_slice::<K>()
-        || text_key::same::<K, crate::block::Text>()
-        || text_key::same::<K, crate::tether::Held<std::sync::Arc<crate::tether::Keep>>>()
-        || text_key::same::<K, crate::tether::Held<std::rc::Rc<crate::tether::Keep>>>()
-        || text_key::same::<K, crate::tether::Held<crate::tether::Turn>>()
+    runtime::key_hash(key, text_key::same::<S, Fast>(), &mut || {
+        hash_builder.hash_one(key)
+    })
 }
 
 /// **Binds `$hash` to `$key`'s hash and `$eq` to "this stored entry's key
-/// equals `$key`"** and evaluates `$body` with them. A text or byte-run key's
-/// length class
-/// and words come from one call into `runtime::text_words`, before the
+/// equals `$key`"** and evaluates `$body` with them. Which key the map reads
+/// itself, and how, is decided in Nikaia (`runtime::key_words`,
+/// `runtime::same_key`, kind tests, ADR-type-kinds-v1 D11, #3546): a text or
+/// byte-run key's length class and words come from one call, before the
 /// search, and serve both (#3346): the hash under the fast hasher, where the
-/// stored type is read too (`known`), is mixed from them
+/// stored type is read too (`runtime::reads_key`), is mixed from them
 /// (`runtime::short_mix`, the value `hash_of` gives a stored key), and each
-/// stored key is compared with them (`runtime::same_text`), so a lookup
-/// branches on the length once and reads the key once. Each class gets a
-/// search of its own, with the class a constant in its closure; one closure
-/// deciding it per stored key made `HashTable::find` too big for LLVM to
-/// inline, and a fold paid a call per row. Every other key is hashed by
-/// `hash_one` and compared by its own `==`.
+/// stored key, borrowed as the query's type, is compared with them
+/// (`runtime::same_key`), so a lookup branches on the length once and reads
+/// the key once. Each class gets a search of its own, with the class a
+/// constant in its closure; one closure deciding it per stored key made
+/// `HashTable::find` too big for LLVM to inline, and a fold paid a call per
+/// row. Every other key (`runtime::TEXT_NONE`) is hashed by `hash_one` and
+/// compared by its own `==`.
 macro_rules! with_key {
     ($hash_builder:expr, $key:expr, |$hash:ident, $eq:ident| $body:expr) => {{
         let query = $key;
         let hash_builder = $hash_builder;
-        match key_bytes(query) {
-            None => {
+        let (class, n, first, last) = runtime::key_words(query);
+        let fast = text_key::same::<S, Fast>() && runtime::reads_key::<K>();
+        match class {
+            runtime::TEXT_NONE => {
                 // A stored key the map reads hashes by its bytes (`hash_of`),
                 // so a query it cannot read could not find it.
-                debug_assert!(!(text_key::same::<S, Fast>() && known::<K>()));
+                debug_assert!(!fast);
                 let $hash = hash_builder.hash_one(query);
                 let $eq = |(k, _): &(K, V)| query == k.borrow();
                 $body
             }
-            Some(q) => {
-                let fast = text_key::same::<S, Fast>() && known::<K>();
-                let n = q.len() as i64;
-                let (class, first, last) = runtime::text_words(q);
-                match class {
-                    runtime::TEXT_WORDS => {
-                        let $hash =
-                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
-                        let $eq = |(k, _): &(K, V)| {
-                            runtime::same_text(
-                                runtime::TEXT_WORDS,
-                                stored(k.borrow()),
-                                n,
-                                first,
-                                last,
-                            )
-                        };
-                        $body
-                    }
-                    runtime::TEXT_HALVES => {
-                        let $hash =
-                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
-                        let $eq = |(k, _): &(K, V)| {
-                            runtime::same_text(
-                                runtime::TEXT_HALVES,
-                                stored(k.borrow()),
-                                n,
-                                first,
-                                last,
-                            )
-                        };
-                        $body
-                    }
-                    runtime::TEXT_BYTES => {
-                        let $hash =
-                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
-                        let $eq = |(k, _): &(K, V)| {
-                            runtime::same_text(
-                                runtime::TEXT_BYTES,
-                                stored(k.borrow()),
-                                n,
-                                first,
-                                last,
-                            )
-                        };
-                        $body
-                    }
-                    runtime::TEXT_EMPTY => {
-                        let $hash =
-                            short_hash(fast, n, first, last, || hash_builder.hash_one(query));
-                        let $eq = |(k, _): &(K, V)| stored(k.borrow()).is_empty();
-                        $body
-                    }
-                    _ => {
-                        let $hash = if fast {
-                            runtime::hash_long(q)
-                        } else {
-                            hash_builder.hash_one(query)
-                        };
-                        let $eq = |(k, _): &(K, V)| runtime::same_long(q, stored(k.borrow()));
-                        $body
-                    }
-                }
+            runtime::TEXT_WORDS => {
+                let $hash = short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                let $eq = |(k, _): &(K, V)| {
+                    runtime::same_key(k.borrow(), runtime::TEXT_WORDS, n, first, last)
+                };
+                $body
+            }
+            runtime::TEXT_HALVES => {
+                let $hash = short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                let $eq = |(k, _): &(K, V)| {
+                    runtime::same_key(k.borrow(), runtime::TEXT_HALVES, n, first, last)
+                };
+                $body
+            }
+            runtime::TEXT_BYTES => {
+                let $hash = short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                let $eq = |(k, _): &(K, V)| {
+                    runtime::same_key(k.borrow(), runtime::TEXT_BYTES, n, first, last)
+                };
+                $body
+            }
+            runtime::TEXT_EMPTY => {
+                let $hash = short_hash(fast, n, first, last, || hash_builder.hash_one(query));
+                let $eq =
+                    |(k, _): &(K, V)| runtime::same_key(k.borrow(), runtime::TEXT_EMPTY, 0, 0, 0);
+                $body
+            }
+            _ => {
+                let $hash = if fast {
+                    runtime::key_hash_long(query)
+                } else {
+                    hash_builder.hash_one(query)
+                };
+                let $eq = |(k, _): &(K, V)| runtime::same_long_key(query, k.borrow());
+                $body
             }
         }
     }};
@@ -197,13 +145,6 @@ fn short_hash(fast: bool, n: i64, first: u64, last: u64, keyed: impl FnOnce() ->
     } else {
         keyed()
     }
-}
-
-/// A stored key's bytes, where the query's type is text or a run of bytes
-/// and so is it: `K` borrows as the query's type.
-#[inline(always)]
-fn stored<Q: ?Sized>(key: &Q) -> &[u8] {
-    key_bytes(key).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------

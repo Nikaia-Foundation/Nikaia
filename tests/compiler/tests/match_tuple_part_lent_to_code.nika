@@ -1,0 +1,57 @@
+// A part of a tuple an arm binds out of a list's element, handed to code
+// that takes it `ref`, is lent (#3561): `eq(&e.0)`, not `eq(e.0)`. So is
+// one bound through `??` past a jump, and one a `let` names again.
+
+struct Table {
+	slots: Vec[(String, i64)?],
+}
+
+impl Table {
+	fn find(ref self, eq: fn(ref String) -> bool sync) -> i64? sync {
+		for pos in 0..<self.slots.len() {
+			match self.slots[pos] {
+				null => {}
+				e => {
+					if eq(e.0) {
+						return pos
+					}
+				}
+			}
+		}
+		return null
+	}
+
+	fn count(ref self, eq: fn(ref String) -> bool sync) -> i64 sync {
+		let mut n = 0
+		for pos in 0..<self.slots.len() {
+			let g = self.slots[pos] ?? continue
+			if eq(g.0) {
+				n += 1
+			}
+			match self.slots[pos] {
+				null => {}
+				e => {
+					let t = e
+					if eq(t.0) {
+						n += 10
+					}
+				}
+			}
+		}
+		return n
+	}
+}
+
+fn main() throws {
+	let mut slots: Vec[(String, i64)?] = []
+	slots.push(null)
+	let t = Table { slots }
+	println(f"{t.find(fn(k) { k == "a" }) ?? -1}")
+	let mut more: Vec[(String, i64)?] = []
+	more.push(null)
+	more.push(("a", 1))
+	more.push(("b", 2))
+	let u = Table { slots: more }
+	println(f"{u.find(fn(k) { k == "b" }) ?? -1}")
+	println(u.count(fn(k) { k == "a" }))
+}

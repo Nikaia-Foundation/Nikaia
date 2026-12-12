@@ -250,6 +250,12 @@ impl EmitState {
 				}
 			},
 			else => {
+				// **A call whose result is a tuple of both kinds of text is
+				// made owned part by part** (#3379), as a tuple written out is.
+				let tupled = self.either_catch_tuple(world, value, lets)
+				if tupled.len() > 0 {
+					return tupled
+				}
 				any = self.either_catch_whole(world, value, lets)
 				parts.push(any)
 			},
@@ -258,6 +264,69 @@ impl EmitState {
 			return []
 		}
 		return parts
+	}
+
+	/// Which parts of a call of this unit whose result is a tuple are text
+	/// of both kinds (#3379), seen through a task and a name one of `lets`
+	/// binds; empty where the value is no such call or no part is.
+	fn either_catch_tuple(
+		ref self,
+		world: ref EmitWorld,
+		value: ref Expr,
+		lets: ref Vec[ref Block],
+	) -> Vec[bool] {
+		let inner = either_catch_value(value, [])
+		let func = match inner {
+			Expr::Call { func, .. } => func,
+			// The last `let` of the name binds it: a later one shadows.
+			Expr::Variable(name, _) => {
+				let mut found: Vec[bool] = []
+				for block in lets {
+					for stmt in block.stmts {
+						match stmt.node {
+							Stmt::Let { names, value: bound, .. } => {
+								if names.len() == 1 && names[0] == name {
+									found = self.either_catch_tuple(world, bound, [])
+								}
+							},
+							else => {},
+						}
+					}
+				}
+				return found
+			},
+			else => return [],
+		}
+		let callee = emit_callee_text(world, func) ?? return []
+		let own = emit_base(callee)
+		for item in world.items {
+			match item.node {
+				Item::Fn { name, ret_type, .. } => {
+					let called = name ?? continue
+					if world.words.resolve(called) == own {
+						let ty = ret_type ?? return []
+						if !ty.is_tuple || ty.is_nullable {
+							return []
+						}
+						let mut parts: Vec[bool] = []
+						let mut any = false
+						for part in ty.generics {
+							let either = part.either
+								&& !part.is_nullable
+								&& part.generics.is_empty()
+							any = any || either
+							parts.push(either)
+						}
+						if !any {
+							return []
+						}
+						return parts
+					}
+				},
+				else => {},
+			}
+		}
+		return []
 	}
 
 	/// Whether `value`, a part of a guarded value, is a call of both kinds

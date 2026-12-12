@@ -78,6 +78,25 @@ pub(crate) fn check_core_flow_owned_text(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_viewed_text(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; view && args.is_empty() && (name == "str" || check_core_flow_base(name) == "String") },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_a_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let name = check_core_flow_variable(world, value);
+    if name == "" { return false; }
+    let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let kind = match local.without_mut.as_ref().map(|__nikaia_it| &__nikaia_it.kind) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    *kind == CheckKind::Parameter
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_root(value: &Expr) -> &Expr {
     match value {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_flow_root(base) },
@@ -281,8 +300,8 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let leaves = check_core_flow_leaves(&state, world, otherwise);
     state.a_branch_that_leaves(from, leaves, span);
     state.branch.pop();
-    let then_leaves = check_core_flow_leaves(&state, world, then_branch);
-    let other_leaves = check_core_flow_leaves(&state, world, otherwise);
+    let then_leaves = check_core_flow_leaves(&state, world, then_branch) || then.is_never();
+    let other_leaves = check_core_flow_leaves(&state, world, otherwise) || other.is_never();
     if !then_leaves { check_core_flow_arm_type(state, then_branch, then); }
     if !other_leaves { check_core_flow_arm_type(state, otherwise, &other); }
     if *then == other || other_leaves && !then_leaves { return then.clone(); }
@@ -1161,7 +1180,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     if mut_subject.is_some() && !through_the_reference { check_core_flow_kept_in_place(state, &arm.body, &in_place); }
     state.branch.pop();
     state.scope.pop();
-    if state.leaves(world, &arm.body) { return None; }
+    if state.leaves(world, &arm.body) || ty.is_never() { return None; }
     Some(ty)
 }
 
@@ -1227,15 +1246,18 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let a_lent_parameter = a_variable && !typed.is_a_view() && moves_away(&typed) && (state.a_lent_parameter(world, value) || check_core_flow_bound_out_of_a_lent(&state, world, value));
     let through_the_reference = mut_subject.is_some() && a_variable || in_place_name || a_lent_parameter;
     let through_a_view = check_core_flow_through_a_view(&state, world, value);
-    let text = !typed.is_a_view() && check_core_flow_owned_text(&typed) && !shapes_has_a_null_arm(arms) && check_core_flow_text_arms(arms);
+    let viewed_text = check_core_flow_viewed_text(&typed) && !check_core_flow_a_parameter(&state, world, value);
+    let text = (check_core_flow_owned_text(&typed) || viewed_text) && !shapes_has_a_null_arm(arms) && check_core_flow_text_arms(arms);
     let a_lent_copy = null_arm && !state.takes_away(world, &typed) && check_core_flow_a_struct(&state, world, &typed);
     let an_element = mut_subject.is_none() && check_core_flow_reads_an_element(value) && !state.flow.map_read_sites.contains(&(id_of(value) as i64));
     if (through_a_view || an_element) && !typed.is_a_view() && (state.takes_away(world, &typed) || a_lent_copy) {
         state.facts.lent_scrutinees.insert(id_of(value) as i64);
-        typed = view_of_type(&typed);
+        let viewed: Option<Ty> = a_view_of_type(&typed);
+        if viewed.is_none() { let added = state.flow.lent_list_reads.insert(id_of(value) as i64); } else { typed = nikaia_std::index::or(viewed, || typed.into()); }
     }
     if text {
         state.facts.text_scrutinees.insert(id_of(value) as i64);
+        if viewed_text { state.facts.viewed_text_scrutinees.insert(id_of(value) as i64); }
         if !typed.is_a_view() { typed = view_of_type(&typed); }
     }
     match value {
@@ -1247,9 +1269,9 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
         _ => { },
     }
     let lent_name = check_core_flow_a_lent_name(&state, world, value) || state.a_lent_let(world, value);
-    if lent_name && !typed.is_a_view() && state.takes_away(world, &typed) { typed = view_of_type(&typed); }
+    if lent_name && !typed.is_a_view() && state.takes_away(world, &typed) { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
     let a_named_type = matches!(typed, Ty::Named { .. } | Ty::Nullable(_));
-    if a_lent_parameter && a_named_type { typed = view_of_type(&typed); }
+    if a_lent_parameter && a_named_type { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
     let outer_condition = state.stamped_condition;
     if on.is_seen() { state.stamped_condition = Some(span.start as i64); }
     let mut seen = Ty::Unknown;
@@ -1299,6 +1321,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     state.a_pattern_of_another_type(world, &over, value, arms, span);
     if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); }
     if any && agree { return seen; }
+    if !any && !arms.is_empty() { return Ty::Never; }
     check_core_flow_meet(state, world, expr, &answered, span)
 }
 
@@ -1727,6 +1750,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
         state.facts.owned_catches.insert(node_key(guarded_expr));
         return value;
     }
+    if answers.is_never() && !state.block_leaves(world, handler) { return value; }
     if state.block_leaves(world, handler) || value.is_open() || value.fits(&answers) {
         if a_type_variable(&answers) && a_plain_string(&value) {
             state.facts.owned_catches.insert(node_key(guarded_expr));

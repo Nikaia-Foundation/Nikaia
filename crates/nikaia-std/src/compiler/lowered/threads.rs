@@ -108,6 +108,7 @@ pub(crate) fn crossing_walk(ty: &Ty, walking: &Walking<'_, '_>, seen: &mut colle
     match ty {
         Ty::Unknown | Ty::OpenInteger => Crossing::Undecided { part: String::from("?") },
         Ty::Count(_) => Crossing::May,
+        Ty::Never => Crossing::May,
         Ty::Pointed { .. } => Crossing::Undecided { part: ty.text() },
         Ty::Var { .. } => Crossing::Undecided { part: ty.text() },
         Ty::Fn { .. } => Crossing::Undecided { part: ty.text() },
@@ -407,7 +408,7 @@ pub(crate) fn __nikaia_test_10() -> Result<(), std::boxed::Box<dyn std::error::E
         let mut worst = Crossing::May;
         for kind in order.iter() {
             let kind = *kind;
-            let answer = match kind {
+            let answer = match AsRef::<str>::as_ref(&kind) {
                 "r" => Crossing::MayNot { part: String::from("Held"), at: None, why: Refusal::Lock },
                 "u" => Crossing::Undecided { part: String::from("?") },
                 _ => Crossing::May,

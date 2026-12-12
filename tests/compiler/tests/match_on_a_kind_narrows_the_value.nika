@@ -1,0 +1,57 @@
+// In an arm of a `match` on a kind, a value of the matched type has the arm's
+// type (ADR-type-kinds-v1 D10, #3563): text in `Text`, an `i64` in `I64`, an
+// `a?` in `Maybe(a)`; a view stays a view, and an arm's value is handed out as
+// the function's types say.
+
+fn size[K](k: K) -> i64 sync {
+	match K::kind {
+		Text => {
+			return k.len() as i64
+		}
+		I64 => {
+			return k
+		}
+		else => {
+			return 0
+		}
+	}
+}
+
+fn lent_size[K](k: ref K) -> i64 sync {
+	return match K::kind {
+		Text => k.len(),
+		I64 => k,
+		else => 0,
+	}
+}
+
+fn bump[K](k: K) -> K {
+	return match K::kind {
+		I64 => k + 1,
+		Text => f"{k}!",
+		else => k,
+	}
+}
+
+fn there[K](k: K) -> i64 {
+	return match K::kind {
+		Maybe(a) => {
+			if k == null {
+				0
+			} else {
+				1
+			}
+		},
+		else => -1,
+	}
+}
+
+fn main() throws {
+	println(f"{size("abc")} {size(7)} {size(true)}")
+	let word = "abcd"
+	println(f"{lent_size(word)} {lent_size(5)} {lent_size(true)}")
+	println(f"{bump(1)} {bump("a")} {bump(true)}")
+	let none: i64? = null
+	let some: i64? = 3
+	println(f"{there(none)} {there(some)} {there(2)}")
+}

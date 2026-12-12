@@ -1,0 +1,54 @@
+// A function that never comes back says `-> never`, and a call of it is a
+// jump (ADR-never-v1 D4): beside `??` it is what the option holds, as an arm
+// it is not one of the answers that have to agree. One that fails says
+// `throws` beside it (D5); one that runs forever ends in a `while true`.
+struct Invalid {
+    message: String,
+}
+
+impl Error for Invalid {
+    fn message(self) -> String {
+        return self.message.clone()
+    }
+}
+
+fn invalid(field: String) -> never throws {
+    throw Invalid { message: f"{field} is missing" }
+}
+
+fn stop(why: String) -> never {
+    panic(why)
+}
+
+fn forever() -> never {
+    while true {}
+}
+
+fn find(n: i64) -> i64? {
+    if n > 0 { return n * 10 }
+    return null
+}
+
+fn read(n: i64) -> i64 throws {
+    let got = find(n) ?? invalid("n")
+    return got + 1
+}
+
+fn kind(n: i64) -> String {
+    let word = match n {
+        1 => "one",
+        2 => "two",
+        else => stop("no kind"),
+    }
+    return word.clone()
+}
+
+fn main() throws {
+    println(read(4))
+    let r = read(-1) catch { -1 }
+    println(r)
+    println(kind(2))
+    if r < -100 {
+        forever()
+    }
+}

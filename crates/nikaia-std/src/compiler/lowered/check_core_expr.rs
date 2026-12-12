@@ -71,7 +71,13 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     };
     let said_inside = state.flow.unknown_said > said_before;
     let opened = check_core_expr_open_receiver(state, expr, walked);
-    let ty = check_core_expr_flat_get(state, world, expr, opened);
+    let flat = check_core_expr_flat_get(state, world, expr, opened);
+    let narrowed: Option<Ty> = state.kind_narrowed(&flat);
+    if narrowed.is_some() {
+        state.a_value_takes_the_arms_type(&flat);
+        state.kind_test_narrows(&flat, expr);
+    }
+    let ty = nikaia_std::index::or(narrowed, || flat.into());
     if state.flow.read_a_map && check_core_expr_a_map_read(world, expr) {
         state.flow.map_read_sites.insert(id_of(expr) as i64);
         if ty.is_a_view() { state.flow.view_reads.insert(id_of(expr) as i64); }
@@ -360,7 +366,8 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let func = nikaia_std::boxed::open(func);
             state.declared_callee_at(world, expr, func);
             state.a_raw_sink_checked(world, host, func, args);
-            check_core_call(state, world, host, func, args, config, span)
+            let called = check_core_call(state, world, host, func, args, config, span);
+            if state.a_panic(world, expr) { Ty::Never } else { called }
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -537,7 +544,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let value = nikaia_std::boxed::open(value);
             check_core_returns(state, world, host, (value).as_ref(), span, true);
             state.a_way_out("return", "", span);
-            Ty::Unknown
+            Ty::Never
         },
         Expr::Break(_) => check_core_expr_jump(state, "break", span),
         Expr::Continue(_) => check_core_expr_jump(state, "continue", span),
@@ -864,12 +871,15 @@ pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world:
         state.flow.guarded = Some(guarded);
     }
     if !stops_at_the_lambda { state.a_throw_here(&thrown, span); }
-    Ty::Unknown
+    Ty::Never
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_expr_jump(state: &mut CheckState, word: &str, span: &Span) -> Ty { check_core_stmt_jump(state, word, span) }
+pub(crate) fn check_core_expr_jump(state: &mut CheckState, word: &str, span: &Span) -> Ty {
+    check_core_stmt_jump(state, word, span);
+    Ty::Never
+}
 
 pub(crate) fn check_core_expr_one_entry(state: &CheckState, name: &str) -> bool {
     let entries = match state.grammars.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };

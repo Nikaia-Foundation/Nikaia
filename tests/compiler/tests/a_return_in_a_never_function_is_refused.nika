@@ -1,0 +1,12 @@
+// A function declared `-> never` has no `return` (ADR-never-v1 D3,
+// `NK1392`): a `return` comes back.
+fn stop(why: String) -> never {
+    if why.len() == 0 {
+        return
+    }
+    panic(why)
+}
+
+fn main() {
+    stop("x")
+}

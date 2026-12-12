@@ -1404,7 +1404,11 @@ impl EmitState {
 					// (ADR-text-representation-v2 D5), a list a slice, a `Bytes` a `&[u8]`
 					// (ADR-320 D11).
 					let type_name = emit_text(world, each.ty.name)
-					let plain_text = type_name == "String"
+					// A copy that writes text for its parameter (ADR-type-kinds-v1 D10).
+					let copied_text = walk.slotted
+						&& type_name == (walk.specialising?.first ?? "")
+						&& spelled == "String"
+					let plain_text = (type_name == "String" || copied_text)
 						&& each.ty.generics.is_empty()
 						&& (!each.ty.is_view || each.ty.either)
 						&& !each.ty.is_nullable
@@ -1414,7 +1418,11 @@ impl EmitState {
 						&& !each.ty.is_nullable
 						&& !each.ty.is_slice
 						&& spelled.ends_with(">")
-					let plain_bytes = type_name == "Bytes"
+					// A copy that writes bytes for its parameter (ADR-type-kinds-v1 D10).
+					let copied_bytes = walk.slotted
+						&& type_name == (walk.specialising?.first ?? "")
+						&& spelled == "Bytes"
+					let plain_bytes = (type_name == "Bytes" || copied_bytes)
 						&& each.ty.generics.is_empty()
 						&& !each.ty.is_nullable
 						&& !each.ty.is_slice
@@ -1536,6 +1544,20 @@ impl EmitState {
 										bounded = f"{bounded} + ::core::default::Default"
 									} else {
 										bounded = f"{bounded}: ::core::default::Default"
+									}
+								}
+							if walk.specialising == null
+								&& self.emit_kind_tested_by_ref(
+									world,
+									emit_text(world, each.name),
+									args,
+									ret_type,
+									body,
+								) {
+									if bounded.contains(": ") {
+										bounded = f"{bounded} + ?Sized"
+									} else {
+										bounded = f"{bounded}: ?Sized"
 									}
 								}
 							declared.push(bounded)
@@ -1762,6 +1784,12 @@ impl EmitState {
 					ret = f" -> {self.rust_result()}<{returned}, {channel}>"
 				} else if ret_type != null {
 					ret = f" -> {returned}"
+					// **A `never` function that does not fail is Rust's `!`**
+					// (ADR-never-v1): a call of it is then a jump below too,
+					// with no `match` around it that rustc calls unreachable.
+					if returned == "std::convert::Infallible" {
+						ret = " -> !"
+					}
 				}
 				// **A type parameter a std operation weighs is `DeepSize`**
 				// (ADR-327 D9, #1559): the weight is the language's, so no

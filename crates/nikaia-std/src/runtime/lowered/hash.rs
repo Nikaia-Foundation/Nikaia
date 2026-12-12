@@ -137,6 +137,49 @@ pub(crate) fn long_mix(bytes: &[u8]) -> u64 {
     multiply_mix(s0, s1) ^ u64::try_from(len).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))
 }
 
+pub const TEXT_NONE: i64 = -1;
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn reads_key<K: ?Sized>() -> bool { if nikaia_std::kind::is_text::<K>() { true } else if nikaia_std::kind::is_bytes::<K>() { true } else { false } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn key_words<K: ?Sized>(key: &K) -> (i64, i64, u64, u64) {
+    if nikaia_std::kind::is_text::<K>() { {
+        let (class, first, last) = text_words(&nikaia_std::kind::text::<K>(&key).unwrap().as_bytes());
+        (class, nikaia_std::kind::text::<K>(&key).unwrap().as_bytes().len() as i64, first, last)
+    } } else if nikaia_std::kind::is_bytes::<K>() { {
+        let (class, first, last) = text_words(nikaia_std::kind::bytes::<K>(&key).unwrap());
+        (class, nikaia_std::kind::bytes::<K>(&key).unwrap().len() as i64, first, last)
+    } } else { (TEXT_NONE, 0, 0, 0) }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn key_hash<K: ?Sized>(key: &K, fast: bool, keyed: &mut impl FnMut() -> u64) -> u64 {
+    if !fast { return keyed(); }
+    if nikaia_std::kind::is_text::<K>() { hash_bytes(&nikaia_std::kind::text::<K>(&key).unwrap().as_bytes()) } else if nikaia_std::kind::is_bytes::<K>() { hash_bytes(nikaia_std::kind::bytes::<K>(&key).unwrap()) } else { keyed() }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn key_hash_long<K: ?Sized>(key: &K) -> u64 { if nikaia_std::kind::is_text::<K>() { hash_long(&nikaia_std::kind::text::<K>(&key).unwrap().as_bytes()) } else if nikaia_std::kind::is_bytes::<K>() { hash_long(nikaia_std::kind::bytes::<K>(&key).unwrap()) } else { 0u64 } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn same_key<K: ?Sized>(stored: &K, class: i64, len: i64, first: u64, last: u64) -> bool { if nikaia_std::kind::is_text::<K>() { same_text(class, &nikaia_std::kind::text::<K>(&stored).unwrap().as_bytes(), len, first, last) } else if nikaia_std::kind::is_bytes::<K>() { same_text(class, nikaia_std::kind::bytes::<K>(&stored).unwrap(), len, first, last) } else { false } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub fn same_long_key<K: ?Sized>(query: &K, stored: &K) -> bool { if nikaia_std::kind::is_text::<K>() { same_long(&nikaia_std::kind::text::<K>(&query).unwrap().as_bytes(), &nikaia_std::kind::text::<K>(&stored).unwrap().as_bytes()) } else if nikaia_std::kind::is_bytes::<K>() { same_long(nikaia_std::kind::bytes::<K>(&query).unwrap(), nikaia_std::kind::bytes::<K>(&stored).unwrap()) } else { false } }
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn hash_of(bytes: &[u8]) -> u64 { fx_finish(fx_add(0u64, hash_bytes(&bytes))) }

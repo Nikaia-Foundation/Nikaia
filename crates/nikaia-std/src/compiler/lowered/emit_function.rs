@@ -624,9 +624,11 @@ impl EmitState {
                         walk.code_parameter_runs = held;
                     }
                     let type_name = emit_text(world, each.ty.name);
-                    let plain_text = type_name == "String" && each.ty.generics.is_empty() && (!each.ty.is_view || each.ty.either) && !each.ty.is_nullable && !each.ty.is_slice;
+                    let copied_text = walk.slotted && type_name == nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "") && spelled == "String";
+                    let plain_text = (type_name == "String" || copied_text) && each.ty.generics.is_empty() && (!each.ty.is_view || each.ty.either) && !each.ty.is_nullable && !each.ty.is_slice;
                     let plain_list = type_name == "Vec" && each.ty.generics.len() == 1 && !each.ty.is_nullable && !each.ty.is_slice && spelled.ends_with('>');
-                    let plain_bytes = type_name == "Bytes" && each.ty.generics.is_empty() && !each.ty.is_nullable && !each.ty.is_slice;
+                    let copied_bytes = walk.slotted && type_name == nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "") && spelled == "Bytes";
+                    let plain_bytes = (type_name == "Bytes" || copied_bytes) && each.ty.generics.is_empty() && !each.ty.is_nullable && !each.ty.is_slice;
                     let by_four = reference == "&" || reference == "&'r " || reference == "&'k " || reference == "&'a ";
                     let by_three = reference == "&" || reference == "&'r " || reference == "&'k ";
                     if by_four && plain_bytes { spelled = String::from("[u8]"); } else if by_four && plain_text { spelled = String::from("str"); } else if by_three && plain_list && spelled.starts_with("Vec<") {
@@ -682,6 +684,7 @@ impl EmitState {
                     declared.reserve(generics.iter().size_hint().0); for each in generics.iter() {
                         let mut bounded = emit_bounded(world, each);
                         if walk.specialising.is_some() && self.facts.constructs_by_kind.contains(&(nikaia_std::block::Text::from(key.to_string()), emit_text(world, each.name))) { if bounded.contains(": ") { bounded = format!("{} + ::core::default::Default", bounded); } else { bounded = format!("{}: ::core::default::Default", bounded); } }
+                        if walk.specialising.is_none() && self.emit_kind_tested_by_ref(world, &emit_text(world, each.name), &args, (ret_type).as_ref(), body) { if bounded.contains(": ") { bounded = format!("{} + ?Sized", bounded); } else { bounded = format!("{}: ?Sized", bounded); } }
                         declared.push(bounded);
                     }
                     if has_dsl { declared.push(String::from("NikaiaDsl")); }
@@ -785,7 +788,10 @@ impl EmitState {
                     }
                 }
                 let mut ret: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
-                if throws_ { ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, channel); } else if ret_type.is_some() { ret = format!(" -> {}", returned); }
+                if throws_ { ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, channel); } else if ret_type.is_some() {
+                    ret = format!(" -> {}", returned);
+                    if returned == "std::convert::Infallible" { ret = String::from(" -> !"); }
+                }
                 let a_copy = walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string())));
                 let weighed = self.facts.weighed_of(&key);
                 if !a_copy && !weighed.is_empty() {

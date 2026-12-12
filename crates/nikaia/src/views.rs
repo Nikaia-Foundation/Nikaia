@@ -35,9 +35,10 @@ pub fn analyse(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Stored> {
 }
 
 /// The refusals: every stored naked view whose destination names no buffer.
-pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Finding> {
+pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger, lets: &LetTypes) -> Vec<Finding> {
     nikaia_std::compiler::views::views_checked(
         &asked(parsed, own, library),
+        lets,
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
     )
@@ -52,10 +53,12 @@ pub fn check_in(
     own: &Ledger,
     library: &Ledger,
     package: &nikaia_std::compiler::views::ResultPackage,
+    lets: &LetTypes,
 ) -> Vec<Finding> {
     nikaia_std::compiler::views::views_checked_in(
         &asked(parsed, own, library),
         package,
+        lets,
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
     )
@@ -100,10 +103,12 @@ pub fn result_sources_inferred_in(
     own: &Ledger,
     library: &Ledger,
     package: &nikaia_std::compiler::views::ResultPackage,
+    lets: &LetTypes,
 ) -> Vec<nikaia_std::compiler::views::ResultSource> {
     nikaia_std::compiler::views::result_sources_inferred_in(
         &asked(parsed, own, library),
         package,
+        lets,
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
     )
@@ -125,10 +130,12 @@ pub fn result_sources_in(
     own: &Ledger,
     library: &Ledger,
     package: &nikaia_std::compiler::views::ResultPackage,
+    lets: &LetTypes,
 ) -> Vec<nikaia_std::compiler::views::ResultSource> {
     nikaia_std::compiler::views::result_sources_in(
         &asked(parsed, own, library),
         package,
+        lets,
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
     )
@@ -140,10 +147,12 @@ pub fn places_stored_in(
     own: &Ledger,
     library: &Ledger,
     package: &nikaia_std::compiler::views::ResultPackage,
+    lets: &LetTypes,
 ) -> Vec<nikaia_std::compiler::views::PlacesStored> {
     nikaia_std::compiler::views::places_stored_in(
         &asked(parsed, own, library),
         package,
+        lets,
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
     )
@@ -174,6 +183,10 @@ pub fn carried(parsed: &Parsed, own: &Ledger, library: &Ledger) -> HashMap<usize
     }
     out
 }
+
+/// **What the check found each untyped `let` binds**, by the let's value
+/// (`CheckFacts::let_types`): handed through to `views.nika` unchanged.
+pub type LetTypes = std::collections::BTreeMap<i64, nikaia_std::compiler::ty::Ty>;
 
 fn asked<'a>(
     parsed: &'a Parsed,

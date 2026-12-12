@@ -1,0 +1,172 @@
+# ADR-never-v1: A function that never comes back says `-> never`, and a call of it is a jump
+
+**Status:** Accepted
+**Date:** 2026-12-12
+**Answers:** May a program write the type a jump has, so that a function that
+never comes back (one that only fails, one that runs forever) says so, and
+what does the compiler then check? It is [ADR-276](adr-276.md) §6's open
+question *a `never` a program can write in a declaration*.
+**Supersedes / Related:**
+* [ADR-276](adr-276.md) D20, D27: `throw`, `return`, `break`, `continue` and
+  the prelude's `panic(…)` have the type never; it fits every expected type
+  without widening it. D27 rejected a `never` the compiler would infer for
+  every function that does not return, because that needs a call graph
+  nothing reads. This record lets the program write it instead.
+* [ADR-276](adr-276.md) D6, D7: a body whose last statement is a `while true`
+  no `break` leaves does not reach its end.
+* [ADR-termination-v1](adr-termination-v1.md): `while true` is the visible
+  mark of a loop meant to run forever.
+* [ADR-258](adr-258.md): the four weights the options are weighed against.
+
+## 1. Question
+
+Should `never`, the type Part I 7.1 already gives a jump, be a word a program
+can write, and where?
+
+Without it, a function that only fails cannot be called where a jump stands.
+`let user = find(id) ?? fail(f"no user {id}")` does not type: `fail` hands
+back `()` as far as the caller knows, so the `??` has two answers that do not
+agree, and an arm `else => fail("…")` is one of the answers of its `match`.
+The program writes the `throw` or the `panic` out at every place instead, or
+a dummy value after the call that nothing reaches. A server's accept loop,
+written as a function, says `-> ()` and hides that it never comes back.
+
+## 2. How others do it
+
+| Language / tool | Its answer | What it costs there | Source |
+| :--- | :--- | :--- | :--- |
+| Rust | `!`, written as a function's result (`fn exit(code: i32) -> !`); as a type anywhere else it has been unstable for years | the type in other positions (`Result<T, !>`) waits on coercion and inference questions; `std::convert::Infallible` stands in | from memory, not checked |
+| Swift | `Never`, an enum with no cases, usable in any position; `fatalError` returns it | none worth naming; `Result<T, Never>` is common | from memory, not checked |
+| Kotlin | `Nothing`, the bottom type; `throw` and `TODO()` are of it, any position | `List<Nothing>` and similar need the reader to know subtyping | from memory, not checked |
+| TypeScript | `never`, the bottom type; a function declared `never` must not reach its end | used mainly for exhaustiveness checks, which Nikaia's `match` has without it | from memory, not checked |
+| C / C++ | `_Noreturn`, `[[noreturn]]`: an attribute on the function, not a type | a second concept beside the type system; a function pointer loses it | from memory, not checked |
+
+What does not transfer: Kotlin's and TypeScript's subtyping, which makes a
+bottom type meaningful inside other types. Nikaia has no subtyping beyond
+*fits*, and Rust below accepts `!` only as a result. A type that is useful in
+every position needs both; a result needs neither.
+
+## 3. Options, weighed
+
+### Option A — Nothing is written (as today)
+
+```nika
+fn fail(message: String) throws {
+    throw Invalid(message)
+}
+
+let user = find(id) ?? throw Invalid(f"no user {id}")   // fail(…) does not type here
+```
+
+### Option B — An attribute on the function
+
+```nika
+fn fail(message: String) noreturn throws {
+    throw Invalid(message)
+}
+```
+
+### Option C — `never` as the result of a function or of a function type
+
+```nika
+fn fail(message: String) -> never throws {
+    throw Invalid(message)
+}
+
+let user = find(id) ?? fail(f"no user {id}")
+```
+
+### Option D — `never` as a type in every position
+
+```nika
+fn parse(text: ref String) -> Result[Config, never] { … }
+struct Pending { reason: never }
+```
+
+### Weighed
+
+| | D1 the special case pays, not the common one | D2 the compiler works, not the developer | D3 no cost for the common case | D4 consistent with itself | If it is wrong |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **A** | every caller of a failing helper pays, at every call | the developer writes the jump out or a dummy value | none | a jump is never but a helper of one is not | nothing to undo |
+| **B** | only the function that never comes back writes a word | the compiler checks the body as for C | none | a second spelling for a type the language already names | a new word to retire |
+| **C** | only that function writes `-> never` | the compiler checks the body never reaches its end and types each call as a jump | none: below it is Rust's `!`, or a type with no value where the function fails | the type 7.1 gives a jump, now with a name a program writes | a narrow rule, widened by a later version |
+| **D** | as C, and every generic position learns about a type with no value | the matching rules for a value that cannot exist, an empty `match`, an uninhabited struct | none at run time; the lowering stands `!` in for positions Rust refuses it in | as C | widening positions nobody uses, then keeping them |
+
+C decides. B is the same check spelled as something other than the type the
+specification already names (D4). D answers questions no program has asked
+yet; C does not close them, and a later version widens the positions where a
+program needs one.
+
+## 4. Decision
+
+### D1 — `never` is written as the result of a function or of a function type, and nowhere else.
+
+`fn fail(message: String) -> never throws`, `fn serve(port: u16) -> never`,
+a parameter `on_fatal: fn(String) -> never`. It is a type name of the
+language, as `bool` is. Written as a parameter's type, a field's, a `let`'s,
+a type argument (`Vec[never]`) or inside `never?` it is refused (`NK1390`):
+no value of it exists, so in those places it says nothing a program uses.
+
+### D2 — A `never` function's body does not reach its end.
+
+Its last statement leaves: a `throw`, a `panic(…)`, a call of a `never`
+function, a `while true` no `break` leaves (ADR-276 D6, D7), or an `if` with
+an `else` and a `match` whose every branch ends so. Otherwise the function is
+refused (`NK1391`), at its last statement. A function declared `extern` has
+no body to check; its declaration is the claim (`exit`, `abort`).
+
+### D3 — A `return` in a `never` function is refused.
+
+A `return` comes back, with or without a value (`NK1392`). A `return` in a
+lambda inside it is the lambda's.
+
+### D4 — A call of a `never` function is a jump.
+
+Its type is never, as `panic(…)`'s is (ADR-276 D27): it fits every expected
+type, `m[k] ?? fail("…")` is what the map holds, an arm `else => fail("…")`
+is not one of the answers that have to agree, and a branch that ends in it
+leaves, so what the branch took before it is not read after it.
+
+### D5 — `never` is about coming back, not about failing or pausing.
+
+`-> never throws` comes back by no path but may fail; what it throws is the
+body's, as for every function (Part I 7.1). A `never` function may pause and
+may be `sync`.
+
+### D6 — A function type's `never` is part of the type.
+
+A lambda handed to `fn(String) -> never` ends as D2 says. A function whose
+result is `never` fits a place whose function type says `never`.
+
+### D7 — `never` is in the ledger's type language.
+
+The ledger writes a function's result as `never`, so a change from it is a
+change of the function's contract and is shown to its callers as any other
+(Part III, 13.5).
+
+## 5. Consequences
+
+* A failing helper is called where a jump stands; a function that runs
+  forever says so in its head.
+* Three diagnostics carry the rules: `NK1390` (D1), `NK1391` (D2) and
+  `NK1392` (D3), in Part III C.3.
+* Below, a `never` function that cannot fail hands back Rust's `!`. One that
+  can fail hands back a `Result` whose value is a type with no value
+  (`std::convert::Infallible`), since Rust accepts `!` only as a plain
+  result; a call of it is a `match` with no arms over what its `?` hands
+  back, which Rust types as `!`.
+* **What it costs:** a function's head carries one more word where it never
+  comes back; a `return` in it, which ADR-276 D6 leaves legal after a
+  `while true`, is not legal here.
+
+## 6. What this does not decide
+
+* **`never` in other positions** (D1): a type argument (`Result[T, never]`),
+  a field, a parameter. Asked again when a program needs one.
+* **A `-> never` function's type where `fn(…) -> T` is asked for**, which a
+  bottom type would fit (D6).
+* **`main` declared `-> never`**: `main`'s result follows Part I 5.5.
+* **`std`'s functions that never come back** (`process::exit`), which may
+  say so in their own change.
+* **A statement after a call of a `never` function**: unreachable, as one
+  after a `while true` is; ADR-276 §6 asks for its own diagnostic.

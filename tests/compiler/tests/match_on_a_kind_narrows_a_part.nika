@@ -1,0 +1,64 @@
+// A value of the matched type takes the type an arm with parts names
+// (ADR-type-kinds-v1 D10, #3563): a `Vec[it]` in `List(it)`, a map in
+// `Map(k, v)`, an `s` in `Struct(s)` whose fields `s::fields` reads, and a
+// `match` on `it::kind` narrows the elements in turn.
+
+use std::collections
+
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+fn count[K](k: K) -> i64 {
+	return match K::kind {
+		List(it) => k.len(),
+		Map(a, b) => k.len(),
+		else => -1,
+	}
+}
+
+fn total[K](k: K) -> i64 {
+	return match K::kind {
+		List(it) => {
+			let mut sum = 0
+			for x in k {
+				match it::kind {
+					I64 => {
+						sum += x
+					},
+					Text => {
+						sum += x.len()
+					},
+					else => {},
+				}
+			}
+			sum
+		},
+		else => 0,
+	}
+}
+
+fn show[K](k: K) -> String {
+	return match K::kind {
+		Struct(s) => {
+			let mut out = s::name
+			for field in s::fields {
+				out = f"{out} {field.name}={field.of(k)}"
+			}
+			out
+		},
+		else => "other",
+	}
+}
+
+fn main() throws {
+	let names: Vec[String] = ["ab", "cde"]
+	let mut ages: collections::HashMap[String, i64] = collections::HashMap()
+	ages.insert("x", 1)
+	ages.insert("y", 2)
+	println(f"{count([1, 2, 3])} {count(names)} {count(ages)} {count(true)}")
+	println(f"{total([1, 2, 3])} {total(names)} {total(4)}")
+	println(show(Point { x: 1, y: 2 }))
+	println(show(3))
+}

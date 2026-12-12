@@ -3182,6 +3182,12 @@ impl EmitState {
             self.emit_pos_move(world, walk, out, host, node, receiver, "", &name, config, depth, flow, scope)?;
             return Ok(());
         }
+        if name == "bytes" && args.is_empty() && self.facts.pos_input_bytes.contains(&node_key(node)) {
+            out.push("nikaia_std::grammar::position_bytes(_state.origin, ");
+            self.emit_core_nested(world, walk, out, host, receiver, 0, depth, flow, scope)?;
+            out.push(")");
+            return Ok(());
+        }
         if name == "scalars" && args.is_empty() {
             if self.facts.pos_input_scalars.contains(&node_key(node)) {
                 out.push("nikaia_std::grammar::position_scalars(input, ");
@@ -3294,7 +3300,7 @@ impl EmitState {
         if self.emit_wide_call(world, walk, out, host, node_key(node), Some(receiver), args, depth, flow, scope)? { return Ok(()); }
         if rotation == "widening_mul" && args.len() == 1 {
             let on_type = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.std_receivers, &(node_key(node))), || "");
-            let (wide, low, bits) = match on_type {
+            let (wide, low, bits) = match AsRef::<str>::as_ref(&on_type) {
                 "u8" => ("u16", "u8", 8),
                 "u32" => ("u64", "u32", 32),
                 "i32" => ("i64", "u32", 32),
@@ -3313,7 +3319,7 @@ impl EmitState {
         }
         if rotation == "narrowing_div_rem" && args.len() == 2 {
             let on_type = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.std_receivers, &(node_key(node))), || "");
-            let (wide, bits) = match on_type {
+            let (wide, bits) = match AsRef::<str>::as_ref(&on_type) {
                 "u8" => ("u16", 8),
                 "u32" => ("u64", 32),
                 "i32" => ("i64", 32),
@@ -3372,8 +3378,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple243826| {
-        let (i, word) = __nikaia_tuple243826;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple244226| {
+        let (i, word) = __nikaia_tuple244226;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

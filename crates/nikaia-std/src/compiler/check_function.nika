@@ -65,10 +65,11 @@ fn check_function_reflects_on(
 			else => {},
 		}
 	}
+	let tested = check_function_kind_tests_in(here, body, parameter)
 	for expr in visited_in_block(body) {
 		match expr {
 			Expr::Path(segments, at) => {
-				if segments.len() == 2 && !called.contains(at.get()) {
+				if segments.len() == 2 && !called.contains(at.get()) && !tested.contains(at.get()) {
 					let member = here.text(segments[1])
 					if here.text(segments[0]) == parameter
 						&& (member == "kind" || member == "name" || member == "access" || member == "doc") {
@@ -80,6 +81,109 @@ fn check_function_reflects_on(
 		}
 	}
 	return false
+}
+
+/// **The kinds a kind test may name** (ADR-type-kinds-v1 D11): those without
+/// parts, whose arm only narrows a value.
+fn check_function_test_case(case: ref String) -> bool {
+	return [
+		"",
+		"I64",
+		"I32",
+		"U8",
+		"U64",
+		"U32",
+		"F64",
+		"Bool",
+		"Scalar",
+		"Text",
+		"Bytes",
+	].contains(case)
+}
+
+/// **The `P::kind` of each `match` on it that is a kind test**
+/// (ADR-type-kinds-v1 D11), by the path's node: every arm names a kind
+/// without parts or is `else`. Such a `match` asks nothing of the type that
+/// a test of the value's type cannot answer, so it makes no copy.
+fn check_function_kind_tests_in(
+	here: ref ParsedView,
+	body: ref Block,
+	parameter: ref String,
+) -> collections::BTreeSet[u32] {
+	let mut tested: collections::BTreeSet[u32] = collections::BTreeSet()
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Match { value, arms, .. } => match value {
+				Expr::Path(segments, at) => {
+					if segments.len() != 2
+						|| here.text(segments[0]) != parameter
+						|| here.text(segments[1]) != "kind" {
+							continue
+						}
+					let mut only_narrows = true
+					for arm in arms {
+						let read: (String, Vec[String])? = check_reflect_arm(
+							here.words,
+							arm.pattern,
+						)
+						let (case, names) = read ?? ("?", [])
+						if names.len() != 0 || !check_function_test_case(case) {
+							only_narrows = false
+						}
+					}
+					if only_narrows {
+						tested.insert(at.get())
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return tested
+}
+
+/// **Whether a kind test on `P` in this body has a `Text` or `Bytes` arm**
+/// (ADR-type-kinds-v1 D11).
+fn check_function_tests_text_or_bytes(
+	here: ref ParsedView,
+	body: ref Block,
+	parameter: ref String,
+) -> bool {
+	let tested = check_function_kind_tests_in(here, body, parameter)
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Match { value, arms, .. } => match value {
+				Expr::Path(_, at) => {
+					if !tested.contains(at.get()) {
+						continue
+					}
+					for arm in arms {
+						let read: (String, Vec[String])? = check_reflect_arm(
+							here.words,
+							arm.pattern,
+						)
+						let (case, _) = read ?? continue
+						if case == "Text" || case == "Bytes" {
+							return true
+						}
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **Whether this body holds a kind test on `P`** (ADR-type-kinds-v1 D11).
+fn check_function_tests_kind_of(
+	here: ref ParsedView,
+	body: ref Block,
+	parameter: ref String,
+) -> bool {
+	return check_function_kind_tests_in(here, body, parameter).len() > 0
 }
 
 /// The comparison asked over what the state has collected.
@@ -112,7 +216,7 @@ fn check_function_field_walks(
 ) sync {
 	for item in file.items {
 		match item.node {
-			Item::Fn { name, generics, args, body, .. } => {
+			Item::Fn { name, generics, args, body, ret_type, .. } => {
 				let called = name ?? continue
 				let mut walked: String? = null
 				// **A type in the parameter list makes a copy per type**
@@ -147,6 +251,29 @@ fn check_function_field_walks(
 						walked = file.text(g.name).clone()
 					}
 				}
+				// **A kind test is written once** (ADR-type-kinds-v1 D11): kept
+				// apart from the shape walks, under `$test`, for the checker to
+				// record what its arms narrow and the emitter to test the type.
+				if walked == null {
+					for g in generics {
+						let parameter = file.text(g.name)
+						if !check_function_tests_kind_of(file, body, parameter) {
+							continue
+						}
+						// **Text or bytes an arm makes, handed back as the type
+						// parameter**, needs the type itself: the function stays a
+						// copy per type (ADR-type-kinds-v1 D10).
+						let handed = match ret_type {
+							null => false,
+							written => file.text(written.name) == parameter,
+						}
+						if handed && check_function_tests_text_or_bytes(file, body, parameter) {
+							walked = parameter.clone()
+							continue
+						}
+						walks.insert(f"$test {file.text(called)}", parameter.clone())
+					}
+				}
 				let parameter = walked ?? continue
 				walks.insert(file.text(called), parameter)
 			},
@@ -166,6 +293,15 @@ impl CheckState {
 				check_function_field_walks(world.here, self.walks_fields)
 				for other in world.beside {
 					check_function_field_walks(other, self.walks_fields)
+				}
+				// **A generic function handing its own type parameter to a
+				// shape walk is one itself** (ADR-type-kinds-v1 D11).
+				let mut changed = true
+				while changed {
+					changed = check_function_walks_through(world.here, self.walks_fields)
+					for other in world.beside {
+						changed = check_function_walks_through(other, self.walks_fields) || changed
+					}
 				}
 			},
 			given => {
@@ -1427,6 +1563,24 @@ fn check_function_wrap_tail[H: CheckHost](
 	}
 }
 
+/// **`NK1391`: a function declared `-> never` that can reach its end**
+/// (ADR-never-v1 D2), said at its last statement, or at the function where
+/// the body is empty.
+fn check_function_reaches_its_end(mut state: CheckState, body: ref Block, at: ref Span) sync {
+	let mut where = Span { start: at.start, end: at.end }
+	if body.stmts.len() > 0 {
+		let last = body.stmts[body.stmts.len() - 1]
+		where = Span { start: last.span.start, end: last.span.end }
+	}
+	state.findings.push(check_refusal(
+		"NK1391",
+		where,
+		"This function is declared `-> never`, but it can reach its end.",
+		["A function that says `-> never` never comes back to its caller, so its last statement has to leave: a `throw`, a `panic(…)`, a call of another `never` function, a `while true` no `break` leaves, or an `if` with `else` or a `match` whose every branch ends so (ADR-never-v1)."],
+		"End the body with one of those, or declare the type it hands back.",
+	))
+}
+
 /// **NK1104: a body that does not hand back what it declares** (#704): an
 /// empty body, and an `if` without `else` as the last statement.
 fn check_function_hands_nothing(
@@ -1733,7 +1887,16 @@ fn check_function_fn[H: CheckHost](
 	// answers to the declared type exactly as a `return` does - unless the
 	// body cannot get there (ADR-276).
 	let ends = !a_body_never_ends(body)
-	match expected {
+	// **A function that never comes back does not reach its end**
+	// (ADR-never-v1 D2, `NK1391`): its last statement leaves, and the checks
+	// of what a body hands back have nothing to ask.
+	let declared: Ty = expected?.clone() ?? Ty::Unknown
+	let never = declared.is_never()
+	if never && !is_extern && ends && !tail.is_never() {
+		check_function_reaches_its_end(state, body, at)
+	}
+	let asked: Ty? = if never { null } else { expected?.clone() }
+	match asked {
 		want => {
 			check_function_hands_nothing(state, body, want, at, is_extern, ends)
 			match tail_span {
@@ -1822,4 +1985,170 @@ fn check_function_channel_items(mut state: CheckState) sync {
 			state.facts.printed_text.insert(node)
 		}
 	}
+}
+
+/// **The generic functions of this file that hand their own type parameter
+/// to a shape walk** (ADR-type-kinds-v1 D11), added to `walks`: such a
+/// function needs the type's shape too, so it is copied up to the call where
+/// the type is known. A value of the type parameter, or the type itself, as
+/// an argument of a call of a shape walk. Whether one was added.
+fn check_function_walks_through(
+	file: ref ParsedView,
+	mut walks: collections::BTreeMap[String, String],
+) -> bool sync {
+	let mut added = false
+	for item in file.items {
+		match item.node {
+			Item::Fn { name, generics, args, body, .. } => {
+				let called = name ?? continue
+				let own = file.text(called)
+				if generics.len() == 0 || walks.contains_key(own) {
+					continue
+				}
+				// Each name that stands for a type parameter: its values, and
+				// the type parameter itself.
+				let mut typed: collections::BTreeMap[String, String] = collections::BTreeMap()
+				for g in generics {
+					typed.insert(file.text(g.name).clone(), file.text(g.name).clone())
+				}
+				for arg in args {
+					let written = file.text(arg.ty.name)
+					if arg.ty.generics.len() == 0 && typed.contains_key(written) {
+						typed.insert(file.text(arg.name).clone(), written.clone())
+					}
+				}
+				let mut through: String? = null
+				for expr in visited_in_block(body) {
+					match expr {
+						Expr::Call { func, args: given, .. } => {
+							let callee: String = match func {
+								Expr::Variable(symbol, _) => file.text(symbol).clone(),
+								else => continue,
+							}
+							if !walks.contains_key(callee) {
+								continue
+							}
+							for arg in given {
+								let handed: String = match arg {
+									Expr::Variable(symbol, _) => file.text(symbol).clone(),
+									else => continue,
+								}
+								let parameter: String = typed.get(handed)?.clone() ?? continue
+								through = parameter
+							}
+						},
+						else => {},
+					}
+				}
+				let parameter = through ?? continue
+				walks.insert(own.clone(), parameter)
+				added = true
+			},
+			else => {},
+		}
+	}
+	return added
+}
+
+/// **A `pub` generic of `std` is no shape walk** (ADR-type-kinds-v1 D11,
+/// `NK1389`): `std` is lowered once, before the programs that use it exist,
+/// so no copy per type can be made of it. Each such function of this file,
+/// with the arm or member that makes it one. Raised by the check of `std`
+/// alone (`check_function_shape_walks_in_std`).
+pub fn check_function_public_shape_walks(
+	file: ref ParsedView,
+	walks: ref collections::BTreeMap[String, String],
+) -> Vec[CheckFinding] {
+	let mut refused: Vec[CheckFinding] = []
+	for item in file.items {
+		match item.node {
+			Item::Fn { name, generics, body, is_public, .. } => {
+				let called = name ?? continue
+				let own = file.text(called)
+				if !is_public || generics.len() == 0 {
+					continue
+				}
+				let parameter: String = walks.get(own)?.clone() ?? continue
+				let (what, at) = check_function_shape_reason(file, body, parameter, walks)
+				let span: Span = file.spans.get(at)?.clone() ?? item.span.clone()
+				refused.push(CheckFinding {
+					severity: CheckSeverity::Error,
+					span: span,
+					code: "NK1389",
+					message: f"`{own}` is a shape walk, which `std` cannot copy per type: {what} needs the shape of `{parameter}`.",
+					notes: [
+						"`std` is lowered once, before the programs that use it exist, so no copy per type can be made of a `pub` generic there (ADR-type-kinds-v1 D11).",
+					],
+					help: "Write the `match` with arms that only narrow (`Text`, `Bytes`, `I64`, ..., `else`), a kind test written once; or keep the function out of `std`'s public names.",
+					labels: [],
+					edit: null,
+				})
+			},
+			else => {},
+		}
+	}
+	return refused
+}
+
+/// **What makes a function a shape walk on `parameter`** (ADR-type-kinds-v1
+/// D11), said for a reader, and the node it stands at (`0` where none is
+/// found): an arm binding a type, a member of the type, a call of a shape
+/// walk.
+fn check_function_shape_reason(
+	file: ref ParsedView,
+	body: ref Block,
+	parameter: ref String,
+	walks: ref collections::BTreeMap[String, String],
+) -> (String, u32) {
+	let tested = check_function_kind_tests_in(file, body, parameter)
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Match { value, arms, .. } => match value {
+				Expr::Path(segments, at) => {
+					if segments.len() != 2
+						|| file.text(segments[0]) != parameter
+						|| file.text(segments[1]) != "kind"
+						|| tested.contains(at.get()) {
+							continue
+						}
+					for arm in arms {
+						let read: (String, Vec[String])? = check_reflect_arm(
+							file.words,
+							arm.pattern,
+						)
+						let (case, names) = read ?? continue
+						if names.len() != 0 || !check_function_test_case(case) {
+							let mut written: String = case.clone()
+							if names.len() > 0 {
+								written = f"{case}({names.join(", ")})"
+							}
+							return (
+								f"the arm `{written}` of the `match` on `{parameter}::kind`",
+								at.get(),
+							)
+						}
+					}
+				},
+				else => {},
+			},
+			Expr::Path(segments, at) => {
+				if segments.len() == 2
+					&& file.text(segments[0]) == parameter
+					&& file.text(segments[1]) != "kind" {
+						return (f"`{parameter}::{file.text(segments[1])}`", at.get())
+					}
+			},
+			Expr::Call { func, .. } => match func {
+				Expr::Variable(symbol, at) => {
+					let callee = file.text(symbol)
+					if walks.contains_key(callee) {
+						return (f"the call of the shape walk `{callee}`", at.get())
+					}
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+	return (f"`{parameter}` in its parameter list", 0)
 }

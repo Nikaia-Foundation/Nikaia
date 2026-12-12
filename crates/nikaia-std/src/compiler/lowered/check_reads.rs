@@ -168,7 +168,7 @@ impl CheckState {
                 let name = *name;
                 let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
                 let local = match self.binding(&written) { Some(__nikaia_value) => __nikaia_value, None => return };
-                if local.lent { let added = self.facts.viewed_numbers.insert((span.start as i64, nikaia_std::block::Text::from(written.to_string()))); }
+                if local.lent || copies_as_a_view(&local.ty) { let added = self.facts.viewed_numbers.insert((span.start as i64, nikaia_std::block::Text::from(written.to_string()))); }
             },
             _ => { },
         }

@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1701 (Draft)
-**Date:** 2026-12-11
+**Version:** 0.0.1706 (Draft)
+**Date:** 2026-12-12
 
 ---
 
@@ -320,7 +320,7 @@ any shape walk is.
 
 **In an arm of a `match` on a kind, a value of the matched type has the arm's
 type** ([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md) D10): in `Text` it is
-text, in `I64` an `i64`, in `Struct(s)` an `s`, in `List(it)` a `Vec[it]`; in
+text, in `Bytes` bytes, in `I64` an `i64`, in `Struct(s)` an `s`, in `List(it)` a `Vec[it]`; in
 `Opaque`, `Tuple`, `Fn` and `else` it stays the parameter's type. Nothing runs
 for it: the copy for a type holds only the arm it takes.
 
@@ -333,6 +333,17 @@ fn size[K](k: K) -> i64 sync {
     }
 }
 ```
+
+**A `match` whose arms only narrow is a kind test; one that needs the type's
+shape is a shape walk** ([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md) D11). Where every arm
+names a kind without parts (`I64`, `Text`, `Bytes`, …) or is `else`, and none
+asks a member of a type, the function is written once and the arm chosen by a
+test of the value's type, which an optimised build folds away. An arm that
+binds a type (`List(it)`, `Struct(s)`, …), a member such as `T::fields` or
+`T::name`, or a type as an argument makes it a shape walk, emitted once per
+type, and so is a generic function calling one with its own type parameter.
+A `pub` generic of `std` cannot be a shape walk (`NK1389`): `std` is built
+before the programs that use it.
 
 A type answers `T::kind`, its kind; `T::access`, how it is reached; `T::fields` and `T::variants`; `T::doc`,
 the `///` lines before its declaration; and `T::name`, its name as the

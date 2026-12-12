@@ -106,13 +106,7 @@ fn emit_flow_proven(op: BinaryOp) -> String {
 /// Whether an expression is the call `panic(..)`, which never comes back
 /// (Part III A.2).
 fn emit_flow_never_returns(world: ref EmitWorld, node: ref Expr) -> bool {
-	return match node {
-		Expr::Call { func, .. } => match func {
-			Expr::Variable(name, _) => emit_text(world, name) == "panic",
-			else => false,
-		},
-		else => false,
-	}
+	return emit_never_returns(world, node)
 }
 
 /// Whether the fallback of a `??` is a struct written out or a `bool`: the type

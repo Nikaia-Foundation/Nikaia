@@ -54,8 +54,11 @@ impl EmitState {
 				for on in copies {
 					let walked = self.facts.walks_fields.get(shape)?.clone()
 						?? self.walked_parameter(world, item.node).clone()
+					// **A copy where a value takes an arm's type** writes its own
+					// type for the parameter (ADR-type-kinds-v1 D10).
 					walk.slotted = emit_slot_in(world, item.node) >= 0
 						|| !emit_values_name(world, item.node, walked)
+						|| self.facts.narrows_by_kind.contains((shape.clone(), walked.clone()))
 					walk.specialising = EmitPair { first: walked, second: on.clone() }
 					let st = out.mark()
 					host.refuse_unwritten_item(item)

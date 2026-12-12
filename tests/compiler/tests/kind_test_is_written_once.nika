@@ -1,0 +1,40 @@
+// A kind test is lowered as one generic function (ADR-type-kinds-v1 D11,
+// #3571), not as a copy per type, and a file holding only it lowers it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let source = "pub fn size[K](k: ref K) -> i64 sync { return match K::kind { Text => k.len(), I64 => k, else => 0 } }\n"
+	fs::write("size.nika", tmp, source)
+	let file = f"{tmp.path().to_text()}/size.nika"
+	let out = process::run(
+		nikaia,
+		["lower", file]; dir: tmp.path().to_text(),
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	println(f"exit {out.code}")
+	let lowered = fs::read_to_string("size.rs", tmp)
+	let mut functions = 0
+	let mut generic = 0
+	for line in lowered.lines() {
+		if line.contains("fn size") {
+			functions += 1
+		}
+		if line.contains("pub fn size<K") {
+			generic += 1
+		}
+	}
+	println(f"{functions} function, {generic} generic")
+}

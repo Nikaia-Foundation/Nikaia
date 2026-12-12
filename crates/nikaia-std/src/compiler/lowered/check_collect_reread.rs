@@ -4,7 +4,7 @@
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct RereadUses {
     pub(crate) ok: bool,
-    pub(crate) lens: i64,
+    pub(crate) measured: bool,
     pub(crate) reads: i64,
     pub(crate) ascii: bool,
     pub(crate) indices: collections::BTreeSet<String>,
@@ -30,7 +30,7 @@ pub(crate) struct RereadIndex {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct RereadCalls {
     pub(crate) ok: bool,
-    pub(crate) count: i64,
+    pub(crate) called: bool,
     pub(crate) name: String,
     pub(crate) arity: i64,
     pub(crate) start: i64,
@@ -69,7 +69,7 @@ impl CheckState {
         if root == "" { return; }
         let held = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
         if held.written_mut || held.changing { return; }
-        let mut uses = RereadUses { ok: true, lens: 0, reads: 0, ascii: true, indices: collections::BTreeSet::new(), walks: 0, aliases: collections::BTreeSet::new() };
+        let mut uses = RereadUses { ok: true, measured: false, reads: 0, ascii: true, indices: collections::BTreeSet::new(), walks: 0, aliases: collections::BTreeSet::new() };
         let count = block.stmts.len() as i64;
         let mut later = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         while later < count {
@@ -83,7 +83,7 @@ impl CheckState {
             Some(ref written) => nikaia_std::block::Text::from(written.to_string()),
         };
         let labels = reread_labels(words, block, at, list);
-        if uses.walks == 1 && uses.reads == 0 && uses.lens == 0 {
+        if uses.walks == 1 && uses.reads == 0 && !uses.measured {
             let walk = reread_the_walk(words, block, at, list);
             if walk < 0 { return; }
             let item = reread_walk_item(words, &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(walk)).node);
@@ -99,7 +99,7 @@ impl CheckState {
             Some(ref found) => { for arg in found.args.iter() { index.parameters.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); } },
         }
         reread_start_parameters(words, block, &mut index);
-        reread_index_block(words, block, 0, &mut index);
+        reread_index_block(words, block, false, &mut index);
         if !index.ok || index.lets != uses.indices.len() as i64 { return; }
         let mut first = "i"; #[allow(unused_mut, clippy::redundant_locals)] let mut index = index;
         for name in uses.indices.iter() {
@@ -290,7 +290,7 @@ pub(crate) fn reread_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, 
                     Expr::Index { base, index, .. } => {
                         let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                         if reread_named(words, base) == list {
-                            uses.reads += 1;
+                            uses.reads = reread_more(uses.reads);
                             uses.aliases.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()));
                             reread_index_of(words, index, list, uses);
                             return;
@@ -323,7 +323,7 @@ pub(crate) fn reread_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, 
                     uses.ok = false;
                     return;
                 }
-                uses.walks += 1;
+                uses.walks = reread_more(uses.walks);
             } else { reread_expr(words, iter, list, uses); }
             reread_block(words, body, list, uses);
             match handler {
@@ -372,7 +372,7 @@ pub(crate) fn reread_ascii_compared(words: &winnow_grammar::InternerContext, ite
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             if reread_named(words, base) == list {
-                uses.reads += 1;
+                uses.reads = reread_more(uses.reads);
                 reread_index_of(words, index, list, uses);
                 return true;
             }
@@ -395,7 +395,7 @@ pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, 
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             if reread_named(words, base) == list {
-                uses.reads += 1;
+                uses.reads = reread_more(uses.reads);
                 uses.ascii = false;
                 reread_index_of(words, index, list, uses);
                 return;
@@ -417,7 +417,7 @@ pub(crate) fn reread_expr(words: &winnow_grammar::InternerContext, expr: &Expr, 
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if reread_named(words, receiver) == list {
-                if words.resolve(method) == "len" && args.is_empty() && config.is_empty() { uses.lens += 1; } else { uses.ok = false; }
+                if words.resolve(method) == "len" && args.is_empty() && config.is_empty() { uses.measured = true; } else { uses.ok = false; }
                 return;
             }
             for setting in config.iter() { if reread_mentions(words, &setting.value, list) { uses.ok = false; } }
@@ -778,7 +778,14 @@ pub(crate) fn reread_tail(block: &Block) -> Option<&Expr> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_index_block(words: &winnow_grammar::InternerContext, block: &Block, depth: i64, index: &mut RereadIndex) { for stmt in block.stmts.iter() { reread_index_stmt(words, &stmt.node, depth, index); } }
+pub(crate) fn reread_more(n: i64) -> i64 {
+    if n >= 2 { return 2; }
+    unsafe { nikaia_std::proven::add::<i64>(n, 1) }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn reread_index_block(words: &winnow_grammar::InternerContext, block: &Block, nested: bool, index: &mut RereadIndex) { for stmt in block.stmts.iter() { reread_index_stmt(words, &stmt.node, nested, index); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -800,13 +807,13 @@ pub(crate) fn reread_index_starts(words: &winnow_grammar::InternerContext, value
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, depth: i64, index: &mut RereadIndex) {
+pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, nested: bool, index: &mut RereadIndex) {
     if !index.ok { return; }
     match stmt {
         Stmt::Let { names, mutable, value, .. } => {
             let mutable = *mutable;
             if names.len() == 1 && index.names.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
-                if depth != 0 || !mutable || index.parameters.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
+                if nested || !mutable || index.parameters.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
                     index.ok = false;
                     return;
                 }
@@ -821,7 +828,7 @@ pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &
                     return;
                 }
             }
-            reread_index_expr(words, value, depth, index);
+            reread_index_expr(words, value, nested, index);
             if names.len() == 1 {
                 let name = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 let allowed = if mutable { None } else { reread_start(words, value, &mut index.under, &index.facts) };
@@ -834,12 +841,12 @@ pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &
         Stmt::Assign { target, op, value } => {
             let name = reread_named(words, target);
             if name != "" && index.names.contains(nikaia_std::index::as_text(&name)) {
-                if reread_adds((op).as_ref()) && reread_literal(value) == 1 { index.steps += 1; } else if op.is_none() { reread_index_starts(words, value, index); } else { index.ok = false; }
+                if reread_adds((op).as_ref()) && reread_literal(value) == 1 { index.steps = reread_more(index.steps); } else if op.is_none() { reread_index_starts(words, value, index); } else { index.ok = false; }
                 return;
             }
             if name != "" { index.facts.remove(nikaia_std::index::as_text(&name)); }
-            reread_index_expr(words, target, depth, index);
-            reread_index_expr(words, value, depth, index);
+            reread_index_expr(words, target, nested, index);
+            reread_index_expr(words, value, nested, index);
         },
         Stmt::For { bindings, iter, body, handler, .. } => {
             for one in bindings.iter() {
@@ -849,8 +856,8 @@ pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &
                     return;
                 }
             }
-            reread_index_expr(words, iter, depth, index);
-            reread_index_block(words, body, depth + 1, index);
+            reread_index_expr(words, iter, nested, index);
+            reread_index_block(words, body, true, index);
             match handler {
                 None => { },
                 Some(caught) => {
@@ -861,16 +868,16 @@ pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &
             }
         },
         Stmt::While { cond, body } => {
-            reread_index_expr(words, cond, depth, index);
-            reread_index_block(words, body, depth + 1, index);
+            reread_index_expr(words, cond, nested, index);
+            reread_index_block(words, body, true, index);
         },
         Stmt::Return(value) => {
             match value {
                 None => { },
-                Some(given) => { reread_index_expr(words, given, depth, index); },
+                Some(given) => { reread_index_expr(words, given, nested, index); },
             }
         },
-        Stmt::Expr(value) => { reread_index_expr(words, value, depth, index); },
+        Stmt::Expr(value) => { reread_index_expr(words, value, nested, index); },
         Stmt::Break => { },
         Stmt::Continue => { },
         _ => { if reread_stmt_mentions_any(words, stmt, &index.names) { index.ok = false; } },
@@ -879,15 +886,15 @@ pub(crate) fn reread_index_stmt(words: &winnow_grammar::InternerContext, stmt: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &Expr, depth: i64, index: &mut RereadIndex) {
+pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &Expr, nested: bool, index: &mut RereadIndex) {
     if !index.ok { return; }
     match expr {
         Expr::Variable(..) => { if index.names.contains(nikaia_std::index::as_text(&(reread_named(words, expr)))) { index.ok = false; } },
         Expr::Index { base, index: at, .. } => {
             let base = nikaia_std::boxed::open(base); let at = nikaia_std::boxed::open(at);
             if reread_named(words, base) == index.list && index.names.contains(nikaia_std::index::as_text(&(reread_named(words, at)))) { return; }
-            reread_index_expr(words, base, depth, index);
-            reread_index_expr(words, at, depth, index);
+            reread_index_expr(words, base, nested, index);
+            reread_index_expr(words, at, nested, index);
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -895,46 +902,46 @@ pub(crate) fn reread_index_expr(words: &winnow_grammar::InternerContext, expr: &
                 if index.names.contains(nikaia_std::index::as_text(&(reread_named(words, lhs)))) && reread_length_of(words, rhs) == index.list { return; }
                 if index.names.contains(nikaia_std::index::as_text(&(reread_named(words, rhs)))) && reread_length_of(words, lhs) == index.list { return; }
             }
-            reread_index_expr(words, lhs, depth, index);
-            reread_index_expr(words, rhs, depth, index);
+            reread_index_expr(words, lhs, nested, index);
+            reread_index_expr(words, rhs, nested, index);
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_index_expr(words, expr, depth, index); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_index_expr(words, expr, depth, index); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_index_expr(words, expr, nested, index); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reread_index_expr(words, expr, nested, index); },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             for setting in config.iter() { if reread_mentions_any(words, &setting.value, &index.names) { index.ok = false; } }
-            reread_index_expr(words, receiver, depth, index);
-            for arg in args.iter() { reread_index_expr(words, arg, depth, index); }
+            reread_index_expr(words, receiver, nested, index);
+            for arg in args.iter() { reread_index_expr(words, arg, nested, index); }
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             for setting in config.iter() { if reread_mentions_any(words, &setting.value, &index.names) { index.ok = false; } }
-            reread_index_expr(words, func, depth, index);
-            for arg in args.iter() { reread_index_expr(words, arg, depth, index); }
+            reread_index_expr(words, func, nested, index);
+            for arg in args.iter() { reread_index_expr(words, arg, nested, index); }
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
-            reread_index_expr(words, cond, depth, index);
+            reread_index_expr(words, cond, nested, index);
             let under = index.under.len() as i64;
             index.under.push(reread_prefix(words, cond));
-            reread_index_block(words, then_branch, depth + 1, index);
+            reread_index_block(words, then_branch, true, index);
             index.under.truncate(nikaia_std::count::of(under));
             match else_branch {
                 None => { },
-                Some(other) => { reread_index_block(words, other, depth + 1, index); },
+                Some(other) => { reread_index_block(words, other, true, index); },
             }
         },
-        Expr::Block(block, _) => { reread_index_block(words, block, depth + 1, index); },
+        Expr::Block(block, _) => { reread_index_block(words, block, true, index); },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            reread_index_expr(words, value, depth, index);
-            reread_index_expr(words, fallback, depth, index);
+            reread_index_expr(words, value, nested, index);
+            reread_index_expr(words, fallback, nested, index);
         },
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
             match value {
                 None => { },
-                Some(given) => { reread_index_expr(words, given, depth, index); },
+                Some(given) => { reread_index_expr(words, given, nested, index); },
             }
         },
         Expr::LitInt { .. } => { },
@@ -967,9 +974,9 @@ pub(crate) fn reread_callers_answer(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         if position < 0 { return false; }
-        let mut calls = RereadCalls { ok: true, count: 0, name: nikaia_std::block::Text::from(function.name.to_string()), arity: function.names.len() as i64, start: position, source, under: vec![], facts: collections::BTreeMap::new() };
+        let mut calls = RereadCalls { ok: true, called: false, name: nikaia_std::block::Text::from(function.name.to_string()), arity: function.names.len() as i64, start: position, source, under: vec![], facts: collections::BTreeMap::new() };
         if !world.beside.is_empty() { for view in world.beside.iter() { reread_calls_in(view.words, view.items, &mut calls); } } else { reread_calls_in(world.here.words, world.here.items, &mut calls); }
-        if !calls.ok || calls.count == 0 { return false; }
+        if !calls.ok || !calls.called { return false; }
     }
     true
 }
@@ -1066,7 +1073,7 @@ pub(crate) fn reread_calls_expr(words: &winnow_grammar::InternerContext, expr: &
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             if reread_named(words, func) == calls.name {
-                calls.count += 1;
+                calls.called = true;
                 if (args.len() as i64) != calls.arity || !config.is_empty() {
                     calls.ok = false;
                     return;

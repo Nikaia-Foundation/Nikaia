@@ -474,12 +474,12 @@ impl CheckWalkedPasses for Host<'_> {
         )
     }
 
-    fn view_findings(&self) -> Vec<Finding> {
+    fn view_findings(&self, lets: &crate::views::LetTypes) -> Vec<Finding> {
         match self.package {
             Some(package) => {
-                crate::views::check_in(self.parsed, self.own, self.library, &package.results)
+                crate::views::check_in(self.parsed, self.own, self.library, &package.results, lets)
             }
-            None => crate::views::check(self.parsed, self.own, self.library),
+            None => crate::views::check(self.parsed, self.own, self.library, lets),
         }
     }
 

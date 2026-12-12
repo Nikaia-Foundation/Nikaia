@@ -109,6 +109,10 @@ struct Unit {
 	// **What each tuple variant holds**, by `Enum::Variant`, in order: what a
 	// `match` arm `Enum::Variant(a, b)` binds. Empty outside `places_stored`.
 	variants: collections::BTreeMap[String, Vec[Type]],
+	// **What the check found each `let` with no type written binds**, by the let's value (`CheckFacts::let_types`): a local's
+	// type is known, not guessed. Empty where the caller had no check to
+	// hand, and a local missing here is one whose type is not known.
+	lets: collections::BTreeMap[i64, Ty],
 }
 
 fn plain_unit(
@@ -125,6 +129,7 @@ fn plain_unit(
 		owned_results: package.owned_results.clone(),
 		read_by_free: package.read_by_free.clone(),
 		variants: collections::BTreeMap(),
+		lets: collections::BTreeMap(),
 	}
 }
 
@@ -370,10 +375,11 @@ fn views_stored_in(
 /// The refusals: every stored naked view whose destination names no buffer.
 pub fn views_checked(
 	asked: ref Asked,
+	lets: ref collections::BTreeMap[i64, Ty],
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 ) -> Vec[Finding] {
-	return views_checked_in(asked, result_package(asked), items, own_buffer)
+	return views_checked_in(asked, result_package(asked), lets, items, own_buffer)
 }
 
 /// `views_checked` with the package's `ResultPackage` made once by the
@@ -381,6 +387,7 @@ pub fn views_checked(
 pub fn views_checked_in(
 	asked: ref Asked,
 	package: ref ResultPackage,
+	lets: ref collections::BTreeMap[i64, Ty],
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 ) -> Vec[Finding] {
@@ -390,7 +397,7 @@ pub fn views_checked_in(
 			out.push(finding(stored))
 		}
 	}
-	rsrc_findings(asked, package, items, own_buffer, out)
+	rsrc_findings(asked, package, lets, items, own_buffer, out)
 	return out
 }
 
@@ -2700,6 +2707,10 @@ struct ResultSrcFlow {
 	// The type of a local a `let` bound to a struct literal (#1094): what a
 	// method called on it is, where no type was written.
 	built: collections::BTreeMap[String, Type],
+	// The library type the check found a local with no type written binds
+	// (`text::Match` for `let k = m ?? return t`, #3383), which `annotated`
+	// cannot spell: what `rsrc_library_position` asks of it.
+	library: collections::BTreeMap[String, String],
 	// The `mut` parameters whose place a view may be kept in (ADR-tether-v1 D27),
 	// and what is kept there. Empty outside `places_stored`.
 	places: collections::BTreeSet[String],
@@ -2881,6 +2892,7 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 		annotated: collections::BTreeMap(),
 		matched: collections::BTreeMap(),
 		built: collections::BTreeMap(),
+		library: collections::BTreeMap(),
 		places: rsrc_none(),
 		stores: collections::BTreeMap(),
 		grown: rsrc_none(),
@@ -3570,7 +3582,7 @@ fn rsrc_field(
 	mut flow: ResultSrcFlow,
 ) -> collections::BTreeSet[String] {
 	let inner = rsrc_eval(unit, asked, here, known, own_buffer, base, flow)
-	if rsrc_library_position(unit, asked, here, base, name) {
+	if rsrc_library_position(unit, asked, here, flow, base, name) {
 		return rsrc_none()
 	}
 	let hidden = rsrc_type(unit, asked, here, flow, base)
@@ -3607,18 +3619,30 @@ fn rsrc_field(
 // **A position field of a library type points into nothing** (#3166): a
 // `text::Match`'s `start` and `end` are byte offsets (ADR-text-positions-v3
 // D1), so a cut at `m.end` is a view of the text alone, not of `m` (D3, D10).
+// A local is typed by its `let` (`let k = m ?? return t`, #3383), a parameter
+// by its declaration.
 fn rsrc_library_position(
 	unit: ref Unit,
 	asked: ref Asked,
 	here: ref Here,
+	flow: ref ResultSrcFlow,
 	base: ref Expr,
 	name: ref String,
 ) -> bool {
-	let ty = type_of(unit, asked, here, base) ?? return false
-	if ty.is_view || ty.generics.len() > 0 {
-		return false
+	let mut named: String? = match base {
+		Expr::Variable(local, _) => flow.library[asked.names.resolve(local)]?.clone(),
+		else => null,
 	}
-	let described = asked.library.types[asked.names.resolve(ty.name)] ?? return false
+	if named == null {
+		let ty = rsrc_local_type(asked, flow, base)
+			?? rsrc_type(unit, asked, here, flow, base)
+			?? return false
+		if ty.is_view || ty.generics.len() > 0 {
+			return false
+		}
+		named = asked.names.resolve(ty.name).clone()
+	}
+	let described = asked.library.types[named ?? return false] ?? return false
 	for field in described.fields {
 		if field.name == name {
 			return match field.ty {
@@ -3898,7 +3922,7 @@ fn rsrc_if(
 	return out
 }
 
-/// **The types an arm's `Enum::Variant(a, b)` binds**, where what is matched
+/// **The types an arm's `Enum::Variant(a, b)` or bare `name` binds**, where what is matched
 /// is of a known enum and its variant's parts are known: into
 /// `ResultSrcFlow::matched`, for a `.clone()` of a part to be known as text
 /// of its own (`Pat::Call(name, ..)` with `Pat` declared in another file).
@@ -3911,6 +3935,13 @@ fn rsrc_variant_parts(
 ) {
 	let ty = subject ?? return
 	match pattern {
+		// **A name that binds the whole value has its type** (`other =>
+		// other.clone()`): what is matched, as it is.
+		MatchPattern::Path(named) => {
+			if named.len() == 1 {
+				flow.matched.insert(asked.names.resolve(named[0]).clone(), ty.clone())
+			}
+		}
 		MatchPattern::Tuple { path, parts } => {
 			if path.len() == 0 {
 				return
@@ -3985,6 +4016,7 @@ fn rsrc_match(
 ) -> collections::BTreeSet[String] {
 	let matched = rsrc_eval(unit, asked, here, known, own_buffer, value, flow)
 	let subject = rsrc_type(unit, asked, here, flow, value)
+		?? rsrc_annotated_type(asked, flow, value)
 	let mut out = rsrc_none()
 	for arm in arms {
 		let mut names: Vec[String] = []
@@ -4082,11 +4114,33 @@ fn rsrc_block(
 				}
 				for name in names {
 					flow.built.remove(asked.names.resolve(name))
+					flow.library.remove(asked.names.resolve(name))
 				}
 				if names.len() == 1 && ty != null {
 					let annotation = ty ?? return tail
 					flow.annotated.insert(asked.names.resolve(names[0]).clone(), annotation.clone())
 				} else if names.len() == 1 {
+					// **A `let` with no type written has the type the check
+					// found** (`Unit::lets`); one the check did not type, or
+					// that has no written form, is not known.
+					let local = asked.names.resolve(names[0]).clone()
+					flow.annotated.remove(local)
+					let found: Ty? = unit.lets[id_of(value) as i64]?.clone()
+					if found != null {
+						let written = tier_written_type(found ?? Ty::Unknown, asked.names)
+						if written != null {
+							flow.annotated.insert(local, written ?? return tail)
+						} else {
+							match found ?? Ty::Unknown {
+								Ty::Named { name, args, view } => {
+									if !view && args.is_empty() && name.contains("::") {
+										flow.library.insert(local, name.clone())
+									}
+								},
+								else => {},
+							}
+						}
+					}
 					match value {
 						Expr::StructLit { name, .. } => {
 							flow.built.insert(
@@ -4189,6 +4243,7 @@ fn rsrc_copy(
 ) -> collections::BTreeSet[String] {
 	let ty = rsrc_type(unit, asked, here, flow, receiver)
 		?? rsrc_matched_type(asked, flow, receiver)
+		?? rsrc_annotated_type(asked, flow, receiver)
 		?? return on.clone()
 	if names_borrowing(asked.names, ty, unit.borrowing) {
 		return on.clone()
@@ -4199,6 +4254,15 @@ fn rsrc_copy(
 		}
 	}
 	return rsrc_none()
+}
+
+// The type a local's `let` wrote, or the check found for it
+// (`ResultSrcFlow::annotated`).
+fn rsrc_annotated_type(asked: ref Asked, flow: ref ResultSrcFlow, receiver: ref Expr) -> Type? {
+	return match receiver {
+		Expr::Variable(name, _) => flow.annotated[asked.names.resolve(name)]?.clone(),
+		else => null,
+	}
 }
 
 // The type a `match` arm bound a name to (`ResultSrcFlow::matched`).
@@ -5351,17 +5415,24 @@ pub fn result_sources(
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 ) -> Vec[ResultSource] {
-	return result_sources_in(asked, result_package(asked), items, own_buffer)
+	return result_sources_in(
+		asked,
+		result_package(asked),
+		collections::BTreeMap(),
+		items,
+		own_buffer,
+	)
 }
 
 /// `result_sources` with the package's `ResultPackage` made once by the caller.
 pub fn result_sources_in(
 	asked: ref Asked,
 	package: ref ResultPackage,
+	lets: ref collections::BTreeMap[i64, Ty],
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 ) -> Vec[ResultSource] {
-	let mut out = result_sources_inferred_in(asked, package, items, own_buffer)
+	let mut out = result_sources_inferred_in(asked, package, lets, items, own_buffer)
 	result_from_as_written(asked.names, items, out)
 	return out
 }
@@ -5373,7 +5444,13 @@ pub fn result_sources_inferred(
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 ) -> Vec[ResultSource] {
-	return result_sources_inferred_in(asked, result_package(asked), items, own_buffer)
+	return result_sources_inferred_in(
+		asked,
+		result_package(asked),
+		collections::BTreeMap(),
+		items,
+		own_buffer,
+	)
 }
 
 /// `result_sources_inferred` with the package's `ResultPackage` made once by
@@ -5381,14 +5458,16 @@ pub fn result_sources_inferred(
 pub fn result_sources_inferred_in(
 	asked: ref Asked,
 	package: ref ResultPackage,
+	lets: ref collections::BTreeMap[i64, Ty],
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 ) -> Vec[ResultSource] {
-	let unit = plain_unit(
+	let mut unit = plain_unit(
 		package,
 		package_borrowing_types(asked, items),
 		view_fields(asked.names, items),
 	)
+	unit.lets = lets.clone()
 	let mut known: collections::BTreeMap[String, ResultSrcKnown] = collections::BTreeMap()
 	let mut ignored: Vec[Finding] = []
 	rsrc_solve(unit, asked, items, own_buffer, known, ignored)
@@ -5429,13 +5508,20 @@ pub fn places_stored(
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 ) -> Vec[PlacesStored] {
-	return places_stored_in(asked, result_package(asked), items, own_buffer)
+	return places_stored_in(
+		asked,
+		result_package(asked),
+		collections::BTreeMap(),
+		items,
+		own_buffer,
+	)
 }
 
 /// `places_stored` with the package's `ResultPackage` made once by the caller.
 pub fn places_stored_in(
 	asked: ref Asked,
 	package: ref ResultPackage,
+	lets: ref collections::BTreeMap[i64, Ty],
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 ) -> Vec[PlacesStored] {
@@ -5445,6 +5531,7 @@ pub fn places_stored_in(
 		package_view_fields(asked, items),
 	)
 	unit.variants = package_variant_types(asked, items)
+	unit.lets = lets.clone()
 	let mut known: collections::BTreeMap[String, ResultSrcKnown] = collections::BTreeMap()
 	let mut ignored: Vec[Finding] = []
 	rsrc_solve(unit, asked, items, own_buffer, known, ignored)
@@ -5666,15 +5753,17 @@ fn rsrc_returns_text(params: ref Vec[String], reach: ref collections::BTreeSet[S
 fn rsrc_findings(
 	asked: ref Asked,
 	package: ref ResultPackage,
+	lets: ref collections::BTreeMap[i64, Ty],
 	items: ref Vec[Spanned[Item]],
 	own_buffer: fn(ref Expr) -> bool sync,
 	mut out: Vec[Finding],
 ) {
-	let unit = plain_unit(
+	let mut unit = plain_unit(
 		package,
 		package_borrowing_types(asked, items),
 		view_fields(asked.names, items),
 	)
+	unit.lets = lets.clone()
 	let mut known: collections::BTreeMap[String, ResultSrcKnown] = collections::BTreeMap()
 	rsrc_solve(unit, asked, items, own_buffer, known, out)
 }

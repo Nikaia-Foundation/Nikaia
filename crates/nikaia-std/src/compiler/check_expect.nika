@@ -139,6 +139,15 @@ impl CheckState {
 		what: ref String,
 		message: fn(ref String, ref String) -> String sync,
 	) sync {
+		// **Where the matched type is asked, the arm's type is** (ADR-type-kinds-v1
+		// D10): the copy for that type holds only this arm.
+		let narrowed: Ty? = self.kind_narrowed(want)
+		if narrowed != null {
+			self.a_value_takes_the_arms_type(want)
+			let arms: Ty = narrowed ?? return
+			self.expect_type(world, found, arms, span, what, message)
+			return
+		}
 		if found.is_open() {
 			self.literal_receivers_take(want)
 		}

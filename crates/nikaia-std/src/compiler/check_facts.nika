@@ -168,6 +168,30 @@ pub struct CheckFacts {
 	/// The functions that make such a `T()`, each with its parameter: a copy
 	/// for a type with parts asks the language below for its empty value.
 	pub constructs_by_kind: collections::BTreeSet[(String, String)],
+	/// **The functions where a value takes an arm's type** (ADR-type-kinds-v1
+	/// D10), each with the type parameter matched: each copy writes its own
+	/// type in the parameter's place, so the value is of that type there.
+	pub narrows_by_kind: collections::BTreeSet[(String, String)],
+	/// **The `match`es on a kind that are kind tests** (ADR-type-kinds-v1 D11),
+	/// by the node of the `P::kind` they match on, each with `P`: written once,
+	/// each arm taken where `std`'s test of the value's type says so.
+	pub kind_tests: collections::BTreeMap[i64, String],
+	/// **The values a kind test's arm takes as its type** (ADR-type-kinds-v1
+	/// D10, D11), by their node, each as `P Case` (`K Text`): handed to the arm
+	/// through `std`'s primitive for that kind.
+	pub kind_narrowed: collections::BTreeMap[i64, String],
+	/// **The arm bodies of a kind test handed out as the matched type**
+	/// (ADR-type-kinds-v1 D10), by their node, as `P Case`: a scalar handed
+	/// back as the `P` it is.
+	pub kind_handed: collections::BTreeMap[i64, String],
+	/// **The `pub` generics of this file that are shape walks**
+	/// (ADR-type-kinds-v1 D11), as the `NK1389` each would be: raised only
+	/// where the file is `std`'s (`check_function_shape_walks_in_std`).
+	pub public_shape_walks: Vec[CheckFinding],
+	/// **The shape walks a shape walk calls with its own type parameter**
+	/// (ADR-type-kinds-v1 D11), as (caller, callee): each copy of the caller
+	/// calls the callee's copy for the same type.
+	pub copies_through: collections::BTreeSet[(String, String)],
 	/// The comparisons of two kinds, decided per copy (ADR-type-kinds-v1 D6).
 	pub kind_compares: collections::BTreeSet[i64],
 	/// The paths that are `T::name` (ADR-type-kinds-v1 D2).
@@ -527,6 +551,11 @@ pub struct CheckFacts {
 	/// so a nullable view it is lent to opens nothing.
 	pub map_gets: collections::BTreeSet[i64],
 	pub copied_reads: collections::BTreeSet[i64],
+	/// **What a `let` with no type written binds its name to**, by the
+	/// let's value: the type the check found, so the view analysis
+	/// (`views.nika`) reads a local's type rather than assuming it may hold
+	/// a view.
+	pub let_types: collections::BTreeMap[i64, Ty],
 	pub text_in_lists: collections::BTreeSet[i64],
 	pub owned_patterns: collections::BTreeSet[i64],
 	/// **A view of text handed to a pattern of `str`** (#490), by the
@@ -608,6 +637,10 @@ pub struct CheckFacts {
 	/// patterns**, by the subject (#704): the language below matches a
 	/// literal against a `&str`, so the subject is written as one.
 	pub text_scrutinees: collections::BTreeSet[i64],
+	/// **Of those, a view of text** (#3564), by the subject: a view is a
+	/// `&str` or a reference to the text it reads, so it is matched as the
+	/// `&str` it reaches.
+	pub viewed_text_scrutinees: collections::BTreeSet[i64],
 	/// **A part of a tuple a `match` is over, matched against a text
 	/// literal at its position** (#890), by the part: `true` where it is a
 	/// `String?` (written `.as_deref()`), `false` for a `String` (`&*`).
@@ -694,6 +727,10 @@ pub struct CheckFacts {
 	/// (ADR-text-positions-v3 D7, D11), by the call: counted in the input the
 	/// action's rule reads.
 	pub pos_input_scalars: collections::BTreeSet[i64],
+	/// **`p.bytes()` in a grammar's action of a position of the input**
+	/// (ADR-text-positions-v3 D7, D11), by the call: counted from the start of
+	/// the input, which in a `@stream` step lies before the step's window.
+	pub pos_input_bytes: collections::BTreeSet[i64],
 	/// **A position is a view of its text while it is used** (ADR-text-positions-v3
 	/// D9, #2523): by the first byte of the `let` that binds one, the name
 	/// and the text it belongs to; by the first byte of a function, each
@@ -1322,6 +1359,12 @@ impl CheckFacts {
 			kind_matches: collections::BTreeSet(),
 			kind_constructors: collections::BTreeSet(),
 			constructs_by_kind: collections::BTreeSet(),
+			narrows_by_kind: collections::BTreeSet(),
+			kind_tests: collections::BTreeMap(),
+			kind_narrowed: collections::BTreeMap(),
+			kind_handed: collections::BTreeMap(),
+			public_shape_walks: [],
+			copies_through: collections::BTreeSet(),
 			kind_compares: collections::BTreeSet(),
 			reflected_names: collections::BTreeSet(),
 			reflected_docs: collections::BTreeSet(),
@@ -1435,6 +1478,7 @@ impl CheckFacts {
 			async_abandoned: collections::BTreeMap(),
 			async_received: collections::BTreeSet(),
 			copied_reads: collections::BTreeSet(),
+			let_types: collections::BTreeMap(),
 			text_in_lists: collections::BTreeSet(),
 			owned_patterns: collections::BTreeSet(),
 			view_patterns: collections::BTreeSet(),
@@ -1459,6 +1503,7 @@ impl CheckFacts {
 			lent_scrutinees: collections::BTreeSet(),
 			changed_scrutinees: collections::BTreeSet(),
 			text_scrutinees: collections::BTreeSet(),
+			viewed_text_scrutinees: collections::BTreeSet(),
 			text_parts: collections::BTreeMap(),
 			arm_subjects: collections::BTreeMap(),
 			guards_inside_boxes: collections::BTreeMap(),
@@ -1484,6 +1529,7 @@ impl CheckFacts {
 			pos_moves: collections::BTreeMap(),
 			pos_cursor_moves: collections::BTreeSet(),
 			pos_input_scalars: collections::BTreeSet(),
+			pos_input_bytes: collections::BTreeSet(),
 			pos_views: collections::BTreeMap(),
 			text_given: collections::BTreeMap(),
 			pos_cuts: collections::BTreeSet(),

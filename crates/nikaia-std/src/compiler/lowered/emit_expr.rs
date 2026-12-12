@@ -64,6 +64,17 @@ impl EmitState {
                 _ => { },
             }
         }
+        if self.facts.kind_narrowed.contains_key(&at) && walk.specialising.is_none() {
+            let read: String = nikaia_std::index::or(match self.facts.kind_narrowed.get(&at) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            let (open, close) = emit_kind_narrowed(&read);
+            out.push(&open);
+            self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(&close);
+            return Ok(());
+        }
         if self.facts.lent_arm_leaves.contains_key(&at) {
             let made = nikaia_std::index::or(self.facts.lent_arm_leaves.get(&at), || false);
             if made { out.push("nikaia_std::arm::Arm::Own("); } else { out.push("nikaia_std::arm::Arm::View("); }
@@ -370,9 +381,12 @@ impl EmitState {
                     _ => func,
                 };
                 let copied = self.facts.copied_results.contains(&node_key(callee));
+                let never = emit_a_failing_never_call(world, node);
+                if never { out.push("match "); }
                 if copied { out.push("Clone::clone("); }
                 self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)?;
                 if copied { out.push(")"); }
+                if never { out.push(" {}"); }
                 if breaks { self.emit_expr_break_close(out, &flow); }
             },
             Expr::MethodCall { receiver, method, args, config, .. } => {

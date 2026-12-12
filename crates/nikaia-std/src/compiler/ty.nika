@@ -38,6 +38,12 @@ pub enum Ty {
 	/// number: `is_unknown()` does not answer for it. The rules that let a
 	/// literal wait for its use ask `is_open()`, which answers for both.
 	OpenInteger,
+	/// **What a jump hands back**: `return`, `throw`, `break`, `continue`
+	/// and a call of `panic` are expressions whose value is never there
+	/// (Part I 7.1, ADR-276 D20, D27). It fits every expected type without
+	/// widening it: an arm that jumps sits beside an arm of `&str` and the
+	/// match is `&str`. Only a jump fits where `never` is expected.
+	Never,
 	/// A name, its arguments, and whether it is a view: `ref String`,
 	/// `Vec[Row]`, `HashMap[ref String, Stats]`.
 	Named {
@@ -265,6 +271,7 @@ pub fn text(ty: ref Ty) -> String {
 		// What an integer literal is where nothing asks for another width
 		// (Part I 2.2), as the mismatches around it already name it.
 		Ty::OpenInteger => "i64",
+		Ty::Never => "never",
 		// The digits and nothing around them, so `Array[f64, 3]` reads as the
 		// source wrote it.
 		Ty::Count(n) => f"{n}",
@@ -1006,6 +1013,10 @@ pub fn parse(written: ref String) -> Ty {
 	let trimmed = written.trim()
 	if trimmed.len() == 0 || trimmed == "?" {
 		return Ty::Unknown
+	}
+	// What a function that never comes back hands back (ADR-never-v1 D7).
+	if trimmed == "never" {
+		return Ty::Never
 	}
 	// **A run of digits is a count** (ADR-152 D1), read first because no type
 	// name begins with a digit.
@@ -2385,6 +2396,14 @@ impl Ty {
 		}
 	}
 
+	/// Whether this is what a jump hands back (Part I 7.1, ADR-276 D20).
+	pub fn is_never(ref self) -> bool {
+		return match self {
+			Ty::Never => true,
+			else => false,
+		}
+	}
+
 	/// Whether this is an integer literal whose type is not decided yet,
 	/// not the absence of a claim (`Ty::OpenInteger`).
 	pub fn is_open_integer(ref self) -> bool {
@@ -2494,6 +2513,14 @@ impl Ty {
 		}
 		if self.is_unknown() || expected.is_unknown() {
 			return true
+		}
+		// **A jump fits every type** (Part I 7.1, ADR-276 D20): its value
+		// is never there. Where `never` is asked for, only a jump fits.
+		if self.is_never() {
+			return true
+		}
+		if expected.is_never() {
+			return false
 		}
 		if self.is_seen() || expected.is_seen() {
 			return self.unseen().fits(ref expected.unseen())

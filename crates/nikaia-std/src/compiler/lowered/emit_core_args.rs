@@ -2159,14 +2159,31 @@ impl EmitState {
         if self.emit_call_field_copy(world, walk, out, host, func, args, depth, flow, scope)? { return Ok(true); }
         if self.emit_call_filled(world, walk, out, host, func, args, depth, flow, scope)? { return Ok(true); }
         if self.facts.unrolled_calls.contains_key(&node_key(func)) {
-            let copy = match self.facts.unrolled_calls.get(&node_key(func)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+            let mut copy: String = match match self.facts.unrolled_calls.get(&node_key(func)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+            let pair: Option<EmitPair> = match walk.specialising.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            match pair {
+                None => { },
+                Some(ref held) => {
+                    let callee: String = match func {
+                        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(emit_text(world, name).to_string()) },
+                        _ => String::from(""),
+                    };
+                    if callee != "" && copy == check_specialised(&callee, &held.first) { copy = check_specialised(&callee, &held.second); }
+                },
+            }
             if self.emit_call_walks(world, func, &copy) {
                 out.push(&format!("{}(", copy));
                 let mut at = 0;
                 for arg in args.iter() {
                     if at > 0 { out.push(", "); }
                     at += 1;
-                    if self.facts.lent_args.contains(&node_key(arg)) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node_key(arg))) || self.facts.lent_literals.contains(&node_key(arg))) { out.push("&"); }
+                    if self.a_copy_lends(arg) { out.push("&"); }
                     self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
                 }
                 out.push(")");
@@ -2233,12 +2250,17 @@ impl EmitState {
             if at != slot {
                 if !first { out.push(", "); }
                 first = false;
+                if self.a_copy_lends(arg) { out.push("&"); }
                 self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         out.push(")");
         Ok(true)
+    }
+    pub(crate) fn a_copy_lends(&self, arg: &Expr) -> bool {
+        let node = node_key(arg);
+        self.facts.lent_args.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

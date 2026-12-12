@@ -2593,6 +2593,17 @@ mod project_members_lowered {
 pub use project_members_lowered::*;
 
 #[allow(unsafe_code)]
+mod project_pins_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/project_pins.rs");
+}
+#[allow(unused_imports)]
+pub use project_pins_lowered::*;
+
+#[allow(unsafe_code)]
 mod project_settings_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3220,7 +3231,7 @@ pub mod check_buildtime2 {}
 pub mod check_calls {}
 pub mod check_claims {
     #[allow(unused_imports)]
-    pub use super::{check_claims_unproved, check_claims_assumes_in_std};
+    pub use super::{check_claims_unproved, check_function_shape_walks_in_std, check_claims_assumes_in_std};
 }
 pub mod check_collect {}
 pub mod check_collect_reread {}
@@ -3291,7 +3302,10 @@ pub mod check_flow {
     #[allow(unused_imports)]
     pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckLambdaReturn, CheckFlow, CheckPlaceClone, CheckClone};
 }
-pub mod check_function {}
+pub mod check_function {
+    #[allow(unused_imports)]
+    pub use super::{check_function_public_shape_walks};
+}
 pub mod check_glue {
     #[allow(unused_imports)]
     pub use super::{check_char_literal, check_accepted_dump_name};
@@ -3761,6 +3775,10 @@ pub mod project_members {
     #[allow(unused_imports)]
     pub use super::{ProjectMembersManifest, ProjectMembersHost, ProjectMembersRefusal, ProjectMembersDependency, project_members_packages_of, ProjectMembersMember, project_members_members_of, project_members_canonical, ProjectMembersForeignHost, ProjectMembersForeign, ProjectMembersOwnRust, project_members_no_foreign, project_members_foreign_of, project_members_rust_file, project_members_proofs_digest, project_members_unnamed, project_members_project_unnamed};
 }
+pub mod project_pins {
+    #[allow(unused_imports)]
+    pub use super::{project_pins_record, project_pins_cargo_lock};
+}
 pub mod project_settings {
     #[allow(unused_imports)]
     pub use super::{ProjectSettingsRefusal, ProjectWords, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, optimizations, prove_through_loops, skip_free_at_exit, artifact, cpu_config, choices_key, panic_strategy, encoded_with_cpu, ProjectSettingsHost, project_settings_resolve, project_settings_from_env, project_settings_refutations, project_settings_unproved_checks, project_settings_raw_sinks, project_settings_environment, project_settings_allowed, project_settings_chosen_cpu, project_settings_cpu_key, project_settings_cpu_rustflags, project_settings_as_env, project_settings_no_project, project_settings_unbuildable, project_settings_own_dir, project_settings_build_dir, project_settings_gen_dir, project_settings_switches_path, project_settings_ledger_path, project_settings_program_name, project_settings_root_tag, project_settings_own_copy, project_settings_trace};
@@ -3897,7 +3915,7 @@ pub mod throws {
 pub mod tiers {}
 pub mod toml {
     #[allow(unused_imports)]
-    pub use super::{Toml, TomlKeyTwice};
+    pub use super::{Toml, TomlKeyTwice, TomlNotTables, TomlTablesMixed, TomlTablesNested, ProjectPinsCrate, project_pins_of_cargo_lock, project_pins_of_record};
 }
 pub mod touch {
     #[allow(unused_imports)]
@@ -3962,6 +3980,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(modules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(panics_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(project_pins_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sync_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sysroot_package_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4012,4 +4031,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "644857cc00cdc532e5184befbfa9bc5e70f7dc4aeff512d95f0a23c1c23948f4";
+pub const LOWERED_DIGEST: &str = "1dda4c2366f3607a62156029bd2ca42b5e1a8929706af475b7552a4b9f1b36bc";
