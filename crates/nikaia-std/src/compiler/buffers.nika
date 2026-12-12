@@ -234,6 +234,10 @@ pub struct BufferAsk {
 	/// each takes its local's buffer, so it views nothing (ADR-text-representation-v2
 	/// D32, #2291).
 	pub given: ref collections::BTreeSet[i64],
+	/// The values of the `let mut`s the text tiers copied into text of
+	/// their own, since the body grows them (`grown_lets`, #3135): each
+	/// local is a buffer of this frame (#3632).
+	pub grown: ref collections::BTreeSet[i64],
 }
 
 // One local, as far as this walk needs it: the statement that binds it, the
@@ -3023,6 +3027,12 @@ fn made_here(
 ) -> Buffer {
 	if names.len() != 1 {
 		return Buffer::None
+	}
+	// **A view a `let mut` grows is copied into text of its own**
+	// (ADR-text-representation-v2 D32, #3135): a buffer of this frame, so a
+	// view of it that leaves lives in the caller's keep (#3632).
+	if ask.grown.contains(node_key(value)) {
+		return Buffer::Named("String")
 	}
 	match value {
 		Expr::MethodCall { receiver, method, .. } => {

@@ -367,6 +367,10 @@ pub struct Parsed {
     /// the buffer of a local that dies where they are pushed into a
     /// parameter's list, by their nodes (ADR-text-representation-v2 D32, #2291).
     pub given_pushes: std::collections::BTreeSet<i64>,
+    /// **The values of the `let mut`s that grow a view**, which
+    /// [`crate::text_tiers`] made text of their own, by their nodes: each
+    /// local is a buffer of its frame (ADR-text-representation-v2 D32, #3632).
+    pub grown_lets: std::collections::BTreeSet<i64>,
     /// **The names moved into a literal's position that must hold text of
     /// its own while a view of them is still used**, by their nodes
     /// ([ADR-views-v4](../../../../docs/specification/adr/adr-views-v4.md) D9):
@@ -555,6 +559,7 @@ impl Parsed {
             hole_wraps: self.hole_wraps.clone(),
             viewed_arms: self.viewed_arms.clone(),
             given_pushes: self.given_pushes.clone(),
+            grown_lets: self.grown_lets.clone(),
             refused_moves: self.refused_moves.clone(),
             holes: Default::default(),
             kept_calls: Default::default(),
@@ -910,6 +915,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         hole_wraps: std::collections::BTreeMap::new(),
         viewed_arms: std::collections::BTreeSet::new(),
         given_pushes: std::collections::BTreeSet::new(),
+        grown_lets: std::collections::BTreeSet::new(),
         refused_moves: std::collections::BTreeMap::new(),
         holes: Default::default(),
         kept_calls: Default::default(),
