@@ -163,14 +163,14 @@ pub(crate) fn lg_tightened(a: &LgLin) -> LgLin {
 #[inline(always)]
 pub(crate) fn lg_terms_cmp(a: &collections::BTreeMap<String, i64>, b: &collections::BTreeMap<String, i64>) -> i64 {
     #[allow(unused_mut)] let mut left_names: Vec<&str> = vec![];
-    let mut left_ks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut left_ks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, k) in a.iter() {
         let k = nikaia_std::num::value(k);
         left_names.push(name);
         left_ks.push(k);
     }
     let mut right_names: Vec<&str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut left_names = left_names;
-    let mut right_ks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut right_ks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, k) in b.iter() {
         let k = nikaia_std::num::value(k);
         right_names.push(name);
@@ -364,7 +364,7 @@ impl LgIndexed {
         by_form
     }
     pub(crate) fn hull(&self, alternatives: &[Vec<LgItem>]) -> Vec<LgLin> {
-        let mut common: Vec<LgForm> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut common: Vec<LgForm> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut first = true;
         for alternative in alternatives.iter() {
             let each = self.strongest(alternative);
@@ -659,7 +659,7 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
     #[allow(unused_mut)] let mut round_names: Vec<String> = vec![];
     let mut round_places: Vec<Vec<i64>> = vec![];
     let mut held: Vec<LgHeld> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(4, places.len() as i64) }));
-    let mut alive: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(places.len() as i64), nikaia_std::block::Place::Block);
+    let mut alive: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(places.len() as i64), nikaia_std::block::place::Block);
     let mut ranks: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for at in places.iter() {
         let at = nikaia_std::num::value(at);
@@ -796,8 +796,8 @@ pub(crate) fn lg_fewest_made(present: &[bool], quotients: &[bool], ups: &[i64], 
 
 pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budget: &LgBudget, steps: &mut Vec<LgStep>, round_places: &mut Vec<Vec<i64>>, stop: &mut Vec<LgClosed>) -> Vec<i64> {
     let mut without: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(now.len() as i64));
-    let mut up: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(now.len() as i64), nikaia_std::block::Place::Block);
-    let mut down: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(now.len() as i64), nikaia_std::block::Place::Block);
+    let mut up: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(now.len() as i64), nikaia_std::block::place::Block);
+    let mut down: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(now.len() as i64), nikaia_std::block::place::Block);
     let mut with_places: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(now.len() as i64));
     with_places.reserve(now.iter().size_hint().0); for place in now.iter() {
         let place = nikaia_std::num::value(place);
@@ -892,7 +892,7 @@ pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed
 
 #[inline(always)]
 pub(crate) fn lg_traced(steps: &[LgStep], last: i64) -> LgRefutation {
-    let mut needed: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut needed: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     needed.reserve(steps.iter().size_hint().0); for _ in steps.iter() { needed.push(false); }
     { let __nikaia_stored = true; nikaia_std::index::set(&mut needed, nikaia_std::index::at(last), __nikaia_stored); }
     let mut at = last;
@@ -909,7 +909,7 @@ pub(crate) fn lg_traced(steps: &[LgStep], last: i64) -> LgRefutation {
         }
         at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
     }
-    let mut renumbered: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut renumbered: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     renumbered.reserve(steps.iter().size_hint().0); for _ in steps.iter() { renumbered.push(-1); }
     let mut kept: Vec<LgStep> = vec![];
     at = 0;

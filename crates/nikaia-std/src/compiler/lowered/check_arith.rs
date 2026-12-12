@@ -333,7 +333,7 @@ impl CheckState {
             Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
             _ => return,
         };
-        #[allow(unused_mut)] let mut numeric: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut numeric: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if kind == "struct" && self.structs.contains_key(nikaia_std::index::as_text(&name)) { numeric = arith_numeric_fields(match *nikaia_std::index::get(&self.structs, &name) { Some(__nikaia_value) => __nikaia_value, None => return }); }
         let mut field: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut numeric = numeric;
         if numeric.len() == 1 && declared_with_no_arithmetic(&world.here, other).is_none() {
@@ -378,7 +378,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_constructor_with_generics(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, index: &Expr, span: &Span) {
         let named = written_expression(world.words, base);
-        let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         match index {
             Expr::Tuple(parts, _) => { generics.reserve(parts.iter().size_hint().0); for part in parts.iter() { generics.push(written_expression(world.words, part)); } },
             _ => { generics.push(written_expression(world.words, index)); },

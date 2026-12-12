@@ -74,7 +74,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         if nikaia_std::list::contains(&COMPARE_UNCOPIED, &name) { return false; }
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if !args.is_empty() {
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve(args.iter().size_hint().0); for arg in args.iter() { written.push(arg.text()); }
             key = format!("{}[{}]", name, nikaia_std::block::Text::from(written.join(", ")));
         }
@@ -139,7 +139,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         if nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) && !self.structs.contains_key(nikaia_std::index::as_text(&name)) && !self.enums.contains_key(nikaia_std::index::as_text(&name)) { return self.all_of(args, &how, seen); }
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if !args.is_empty() {
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve(args.iter().size_hint().0); for arg in args.iter() { written.push(arg.text()); }
             key = format!("{}[{}]", name, nikaia_std::block::Text::from(written.join(", ")));
         }
@@ -289,7 +289,7 @@ pub struct CompareDeclared {
 }
 
 pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_>) -> CompareDeclared {
-    let mut declared: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut declared: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in here.items.iter() {
         match &item.node {
             Item::Struct { name, .. } => { let name = *name; declared.push(here.text(name)); },
@@ -303,7 +303,7 @@ pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, 
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if !asking.clones(&Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false }, &unbound) { found.uncloned.push(nikaia_std::block::Text::from(name.to_string())); }
         if asking.implements("Eq", name) { continue; }
-        let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if asking.payloads.contains_key(nikaia_std::index::as_text(&name)) { parts = match asking.payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue }.copy_owned(); } else if asking.structs.contains_key(nikaia_std::index::as_text(&name)) {
             let fields = match asking.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(field.ty.clone()); }
@@ -468,7 +468,7 @@ pub(crate) fn compare_standard_bounds(asking: &CheckComparable<'_, '_, '_, '_, '
 
 pub(crate) fn compare_keys_with_no_order(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, ty: &Ty, span: &Span) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
-    let mut stack: Vec<Ty> = nikaia_std::block::List::from_array_in([ty.clone()], nikaia_std::block::Place::Block);
+    let mut stack: Vec<Ty> = nikaia_std::block::List::from_array_in([ty.clone()], nikaia_std::block::place::Block);
     while !stack.is_empty() {
         let one = match stack.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         match one {
@@ -491,7 +491,7 @@ pub(crate) fn compare_keys_with_no_order(asking: &CheckComparable<'_, '_, '_, '_
 
 pub(crate) fn compare_keys_that_do_not_hash(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, ty: &Ty, span: &Span) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
-    let mut stack: Vec<Ty> = nikaia_std::block::List::from_array_in([ty.clone()], nikaia_std::block::Place::Block);
+    let mut stack: Vec<Ty> = nikaia_std::block::List::from_array_in([ty.clone()], nikaia_std::block::place::Block);
     while !stack.is_empty() {
         let one = match stack.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         match one {

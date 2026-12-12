@@ -82,7 +82,7 @@ pub fn sv_log_untrimmed(text: &str) -> bool { text.starts_with(AsRef::<str>::as_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sv_log_text(log: &[SvStep]) -> String {
-    let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     steps.reserve(log.iter().size_hint().0); for step in log.iter() { steps.push(sv_step_text(step)); }
     format!("{}{}", SV_LOG_PREFIX, nikaia_std::block::Text::from(steps.join(",")))
 }
@@ -105,7 +105,7 @@ pub(crate) fn sv_step_text(step: &SvStep) -> String {
 }
 
 pub(crate) fn sv_u32s_text(items: &[u32]) -> String {
-    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve(items.iter().size_hint().0); for item in items.iter() {
         let item = nikaia_std::num::value(item);
         words.push(format!("{}", item));
@@ -114,7 +114,7 @@ pub(crate) fn sv_u32s_text(items: &[u32]) -> String {
 }
 
 pub(crate) fn sv_i64s_text(items: &[i64]) -> String {
-    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve(items.iter().size_hint().0); for item in items.iter() {
         let item = nikaia_std::num::value(item);
         words.push(format!("{}", item));
@@ -123,13 +123,13 @@ pub(crate) fn sv_i64s_text(items: &[i64]) -> String {
 }
 
 pub(crate) fn sv_bigs_text(items: &[bigint::BigInt]) -> String {
-    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve(items.iter().size_hint().0); for item in items.iter() { words.push(item.to_text()); }
     nikaia_std::block::Text::from(words.join("."))
 }
 
 pub(crate) fn sv_srcs_text(srcs: &[SvSrc]) -> String {
-    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve(srcs.iter().size_hint().0); for src in srcs.iter() {
         let src = *src;
         words.push(match src {
@@ -246,7 +246,7 @@ pub fn sv_trimmed_verified(arena: &TermArena, facts: &[i64], goal: i64, log: &[S
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn sv_trimmed_text(log: &[SvStep]) -> String {
-    let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     steps.reserve(log.iter().size_hint().0); for step in log.iter() { steps.push(sv_step_text(step)); }
     format!("{}{}", SV_TRIMMED_PREFIX, nikaia_std::block::Text::from(steps.join(",")))
 }

@@ -383,7 +383,7 @@ impl EmitState {
             out.push(") { __wg_source => { ");
         }
         let (_, entry) = emit_stream_over(self.facts.text_entries.contains(&node_key(input)));
-        let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
+        let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
         for i in 0..rule.args.len() as i64 {
             let lent = self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)))));
             out.push(&format!("let __wg_value{} = ", i));
@@ -523,7 +523,7 @@ impl EmitState {
                 self.emit_expr(world, walk, out, host, input, depth, flow, scope)?;
                 out.push(")); ");
             }
-            let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
+            let mut handed = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
             for i in 0..rule.args.len() as i64 {
                 out.push(&format!("let __wg_value{} = ", i));
                 let lent = self.facts.lent_rule_values.contains(nikaia_std::index::as_text(&(format!("{}::{}::{}", name, rule_name, emit_text(world, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)))));

@@ -341,7 +341,7 @@ pub(crate) fn proofs_trace_write(t: &mut ProofsThread, texts: &[String]) {
 }
 
 pub(crate) fn proofs_trail_proved(t: &mut ProofsThread) {
-    let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     {
         let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         for text in t.trail.keys() {
@@ -360,7 +360,7 @@ pub(crate) fn proofs_trail_proved(t: &mut ProofsThread) {
 }
 
 pub fn proofs_keep_written(t: &mut ProofsThread, texts: &[String]) -> bool {
-    let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut missing = 0;
     {
         let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
@@ -536,7 +536,7 @@ pub(crate) fn proofs_hex_digits() -> Vec<&'static str> { vec!["0", "1", "2", "3"
 pub fn proofs_model_text(model: &logic::LgModel) -> String {
     let n = model.values.len() as i64;
     if n == 0 { return String::from("-"); }
-    let mut values: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut values: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut bits = true;
     let mut i: i64 = 0;
     while i < n {
@@ -546,7 +546,7 @@ pub fn proofs_model_text(model: &logic::LgModel) -> String {
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     if !bits {
-        let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         words.reserve(values.iter().size_hint().0); for value in values.iter() {
             let value = nikaia_std::num::value(value);
             words.push(format!("{}", value));
@@ -589,7 +589,7 @@ pub fn proofs_model_of(text: &str) -> Option<logic::LgModel> {
     let pair = match rest.split_once('.') { Some(__nikaia_value) => __nikaia_value, None => return None };
     let n = match text::parse_i64(pair.0) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if n < 1 { return None; }
-    let mut nibbles: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut nibbles: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for b in pair.1.bytes() {
         let c = b as i64;
         if c >= 48 && c <= 57 { nibbles.push(unsafe { nikaia_std::proven::sub::<i64>(c, 48) }); } else if c >= 97 && c <= 102 { nibbles.push(unsafe { nikaia_std::proven::sub::<i64>(c, 87) }); } else { return None; }
@@ -833,9 +833,9 @@ pub fn proofs_recorded(t: &ProofsThread) -> String {
 
 pub fn proofs_keep_recorded(t: &mut ProofsThread, recorded: &str) -> bool {
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return true };
-    #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    #[allow(unused_mut)] let mut used: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked;
-    let mut traced: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked; #[allow(unused_mut, clippy::redundant_locals)] let mut used = used;
+    #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut used: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked;
+    let mut traced: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked; #[allow(unused_mut, clippy::redundant_locals)] let mut used = used;
     let mut named = false;
     for line in recorded.lines() {
         if AsRef::<str>::as_ref(&(line)) == AsRef::<str>::as_ref(&("r 2")) {

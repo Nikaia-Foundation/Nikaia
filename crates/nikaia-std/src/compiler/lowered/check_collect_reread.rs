@@ -682,7 +682,7 @@ pub(crate) struct RereadFunction {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn reread_start_parameters(words: &winnow_grammar::InternerContext, block: &Block, index: &mut RereadIndex) {
-    let mut more: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut more: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::Let { names, value, .. } => {

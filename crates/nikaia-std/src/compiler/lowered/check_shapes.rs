@@ -180,7 +180,7 @@ pub(crate) fn is_growable(ty: &Ty) -> bool {
 pub fn constructed(constructor: &str) -> Option<String> {
     let parts: Vec<&str> = constructor.split("::").collect::<Vec<_>>();
     if parts.len() < 2 { return None; }
-    let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
+    let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
     let mut at: i64 = 0;
     while at < unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } {
         kept.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string()));

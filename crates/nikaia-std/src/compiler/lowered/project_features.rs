@@ -286,7 +286,7 @@ pub(crate) fn features_item(first: i64, words: &[String], header: &[String]) -> 
 pub(crate) fn features_closure(items: &[FeatureItem], named: &collections::BTreeMap<String, Vec<i64>>, seeds: &[i64], any: bool) -> Vec<bool> {
     let mut inside: Vec<bool> = vec![];
     for _ in 0..items.len() as i64 { inside.push(false); }
-    let mut work: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut work: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for seed in seeds.iter() {
         let seed = nikaia_std::num::value(seed);
         if !*nikaia_std::index::get(&inside, nikaia_std::index::at(seed)) {
@@ -361,7 +361,7 @@ pub(crate) fn features_roots(feature: &ManifestFeature, package: &str, items: &[
         if entry.starts_with(&*prefix) {
             let rest = nikaia_std::block::Text::from(entry.replace(&*prefix, &*""));
             for at in 0..items.len() as i64 { if unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name == rest && unsafe { nikaia_std::proven::read(&items, (at) as usize) }.kind != "use" { found = at; } }
-            let mut readers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+            let mut readers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for at in 0..items.len() as i64 {
                 let path = match features_reader_path(&unsafe { nikaia_std::proven::read(&items, (at) as usize) }.name) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if path == rest || ::core::convert::identity(match (AsRef::<str>::as_ref(&(path)), AsRef::<str>::as_ref(&(rest)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { readers.push(at); }
@@ -429,7 +429,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
         }
         let mut condition: String = String::from("");
         if unsafe { nikaia_std::proven::read(&items, (at) as usize) }.kind == "impl" {
-            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for owner in unsafe { nikaia_std::proven::read(&items, (at) as usize) }.owners.iter() {
                 let owner = nikaia_std::num::value(owner);
                 if *nikaia_std::index::get(&core, nikaia_std::index::at(owner)) { continue; }
@@ -455,13 +455,13 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
         }
     }
     #[allow(unused_mut)] let mut optional: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines; #[allow(unused_mut, clippy::redundant_locals)] let mut homes = homes;
-    let mut uses: Vec<Vec<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines; #[allow(unused_mut, clippy::redundant_locals)] let mut optional = optional;
+    let mut uses: Vec<Vec<String>> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines; #[allow(unused_mut, clippy::redundant_locals)] let mut optional = optional;
     uses.reserve(resolved.iter().size_hint().0); for _ in resolved.iter() { uses.push(vec![]); }
     for key in features_dependency_keys(manifest) {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let word = nikaia_std::block::Text::from(key.replace('-', "_"));
         let mut in_core = false;
-        let mut users: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut users: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for at in 0..items.len() as i64 {
             if !nikaia_std::list::contains(&unsafe { nikaia_std::proven::read(&items, (at) as usize) }.words, &word) { continue; }
             if *unsafe { nikaia_std::proven::read(&core, (at) as usize) } {
@@ -483,7 +483,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
     let mut table = String::from("[features]\n"); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines; #[allow(unused_mut, clippy::redundant_locals)] let mut homes = homes; #[allow(unused_mut, clippy::redundant_locals)] let mut optional = optional;
     let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match default.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { format!("\"{}\"", name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match features.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |feature| { feature.name == "default" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { table = format!("{}default = [{}]\n", table, nikaia_std::block::Text::from(quoted.join(", "))); }
-    let mut edges: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut edges: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for f in 0..resolved.len() as i64 {
         for g in 0..resolved.len() as i64 {
             if f == g || edges.contains(&(g, f)) { continue; }
@@ -496,7 +496,7 @@ pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestF
     for f in 0..resolved.len() as i64 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         names.push(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&resolved, (f) as usize) }.name.to_string()));
-        let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for edge in edges.iter() {
             let edge = *edge;
             if edge.0 == f { entries.push(format!("\"{}\"", nikaia_std::index::get(&resolved, nikaia_std::index::at(edge.1)).name)); }
@@ -539,7 +539,7 @@ pub(crate) fn features_unsendable(items: &[FeatureItem], lines: &[String], ty: &
     if crosses(&own).may_not() { return Some((nikaia_std::block::Text::from(ty.to_string()), String::from(""), false)); }
     let mut lexer = FeatureLexer { depth: 0, comment: 0, string: false, hashes: -1 };
     #[allow(unused_mut)] let mut queue = features_scan_line(ty, &mut lexer).words;
-    let mut seen: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut queue = queue;
+    let mut seen: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut queue = queue;
     let mut next: i64 = 0;
     while ((next) as usize) < queue.len() {
         let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&queue, (next) as usize) }).to_string());
@@ -569,7 +569,7 @@ pub(crate) fn features_unsendable(items: &[FeatureItem], lines: &[String], ty: &
 
 pub fn features_kept(rust: &str, features: &[ManifestFeature], package: &str, chosen: Option<&Vec<String>>) -> Result<Vec<String>, nikaia_std::error::Thrown<FeaturesRefusal>> {
     let reach = features_reach(rust, features, package)?;
-    #[allow(unused_mut)] let mut wanted: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let reach = reach;
+    #[allow(unused_mut)] let mut wanted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let reach = reach;
     let named = match chosen {
         None => reach.default.copy_owned(),
         Some(list) => list.copy_owned(),

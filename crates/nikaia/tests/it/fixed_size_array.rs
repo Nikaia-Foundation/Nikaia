@@ -67,7 +67,7 @@ fn the_same_literal_is_a_vec_or_an_array_by_its_use() {
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     let rust = lowered(source);
     assert!(rust.contains(
-        "let list = nikaia_std::block::List::from_array_in([1, 2, 3], nikaia_std::block::Place::Block);"
+        "let list = nikaia_std::block::List::from_array_in([1, 2, 3], nikaia_std::block::place::Block);"
     ), "{rust}");
     assert!(rust.contains("let array: [i64; 3] = [1, 2, 3];"), "{rust}");
 }
@@ -236,7 +236,7 @@ fn a_vec_of_arrays_takes_its_shape_one_level_down() {
                   }\n";
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     assert!(
-        lowered(source).contains("let grid: Vec<[f64; 2]> = nikaia_std::block::List::from_array_in([[1.0, 2.0], [3.0, 4.0]], nikaia_std::block::Place::Block);"),
+        lowered(source).contains("let grid: Vec<[f64; 2]> = nikaia_std::block::List::from_array_in([[1.0, 2.0], [3.0, 4.0]], nikaia_std::block::place::Block);"),
         "{}",
         lowered(source)
     );
@@ -284,7 +284,7 @@ fn a_plain_list_is_still_a_vec() {
                   }\n";
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     assert!(
-        lowered(source).contains("let plain: Vec<i64> = nikaia_std::block::List::from_array_in([1, 2, 3], nikaia_std::block::Place::Block);"),
+        lowered(source).contains("let plain: Vec<i64> = nikaia_std::block::List::from_array_in([1, 2, 3], nikaia_std::block::place::Block);"),
         "{}",
         lowered(source)
     );

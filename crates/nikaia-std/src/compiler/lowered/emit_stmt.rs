@@ -71,7 +71,7 @@ pub(crate) fn emit_stmt_tuple_part(names: &[String], shape: &[i64], at: &mut i64
         *next += 1;
         return name;
     }
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in 0..width { parts.push(emit_stmt_tuple_part(names, shape, at, next)); }
     format!("({})", nikaia_std::block::Text::from(parts.join(", ")))
 }
@@ -236,9 +236,9 @@ impl EmitState {
                     self.emit_stmt(world, walk, &mut declared, host, &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(i)).node, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span, depth + 1, &tail.at(i, last), flow, scope)?;
                     declared.record(&unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span, st);
                     let plain = declared.buf.strip_suffix("vec![];");
-                    let turned = declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::Place::Turn);");
-                    let placed = nikaia_std::index::or_maybe(turned, || declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::Place::Block);"));
-                    let place: String = if turned.is_some() { String::from("nikaia_std::block::Place::Turn") } else { String::from("nikaia_std::block::Place::Block") };
+                    let turned = declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::place::Turn);");
+                    let placed = nikaia_std::index::or_maybe(turned, || declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::place::Block);"));
+                    let place: String = if turned.is_some() { String::from("nikaia_std::block::place::Turn") } else { String::from("nikaia_std::block::place::Block") };
                     let head = nikaia_std::index::or_maybe(plain, || placed);
                     if head.is_some() {
                         let beside = flow.at(unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }.span.start as i64);
@@ -518,7 +518,7 @@ impl EmitState {
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let holds = match plan.holds.get(&(at, nikaia_std::block::Text::from(bound.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&bound)), || 1);
-        #[allow(unused_mut)] let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let handle = if self.stream_counting_of(walk, function, bound) == "Plain" { String::from("std::rc::Rc") } else { emit_keep_handle(&plan.count) }; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
         for (_, buffers) in holds.iter() {
             keeps.reserve(buffers.iter().size_hint().0); for b in buffers.iter() {
@@ -1106,7 +1106,7 @@ impl EmitState {
         let name = nikaia_std::block::Text::from(emit_text(world, field).to_string());
         let ats = match self.emit_held_field_at(world, &named, &name, self.emit_stmt_held_place(&walk, &scope.function, at, &root), &buffers) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let handle = emit_keep_handle(&plan.count);
-        let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         keeps.reserve(buffers.iter().size_hint().0); for b in buffers.iter() {
             let b = nikaia_std::num::value(b);
             keeps.push(self.keep_clone(&walk, &scope.function, b));
@@ -1639,7 +1639,7 @@ impl EmitState {
     }
     pub(crate) fn emit_stmt_for_grown(&self, world: &EmitWorld<'_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block) -> Option<String> {
         let mut grown: Option<String> = None;
-        #[allow(unused_mut)] let mut shadowed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut shadowed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         shadowed.reserve(bindings.iter().size_hint().0); for one in bindings.iter() {
             let one = *one;
             shadowed.push(emit_text(world, one));
@@ -1790,7 +1790,7 @@ pub(crate) fn emit_stmt_declare_rests(walk: &mut EmitWalk, out: &mut EmitOut, ma
         walk.async_rests.push(cell);
     }
     if walk.async_top >= 0 && walk.statements_open == walk.async_top && !walk.async_hoisted.is_empty() {
-        let mut brought = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
+        let mut brought = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
         let mut last = String::new();
         for cell in walk.async_hoisted.iter() {
             brought = format!("{}let {} = {}::new(); ", brought, cell, emit_stmt_rest_kind(cell));

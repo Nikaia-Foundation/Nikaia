@@ -172,7 +172,7 @@ pub(crate) fn a_list_read_as_a_slice(written: String) -> String {
 }
 
 pub(crate) fn frame_attribute(frame: &FrameAttr) -> String {
-    #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let boundary = match frame.boundary.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

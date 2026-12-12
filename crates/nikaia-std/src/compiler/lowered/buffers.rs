@@ -654,7 +654,7 @@ pub(crate) fn names_in_order(counted: &[String], binding: &str, looped: &Block, 
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     if last < 0 { return false; }
-    #[allow(unused_mut)] let mut shifted: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut shifted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut from = nikaia_std::block::Text::from(binding.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut shifted = shifted;
     let mut step: i64 = last;
     while step >= 0 && (shifted.len() as i64) < counted.len() as i64 {
@@ -856,7 +856,7 @@ pub(crate) fn stream_channel(sender: &str, body: &Block, callee: &str, ask: &Buf
     }
     let mut tasks: Vec<Expr> = vec![];
     block_spawns(body, &mut *holes_of, &mut tasks);
-    let mut receiving: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut receiving: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for task in tasks.iter() { if task_names(task, ask, &mut *holes_of).contains(nikaia_std::index::as_text(&receiver)) { receiving.push(task.clone()); } }
     if receiving.len() != 1 { return (None, Some((format!("no task this function starts takes `{}` where the loop can see it, so the compiler cannot count what its receiver holds.", receiver), Span { start: 0, end: 0 }))); }
     let task_body = match unsafe { nikaia_std::proven::read(&receiving, (0) as usize) } {
@@ -1388,7 +1388,7 @@ pub(crate) fn held_in(held: Option<&collections::BTreeMap<i64, collections::BTre
 }
 
 pub(crate) fn late_puts(walk: &BufferWalk, plan: &mut BufferPlan) {
-    let mut found: Vec<(i64, Mutated)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut found: Vec<(i64, Mutated)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     found.reserve(plan.puts.iter().size_hint().0); for (at, _) in plan.puts.iter() {
         let at = nikaia_std::num::value(at);
         let changed = match walk.mutated.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1762,7 +1762,7 @@ pub(crate) fn made_here(names: &[winnow_grammar::Symbol], value: &Expr, ty: Opti
 }
 
 pub(crate) fn tails_made_here(names: &[winnow_grammar::Symbol], value: &Expr, at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String, walk: &BufferWalk) -> Option<String> {
-    let mut tails: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut tails: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match value {
         Expr::If { then_branch, else_branch, .. } => {
             let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -3574,11 +3574,11 @@ pub(crate) fn source_refusal(source: &Source, what: &str, why: &str, help: &str)
 }
 
 pub(crate) fn element_refusals(walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, plan: &mut BufferPlan) {
-    let mut found: Vec<Finding> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut found: Vec<Finding> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for keeper in plan.element_keepers.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let written = keeper_type(keeper, walk);
-        #[allow(unused_mut)] let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        #[allow(unused_mut)] let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let held = not_held_maybe((written).as_ref(), ask); #[allow(unused_mut, clippy::redundant_locals)] let mut whys = whys;
         if held.is_some() { whys.push(nikaia_std::index::or(held, || "".into())); }
         if walk.struct_puts.contains_key(nikaia_std::index::as_text(&keeper)) {
@@ -3827,7 +3827,7 @@ pub(crate) fn untethered_owned_list_ty(ty: &Ty) -> bool {
 }
 
 pub(crate) fn untethered_method_list(method: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, sure: bool) -> bool {
-    let mut found: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut found: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in ask.items.iter() {
         match &item.node {
             Item::Impl { methods, .. } => {

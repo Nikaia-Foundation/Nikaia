@@ -137,7 +137,7 @@ pub(crate) fn plain_named(written: &str, args: &[Ty], view: bool) -> String {
     if name == "List" { name = String::from("Vec"); }
     let mut inner: String = String::from("");
     if !args.is_empty() {
-        let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         spelled.reserve(args.iter().size_hint().0); for arg in args.iter() { spelled.push(plain_rust_spelling(arg)); }
         inner = format!("<{}>", nikaia_std::block::Text::from(spelled.join(", ")));
     }
@@ -159,7 +159,7 @@ pub(crate) fn format_compared_check(kind: &str, pieces: &[String]) -> String {
         return format!("{}.is_some()", format_stripped("__nikaia_t", &reversed, 0, "strip_suffix"));
     }
     if kind == "==" {
-        let mut lengths: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut lengths: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         lengths.reserve(pieces.iter().size_hint().0); for piece in pieces.iter() { lengths.push(format!("{}.len()", piece)); }
         return format!("__nikaia_t.len() == {} && {}.is_some()", nikaia_std::block::Text::from(lengths.join(" + ")), format_stripped("__nikaia_t", pieces, 0, "strip_prefix"));
     }

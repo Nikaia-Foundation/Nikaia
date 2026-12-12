@@ -36,7 +36,7 @@ pub fn build(keys: &[String]) -> Option<Table> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Option<Table> {
-    let mut by_bucket: Vec<Vec<(i64, u32, u32)>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut by_bucket: Vec<Vec<(i64, u32, u32)>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in 0..buckets { by_bucket.push(vec![]); }
     for at in 0..n {
         let hash = runtime::fnv(unsafe { nikaia_std::proven::read(&keys, (at) as usize) }, seed);
@@ -45,7 +45,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
         let f2 = (hash >> 16) as u32;
         by_bucket[nikaia_std::index::at(g as i64 % buckets)].push((at, f1, f2));
     }
-    let mut order: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut order: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for b in 0..buckets {
         let size = (*unsafe { nikaia_std::proven::read(&by_bucket, (b) as usize) }).len() as i64;
         if size > 0 { order.push((unsafe { nikaia_std::proven::sub::<i64>(0, size) }, b)); }
@@ -53,7 +53,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
     order.sort();
     let mut disps: Vec<(u32, u32)> = vec![];
     for _ in 0..buckets { disps.push((0, 0)); }
-    let mut slots: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut slots: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in 0..n { slots.push(-1); }
     for (_, bucket) in order.iter() {
         let bucket = nikaia_std::num::value(bucket);
@@ -63,7 +63,7 @@ pub(crate) fn attempt(keys: &[String], seed: u64, buckets: i64, n: i64) -> Optio
             let mut d2: u32 = 0u32;
             while !placed && (d2 as i64) < n {
                 let _nikaia_turn = nikaia_std::block::Turn::start();
-                let mut taken: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+                let mut taken: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 let mut fits = true;
                 taken.reserve((*nikaia_std::index::get(&by_bucket, nikaia_std::index::at(bucket))).iter().size_hint().0); for (at, f1, f2) in (*nikaia_std::index::get(&by_bucket, nikaia_std::index::at(bucket))).iter() {
                     let at = nikaia_std::num::value(at);let f1 = nikaia_std::num::value(f1);let f2 = nikaia_std::num::value(f2);

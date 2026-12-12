@@ -242,7 +242,7 @@ pub(crate) fn sv_strategy_test_each(name: &str, source: &str) -> String {
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let files = nikaia_std::block::List::from_array_in([("problem__003", sv_walk_test_problem003()), ("choice", sv_walk_test_smt("sat", "Int", &vec!["x", "y"], "(assert (or (< x 0) (> x 10)))\n(assert (<= (- x y) 2))\n")), ("real", sv_walk_test_smt("sat", "Real", &vec!["x", "y"], "(assert (< 0 x 1))\n(assert (= (+ x y) 2))\n"))], nikaia_std::block::Place::Block);
+    let files = nikaia_std::block::List::from_array_in([("problem__003", sv_walk_test_problem003()), ("choice", sv_walk_test_smt("sat", "Int", &vec!["x", "y"], "(assert (or (< x 0) (> x 10)))\n(assert (<= (- x y) 2))\n")), ("real", sv_walk_test_smt("sat", "Real", &vec!["x", "y"], "(assert (< 0 x 1))\n(assert (= (+ x y) 2))\n"))], nikaia_std::block::place::Block);
     let mut out: String = String::from("");
     for (name, text) in files.iter() {
         let name = *name;

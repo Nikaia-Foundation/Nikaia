@@ -41,7 +41,7 @@ pub(crate) fn lg_smt_binary(op: &str, arena: &TermArena, a: i64, b: i64) -> Stri
 pub(crate) fn lg_smt_list(op: &str, arena: &TermArena, parts: &[i64], empty: &str) -> String {
     if parts.is_empty() { return nikaia_std::block::Text::from(empty.to_string()); }
     if parts.len() == 1 { return lg_term(arena, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); }
-    let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
         let part = nikaia_std::num::value(part);
         written.push(lg_term(arena, part));
@@ -112,7 +112,7 @@ pub(crate) fn lg_show(sexp: &LgSexp) -> String {
     match sexp {
         LgSexp::Atom(a) => nikaia_std::block::Text::from(a.to_string()),
         LgSexp::List(items) => {
-            let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             shown.reserve(items.iter().size_hint().0); for item in items.iter() { shown.push(lg_show(item)); }
             format!("({})", nikaia_std::block::Text::from(shown.join(" ")))
         },
@@ -135,7 +135,7 @@ pub(crate) enum LgParsedSexps {
 
 pub(crate) fn lg_parse(source: &str) -> LgParsedSexps {
     let chars: Vec<scalar> = nikaia_std::list::scalars(source.chars());
-    let mut stack: Vec<Vec<LgSexp>> = nikaia_std::block::List::from_array_in([vec![]], nikaia_std::block::Place::Block);
+    let mut stack: Vec<Vec<LgSexp>> = nikaia_std::block::List::from_array_in([vec![]], nikaia_std::block::place::Block);
     let mut at: i64 = 0;
     while ((at) as usize) < chars.len() {
         let c = *unsafe { nikaia_std::proven::read(&chars, (at) as usize) };

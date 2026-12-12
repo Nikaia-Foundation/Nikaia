@@ -511,7 +511,7 @@ pub(crate) fn called_key(func: &Expr, names: &winnow_grammar::InternerContext) -
 }
 
 pub(crate) fn joined_segments(segments: &[winnow_grammar::Symbol], names: &winnow_grammar::InternerContext) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
         let segment = *segment;
         parts.push(nikaia_std::block::Text::from(names.resolve(segment).to_string()));

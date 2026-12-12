@@ -1,0 +1,69 @@
+// **Where a collection lives is known while building** (ADR-327 D19,
+// #3587): no place is kept beside a list or a text; a call that grows one
+// is told its place, or its address answers. Each task below gets one
+// segment, 64 KiB (D15). A list and a text placed in the block and grown
+// past it end their task with `task::OverBudget`: their growth stays in the
+// block. A list moved into a list in the block was built outside, so it
+// grows outside where it is, as an element of the block's list, and its
+// task ends normally: the elements of one list may live in several places.
+// At a size that fits, each ends normally.
+struct One {}
+
+impl task::Admission for One {
+	fn decide(mut self, _load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 1, budget: 65536 }
+	}
+}
+
+fn own(n: i64) -> i64 {
+	let mut xs: Vec[i64] = []
+	for i in 0..<n {
+		xs.push(i)
+	}
+	return xs.len()
+}
+
+fn nested(n: i64) -> i64 {
+	let mut rows: Vec[Vec[i64]] = []
+	let mut first: Vec[i64] = []
+	first.push(0)
+	rows.push(first)
+	for i in 0..<n {
+		rows[0].push(i)
+	}
+	return rows[0].len()
+}
+
+fn text(n: i64) -> i64 {
+	let mut s = String()
+	for _ in 0..<n {
+		s.push_str("abcdefgh")
+	}
+	return s.len()
+}
+
+fn main() throws {
+	let own_fits = async(admission: One {}) own(1000) catch { -1 }
+	let nested_fits = async(admission: One {}) nested(1000) catch { -1 }
+	let text_fits = async(admission: One {}) text(1000) catch { -1 }
+	let own_over = async(admission: One {}) own(100000) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	let nested_over = async(admission: One {}) nested(100000) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	let text_over = async(admission: One {}) text(100000) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	println(f"fits: {own_fits} {nested_fits} {text_fits}")
+	println(f"over budget is -2: {own_over} {nested_over} {text_over}")
+}

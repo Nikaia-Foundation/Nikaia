@@ -215,7 +215,7 @@ pub(crate) fn an_arm_is_an_integer(arm: &CheckArm<'_>) -> bool {
 
 pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span) -> Option<CheckFinding> {
     if arms.len() < 2 { return None; }
-    let mut known: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut known: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut numbers = 0;
     for arm in arms.iter() {
         let ty = arm.ty.unseen();
@@ -242,7 +242,7 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
         word = "if";
         article = "`if`";
     }
-    #[allow(unused_mut)] let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for ty in known.iter() {
         let text = spoken(ty, None);
         if !nikaia_std::list::contains(&shown, &text) { shown.push(text); }

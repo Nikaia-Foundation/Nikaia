@@ -311,7 +311,7 @@ fn emit_zeroed_list(
 	place: ref String,
 ) -> String? {
 	let bs = zero_bytes(value)
-	let placed = if place == "" { "nikaia_std::block::Place::Outside" } else { place }
+	let placed = if place == "" { "nikaia_std::block::place::Outside" } else { place }
 	let pattern = zero_struct(world, value, bs)
 	if pattern != null {
 		return f"nikaia_std::block::zeroed_list!({value}, {count}, {placed}, {pattern ?? ""})"

@@ -138,7 +138,7 @@ pub(crate) fn cx_java_record_laid(record: &CxRecord, ctx: &CxCtx) -> (String, i6
         let (members, _, size, align) = cx_java_fields_laid(&record.fields, ctx);
         return (format!("MemoryLayout.structLayout({})", nikaia_std::block::Text::from(members.join(", "))), size, align);
     }
-    #[allow(unused_mut)] let mut union_members: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut union_members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut union_size: i64 = 0;
     let mut union_align: i64 = 1;
     union_members.reserve(record.variants.iter().size_hint().0); for variant in record.variants.iter() {
@@ -153,7 +153,7 @@ pub(crate) fn cx_java_record_laid(record: &CxRecord, ctx: &CxCtx) -> (String, i6
     let mut align: i64 = 4;
     if union_align > align { align = union_align; }
     let end = cx_java_round(start + union_size, align);
-    let mut members: Vec<String> = nikaia_std::block::List::from_array_in([String::from("JAVA_INT.withName(\"tag\")")], nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut union_members = union_members;
+    let mut members: Vec<String> = nikaia_std::block::List::from_array_in([String::from("JAVA_INT.withName(\"tag\")")], nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut union_members = union_members;
     if start > 4 { members.push(format!("MemoryLayout.paddingLayout({})", unsafe { nikaia_std::proven::sub::<i64>(start, 4) })); }
     members.push(format!("MemoryLayout.unionLayout({}).withName(\"u\")", nikaia_std::block::Text::from(union_members.join(", "))));
     if end > start + union_size { members.push(format!("MemoryLayout.paddingLayout({})", end - start - union_size)); }
@@ -241,11 +241,11 @@ impl CxJava {
     }
     pub fn empty() -> CxJava { CxJava { functions: vec![], classes: collections::BTreeMap::new(), handles: vec![], callbacks: vec![] } }
     pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool) {
-        #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         #[allow(unused_mut)] let mut layouts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         #[allow(unused_mut)] let mut before: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut layouts = layouts;
         #[allow(unused_mut)] let mut args: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut layouts = layouts; #[allow(unused_mut, clippy::redundant_locals)] let mut before = before;
-        #[allow(unused_mut)] let mut raising: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut layouts = layouts; #[allow(unused_mut, clippy::redundant_locals)] let mut before = before; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
+        #[allow(unused_mut)] let mut raising: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut layouts = layouts; #[allow(unused_mut, clippy::redundant_locals)] let mut before = before; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
         let mut arena = false;
         let by_value = entry.of_a_record(&ctx.records);
         let owner_name = match entry.owner.as_ref() {
@@ -358,10 +358,10 @@ impl CxJava {
                     arena = true;
                     let mut stem = format!("{}{}", cx_java_pascal(&entry.name), cx_java_pascal(&param));
                     if owner_name.is_some() { stem = format!("{}{}", owner_text, stem); }
-                    #[allow(unused_mut)] let mut java_params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
-                    #[allow(unused_mut)] let mut c_params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params;
-                    #[allow(unused_mut)] let mut c_layouts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_params = c_params;
-                    #[allow(unused_mut)] let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_params = c_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_layouts = c_layouts;
+                    #[allow(unused_mut)] let mut java_params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                    #[allow(unused_mut)] let mut c_params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params;
+                    #[allow(unused_mut)] let mut c_layouts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_params = c_params;
+                    #[allow(unused_mut)] let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_params = c_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_layouts = c_layouts;
                     let mut at = 0;
                     for part in lent.iter() {
                         match part {
@@ -501,7 +501,7 @@ impl CxJava {
         }
         let owner = nikaia_std::block::Text::from(owner_text.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
         if made_here {
-            let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             names.reserve(params.iter().size_hint().0); for one in params.iter() {
                 names.push(nikaia_std::index::or(match one.split(' ').last() {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -521,7 +521,7 @@ impl CxJava {
         let digest = CX_LEDGER_DIGEST;
         let mut out = nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::search::replaced(nikaia_std::block::Text::from(cx_java_head().replace("@package@", package)), &"@library@", &library), &"@Class@", &class), &"@ledger@", &digest), &"@prefix@", &prefix);
         let boundary_names: [&str; 7] = ["Argument", "TooSmall", "NotRunning", "Panicked", "Reentrant", "Cleanup", "Cancelled"];
-        #[allow(unused_mut)] let mut errors: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut errors: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut taken: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut errors = errors;
         let mut number: i64 = 0;
         errors.reserve(boundary_names.iter().size_hint().0); for name in boundary_names.iter() {
@@ -615,8 +615,8 @@ impl CxJava {
         }
         if !record.is_enum() {
             let (_, offsets, _, _) = cx_java_fields_laid(&record.fields, ctx);
-            #[allow(unused_mut)] let mut components: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-            #[allow(unused_mut)] let mut reads: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut components = components;
+            #[allow(unused_mut)] let mut components: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            #[allow(unused_mut)] let mut reads: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut components = components;
             let mut writes: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut components = components; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;
             let mut at: i64 = 0;
             for (field, part) in record.fields.iter() {
@@ -636,8 +636,8 @@ impl CxJava {
         for variant in record.variants.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let (_, offsets, _, _) = cx_java_fields_laid(&variant.fields, ctx);
-            #[allow(unused_mut)] let mut components: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
-            #[allow(unused_mut)] let mut got: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut components = components;
+            #[allow(unused_mut)] let mut components: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            #[allow(unused_mut)] let mut got: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut components = components;
             let mut put: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut components = components; #[allow(unused_mut, clippy::redundant_locals)] let mut got = got;
             let mut at: i64 = 0;
             for (field, part) in variant.fields.iter() {

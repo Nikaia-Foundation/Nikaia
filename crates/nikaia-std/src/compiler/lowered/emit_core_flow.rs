@@ -204,7 +204,7 @@ impl EmitState {
         }, || vec![].into()); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
         if !given.is_empty() && (given.len() as i64) == names.len() as i64 {
             let lead = if pattern && names.len() == 1 { "&" } else { "" };
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at: i64 = 0;
             for name in names.iter() {
                 if *unsafe { nikaia_std::proven::read(&given, (at) as usize) } == "_" { written.push(format!("{}{}", lead, name)); } else { written.push(format!("{}{}: {}", lead, name, *unsafe { nikaia_std::proven::read(&given, (at) as usize) })); }
@@ -212,7 +212,7 @@ impl EmitState {
             }
             out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
         } else if pattern && names.len() == 1 { out.push(&format!("|&{}| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if takes_out {
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at = 0;
             for name in names.iter() {
                 if self.facts.copied_item_params.contains(&(node_key(node), at)) { written.push(format!("&{}", name)); } else if self.facts.copied_mut_item_params.contains(&(node_key(node), at)) { written.push(format!("&mut {}", name)); } else { written.push(nikaia_std::block::Text::from(name.to_string())); }
@@ -290,7 +290,7 @@ impl EmitState {
             }, || vec![].into());
             spelled = emit_core_flow_typed_names(names, &by_use);
         }
-        let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
+        let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut spelled = spelled;
         let mut k: i64 = 0;
         for p in params.iter() {
             let p = *p;
@@ -898,8 +898,8 @@ impl EmitState {
         } else {
             let parts: Vec<bool> = if block_never_a_value(handler) { vec![] } else { self.either_catch_parts(world, guarded_expr) };
             if parts.len() == 1 { out.push(&format!(" {{\n{}Ok(value) => value.into(),\n", pad)); } else if parts.len() > 1 {
-                #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+                #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut i = 0;
                 names.reserve(parts.iter().size_hint().0); for either in parts.iter() {
                     let either = nikaia_std::num::value(either);
@@ -953,7 +953,7 @@ impl EmitState {
     pub(crate) fn fatal_passing(&self, world: &EmitWorld<'_, '_, '_, '_>, guarded: &Expr, handler: &Block) -> Vec<String> {
         let mut out: Vec<String> = vec![];
         let name = match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return out };
-        let mut arriving: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut arriving: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&name));
         if own.is_some() {
             let contract = match own { Some(__nikaia_value) => __nikaia_value, None => return out };
@@ -1239,7 +1239,7 @@ pub(crate) fn emit_join_receiver(world: &EmitWorld<'_, '_, '_, '_>, guarded: &Ex
 impl EmitState {
     pub(crate) fn emit_catch_calls_given_code(&self, world: &EmitWorld<'_, '_, '_, '_>, guarded: &Expr) -> bool {
         let name = match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let mut set: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut set: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&name));
         if own.is_some() { set = match own { Some(__nikaia_value) => __nikaia_value, None => return false }.fails_with.copy_owned(); } else {
             let theirs = match world.library.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };

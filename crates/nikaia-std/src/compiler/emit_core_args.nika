@@ -4651,7 +4651,7 @@ impl EmitState {
 				) {
 					return true
 				}
-				out.push(f"nikaia_std::block::list(nikaia_std::block::Place::{place})")
+				out.push(f"nikaia_std::block::list(nikaia_std::block::place::{place})")
 				return true
 			}
 			// **With its room held ahead** (#2114): `String(capacity: n)` in
@@ -4669,7 +4669,7 @@ impl EmitState {
 			) {
 				return true
 			}
-			out.push(f"nikaia_std::block::Text::new_in(nikaia_std::block::Place::{place})")
+			out.push(f"nikaia_std::block::Text::new_in(nikaia_std::block::place::{place})")
 			return true
 		}
 		match func {
@@ -5321,8 +5321,8 @@ impl EmitState {
 		let mut after: String = ")"
 		if placed != null {
 			out.push(f"{placed ?? ""}::with_capacity_in(nikaia_std::count::of(")
-			after = if turned != null { "), nikaia_std::block::Place::Turn)" } else {
-				"), nikaia_std::block::Place::Block)"
+			after = if turned != null { "), nikaia_std::block::place::Turn)" } else {
+				"), nikaia_std::block::place::Block)"
 			}
 		} else if plain != null {
 			out.push(f"{plain ?? ""}::with_capacity(nikaia_std::count::of(")
