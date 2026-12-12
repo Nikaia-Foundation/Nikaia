@@ -596,16 +596,28 @@ fn the_lockfile_records_what_cargo_resolved_and_does_so_identically_twice() {
 
     let lock = &locks[0];
     let parsed: toml::Value = toml::from_str(lock).expect("the lockfile is valid TOML");
+    // `[[dependencies]]`: one entry per resolved crate, as Cargo's lock
+    // records it (ADR-021 §5), so one name can resolve twice.
     let dependencies = parsed
         .get("dependencies")
-        .and_then(toml::Value::as_table)
+        .and_then(toml::Value::as_array)
         .unwrap_or_else(|| panic!("nikaia.lock records no resolved dependencies:\n{lock}"));
+    let versions_of = |name: &str| -> Vec<&str> {
+        dependencies
+            .iter()
+            .filter(|crate_| crate_.get("name").and_then(toml::Value::as_str) == Some(name))
+            .map(|crate_| {
+                crate_
+                    .get("version")
+                    .and_then(toml::Value::as_str)
+                    .expect("a version string")
+            })
+            .collect()
+    };
 
-    let regex = dependencies["regex"]
-        .as_array()
-        .expect("a list of versions, because one name can resolve twice");
-    let resolved = regex[0].as_str().expect("a version string");
+    let regex = versions_of("regex");
     assert_eq!(regex.len(), 1, "one `regex` in this graph: {regex:?}");
+    let resolved = regex[0];
     assert_ne!(
         resolved, "1.5",
         "`1.5` is what the manifest asked for; the lock records what that \
@@ -617,7 +629,7 @@ fn the_lockfile_records_what_cargo_resolved_and_does_so_identically_twice() {
         "an exact version, not a requirement: {resolved}"
     );
     assert!(
-        dependencies.contains_key("regex-syntax"),
+        !versions_of("regex-syntax").is_empty(),
         "the whole resolved graph, not the two lines the author wrote - a \
          transitive crate is as much a part of what was built:\n{lock}"
     );
