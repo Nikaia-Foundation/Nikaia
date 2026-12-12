@@ -2129,3 +2129,77 @@ details.study-card {
   .nkd .flow { animation: none; stroke-dasharray: none; }
   .nkd .dot { display: none; }
 }
+
+/* ------------------------------------------------------- reading on a phone */
+
+/*
+ * On a phone the page is held further from the eye than its pixel sizes
+ * assume, and the column is narrow enough that a larger letter still leaves
+ * forty-odd characters a line. Below 760px the running text goes up a step,
+ * with a little more leading, and nothing a reader is meant to read stays
+ * under 14px (labels in capitals at 13px, code at 13px). Last in the file so
+ * it outranks every size above it at the same specificity.
+ */
+@media (max-width: 760px) {
+  .markdown-body {
+    font-size: 17px;
+    line-height: 1.65;
+  }
+
+  .markdown-body table { font-size: 16px; }
+
+  /* Code keeps its 85% of the text, so 14.5px in a block. */
+  .markdown-body code,
+  .markdown-body .shiki { line-height: 1.5; }
+
+  .site-nav,
+  .page-edit,
+  .site-footer,
+  .theme-picker,
+  .site-version { font-size: 14px; }
+
+  .site-header-links a { font-size: 17px; }
+
+  .hero-eyebrow,
+  .home-eyebrow,
+  .home-split-text .home-eyebrow,
+  .why,
+  .safe-chip,
+  .limit-steps dt,
+  .next-card p.fit-tag { font-size: 13px; }
+
+  .button,
+  .home-intro,
+  .feature p,
+  .safe-tile p,
+  .safe-others,
+  .limit-steps dd,
+  .study-tile p,
+  .stat-label { font-size: 17px; }
+
+  .hero-motto,
+  .safe-why p,
+  .safe-more,
+  .safe-stat .stat-label,
+  .limit-details summary,
+  .next-card p,
+  .home-footnote,
+  .progress-text .home-footnote,
+  .stat-detail,
+  .stats-compact .stat-label,
+  .progress-text .stat-label,
+  .bars figcaption span,
+  .bar-value,
+  .study-used,
+  .study-card table,
+  .nkd figcaption { font-size: 15px; }
+
+  .limit-steps dd strong { font-size: 17px; }
+
+  .home-code.markdown-body pre,
+  .safe-tile .home-code.markdown-body pre { font-size: 13.5px; }
+
+  .home-code.markdown-body pre.diagnostic code,
+  .safe-tile .home-code.markdown-body pre.diagnostic,
+  .study-used code { font-size: 13px; }
+}
