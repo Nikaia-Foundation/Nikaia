@@ -740,6 +740,14 @@ pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, name: &str, args: &[Expr], config: &[ConfigArg], span: &Span, filled: bool) -> Ty {
     check_core_call_names(state, world, func, name, args, span);
+    if name == "raw::alloc" || name == "raw::free" {
+        state.a_pointer_operation_outside_unsafe(name, span);
+        let called = match func {
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); id_of(base) },
+            _ => id_of(func),
+        };
+        state.facts.raw_calls.insert(called as i64, nikaia_std::block::Text::from(name.to_string()));
+    }
     let lanes = name.starts_with("simd::");
     let mut wanted: Option<Ty> = None;
     if lanes {

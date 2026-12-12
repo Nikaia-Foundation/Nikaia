@@ -1,0 +1,10 @@
+use std::raw
+
+fn main() throws {
+	let p = unsafe { raw::alloc[i64](1) } ?? return
+	p.write(1)
+	unsafe {
+		println(p.read())
+		raw::free(p)
+	}
+}

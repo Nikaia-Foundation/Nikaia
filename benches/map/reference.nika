@@ -1,0 +1,433 @@
+// The reference table of "How the map table's uninitialised slot memory is
+// written in Nikaia" (#3605, the owner's decision of 2026-12-12: A now as a
+// reference): hashbrown 0.17.1's `RawTable`, written in Nikaia with
+// `std::raw` inside `unsafe` (ADR-pointers-v1). The same 16-byte groups,
+// control bytes (`EMPTY` 0xFF, `DELETED` 0x80, else the hash's top seven
+// bits) with the 16 mirrored at the end, triangular probing, the small
+// tables' bucket counts and the 7/8 load, the match or the insert slot found
+// in one pass, erase by hashbrown's rule, growth, the in-place rehash of
+// tombstones, and iteration in bucket order.
+//
+// It is a program of its own, not `std`'s map: `std.rs`-free, so the ledger
+// of no other program turns fail-closed (ADR-pointers-v1 D8).
+//
+//     nikaia run benches/map/reference.nika -- knuc
+//     nikaia run benches/map/reference.nika -- churn
+//
+// `benches/map/std_map.nika` runs the same workloads over
+// `collections::HashMap`; the outputs are the same, byte for byte.
+use std::cli
+use std::raw
+use std::simd
+
+/// The hash of an `i64` key: `std`'s Fx round of one word
+/// (`runtime/hash.nika`, `fx_add` then `fx_finish`), since a program outside
+/// `std` has no hash of a value to call.
+fn hash_of(key: i64) -> u64 {
+	return (key as u64).wrapping_mul(0x517c_c1b7_2722_0a95).rotate_left(26)
+}
+
+/// The control byte of a full bucket: the hash's top seven bits.
+fn tag_of(hash: u64) -> u8 {
+	return (hash >> 57) as u8
+}
+
+/// How many items a table of `mask + 1` buckets holds: all but one below
+/// eight buckets, else seven in eight.
+fn capacity_of(mask: i64) -> i64 {
+	if mask < 8 {
+		return mask
+	}
+	return ((mask + 1) / 8) * 7
+}
+
+/// The buckets for `cap` items: at least 3 items for a slot of 16 bytes, so
+/// 4, 8 or 16 buckets below 15 items, else the next power of two of 8/7 of it.
+fn buckets_for(cap: i64) -> i64 {
+	if cap < 15 {
+		let at_least = if cap < 3 { 3 } else { cap }
+		if at_least < 4 {
+			return 4
+		}
+		if at_least < 8 {
+			return 8
+		}
+		return 16
+	}
+	let wanted = cap * 8 / 7
+	let mut buckets = 1
+	while buckets < wanted {
+		buckets *= 2
+	}
+	return buckets
+}
+
+/// A bucket's pair: hashbrown's `(K, V)`.
+struct Slot[V] {
+	key: i64,
+	value: V,
+}
+
+/// A table of `i64` keys and `V` values in raw memory: `slots[i]` holds a
+/// pair exactly where `ctrl[i] < 0x80`.
+struct Table[V] {
+	ctrl: Vec[u8],
+	slots: raw::PointerMut[Slot[V]]?,
+	mask: i64,
+	items: i64,
+	growth_left: i64,
+}
+
+/// An empty table of `buckets` buckets, its slots allocated and not written.
+fn table_of[V](buckets: i64) -> Table[V] {
+	let mut ctrl: Vec[u8] = []
+	ctrl.resize(buckets + 16, 0xFF)
+	let slots: raw::PointerMut[Slot[V]]? = unsafe { raw::alloc(buckets) }
+	return Table { ctrl, slots, mask: buckets - 1, items: 0, growth_left: capacity_of(buckets - 1) }
+}
+
+/// hashbrown's empty singleton: one group of `EMPTY`, no slots.
+fn empty_table[V]() -> Table[V] {
+	let mut ctrl: Vec[u8] = []
+	ctrl.resize(16, 0xFF)
+	return Table { ctrl, slots: null, mask: 0, items: 0, growth_left: 0 }
+}
+
+impl Table[V] {
+	/// The control byte of bucket `i` and its mirror among the last 16.
+	fn set_ctrl(mut self, i: i64, tag: u8) {
+		self.ctrl[i] = tag
+		self.ctrl[((i - 16) & self.mask) + 16] = tag
+	}
+
+	/// The first bucket of a group that is empty or deleted, from `pos`; in a
+	/// table smaller than a group that may be a mirror of a full one, and
+	/// then the first such of group 0 (`fix_insert_index`).
+	fn insert_index(ref self, hash: u64) -> i64 {
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		while true {
+			let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, pos)
+			let free = group.ge(simd::splat(0x80))
+			let bit = free.first()
+			if bit != null {
+				return self.fixed((pos + (bit ?? 0)) & self.mask)
+			}
+			stride += 16
+			pos = (pos + stride) & self.mask
+		}
+	}
+
+	fn fixed(ref self, index: i64) -> i64 {
+		if self.ctrl[index] < 0x80 {
+			let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, 0)
+			return group.ge(simd::splat(0x80)).first() ?? 0
+		}
+		return index
+	}
+
+	/// The bucket holding `key`, or minus one minus the bucket to insert it
+	/// in: one pass, hashbrown's `find_or_find_insert_index_inner`.
+	fn find_or_insert_index(ref self, key: i64, hash: u64) -> i64 {
+		let tag = tag_of(hash)
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		let mut insert = -1
+		let slots = self.slots ?? return -1 - self.insert_index(hash)
+		while true {
+			let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, pos)
+			for bit in group.eq(simd::splat(tag)).positions() {
+				let index = (pos + bit) & self.mask
+				let pair = unsafe { slots.offset(index).read() }
+				if pair.key == key {
+					return index
+				}
+			}
+			if insert < 0 {
+				let bit = group.ge(simd::splat(0x80)).first()
+				if bit != null {
+					insert = (pos + (bit ?? 0)) & self.mask
+				}
+			}
+			if insert >= 0 && group.eq(simd::splat(0xFF)).any() {
+				return -1 - self.fixed(insert)
+			}
+			stride += 16
+			pos = (pos + stride) & self.mask
+		}
+	}
+
+	/// The bucket holding `key`, or nothing.
+	fn find(ref self, key: i64) -> i64? {
+		let hash = hash_of(key)
+		let tag = tag_of(hash)
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		let slots = self.slots ?? return null
+		while true {
+			let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, pos)
+			for bit in group.eq(simd::splat(tag)).positions() {
+				let index = (pos + bit) & self.mask
+				let pair = unsafe { slots.offset(index).read() }
+				if pair.key == key {
+					return index
+				}
+			}
+			if group.eq(simd::splat(0xFF)).any() {
+				return null
+			}
+			stride += 16
+			pos = (pos + stride) & self.mask
+		}
+	}
+
+	/// `value` added to the one `key` holds, or `key` put in with `value`:
+	/// a count, `*map.entry(key).or_insert(0) += value`.
+	fn add(mut self, key: i64, value: V, plus: fn(V, V) -> V sync) {
+		self.reserve_one()
+		let hash = hash_of(key)
+		let found = self.find_or_insert_index(key, hash)
+		let slots = self.slots ?? return
+		if found >= 0 {
+			unsafe {
+				let at = slots.offset(found)
+				let pair = at.read()
+				at.write(Slot { key, value: plus(pair.value, value) })
+			}
+			return
+		}
+		let index = -1 - found
+		if self.ctrl[index] == 0xFF {
+			self.growth_left -= 1
+		}
+		self.set_ctrl(index, tag_of(hash))
+		self.items += 1
+		unsafe {
+			slots.offset(index).write(Slot { key, value })
+		}
+	}
+
+	/// hashbrown's `erase`: `EMPTY` where no probe can have passed the
+	/// bucket while its group was full, else `DELETED`.
+	fn erase(mut self, key: i64) -> bool {
+		let index = self.find(key) ?? return false
+		let before: simd::Fixed[u8, 16] = simd::load(self.ctrl, (index - 16) & self.mask)
+		let after: simd::Fixed[u8, 16] = simd::load(self.ctrl, index)
+		let empty_before = before.eq(simd::splat(0xFF)).last()
+		let empty_after = after.eq(simd::splat(0xFF)).first()
+		let leading = if empty_before == null { 16 } else { 15 - (empty_before ?? 0) }
+		let trailing = empty_after ?? 16
+		if leading + trailing >= 16 {
+			self.set_ctrl(index, 0x80)
+		} else {
+			self.growth_left += 1
+			self.set_ctrl(index, 0xFF)
+		}
+		self.items -= 1
+		return true
+	}
+
+	/// Room for one more: an in-place rehash where half the capacity would
+	/// do, else a table twice as large (`reserve_rehash_inner`).
+	fn reserve_one(mut self) {
+		if self.growth_left > 0 {
+			return
+		}
+		let full = capacity_of(self.mask)
+		if self.items + 1 <= full / 2 {
+			self.rehash_in_place()
+			return
+		}
+		let wanted = if self.items + 1 > full + 1 { self.items + 1 } else { full + 1 }
+		self.resize(wanted)
+	}
+
+	/// Every pair moved into a table for `cap` items (`resize_inner`), in
+	/// bucket order, and the old slots given back.
+	fn resize(mut self, cap: i64) {
+		let mut grown: Table[V] = table_of(buckets_for(cap))
+		let into = grown.slots ?? return
+		let from = self.slots
+		if from != null {
+			let old = from ?? return
+			for i in self.full() {
+				unsafe {
+					let pair = old.offset(i).read()
+					let hash = hash_of(pair.key)
+					let index = grown.insert_index(hash)
+					grown.set_ctrl(index, tag_of(hash))
+					into.offset(index).write(pair)
+				}
+			}
+			unsafe {
+				raw::free(old)
+			}
+		}
+		grown.items = self.items
+		grown.growth_left = capacity_of(grown.mask) - self.items
+		self.ctrl = grown.ctrl
+		self.slots = grown.slots
+		self.mask = grown.mask
+		self.growth_left = grown.growth_left
+	}
+
+	/// The tombstones cleared without growing (`rehash_in_place`): every
+	/// full bucket marked `DELETED`, every special one `EMPTY`, then each
+	/// `DELETED` one put where its probe now finds room first.
+	fn rehash_in_place(mut self) {
+		let slots = self.slots ?? return
+		let buckets = self.mask + 1
+		let mut i = 0
+		while i < buckets {
+			let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, i)
+			let special = group.ge(simd::splat(0x80))
+			let empty: simd::Fixed[u8, 16] = simd::splat(0xFF)
+			let deleted: simd::Fixed[u8, 16] = simd::splat(0x80)
+			simd::store(self.ctrl, i, simd::select(special, empty, deleted))
+			i += 16
+		}
+		if buckets < 16 {
+			for j in 0..<buckets {
+				self.ctrl[j + 16] = self.ctrl[j]
+			}
+		} else {
+			for j in 0..<16 {
+				self.ctrl[buckets + j] = self.ctrl[j]
+			}
+		}
+		for at in 0..<buckets {
+			if self.ctrl[at] != 0x80 {
+				continue
+			}
+			let mut settled = false
+			while !settled {
+				let pair = unsafe { slots.offset(at).read() }
+				let hash = hash_of(pair.key)
+				let index = self.insert_index(hash)
+				let probe = (hash & (self.mask as u64)) as i64
+				if ((at - probe) & self.mask) / 16 == ((index - probe) & self.mask) / 16 {
+					self.set_ctrl(at, tag_of(hash))
+					settled = true
+				} else {
+					let previous = self.ctrl[index]
+					self.set_ctrl(index, tag_of(hash))
+					if previous == 0xFF {
+						self.set_ctrl(at, 0xFF)
+						unsafe {
+							slots.offset(index).write(pair)
+						}
+						settled = true
+					} else {
+						unsafe {
+							let other = slots.offset(index).read()
+							slots.offset(index).write(pair)
+							slots.offset(at).write(other)
+						}
+					}
+				}
+			}
+		}
+		self.growth_left = capacity_of(self.mask) - self.items
+	}
+
+	/// The pairs in bucket order.
+	fn pairs(ref self) -> Vec[Slot[V]] {
+		let mut out: Vec[Slot[V]] = []
+		let slots = self.slots ?? return out
+		for i in self.full() {
+			out.push(unsafe { slots.offset(i).read() })
+		}
+		return out
+	}
+
+	/// The full buckets in bucket order, a group at a time
+	/// (`FullBucketsIndices`): the lanes below 0x80 of each group of 16.
+	fn full(ref self) -> Vec[i64] {
+		let mut out: Vec[i64] = []
+		let buckets = self.mask + 1
+		let mut at = 0
+		while at < buckets {
+			let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, at)
+			for bit in group.lt(simd::splat(0x80)).positions() {
+				if at + bit < buckets {
+					out.push(at + bit)
+				}
+			}
+			at += 16
+		}
+		return out
+	}
+
+	/// The slots given back.
+	fn release(mut self) {
+		let slots = self.slots ?? return
+		unsafe {
+			raw::free(slots)
+		}
+		self.slots = null
+	}
+}
+
+/// A step of splitmix64: the workload's numbers, the same in both programs.
+fn next(mut state: u64) -> u64 {
+	state = state.wrapping_add(0x9e37_79b9_7f4a_7c15)
+	let mut z = state
+	z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+	z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb)
+	return z ^ (z >> 31)
+}
+
+/// k-nucleotide-like: 2,000,000 counts over 300,000 keys.
+fn knuc() throws {
+	let mut table: Table[i64] = empty_table()
+	let mut state: u64 = 7
+	for _ in 0..<2_000_000 {
+		let r = next(state)
+		let key = ((r % 300_000) as i64) * 1_000_003
+		table.add(key, 1, fn(a, b) { a + b })
+	}
+	let mut sum: u64 = 0
+	let mut most = 0
+	for pair in table.pairs() {
+		sum = sum.wrapping_add((pair.key as u64).wrapping_mul(pair.value as u64))
+		if pair.value > most {
+			most = pair.value
+		}
+	}
+	println(f"{table.items} keys, most {most}, checksum {sum}")
+	table.release()
+}
+
+/// Inserts and erases over few keys, so tombstones fill the table and the
+/// in-place rehash runs.
+fn churn() throws {
+	let mut table: Table[i64] = empty_table()
+	let mut state: u64 = 11
+	let mut erased = 0
+	for _ in 0..<200_000 {
+		let r = next(state)
+		let key = (r % 5_000) as i64
+		if r % 3 == 0 {
+			if table.erase(key) {
+				erased += 1
+			}
+		} else {
+			table.add(key, 1, fn(a, b) { a + b })
+		}
+	}
+	let mut sum: u64 = 0
+	for pair in table.pairs() {
+		sum = sum.wrapping_add((pair.key as u64).wrapping_mul(pair.value as u64))
+	}
+	println(f"{table.items} keys, {erased} erased, checksum {sum}")
+	table.release()
+}
+
+fn main() throws {
+	let which = cli::args().nth(1) ?? "knuc"
+	if which == "churn" {
+		churn()
+	} else {
+		knuc()
+	}
+}

@@ -91,6 +91,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_pointer_operation_outside_unsafe(&mut self, what: &str, span: &Span) {
+        if self.inside_unsafe { return; }
+        self.findings.push(check_refusal("NK1143", span, format!("`{}` is an operation on a raw pointer, so it has to happen inside an `unsafe` block.", what), vec![String::from("Nothing checks where a raw pointer points, so every operation on one is marked where it happens."), String::from("Holding, storing and handing on a pointer is not an operation; taking, reading, writing, moving and casting one, and making and freeing raw memory, are.")], Some(format!("Write `unsafe {{ … }}` around the `{}`.", what))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn an_assume_outside_unsafe(&mut self, span: &Span) {
         if self.inside_unsafe { return; }
         self.findings.push(check_refusal("NK1294", span, String::from("`assume` is written only inside an `unsafe` block."), vec![String::from("An `assume` is a claim the program vouches for: the compiler takes it as a fact without a proof, and a build that removes checks does not check it."), String::from("`unsafe` marks the place that has to be right; `assert` is the claim that is proved or checked.")], Some(String::from("Write `unsafe { assume(…) }`, or `assert(…)` to have the claim checked."))));

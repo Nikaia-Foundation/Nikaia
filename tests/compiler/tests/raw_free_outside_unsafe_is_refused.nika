@@ -1,0 +1,6 @@
+use std::raw
+
+fn main() throws {
+	let p = unsafe { raw::alloc[i64](4) } ?? return
+	raw::free(p)
+}

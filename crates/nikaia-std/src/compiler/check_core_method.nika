@@ -799,6 +799,18 @@ fn check_core_method_called[H: CheckHost](
 	let outer_named: String? = state.flow.receiver_name?.clone()
 	state.flow.receiver_name = check_core_method_receiver_name(world, receiver)
 	state.a_door_that_is_not_written(on, written, span)
+	// **Every operation on a raw pointer is written inside `unsafe`**
+	// (ADR-pointers-v1 D2); `reading` only names the same address (D1).
+	match on {
+		Ty::Named { name: pointer, .. } if pointer == "raw::Pointer"
+			|| pointer == "raw::PointerMut" => {
+				if name != "reading" {
+					state.a_pointer_operation_outside_unsafe(f".{name}()", span)
+				}
+				state.facts.raw_methods.insert(id_of(expr) as i64, name.clone())
+			},
+		else => {},
+	}
 	// **`NK2203`, the method half** (ADR-288).
 	if state.inside_a_door {
 		match on {
