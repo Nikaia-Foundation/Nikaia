@@ -182,14 +182,14 @@ fn magnitude_add(a: &[u64], b: &[u64]) -> Vec<u64> {
         { let __nikaia_pushed = s2; unsafe { nikaia_std::proven::push(&mut sum, __nikaia_pushed) } };
         carry = o1 || o2;
     }
-    if carry { { let __nikaia_pushed = 1; unsafe { nikaia_std::proven::push(&mut sum, __nikaia_pushed) } }; }
+    if carry { { let __nikaia_pushed = 1u64; unsafe { nikaia_std::proven::push(&mut sum, __nikaia_pushed) } }; }
     sum
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 fn magnitude_add_in(a: &mut Vec<u64>, b: &[u64]) {
-    while (a.len() as i64) < b.len() as i64 { a.push(0); }
+    while (a.len() as i64) < b.len() as i64 { a.push(0u64); }
     let mut carry = false;
     for at in 0..a.len() as i64 {
         if !carry && ((at) as usize) >= b.len() { break; }
@@ -199,7 +199,7 @@ fn magnitude_add_in(a: &mut Vec<u64>, b: &[u64]) {
         { let __nikaia_stored = s2; unsafe { nikaia_std::proven::write(&mut *a, (at) as usize, __nikaia_stored) }; }
         carry = o1 || o2;
     }
-    if carry { a.push(1); }
+    if carry { a.push(1u64); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -219,7 +219,7 @@ fn magnitude_sub_in(a: &mut Vec<u64>, b: &[u64]) {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 fn magnitude_sub_from_in(a: &mut Vec<u64>, b: &[u64]) {
-    while (a.len() as i64) < b.len() as i64 { a.push(0); }
+    while (a.len() as i64) < b.len() as i64 { a.push(0u64); }
     let mut borrow = false;
     for at in 0..a.len() as i64 {
         let x: u64 = if ((at) as usize) < b.len() { *unsafe { nikaia_std::proven::read(&b, (at) as usize) } } else { 0u64 };
@@ -273,7 +273,7 @@ fn magnitude_sub(a: &[u64], b: &[u64]) -> Vec<u64> {
 fn magnitude_mul(a: &[u64], b: &[u64]) -> Vec<u64> {
     if a.is_empty() || b.is_empty() { return vec![]; }
     let mut product: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, b.len() as i64) }));
-    for _ in 0..unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, b.len() as i64) } { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut product, __nikaia_pushed) } }; }
+    for _ in 0..unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, b.len() as i64) } { { let __nikaia_pushed = 0u64; unsafe { nikaia_std::proven::push(&mut product, __nikaia_pushed) } }; }
     for i in 0..a.len() as i64 {
         let mut carry: u64 = 0u64;
         for j in 0..b.len() as i64 {
@@ -321,7 +321,7 @@ fn shifted_down(a: &[u64], by: u32) -> Vec<u64> {
 #[inline(always)]
 fn magnitude_div_digit(a: &[u64], d: u64) -> (Vec<u64>, u64) {
     let mut quotient: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(a.len() as i64));
-    for _ in 0..a.len() as i64 { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut quotient, __nikaia_pushed) } }; }
+    for _ in 0..a.len() as i64 { { let __nikaia_pushed = 0u64; unsafe { nikaia_std::proven::push(&mut quotient, __nikaia_pushed) } }; }
     let mut rest: u64 = 0u64;
     let mut at = a.len() as i64;
     while at > 0 {
@@ -344,7 +344,7 @@ fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
     let top = *nikaia_std::index::get(&v, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 1) }));
     let next = *nikaia_std::index::get(&v, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(n, 2) }));
     let mut quotient: Vec<u64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(m, 1) }));
-    for _ in 0..unsafe { nikaia_std::proven::add::<i64>(m, 1) } { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut quotient, __nikaia_pushed) } }; }
+    for _ in 0..unsafe { nikaia_std::proven::add::<i64>(m, 1) } { { let __nikaia_pushed = 0u64; unsafe { nikaia_std::proven::push(&mut quotient, __nikaia_pushed) } }; }
     let mut j = unsafe { nikaia_std::proven::add::<i64>(m, 1) };
     while j > 0 {
         j = unsafe { nikaia_std::proven::sub::<i64>(j, 1) };

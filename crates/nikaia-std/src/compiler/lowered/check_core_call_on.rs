@@ -1433,6 +1433,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     i = 0;
     for given in args.iter() {
         if entry == "or_insert_with" && i < expected.len() as i64 { state.a_lambdas_text_is_its_own(world, unsafe { nikaia_std::proven::read(&expected, (i) as usize) }, given); }
+        if i < expected.len() as i64 && an_integer_literal(given) {
+            let want: Ty = substitute(unsafe { nikaia_std::proven::read(&expected, (i) as usize) }, &bound);
+            if integer_named(&want).is_some() { state.constant_fits(world, given, Some(&want), span); }
+        }
         if i < expected.len() as i64 && state.text_literal(world, unsafe { nikaia_std::proven::read(&expected, (i) as usize) }, given, true).is_none() && i < found.len() as i64 {
             let by_map: Ty = nikaia_std::index::or(match bound.get("K") {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
