@@ -1425,6 +1425,21 @@ impl EmitState {
 			self.emit_expr(world, walk, out, host, value, depth, flow, inner)
 			walk.read_into = null
 			out.push(");")
+			// **A buffer bound to a nullable name keeps its hull** (Part I
+			// 2.3, #3405): the keep holds the text, and `let t: String? =
+			// made(w)` is the view of it in its `Some`.
+			let hulled = match self.facts.nullable_sites.get(at) {
+				null => false,
+				FactWrap::Constructor => true,
+				else => false,
+			}
+			// A text or bytes buffer is viewed in it, as a view of its own
+			// type is: `Some(&**t)`.
+			if hulled {
+				let viewed = (kept.put ?? "").contains(".put_viewed")
+				let view = if viewed { f"&**{local}" } else { local.clone() }
+				out.push(f" let {mut_word}{local} = Some({view});")
+			}
 			return
 		}
 		// **A name assigned held views whole holds its first value too**
