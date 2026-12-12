@@ -2914,6 +2914,12 @@ fn check_core_flow_try_catch[H: CheckHost](
 		state.facts.owned_catches.insert(node_key(guarded_expr))
 		return value
 	}
+	// **A guarded value that never arrives** (ADR-never-v1): `t.join()` of a
+	// task that only panics is `never`, so the only value the `catch` hands
+	// back is the block's, as the other arm of an `if` beside a `never` arm.
+	if answers.is_never() && !state.block_leaves(world, handler) {
+		return value
+	}
 	if state.block_leaves(world, handler) || value.is_open() || value.fits(answers) {
 		// **A type not yet known beside text of its own** (ADR-text-representation-v2 D4): the
 		// body of a lambda ending in a text literal is a view, the
