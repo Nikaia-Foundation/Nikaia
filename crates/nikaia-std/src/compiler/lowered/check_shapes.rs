@@ -208,6 +208,7 @@ impl CheckState {
         let called = match expr {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
                 Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+                Expr::Path(segments, _) => check_core_call_joined(world, segments),
                 _ => String::from(""),
             } },
             _ => String::from(""),

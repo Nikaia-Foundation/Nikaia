@@ -323,6 +323,8 @@ impl CheckState {
 		let called = match expr {
 			Expr::Call { func, .. } => match func {
 				Expr::Variable(name, _) => world.words.resolve(name).clone(),
+				// `process::exit(2)` (ADR-never-v1 D8).
+				Expr::Path(segments, _) => check_core_call_joined(world, segments),
 				else => "",
 			},
 			else => "",

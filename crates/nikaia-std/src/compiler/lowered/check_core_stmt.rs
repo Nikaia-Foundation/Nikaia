@@ -2838,6 +2838,24 @@ pub(crate) fn check_core_stmt_emit<H: CheckHost>(state: &mut CheckState, world: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_leaves_as(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, ty: &Ty) -> String {
+    match stmt {
+        Stmt::Return(..) => String::from("`return`"),
+        Stmt::While { cond, body } => if a_true_literal(cond) && !breaks(body, world.words) { String::from("`while true`") } else { String::from("") },
+        Stmt::Expr(value) => if !ty.is_never() { String::from("") } else {
+            match value {
+                Expr::Throw(..) => String::from("`throw`"),
+                Expr::Call { .. } | Expr::MethodCall { .. } => String::from("a call that never comes back"),
+                Expr::If { .. } | Expr::Match { .. } => String::from("a statement every branch of which leaves"),
+                _ => String::from(""),
+            }
+        },
+        _ => String::from(""),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_is_a_jump(stmt: &Stmt) -> bool { matches!(stmt, Stmt::Break | Stmt::Continue) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -3171,7 +3189,11 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
         state.flow.statement_changes.insert(stmt.span.start as i64, (stmt.span.end as i64, changes_from, state.flow.changes_bound.len() as i64));
         state.coalesces_not_lent_are_taken(world);
         state.failing_cleanups_bound();
-        if at < last && check_core_stmt_is_a_jump(&stmt.node) { state.nothing_follows_a_jump(&stmt.node, &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })).span); }
+        if at < last && check_core_stmt_is_a_jump(&stmt.node) { state.nothing_follows_a_jump(&stmt.node, &nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })).span); } else if at < last {
+            let leaves = check_core_stmt_leaves_as(world, &stmt.node, &ty);
+            let a_return_next = matches!(nikaia_std::index::get(&block.stmts, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })).node, Stmt::Return(..));
+            if leaves != "" && !(leaves == "`while true`" && a_return_next) { state.nothing_follows_a_leave(&leaves, &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }.span); }
+        }
         if at == last { tail = ty; }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }

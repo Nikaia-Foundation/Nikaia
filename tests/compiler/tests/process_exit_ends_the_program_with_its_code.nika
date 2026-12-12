@@ -1,5 +1,7 @@
 // `process::exit(code)` ends the program with that code, after what it
-// printed (#2215; it was a Rust test of `process.rs`).
+// printed (#2215; it was a Rust test of `process.rs`). The `println` after it
+// sits behind an `if`: one right after the call would never run, and is
+// refused (ADR-never-v1 D10).
 use std::env
 use std::fs
 use std::process
@@ -13,7 +15,7 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    fs::write("ends.nika", tmp, "use std::process\n\nfn main() throws {\n    println(\"before\")\n    process::exit(3)\n    println(\"after\")\n}\n")
+    fs::write("ends.nika", tmp, "use std::process\n\nfn main() throws {\n    println(\"before\")\n    let code = 3\n    if code > 0 {\n        process::exit(code)\n    }\n    println(\"after\")\n}\n")
     let out = process::run(toolchain(), ["run", "ends.nika"]; dir: tmp.path().to_text())
     println(f"exit {out.code}")
     print(out.stdout)

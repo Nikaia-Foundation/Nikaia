@@ -129,7 +129,6 @@ pub(crate) fn check_core_comptime_value_below(world: &CheckWorld<'_, '_, '_, '_,
         BuildValue::Variant { ty, .. } => { return Some(nikaia_std::block::Text::from(ty.to_string())); },
         BuildValue::Constant { constructor, .. } => { return constructed(constructor); },
     }
-    None
 }
 
 pub(crate) fn check_core_comptime_items(evaluated: Option<&BuildValue>) -> Vec<BuildValue> {

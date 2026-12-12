@@ -1,0 +1,70 @@
+// A statement after one that leaves the block on every path is never
+// reached and is refused (ADR-never-v1 D10, `NK1133`): after a `return`,
+// a `throw`, a call that never comes back, a `match` every arm of which
+// leaves. The `return` after a `while true` nothing leaves stays legal
+// (ADR-276 D6), and a `while true` left by a `?? break` is no such loop.
+struct Bad {
+    why: String,
+}
+
+impl Error for Bad {
+    fn message(self) -> String {
+        return f"{self.why}"
+    }
+}
+
+fn stop() -> never {
+    panic("stop")
+}
+
+fn after_return(n: i64) -> i64 {
+    return n
+    return n + 1
+}
+
+fn after_throw(n: i64) -> i64 throws {
+    throw Bad { why: f"{n}" }
+    return n
+}
+
+fn after_a_call(n: i64) -> i64 {
+    stop()
+    return n
+}
+
+fn after_a_match(n: i64) -> i64 {
+    match n {
+        0 => return 0,
+        else => return 1,
+    }
+    return n
+}
+
+fn find(n: i64) -> i64? {
+    if n > 0 { return n }
+    return null
+}
+
+fn legal(n: i64) -> i64 {
+    let mut i = n
+    while true {
+        i += 1
+        if i > 10 {
+            return i
+        }
+    }
+    return 0
+}
+
+fn left_by_a_coalesce(n: i64) -> i64 {
+    let mut i = n
+    while true {
+        let got = find(i) ?? break
+        i = got - 1
+    }
+    return i
+}
+
+fn main() throws {
+    println(after_return(1))
+}
