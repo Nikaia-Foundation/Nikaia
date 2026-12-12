@@ -60,7 +60,9 @@ fn main() throws {
     let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
     if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
     let rust = fs::read_to_string("p.rs", tmp)
-    println(f"sized before the loop: {rust.matches(".reserve(").count()}")
+    // A list placed in the block makes its room there: `reserve_in` (ADR-327 D19).
+    let sized = rust.matches(".reserve(").count() + rust.matches(".reserve_in(").count()
+    println(f"sized before the loop: {sized}")
     let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
     println(ran.stdout.trim())
     println(ran.stderr.trim())

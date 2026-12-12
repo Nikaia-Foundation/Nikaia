@@ -67,7 +67,7 @@ pub(crate) fn names_listed(names: &[String]) -> String {
     if names.is_empty() { return String::from("no fields"); }
     if names.len() == 1 { return format!("`{}`", *unsafe { nikaia_std::proven::read(&names, (0) as usize) }); }
     let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for k in 0..unsafe { nikaia_std::proven::sub::<i64>(names.len() as i64, 1) } { rest.push(format!("`{}`", *unsafe { nikaia_std::proven::read(&names, (k) as usize) })); }
+    for k in 0..unsafe { nikaia_std::proven::sub::<i64>(names.len() as i64, 1) } { rest.push_in(format!("`{}`", *unsafe { nikaia_std::proven::read(&names, (k) as usize) }), nikaia_std::block::place::Block); }
     format!("{} and `{}`", nikaia_std::block::Text::from(rest.join(", ")), *unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) })
 }
 

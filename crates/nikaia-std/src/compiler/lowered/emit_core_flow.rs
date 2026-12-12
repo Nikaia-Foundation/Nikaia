@@ -207,7 +207,7 @@ impl EmitState {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at: i64 = 0;
             for name in names.iter() {
-                if *unsafe { nikaia_std::proven::read(&given, (at) as usize) } == "_" { written.push(format!("{}{}", lead, name)); } else { written.push(format!("{}{}: {}", lead, name, *unsafe { nikaia_std::proven::read(&given, (at) as usize) })); }
+                if *unsafe { nikaia_std::proven::read(&given, (at) as usize) } == "_" { written.push_in(format!("{}{}", lead, name), nikaia_std::block::place::Block); } else { written.push_in(format!("{}{}: {}", lead, name, *unsafe { nikaia_std::proven::read(&given, (at) as usize) }), nikaia_std::block::place::Block); }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
@@ -215,7 +215,7 @@ impl EmitState {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at = 0;
             for name in names.iter() {
-                if self.facts.copied_item_params.contains(&(node_key(node), at)) { written.push(format!("&{}", name)); } else if self.facts.copied_mut_item_params.contains(&(node_key(node), at)) { written.push(format!("&mut {}", name)); } else { written.push(nikaia_std::block::Text::from(name.to_string())); }
+                if self.facts.copied_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&{}", name), nikaia_std::block::place::Block); } else if self.facts.copied_mut_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&mut {}", name), nikaia_std::block::place::Block); } else { written.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
                 at += 1;
             }
             out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
@@ -296,7 +296,7 @@ impl EmitState {
             let p = *p;
             let name = nikaia_std::block::Text::from((*nikaia_std::index::get(&spelled, (k) as usize)).to_string());
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-            if mutable.contains(&p) { bound.push(format!("mut {}", name)); } else { bound.push(name); }
+            if mutable.contains(&p) { bound.push_in(format!("mut {}", name), nikaia_std::block::place::Block); } else { bound.push_in(name, nikaia_std::block::place::Block); }
         }
         out.push(&format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(bound.join(", "))));
         let mut changed: Vec<winnow_grammar::Symbol> = vec![];
@@ -901,10 +901,10 @@ impl EmitState {
                 #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut i = 0;
-                names.reserve(parts.iter().size_hint().0); for either in parts.iter() {
+                names.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for either in parts.iter() {
                     let either = nikaia_std::num::value(either);
-                    names.push(format!("__nikaia_part_{}", i));
-                    if either { made.push(format!("__nikaia_part_{}.into()", i)); } else { made.push(format!("__nikaia_part_{}", i)); }
+                    names.push_in(format!("__nikaia_part_{}", i), nikaia_std::block::place::Block);
+                    if either { made.push_in(format!("__nikaia_part_{}.into()", i), nikaia_std::block::place::Block); } else { made.push_in(format!("__nikaia_part_{}", i), nikaia_std::block::place::Block); }
                     i += 1;
                 }
                 let bound = nikaia_std::block::Text::from(names.join(", "));

@@ -16,7 +16,7 @@ pub fn refusal(code: &str, span: Span, message: String, notes: Vec<String>, help
 
 pub fn findings_report(findings: &[CheckFinding], source: &str, path: &str) -> String {
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    lines.reserve(findings.iter().size_hint().0); for finding in findings.iter() {
+    lines.reserve_in(findings.iter().size_hint().0, nikaia_std::block::place::Block); for finding in findings.iter() {
         if finding.severity != CheckSeverity::Warning { continue; }
         let mut end = finding.span.start as i64;
         if end > source.as_bytes().len() as i64 { end = source.as_bytes().len() as i64; }
@@ -25,7 +25,7 @@ pub fn findings_report(findings: &[CheckFinding], source: &str, path: &str) -> S
             let c = nikaia_std::num::value(c);
             if c == b'\x0a' { line = line + 1; }
         }
-        lines.push(format!("  {}:{}  {}  {}\n", path, line, finding.code, nikaia_std::block::Text::from(finding.message.replace("\n", " "))));
+        lines.push_in(format!("  {}:{}  {}  {}\n", path, line, finding.code, nikaia_std::block::Text::from(finding.message.replace("\n", " "))), nikaia_std::block::place::Block);
     }
     let mut out = format!("findings in {}: {}\n", path, lines.len() as i64);
     for each in lines.iter() { out.push_str(each); }

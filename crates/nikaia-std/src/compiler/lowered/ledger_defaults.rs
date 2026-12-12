@@ -46,7 +46,7 @@ pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &winnow_grammar
     let found = match ld_type_named(ledger, library, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut position: i64 = 0;
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    written.reserve(found.fields.iter().size_hint().0); for field in found.fields.iter() {
+    written.reserve_in(found.fields.iter().size_hint().0, nikaia_std::block::place::Block); for field in found.fields.iter() {
         let mut value: String = String::from("");
         if field.default.is_empty() {
             if ((position) as usize) >= attribute.args.len() { return None; }
@@ -61,7 +61,7 @@ pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &winnow_grammar
             }
             if given >= 0 { value = match ld_argument_text(ledger, library, words, &field.ty, &nikaia_std::index::get(&attribute.config, nikaia_std::index::at(given)).value, &mut *computed) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else { value = nikaia_std::block::Text::from(field.default.to_string()); }
         }
-        written.push(format!("{}: {}", field.name, value));
+        written.push_in(format!("{}: {}", field.name, value), nikaia_std::block::place::Block);
     }
     let joined = nikaia_std::block::Text::from(written.join(", "));
     Some(format!("{} {{ {} }}", name, joined))
@@ -129,7 +129,7 @@ pub(crate) fn write_result_sources(ledger: &mut Ledger, units: i64, package: &mu
             for kept in stored(unit, &ledger, &shared) { fresh.insert(kept.key, kept.stores); }
         }
         let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        keys.reserve(ledger.functions.iter().size_hint().0); for (key, _) in ledger.functions.iter() { keys.push(nikaia_std::block::Text::from(key.to_string())); }
+        keys.reserve_in(ledger.functions.iter().size_hint().0, nikaia_std::block::place::Turn); for (key, _) in ledger.functions.iter() { keys.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Turn); }
         for key in keys.iter() {
             let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
             contract.stores = nikaia_std::index::or(fresh.remove(nikaia_std::index::as_text(&key)), || vec![].into());

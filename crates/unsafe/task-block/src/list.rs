@@ -442,6 +442,55 @@ impl<T> List<T> {
         }
     }
 
+    /// **Put `item` at `at`, its room made at the place the build tells**
+    /// (D19), or the task ends (D6).
+    #[inline]
+    #[track_caller]
+    pub fn insert_in(&mut self, at: usize, item: T, place: impl Place) {
+        self.reserve_in(1, place);
+        self.items_mut().insert(at, item);
+    }
+
+    /// **`extend`, its room made at the place the build tells** (D19): as
+    /// many as the items' lower bound; a growth past it asks the address,
+    /// which the room made answers with the same place.
+    #[inline]
+    #[track_caller]
+    pub fn extend_in<I: IntoIterator>(&mut self, items: I, place: impl Place)
+    where
+        Self: Extend<I::Item>,
+    {
+        let items = items.into_iter();
+        self.reserve_in(items.size_hint().0, place);
+        self.extend(items);
+    }
+
+    /// **[`List::extend_from_slice`], its room made at the place the build
+    /// tells** (D19).
+    #[inline]
+    #[track_caller]
+    pub fn extend_from_slice_in(&mut self, run: &[T], place: impl Place)
+    where
+        T: Clone,
+    {
+        self.reserve_in(run.len(), place);
+        self.extend_from_slice(run);
+    }
+
+    /// **[`List::resize`], its room made at the place the build tells**
+    /// (D19).
+    #[inline]
+    #[track_caller]
+    pub fn resize_in(&mut self, len: usize, item: T, place: impl Place)
+    where
+        T: Clone,
+    {
+        if len > self.len() {
+            self.reserve_in(len - self.len(), place);
+        }
+        self.resize(len, item);
+    }
+
     /// The last element, taken out.
     #[inline]
     pub fn pop(&mut self) -> Option<T> {

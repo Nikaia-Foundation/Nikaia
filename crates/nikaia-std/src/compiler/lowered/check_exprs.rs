@@ -152,8 +152,8 @@ impl CheckState {
                 let mut index: i64 = 0;
                 while index < parts.len() as i64 {
                     let letter = check_exprs_part_name(index);
-                    holes.push(format!("`{{{}}}`", letter));
-                    names.push(letter);
+                    holes.push_in(format!("`{{{}}}`", letter), nikaia_std::block::place::Block);
+                    names.push_in(letter, nikaia_std::block::place::Block);
                     index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
                 }
                 let pattern = nikaia_std::block::Text::from(names.join(", "));
@@ -205,14 +205,14 @@ impl CheckState {
                 let mut an_enum = is_enum;
                 if is_struct {
                     let own_fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
-                    fields.reserve(own_fields.iter().size_hint().0); for field in own_fields.iter() { fields.push(nikaia_std::block::Text::from(field.name.to_string())); }
+                    fields.reserve_in(own_fields.iter().size_hint().0, nikaia_std::block::place::Block); for field in own_fields.iter() { fields.push_in(nikaia_std::block::Text::from(field.name.to_string()), nikaia_std::block::place::Block); }
                 } else if from_a_package {
                     let contract = match package_type { Some(__nikaia_value) => __nikaia_value, None => return };
-                    for field in contract.fields.iter() { if field.public { fields.push(nikaia_std::block::Text::from(field.name.to_string())); } }
+                    for field in contract.fields.iter() { if field.public { fields.push_in(nikaia_std::block::Text::from(field.name.to_string()), nikaia_std::block::place::Block); } }
                     an_enum = !contract.variants.is_empty();
                 } else if !is_enum {
                     let contract = match world.own.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
-                    fields.reserve(contract.fields.iter().size_hint().0); for field in contract.fields.iter() { fields.push(nikaia_std::block::Text::from(field.name.to_string())); }
+                    fields.reserve_in(contract.fields.iter().size_hint().0, nikaia_std::block::place::Block); for field in contract.fields.iter() { fields.push_in(nikaia_std::block::Text::from(field.name.to_string()), nikaia_std::block::place::Block); }
                     an_enum = !contract.variants.is_empty();
                 }
                 if an_enum {
@@ -228,7 +228,7 @@ impl CheckState {
                         if printed { help = format!("Print `f\"{{{}:?}}\"` for its debug form.", shown); }
                     } else {
                         let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                        holes.reserve(fields.iter().size_hint().0); for field in fields.iter() { holes.push(format!("`{{{}.{}}}`", shown, field)); }
+                        holes.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for field in fields.iter() { holes.push_in(format!("`{{{}.{}}}`", shown, field), nikaia_std::block::place::Block); }
                         let listed = nikaia_std::block::Text::from(holes.join(", "));
                         help = format!("Write its fields in holes of their own: {}.", listed);
                         if printed { help = format!("Print its fields in holes of an `f\"…\"`: {}.", listed); }

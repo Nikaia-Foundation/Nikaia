@@ -755,7 +755,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
                     let mut p: i64 = 0;
                     while p < held.len() as i64 {
                         if check_core_args_plain_name(unsafe { nikaia_std::proven::read(&gave, (p) as usize) }) == "String" && check_core_args_plain_name(unsafe { nikaia_std::proven::read(&held, (p) as usize) }) != "String" {
-                            built.push(p);
+                            built.push_in(p, nikaia_std::block::place::Block);
                             parts.push(text.clone());
                         } else { parts.push((*unsafe { nikaia_std::proven::read(&held, (p) as usize) }).clone()); }
                         p = unsafe { nikaia_std::proven::add::<i64>(p, 1) };
@@ -767,7 +767,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
         },
         _ => {
             if check_core_args_plain_name(&given) == "String" && check_core_args_plain_name(&element) != "String" {
-                built.push(-1);
+                built.push_in(-1, nikaia_std::block::place::Block);
                 retyped = text.clone();
             }
         },
@@ -2037,10 +2037,10 @@ pub(crate) fn check_core_call_on_parameters_in(state: &CheckState, ty: &Ty) -> c
         match one {
             Ty::Named { ref name, ref args, .. } => {
                 if args.is_empty() && state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); }
-                stack.reserve(args.iter().size_hint().0); for arg in args.iter() { stack.push(arg.clone()); }
+                stack.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { stack.push_in(arg.clone(), nikaia_std::block::place::Block); }
             },
-            Ty::Tuple(ref parts) => { stack.reserve(parts.iter().size_hint().0); for part in parts.iter() { stack.push(part.clone()); } },
-            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); stack.push(inner.clone()); },
+            Ty::Tuple(ref parts) => { stack.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() { stack.push_in(part.clone(), nikaia_std::block::place::Block); } },
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); stack.push_in(inner.clone(), nikaia_std::block::place::Block); },
             _ => { },
         }
     }

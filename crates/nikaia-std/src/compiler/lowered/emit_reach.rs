@@ -118,9 +118,9 @@ pub(crate) fn reach_edges_of(words: &winnow_grammar::InternerContext, aliases: &
                     Expr::Variable(name, _) => { let name = *name; reach_note(aliases, pausing, by_last, &nikaia_std::block::Text::from(words.resolve(name).to_string()), &mut out); },
                     Expr::Path(segments, _) => {
                         let mut joined: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                        joined.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
+                        joined.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Turn); for segment in segments.iter() {
                             let segment = *segment;
-                            joined.push(nikaia_std::block::Text::from(words.resolve(segment).to_string()));
+                            joined.push_in(nikaia_std::block::Text::from(words.resolve(segment).to_string()), nikaia_std::block::place::Turn);
                         }
                         reach_note(aliases, pausing, by_last, &nikaia_std::block::Text::from(joined.join("::")), &mut out);
                     },
@@ -191,14 +191,14 @@ pub(crate) fn code_on_a_cycle(graph: &collections::BTreeMap<String, collections:
     if !reach_runs_code(own) { return false; }
     if !graph.contains_key(nikaia_std::index::as_text(&key)) { return false; }
     #[allow(unused_mut)] let mut pending: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for first in reach_set_for(graph, key) { pending.push(first); }
+    for first in reach_set_for(graph, key) { pending.push_in(first, nikaia_std::block::place::Block); }
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut pending = pending;
     let mut at: i64 = 0;
     while ((at) as usize) < pending.len() {
         let next = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pending, (at) as usize) }).to_string());
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         if next == key { return true; }
-        if seen.insert(nikaia_std::block::Text::from(next.to_string())) { for then in reach_set_for(graph, &next) { pending.push(then); } }
+        if seen.insert(nikaia_std::block::Text::from(next.to_string())) { for then in reach_set_for(graph, &next) { pending.push_in(then, nikaia_std::block::place::Block); } }
     }
     false
 }

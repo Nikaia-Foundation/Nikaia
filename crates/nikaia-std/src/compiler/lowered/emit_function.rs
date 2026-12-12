@@ -322,7 +322,7 @@ impl EmitState {
                                 let mut carrying: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
                                 let mut at: i64 = 0;
                                 for each in args.iter() {
-                                    if self.carries_a_view(world, &each.ty) { carrying.push(at); }
+                                    if self.carries_a_view(world, &each.ty) { carrying.push_in(at, nikaia_std::block::place::Block); }
                                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                                 }
                                 if carrying.len() == 1 {
@@ -451,7 +451,7 @@ impl EmitState {
                 let receiver_is_shared = receiver.is_none() || !nikaia_std::list::contains(&named, &"self") || nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false) && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
                 if has_borrows && plain_signature && named.len() >= 2 && receiver_is_shared && !has_kept && source_at.is_none() {
                     let mut wanted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                    for each in named.iter() { if receiver.is_none() || each != "self" { wanted.push(nikaia_std::block::Text::from(each.to_string())); } }
+                    for each in named.iter() { if receiver.is_none() || each != "self" { wanted.push_in(nikaia_std::block::Text::from(each.to_string()), nikaia_std::block::place::Block); } }
                     let mut found: Vec<i64> = vec![];
                     for each in wanted.iter() {
                         let mut position: Option<i64> = None;
@@ -557,9 +557,9 @@ impl EmitState {
                     let lent_run = any && (self.emit_fn_changes(&key, &emit_text(world, each.name)) || self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(at, recv) }));
                     runs.push(lent_run);
                     if any && !lent_run {
-                        lengths.push(format!("__NIKAIA_N{}", at));
-                        open.push(format!("const __NIKAIA_N{}: usize", at));
-                    } else { lengths.push(String::from("")); }
+                        lengths.push_in(format!("__NIKAIA_N{}", at), nikaia_std::block::place::Block);
+                        open.push_in(format!("const __NIKAIA_N{}: usize", at), nikaia_std::block::place::Block);
+                    } else { lengths.push_in(String::from(""), nikaia_std::block::place::Block); }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
                 let on_a_cycle = code_on_a_cycle(&self.code_cycle_graph, &self.own_contracts, &key);
@@ -793,7 +793,7 @@ impl EmitState {
                 let weighed = self.facts.weighed_of(&key);
                 if !a_copy && !weighed.is_empty() {
                     let mut clauses: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                    clauses.reserve(weighed.iter().size_hint().0); for each in weighed.iter() { clauses.push(format!("{}: nikaia_std::block::DeepSize", each)); }
+                    clauses.reserve_in(weighed.iter().size_hint().0, nikaia_std::block::place::Block); for each in weighed.iter() { clauses.push_in(format!("{}: nikaia_std::block::DeepSize", each), nikaia_std::block::place::Block); }
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));
                     ret = format!("{} where {}", ret, joined);
                 }

@@ -28,33 +28,33 @@ pub(crate) fn rust_value(value: &BuildValue, float_text: &mut dyn FnMut(f64) -> 
         BuildValue::Variant { ty, variant, payload } => {
             if payload.is_empty() { return Some(format!("{}::{}", variant_path(ty), variant)); }
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            written.reserve(payload.iter().size_hint().0); for held in payload.iter() {
+            written.reserve_in(payload.iter().size_hint().0, nikaia_std::block::place::Block); for held in payload.iter() {
                 let text = match rust_value(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push(text);
+                written.push_in(text, nikaia_std::block::place::Block);
             }
             return Some(format!("{}::{}({})", variant_path(ty), variant, nikaia_std::block::Text::from(written.join(", "))));
         },
         BuildValue::Struct { name, fields } => {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            written.reserve(fields.iter().size_hint().0); for (field, held) in fields.iter() {
+            written.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, held) in fields.iter() {
                 let text = match rust_value(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push(format!("{}: {}", field, text));
+                written.push_in(format!("{}: {}", field, text), nikaia_std::block::place::Block);
             }
             return Some(format!("{} {{ {} }}", name, nikaia_std::block::Text::from(written.join(", "))));
         },
         BuildValue::List(items) => {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            written.reserve(items.iter().size_hint().0); for held in items.iter() {
+            written.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for held in items.iter() {
                 let text = match rust_value(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push(text);
+                written.push_in(text, nikaia_std::block::place::Block);
             }
             return Some(format!("[{}]", nikaia_std::block::Text::from(written.join(", "))));
         },
         BuildValue::Constant { constructor, parts } => {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            written.reserve(parts.iter().size_hint().0); for held in parts.iter() {
+            written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for held in parts.iter() {
                 let text = match rust_value(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push(text);
+                written.push_in(text, nikaia_std::block::place::Block);
             }
             return Some(format!("{}({})", constructor, nikaia_std::block::Text::from(written.join(", "))));
         },
@@ -323,19 +323,19 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
             }
             let some_held: Option<Ty> = Some(held.clone());
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            written.reserve(items.iter().size_hint().0); for item in items.iter() {
+            written.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
                 let text = match written_below(state, world, item, (some_held).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push(text);
+                written.push_in(text, nikaia_std::block::place::Block);
             }
             return Some(format!("{}[{}]", borrow, nikaia_std::block::Text::from(written.join(", "))));
         },
         BuildValue::Struct { name, fields } => {
             let declared = state.fields_of(world, name);
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            written.reserve(fields.iter().size_hint().0); for (field, held) in fields.iter() {
+            written.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, held) in fields.iter() {
                 let field_want = const_field_type((declared).as_ref(), field);
                 let text = match written_below(state, world, held, (field_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push(format!("{}: {}", field, text));
+                written.push_in(format!("{}: {}", field, text), nikaia_std::block::place::Block);
             }
             return Some(format!("{} {{ {} }}", name, nikaia_std::block::Text::from(written.join(", "))));
         },
@@ -344,10 +344,10 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
             let declared = nikaia_std::index::or(payloads(ty, variant), || vec![].into());
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at: i64 = 0;
-            written.reserve(payload.iter().size_hint().0); for held in payload.iter() {
+            written.reserve_in(payload.iter().size_hint().0, nikaia_std::block::place::Block); for held in payload.iter() {
                 let part_want = nth_type(&declared, at);
                 let text = match written_below(state, world, held, (part_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push(text);
+                written.push_in(text, nikaia_std::block::place::Block);
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             return Some(format!("{}::{}({})", variant_path(ty), variant, nikaia_std::block::Text::from(written.join(", "))));
@@ -411,21 +411,21 @@ impl CheckState {
             seen.insert(nikaia_std::block::Text::from(key.to_string()), at);
             keys.push(nikaia_std::block::Text::from(key.to_string()));
             let text = match written_below(self, world, unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, (some_held).as_ref(), &mut *payloads, &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return no_table(false) };
-            values.push(format!("{}{}", borrow, text));
+            values.push_in(format!("{}{}", borrow, text), nikaia_std::block::place::Block);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let table = match build(&keys) { Some(__nikaia_value) => __nikaia_value, None => return no_table(false) };
         #[allow(unused_mut)] let mut disps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        disps.reserve(table.disps.iter().size_hint().0); for (d1, d2) in table.disps.iter() {
+        disps.reserve_in(table.disps.iter().size_hint().0, nikaia_std::block::place::Block); for (d1, d2) in table.disps.iter() {
             let d1 = nikaia_std::num::value(d1);let d2 = nikaia_std::num::value(d2);
-            disps.push(format!("({}, {})", d1, d2));
+            disps.push_in(format!("({}, {})", d1, d2), nikaia_std::block::place::Block);
         }
         #[allow(unused_mut)] let mut written_keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut disps = disps;
-        written_keys.reserve(table.keys.iter().size_hint().0); for key in table.keys.iter() { written_keys.push(format!("\"{}\"", as_a_literal(key))); }
+        written_keys.reserve_in(table.keys.iter().size_hint().0, nikaia_std::block::place::Block); for key in table.keys.iter() { written_keys.push_in(format!("\"{}\"", as_a_literal(key)), nikaia_std::block::place::Block); }
         let mut written_values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values; #[allow(unused_mut, clippy::redundant_locals)] let mut disps = disps; #[allow(unused_mut, clippy::redundant_locals)] let mut written_keys = written_keys;
-        written_values.reserve(table.order.iter().size_hint().0); for place in table.order.iter() {
+        written_values.reserve_in(table.order.iter().size_hint().0, nikaia_std::block::place::Block); for place in table.order.iter() {
             let place = nikaia_std::num::value(place);
-            written_values.push(nikaia_std::block::Text::from((*nikaia_std::index::get(&values, nikaia_std::index::at(place))).to_string()));
+            written_values.push_in(nikaia_std::block::Text::from((*nikaia_std::index::get(&values, nikaia_std::index::at(place))).to_string()), nikaia_std::block::place::Block);
         }
         CheckTable { found: true, below: format!("Fixed<{}>", value_below), written: format!("Fixed::new({}, &[{}], &[{}], &[{}])", table.seed, nikaia_std::block::Text::from(disps.join(", ")), nikaia_std::block::Text::from(written_keys.join(", ")), nikaia_std::block::Text::from(written_values.join(", "))), said: false }
     }

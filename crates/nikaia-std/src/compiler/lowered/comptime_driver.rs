@@ -120,7 +120,7 @@ pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &st
     for c in rust.chars() {
         let code = c as i64;
         if code < 128 { byte += 1; } else if code < 2048 { byte += 2; } else if code < 65536 { byte += 3; } else { byte += 4; }
-        if c == '\n' { starts.push(byte); }
+        if c == '\n' { starts.push_in(byte, nikaia_std::block::place::Block); }
     }
     let mut placed: collections::BTreeMap<i64, CrRow> = collections::BTreeMap::new();
     let moved = cr_lines(&main) - cr_lines(&nikaia_std::block::Text::from({ let (__nikaia_start, __nikaia_end) = nikaia_std::text::between_bytes(opened.start, close.end); unsafe { nikaia_std::proven::text_cut(&rust, __nikaia_start, __nikaia_end) } }.to_string()));

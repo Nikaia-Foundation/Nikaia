@@ -81,7 +81,7 @@ pub(crate) fn declared_errors(words: &winnow_grammar::InternerContext, items: &[
 
 pub(crate) fn sum_name(members: &[String]) -> String {
     let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    spelled.reserve(members.iter().size_hint().0); for member in members.iter() { spelled.push(nikaia_std::block::Text::from(member.replace("::", "_"))); }
+    spelled.reserve_in(members.iter().size_hint().0, nikaia_std::block::place::Block); for member in members.iter() { spelled.push_in(nikaia_std::block::Text::from(member.replace("::", "_")), nikaia_std::block::place::Block); }
     format!("__NikaiaThrows_{}", nikaia_std::block::Text::from(spelled.join("__")))
 }
 
@@ -129,14 +129,14 @@ pub(crate) fn member_of(words: &winnow_grammar::InternerContext, declared: &coll
     }
     if path.len() < 2 { return None; }
     let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    whole.reserve(path.iter().size_hint().0); for symbol in path.iter() {
+    whole.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
         let symbol = *symbol;
-        whole.push(nikaia_std::block::Text::from(words.resolve(symbol).to_string()));
+        whole.push_in(nikaia_std::block::Text::from(words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
     }
     let written = nikaia_std::block::Text::from(whole.join("::"));
     if error_kind_known(declared, library, own, &written) != 0 { return Some(written); }
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string())); }
+    for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push_in(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
     let member = nikaia_std::block::Text::from(parts.join("::"));
     if error_kind_known(declared, library, own, &member) == 0 { return None; }
     Some(member)

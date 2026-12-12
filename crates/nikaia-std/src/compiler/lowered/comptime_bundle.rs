@@ -282,10 +282,10 @@ pub(crate) async fn comptime_bundle_run_fingerprint<H: ComptimeBundleHost>(host:
         for line in manifest.lines() {
             match comptime_bundle_path_dependency(line) {
                 None => { },
-                Some(named) => { crates.push(nikaia_std::fs::path::join(&(root), std::path::Path::new(&(named)))); },
+                Some(named) => { crates.push_in(nikaia_std::fs::path::join(&(root), std::path::Path::new(&(named))), nikaia_std::block::place::Block); },
             }
         }
-        pending.push(root);
+        pending.push_in(root, nikaia_std::block::place::Block);
     }
     loop {
         let dir = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -302,7 +302,7 @@ pub(crate) async fn comptime_bundle_run_fingerprint<H: ComptimeBundleHost>(host:
                 Err(_error) => { continue; },
             };
             if meta.is_dir() {
-                pending.push(path);
+                pending.push_in(path, nikaia_std::block::place::Block);
                 continue;
             }
             count += 1;
@@ -453,21 +453,21 @@ pub(crate) fn comptime_bundle_bundle_dir<H: ComptimeBundleHost>(flavour: &Compti
 
 pub(crate) fn comptime_bundle_stamp_of(dylib: &std::path::Path, rlibs: &[(String, fs::Path)], libdir: &std::path::Path) -> Result<String, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
     let mut files: Vec<fs::Path> = nikaia_std::block::List::from_array_in([nikaia_std::fs::path::clone(&(dylib))], nikaia_std::block::place::Block);
-    files.reserve(rlibs.iter().size_hint().0); for (_, rlib) in rlibs.iter() { files.push(nikaia_std::fs::path::clone(&(rlib))); }
+    files.reserve_in(rlibs.iter().size_hint().0, nikaia_std::block::place::Block); for (_, rlib) in rlibs.iter() { files.push_in(nikaia_std::fs::path::clone(&(rlib)), nikaia_std::block::place::Block); }
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    lines.reserve(files.iter().size_hint().0); for file in files.iter() {
+    lines.reserve_in(files.iter().size_hint().0, nikaia_std::block::place::Block); for file in files.iter() {
         let meta = match fs::metadata(file, &fs::Root::Anywhere) {
             Ok(value) => value,
             Err(error) => { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("{}: {}", nikaia_std::fs::path::display(&(file)), error)), &"comptime_bundle_stamp_of")) },
         };
-        lines.push(format!("{}:{}:{}", nikaia_std::fs::path::display(&(file)), meta.len() as i64, meta.modified().in_nanos()));
+        lines.push_in(format!("{}:{}:{}", nikaia_std::fs::path::display(&(file)), meta.len() as i64, meta.modified().in_nanos()), nikaia_std::block::place::Block);
     }
     let std_dir = match fs::metadata(libdir, &fs::Root::Anywhere) {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("{}: {}", nikaia_std::fs::path::display(&(libdir)), error)), &"comptime_bundle_stamp_of")) },
     };
     if !std_dir.is_dir() { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("{}: not a directory", nikaia_std::fs::path::display(&(libdir)))), &"comptime_bundle_stamp_of")); }
-    lines.push(nikaia_std::fs::path::display(&(libdir)));
+    lines.push_in(nikaia_std::fs::path::display(&(libdir)), nikaia_std::block::place::Block);
     Ok(nikaia_std::block::Text::from(lines.join("\n")))
 }
 
@@ -479,10 +479,10 @@ pub(crate) fn comptime_bundle_cargo_said(messages: &str, stderr: &str) -> String
         if nikaia_std::index::or(cargo_json_text((cargo_json_member((message).as_ref(), "level")).as_ref()), || "".into()) != "error" { continue; }
         match cargo_json_text((cargo_json_member((message).as_ref(), "rendered")).as_ref()) {
             None => { },
-            Some(ref rendered) => { said.push(nikaia_std::block::Text::from(rendered.trim().to_string())); },
+            Some(ref rendered) => { said.push_in(nikaia_std::block::Text::from(rendered.trim().to_string()), nikaia_std::block::place::Block); },
         }
     }
-    said.push(nikaia_std::block::Text::from(stderr.trim().to_string()));
+    said.push_in(nikaia_std::block::Text::from(stderr.trim().to_string()), nikaia_std::block::place::Block);
     nikaia_std::block::Text::from(said.join("\n"))
 }
 
@@ -490,9 +490,9 @@ pub(crate) fn comptime_bundle_cargo_said(messages: &str, stderr: &str) -> String
 // this was written - see `contracts::sync`.
 pub(crate) fn comptime_bundle_short_of(rlibs: &[(String, fs::Path)]) -> String {
     let mut found: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (name, rlib) in rlibs.iter() { found.push(format!("{}={}", name, nikaia_std::fs::path::display(&(rlib)))); }
+    for (name, rlib) in rlibs.iter() { found.push_in(format!("{}={}", name, nikaia_std::fs::path::display(&(rlib))), nikaia_std::block::place::Block); }
     #[allow(unused_mut)] let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for name in COMPTIME_BUNDLE_NAMED.iter() { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rlibs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { AsRef::<str>::as_ref(&(each.0)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in COMPTIME_BUNDLE_NAMED.iter() { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rlibs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { AsRef::<str>::as_ref(&(each.0)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
     let named = if found.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(found.join(", ")) }; #[allow(unused_mut, clippy::redundant_locals)] let mut missing = missing;
     format!("cargo built the bundle with {} of the {} libraries it names: {}; missing: {}", rlibs.len() as i64, COMPTIME_BUNDLE_NAMED.len() as i64, named, nikaia_std::block::Text::from(missing.join(", ")))
 }

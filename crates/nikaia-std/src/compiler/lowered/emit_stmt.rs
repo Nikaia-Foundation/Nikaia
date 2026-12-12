@@ -72,7 +72,7 @@ pub(crate) fn emit_stmt_tuple_part(names: &[String], shape: &[i64], at: &mut i64
         return name;
     }
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for _ in 0..width { parts.push(emit_stmt_tuple_part(names, shape, at, next)); }
+    for _ in 0..width { parts.push_in(emit_stmt_tuple_part(names, shape, at, next), nikaia_std::block::place::Block); }
     format!("({})", nikaia_std::block::Text::from(parts.join(", ")))
 }
 
@@ -521,15 +521,15 @@ impl EmitState {
         #[allow(unused_mut)] let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let handle = if self.stream_counting_of(walk, function, bound) == "Plain" { String::from("std::rc::Rc") } else { emit_keep_handle(&plan.count) }; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
         for (_, buffers) in holds.iter() {
-            keeps.reserve(buffers.iter().size_hint().0); for b in buffers.iter() {
+            keeps.reserve_in(buffers.iter().size_hint().0, nikaia_std::block::place::Block); for b in buffers.iter() {
                 let b = nikaia_std::num::value(b);
-                keeps.push(self.keep_clone(walk, function, b));
+                keeps.push_in(self.keep_clone(walk, function, b), nikaia_std::block::place::Block);
             }
         }
         while (keeps.len() as i64) < width {
-            if keeps.is_empty() { keeps.push(format!("{}::new(nikaia_std::tether::Keep::new())", handle)); } else {
+            if keeps.is_empty() { keeps.push_in(format!("{}::new(nikaia_std::tether::Keep::new())", handle), nikaia_std::block::place::Block); } else {
                 let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keeps, (nikaia_std::proven::sub::<i64>(keeps.len() as i64, 1)) as usize) }).to_string());
-                keeps.push(last);
+                keeps.push_in(last, nikaia_std::block::place::Block);
             }
         }
         Some(nikaia_std::block::Text::from(keeps.join(", ")))
@@ -852,7 +852,8 @@ impl EmitState {
         if reput_place.is_some() { out.push("("); }
         self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
         if reput_place.is_some() { out.push(&format!(", __place_{})", nikaia_std::index::or(reput_place, || 0))); }
-        if op.is_none() { out.push(" = "); } else { out.push(&format!(" {} ", emit_stmt_op_text(std::convert::identity(op)))); }
+        let grown: &'static str = if op.is_some() && self.on_block_types() && reput_place.is_none() && self.facts.appended_texts.contains(&at) && self.facts.grown_in_block.contains(&node_key(target)) && self.emit_stmt_reput(&walk, &scope.function, at).is_none() { if self.facts.grown_in_turn.contains(&node_key(target)) { "Turn" } else { "Block" } } else { "" };
+        if op.is_none() { out.push(" = "); } else if grown != "" { out.push(".push_str_in("); } else { out.push(&format!(" {} ", emit_stmt_op_text(std::convert::identity(op)))); }
         let bound_first = op.is_none() && self.facts.view_list_assigns.contains(&at);
         if bound_first { out.push("{ let __nikaia_value = "); }
         let reput = self.emit_stmt_reput(&walk, &scope.function, at);
@@ -922,6 +923,7 @@ impl EmitState {
         if into_mixed { out.push(")"); }
         if appended { out.push(")"); }
         out.push(&after);
+        if grown != "" { out.push(&format!(", nikaia_std::block::place::{})", grown)); }
         if reputted { out.push(")"); }
         if bound_first { out.push("; __nikaia_value }"); }
         out.push(";");
@@ -1107,18 +1109,18 @@ impl EmitState {
         let ats = match self.emit_held_field_at(world, &named, &name, self.emit_stmt_held_place(&walk, &scope.function, at, &root), &buffers) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let handle = emit_keep_handle(&plan.count);
         let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        keeps.reserve(buffers.iter().size_hint().0); for b in buffers.iter() {
+        keeps.reserve_in(buffers.iter().size_hint().0, nikaia_std::block::place::Block); for b in buffers.iter() {
             let b = nikaia_std::num::value(b);
-            keeps.push(self.keep_clone(&walk, &scope.function, b));
+            keeps.push_in(self.keep_clone(&walk, &scope.function, b), nikaia_std::block::place::Block);
         }
-        if keeps.is_empty() { keeps.push(format!("{}::new(nikaia_std::tether::Keep::new())", handle)); }
+        if keeps.is_empty() { keeps.push_in(format!("{}::new(nikaia_std::tether::Keep::new())", handle), nikaia_std::block::place::Block); }
         let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&root)), || 1);
         if self.emit_held_view_fields(world, &named) <= 1 {
             while (keeps.len() as i64) < width {
                 let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keeps, (nikaia_std::proven::sub::<i64>(keeps.len() as i64, 1)) as usize) }).to_string());
-                keeps.push(last);
+                keeps.push_in(last, nikaia_std::block::place::Block);
             }
-        } else { for k in 0..width { keeps.push(format!("{}::clone(&__nikaia_held[{}])", handle, k)); } }
+        } else { for k in 0..width { keeps.push_in(format!("{}::clone(&__nikaia_held[{}])", handle, k), nikaia_std::block::place::Block); } }
         let given = nikaia_std::block::Text::from(keeps.join(", "));
         let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
         out.push("{ let __nikaia_stored = ");
@@ -1512,9 +1514,11 @@ impl EmitState {
             let grown = self.emit_stmt_for_grown(world, bindings, body);
             if grown.is_some() {
                 let name = match grown { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                out.push(&format!("{}.reserve(", self.emit_stmt_local(&name)));
+                let place = self.emit_stmt_for_grown_place(world, body, &name);
+                let reserve: &'static str = if place != "" { "reserve_in" } else { "reserve" };
+                out.push(&format!("{}.{}(", self.emit_stmt_local(&name), reserve));
                 self.emit_core_postfix_base(world, walk, out, host, iter, depth, flow, scope)?;
-                out.push(".iter().size_hint().0); ");
+                out.push(&if place != "" { format!(".iter().size_hint().0, nikaia_std::block::place::{}); ", place) } else { String::from(".iter().size_hint().0); ") });
             }
         }
         out.push(&format!("{}for {} in ", allowed, bound));
@@ -1640,16 +1644,16 @@ impl EmitState {
     pub(crate) fn emit_stmt_for_grown(&self, world: &EmitWorld<'_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block) -> Option<String> {
         let mut grown: Option<String> = None;
         #[allow(unused_mut)] let mut shadowed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        shadowed.reserve(bindings.iter().size_hint().0); for one in bindings.iter() {
+        shadowed.reserve_in(bindings.iter().size_hint().0, nikaia_std::block::place::Block); for one in bindings.iter() {
             let one = *one;
-            shadowed.push(emit_text(world, one));
+            shadowed.push_in(emit_text(world, one), nikaia_std::block::place::Block);
         }
         for stmt in body.stmts.iter() {
             match &stmt.node {
                 Stmt::Let { names, .. } => {
-                    shadowed.reserve(names.iter().size_hint().0); for one in names.iter() {
+                    shadowed.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for one in names.iter() {
                         let one = *one;
-                        shadowed.push(emit_text(world, one));
+                        shadowed.push_in(emit_text(world, one), nikaia_std::block::place::Block);
                     }
                 },
                 Stmt::Expr(e) => {
@@ -1679,6 +1683,27 @@ impl EmitState {
         let name = match grown { Some(__nikaia_value) => __nikaia_value, None => return None }; #[allow(unused_mut, clippy::redundant_locals)] let mut shadowed = shadowed;
         if nikaia_std::list::contains(&shadowed, &name) { return None; }
         Some(name)
+    }
+    pub(crate) fn emit_stmt_for_grown_place(&self, world: &EmitWorld<'_, '_, '_, '_>, body: &Block, name: &str) -> String {
+        for stmt in body.stmts.iter() {
+            match &stmt.node {
+                Stmt::Expr(e) => {
+                    match e {
+                        Expr::MethodCall { receiver, method, .. } => {
+                            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                            let on_name = match receiver {
+                                Expr::Variable(v, _) => { let v = *v; emit_text(world, v) == name },
+                                _ => false,
+                            };
+                            if on_name && emit_text(world, method) == "push" { return self.grown_place(node_key(receiver)); }
+                        },
+                        _ => { },
+                    }
+                },
+                _ => { },
+            }
+        }
+        String::from("")
     }
     pub(crate) fn emit_stmt_for_iter_indexed(&self, world: &EmitWorld<'_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], body: &Block) -> bool { emit_stmt_indexes_by(world, bindings, body) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

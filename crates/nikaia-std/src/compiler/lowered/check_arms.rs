@@ -225,7 +225,7 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
                 _ => false,
             };
             if unit { return None; }
-            known.push(ty);
+            known.push_in(ty, nikaia_std::block::place::Block);
         } else if an_arm_is_an_integer(arm) { numbers = numbers + 1; } else { return None; }
     }
     let mut alike = true;
@@ -245,9 +245,9 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
     #[allow(unused_mut)] let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for ty in known.iter() {
         let text = spoken(ty, None);
-        if !nikaia_std::list::contains(&shown, &text) { shown.push(text); }
+        if !nikaia_std::list::contains(&shown, &text) { shown.push_in(text, nikaia_std::block::place::Block); }
     }
-    if numbers > 0 { shown.push(String::from("a number")); }
+    if numbers > 0 { shown.push_in(String::from("a number"), nikaia_std::block::place::Block); }
     let mut listed: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut shown = shown;
     let mut index: i64 = 0;
     while index < shown.len() as i64 {

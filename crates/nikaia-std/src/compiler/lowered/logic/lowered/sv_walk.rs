@@ -259,8 +259,8 @@ pub(crate) fn sv_walk(query: &SvQuery, carried: &[Vec<u32>], params: &SvWalkPara
                 let m = SvMove { col, delta };
                 let s = match w.score(&m) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if s >= 0 && step - *nikaia_std::index::get(&w.moved_at, nikaia_std::index::at(col)) <= params.tenure { continue; }
-                candidates.push(m);
-                scores.push(s);
+                candidates.push_in(m, nikaia_std::block::place::Block);
+                scores.push_in(s, nikaia_std::block::place::Block);
                 if best < 0 || s < *nikaia_std::index::get(&scores, nikaia_std::index::at(best)) { best = unsafe { nikaia_std::proven::sub::<i64>(candidates.len() as i64, 1) }; }
             }
         }

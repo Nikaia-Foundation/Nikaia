@@ -210,7 +210,7 @@ pub(crate) fn sorted_words(list: &[String]) -> Vec<String> {
         if ((at) as usize) < out.len() && *unsafe { nikaia_std::proven::read(&out, (at) as usize) } == *item { seen = true; }
         if !seen {
             let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            for k in at..out.len() as i64 { rest.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&out, (k) as usize) }).to_string())); }
+            for k in at..out.len() as i64 { rest.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&out, (k) as usize) }).to_string()), nikaia_std::block::place::Turn); }
             while out.len() > ((at) as usize) { out.pop(); }
             out.push(nikaia_std::block::Text::from(item.to_string()));
             out.reserve(rest.iter().size_hint().0); for r in rest.iter() { out.push(nikaia_std::block::Text::from(r.to_string())); }
@@ -230,7 +230,7 @@ pub(crate) fn what_was_expected(error: &Failure) -> String {
     let mut wanted: Option<String> = None; #[allow(clippy::redundant_locals)] let expected = expected;
     if expected.len() == 1 { wanted = Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }).to_string())); } else if expected.len() >= 2 && expected.len() <= 4 {
         let mut head: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for k in 0..unsafe { nikaia_std::proven::sub::<i64>(expected.len() as i64, 1) } { head.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&expected, (k) as usize) }).to_string())); }
+        for k in 0..unsafe { nikaia_std::proven::sub::<i64>(expected.len() as i64, 1) } { head.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&expected, (k) as usize) }).to_string()), nikaia_std::block::place::Block); }
         wanted = Some(format!("{} or {}", nikaia_std::block::Text::from(head.join(", ")), *unsafe { nikaia_std::proven::read(&expected, (nikaia_std::proven::sub::<i64>(expected.len() as i64, 1)) as usize) }));
     }
     let mut found: Option<String> = None;

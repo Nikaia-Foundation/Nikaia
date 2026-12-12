@@ -459,21 +459,21 @@ impl SvSmtReader {
         }
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut values: Vec<SvVal> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        names.reserve(bindings.iter().size_hint().0); for binding in bindings.iter() {
+        names.reserve_in(bindings.iter().size_hint().0, nikaia_std::block::place::Block); for binding in bindings.iter() {
             let pair = match binding.clone() {
                 LgSexp::List(inside) => inside,
                 LgSexp::Atom(_) => { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); },
             };
             if pair.len() != 2 || !lg_is_atom(&pair, 0) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
             match self.term(unsafe { nikaia_std::proven::read(&pair, (1) as usize) }) {
-                SvGot::Val(ref v) => { values.push(v.clone()); },
+                SvGot::Val(ref v) => { values.push_in(v.clone(), nikaia_std::block::place::Block); },
                 SvGot::Failed(SvReadWhy::Undeclared(ref name)) => {
                     if own.contains(nikaia_std::index::as_text(&name)) { return SvGot::Failed(SvReadWhy::Malformed(format!("{} is unbound: a parallel let binds its names only in its body", name))); }
                     return SvGot::Failed(SvReadWhy::Undeclared(nikaia_std::block::Text::from(name.to_string())));
                 },
                 SvGot::Failed(ref why) => { return SvGot::Failed(why.clone()); },
             }
-            names.push(lg_unquoted(&lg_atom_at(&pair, 0)));
+            names.push_in(lg_unquoted(&lg_atom_at(&pair, 0)), nikaia_std::block::place::Block);
         }
         let depth = self.bound_names.len() as i64;
         for i in 0..names.len() as i64 {
@@ -570,7 +570,7 @@ impl SvSmtReader {
         }
         let mut done: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut todo: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        todo.reserve(names.iter().size_hint().0); for name in names.iter() { todo.push(nikaia_std::block::Text::from(name.to_string())); }
+        todo.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() { todo.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
         while !todo.is_empty() {
             let name = nikaia_std::index::or(todo.pop(), || "".into());
             if done.contains(nikaia_std::index::as_text(&name)) { continue; }
@@ -596,10 +596,10 @@ impl SvSmtReader {
             self.side.push(definition);
             let mut more: collections::BTreeSet<String> = collections::BTreeSet::new();
             self.reads(definition, &mut seen, &mut more);
-            todo.reserve(more.iter().size_hint().0); for m in more.iter() { todo.push(nikaia_std::block::Text::from(m.to_string())); }
+            todo.reserve_in(more.iter().size_hint().0, nikaia_std::block::place::Block); for m in more.iter() { todo.push_in(nikaia_std::block::Text::from(m.to_string()), nikaia_std::block::place::Block); }
         }
         let mut unread: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for (name, _) in self.ites.iter() { if !done.contains(nikaia_std::index::as_text(&name)) { unread.push(nikaia_std::block::Text::from(name.to_string())); } }
+        for (name, _) in self.ites.iter() { if !done.contains(nikaia_std::index::as_text(&name)) { unread.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
         for name in unread.iter() {
             self.ints.remove(nikaia_std::index::as_text(&name));
             self.reals.remove(nikaia_std::index::as_text(&name));
@@ -642,7 +642,7 @@ impl SvSmtReader {
         for a in args.iter() {
             match a {
                 SvVal::Formula(id) => { let id = *id; formulas.push(id); },
-                SvVal::Lin(l) => { lins.push(l.clone()); },
+                SvVal::Lin(l) => { lins.push_in(l.clone(), nikaia_std::block::place::Block); },
             }
         }
         let n = args.len() as i64;
@@ -922,7 +922,7 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
         }
         if head == "push" {
             let levels = match sv_smtlib_levels(&items) { Some(__nikaia_value) => __nikaia_value, None => return SvSmtRead::Failed(SvReadWhy::Unsupported(lg_show(command))) };
-            for _ in 0..levels { stack.push(vec![]); }
+            for _ in 0..levels { stack.push_in(vec![], nikaia_std::block::place::Block); }
             continue;
         }
         if head == "pop" {
@@ -988,12 +988,12 @@ pub(crate) fn sv_smtlib_test_row(name: &str, source: &'static str) -> String {
     match sv_smtlib_script(source) {
         SvSmtRead::Script(ref s, ref sorts) => {
             #[allow(unused_mut)] let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            shown.reserve(s.assertions.iter().size_hint().0); for id in s.assertions.iter() {
+            shown.reserve_in(s.assertions.iter().size_hint().0, nikaia_std::block::place::Block); for id in s.assertions.iter() {
                 let id = nikaia_std::num::value(id);
-                shown.push(s.arena.text(id));
+                shown.push_in(s.arena.text(id), nikaia_std::block::place::Block);
             }
             let mut reals: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            reals.reserve(sorts.reals.iter().size_hint().0); for r in sorts.reals.iter() { reals.push(nikaia_std::block::Text::from(r.to_string())); }
+            reals.reserve_in(sorts.reals.iter().size_hint().0, nikaia_std::block::place::Block); for r in sorts.reals.iter() { reals.push_in(nikaia_std::block::Text::from(r.to_string()), nikaia_std::block::place::Block); }
             let real = if !reals.is_empty() { format!("; reals {}", nikaia_std::block::Text::from(reals.join(" "))) } else { String::from("") }; #[allow(unused_mut, clippy::redundant_locals)] let mut shown = shown;
             format!("{}: yes, {}: {}{}\n", name, s.assertions.len() as i64, nikaia_std::block::Text::from(shown.join(" ; ")), real)
         },

@@ -86,11 +86,11 @@ pub(crate) fn times(digits: &str, by: u64) -> String {
     while k > 0 {
         k = unsafe { nikaia_std::proven::sub::<i64>(k, 1) };
         let here = u64::try_from(digit_of(*unsafe { nikaia_std::proven::read(&d, (k) as usize) }, 10)).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")) * by + carry;
-        out.push(here % 10u64);
+        out.push_in(here % 10u64, nikaia_std::block::place::Block);
         carry = here / 10u64;
     }
     while carry > 0u64 {
-        out.push(carry % 10u64);
+        out.push_in(carry % 10u64, nikaia_std::block::place::Block);
         carry = carry / 10u64;
     }
     let mut text: String = String::from("");

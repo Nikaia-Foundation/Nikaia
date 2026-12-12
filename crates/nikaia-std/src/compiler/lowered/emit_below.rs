@@ -41,9 +41,9 @@ pub(crate) fn emit_callee_text(world: &EmitWorld<'_, '_, '_, '_>, func: &Expr) -
         },
         Expr::Path(segments, _) => {
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
+            parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                 let segment = *segment;
-                parts.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
+                parts.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
             }
             return Some(nikaia_std::block::Text::from(parts.join("::")));
         },
@@ -305,7 +305,7 @@ impl EmitState {
                 Expr::LitNull(_) => { continue; },
                 _ => { },
             }
-            if self.either_result(world, leaf) { either.push(node_key(leaf)); } else { owned = true; }
+            if self.either_result(world, leaf) { either.push_in(node_key(leaf), nikaia_std::block::place::Block); } else { owned = true; }
         }
         if either.is_empty() { return; }
         if declared {
@@ -485,7 +485,7 @@ impl EmitState {
             if chosen != *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } { return format!("{}::default", chosen); }
         }
         let mut mapped: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        mapped.reserve(segments.iter().size_hint().0); for segment in segments.iter() { mapped.push(escaped_name(&self.map_name(trusting, segment))); }
+        mapped.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() { mapped.push_in(escaped_name(&self.map_name(trusting, segment)), nikaia_std::block::place::Block); }
         let joined = nikaia_std::block::Text::from(mapped.join("::"));
         unaliased_in(world.aliases, &joined)
     }
@@ -512,7 +512,7 @@ impl EmitState {
         let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for text in texts.iter() {
             let parts: Vec<&str> = text.split(" { ").collect::<Vec<_>>();
-            if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == asked { values.push(self.attribute_in_rust(world, text)); }
+            if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == asked { values.push_in(self.attribute_in_rust(world, text), nikaia_std::block::place::Block); }
         }
         if wanted == "attribute" {
             if !values.is_empty() { return format!("Some({})", *unsafe { nikaia_std::proven::read(&values, (0) as usize) }); }
@@ -562,7 +562,7 @@ pub(crate) fn emit_bounded(world: &EmitWorld<'_, '_, '_, '_>, param: &GenericPar
     for bound in param.bounds.iter() {
         let bound = *bound;
         let written = escaped_name(world.words.resolve(bound));
-        if emit_is_the_hash_bound(world, &written) { bounds.push(String::from("::core::hash::Hash + Eq")); } else if !emit_is_a_shape_bound(world, &written) { bounds.push(written); }
+        if emit_is_the_hash_bound(world, &written) { bounds.push_in(String::from("::core::hash::Hash + Eq"), nikaia_std::block::place::Block); } else if !emit_is_a_shape_bound(world, &written) { bounds.push_in(written, nikaia_std::block::place::Block); }
     }
     if bounds.is_empty() { return name; }
     let joined = nikaia_std::block::Text::from(bounds.join(" + "));

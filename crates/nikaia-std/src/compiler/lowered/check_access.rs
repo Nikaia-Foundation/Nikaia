@@ -7,9 +7,9 @@ impl CheckState {
     pub(crate) fn a_task_takes_no_arguments(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], span: &Span) {
         if params.is_empty() { return; }
         #[allow(unused_mut)] let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        named.reserve(params.iter().size_hint().0); for param in params.iter() {
+        named.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for param in params.iter() {
             let param = *param;
-            named.push(format!("`{}`", world.words.resolve(param)));
+            named.push_in(format!("`{}`", world.words.resolve(param)), nikaia_std::block::place::Block);
         }
         let first = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
         self.findings.push(check_refusal("NK2103", span, format!("This task's lambda takes {}, but a task isn't given any arguments.", nikaia_std::block::Text::from(named.join(", "))), vec![String::from("`async` starts a body without arguments; the body takes what it needs from the code around it.")], Some(format!("Remove the argument list: `async(detached) fn {{ … }}`. If `{}` is a value from here, declare it before the task and use it inside.", first))));
@@ -75,7 +75,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_literal_written_like_a_call(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, config: &[ConfigArg], span: &Span) {
         let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        fields.reserve(config.iter().size_hint().0); for setting in config.iter() { fields.push(nikaia_std::block::Text::from(world.words.resolve(setting.name).to_string())); }
+        fields.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for setting in config.iter() { fields.push_in(nikaia_std::block::Text::from(world.words.resolve(setting.name).to_string()), nikaia_std::block::place::Block); }
         self.findings.push(check_refusal("NK1146", span, format!("Build a `{}` with braces, not parentheses.", name), vec![String::from("Parentheses after a type call its constructor; a struct literal with field names uses braces.")], Some(format!("Write `{} {{ {}: … }}`.", name, nikaia_std::block::Text::from(fields.join(": …, "))))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -92,8 +92,8 @@ impl CheckState {
                     names.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }));
                     if names != first {
                         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                        for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
-                        for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
+                        for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); } }
+                        for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); } }
                         missing.sort();
                         self.findings.push(check_refusal("NK1155", span, format!("The alternatives of this pattern don't all bind the same names: `{}`.", nikaia_std::block::Text::from(missing.join("`, `"))), vec![String::from("Every alternative of an `|` pattern has to bind the same names, because the arm's body doesn't know which one matched.")], Some(String::from("Bind the same names in each alternative, or write a separate arm for each."))));
                         break;

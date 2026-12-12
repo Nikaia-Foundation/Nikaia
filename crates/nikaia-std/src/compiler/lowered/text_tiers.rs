@@ -172,8 +172,8 @@ pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>]) -> co
         let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
         for item in file.items.iter() { bc_item(&item.node, file.words, &mut own, &mut names); }
-        declared.push(own);
-        called.push(names);
+        declared.push_in(own, nikaia_std::block::place::Block);
+        called.push_in(names, nikaia_std::block::place::Block);
     }
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match declared.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -1706,15 +1706,15 @@ pub(crate) fn literals_beside_null(value: &Expr) -> bool {
             let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false };
             if then_branch.stmts.len() != 1 || otherwise.stmts.len() != 1 { return false; }
             match &unsafe { nikaia_std::proven::read(&then_branch.stmts, (0) as usize) }.node {
-                Stmt::Expr(last) => { tails.push(last.clone()); },
+                Stmt::Expr(last) => { tails.push_in(last.clone(), nikaia_std::block::place::Block); },
                 _ => { return false; },
             }
             match &unsafe { nikaia_std::proven::read(&otherwise.stmts, (0) as usize) }.node {
-                Stmt::Expr(last) => { tails.push(last.clone()); },
+                Stmt::Expr(last) => { tails.push_in(last.clone(), nikaia_std::block::place::Block); },
                 _ => { return false; },
             }
         },
-        Expr::Match { arms, .. } => { tails.reserve(arms.iter().size_hint().0); for arm in arms.iter() { tails.push(arm.body.clone()); } },
+        Expr::Match { arms, .. } => { tails.reserve_in(arms.iter().size_hint().0, nikaia_std::block::place::Block); for arm in arms.iter() { tails.push_in(arm.body.clone(), nikaia_std::block::place::Block); } },
         _ => { return false; },
     }
     let mut nulls = false;
@@ -5951,14 +5951,14 @@ pub(crate) fn own_stream_items(ret_type: Option<&Type>, ask: &TierAsk<'_, '_, '_
     let item = nikaia_std::block::Text::from(ask.names.resolve(ty.name).to_string());
     let mut owners: Vec<(TextOwner, Type)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let prefix = format!("{}::", item);
-    for (key, field) in walk.declared.fields.iter() { if key.0 == item { owners.push((TextOwner::Field(nikaia_std::block::Text::from(key.0.to_string()), nikaia_std::block::Text::from(key.1.to_string())), field.ty.clone())); } }
-    for (key, ty) in walk.declared.variant_fields.iter() { if key.0.starts_with(&*prefix) { owners.push((TextOwner::Field(nikaia_std::block::Text::from(key.0.to_string()), nikaia_std::block::Text::from(key.1.to_string())), ty.clone())); } }
+    for (key, field) in walk.declared.fields.iter() { if key.0 == item { owners.push_in((TextOwner::Field(nikaia_std::block::Text::from(key.0.to_string()), nikaia_std::block::Text::from(key.1.to_string())), field.ty.clone()), nikaia_std::block::place::Block); } }
+    for (key, ty) in walk.declared.variant_fields.iter() { if key.0.starts_with(&*prefix) { owners.push_in((TextOwner::Field(nikaia_std::block::Text::from(key.0.to_string()), nikaia_std::block::Text::from(key.1.to_string())), ty.clone()), nikaia_std::block::place::Block); } }
     for (key, parts) in walk.declared.variants.iter() {
         if key.starts_with(&*prefix) {
             let (of, variant) = variant_named(key);
             let mut at = 0;
-            owners.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                owners.push((TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at), part.clone()));
+            owners.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
+                owners.push_in((TextOwner::Variant(nikaia_std::block::Text::from(of.to_string()), nikaia_std::block::Text::from(variant.to_string()), at), part.clone()), nikaia_std::block::place::Block);
                 at += 1;
             }
         }
@@ -6673,9 +6673,9 @@ pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) 
     let mut found_reads: Vec<TierReads> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut dirty: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in units.iter() {
-        found_flows.push(no_flows());
-        found_reads.push(no_reads());
-        dirty.push(true);
+        found_flows.push_in(no_flows(), nikaia_std::block::place::Block);
+        found_reads.push_in(no_reads(), nikaia_std::block::place::Block);
+        dirty.push_in(true, nikaia_std::block::place::Block);
     }
     for _ in 0..16 {
         let mut u: i64 = 0;
@@ -6806,7 +6806,7 @@ pub(crate) fn tw_tiers(decided: &TextTiers) -> collections::BTreeMap<(i64, Strin
         let mut inherited: Vec<(Vec<i64>, Tier)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for (key, tier) in tiers.iter() {
             let tier = *tier;
-            if key.0 == owner.0 && key.1 == owner.1 && key.2 == owner.2 && key.3 == owner.3 { inherited.push((key.4.copy_owned(), tier)); }
+            if key.0 == owner.0 && key.1 == owner.1 && key.2 == owner.2 && key.3 == owner.3 { inherited.push_in((key.4.copy_owned(), tier), nikaia_std::block::place::Turn); }
         }
         for (path, tier) in inherited.iter() {
             let tier = *tier;

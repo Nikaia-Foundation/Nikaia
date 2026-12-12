@@ -522,9 +522,9 @@ pub(crate) fn check_core_fold_form_key(world: &CheckWorld<'_, '_, '_, '_, '_, '_
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
         Expr::Path(segments, _) => {
             let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            names.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
+            names.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                 let segment = *segment;
-                names.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
+                names.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
             }
             nikaia_std::block::Text::from(names.join("::"))
         },
@@ -722,7 +722,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     state.flow.lambda_expected = None;
     let element: Option<Ty> = check_core_args_fn_element((declared).as_ref());
     let mut walked: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    walked.reserve(items.iter().size_hint().0); for item in items.iter() {
+    walked.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
         if check_core_args_a_closure(item) {
             state.flow.lambda_expected = match element.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -731,7 +731,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         } else { state.flow.lambda_expected = check_simd_wanted(world, item, (check_simd_element((declared).as_ref())).as_ref()); }
         let found = check_core_expr(state, world, host, item, span);
         state.flow.lambda_expected = None;
-        walked.push(found);
+        walked.push_in(found, nikaia_std::block::place::Block);
     }
     let mut at: i64 = 0;
     for item in items.iter() {
@@ -794,8 +794,8 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
                 _ => { },
             }
         }
-        integers.push(check_core_args_plain_name(&found));
-        founds.push(found);
+        integers.push_in(check_core_args_plain_name(&found), nikaia_std::block::place::Block);
+        founds.push_in(found, nikaia_std::block::place::Block);
         j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
     }
     let mut open_integers = false;

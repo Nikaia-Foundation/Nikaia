@@ -29,9 +29,9 @@ pub(crate) fn statement(stmt: &Stmt, words: &winnow_grammar::InternerContext, de
     match stmt {
         Stmt::Let { names, value, .. } => {
             let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            bound.reserve(names.iter().size_hint().0); for n in names.iter() {
+            bound.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for n in names.iter() {
                 let n = *n;
-                bound.push(nikaia_std::block::Text::from(words.resolve(n).to_string()));
+                bound.push_in(nikaia_std::block::Text::from(words.resolve(n).to_string()), nikaia_std::block::place::Block);
             }
             out.push(format!("[Nikaia Runtime] Bind: {} = <evaluated>", nikaia_std::block::Text::from(bound.join(", "))));
             expression(value, words, &mut &mut *debug, &mut &mut *format_of, out);

@@ -44,8 +44,8 @@ pub fn read_items(surface: &mut Surface, relative: &str, items: &[RustItem<'_>])
 
 pub fn resolve(surface: &mut Surface) {
     let mut direct: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for path in surface.offers.iter() { if offered(&surface, path) { direct.push(nikaia_std::block::Text::from(path.to_string())); } }
-    for path in surface.types.iter() { if offered(&surface, path) { direct.push(nikaia_std::block::Text::from(path.to_string())); } }
+    for path in surface.offers.iter() { if offered(&surface, path) { direct.push_in(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::place::Block); } }
+    for path in surface.types.iter() { if offered(&surface, path) { direct.push_in(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::place::Block); } }
     for path in direct.iter() { surface.reachable.insert(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::Text::from(path.to_string())); }
     let mut exports: Vec<Export> = vec![];
     for export in surface.exports.iter() { if offered(&surface, &joined(&export.at, "x")) { exports.push(export.clone()); } }
@@ -74,11 +74,11 @@ pub fn resolve(surface: &mut Surface) {
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                     for path in surface.offers.iter() {
                         let rest = directly_under(path, &under);
-                        if rest.is_some() { names.push(nikaia_std::index::or(rest, || "".into())); }
+                        if rest.is_some() { names.push_in(nikaia_std::index::or(rest, || "".into()), nikaia_std::block::place::Turn); }
                     }
                     for path in surface.types.iter() {
                         let rest = directly_under(path, &under);
-                        if rest.is_some() { names.push(nikaia_std::index::or(rest, || "".into())); }
+                        if rest.is_some() { names.push_in(nikaia_std::index::or(rest, || "".into()), nikaia_std::block::place::Turn); }
                     }
                     for name in names.iter() {
                         let offered_as = joined(&export.at, name);
@@ -97,7 +97,7 @@ pub fn resolve(surface: &mut Surface) {
 
 pub fn offered(surface: &Surface, path: &str) -> bool {
     #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for part in path.split("::") { parts.push(nikaia_std::block::Text::from(part.to_string())); }
+    for part in path.split("::") { parts.push_in(nikaia_std::block::Text::from(part.to_string()), nikaia_std::block::place::Block); }
     let mut at: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
     for k in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } {
         at = joined(&at, unsafe { nikaia_std::proven::read(&parts, (k) as usize) });

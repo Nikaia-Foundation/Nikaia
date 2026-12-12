@@ -111,7 +111,7 @@ impl CheckState {
         let mut index = top.len() as i64;
         while index > 0 {
             index = unsafe { nikaia_std::proven::sub::<i64>(index, 1) };
-            pending.push((*unsafe { nikaia_std::proven::read(&top, (index) as usize) }).clone());
+            pending.push_in((*unsafe { nikaia_std::proven::read(&top, (index) as usize) }).clone(), nikaia_std::block::place::Block);
         }
         let mut at: i64 = 1;
         while ((at) as usize) < shape.len() {
@@ -124,7 +124,7 @@ impl CheckState {
                 let mut back = width;
                 while back > 0 {
                     back = unsafe { nikaia_std::proven::sub::<i64>(back, 1) };
-                    pending.push((*unsafe { nikaia_std::proven::read(&inner, (back) as usize) }).clone());
+                    pending.push_in((*unsafe { nikaia_std::proven::read(&inner, (back) as usize) }).clone(), nikaia_std::block::place::Block);
                 }
             }
         }
