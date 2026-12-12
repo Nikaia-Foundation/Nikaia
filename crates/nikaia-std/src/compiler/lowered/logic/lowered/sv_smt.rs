@@ -402,9 +402,9 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
     }
     cases.push(id);
     let no_gap = book.learn(vec![sv_not(below)], cases);
-    units.push(sv_lit(first, false));
-    unit_ids.push(book.learn(vec![sv_lit(first, false)], vec![no_gap, split.id]));
-    facts.push(ext.first);
+    units.push_in(sv_lit(first, false), nikaia_std::block::place::Outside);
+    unit_ids.push_in(book.learn(vec![sv_lit(first, false)], vec![no_gap, split.id]), nikaia_std::block::place::Outside);
+    facts.push_in(ext.first, nikaia_std::block::place::Outside);
     true
 }
 

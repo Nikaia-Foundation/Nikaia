@@ -627,6 +627,13 @@ pub struct CheckFacts {
 	/// **The calls of `grown_in_block` on a site of `placed_in_turn`**
 	/// (ADR-327 D18, D19), by the same keys.
 	pub grown_in_turn: collections::BTreeSet[i64],
+	/// **The calls that grow a list known to be made outside** (ADR-327
+	/// D19, #3596), by the call's receiver: a `mut` parameter every call
+	/// hands a list made outside, and the locals handed to it
+	/// (`check_core_place_params`). The emitter writes the call's `_in`
+	/// form with `place::Outside`, which grows with the global allocator and
+	/// asks no address.
+	pub grown_outside: collections::BTreeSet[i64],
 	/// **The loops whose turn takes a mark of the region** (ADR-327 D18),
 	/// by the loop's start: a turn-local site stands in the body, or a call
 	/// of a turn-local function. The emitter opens the body with a
@@ -1548,6 +1555,7 @@ impl CheckFacts {
 			placed_in_turn: collections::BTreeSet(),
 			grown_in_block: collections::BTreeSet(),
 			grown_in_turn: collections::BTreeSet(),
+			grown_outside: collections::BTreeSet(),
 			turn_loops: collections::BTreeSet(),
 			unwalked_in_turn: collections::BTreeSet(),
 			view_list_rebinds: collections::BTreeMap(),

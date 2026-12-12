@@ -9785,3 +9785,636 @@ fn check_core_stmt_received_on(
 		else => return null,
 	}
 }
+
+// --- A `mut` list parameter outside, across calls (ADR-327 D19, #3596) ------
+
+/// **The `mut` list parameters that only ever hold a list made outside**
+/// (ADR-327 D19, followed across calls as D17 follows a result; #3596). A
+/// call that grows a parameter cannot tell the place of the list it was
+/// handed, so its growth asks the address. Where every call of the function
+/// hands the parameter a list made outside, the place is known while
+/// building, and the growth is told `place::Outside`.
+///
+/// After every body is checked, a fixed point starts from each `mut`
+/// parameter of a `Vec` of a free function of this file - not `pub`,
+/// `extern` or `main`, named nowhere but as a direct call, by no other file
+/// of the package, in a file with no grammar - and takes a parameter out at
+/// the first call that hands it anything else. A name holds a list made
+/// outside where it is such a parameter of its own function, or a local
+/// bound once, by a `[]` or a `Vec()` the block's placing did not take
+/// (D9). And every use of that name, in the caller as in the callee, keeps
+/// the list it holds: a method of the list that keeps it where it is, an
+/// index, or an argument of a call of such a function at a parameter that
+/// is still in the set or only reads (neither `mut` nor `keep`). A name
+/// assigned, bound again, moved, returned or handed anywhere else keeps
+/// the address answering. The growing calls on such a name are
+/// `grown_outside`.
+fn check_core_place_params(mut state: CheckState, world: ref CheckWorld) sync {
+	let mut candidates: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in world.here.items {
+		match item.node {
+			Item::Grammar(_) => return,
+			Item::Fn { name, is_public, is_extern, spread, .. } => {
+				let sym = name ?? continue
+				let named = f"{world.words.resolve(sym)}"
+				if !is_public && !is_extern && spread == null && named != "main" {
+					candidates.insert(named)
+				}
+			},
+			else => {},
+		}
+	}
+	if candidates.len() == 0 {
+		return
+	}
+	// What each candidate's parameters are: their names, `mut` and `keep`,
+	// and whether each is still in the set.
+	let mut names: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut modes: collections::BTreeMap[String, Vec[(bool, bool)]] = collections::BTreeMap()
+	let mut outside: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	let mut bodies: Vec[ref Block] = []
+	let mut owners: Vec[String] = []
+	let mut leaves: Vec[(String, String)] = []
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, args, body, config, .. } => {
+				let sym = name ?? continue
+				let owner = f"{world.words.resolve(sym)}"
+				for option in config {
+					check_core_returned_leaves(world, option.default, owner, candidates, leaves)
+				}
+				bodies.push(body)
+				owners.push(owner.clone())
+				if !candidates.contains(owner) {
+					continue
+				}
+				let mut called: Vec[String] = []
+				let mut mode: Vec[(bool, bool)] = []
+				let mut marks: Vec[bool] = []
+				for arg in args {
+					called.push(f"{world.words.resolve(arg.name)}")
+					mode.push((arg.mutable, arg.keep))
+					marks.push(arg.mutable && !arg.keep && check_core_a_list_type(world, arg.ty))
+				}
+				names.insert(owner.clone(), called)
+				modes.insert(owner.clone(), mode)
+				outside.insert(owner, marks)
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { body, config, .. } => {
+							for option in config {
+								check_core_returned_leaves(world, option.default, "", candidates, leaves)
+							}
+							bodies.push(body)
+							owners.push("")
+						},
+						else => {},
+					}
+				}
+			},
+			Item::Test { body, .. } => {
+				bodies.push(body)
+				owners.push("")
+			},
+			Item::Bench { body, .. } => {
+				bodies.push(body)
+				owners.push("")
+			},
+			Item::Comptime { value, .. } => check_core_returned_leaves(world, value, "", candidates, leaves),
+			Item::Struct { fields, rules, .. } => {
+				for field in fields {
+					match field.default {
+						null => {},
+						given => check_core_returned_leaves(world, given.value, "", candidates, leaves),
+					}
+				}
+				for rule in rules {
+					check_core_returned_leaves(world, rule.node, "", candidates, leaves)
+				}
+			},
+			else => {},
+		}
+	}
+	// A function named where no call is walked: a default, a constant, a
+	// rule, another file of the package; every parameter keeps the address.
+	let mut unwalked: collections::BTreeSet[String] = check_core_returned_beside(world, candidates)
+	for (named, _) in leaves {
+		unwalked.insert(named.clone())
+	}
+	let mut uses: Vec[Vec[ref Expr]] = []
+	let mut at = 0
+	while at < bodies.len() {
+		let walked = check_core_param_uses(bodies[at])
+		// A function named in a body but not as the callee of a call is a
+		// value there: its calls are not all seen.
+		let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		let mut opaque = false
+		for expr in walked {
+			match expr {
+				Expr::Variable(found, _) => {
+					let named = f"{world.words.resolve(found)}"
+					if candidates.contains(named) {
+						seen.insert(named.clone(), (seen.get(named)?.clone() ?? 0) + 1)
+					}
+				},
+				Expr::Call { func, .. } => {
+					match func {
+						Expr::Variable(found, _) => {
+							let named = f"{world.words.resolve(found)}"
+							if candidates.contains(named) {
+								seen.insert(named.clone(), (seen.get(named)?.clone() ?? 0) - 1)
+							}
+						},
+						else => {},
+					}
+				},
+				Expr::Path(segments, _) => {
+					for one in segments {
+						let named = f"{world.words.resolve(one)}"
+						if candidates.contains(named) {
+							unwalked.insert(named)
+						}
+					}
+				},
+				Expr::Dsl { .. } => { opaque = true },
+				Expr::Asm { .. } => { opaque = true },
+				Expr::Select(_, _, _, _, _, _) => { opaque = true },
+				else => {},
+			}
+		}
+		for (named, count) in seen {
+			if count != 0 {
+				unwalked.insert(named.clone())
+			}
+		}
+		// A body the walk cannot see all of hands its names anywhere.
+		if opaque {
+			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+			names_in_block(bodies[at], world.words, read)
+			for named in read {
+				if candidates.contains(named) {
+					unwalked.insert(named.clone())
+				}
+			}
+			if candidates.contains(owners[at]) {
+				unwalked.insert(owners[at].clone())
+			}
+		}
+		uses.push(walked)
+		at += 1
+	}
+	for named in unwalked {
+		match outside.get(named) {
+			null => {},
+			marks => {
+				let mut none: Vec[bool] = []
+				for _ in marks {
+					none.push(false)
+				}
+				outside.insert(named.clone(), none)
+			},
+		}
+	}
+	// **The fixed point**: a parameter leaves the set at the first call that
+	// hands it a name not known to hold a list made outside, or where its
+	// own function does more with it than keep the list.
+	let mut changed = true
+	while changed {
+		changed = false
+		at = 0
+		while at < bodies.len() {
+			if check_core_params_turn(state, world, bodies[at], uses[at], owners[at], names, modes, outside) {
+				changed = true
+			}
+			at += 1
+		}
+	}
+	// **The growing calls on what is known to be outside.**
+	at = 0
+	while at < bodies.len() {
+		let owner = owners[at].clone()
+		let mut known: collections::BTreeSet[String] = collections::BTreeSet()
+		match outside.get(owner) {
+			null => {},
+			marks => {
+				let called = names.get(owner)?.clone() ?? []
+				let mut k = 0
+				while k < marks.len() && k < called.len() {
+					if marks[k] {
+						known.insert(called[k].clone())
+					}
+					k += 1
+				}
+			},
+		}
+		for expr in uses[at] {
+			match expr {
+				Expr::Call { func, args, .. } => {
+					let callee = match func {
+						Expr::Variable(found, _) => f"{world.words.resolve(found)}",
+						else => continue,
+					}
+					let marks = outside.get(callee)?.clone() ?? continue
+					let mut k = 0
+					while k < marks.len() && k < args.len() {
+						if marks[k] {
+							match args[k] {
+								Expr::Variable(found, _) => {
+									known.insert(f"{world.words.resolve(found)}")
+								},
+								else => {},
+							}
+						}
+						k += 1
+					}
+				},
+				else => {},
+			}
+		}
+		for expr in uses[at] {
+			match expr {
+				Expr::MethodCall { receiver, method, config, .. } => {
+					match receiver {
+						Expr::Variable(found, _) => {
+							if config.len() == 0
+								&& known.contains(world.words.resolve(found))
+								&& check_core_a_growing_method(f"{world.words.resolve(method)}", false) {
+									state.facts.grown_outside.insert(node_key(receiver))
+								}
+						},
+						else => {},
+					}
+				},
+				else => {},
+			}
+		}
+		at += 1
+	}
+}
+
+/// Whether `ty` is a `Vec[T]` written as it is, not a view and not `?`.
+fn check_core_a_list_type(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	return world.words.resolve(ty.name) == "Vec"
+		&& ty.generics.len() == 1
+		&& !ty.is_view
+		&& !ty.is_nullable
+		&& !ty.is_tuple
+}
+
+/// **Every expression of `body` the walk of `check_core_place_params`
+/// reads**: `visited_in_block`'s, and the guards of the `match` arms among
+/// them, which it does not visit.
+fn check_core_param_uses(body: ref Block) -> Vec[ref Expr] sync {
+	let mut walked: Vec[ref Expr] = visited_in_block(body)
+	let mut at = 0
+	while at < walked.len() {
+		match walked[at] {
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					match arm.guard {
+						null => {},
+						guard => {
+							for inner in visited_in_expr(guard) {
+								walked.push(inner)
+							}
+						},
+					}
+				}
+			},
+			else => {},
+		}
+		at += 1
+	}
+	return walked
+}
+
+/// **One turn of `check_core_place_params`'s fixed point over one body**:
+/// whether it took a parameter out of `outside`.
+fn check_core_params_turn(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	uses: ref Vec[ref Expr],
+	owner: ref String,
+	names: ref collections::BTreeMap[String, Vec[String]],
+	modes: ref collections::BTreeMap[String, Vec[(bool, bool)]],
+	mut outside: collections::BTreeMap[String, Vec[bool]],
+) -> bool sync {
+	let mut changed = false
+	let own = names.get(owner)?.clone() ?? []
+	// The function's own parameters in the set: each use keeps the list.
+	let mut marks = outside.get(owner)?.clone() ?? []
+	let mut k = 0
+	while k < marks.len() && k < own.len() {
+		if marks[k] && !check_core_param_own_kept(state, world, body, uses, own[k], modes, outside) {
+			marks[k] = false
+			outside.insert(owner.clone(), marks.clone())
+			changed = true
+		}
+		k += 1
+	}
+	// Each call of a function with a parameter in the set hands it a name
+	// that holds a list made outside.
+	for expr in uses {
+		match expr {
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(found, _) => f"{world.words.resolve(found)}",
+					else => continue,
+				}
+				let mut wanted = outside.get(callee)?.clone() ?? continue
+				let mut took = false
+				let mut i = 0
+				while i < wanted.len() {
+					if wanted[i] {
+						let holds = i < args.len()
+							&& args.len() == wanted.len()
+							&& match args[i] {
+								Expr::Variable(found, _) => check_core_param_holds_outside(
+									state,
+									world,
+									body,
+									uses,
+									owner,
+									f"{world.words.resolve(found)}",
+									names,
+									modes,
+									outside,
+								),
+								else => false,
+							}
+						if !holds {
+							wanted[i] = false
+							took = true
+						}
+					}
+					i += 1
+				}
+				if took {
+					outside.insert(callee, wanted)
+					changed = true
+				}
+			},
+			else => {},
+		}
+	}
+	return changed
+}
+
+/// **Whether `name`, in `body`, holds a list made outside**: a parameter of
+/// `owner` in the set, or a local bound once, by a `[]` or a `Vec()` the
+/// block's placing did not take, whose every use keeps it.
+fn check_core_param_holds_outside(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	uses: ref Vec[ref Expr],
+	owner: ref String,
+	name: ref String,
+	names: ref collections::BTreeMap[String, Vec[String]],
+	modes: ref collections::BTreeMap[String, Vec[(bool, bool)]],
+	outside: ref collections::BTreeMap[String, Vec[bool]],
+) -> bool sync {
+	let own = names.get(owner)?.clone() ?? []
+	let mut k = 0
+	while k < own.len() {
+		if own[k] == name {
+			let marks = outside.get(owner)?.clone() ?? []
+			return k < marks.len() && marks[k]
+		}
+		k += 1
+	}
+	if name == "error" {
+		return false
+	}
+	// Bound once, by a `let` of the name alone, and by nothing else.
+	let mut made: Vec[ref Expr] = []
+	if check_core_param_binds(world, body, uses, name, made) || made.len() != 1 {
+		return false
+	}
+	let unplaced = match made[0] {
+		Expr::ListLit { items, .. } => items.len() == 0
+			&& !state.facts.placed_in_block.contains(node_key(made[0])),
+		Expr::Call { func, args, config, .. } => args.len() == 0
+			&& config.len() == 0
+			&& match func {
+				Expr::Variable(found, _) => world.words.resolve(found) == "Vec"
+					&& !state.facts.placed_in_block.contains(node_key(func)),
+				else => false,
+			},
+		else => false,
+	}
+	return unplaced && check_core_param_kept(state, world, body, uses, name, modes, outside)
+}
+
+/// **Whether every use of `name` in `body` keeps the list it holds**: the
+/// receiver of a method of the list that keeps it where it is, the base of
+/// an index, or an argument of a call of a candidate at a parameter in the
+/// set or one that only reads. Nothing else binds the name again.
+fn check_core_param_kept(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	uses: ref Vec[ref Expr],
+	name: ref String,
+	modes: ref collections::BTreeMap[String, Vec[(bool, bool)]],
+	outside: ref collections::BTreeMap[String, Vec[bool]],
+) -> bool sync {
+	let mut named = 0
+	let mut kept = 0
+	for expr in uses {
+		match expr {
+			Expr::Variable(found, _) => {
+				if world.words.resolve(found) == name {
+					named += 1
+				}
+			},
+			Expr::MethodCall { receiver, method, config, .. } => {
+				if config.len() == 0 && check_core_is_the_name(world, receiver, name) {
+					let described = state.facts.method_callees.get(id_of(receiver) as i64)
+					if check_core_kept_method(f"{world.words.resolve(method)}")
+						&& (described?.starts_with("Vec::") ?? true) {
+							kept += 1
+						}
+				}
+			},
+			Expr::Index { base, .. } => {
+				if check_core_is_the_name(world, base, name) {
+					kept += 1
+				}
+			},
+			// `Row { xs }` moves the list without a name the walk visits.
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					if field.value == null && world.words.resolve(field.name) == name {
+						return false
+					}
+				}
+			},
+			Expr::With { fields, .. } => {
+				for field in fields {
+					if field.value == null && world.words.resolve(field.name) == name {
+						return false
+					}
+				}
+			},
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(found, _) => f"{world.words.resolve(found)}",
+					else => continue,
+				}
+				let mode = modes.get(callee)?.clone() ?? continue
+				if mode.len() != args.len() {
+					continue
+				}
+				let marks = outside.get(callee)?.clone() ?? []
+				let mut i = 0
+				while i < args.len() {
+					if check_core_is_the_name(world, args[i], name) {
+						let (mutable, keep) = mode[i]
+						if (i < marks.len() && marks[i]) || (!mutable && !keep) {
+							kept += 1
+						}
+					}
+					i += 1
+				}
+			},
+			else => {},
+		}
+	}
+	return named == kept
+}
+
+/// `check_core_param_kept` for a parameter of the function: nothing in the
+/// body binds its name again.
+fn check_core_param_own_kept(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+	uses: ref Vec[ref Expr],
+	name: ref String,
+	modes: ref collections::BTreeMap[String, Vec[(bool, bool)]],
+	outside: ref collections::BTreeMap[String, Vec[bool]],
+) -> bool sync {
+	let mut made: Vec[ref Expr] = []
+	return !check_core_param_binds(world, body, uses, name, made)
+		&& made.len() == 0
+		&& check_core_param_kept(state, world, body, uses, name, modes, outside)
+}
+
+/// **What binds `name` in `body`**: the value of each `let` of the name
+/// alone goes into `made`; the answer is whether anything else binds it - a
+/// `let` of several names, a `for`, a constant, a closure's parameter or a
+/// `match` arm's pattern.
+fn check_core_param_binds(
+	world: ref CheckWorld,
+	body: ref Block,
+	uses: ref Vec[ref Expr],
+	name: ref String,
+	mut made: Vec[ref Expr],
+) -> bool sync {
+	let mut other = check_core_param_binds_in(world, body, name, made)
+	for expr in uses {
+		match expr {
+			Expr::Block(inner, _) => {
+				other = check_core_param_binds_in(world, inner, name, made) || other
+			},
+			Expr::Unsafe(inner, _) => {
+				other = check_core_param_binds_in(world, inner, name, made) || other
+			},
+			Expr::AsyncGroup(inner, _, _, _, _) => {
+				other = check_core_param_binds_in(world, inner, name, made) || other
+			},
+			Expr::If { then_branch, else_branch, .. } => {
+				other = check_core_param_binds_in(world, then_branch, name, made) || other
+				match else_branch {
+					null => {},
+					given => {
+						other = check_core_param_binds_in(world, given, name, made) || other
+					},
+				}
+			},
+			Expr::TryCatch { handler, .. } => {
+				other = check_core_param_binds_in(world, handler, name, made) || other
+			},
+			Expr::Closure { params, body: inner, .. } => {
+				for one in params {
+					if world.words.resolve(one) == name {
+						other = true
+					}
+				}
+				other = check_core_param_binds_in(world, inner, name, made) || other
+			},
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					if pattern_names(world, arm.pattern).contains(name) {
+						other = true
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return other
+}
+
+/// `check_core_param_binds` over the statements of one block and the
+/// bodies of its loops; the blocks inside its expressions are the
+/// caller's, from the walk.
+fn check_core_param_binds_in(
+	world: ref CheckWorld,
+	block: ref Block,
+	name: ref String,
+	mut made: Vec[ref Expr],
+) -> bool sync {
+	let mut other = false
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				for one in names {
+					if world.words.resolve(one) == name {
+						if names.len() == 1 {
+							made.push(value)
+						} else {
+							other = true
+						}
+					}
+				}
+			},
+			Stmt::Comptime { name: bound, .. } => {
+				if world.words.resolve(bound) == name {
+					other = true
+				}
+			},
+			Stmt::For { bindings, body, handler, caught, .. } => {
+				for one in bindings {
+					if world.words.resolve(one) == name {
+						other = true
+					}
+				}
+				match caught {
+					null => {},
+					given => {
+						if world.words.resolve(given) == name {
+							other = true
+						}
+					},
+				}
+				other = check_core_param_binds_in(world, body, name, made) || other
+				match handler {
+					null => {},
+					given => {
+						other = check_core_param_binds_in(world, given, name, made) || other
+					},
+				}
+			},
+			Stmt::While { body, .. } => {
+				other = check_core_param_binds_in(world, body, name, made) || other
+			},
+			else => {},
+		}
+	}
+	return other
+}

@@ -503,7 +503,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
     let mut code: i64 = 0;
     while code < total {
         let mut values: Vec<i64> = vec![];
-        values.reserve(cnf.names.iter().size_hint().0); for _ in cnf.names.iter() { values.push(0); }
+        values.reserve_in(cnf.names.iter().size_hint().0, nikaia_std::block::place::Outside); for _ in cnf.names.iter() { values.push_in(0, nikaia_std::block::place::Outside); }
         let mut env: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         let mut rest: i64 = code;
         for v in vars.iter() {
