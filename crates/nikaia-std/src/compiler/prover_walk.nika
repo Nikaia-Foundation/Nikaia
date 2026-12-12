@@ -1590,8 +1590,11 @@ fn prover_parameter_fields(
 ) {
 	for item in program.items {
 		match item.node {
-			Item::Struct { name: declared, generics, fields, .. } => {
-				if words.resolve(declared) == ty && generics.is_empty() {
+			// **A generic struct's fields are names as any struct's are**
+			// (ADR-369 D6): a whole number or a list field is one whatever
+			// the type is given; a field of a type parameter is neither.
+			Item::Struct { name: declared, fields, .. } => {
+				if words.resolve(declared) == ty {
 					for field in fields {
 						prover_parameter_path(
 							walk,
@@ -1626,8 +1629,8 @@ fn prover_kept_lengths(
 ) {
 	for item in program.items {
 		match item.node {
-			Item::Struct { name: declared, generics, fields, .. } => {
-				if words.resolve(declared) != ty || !generics.is_empty() {
+			Item::Struct { name: declared, fields, .. } => {
+				if words.resolve(declared) != ty {
 					continue
 				}
 				for field in fields {

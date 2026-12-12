@@ -636,9 +636,9 @@ pub(crate) fn prover_private_fields(program: &Program, words: &winnow_grammar::I
 pub(crate) fn prover_parameter_fields(walk: &mut ProverWalk, scope: &mut ProverScope, params: &mut collections::BTreeSet<String>, name: &str, ty: &str, entered: bool, stays: Option<&Block>, program: &Program, words: &winnow_grammar::InternerContext) {
     for item in program.items.iter() {
         match &item.node {
-            Item::Struct { name: declared, generics, fields, .. } => {
+            Item::Struct { name: declared, fields, .. } => {
                 let declared = *declared;
-                if words.resolve(declared) == ty && generics.is_empty() { for field in fields.iter() { prover_parameter_path(walk, scope, params, name, words.resolve(field.name), words.resolve(field.ty.name), field.ty.generics.is_empty(), entered, stays, words); } }
+                if words.resolve(declared) == ty { for field in fields.iter() { prover_parameter_path(walk, scope, params, name, words.resolve(field.name), words.resolve(field.ty.name), field.ty.generics.is_empty(), entered, stays, words); } }
             },
             _ => { },
         }
@@ -648,9 +648,9 @@ pub(crate) fn prover_parameter_fields(walk: &mut ProverWalk, scope: &mut ProverS
 pub(crate) fn prover_kept_lengths(walk: &mut ProverWalk, scope: &mut ProverScope, ty: &str, body: &Block, program: &Program, words: &winnow_grammar::InternerContext) {
     for item in program.items.iter() {
         match &item.node {
-            Item::Struct { name: declared, generics, fields, .. } => {
+            Item::Struct { name: declared, fields, .. } => {
                 let declared = *declared;
-                if words.resolve(declared) != ty || !generics.is_empty() { continue; }
+                if words.resolve(declared) != ty { continue; }
                 for field in fields.iter() {
                     let path = format!("self.{}", words.resolve(field.name));
                     if !has_a_length(words.resolve(field.ty.name)) || elements_stay(body, &path, words) { continue; }
