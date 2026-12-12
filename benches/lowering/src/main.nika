@@ -341,7 +341,10 @@ fn plain_char(x: scalar, flow: bool, after_space: bool) -> bool sync {
 
 // The grammar is public for its `@stream` entry: `for ev in
 // yaml::Yaml::events(input)` walks the stream's events as the parse reaches
-// them (D7, ADR-grammar-typed-read-v2 D7).
+// them (D7, ADR-grammar-typed-read-v2 D7). YAML is text throughout, so the
+// input is checked as UTF-8 once, before the parse, and every scalar, key and
+// tag is cut from it with no check of its own (ADR-grammar-input-v1 D14).
+@text
 pub grammar Yaml {
 	// Whitespace is structure: nothing is skipped, every space is written.
 	rule WS = "" -> { }
@@ -404,9 +407,9 @@ pub grammar Yaml {
 			b
 		}
 		| a:here Eol Blanks -> {
-			emit marker(EventKind::DocumentStart, a, a, true)
-			emit null_event(a)
-			a
+			emit marker(EventKind::DocumentStart, a.bytes() as u32, a.bytes() as u32, true)
+			emit null_event(a.bytes() as u32)
+			a.bytes() as u32
 		}
 	// Nothing but blanks and a comment up to the line's end: no node here.
 	rule NoNode = (" " | "\t")* ("#" | "\n" | eof) -> { }
@@ -482,7 +485,7 @@ pub grammar Yaml {
 	// and the key's events.
 	rule MapHead(ds: Vec[Dir], left: i64, p: Props, d: i64) =
 		a:here k:Key(ds, left) Sp ":" peek(Gap) -> {
-			let s = if has_props(p) { p.start } else { a }
+			let s = if has_props(p) { p.start } else { a.bytes() as u32 }
 			if d > 0 {
 				emit doc_start(s, d)
 			}
@@ -532,12 +535,12 @@ pub grammar Yaml {
 		| s:count(" ") if(s > 0) b:EMap(ds, left, m + 1 + s, none_props(), 0) -> { b }
 		| b:EAfter(ds, left, m; c: Ctx::BlockOut) -> { b }
 	// The null key of `: value`.
-	rule EmptyKey(a: u32) = "" -> { emit null_event(a) }
+	rule EmptyKey(a: text::Pos) = "" -> { emit null_event(a.bytes() as u32) }
 	// A collection's start event at `a`, or at its properties `p`; the
 	// document's start before it where it is a root (`d`).
-	rule Opening(kind: EventKind, a: u32, p: Props, d: i64, flow: bool, ds: Vec[Dir]) =
+	rule Opening(kind: EventKind, a: text::Pos, p: Props, d: i64, flow: bool, ds: Vec[Dir]) =
 		"" -> {
-			let s = if has_props(p) { p.start } else { a }
+			let s = if has_props(p) { p.start } else { a.bytes() as u32 }
 			if d > 0 {
 				emit doc_start(s, d)
 			}
@@ -594,8 +597,8 @@ pub grammar Yaml {
 			b
 		}
 		| a:here Eol Blanks -> {
-			emit null_event(a)
-			a
+			emit null_event(a.bytes() as u32)
+			a.bytes() as u32
 		}
 
 	// `Inline` and the line's end behind it: a flow collection, told by its
@@ -672,8 +675,10 @@ pub grammar Yaml {
 			b
 		}
 	rule EFlowSeqBody(ds: Vec[Dir], left: i64, n: i64) -> u32 =
-		"]" b:here -> { b }
-		| EFlowItem(ds, left, n) Fs(n) EFlowNext(ds, left, n)* ("," Fs(n))? "]" b:here -> { b }
+		"]" b:here -> { b.bytes() as u32 }
+		| EFlowItem(ds, left, n) Fs(n) EFlowNext(ds, left, n)* ("," Fs(n))? "]" b:here -> {
+			b.bytes() as u32
+		}
 	rule EFlowNext(ds: Vec[Dir], left: i64, n: i64) = "," Fs(n) not("]") => EFlowItem(ds, left, n) Fs(n) -> { }
 	// `FlowItem`: a single pair `[? a : b]`, `[: b]` or `[a: b]`, or a node.
 	// A node is read first as a `Node`, since a `:` after it makes it the
@@ -717,8 +722,8 @@ pub grammar Yaml {
 	rule EFlowTail(ds: Vec[Dir], left: i64, n: i64; pair: bool = false) -> u32 =
 		KeyGap(n, pair) ":" Fs(n) not("," | "]" | "}") => b:EFlowAny(ds, left, n) -> { b }
 		| KeyGap(n, pair) ":" b:here -> {
-			emit null_event(b)
-			b
+			emit null_event(b.bytes() as u32)
+			b.bytes() as u32
 		}
 
 	// `FlowMap`: the start event at `{`, the entries, the end event at `}`.
@@ -729,9 +734,9 @@ pub grammar Yaml {
 			b
 		}
 	rule EFlowMapBody(ds: Vec[Dir], left: i64, n: i64) -> u32 =
-		"}" b:here -> { b }
+		"}" b:here -> { b.bytes() as u32 }
 		| EFlowEntry(ds, left, n) Fs(n) EFlowEntryNext(ds, left, n)* ("," Fs(n))? "}" b:here -> {
-			b
+			b.bytes() as u32
 		}
 	rule EFlowEntryNext(ds: Vec[Dir], left: i64, n: i64) = "," Fs(n) not("}") => EFlowEntry(ds, left, n) Fs(n) -> { }
 	// `FlowEntry`: `? a : b`, or an implicit entry. Inside a mapping a key
@@ -743,9 +748,9 @@ pub grammar Yaml {
 	rule EFlowExplicit(ds: Vec[Dir], left: i64, n: i64) -> u32 =
 		not("," | "]" | "}") => b:EFlowImplicit(ds, left, n) -> { b }
 		| a:here -> {
-			emit null_event(a)
-			emit null_event(a)
-			a
+			emit null_event(a.bytes() as u32)
+			emit null_event(a.bytes() as u32)
+			a.bytes() as u32
 		}
 	// `FlowImplicit`: an empty key and its value, or a key and its value or
 	// none, a null at the key's end.
@@ -902,8 +907,8 @@ pub grammar Yaml {
 		| Eol i:Indentation Unmarked(i) v:BlockAt(ds, left, i, -1) -> { v }
 		| a:here Eol Blanks -> {
 			Node {
-				start: a,
-				end: a,
+				start: a.bytes() as u32,
+				end: a.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: false,
@@ -985,7 +990,7 @@ pub grammar Yaml {
 			let mut all = [first]
 			all.extend(rest)
 			Node {
-				start: a,
+				start: a.bytes() as u32,
 				end: b,
 				anchor: null,
 				tag: null,
@@ -1007,7 +1012,7 @@ pub grammar Yaml {
 			let mut all = [first]
 			all.extend(rest)
 			Node {
-				start: a,
+				start: a.bytes() as u32,
 				end: b,
 				anchor: null,
 				tag: null,
@@ -1067,8 +1072,8 @@ pub grammar Yaml {
 		| a:here ":" v:After(ds, left, m; c: Ctx::BlockOut) -> {
 			Entry {
 				key: Node {
-					start: a,
-					end: a,
+					start: a.bytes() as u32,
+					end: a.bytes() as u32,
 					anchor: null,
 					tag: null,
 					flow: false,
@@ -1176,9 +1181,11 @@ pub grammar Yaml {
 	// `c-ns-properties`: a tag and an anchor, in either order, or one alone.
 	// The first property is read once; the second, after blanks, may follow.
 	rule Props(ds: Vec[Dir]) -> Props =
-		a:here t:Tag(ds) n:AnchorAfter? b:here -> { Props { start: a, end: b, anchor: n, tag: t } }
+		a:here t:Tag(ds) n:AnchorAfter? b:here -> {
+			Props { start: a.bytes() as u32, end: b.bytes() as u32, anchor: n, tag: t }
+		}
 		| a:here n:Anchor t:TagAfter(ds)? b:here -> {
-			Props { start: a, end: b, anchor: n, tag: t }
+			Props { start: a.bytes() as u32, end: b.bytes() as u32, anchor: n, tag: t }
 		}
 	rule AnchorAfter -> String = Sep1 n:Anchor -> { n }
 	rule TagAfter(ds: Vec[Dir]) -> String = Sep1 t:Tag(ds) -> { t }
@@ -1189,8 +1196,8 @@ pub grammar Yaml {
 	// `c-ns-alias-node`: `*` and an anchor's name, not resolved (D6).
 	rule Alias -> Node = a:here "*" s:text(AnchorChar+) b:here -> {
 		Node {
-			start: a,
-			end: b,
+			start: a.bytes() as u32,
+			end: b.bytes() as u32,
 			anchor: null,
 			tag: null,
 			flow: false,
@@ -1227,8 +1234,8 @@ pub grammar Yaml {
 		| Eol i:Indentation Unmarked(i) v:BlockAt(ds, left, i, m; c: c) -> { v }
 		| a:here Eol Blanks -> {
 			Node {
-				start: a,
-				end: a,
+				start: a.bytes() as u32,
+				end: a.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: false,
@@ -1269,8 +1276,8 @@ pub grammar Yaml {
 			let mut all = [first]
 			all.extend(rest)
 			Node {
-				start: a,
-				end: b,
+				start: a.bytes() as u32,
+				end: b.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: true,
@@ -1281,8 +1288,8 @@ pub grammar Yaml {
 		}
 		| a:here "[" if(left > 0, "nesting within the depth limit") Fs(n) "]" b:here -> {
 			Node {
-				start: a,
-				end: b,
+				start: a.bytes() as u32,
+				end: b.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: true,
@@ -1301,7 +1308,7 @@ pub grammar Yaml {
 		if(left > 0, "nesting within the depth limit") a:here "?" not(PlainSafe(true)) Fs(n) p:FlowExplicit(ds, left - 1, n) -> {
 			let b = p.value.end
 			Node {
-				start: a,
+				start: a.bytes() as u32,
 				end: b,
 				anchor: null,
 				tag: null,
@@ -1335,7 +1342,7 @@ pub grammar Yaml {
 		| if(left > 0, "nesting within the depth limit") a:here t:FlowTail(ds, left - 1, n; pair: true) -> {
 			let b = t.end
 			Node {
-				start: a,
+				start: a.bytes() as u32,
 				end: b,
 				anchor: null,
 				tag: null,
@@ -1345,8 +1352,8 @@ pub grammar Yaml {
 				value: Value::Map([
 					Entry {
 						key: Node {
-							start: a,
-							end: a,
+							start: a.bytes() as u32,
+							end: a.bytes() as u32,
 							anchor: null,
 							tag: null,
 							flow: false,
@@ -1367,8 +1374,8 @@ pub grammar Yaml {
 		KeyGap(n, pair) ":" Fs(n) v:FlowAny(ds, left, n) -> { v }
 		| KeyGap(n, pair) ":" b:here -> {
 			Node {
-				start: b,
-				end: b,
+				start: b.bytes() as u32,
+				end: b.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: false,
@@ -1387,8 +1394,8 @@ pub grammar Yaml {
 			let mut all = [first]
 			all.extend(rest)
 			Node {
-				start: a,
-				end: b,
+				start: a.bytes() as u32,
+				end: b.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: true,
@@ -1399,8 +1406,8 @@ pub grammar Yaml {
 		}
 		| a:here "{" if(left > 0, "nesting within the depth limit") Fs(n) "}" b:here -> {
 			Node {
-				start: a,
-				end: b,
+				start: a.bytes() as u32,
+				end: b.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: true,
@@ -1423,8 +1430,8 @@ pub grammar Yaml {
 		| a:here -> {
 			Entry {
 				key: Node {
-					start: a,
-					end: a,
+					start: a.bytes() as u32,
+					end: a.bytes() as u32,
 					anchor: null,
 					tag: null,
 					flow: false,
@@ -1433,8 +1440,8 @@ pub grammar Yaml {
 					value: Value::Null,
 				},
 				value: Node {
-					start: a,
-					end: a,
+					start: a.bytes() as u32,
+					end: a.bytes() as u32,
 					anchor: null,
 					tag: null,
 					flow: false,
@@ -1467,8 +1474,8 @@ pub grammar Yaml {
 		| a:here t:FlowTail(ds, left, n) -> {
 			Entry {
 				key: Node {
-					start: a,
-					end: a,
+					start: a.bytes() as u32,
+					end: a.bytes() as u32,
 					anchor: null,
 					tag: null,
 					flow: false,
@@ -1563,8 +1570,8 @@ pub grammar Yaml {
 				})
 			}
 			Node {
-				start: a,
-				end: b,
+				start: a.bytes() as u32,
+				end: b.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: false,
@@ -1593,8 +1600,8 @@ pub grammar Yaml {
 				})
 			}
 			Node {
-				start: a,
-				end: b,
+				start: a.bytes() as u32,
+				end: b.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: false,
@@ -1661,8 +1668,8 @@ pub grammar Yaml {
 				})
 			}
 			Node {
-				start: a,
-				end: block_end(e, r, s),
+				start: a.bytes() as u32,
+				end: block_end(e.bytes() as u32, r.bytes() as u32, s),
 				anchor: null,
 				tag: null,
 				flow: false,
@@ -1724,8 +1731,8 @@ pub grammar Yaml {
 				})
 			}
 			Node {
-				start: a,
-				end: b,
+				start: a.bytes() as u32,
+				end: b.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: false,
@@ -1760,8 +1767,8 @@ pub grammar Yaml {
 				})
 			}
 			Node {
-				start: a,
-				end: b,
+				start: a.bytes() as u32,
+				end: b.bytes() as u32,
 				anchor: null,
 				tag: null,
 				flow: false,
