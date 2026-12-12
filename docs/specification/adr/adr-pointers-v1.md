@@ -281,7 +281,7 @@ memory (`raw::free`) is the program's, as in D7.
 
 ```nika
 unsafe {
-    let ctrl = bytes[0..<buckets + 16]                   // the program's claim
+    let mut ctrl = bytes[0..<buckets + 16]               // the program's claim
     let g: simd::Fixed[u8, 16] = simd::load(ctrl, pos)   // checked against ctrl.len()
     ctrl.fill(EMPTY)
 }
