@@ -67,7 +67,10 @@ reports under *Briefs and reports*.
   the tests whose expectations it changed, #3590). Every session that pushes
   `develop` outside its driver merges `origin/develop` first and runs, on that
   merge commit, the driver's short checks: the compiler built,
-  `nikaia run scripts/pre-push.nika -- push`, the tests named after the changed
+  `nikaia run scripts/pre-push.nika -- push --since origin/develop` (its
+  `expectations` step runs the tests whose expected compiler output the
+  pushed compiler sources can alter; nothing is staged on the merge, so
+  `--since` names what the push brings), the tests named after the changed
   scripts and the changed tests, and, when a package or the compiler's sources
   changed, the work gate as CI runs it (`NIKAIA_WORK_LOG=target/work.log
   nikaia run scripts/ledgers.nika -- --check`, then `nikaia run
