@@ -715,7 +715,7 @@ pub(crate) async fn project_drive_sweep_programs(tree: &std::path::Path, tag: &s
         Ok(value) => value,
         Err(_error) => { return; },
     };
-    #[allow(unused_mut)] let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for name in names.iter() {
         let root = match fs::read_to_string(&nikaia_std::fs::path::join(&(records), name), &fs::Root::Anywhere).await {
             Ok(value) => value,
@@ -878,7 +878,7 @@ pub(crate) fn project_drive_publish_stub(file: &ManifestFile) -> String {
 pub async fn project_drive_publishable(root: &std::path::Path, file: &ManifestFile) -> Result<(), __NikaiaThrows_ProjectDriveRefusal__io_IoError> {
     let dir = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("target")))), std::path::Path::new(&("nikaia")))), std::path::Path::new(&("publish")));
     let src = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src")));
-    let mut wanted: Vec<(String, String)> = nikaia_std::block::List::from_array_in([(String::from("Cargo.toml"), project_drive_publish_stub(file)), (String::from("lib.rs"), String::from(""))], nikaia_std::block::Place::Block);
+    let mut wanted: Vec<(String, String)> = nikaia_std::block::List::from_array_in([(String::from("Cargo.toml"), project_drive_publish_stub(file)), (String::from("lib.rs"), String::from(""))], nikaia_std::block::place::Block);
     for name in ["nikaia.toml", "nikaia.contracts"] {
         let text = match fs::read_to_string(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(name))), &fs::Root::Anywhere).await {
             Ok(value) => value,
@@ -1032,7 +1032,7 @@ pub(crate) async fn project_drive_rust_library<H: ProjectDriveHost>(host: &H, me
         nikaia_std::io::println(format_args!("rust-library: {}", nikaia_std::fs::path::display(&(crate_dir))))?;
         return Ok(0);
     } };
-    let mut runs: Vec<(String, Vec<String>)> = nikaia_std::block::List::from_array_in([(String::from(""), vec![String::from("--no-default-features")])], nikaia_std::block::Place::Block);
+    let mut runs: Vec<(String, Vec<String>)> = nikaia_std::block::List::from_array_in([(String::from(""), vec![String::from("--no-default-features")])], nikaia_std::block::place::Block);
     runs.reserve(applied.names.iter().size_hint().0); for name in applied.names.iter() { runs.push((nikaia_std::block::Text::from(name.to_string()), vec![String::from("--no-default-features"), String::from("--features"), nikaia_std::block::Text::from(name.to_string())])); }
     if applied.names.len() > 1 { runs.push((String::from("*"), vec![String::from("--all-features")])); }
     let cargo = project_drive_make_cargo(host, &check_manifest, &check_env, &unset, false).await?;
@@ -1551,8 +1551,8 @@ pub(crate) fn project_drive_rustc_outputs(args: &[String], toolchain: &str) -> O
     let mut name: String = String::from("");
     let mut extra: &str = "";
     let mut target: nikaia_std::either_text::EitherText<'_> = "".into_either();
-    #[allow(unused_mut)] let mut kinds: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    #[allow(unused_mut)] let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut kinds = kinds;
+    #[allow(unused_mut)] let mut kinds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut kinds = kinds;
     let mut k: i64 = 0;
     while k < args.len() as i64 {
         let arg = unsafe { nikaia_std::proven::read(&args, (k) as usize) };

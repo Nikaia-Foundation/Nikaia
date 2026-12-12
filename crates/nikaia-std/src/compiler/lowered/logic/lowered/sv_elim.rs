@@ -105,8 +105,8 @@ pub(crate) fn sv_substitute(held: &mut Vec<SvHeld>, lo: i64, hi: i64, x: u32, s:
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    let mut at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut made: Vec<SvHeld> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut made: Vec<SvHeld> = nikaia_std::block::list(nikaia_std::block::place::Block);
     i = 0;
     while i < held.len() as i64 {
         let b = sv_row_coef(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, x);
@@ -191,7 +191,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
             if (c as i64) > top { top = c as i64; }
         }
     }
-    let mut place: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut place: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     while (place.len() as i64) <= top { place.push(-1); }
     for h in held.iter() {
         for c in h.row.cols.iter() {
@@ -199,7 +199,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
             { let __nikaia_stored = 0; nikaia_std::index::set(&mut place, nikaia_std::index::at(c as i64), __nikaia_stored); }
         }
     }
-    let mut cols: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut cols: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut c: i64 = 0;
     while c <= top {
         if *unsafe { nikaia_std::proven::read(&place, (c) as usize) } >= 0 {
@@ -209,9 +209,9 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
     }
     let n = cols.len() as i64;
-    let mut rows_of: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut squares: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut square_over: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut rows_of: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut squares: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut square_over: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     while (rows_of.len() as i64) < n {
         rows_of.push(vec![]);
         squares.push(0);
@@ -232,8 +232,8 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
         }
         r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
     }
-    let mut products: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    let mut product_over: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut products: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut product_over: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     while (products.len() as i64) < n {
         products.push(0);
         product_over.push(false);
@@ -298,7 +298,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
 
 pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, book: &mut SvBook) -> SvChecked {
     if !book.reals.is_empty() { return SvChecked::Unknown(LgUnknown::OutsideTheTheory); }
-    let mut skipped: Vec<SvRow> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut skipped: Vec<SvRow> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut extended = false;
     let mut rounds = 0;
     while rounds < 4096 {
@@ -334,11 +334,11 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
         if ((unsafe { nikaia_std::proven::mul::<i64>(dead, 4) }) as usize) > held.len() { sv_compact(held); }
         let mut size: i64 = 1;
         while size < unsafe { nikaia_std::proven::mul::<i64>(2, held.len() as i64) } { size = unsafe { nikaia_std::proven::mul::<i64>(size, 2) }; }
-        let mut head: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut head: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         while head.len() < ((size) as usize) { head.push(-1); }
-        let mut next: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
-        let mut own: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
-        let mut opposite: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut next: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        let mut own: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        let mut opposite: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for h in held.iter() {
             let (s, n) = sv_row_keys(&h.row);
             next.push(-1);
@@ -471,7 +471,7 @@ pub(crate) fn sv_elim_test_sum(n: i64) -> String {
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let decl = "(set-logic QF_LIA)\n(declare-const x Int)\n(declare-const n Int)\n(declare-const m Int)\n";
-    let files: Vec<(String, String)> = nikaia_std::block::List::from_array_in([(String::from("even-odd"), nikaia_std::block::Text::from(nikaia_std::concat::plus(decl, "(assert (= x (* 2 n)))\n(assert (= x (+ (* 2 m) 1)))\n(check-sat)\n"))), (String::from("gcd"), nikaia_std::block::Text::from(nikaia_std::concat::plus(decl, "(assert (= (+ (* 6 x) (* 9 n)) (+ (* 3 m) 2)))\n(check-sat)\n"))), (String::from("even-even"), nikaia_std::block::Text::from(nikaia_std::concat::plus(decl, "(assert (= x (* 2 n)))\n(assert (= x (+ (* 4 m) 2)))\n(check-sat)\n")))], nikaia_std::block::Place::Block);
+    let files: Vec<(String, String)> = nikaia_std::block::List::from_array_in([(String::from("even-odd"), nikaia_std::block::Text::from(nikaia_std::concat::plus(decl, "(assert (= x (* 2 n)))\n(assert (= x (+ (* 2 m) 1)))\n(check-sat)\n"))), (String::from("gcd"), nikaia_std::block::Text::from(nikaia_std::concat::plus(decl, "(assert (= (+ (* 6 x) (* 9 n)) (+ (* 3 m) 2)))\n(check-sat)\n"))), (String::from("even-even"), nikaia_std::block::Text::from(nikaia_std::concat::plus(decl, "(assert (= x (* 2 n)))\n(assert (= x (+ (* 4 m) 2)))\n(check-sat)\n")))], nikaia_std::block::place::Block);
     let mut out: String = String::from("");
     for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_elim_test_both(&format!("{}.smt2", name), text))); }
     let expected = vec!["even-odd.smt2: simplex proved, log of 10 steps checked; fm proved, log of 10 steps checked; both proved, log of 10 steps checked", "gcd.smt2: simplex proved, log of 4 steps checked; fm proved, log of 4 steps checked; both proved, log of 4 steps checked", "even-even.smt2: simplex refuted; fm refuted; both refuted"];
@@ -593,7 +593,7 @@ pub(crate) fn sv_omega_test_run(title: &str, names: &[String], atoms: &[SvAtom],
     }
     let query = SvQuery { atoms: atoms.copy_owned(), clauses, columns: nikaia_std::index::or(u32::try_from(names.len() as i64).ok(), || 0u32), reals: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no book") };
-    let mut inputs: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut inputs: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut i: u32 = 0u32;
     while (i as i64) < n {
         inputs.push(book.input(i));
@@ -633,7 +633,7 @@ pub(crate) fn sv_omega_test_run(title: &str, names: &[String], atoms: &[SvAtom],
         },
         SvChecked::Consistent => {
             let model = theory.model();
-            #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             values.reserve(names.iter().size_hint().0); for name in names.iter() {
                 let v = nikaia_std::index::or(model.get(nikaia_std::index::as_text(&(nikaia_std::block::Text::from(name.to_string())))), || 0);
                 values.push(format!("{} = {}", name, v));
@@ -724,7 +724,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(*nikaia_std::index::get(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 }), 3) == 1) { nikaia_std::abort::assertion_failed("assert(sv_column_uses(held, …)[3] == 1)", None, &[("sv_column_uses(held, …)[3]", (&&nikaia_std::abort::Operand(&(*nikaia_std::index::get(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 }), 3)))).shown()), ]) };
     sv_compact(&mut held);
     if !(held.len() == 4) { nikaia_std::abort::assertion_failed("assert(held.len() == 4)", None, &[("held.len()", (&&nikaia_std::abort::Operand(&(held.len() as i64))).shown()), ]) };
-    let mut lits: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut lits: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     lits.reserve(held.iter().size_hint().0); for h in held.iter() {
         lits.push(match h.src {
             SvSrc::Lit(l) => format!("{}", l),

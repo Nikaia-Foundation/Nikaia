@@ -207,7 +207,7 @@ impl EmitState {
         let placed = self.facts.placed_in_block.contains(&node_key(node));
         let place: &'static str = if self.facts.placed_in_turn.contains(&node_key(node)) { "Turn" } else { "Block" };
         if placed && items.is_empty() {
-            out.push(&format!("nikaia_std::block::list(nikaia_std::block::Place::{})", place));
+            out.push(&format!("nikaia_std::block::list(nikaia_std::block::place::{})", place));
             return Ok(());
         }
         if placed { out.push("nikaia_std::block::List::from_array_in(["); } else if self.facts.array_literals.contains(&node_key(node)) { out.push("["); } else { out.push("vec!["); }
@@ -218,7 +218,7 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, item, depth, flow, scope)?;
             if self.facts.stored_handles.contains(&node_key(item)) { out.push(".clone()"); }
         }
-        out.push(&if placed { format!("], nikaia_std::block::Place::{})", place) } else { String::from("]") });
+        out.push(&if placed { format!("], nikaia_std::block::place::{})", place) } else { String::from("]") });
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -592,7 +592,7 @@ impl EmitState {
             }
         }
         walk.trusting = trusting;
-        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         names.reserve(fields.iter().size_hint().0); for field in fields.iter() { names.push(emit_text(world, field.name)); }
         let mut after_one = !fields.is_empty();
         for (field, default, ty) in self.field_defaults(world, &owner) {
@@ -612,7 +612,7 @@ impl EmitState {
     }
     pub(crate) fn emit_place_all_defaults(&self, world: &EmitWorld<'_, '_, '_, '_>, name: &str) -> String {
         let owner = unaliased_in(world.aliases, name);
-        let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (field, default, ty) in self.field_defaults(world, &owner) { parts.push(self.emit_place_field_default(&owner, &field, &default, &ty)); }
         format!("{} {{ {} }}", owner, nikaia_std::block::Text::from(parts.join(", ")))
     }

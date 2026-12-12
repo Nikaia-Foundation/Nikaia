@@ -495,7 +495,7 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
     };
     if !ty.contains("::") && (state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || walking.own.types.contains_key(nikaia_std::index::as_text(&ty))) { return CheckWalksDoor::NotADoor; }
     let owner = match bound_owner(&ty) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
-    let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     options.reserve(config.iter().size_hint().0); for option in config.iter() { options.push(nikaia_std::block::Text::from(words.resolve(option.name).to_string())); }
     let key = if options.is_empty() { format!("{}::{}", owner, door) } else { format!("{}::{}({})", owner, door, nikaia_std::block::Text::from(options.join(", "))) };
     let contract = match *nikaia_std::index::get(&walking.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
@@ -1130,7 +1130,7 @@ impl CheckState {
                 name = nikaia_std::block::Text::from(world.words.resolve(symbol).to_string());
             },
             Expr::Path(segments, _) => {
-                let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
                     let segment = *segment;
                     parts.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
@@ -1263,7 +1263,7 @@ impl CheckState {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_walks_share_in_traits(groups: &collections::BTreeMap<String, String>, marked: &mut collections::BTreeSet<String>) -> bool {
-    let mut added: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut added: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for one in marked.iter() {
         for (member, owner) in groups.iter() {
             let in_member = one.strip_prefix(&*format!("{}::", member));

@@ -1102,7 +1102,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     }
     let outer_run_code = state.run_code.copy_owned();
     state.run_code = run_code;
-    let mut kept_args: Vec<(String, Ty, Span)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let keeps = keeps;
+    let mut kept_args: Vec<(String, Ty, Span)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let keeps = keeps;
     for arg in args.iter() {
         let named = nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string());
         if nikaia_std::list::contains(&keeps, &named) {

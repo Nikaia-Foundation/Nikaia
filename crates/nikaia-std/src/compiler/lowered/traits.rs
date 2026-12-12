@@ -35,7 +35,7 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
                     None => None,
                 }, || collections::BTreeSet::new().into());
                 let target_name = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
-                #[allow(unused_mut)] let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+                #[allow(unused_mut)] let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 for method in methods.iter() {
                     match &method.node {
                         Item::Fn { name, .. } => {
@@ -101,7 +101,7 @@ pub(crate) fn language_trait(names: &winnow_grammar::InternerContext, own: &Ledg
 #[inline(always)]
 pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledger, target: &str, methods: &[Spanned<Item>], words: &[String], span: &Span) -> Vec<Finding> {
     let mut found: Vec<Finding> = vec![];
-    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     said.reserve(words.iter().size_hint().0); for word in words.iter() {
         if nikaia_std::list::contains(&said, &nikaia_std::block::Text::from(word.to_string())) {
             let notes: Vec<String> = vec![String::from("Each of `replays`, `ends` and `sized` is one claim about the whole sequence, said once (ADR-iterator-v2 D3).")];
@@ -111,7 +111,7 @@ pub(crate) fn iterator_trait(names: &winnow_grammar::InternerContext, own: &Ledg
     }
     let ends = nikaia_std::list::contains(&said, &"ends");
     let sized = nikaia_std::list::contains(&said, &"sized");
-    #[allow(unused_mut)] let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for method in methods.iter() {
         match &method.node {
             Item::Fn { name, args, ret_type, .. } => {

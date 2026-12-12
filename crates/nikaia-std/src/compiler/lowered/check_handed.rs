@@ -275,7 +275,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
         let exprs = check_visit_stmt(&stmt.node);
         if check_handed_mark(view, key, &exprs, &state, held) { changed = true; }
         let before = state.copy_owned();
-        let mut scoped: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut scoped: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for expr in exprs.iter() {
             let expr = *expr;
             match expr {
@@ -391,7 +391,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     let mut left: collections::BTreeMap<String, String> = outer.copy_owned();
     for (name, origin) in state.iter() { if !declared.contains(nikaia_std::index::as_text(&name)) && !left.contains_key(nikaia_std::index::as_text(&name)) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
     for (name, origin) in escaped.iter() { if !left.contains_key(nikaia_std::index::as_text(&name)) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
-    let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, _) in state.iter() { if !left.contains_key(nikaia_std::index::as_text(&name)) { gone.push(nikaia_std::block::Text::from(name.to_string())); } }
     for name in gone.iter() { state.remove(nikaia_std::index::as_text(&name)); }
     for (name, origin) in left.iter() { state.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); }
@@ -579,7 +579,7 @@ pub(crate) fn check_handed_callee(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>,
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(view.text(name)) },
         Expr::Path(segments, _) => {
-            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
                 let segment = *segment;
                 parts.push(view.text(segment));

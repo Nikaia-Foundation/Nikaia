@@ -6,7 +6,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_task_takes_no_arguments(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, params: &[winnow_grammar::Symbol], span: &Span) {
         if params.is_empty() { return; }
-        #[allow(unused_mut)] let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         named.reserve(params.iter().size_hint().0); for param in params.iter() {
             let param = *param;
             named.push(format!("`{}`", world.words.resolve(param)));
@@ -74,7 +74,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_literal_written_like_a_call(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, config: &[ConfigArg], span: &Span) {
-        let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         fields.reserve(config.iter().size_hint().0); for setting in config.iter() { fields.push(nikaia_std::block::Text::from(world.words.resolve(setting.name).to_string())); }
         self.findings.push(check_refusal("NK1146", span, format!("Build a `{}` with braces, not parentheses.", name), vec![String::from("Parentheses after a type call its constructor; a struct literal with field names uses braces.")], Some(format!("Write `{} {{ {}: … }}`.", name, nikaia_std::block::Text::from(fields.join(": …, "))))));
     }
@@ -91,7 +91,7 @@ impl CheckState {
                     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
                     names.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }));
                     if names != first {
-                        let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+                        let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                         for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
                         for name in names.iter() { if !first.contains(nikaia_std::index::as_text(&name)) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
                         missing.sort();

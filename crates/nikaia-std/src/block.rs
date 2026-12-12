@@ -8,10 +8,10 @@
 //! `task-block`'s (`crates/unsafe/task-block`, ADR-218); [`crate::task`] puts
 //! a task's block in place while the task is polled.
 //!
-//! **Where a value lives is its handle, [`Place`]**: the running task's block,
-//! or outside, where `std`'s global allocator answers (D8, D9). Which
-//! allocation sites are in the block is the emitter's decision (#490 step 5);
-//! until it decides, every site is outside.
+//! **Where a value lives is known while building** (ADR-327 D19): a
+//! [`Place`], the running task's block or outside, where `std`'s global
+//! allocator answers (D8, D9). Which allocation sites are in the block is the
+//! emitter's decision (#490 step 5); until it decides, every site is outside.
 //!
 //! **[`List`] and [`Text`] are the ground of Nikaia's `List` and `String`**
 //! (D4): a list or text placed by its handle, `FromIterator` for `.collect()`
@@ -29,9 +29,9 @@
 
 pub use task_block::text::{format, join, repeat, replace, replacen, to_lowercase, to_uppercase};
 pub use task_block::{
-    BLOCK, Block, Boxed, Counting, Entered, Housed, List, Place, Text, Turn, TurnMark, count,
-    enter, extend, full, hand_over, held, leftover, list, outside, push, reserve, take_over,
-    turn_mark, turn_reset, zeroed_list,
+    BLOCK, Block, Boxed, Counting, Entered, Housed, List, Place, Text, Turn, TurnMark, Where,
+    count, enter, extend, full, hand_over, held, leftover, list, outside, place, push, reserve,
+    take_over, turn_mark, turn_reset, zeroed_list,
 };
 
 use std::cell::Cell;
@@ -233,7 +233,7 @@ macro_rules! __nikaia_text {
     // `format_args!` borrows end there, so a `format!` handed to a call that
     // is awaited keeps no `!Send` temporary across the await.
     ($($part:tt)*) => {{
-        let text = $crate::block::format($crate::block::Place::Outside, ::std::format_args!($($part)*));
+        let text = $crate::block::format($crate::block::place::Outside, ::std::format_args!($($part)*));
         text
     }};
 }

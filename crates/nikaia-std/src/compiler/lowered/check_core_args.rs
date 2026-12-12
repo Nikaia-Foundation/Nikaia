@@ -444,7 +444,7 @@ pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, w
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_fold_form(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, part: &Expr, found: &Ty, acc: &Ty, owner: &str, role: &str, span: &Span) {
     let mut back: Ty = Ty::Unknown;
-    let mut params: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut params: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match found {
         Ty::Fn { params: given, result, .. } => {
             let result = nikaia_std::boxed::open(result);
@@ -507,7 +507,7 @@ pub(crate) fn check_core_fold_form_key(world: &CheckWorld<'_, '_, '_, '_, '_, '_
     match part {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
         Expr::Path(segments, _) => {
-            let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             names.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
                 let segment = *segment;
                 names.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
@@ -707,7 +707,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     };
     state.flow.lambda_expected = None;
     let element: Option<Ty> = check_core_args_fn_element((declared).as_ref());
-    let mut walked: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut walked: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     walked.reserve(items.iter().size_hint().0); for item in items.iter() {
         if check_core_args_a_closure(item) {
             state.flow.lambda_expected = match element.as_ref() {
@@ -762,8 +762,8 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             _ => { },
         }
     }
-    let mut founds: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    #[allow(unused_mut)] let mut integers: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut founds: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut integers: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut j: i64 = 0;
     for item in items.iter() {
         let mut found: Ty = (*unsafe { nikaia_std::proven::read(&walked, (j) as usize) }).clone();

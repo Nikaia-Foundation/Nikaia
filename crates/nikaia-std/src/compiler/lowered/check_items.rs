@@ -329,7 +329,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
             },
             VariantFields::Named(fields) => {
                 let mut tys: Vec<Ty> = vec![];
-                let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+                let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 for f in fields.iter() {
                     tys.push(written_ty(view.words, view.aliases, &f.ty));
                     let fname = view.text(f.name);
@@ -371,7 +371,7 @@ pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) 
         let vname = nikaia_std::block::Text::from(variant.name.to_string());
         let written = format!("{}::{}", name, vname);
         let mut tys: Vec<Ty> = vec![];
-        let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         tys.reserve(variant.holds.iter().size_hint().0); for f in variant.holds.iter() {
             tys.push(f.ty.clone());
             let fname = nikaia_std::block::Text::from(f.name.to_string());
@@ -426,7 +426,7 @@ impl CheckState {
         let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let parameters = self.struct_parameters.get(nikaia_std::index::as_text(&name));
         if parameters.is_some() && !match parameters { Some(__nikaia_value) => __nikaia_value, None => return None }.is_empty() { return None; }
-        let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         holes.reserve(fields.iter().size_hint().0); for f in fields.iter() {
             if !item_has_a_default(&f.ty) { return None; }
             let fname = nikaia_std::block::Text::from(f.name.to_string());
@@ -442,7 +442,7 @@ impl CheckState {
     pub(crate) fn shape_of(&self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &str) -> Option<Vec<FieldContract>> {
         if !self.enums.contains_key(nikaia_std::index::as_text(&on)) { return self.fields_of(world, on); }
         let known = match self.enums.get(nikaia_std::index::as_text(&on)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        #[allow(unused_mut)] let mut variants: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut variants: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let declared = item_declared_variants(view, on); #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants;
         if declared.is_some() { variants = match declared { Some(__nikaia_value) => __nikaia_value, None => return None }; } else {
             let own = world.own.types.get(nikaia_std::index::as_text(&on));
@@ -595,7 +595,7 @@ pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &P
 
 pub(crate) fn item_reaches(from: &str, to: &str, holds: &collections::BTreeMap<String, collections::BTreeSet<String>>) -> bool {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut stack: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(from.to_string())], nikaia_std::block::Place::Block);
+    let mut stack: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(from.to_string())], nikaia_std::block::place::Block);
     while !stack.is_empty() {
         let at = match stack.pop() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let next_of = match holds.get(nikaia_std::index::as_text(&at)) { Some(__nikaia_value) => __nikaia_value, None => continue };

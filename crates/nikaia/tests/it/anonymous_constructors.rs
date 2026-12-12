@@ -60,7 +60,7 @@ fn stds_types_are_called_like_a_constructor() {
     // is built in the task's block (ADR-327 D9).
     assert!(rust.contains("Vec::new()"), "{rust}");
     assert!(
-        rust.contains("nikaia_std::block::list(nikaia_std::block::Place::Block)"),
+        rust.contains("nikaia_std::block::list(nikaia_std::block::place::Block)"),
         "{rust}"
     );
     assert!(rust.contains("String::new()"), "{rust}");

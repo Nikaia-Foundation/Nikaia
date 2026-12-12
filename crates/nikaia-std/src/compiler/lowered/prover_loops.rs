@@ -347,7 +347,7 @@ pub(crate) fn loop_bits(arena: &mut logic::TermArena, expr: &Expr, path: &mut Lo
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             loop_bits(arena, lhs, path, ints, &mut &mut *pinned, words, named);
             loop_bits(arena, rhs, path, ints, &mut &mut *pinned, words, named);
-            let mut held: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut held: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let name = bits_result_name(expr);
             let mut result: i64 = 0;
             if *op == BinaryOp::BitAnd {
@@ -626,7 +626,7 @@ pub(crate) fn loop_inner_facts(arena: &mut logic::TermArena, cond: &Expr, walk: 
         met.reserve(turns.iter().size_hint().0); for t in turns.iter() { met.push(t.constraints.copy_owned()); }
         guards = loop_common_atoms(arena, &met);
     }
-    let mut alike: Vec<(i64, i64, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut alike: Vec<(i64, i64, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for n in assigned.iter() {
         let old = match *nikaia_std::index::get(&before.values, n) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
         let at_head = match *nikaia_std::index::get(&head.values, n) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
@@ -1020,8 +1020,8 @@ pub(crate) fn loop_projected(facts: &[Form], state: &[String], directions: &coll
     for x in gone.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut kept: Vec<Form> = vec![];
-        let mut ups: Vec<Form> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
-        let mut downs: Vec<Form> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut ups: Vec<Form> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        let mut downs: Vec<Form> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for f in now.iter() {
             let cx = nikaia_std::index::or(f.vars.get(nikaia_std::index::as_text(&x)), || 0);
             if cx > 0 { ups.push(f.clone()); } else if cx < 0 { downs.push(f.clone()); } else { kept.push(f.clone()); }
@@ -1055,7 +1055,7 @@ pub(crate) fn loop_projected(facts: &[Form], state: &[String], directions: &coll
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn loop_form_key(f: &Form) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, cx) in f.vars.iter() {
         let cx = nikaia_std::num::value(cx);
         if cx != 0 { parts.push(format!("{}*{}", cx, name)); }
@@ -1099,7 +1099,7 @@ pub(crate) fn loop_form_term(arena: &mut logic::TermArena, f: &Form) -> Option<i
 pub(crate) fn loop_octagons(arena: &mut logic::TermArena, record: &LoopRecord) -> Vec<(i64, String)> {
     #[allow(unused_mut)] let mut found: Vec<(i64, String)> = vec![];
     let origin: &'static str = "octagons"; #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
-    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
     names.reserve(record.steps.iter().size_hint().0); for (name, _) in record.steps.iter() { names.push(nikaia_std::block::Text::from(name.to_string())); }
     for a in 0..names.len() as i64 {
         for b in unsafe { nikaia_std::proven::add::<i64>(a, 1) }..names.len() as i64 {
@@ -1207,7 +1207,7 @@ pub(crate) fn loop_unrolled(arena: &mut logic::TermArena, record: &LoopRecord, s
         }
     }
     if turns < 0 { return found; }
-    let mut paths: Vec<LoopTurn> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut paths: Vec<LoopTurn> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let falsum = arena.boolean(false);
     for turn in record.turns.iter() {
         asked.push(1);
@@ -1439,7 +1439,7 @@ pub(crate) fn loop_reach(arena: &mut logic::TermArena, e: i64, k: i64) -> i64 {
 pub(crate) fn loop_common_atoms(arena: &mut logic::TermArena, paths: &[Vec<i64>]) -> Vec<i64> {
     let mut common: Vec<i64> = vec![];
     if paths.is_empty() { return common; }
-    let mut texts: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut texts: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     texts.reserve(paths.iter().size_hint().0); for constraints in paths.iter() {
         let mut atoms: Vec<i64> = vec![];
         for c in constraints.iter() {
@@ -1573,7 +1573,7 @@ pub(crate) fn loop_proved_each(arena: &logic::TermArena, facts: &[i64], goal: i6
 pub(crate) fn loop_facts(arena: &mut logic::TermArena, record: &LoopRecord, found: &LoopFound) -> Vec<i64> {
     let start = record.start;
     let mut renamed: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-    let mut ghosts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut ghosts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     ghosts.reserve(record.problem.state.iter().size_hint().0); for name in record.problem.state.iter() {
         renamed.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(&loop_head_name(name, start)));
         if *name == record.counter { renamed.insert(logic::lg_primed(name), arena.var(&loop_after_name(name, start))); } else { renamed.insert(logic::lg_primed(name), arena.var(name)); }
@@ -1604,7 +1604,7 @@ pub(crate) fn loop_turn_name(name: &str, start: i64) -> String { format!("{}^{}"
 pub(crate) fn loop_turn_facts(arena: &mut logic::TermArena, record: &LoopRecord, found: &LoopFound) -> Vec<i64> {
     let start = record.start;
     let mut renamed: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-    let mut ghosts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut ghosts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     ghosts.reserve(record.problem.state.iter().size_hint().0); for name in record.problem.state.iter() {
         renamed.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(&loop_turn_name(name, start)));
         ghosts.push(loop_before_name(name, start));
@@ -1635,8 +1635,8 @@ pub(crate) fn loop_said(arena: &mut logic::TermArena, record: &LoopRecord, found
         let value = match loop_start_term(&arena, &record.problem.fixed, &ghost) { Some(__nikaia_value) => __nikaia_value, None => continue };
         known.insert(ghost, value);
     }
-    #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    #[allow(unused_mut)] let mut origins: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
+    #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut origins: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
     parts.reserve(found.parts.iter().size_hint().0); for (term, origin) in found.parts.iter() {
         let term = nikaia_std::num::value(term);
         let shown = arena.substitute(term, &known);
@@ -1653,7 +1653,7 @@ pub(crate) fn loop_said(arena: &mut logic::TermArena, record: &LoopRecord, found
 }
 
 pub(crate) fn loop_open_text(records: &[LoopRecord]) -> String {
-    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for record in records.iter() { for n in record.problem.state.iter() { if !nikaia_std::list::contains(&names, &n) { names.push(nikaia_std::block::Text::from(n.to_string())); } } }
     format!("nothing before it shows it; no invariant found for the loop that changes `{}` carries it", nikaia_std::block::Text::from(names.join("`, `")))
 }
@@ -1723,7 +1723,7 @@ pub(crate) fn loop_reads(arena: &logic::TermArena, facts: &[i64], claim: i64, re
 }
 
 pub(crate) fn loop_key(arena: &logic::TermArena, record: &LoopRecord) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::List::from_array_in([format!("{}", record.start)], nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::List::from_array_in([format!("{}", record.start)], nikaia_std::block::place::Block);
     parts.reserve(record.problem.fixed.iter().size_hint().0); for fact in record.problem.fixed.iter() {
         let fact = nikaia_std::num::value(fact);
         parts.push(arena.text(fact));
@@ -1739,7 +1739,7 @@ pub(crate) fn loop_key(arena: &logic::TermArena, record: &LoopRecord) -> String 
 }
 
 pub(crate) fn loop_parts_text(arena: &logic::TermArena, found: &LoopFound) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve(found.parts.iter().size_hint().0); for (term, origin) in found.parts.iter() {
         let term = nikaia_std::num::value(term);
         parts.push(format!("{}={}", nikaia_std::block::Text::from(origin.replace(' ', "-")), loop_term_word(arena, term)));
@@ -1774,7 +1774,7 @@ pub(crate) fn loop_term_word(arena: &logic::TermArena, id: i64) -> String {
 pub(crate) fn loop_pair_word(arena: &logic::TermArena, op: &str, a: i64, b: i64) -> String { format!("{}({},{})", op, loop_term_word(arena, a), loop_term_word(arena, b)) }
 
 pub(crate) fn loop_list_word(arena: &logic::TermArena, parts: &[i64]) -> String {
-    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve(parts.iter().size_hint().0); for p in parts.iter() {
         let p = nikaia_std::num::value(p);
         words.push(loop_term_word(arena, p));

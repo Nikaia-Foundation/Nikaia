@@ -445,13 +445,13 @@ impl EmitState {
 						// (ADR-327 D9), at once as long as the `resize` asks.
 						let plain = declared.buf.strip_suffix("vec![];")
 						// Or in its loop turn's region (ADR-327 D18, #3551).
-						let turned = declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::Place::Turn);")
+						let turned = declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::place::Turn);")
 						let placed = turned
-							?? declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::Place::Block);")
+							?? declared.buf.strip_suffix("nikaia_std::block::list(nikaia_std::block::place::Block);")
 						let place: String = if turned != null {
-							"nikaia_std::block::Place::Turn"
+							"nikaia_std::block::place::Turn"
 						} else {
-							"nikaia_std::block::Place::Block"
+							"nikaia_std::block::place::Block"
 						}
 						let head = plain ?? placed
 						if head != null {

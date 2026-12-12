@@ -209,7 +209,7 @@ pub(crate) fn sorted_words(list: &[String]) -> Vec<String> {
         while ((at) as usize) < out.len() && AsRef::<str>::as_ref(&(*unsafe { nikaia_std::proven::read(&out, (at) as usize) })) < AsRef::<str>::as_ref(&(item)) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
         if ((at) as usize) < out.len() && *unsafe { nikaia_std::proven::read(&out, (at) as usize) } == *item { seen = true; }
         if !seen {
-            let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+            let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for k in at..out.len() as i64 { rest.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&out, (k) as usize) }).to_string())); }
             while out.len() > ((at) as usize) { out.pop(); }
             out.push(nikaia_std::block::Text::from(item.to_string()));
@@ -229,7 +229,7 @@ pub(crate) fn what_was_expected(error: &Failure) -> String {
     let expected = sorted_words(&listed);
     let mut wanted: Option<String> = None; #[allow(clippy::redundant_locals)] let expected = expected;
     if expected.len() == 1 { wanted = Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }).to_string())); } else if expected.len() >= 2 && expected.len() <= 4 {
-        let mut head: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut head: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for k in 0..unsafe { nikaia_std::proven::sub::<i64>(expected.len() as i64, 1) } { head.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&expected, (k) as usize) }).to_string())); }
         wanted = Some(format!("{} or {}", nikaia_std::block::Text::from(head.join(", ")), *unsafe { nikaia_std::proven::read(&expected, (nikaia_std::proven::sub::<i64>(expected.len() as i64, 1)) as usize) }));
     }
@@ -281,7 +281,7 @@ pub(crate) fn a_parse_error(error: &Failure, source: &str, stops_at: &mut impl F
     let ref_note = the_spelling_ref_replaced_note(&said_word); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if ref_note.is_some() { notes.push(nikaia_std::index::or(ref_note, || "".into())); }
     if error.has_found {
-        let pairs = nikaia_std::block::List::from_array_in([coalesce_fallback_note(&said_word, &before)], nikaia_std::block::Place::Block);
+        let pairs = nikaia_std::block::List::from_array_in([coalesce_fallback_note(&said_word, &before)], nikaia_std::block::place::Block);
         for pair in pairs.iter() {
             if pair.len() >= 2 {
                 notes.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pair, (0) as usize) }).to_string()));

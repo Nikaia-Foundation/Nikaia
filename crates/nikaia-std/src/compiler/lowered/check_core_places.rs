@@ -355,7 +355,7 @@ pub(crate) fn check_core_places_code_keys(state: &CheckState, world: &CheckWorld
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let field: String = format!("{}", world.words.resolve(name));
-            let mut owners: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut owners: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut typed = false;
             match base {
                 Expr::Variable(bound, _) => {
@@ -1615,7 +1615,7 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
         _ => { },
     }
     let mut name: String = String::from("");
-    let mut args: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut args: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match on {
         Ty::Named { name: ref n, args: ref a, .. } => {
             name = nikaia_std::block::Text::from(n.to_string());

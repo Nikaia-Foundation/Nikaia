@@ -119,7 +119,7 @@ impl EmitState {
             written.push(at as i64);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
-        let mut frames: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut frames: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut base = rests;
         let mut i: i64 = 0;
         for index in emit_async_moved_order(&walk, body, written) {

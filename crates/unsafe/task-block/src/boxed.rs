@@ -8,7 +8,7 @@
 //! alone, one type for both places: [`Boxed::new`] builds outside, with the
 //! global allocator; [`Boxed::placed`] builds in the running task's block,
 //! where one runs. Its free asks the address, as a list's does
-//! ([`Place::deallocate`](crate::Place)): a cut of the running task's block,
+//! ([`Where::deallocate`](crate::Where)): a cut of the running task's block,
 //! or a segment of its chain (D15), goes back to it, every other pointer to
 //! the global allocator.
 //!
@@ -18,7 +18,7 @@
 //! A clone is built outside: where the clone goes is not the original's
 //! site.
 
-use crate::{Place, full};
+use crate::{Place, Where, full};
 use allocator_api2::alloc::{Allocator, Layout};
 use std::marker::PhantomData;
 use std::ptr::NonNull;
@@ -45,7 +45,7 @@ impl<T> Boxed<T> {
     /// task, or the compiler cannot tell.
     #[inline]
     pub fn new(value: T) -> Boxed<T> {
-        Boxed::at(value, Place::Outside)
+        Boxed::at(value, crate::place::Outside)
     }
 
     /// **A box built in the running task's block** (D16), outside where no
@@ -53,7 +53,7 @@ impl<T> Boxed<T> {
     #[inline]
     #[track_caller]
     pub fn placed(value: T) -> Boxed<T> {
-        Boxed::at(value, Place::Block)
+        Boxed::at(value, crate::place::Block)
     }
 
     /// **A box built in the open loop turn's region** (ADR-327 D18), given
@@ -62,13 +62,13 @@ impl<T> Boxed<T> {
     #[inline]
     #[track_caller]
     pub fn turned(value: T) -> Boxed<T> {
-        Boxed::at(value, Place::Turn)
+        Boxed::at(value, crate::place::Turn)
     }
 
     /// A box built at `place`.
     #[inline]
     #[track_caller]
-    pub fn at(value: T, place: Place) -> Boxed<T> {
+    pub fn at(value: T, place: impl Place) -> Boxed<T> {
         let layout = Layout::new::<T>();
         if layout.size() == 0 {
             // Nothing to allocate: a dangling, aligned pointer holds a
@@ -80,7 +80,7 @@ impl<T> Boxed<T> {
         }
         let ptr = match place.allocate(layout) {
             Ok(memory) => memory.cast::<T>(),
-            Err(_) if place != Place::Outside => full(),
+            Err(_) if place.at() != Where::Outside => full(),
             Err(_) => std::alloc::handle_alloc_error(layout),
         };
         // SAFETY: fresh memory with `T`'s layout, written once.
@@ -107,7 +107,7 @@ impl<T> Boxed<T> {
     /// Whether the box lives in the running task's block.
     #[inline]
     pub fn in_block(&self) -> bool {
-        Place::Turn.holds(self.ptr.as_ptr().cast())
+        Where::Turn.holds(self.ptr.as_ptr().cast())
     }
 }
 
@@ -122,11 +122,11 @@ impl<T> Boxed<T> {
 unsafe fn free<T>(ptr: NonNull<T>) {
     let layout = Layout::new::<T>();
     if layout.size() != 0 {
-        // SAFETY: `Place::Turn` frees by the address: a cut of the turn
+        // SAFETY: `Where::Turn` frees by the address: a cut of the turn
         // region goes with its turn (D18), a cut of the running block goes
         // back to it, any other pointer to the global allocator, which
         // allocated it (the caller's contract).
-        unsafe { Place::Turn.deallocate(ptr.cast(), layout) };
+        unsafe { Where::Turn.deallocate(ptr.cast(), layout) };
     }
 }
 

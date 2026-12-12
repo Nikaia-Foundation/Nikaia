@@ -39,7 +39,7 @@ fn a_list_literal_is_a_vec() {
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     assert!(
         lowered(source).contains(
-            "let xs = nikaia_std::block::List::from_array_in([1, 2, 3], nikaia_std::block::Place::Block);"
+            "let xs = nikaia_std::block::List::from_array_in([1, 2, 3], nikaia_std::block::place::Block);"
         ),
         "{}",
         lowered(source)
@@ -74,7 +74,7 @@ fn an_empty_list_takes_the_type_the_let_writes() {
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     assert!(
         lowered(source).contains(
-            "let mut xs: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);"
+            "let mut xs: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);"
         ),
         "{}",
         lowered(source)
@@ -93,7 +93,7 @@ fn an_empty_list_a_push_answers_is_not_refused() {
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     assert!(
         lowered(source)
-            .contains("let mut xs = nikaia_std::block::list(nikaia_std::block::Place::Block);"),
+            .contains("let mut xs = nikaia_std::block::list(nikaia_std::block::place::Block);"),
         "{}",
         lowered(source)
     );
@@ -258,7 +258,7 @@ fn a_list_of_lists_is_a_list() {
                   }\n";
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     assert!(
-        lowered(source).contains("nikaia_std::block::List::from_array_in([vec![1, 2], vec![3, 4]], nikaia_std::block::Place::Block)"),
+        lowered(source).contains("nikaia_std::block::List::from_array_in([vec![1, 2], vec![3, 4]], nikaia_std::block::place::Block)"),
         "{}",
         lowered(source)
     );

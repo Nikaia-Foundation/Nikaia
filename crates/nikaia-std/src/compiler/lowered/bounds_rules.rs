@@ -18,7 +18,7 @@ pub struct BoundsRule {
 pub(crate) fn rules_last_name(name: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(name.split("::").last(), || "").to_string()) }
 
 pub(crate) fn rules_type_key(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve(ty.generics.iter().size_hint().0); for inner in ty.generics.iter() { parts.push(rules_type_key(inner, words)); }
     let joined = nikaia_std::block::Text::from(parts.join(", "));
     if ty.is_tuple { return format!("({})", joined); }
@@ -141,7 +141,7 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
     }
     let mut quiet = frame_context(context.around.clone(), &context.std_receivers, &context.simd_loads);
     let mut dropped: collections::BTreeSet<String> = collections::BTreeSet::new();
-    #[allow(unused_mut)] let mut results: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut results: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in program.items.iter() {
         match &item.node {
             Item::Impl { target, methods, .. } => {
@@ -658,7 +658,7 @@ pub(crate) fn rules_fields_of(path: &str) -> Vec<String> {
 }
 
 pub(crate) fn rules_outside(changed: &BoundsChanged, types: &collections::BTreeMap<String, String>, lists: &collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>) {
-    let mut paths: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut paths: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     paths.reserve(changed.values.iter().size_hint().0); for p in changed.values.iter() { paths.push(nikaia_std::block::Text::from(p.to_string())); }
     paths.reserve(changed.lengths.iter().size_hint().0); for p in changed.lengths.iter() {
         let of = nikaia_std::index::or(match types.get(nikaia_std::index::as_text(&(path_root(p)))) {
@@ -834,7 +834,7 @@ pub(crate) fn rules_typed(args: &[FnArg], body: &Block, owner: &str, context: &B
     }
     rules_typed_lets(body, &shape.twice, &mut out, words);
     if !owner.is_empty() {
-        let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (name, of) in out.iter() { if of == "Self" { named.push(nikaia_std::block::Text::from(name.to_string())); } }
         for name in named.iter() { out.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(owner.to_string())); }
     }
@@ -1039,7 +1039,7 @@ pub(crate) fn rules_list_path(given: &Expr, words: &winnow_grammar::InternerCont
 
 pub(crate) fn rules_names_lists(body: &Block, owner: &str, of_impl: &str, held: &[BoundsRule], words: &winnow_grammar::InternerContext) -> bool {
     #[allow(unused_mut)] let mut fields: Vec<String> = vec![];
-    #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields;
+    #[allow(unused_mut)] let mut asked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields;
     for rule in held.iter() {
         if rule.kind == "length" && rule.owner == owner {
             fields.push(nikaia_std::block::Text::from(rule.a.to_string()));
@@ -1446,7 +1446,7 @@ pub(crate) fn rules_batch() -> i64 { most_held() / 2 }
 
 pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, checked: &mut collections::BTreeMap<String, RulesChecked>, why: &mut RulesWhy) -> Vec<BoundsRule> {
     let mut held: Vec<BoundsRule> = vec![];
-    let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut ids: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match context.around.rules.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, rule) = __nikaia_item; 
         if rule.owner == owner {
@@ -1458,7 +1458,7 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
     while !held.is_empty() && round < rules_rounds() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut failed: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        let mut batches: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut batches: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut next: Vec<i64> = vec![];
         for at in 0..held.len() as i64 {
             next.push(at);
@@ -1658,7 +1658,7 @@ pub(crate) fn rules_checked_fresh(got: &RulesChecked, context: &BoundsContext) -
 }
 
 pub(crate) fn rules_checked_keep(context: &mut BoundsContext, found: &collections::BTreeMap<String, RulesChecked>) {
-    let mut stale: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut stale: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (key, got) in context.around.checked.iter() { if !rules_checked_fresh(got, &context) { stale.push(nikaia_std::block::Text::from(key.to_string())); } }
     for key in stale.iter() { context.around.checked.remove(nikaia_std::index::as_text(&key)); }
     for (key, failed) in found.iter() { context.around.checked.insert(nikaia_std::block::Text::from(key.to_string()), failed.clone()); }
@@ -1680,7 +1680,7 @@ pub(crate) fn rules_held_clear(context: &mut BoundsContext) {
 }
 
 pub(crate) fn rules_held_drop(context: &mut BoundsContext, changed: i64) {
-    let mut stale: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut stale: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (of, _) in context.around.held.iter() {
         let read = match context.around.held_reads.get(nikaia_std::index::as_text(&of)) { Some(__nikaia_value) => __nikaia_value, None => {
             stale.push(nikaia_std::block::Text::from(of.to_string()));
@@ -2121,7 +2121,7 @@ pub(crate) fn rules_element_facts(walk: &mut BoundsWalk, facts: &mut BoundsFacts
     let n = walk.arena.var(name);
     let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     given.insert(nikaia_std::block::Text::from(element.to_string()), n);
-    let mut stated: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut stated: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for fact in facts.facts.iter() {
         let fact = nikaia_std::num::value(fact);
         if walk.arena.mentions(fact, &element) { stated.push(walk.arena.substitute(fact, &given)); }
@@ -2628,7 +2628,7 @@ pub(crate) fn rules_handed(paths: &[String]) -> BoundsChanged {
 }
 
 pub(crate) fn rules_writes(changed: &BoundsChanged, path: &str) -> bool {
-    let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     all.reserve(changed.values.iter().size_hint().0); for p in changed.values.iter() { all.push(nikaia_std::block::Text::from(p.to_string())); }
     all.reserve(changed.lengths.iter().size_hint().0); for p in changed.lengths.iter() { all.push(nikaia_std::block::Text::from(p.to_string())); }
     all.reserve(changed.parts.iter().size_hint().0); for p in changed.parts.iter() { all.push(nikaia_std::block::Text::from(p.to_string())); }
@@ -2673,7 +2673,7 @@ pub(crate) fn rules_pair_shape(program: &Program, owner: &str, a: &str, b: &str,
 }
 
 pub(crate) fn rules_pair_block(block: &Block, a: &str, b: &str, words: &winnow_grammar::InternerContext) -> bool {
-    let mut last: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut last: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for stmt in block.stmts.iter() {
         let now = rules_pair_written(&stmt.node, words);
         if now.len() == 3 && last.len() == 3 {

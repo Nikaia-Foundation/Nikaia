@@ -8,19 +8,26 @@ dependency, `allocator-api2` (`Vec<T, A>` on stable Rust); the features
 and `rayon` that `nikaia-std` asks of a list or a text.
 
 ```rust
-use task_block::{enter, list, push, Block, List, Place};
+use task_block::{enter, list, place, push, Block, List};
 
 let block = Block::default();       // a task's, taken when it first allocates
 let _in = enter(&block);            // in place while the task is polled
-let mut xs: List<i64> = list(Place::Block);
+let mut xs: List<i64> = list(place::Block);
 push(&mut xs, 7);                   // a full block ends the task, here
 ```
 
-* **`Place`** is a list's handle: `Block`, the running task's block (outside
-  where no task runs), or `Outside`, `std`'s global allocator. Where a value
-  is freed is decided by its address: inside the running task's block it goes
-  back to the block, anywhere else to the global allocator.
-* **`Place::Turn` is a loop turn's region** (D18): a bump region of 16 KiB
+* **A place is known while building** (D19): `place::Block`, the running
+  task's block (outside where no task runs), `place::Outside`, `std`'s global
+  allocator, or `place::Turn`; each a type of no size implementing `Place`,
+  handed to the operation that allocates (`list(place::Block)`,
+  `push_in(x, place::Block)`), never kept in the collection. Where the build
+  cannot tell, the address answers (`Where`): a list or text keeps the
+  allocator `Address`, of no size, whose free and growth ask the address;
+  an empty one placed in the block or the turn points at its place's mark,
+  so its first growth goes there. Where a value is freed is decided by its
+  address: inside the running task's block it goes back to the block,
+  anywhere else to the global allocator.
+* **`place::Turn` is a loop turn's region** (D18): a bump region of 16 KiB
   (four pages, taken at the task's first turn and held with its block);
   `Turn::start()` (or `turn_mark()`) marks it where a turn begins, and its
   drop (`turn_reset`) goes back to the mark on every way out of the turn. A
@@ -91,29 +98,31 @@ push(&mut xs, 7);                   // a full block ends the task, here
 | `current` | `CURRENT`'s pointer as `&Block` | it is set only by `enter` from a live `&Block` and reset when that `Entered` is dropped, which the block's owner holds for the poll |
 | `Drop for Housed` | `ManuallyDrop::drop(&mut self.value)` | the value is dropped once, in the `Housed`'s own drop, with its block in place, and nothing reads it after; the block is dropped after it, as a field |
 | `answered` | `NonNull::new_unchecked` | a block's cut is `start.add(at)` of a non-null `start` |
-| `impl Allocator for Place` | the allocator's contract | a block cut stays valid until it is given back or the task ends, and no block cut outlives its task (D9); a pointer not inside the running block is the global allocator's, which answers for it |
-| `Place::deallocate`, `grow` | `Global.deallocate`, `Global.grow` | reached only for a pointer not in the running task's block, so one `Global` allocated; the caller keeps the contract's layout |
+| `impl Allocator for Where` (and `place::Block`, `place::Turn`, `Address`, which hand on to it) | the allocator's contract | a block cut stays valid until it is given back or the task ends, and no block cut outlives its task (D9); a pointer not inside the running block is the global allocator's, which answers for it |
+| `Where::deallocate`, `grow` | `Global.deallocate`, `Global.grow` | reached only for a pointer not in the running task's block, so one `Global` allocated; the caller keeps the contract's layout |
 | `List::extend_copied` (`extend`) | `copy_nonoverlapping` into spare capacity, `set_len` | `reserve` left room for the run, `T: Copy` has nothing to drop, and a list and the run it is extended from are two values |
 | `unsafe impl proven_index::Room for List` | `Vec::set_len` through `set_length` | each method is the held `Vec`'s own, so the list meets `Room`'s guarantee as `Vec` does; `proven_index::push` and `extend` append into the room the compiler proved (ADR-prover-checks-v1 D13) |
-| `Place::allocate_zeroed` | `write_bytes(0)` over a block cut | the cut was just taken for `layout.size()` bytes and is live; outside, `Global.allocate_zeroed` is the global allocator's `alloc_zeroed` (`Counting`, then `Classes`: calloc for a large block, #3317) |
+| `Where::allocate_zeroed` | `write_bytes(0)` over a block cut | the cut was just taken for `layout.size()` bytes and is live; outside, `Global.allocate_zeroed` is the global allocator's `alloc_zeroed` (`Counting`, then `Classes`: calloc for a large block, #3317) |
 | `unsafe impl Zeroed` for the whole numbers, `f32`, `f64`, `bool`, arrays and tuples of them | all-zero bytes are a value | every bit pattern of a whole number is one, all-zero floats are `0.0`, the zero byte is `false`; an array or tuple is its parts, and padding holds no value |
-| `List::zeroed_unchecked_in` (from `zeroed_in`, `zeroed_list!`) | `Vec::from_raw_parts_in` over `allocate_zeroed(Layout::array::<T>(n))`, or `set_len(n)` with no bytes | `place` allocated exactly `n` elements' layout, every byte zero, and the `Vec` frees it with that `place`; the caller vouches all-zero is a `T`: `zeroed_in` by `T: Zeroed`, `zeroed_list!` by a pattern that names every field of the struct (no `..`, so rustc refuses one left out) and asks each to be `Zeroed`. A `T` without size or `n` of 0 needs no bytes |
+| `List::zeroed_unchecked_in` (from `zeroed_in`, `zeroed_list!`) | `Vec::from_raw_parts_in` over `allocate_zeroed(Layout::array::<T>(n))`, or `set_len(n)` with no bytes | `place` allocated exactly `n` elements' layout, every byte zero, and the `Vec`'s `Address` frees it by its address; the caller vouches all-zero is a `T`: `zeroed_in` by `T: Zeroed`, `zeroed_list!` by a pattern that names every field of the struct (no `..`, so rustc refuses one left out) and asks each to be `Zeroed`. A `T` without size or `n` of 0 needs no bytes |
 | `List::set_len` | `Vec::set_len` | an `unsafe fn` with `Vec::set_len`'s contract, handed to its caller |
-| `From<Vec<T>> for List<T>` | `Vec::from_raw_parts_in(.., Place::Outside)` | `std`'s `Vec` allocated with the global allocator (or not at all, for no room or a zero-sized `T`, which both `Vec`s treat alike); `Place::Outside` frees with the same allocator, and the `std` `Vec` is never dropped |
+| `From<Vec<T>> for List<T>` | `Vec::from_raw_parts_in(.., Address)` | `std`'s `Vec` allocated with the global allocator (or not at all, for no room or a zero-sized `T`, which both `Vec`s treat alike); `Address` frees a pointer outside every block with the same allocator, and the `std` `Vec` is never dropped |
 | `From<List<T>> for Vec<T>` | `Vec::from_raw_parts`, or a move out of the block | outside the running block (`is_outside`) the memory is the global allocator's, which `std`'s `Vec` frees; a block list's elements are moved with `copy_nonoverlapping` into a new `Vec` with room for them, and the block list is rebuilt with length 0, so it frees only its memory |
 | `Text::as_str`, `as_mut_str` | `str::from_utf8_unchecked` | every append is a whole `str` (or a `char` encoded as one), and `make_ascii_lowercase` changes only ASCII bytes; a `&mut str` can only be changed into UTF-8, and `insert_str`, `remove`, `truncate`, `pop` and `split_off` cut only at character boundaries |
 | `From<Text> for String` | `String::from_utf8_unchecked` | the bytes are the text's, UTF-8 |
 | `Text::bytes_of` | `&T` → `&Text` | the cast is made only where `T`'s `TypeId` is `Text`'s (`text_key::same`), and `Text` has no lifetime parameter, so equal ids mean the same type; a thin pointer cast keeps the address. The std map hashes a key's bytes through it, the same bytes a query of text is hashed by |
 | `impl Send`, `Sync for Boxed<T>` | a box's raw pointer crosses threads | a `Boxed<T>` owns its `T` alone, as a `Box<T>` does; a placed box crosses to no other task (D9), an outside one is the global allocator's, which any thread frees; a shared box hands out only `&T` |
-| `Boxed::at` | `ptr.write(value)` | fresh memory with `T`'s layout from `Place::allocate`, written once |
+| `Boxed::at` | `ptr.write(value)` | fresh memory with `T`'s layout from the place's `allocate`, written once |
 | `Boxed::into_inner`, `Drop for Boxed` | `ptr.read()` or `drop_in_place`, then `free` | the value was written at construction; it is read or dropped once (`into_inner` takes the box into `ManuallyDrop`), and the memory freed once after |
-| `free` (from `Boxed`) | `Place::Turn.deallocate` | it frees by the address (D16): a cut of the turn region goes with its turn (D18), a cut of the running block goes back to it, any other pointer to the global allocator, which allocated it; a placed box is freed while its task is polled (D9) |
+| `free` (from `Boxed`) | `Where::Turn.deallocate` | it frees by the address (D16): a cut of the turn region goes with its turn (D18), a cut of the running block goes back to it, any other pointer to the global allocator, which allocated it; a placed box is freed while its task is polled (D9) |
 | `Block::bump` | `base.add(at)` | `at + size` is checked against `turn_end`, the length of the space `turn_base` starts: the region's own four pages (a run of the block's) or a chunk of whole segments, both live while a turn is open |
 | `Block::chunk` | `System.alloc(run_layout(n))` for a chunk of more than a segment; the chain's `extra`, the block's `chunks` and `turn_numbered` (`UnsafeCell`) as `&mut` | the layout has a non-zero size and a null answer is a refusal; the cells are reached only by the thread that polls the task, each borrow ending before anything reaches the block again |
 | `Block::in_chunk`, `turn_reset`, `give_chunks` | the block's `chunks`, `turn_numbered` and `chain` as `&` or `&mut` | as `Block::chunk`; `give_chunk` touches neither |
 | `give_chunk` (from `give_chunks`, `Drop for Block`) | `System.dealloc(start, run_layout(n))` | a chunk of more than a segment was allocated with that layout and is given back once: by the reset of the turn that took it, or with the block; a chunk of one segment goes back through `hand_back` |
-| `Place::grow` (a turn cut) | `copy_nonoverlapping(ptr, moved, old)` | a cut grows in place only where it is the last of the open turn (`Block::turn_grow`); any other is copied to a fresh cut of the pages (`Place::Block`), so an inner turn's reset never takes back an outer cut's growth: both are live cuts of at least `old` bytes, and the old cut is not reused before its turn ends |
-| `Place::deallocate` of a turn cut | nothing is freed | a cut of the turn region (`in_turn`: its own space or a chunk of an open turn) goes back whole with its turn (ADR-327 D18); the compiler places in `Place::Turn` only what ends with the turn, so nothing reads it after the reset |
+| `Where::grow` (a turn cut) | `copy_nonoverlapping(ptr, moved, old)` | a cut grows in place only where it is the last of the open turn (`Block::turn_grow`); any other is copied to a fresh cut of the pages (`Where::Block`), so an inner turn's reset never takes back an outer cut's growth: both are live cuts of at least `old` bytes, and the old cut is not reused before its turn ends |
+| `Where::deallocate` of a turn cut | nothing is freed | a cut of the turn region (`in_turn`: its own space or a chunk of an open turn) goes back whole with its turn (ADR-327 D18); the compiler places in `place::Turn` only what ends with the turn, so nothing reads it after the reset |
+| `empty_at` (`List::new_in`, `Text::new_in`, `split_off`), `grow_exact_at`, `List::try_reserve` of a marked list | `Vec::from_raw_parts_in(mark, 0, 0, Address)`, or the parts of a new `Vec` written over a marked one | a `Vec` with no room allocates nothing and frees nothing, so its pointer only has to be non-null and aligned: a mark is a page-aligned static, given only to a `T` with a size and aligned to a page at most (else the pointer dangles); a marked `Vec` has no elements, so writing a new empty buffer over it drops nothing (D19) |
+| `Where::mark` | `NonNull::new_unchecked` over a static's address | a static's address is never null |
 | `Deref`, `DerefMut for Boxed` | `NonNull::as_ref`, `as_mut` | a live box holds a written value, and the borrow is the box's |
 
 ## How it is checked

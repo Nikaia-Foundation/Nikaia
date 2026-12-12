@@ -6,8 +6,8 @@
 //! task's block (D8): `String::from(text)` hands over the same memory, as
 //! `Text::from(string)` takes it; only text in the block is copied out.
 
-use crate::list::{Grow, grow_in_place};
-use crate::{List, Place};
+use crate::list::{Grow, empty_at, grow_in_place};
+use crate::{Address, List, Place, Where};
 use allocator_api2::vec::Vec as PlacedVec;
 use std::borrow::Borrow;
 use std::fmt;
@@ -23,10 +23,10 @@ use std::ops::{Add, AddAssign, Deref, DerefMut, RangeBounds};
 /// compiler's syntax tree, whose size the nesting depth on the default stack
 /// pays for.
 pub struct Text {
-    bytes: PlacedVec<u8, Place>,
+    bytes: PlacedVec<u8, Address>,
 }
 
-const _: () = assert!(size_of::<Text>() == size_of::<PlacedVec<u8, Place>>());
+const _: () = assert!(size_of::<Text>() == size_of::<PlacedVec<u8, Address>>());
 
 impl Text {
     /// **The text form of text is the text** (ADR-text-representation-v2 D8): a copy, a
@@ -39,21 +39,23 @@ impl Text {
 
     /// A new, empty text placed at `place`.
     #[inline]
-    pub const fn new_in(place: Place) -> Text {
+    pub fn new_in(place: impl Place) -> Text {
         Text {
-            bytes: PlacedVec::new_in(place),
+            bytes: empty_at(place.at()),
         }
     }
 
     /// A new, empty text outside every block (D9).
     #[inline]
     pub const fn new() -> Text {
-        Text::new_in(Place::Outside)
+        Text {
+            bytes: PlacedVec::new_in(Address),
+        }
     }
 
     /// A new text with room for `room` bytes, placed at `place`.
     #[inline]
-    pub fn with_capacity_in(room: usize, place: Place) -> Text {
+    pub fn with_capacity_in(room: usize, place: impl Place) -> Text {
         let mut text = Text::new_in(place);
         text.bytes.grow_exact(room);
         text
@@ -62,21 +64,21 @@ impl Text {
     /// A new text with room for `room` bytes, outside every block.
     #[inline]
     pub fn with_capacity(room: usize) -> Text {
-        Text::with_capacity_in(room, Place::Outside)
+        Text::with_capacity_in(room, crate::place::Outside)
     }
 
     /// `s`, copied into a new text placed at `place`.
     #[inline]
-    pub fn from_str_in(s: &str, place: Place) -> Text {
+    pub fn from_str_in(s: &str, place: impl Place) -> Text {
         let mut text = Text::with_capacity_in(s.len(), place);
         text.push_str(s);
         text
     }
 
-    /// Where the text lives.
+    /// Where the text lives, as its address answers (D19).
     #[inline]
-    pub fn place(&self) -> Place {
-        *self.bytes.allocator()
+    pub fn place(&self) -> Where {
+        Where::of(self.bytes.as_ptr(), self.bytes.capacity())
     }
 
     /// How many bytes it has room for.
@@ -122,9 +124,8 @@ impl Text {
                 self.bytes.set_len(len + 1);
             }
         } else {
-            let place = *self.bytes.allocator();
             let capacity = self.bytes.capacity();
-            let (ptr, capacity) = Self::push_slow(self.bytes.as_mut_ptr(), len, capacity, place, c);
+            let (ptr, capacity) = Self::push_slow(self.bytes.as_mut_ptr(), len, capacity, c);
             // SAFETY: `push_slow` returned the buffer of the bytes whose
             // parts it took, grown where it had to, with `c` written after
             // `len`: written over the old parts without dropping them, it has
@@ -133,7 +134,7 @@ impl Text {
             unsafe {
                 std::ptr::write(
                     &mut self.bytes,
-                    PlacedVec::from_raw_parts_in(ptr, len + c.len_utf8(), capacity, place),
+                    PlacedVec::from_raw_parts_in(ptr, len + c.len_utf8(), capacity, Address),
                 );
             }
         }
@@ -153,16 +154,10 @@ impl Text {
     /// has its room.
     #[cold]
     #[inline(never)]
-    fn push_slow(
-        ptr: *mut u8,
-        len: usize,
-        capacity: usize,
-        place: Place,
-        c: char,
-    ) -> (*mut u8, usize) {
+    fn push_slow(ptr: *mut u8, len: usize, capacity: usize, c: char) -> (*mut u8, usize) {
         // SAFETY: the parts of a live `Vec`, which `push` read from it.
         let mut bytes =
-            ManuallyDrop::new(unsafe { PlacedVec::from_raw_parts_in(ptr, len, capacity, place) });
+            ManuallyDrop::new(unsafe { PlacedVec::from_raw_parts_in(ptr, len, capacity, Address) });
         let mut buf = [0; 4];
         let encoded = c.encode_utf8(&mut buf).as_bytes();
         if capacity - len < encoded.len() {
@@ -322,7 +317,7 @@ impl Text {
     #[inline]
     pub fn drain<R: RangeBounds<usize>>(&mut self, range: R) -> Text {
         let (start, end) = bounds(range, self.len());
-        let taken = Text::from_str_in(&self[start..end], Place::Outside);
+        let taken = Text::from_str_in(&self[start..end], crate::place::Outside);
         self.bytes.drain(start..end);
         taken
     }
@@ -354,7 +349,7 @@ impl Text {
 
     /// A copy built at `place` (`Clone` builds outside, as the map's does).
     #[inline]
-    pub fn clone_in(&self, place: Place) -> Text {
+    pub fn clone_in(&self, place: impl Place) -> Text {
         Text::from_str_in(self, place)
     }
 
@@ -473,7 +468,7 @@ impl<'a> tether::Rebase<'a> for Text {
 impl Clone for Text {
     #[inline]
     fn clone(&self) -> Text {
-        self.clone_in(Place::Outside)
+        self.clone_in(crate::place::Outside)
     }
 }
 
@@ -559,14 +554,14 @@ impl fmt::Debug for Text {
 impl From<&str> for Text {
     #[inline]
     fn from(s: &str) -> Text {
-        Text::from_str_in(s, Place::Outside)
+        Text::from_str_in(s, crate::place::Outside)
     }
 }
 
 impl From<&String> for Text {
     #[inline]
     fn from(s: &String) -> Text {
-        Text::from_str_in(s, Place::Outside)
+        Text::from_str_in(s, crate::place::Outside)
     }
 }
 
@@ -575,7 +570,7 @@ impl From<&String> for Text {
 impl From<&Text> for Text {
     #[inline]
     fn from(s: &Text) -> Text {
-        Text::from_str_in(s.as_str(), Place::Outside)
+        Text::from_str_in(s.as_str(), crate::place::Outside)
     }
 }
 
@@ -729,7 +724,7 @@ impl AddAssign<&str> for Text {
 
 /// **`s` in upper case, built at `place`**, as `str::to_uppercase` makes it,
 /// with no `String` between.
-pub fn to_uppercase(s: &str, place: Place) -> Text {
+pub fn to_uppercase(s: &str, place: impl Place) -> Text {
     let mut text = Text::with_capacity_in(s.len(), place);
     for c in s.chars() {
         if c.is_ascii() {
@@ -745,7 +740,7 @@ pub fn to_uppercase(s: &str, place: Place) -> Text {
 /// A capital sigma's lower case depends on the letters around it (a final
 /// `ς`), by Unicode properties `std` does not hand out; text with one is
 /// made by `str::to_lowercase` and copied in, once.
-pub fn to_lowercase(s: &str, place: Place) -> Text {
+pub fn to_lowercase(s: &str, place: impl Place) -> Text {
     if s.contains('Σ') {
         return Text::from_str_in(&s.to_lowercase(), place);
     }
@@ -822,13 +817,13 @@ impl Needle for char {
 
 /// **`s` with every `from` replaced by `to`, built at `place`**, as
 /// `str::replace` makes it.
-pub fn replace(s: &str, from: impl Needle, to: &str, place: Place) -> Text {
+pub fn replace(s: &str, from: impl Needle, to: &str, place: impl Place) -> Text {
     replacen(s, from, to, usize::MAX, place)
 }
 
 /// **`s` with the first `count` of `from` replaced by `to`, built at
 /// `place`**, as `str::replacen` makes it.
-pub fn replacen(s: &str, from: impl Needle, to: &str, count: usize, place: Place) -> Text {
+pub fn replacen(s: &str, from: impl Needle, to: &str, count: usize, place: impl Place) -> Text {
     let mut text = Text::with_capacity_in(s.len(), place);
     let mut last = 0;
     for (at, found) in from.found_in(s).take(count) {
@@ -951,7 +946,7 @@ pub fn replacen_in<N: Needle + Copy>(text: &mut Text, from: N, to: &str, count: 
 }
 
 /// **`s`, `times` over, built at `place`**, as `str::repeat` makes it.
-pub fn repeat(s: &str, times: usize, place: Place) -> Text {
+pub fn repeat(s: &str, times: usize, place: impl Place) -> Text {
     let Some(len) = s.len().checked_mul(times) else {
         panic!("capacity overflow")
     };
@@ -964,7 +959,7 @@ pub fn repeat(s: &str, times: usize, place: Place) -> Text {
 
 /// **`parts` with `between` between each two, built at `place`**, as
 /// `[S]::join` makes it.
-pub fn join<S: Borrow<str>>(parts: &[S], between: &str, place: Place) -> Text {
+pub fn join<S: Borrow<str>>(parts: &[S], between: &str, place: impl Place) -> Text {
     let len = parts.iter().map(|part| part.borrow().len()).sum::<usize>()
         + between.len() * parts.len().saturating_sub(1);
     let mut text = Text::with_capacity_in(len, place);
@@ -978,7 +973,7 @@ pub fn join<S: Borrow<str>>(parts: &[S], between: &str, place: Place) -> Text {
 }
 
 /// **`format!`, built at `place`**: `format(place, format_args!(...))`.
-pub fn format(place: Place, args: fmt::Arguments<'_>) -> Text {
+pub fn format(place: impl Place, args: fmt::Arguments<'_>) -> Text {
     match args.as_str() {
         Some(s) => Text::from_str_in(s, place),
         None => {
@@ -1000,7 +995,7 @@ mod tests {
     fn text_changes_as_a_string_does() {
         let block = Block::default();
         let _in = enter(&block);
-        let mut text = Text::from_str_in("Grüße", Place::Block);
+        let mut text = Text::from_str_in("Grüße", crate::place::Block);
         let mut string = String::from("Grüße");
         text.insert_str(2, "ab");
         string.insert_str(2, "ab");
@@ -1050,7 +1045,7 @@ mod tests {
         assert_eq!((back.as_ptr(), back.as_str()), (at, "crosses"));
         let block = Block::default();
         let _in = enter(&block);
-        let text = Text::from_str_in("copied out", Place::Block);
+        let text = Text::from_str_in("copied out", crate::place::Block);
         assert!(!text.is_outside());
         assert_eq!(String::from(text), "copied out");
     }
@@ -1059,7 +1054,7 @@ mod tests {
     fn the_allocating_text_methods_make_what_strs_make() {
         let block = Block::default();
         let _in = enter(&block);
-        let at = Place::Block;
+        let at = crate::place::Block;
         for s in ["", "abc", "Grüße, ὈΔΥΣΣΕΎΣ ﬁ İ", "ΣΑΣ σ Σ.", "ǅ ß ŉ"] {
             assert_eq!(to_uppercase(s, at), s.to_uppercase());
             assert_eq!(to_lowercase(s, at), s.to_lowercase());
@@ -1108,7 +1103,7 @@ mod tests {
     fn bytes_of_reads_the_bytes_of_a_text_and_of_nothing_else() {
         let block = Block::default();
         let _in = enter(&block);
-        let text = Text::from_str_in("Grüße", Place::Block);
+        let text = Text::from_str_in("Grüße", crate::place::Block);
         assert_eq!(Text::bytes_of(&text), Some("Grüße".as_bytes()));
         assert_eq!(Text::bytes_of("Grüße"), None);
         assert_eq!(Text::bytes_of(&String::from("Grüße")), None);

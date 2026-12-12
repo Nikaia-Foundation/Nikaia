@@ -1,6 +1,7 @@
 //! 1BRC's aggregation on fallible collections: the same steps as
-//! `brc_std.rs`, with every table, list and text placed in the task's block
-//! (ADR-327 D5, D12); one long `main` runs no task, so the handle places them
+//! `brc_std.rs`, with every list and text placed in the task's block
+//! (ADR-327 D5, D12), the table outside (D19: a map in the block waits for its
+//! own table, #3546); one long `main` runs no task, so the handle places them
 //! outside, and what is counted is the handle and the fallible collections.
 
 #[path = "../budget.rs"]
@@ -37,7 +38,7 @@ fn tenths(field: &[u8]) -> i64 {
 fn main() {
     let path = std::env::args().nth(1).expect("the measurements file");
     let data = std::fs::read(path).expect("read the measurements");
-    let mut stations: Map<&[u8], Stats> = Map::with_hasher_in(Default::default(), BUDGET);
+    let mut stations: Map<&[u8], Stats> = Map::with_hasher(Default::default());
     for line in data.split(|&b| b == b'\n') {
         let Some(at) = line.iter().position(|&b| b == b';') else {
             continue;

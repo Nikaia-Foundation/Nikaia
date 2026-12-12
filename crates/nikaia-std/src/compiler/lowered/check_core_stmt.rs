@@ -2322,7 +2322,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     let a_declared_walk = declared.is_some();
     let over = nikaia_std::index::or(declared, || written.clone().into());
     if a_declared_walk { check_core_stmt_declared_reached(state, &written, &over); }
-    let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if collected {
         let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
         steps = state.not_pure_in(world, host, &frame, iter);
@@ -2413,7 +2413,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     if value_only { unwritable = ""; }
     if unwritable != "" { state.a_for_mut_that_cannot_write(unwritable, iter, world, span); } else if mutable && lent {
         let list: Option<String> = dotted_path(world, iter);
-        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut index: i64 = 0;
         names.reserve(bindings.iter().size_hint().0); for b in bindings.iter() {
             let b = *b;
@@ -2610,7 +2610,7 @@ pub(crate) fn check_core_stmt_resumes(state: &mut CheckState, world: &CheckWorld
     };
     if !armed {
         if resumes.is_empty() { return; }
-        let mut ending: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut ending: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for name in fails.iter() { if !nikaia_std::list::contains(&resumes, &name) { ending.push(format!("`{}`", name)); } }
         if ending.is_empty() {
             state.facts.resuming_loops.insert(id_of(iter) as i64);
@@ -2638,7 +2638,7 @@ pub(crate) fn check_core_stmt_resumes(state: &mut CheckState, world: &CheckWorld
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_names_listed(names: &[String]) -> String {
-    let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     quoted.reserve(names.iter().size_hint().0); for name in names.iter() { quoted.push(format!("`{}`", name)); }
     nikaia_std::block::Text::from(quoted.join(" or "))
 }
@@ -2657,7 +2657,7 @@ pub(crate) fn check_core_stmt_arm_resumes(world: &CheckWorld<'_, '_, '_, '_, '_,
         _ => return false,
     };
     if path.len() < 2 { return false; }
-    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve(path.iter().size_hint().0); for word in path.iter() {
         let word = *word;
         words.push(format!("{}", world.words.resolve(word)));
@@ -3279,7 +3279,7 @@ pub(crate) fn check_core_channel_ends_end(state: &mut CheckState, world: &CheckW
                     let _nikaia_turn = nikaia_std::block::Turn::start(); let one = *one;
                     let name = format!("{}", world.words.resolve(one));
                     if !check_core_a_channel_end(&state, world, &name) || !check_core_view_list_bound_once(world, block, &name) { continue; }
-                    let mut named: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+                    let mut named: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                     let mut later: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                     while later < count {
                         let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -4169,7 +4169,7 @@ pub(crate) fn check_core_tree_rebuilt(state: &CheckState, world: &CheckWorld<'_,
     names_in(value, world.words, &mut read);
     if !read.contains(nikaia_std::index::as_text(&name)) { return String::from(""); }
     if check_core_box_site(state, world, value).is_empty() { return check_core_tree_stays_in(state, world, value, name); }
-    let mut parts: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match value {
         Expr::Call { args, .. } => { parts.reserve(args.iter().size_hint().0); for arg in args.iter() { parts.push(arg.clone()); } },
         Expr::StructLit { fields, .. } => {
@@ -4206,7 +4206,7 @@ pub(crate) fn check_core_tree_stays_in(state: &CheckState, world: &CheckWorld<'_
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, world.words, &mut read);
     if !read.contains(nikaia_std::index::as_text(&name)) { return String::from(""); }
-    let mut parts: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match expr {
         Expr::Variable(_, _) => { return String::from("is moved or handed on as a value"); },
         Expr::Call { func, args, config, .. } => {
@@ -4227,7 +4227,7 @@ pub(crate) fn check_core_tree_stays_in(state: &CheckState, world: &CheckWorld<'_
             if !matched { parts.push(value.clone()); }
             for arm in arms.iter() {
                 let _nikaia_turn = nikaia_std::block::Turn::start();
-                let mut watched: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::Place::Turn);
+                let mut watched: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(name.to_string())], nikaia_std::block::place::Turn);
                 if matched { for bound in pattern_names(world, &arm.pattern) { watched.push(bound); } }
                 for one in watched.iter() {
                     let reason = check_core_tree_stays_in(state, world, &arm.body, one);
@@ -4446,7 +4446,7 @@ pub(crate) fn check_async_block(state: &mut CheckState, world: &CheckWorld<'_, '
         group = nikaia_std::index::or(state.flow.async_group, || group);
         ends_group = false;
     }
-    let mut pending: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut pending: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut at: i64 = 0;
     for stmt in block.stmts.iter() {
         let mut beside: i64 = 0;
@@ -5368,7 +5368,7 @@ pub(crate) fn check_core_stmt_listed_texts(value: &Expr) -> Vec<(i64, i64)> {
         Expr::ListLit { items, .. } => items,
         _ => return vec![],
     };
-    let mut out: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut out: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut other: Vec<i64> = vec![];
     for item in items.iter() {
         match item {

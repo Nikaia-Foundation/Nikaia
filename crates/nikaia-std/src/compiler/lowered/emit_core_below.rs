@@ -221,7 +221,7 @@ pub(crate) fn emit_resize_args(next: &Stmt) -> Vec<&Expr> {
 
 pub(crate) fn emit_zeroed_list(world: &EmitWorld<'_, '_, '_, '_>, value: &str, count: &str, place: &str) -> Option<String> {
     let bs = zero_bytes(value);
-    let placed = if place == "" { "nikaia_std::block::Place::Outside" } else { place };
+    let placed = if place == "" { "nikaia_std::block::place::Outside" } else { place };
     let pattern = zero_struct(world, value, &bs);
     if pattern.is_some() { return Some(format!("nikaia_std::block::zeroed_list!({}, {}, {}, {})", value, count, placed, nikaia_std::index::or(pattern.as_deref(), || ""))); }
     if zero_space(&bs, zero_part(value, &bs, 0)) != bs.len() as i64 { return None; }
@@ -527,7 +527,7 @@ impl EmitState {
     }
     pub(crate) fn emit_core_guard_reopening<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, host: &H, pattern: &MatchPattern, guard: &Expr) -> String {
         let boxed = self.boxed_bindings(world, pattern);
-        let mut read: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let boxed = boxed;
+        let mut read: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let boxed = boxed;
         for each in self.emit_holes_names_read(world, host, guard) {
             let name = escaped_name(&each);
             if boxed.contains(&name) && !read.contains(&name) { read.push(name); }
