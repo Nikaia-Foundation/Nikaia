@@ -411,6 +411,16 @@ impl EmitState {
             out.push("))");
             return Ok(());
         }
+        if (op == BinaryOp::Div || op == BinaryOp::Rem) && !wide.widen && !wide.inferred && self.facts.constant_divisions.contains_key(&site) && !self.facts.compared_numbers.contains(&(site, String::from("lhs"))) && walk.never_negative(world, &scope.function, lhs) {
+            let ty = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.constant_divisions.get(&site), || "").to_string());
+            let twin = format!("u{}", nikaia_std::index::or(ty.strip_prefix('i'), || ""));
+            out.push("((");
+            self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)?;
+            out.push(&format!(") as {} {} ", twin, binary_op(&op)));
+            self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)?;
+            out.push(").cast_signed()");
+            return Ok(());
+        }
         if walk.believing && !wide.widen && !wide.inferred && (op == BinaryOp::Add || op == BinaryOp::Sub || op == BinaryOp::Mul) && self.believed_arithmetic.contains_key(&site) {
             let ty = nikaia_std::block::Text::from(nikaia_std::index::or(self.believed_arithmetic.get(&site), || "").to_string());
             if emit_flow_is_whole(&ty) {
