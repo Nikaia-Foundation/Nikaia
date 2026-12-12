@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1705] — 2026-12-12
+
+**NK1372 checker and race nesting: write the counts and positions so the prover proves them (#3514)**
+- The NK1372 checker and the nested race lowering are written so the prover proves their counts and positions (proved operations back to 66.6 %).
+
 ## [0.0.1704] — 2026-12-12
 
 **A jump's type is never; ADR-never-v1 for a never a program writes**
