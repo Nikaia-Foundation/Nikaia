@@ -158,6 +158,16 @@ of `events.off`, checks off:
   82.3 to 72.2; load large 4,880.9 to 4,691.7, deep 137.6 to 102.2,
   scalars 124.5 to 118.4. The rest of the search is the engine's
   `scan_to_bytes` (7.3 million on large).
+* **Every plain scalar resolved while it is parsed**: fixed (#3196). `Plain`
+  keeps a scalar with no core tag as a string, and `documents` resolves it
+  by the core schema in the walk that checks the tags (`settled`), so the
+  events resolve none and the tree each plain scalar once, as before
+  (`is_int` reached 883,422 times on large either way). Checks off,
+  callgrind, millions, outputs identical: events large 2,314.3 to 2,225.7,
+  deep 62.83 to 61.92, scalars 93.24 to 93.17, small 0.629 to 0.625; load
+  large 3,874.0 to 3,862.0, deep 87.29 to 87.24, scalars 96.008 to 96.008,
+  small 0.749 to 0.748 (`events` and `load` of this directory, built with
+  `opt-level = 3`, LTO, one codegen unit, 2026-12-12, on `ea323aa9`).
 * **The engine's alternatives**: the choices of `FlowItem` and `FlowAny` and
   `winnow_grammar::rt::expected` are 15 % of deep.
 * **Allocation and the UTF-8 check of slices**: `malloc` and `free` are
