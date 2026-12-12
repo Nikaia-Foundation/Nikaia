@@ -9,15 +9,15 @@ pub(crate) fn span_longest() -> time::Duration { time::Duration::new(18446744073
 // this was written - see `contracts::sync`.
 pub fn span_saturating_add(a: time::Duration, b: time::Duration) -> time::Duration {
     let longest = span_longest();
-    if b > longest - a { return longest; }
-    a + b
+    if b > nikaia_std::time::SpanMinus::minus(longest, a) { return longest; }
+    nikaia_std::time::SpanPlus::plus(a, b)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn span_saturating_sub(a: time::Duration, b: time::Duration) -> time::Duration {
     if b >= a { return 0i32.seconds(); }
-    a - b
+    nikaia_std::time::SpanMinus::minus(a, b)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -26,9 +26,9 @@ pub fn span_saturating_mul(a: time::Duration, by: i64) -> time::Duration {
     if by <= 0 { return 0i32.seconds(); }
     let billion: i64 = 1000000000;
     let low = a.in_seconds();
-    let past_low = a - low.seconds();
+    let past_low = nikaia_std::time::SpanMinus::minus(a, low.seconds());
     let high = past_low.in_seconds();
-    let nanos = u64::try_from((past_low - high.seconds()).in_nanos()).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"));
+    let nanos = u64::try_from((nikaia_std::time::SpanMinus::minus(past_low, high.seconds())).in_nanos()).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"));
     let secs = u64::try_from(low).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")) + u64::try_from(high).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"));
     let whole = (by / billion) as u64;
     let part = u64::try_from(by % billion).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"));

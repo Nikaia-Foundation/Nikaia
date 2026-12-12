@@ -492,6 +492,32 @@ fn emit_chain_over_plain(
 	}
 }
 
+/// **The `map`s of a kept chain of maps over a list** (ADR-chain-loop-v2
+/// D1, #2172): from the outer `map` at `expr` down through each receiver
+/// the checker let run element by element (`fused_maps`), the steps
+/// innermost first into `steps`, and the list they start from.
+fn emit_kept_map_chain(
+	world: ref EmitWorld,
+	facts: ref CheckFacts,
+	expr: ref Expr,
+	outer: bool,
+	mut steps: Vec[Expr],
+) -> Expr {
+	match expr {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if emit_text(world, method) == "map"
+				&& args.len() == 1
+				&& (outer || facts.fused_maps.contains(node_key(expr))) {
+					let root = emit_kept_map_chain(world, facts, receiver, false, steps)
+					steps.push(expr.clone())
+					return root
+				}
+		},
+		else => {},
+	}
+	return expr.clone()
+}
+
 /// **The steps of a chain over a list's elements and its `iter` call**
 /// (ADR-chain-loop-v2 D6, #2927): the steps innermost first into `steps`,
 /// and the `iter` of a list or an array, a map's `iter`, `keys` or
@@ -5335,6 +5361,63 @@ impl EmitState {
 		}
 	}
 
+	/// **A list's `map` whose result goes into another `map` that is kept
+	/// runs element by element with it** (ADR-chain-loop-v2 D1, D6, #2172):
+	/// `xs.map(f).map(g)` builds no list between the steps. It is one pass
+	/// of the list's own `map`, which makes the list of the kind its
+	/// receiver is (a block's list or the language below's, `ListExt`), with
+	/// the chain's steps written in its body, each lambda handed its item
+	/// through `__nikaia_apply` so `rustc` types it as the step it was
+	/// written for would: a lambda called where it is written, whose body
+	/// calls a method, is E0282 there. A step that pauses or fails, a
+	/// function value handed as a step, and an outer lambda that touches
+	/// something run as written. `true` where it is written.
+	fn emit_kept_maps[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if walk.hoisted_args != null
+			|| !(self.facts.fused_maps.contains(node_key(node))
+					|| self.facts.float_maps.contains(node_key(node))) {
+						return false
+					}
+		let mut steps: Vec[Expr] = []
+		let root = emit_kept_map_chain(world, self.facts, node, true, steps)
+		if steps.len() < 2 || !self.emit_list_steps_plain(world, steps) {
+			return false
+		}
+		out.push("::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } ")
+		self.emit_core_receiver(world, walk, out, host, root, depth, flow, scope, false)
+		out.push(".map(|__nikaia_item| { ")
+		let mut lets = EmitOut::empty()
+		let mut heads = EmitOut::empty()
+		let mut body = EmitOut::empty()
+		self.emit_list_steps(
+			world,
+			walk,
+			lets,
+			heads,
+			body,
+			host,
+			steps,
+			0,
+			steps.len(),
+			depth,
+			flow,
+			scope,
+		)
+		out.append(body)
+		out.push("__nikaia_item }) })")
+		return true
+	}
+
 	/// **A walk of a sequence that can fail, kept as a value, is a loop the
 	/// compiler writes** (ADR-chain-loop-v2 D6, D7): `count`, `join`,
 	/// `fold`, `any` and `all` over a name, a field or a step the loop of
@@ -7373,25 +7456,29 @@ impl EmitState {
 			)
 			self.emit_core_postfix_base(world, walk, out, host, receiver, depth, flow, scope)
 			out.push(f".or_insert_with(|| {made})")
-		} else {
-			if name == "map" && walk.fused.contains(node_key(node)) {
-				walk.stepping_receiver = node_key(receiver)
+		} else if name == "map"
+			&& !walk.fused.contains(node_key(node))
+			&& self.emit_kept_maps(world, walk, out, host, node, depth, flow, scope) {
+				// written as one pass of the list's own `map`
+			} else {
+				if name == "map" && walk.fused.contains(node_key(node)) {
+					walk.stepping_receiver = node_key(receiver)
+				}
+				self.emit_core_method_call(
+					world,
+					walk,
+					out,
+					host,
+					receiver,
+					node_key(receiver),
+					method,
+					args,
+					config,
+					depth,
+					flow,
+					scope,
+				)
 			}
-			self.emit_core_method_call(
-				world,
-				walk,
-				out,
-				host,
-				receiver,
-				node_key(receiver),
-				method,
-				args,
-				config,
-				depth,
-				flow,
-				scope,
-			)
-		}
 		// **Views of values that copy are the values** (ADR-231 D1).
 		if self.facts.copied_walks.contains(node_key(node)) {
 			out.push(".copied()")

@@ -1,0 +1,21 @@
+// `-=` on a span stops on its own line too (#2144), on a name, a field or an
+// item of a list, after the forms that hold have run.
+use std::time
+struct Wait {
+	left: time::Duration,
+}
+
+fn main() throws {
+	let s = 2.seconds()
+	let mut u = s + s
+	u -= 1.seconds()
+	u *= 3
+	u /= 2
+	let mut w = Wait { left: 9.seconds() }
+	w.left -= s
+	let mut v = [1.seconds(), 2.seconds()]
+	v[0] += s
+	println(f"{u.in_millis()} {w.left.in_millis()} {v[0].in_millis()} {(2 * s).in_millis()}")
+	w.left -= 8.seconds()
+	println(w.left.in_millis())
+}
