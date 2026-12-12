@@ -1099,7 +1099,12 @@ impl EmitState {
 			},
 			else => {},
 		}
-		let kind = self.emit_place_narrowing(operand)
+		let mut kind = self.emit_place_narrowing(operand)
+		// **A narrowing conversion proved to fit carries no check** (ADR-285
+		// D12, #3638): written as a widening one is.
+		if kind == 1 && self.proven_conversions.contains(node_key(operand)) {
+			kind = 0
+		}
 		if kind == 1 {
 			// **A narrowing conversion is checked, and an unchecked one aborts**
 			// (ADR-285 D12). `unwrap_or_else` and not `expect`: `expect`

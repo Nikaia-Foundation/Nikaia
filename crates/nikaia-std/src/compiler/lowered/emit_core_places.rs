@@ -539,7 +539,8 @@ impl EmitState {
             },
             _ => { },
         }
-        let kind = self.emit_place_narrowing(operand);
+        let mut kind = self.emit_place_narrowing(operand);
+        if kind == 1 && self.proven_conversions.contains(&node_key(operand)) { kind = 0; }
         if kind == 1 {
             out.push(&format!("{}::try_from(", into));
             self.emit_core_operand(world, walk, out, host, operand, viewed, depth, flow, scope)?;

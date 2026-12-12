@@ -68,7 +68,7 @@ pub(crate) fn kind_a_count_fits(folded: Option<&CheckConstant>, room: Option<i64
     if constant.value.magnitude == 0u64 { return true; }
     let n = match room { Some(__nikaia_value) => __nikaia_value, None => return false };
     if constant.value.negative || n < 0 { return false; }
-    let cap: u64 = u64::try_from(n).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"));
+    let cap: u64 = n as u64;
     constant.value.magnitude <= cap
 }
 

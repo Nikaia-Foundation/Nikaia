@@ -407,11 +407,11 @@ pub fn modules_test_wrappers(titles: &[String], stem: &str, pausing: &[bool]) ->
             if c >= 48 && c <= 57 || c >= 97 && c <= 122 {
                 if gap && !slug.is_empty() { slug.push_str("_"); }
                 gap = false;
-                { use ::core::fmt::Write as _; let _ = slug.write_fmt(format_args!("{}", (u8::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))) as char)); };
+                { use ::core::fmt::Write as _; let _ = slug.write_fmt(format_args!("{}", (c as u8) as char)); };
             } else if c >= 65 && c <= 90 {
                 if gap && !slug.is_empty() { slug.push_str("_"); }
                 gap = false;
-                { use ::core::fmt::Write as _; let _ = slug.write_fmt(format_args!("{}", (u8::try_from(unsafe { nikaia_std::proven::add::<i64>(c, 32) }).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))) as char)); };
+                { use ::core::fmt::Write as _; let _ = slug.write_fmt(format_args!("{}", ((unsafe { nikaia_std::proven::add::<i64>(c, 32) }) as u8) as char)); };
             } else { gap = true; }
         }
         let mut run = test_function(k);
