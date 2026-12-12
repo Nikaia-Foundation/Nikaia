@@ -336,7 +336,9 @@ pub(crate) fn check_core_method_a_field_of(state: &CheckState, world: &CheckWorl
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, name: &str, span: &Span) {
     if check_core_method_a_field_of(&state, world, on, name) { return; }
-    let root: String = match state.rooted_at(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let through: Option<String> = check_core_places_through_a_pointer(&state, world, receiver);
+    let rooted: Option<String> = state.rooted_at(world, receiver);
+    if rooted.is_none() && through.is_none() { return; }
     let mut count = 0;
     let mut all = true;
     let typed: Option<CheckResolved<'_>> = match on {
@@ -360,8 +362,11 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
         }
     }
     if count == 0 || !all { return; }
-    state.a_changed_binding_says_mut(&root, &format!("changed here, by `{}`", name), span.clone());
-    state.a_shared_name_changed_in_parallel(&root, span);
+    if through.is_some() { state.a_change_through_a_reading_pointer(world, receiver, span); } else {
+        let root: String = nikaia_std::block::Text::from(match rooted { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
+        state.a_changed_binding_says_mut(&root, &format!("changed here, by `{}`", name), span.clone());
+        state.a_shared_name_changed_in_parallel(&root, span);
+    }
     if an_element_beneath(receiver) || check_core_method_a_part(receiver) { state.facts.changed_elements.insert(id_of(receiver) as i64); }
 }
 

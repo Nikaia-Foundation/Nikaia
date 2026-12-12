@@ -733,6 +733,32 @@ impl EmitState {
 		out.push(f"{lent}.{how}(|__nikaia_it| {reach})")
 	}
 
+	/// **The value at element `i` behind a raw pointer** (ADR-pointers-v1
+	/// D14): `(*p.as_ptr().add(i))`, Rust's place through a raw pointer,
+	/// inside the program's `unsafe`.
+	fn emit_core_raw_place[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		base: ref Expr,
+		index: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		out.push("(*(")
+		self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+		out.push(").as_ptr().add((")
+		if only_literals(index) {
+			self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)
+		} else {
+			self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+		}
+		out.push(") as usize))")
+	}
+
 	/// **A length is an `i64`, so an index is one too** (ADR-285 D1), and Rust
 	/// indexes a sequence by `usize`; the conversion is emitted and never
 	/// written. **A read is a call and a place is brackets** (ADR-collections-v4 D15): the
@@ -779,6 +805,12 @@ impl EmitState {
 			} else {
 				out.push(f", {stand_in})")
 			}
+			return
+		}
+		// **`p[i]` on a raw pointer is the place behind it** (ADR-pointers-v1
+		// D14), read, changed or lent as the place it is, and unchecked.
+		if self.facts.raw_indices.contains(node_key(base)) {
+			self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)
 			return
 		}
 		if !flow.in_a_place {

@@ -5390,6 +5390,11 @@ fn tier_struct_of(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Strin
 fn element_struct(list: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> String? {
 	let found = source_of(list, ask, walk) ?? return literal_items_struct(list, ask, walk)
 	let ty = through_ref(found.ty)
+	// **The value behind a raw pointer** (ADR-pointers-v1 D14): `p[i]` of a
+	// `raw::PointerMut[P]` is a `P`, its fields `P`'s positions.
+	if a_raw_pointer(ask.names, ty) {
+		return plain_type_name(ty.generics[0], ask)
+	}
 	if !a_container(ask.names, ty) {
 		return null
 	}
@@ -5456,8 +5461,56 @@ fn literal_items_struct(list: ref Expr, ask: ref TierAsk, walk: ref TierWalk) ->
 			let local = tier_local(ask.names.resolve(name), walk) ?? return null
 			return local.items_of?.clone()
 		}
+		// **Raw memory of a struct holds that struct** (ADR-pointers-v1 D14):
+		// `raw::alloc[P](n)`, also behind its `?? return`.
+		Expr::Coalesce { value, .. } => return raw_alloc_struct(value, ask),
+		Expr::Call { .. } => return raw_alloc_struct(list, ask),
 		else => return null,
 	}
+}
+
+/// `P` of `raw::alloc[P](n)`, where `P` is one plain name.
+fn raw_alloc_struct(made: ref Expr, ask: ref TierAsk) -> String? {
+	let func: ref Expr = match made {
+		Expr::Call { func, .. } => func,
+		else => return null,
+	}
+	return match func {
+		Expr::Index { base, index, .. } => {
+			let parts: Vec[winnow_grammar::Symbol] = match base {
+				Expr::Path(parts, _) => parts.clone(),
+				else => return null,
+			}
+			if parts.len() != 2
+				|| ask.names.resolve(parts[0]) != "raw"
+				|| ask.names.resolve(parts[1]) != "alloc" {
+					return null
+				}
+			match index {
+				Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+				Expr::TypeArgument(ty, _) => plain_type_name(ty, ask),
+				else => null,
+			}
+		},
+		else => null,
+	}
+}
+
+/// Whether `ty` is `raw::Pointer[T]` or `raw::PointerMut[T]`, also as a `?`.
+fn a_raw_pointer(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	if ty.generics.len() != 1 || ty.is_tuple || ty.is_slice || ty.code != null {
+		return false
+	}
+	let name = names.resolve(ty.name)
+	return name.ends_with("raw::Pointer") || name.ends_with("raw::PointerMut")
+}
+
+/// A type's name where it is one plain name: a struct of the program's.
+fn plain_type_name(ty: ref Type, ask: ref TierAsk) -> String? {
+	if ty.generics.len() > 0 || ty.is_nullable || ty.is_tuple || ty.is_slice || ty.code != null {
+		return null
+	}
+	return ask.names.resolve(ty.name).clone()
 }
 
 /// The struct a struct literal names.

@@ -164,7 +164,7 @@ impl CheckState {
             Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
             Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.rooted_at(world, base) },
             Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); self.rooted_at(world, base) },
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.rooted_at(world, base) },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if check_core_places_a_pointer(self, world, base).is_some() { None } else { self.rooted_at(world, base) } },
             _ => None,
         }
     }
