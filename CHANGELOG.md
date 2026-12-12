@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1709] — 2026-12-12
+
+**`process::exit` is `-> never throws`, and a `never` function fits `fn(..) -> T`**
+- `process::exit` never comes back (ADR-never-v1 D8): `find() ?? process::exit(2)` is what the option holds. A function declared `-> never` is handed where a function type asks for a result (D9): `pick(3, stop)` with `stop: fn(String) -> never` and `pick` taking `fn(String) -> i64`.
+
 ## [0.0.1708] — 2026-12-12
 
 **Raw-sink prover: the empty text and a match binding prove no start (ADR-raw-sinks-1 D18) (#2919)**
