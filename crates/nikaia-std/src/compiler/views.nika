@@ -3903,7 +3903,7 @@ fn rsrc_if(
 	return out
 }
 
-/// **The types an arm's `Enum::Variant(a, b)` binds**, where what is matched
+/// **The types an arm's `Enum::Variant(a, b)` or bare `name` binds**, where what is matched
 /// is of a known enum and its variant's parts are known: into
 /// `ResultSrcFlow::matched`, for a `.clone()` of a part to be known as text
 /// of its own (`Pat::Call(name, ..)` with `Pat` declared in another file).
@@ -3916,6 +3916,13 @@ fn rsrc_variant_parts(
 ) {
 	let ty = subject ?? return
 	match pattern {
+		// **A name that binds the whole value has its type** (`other =>
+		// other.clone()`): what is matched, as it is.
+		MatchPattern::Path(named) => {
+			if named.len() == 1 {
+				flow.matched.insert(asked.names.resolve(named[0]).clone(), ty.clone())
+			}
+		}
 		MatchPattern::Tuple { path, parts } => {
 			if path.len() == 0 {
 				return
@@ -3990,6 +3997,7 @@ fn rsrc_match(
 ) -> collections::BTreeSet[String] {
 	let matched = rsrc_eval(unit, asked, here, known, own_buffer, value, flow)
 	let subject = rsrc_type(unit, asked, here, flow, value)
+		?? rsrc_annotated_type(asked, flow, value)
 	let mut out = rsrc_none()
 	for arm in arms {
 		let mut names: Vec[String] = []

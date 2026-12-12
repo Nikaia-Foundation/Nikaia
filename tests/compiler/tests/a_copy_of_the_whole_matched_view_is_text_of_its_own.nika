@@ -1,0 +1,14 @@
+// A name an arm binds to the whole matched value has its type (ADR-views-v4
+// D8): `other.clone()` of a view cut from `b` is text of its own, so the
+// result points into nothing the `from` must name.
+fn picked(a: String, b: String) -> String from a {
+    let cut = b.trim()
+    return match cut {
+        "x" => a.trim(),
+        other => other.clone(),
+    }
+}
+
+fn main() throws {
+    println(picked("ab", " cd "))
+}
