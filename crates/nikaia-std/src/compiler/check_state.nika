@@ -499,6 +499,14 @@ fn a_body_never_ends(body: ref Block) -> bool {
 		Stmt::While { cond, body } => {
 			return a_true_literal(cond) && !a_jump_leaves(body, 0)
 		}
+		// **So is an `unsafe` block whose last statement is one**: the loop
+		// a function's raw memory is walked in (ADR-pointers-v1 D2).
+		Stmt::Expr(expr) => {
+			return match expr {
+				Expr::Unsafe(inner, _) => a_body_never_ends(inner),
+				else => false,
+			}
+		}
 		else => {
 			return false
 		}

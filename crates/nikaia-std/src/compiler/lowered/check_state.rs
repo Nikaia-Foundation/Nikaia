@@ -255,6 +255,12 @@ pub(crate) fn a_body_never_ends(body: &Block) -> bool {
     let last = unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) };
     match &last.node {
         Stmt::While { cond, body } => { return a_true_literal(cond) && !a_jump_leaves(body, 0); },
+        Stmt::Expr(expr) => {
+            return match expr {
+                Expr::Unsafe(inner, _) => a_body_never_ends(inner),
+                _ => false,
+            };
+        },
         _ => { return false; },
     }
 }
