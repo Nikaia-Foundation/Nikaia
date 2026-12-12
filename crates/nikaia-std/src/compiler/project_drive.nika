@@ -212,6 +212,18 @@ impl Error for ProjectDriveRefusal {
 	}
 }
 
+/// **Whether this build is a test program's** (ADR-269 D22, ADR-403 D1):
+/// the entry, `members[0]`, is one of the test programs of a package it
+/// depends on, as `nikaia test` builds it from its copy and names the test's
+/// file in `env::current_main` (`project_tests_tests_of`).
+fn project_drive_tests_a_package(members: ref Vec[ProjectMembersMember]) -> bool {
+	if members.is_empty() {
+		return false
+	}
+	let entry = members[0].entry.clone()
+	return members.iter().skip(1).any(fn(member) { project_tests_tests_of(member.root, entry) })
+}
+
 /// **Build the project, or build and run it**: the exit code, and the binary
 /// the build made (which `nikaia test` runs, once per test).
 ///
@@ -353,6 +365,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// is computed here, and this loop is where the two builds of one
 	// package stop being able to disagree.
 	let order = project_members_dependencies_first(members)
+	let tests_a_package = project_drive_tests_a_package(members)
 	// Each member's Rust, in `members_of`'s own order, which is what the
 	// generated workspace is written in.
 	let empty: String = ""
@@ -418,9 +431,14 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 			host.write_publishable()
 		}
 		// **The note is the entry's** (ADR-288 D29): what a dependency's
-		// author could promise is theirs to hear, in their own build.
+		// author could promise is theirs to hear, in their own build. **Not
+		// a test program's** (#3584): it is no package, nobody calls its
+		// `pub` functions from another, and its batched build says no note,
+		// so one built alone says none either.
 		if at == 0 {
-			host.eprint(lowered.notes)
+			if !tests_a_package {
+				host.eprint(lowered.notes)
+			}
 			header = lowered.header?.clone()
 			python = lowered.python?.clone()
 			node = lowered.node?.clone()
