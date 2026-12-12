@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1704] — 2026-12-12
+
+**A jump's type is never; ADR-never-v1 for a never a program writes**
+- The checker gives `return`, `throw`, `break`, `continue` and `panic(…)` the type never (Part I 7.1, ADR-276 D20, D27) instead of no claim: an arm whose own `match` only jumps leaves the outer `match` the type of its other arms, where rustc refused what it became before.
+- ADR-never-v1: a function that never comes back says `-> never`; Part I 7.1 and `NK1390`-`NK1392` in Part III C.3 (not built yet).
+
 ## [0.0.1703] — 2026-12-12
 
 **A name an arm binds to the whole matched value has its type**

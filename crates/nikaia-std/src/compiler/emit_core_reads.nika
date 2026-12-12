@@ -1776,15 +1776,15 @@ fn emit_race_chunk(count: i64) -> i64 {
 /// How many places the outermost vehicle of a race of `count` tasks has.
 fn emit_race_groups(count: i64) -> i64 {
 	let size = emit_race_chunk(count)
-	return (count + size - 1) / size
+	return (count - 1) / size + 1
 }
 
-/// The tasks the place of task `at` holds, in a race of `count`.
+/// The tasks the place of task `at` holds, in a race of `count`: `size`,
+/// but fewer in the last place.
 fn emit_race_held(count: i64, at: i64) -> i64 {
 	let size = emit_race_chunk(count)
-	let lo = at / size * size
-	if count - lo < size {
-		return count - lo
+	if at / size == (count - 1) / size {
+		return (count - 1) % size + 1
 	}
 	return size
 }
@@ -1798,7 +1798,7 @@ fn emit_race_pattern(count: i64, at: i64, binding: String) -> String {
 	let held = emit_race_held(count, at)
 	let mut inside = binding
 	if held > 1 {
-		inside = emit_race_pattern(held, at - group * size, inside)
+		inside = emit_race_pattern(held, at % size, inside)
 	}
 	return f"nikaia_std::task::Race{emit_race_groups(count)}::{emit_race_ordinal(group)}({inside})"
 }
@@ -1809,7 +1809,6 @@ fn emit_race_pattern(count: i64, at: i64, binding: String) -> String {
 /// in, so the outer race takes both.
 fn emit_race_before(count: i64, at: i64, ok: bool, pad: String) -> String {
 	let size = emit_race_chunk(count)
-	let lo = at / size * size
 	let held = emit_race_held(count, at)
 	if held == 1 {
 		if ok && size > 1 {
@@ -1818,14 +1817,14 @@ fn emit_race_before(count: i64, at: i64, ok: bool, pad: String) -> String {
 		return ""
 	}
 	let mut text = ""
-	if at == lo {
+	if at % size == 0 {
 		let mut name = "race"
 		if ok {
 			name = "race_ok"
 		}
 		text = f"async {{ nikaia_std::task::{name}{emit_race_groups(held)}(\n{pad}"
 	}
-	return text + emit_race_before(held, at - lo, ok, pad)
+	return text + emit_race_before(held, at % size, ok, pad)
 }
 
 /// **What closes after task `at`'s `async` block**: the nested races that end
@@ -1833,7 +1832,6 @@ fn emit_race_before(count: i64, at: i64, ok: bool, pad: String) -> String {
 /// outer race drops a nested one with all it still runs.
 fn emit_race_after(count: i64, at: i64, ok: bool, pad: String) -> String {
 	let size = emit_race_chunk(count)
-	let lo = at / size * size
 	let held = emit_race_held(count, at)
 	if held == 1 {
 		if ok && size > 1 {
@@ -1841,8 +1839,8 @@ fn emit_race_after(count: i64, at: i64, ok: bool, pad: String) -> String {
 		}
 		return ""
 	}
-	let mut text = emit_race_after(held, at - lo, ok, pad)
-	if at == lo + held - 1 {
+	let mut text = emit_race_after(held, at % size, ok, pad)
+	if at % size + 1 == held {
 		text = text + f",\n{pad}).await{emit_race_flatten(held, ok)} }}"
 	}
 	return text

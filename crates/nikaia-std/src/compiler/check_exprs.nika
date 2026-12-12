@@ -537,6 +537,7 @@ impl CheckState {
 		if held.is_a_view()
 			|| fallback.is_a_view()
 			|| fallback.is_open()
+			|| fallback.is_never()
 			|| a_plain_string(held)
 			|| self.a_word_by_its_kind(world, held) {
 				return

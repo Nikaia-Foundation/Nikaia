@@ -30,14 +30,16 @@ use std::collections
 struct RereadUses {
 	// Every use is one this check knows.
 	ok: bool,
-	lens: i64,
-	// Index reads; a `let c = v[i]` counts once.
+	// `v.len()` is read.
+	measured: bool,
+	// Index reads, counted up to two (`reread_more`); a `let c = v[i]`
+	// counts once.
 	reads: i64,
 	// Every read is only compared with an ASCII character.
 	ascii: bool,
 	// The names the reads index with; "" for an index that is no plain name.
 	indices: collections::BTreeSet[String],
-	// `for x in v`.
+	// `for x in v`, counted up to two.
 	walks: i64,
 	// The names a `let c = v[i]` binds.
 	aliases: collections::BTreeSet[String],
@@ -54,7 +56,7 @@ struct RereadIndex {
 	starts: collections::BTreeSet[String],
 	// `let mut i = …` of an index, at the block's own level.
 	lets: i64,
-	// `i += 1`.
+	// `i += 1`, counted up to two.
 	steps: i64,
 	// Every start is a literal 0.
 	zero: bool,
@@ -70,7 +72,8 @@ struct RereadIndex {
 // What the callers of a function hand its start (case c).
 struct RereadCalls {
 	ok: bool,
-	count: i64,
+	// A call was found.
+	called: bool,
 	name: String,
 	arity: i64,
 	start: i64,
@@ -137,7 +140,7 @@ impl CheckState {
 		}
 		let mut uses = RereadUses {
 			ok: true,
-			lens: 0,
+			measured: false,
 			reads: 0,
 			ascii: true,
 			indices: collections::BTreeSet(),
@@ -160,7 +163,7 @@ impl CheckState {
 		}
 		let labels = reread_labels(words, block, at, list)
 		// (a) one walk.
-		if uses.walks == 1 && uses.reads == 0 && uses.lens == 0 {
+		if uses.walks == 1 && uses.reads == 0 && !uses.measured {
 			let walk = reread_the_walk(words, block, at, list)
 			if walk < 0 {
 				return
@@ -205,7 +208,7 @@ impl CheckState {
 			},
 		}
 		reread_start_parameters(words, block, index)
-		reread_index_block(words, block, 0, index)
+		reread_index_block(words, block, false, index)
 		if !index.ok || index.lets != uses.indices.len() as i64 {
 			return
 		}
@@ -488,7 +491,7 @@ fn reread_stmt(
 				match value {
 					Expr::Index { base, index, .. } => {
 						if reread_named(words, base) == list {
-							uses.reads += 1
+							uses.reads = reread_more(uses.reads)
 							uses.aliases.insert(words.resolve(names[0]).clone())
 							reread_index_of(words, index, list, uses)
 							return
@@ -519,7 +522,7 @@ fn reread_stmt(
 					uses.ok = false
 					return
 				}
-				uses.walks += 1
+				uses.walks = reread_more(uses.walks)
 			} else {
 				reread_expr(words, iter, list, uses)
 			}
@@ -587,7 +590,7 @@ fn reread_ascii_compared(
 	match item {
 		Expr::Index { base, index, .. } => {
 			if reread_named(words, base) == list {
-				uses.reads += 1
+				uses.reads = reread_more(uses.reads)
 				reread_index_of(words, index, list, uses)
 				return true
 			}
@@ -619,7 +622,7 @@ fn reread_expr(
 		},
 		Expr::Index { base, index, .. } => {
 			if reread_named(words, base) == list {
-				uses.reads += 1
+				uses.reads = reread_more(uses.reads)
 				uses.ascii = false
 				reread_index_of(words, index, list, uses)
 				return
@@ -644,7 +647,7 @@ fn reread_expr(
 		Expr::MethodCall { receiver, method, args, config, .. } => {
 			if reread_named(words, receiver) == list {
 				if words.resolve(method) == "len" && args.len() == 0 && config.len() == 0 {
-					uses.lens += 1
+					uses.measured = true
 				} else {
 					uses.ok = false
 				}
@@ -1162,14 +1165,22 @@ fn reread_tail(block: ref Block) -> ref Expr? sync {
 	return null
 }
 
+// `n + 1`, held at two: a count of uses only tells none, one and more apart.
+fn reread_more(n: i64) -> i64 sync {
+	if n >= 2 {
+		return 2
+	}
+	return n + 1
+}
+
 fn reread_index_block(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
-	depth: i64,
+	nested: bool,
 	mut index: RereadIndex,
 ) sync {
 	for stmt in block.stmts {
-		reread_index_stmt(words, stmt.node, depth, index)
+		reread_index_stmt(words, stmt.node, nested, index)
 	}
 }
 
@@ -1203,7 +1214,7 @@ fn reread_index_starts(
 fn reread_index_stmt(
 	words: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	depth: i64,
+	nested: bool,
 	mut index: RereadIndex,
 ) sync {
 	if !index.ok {
@@ -1212,7 +1223,7 @@ fn reread_index_stmt(
 	match stmt {
 		Stmt::Let { names, mutable, value, .. } => {
 			if names.len() == 1 && index.names.contains(words.resolve(names[0])) {
-				if depth != 0 || !mutable || index.parameters.contains(words.resolve(names[0])) {
+				if nested || !mutable || index.parameters.contains(words.resolve(names[0])) {
 					index.ok = false
 					return
 				}
@@ -1226,7 +1237,7 @@ fn reread_index_stmt(
 					return
 				}
 			}
-			reread_index_expr(words, value, depth, index)
+			reread_index_expr(words, value, nested, index)
 			if names.len() == 1 {
 				let name = words.resolve(names[0]).clone()
 				let allowed = if mutable { null } else {
@@ -1242,7 +1253,7 @@ fn reread_index_stmt(
 			let name = reread_named(words, target)
 			if name != "" && index.names.contains(name) {
 				if reread_adds(op) && reread_literal(value) == 1 {
-					index.steps += 1
+					index.steps = reread_more(index.steps)
 				} else if op == null {
 					reread_index_starts(words, value, index)
 				} else {
@@ -1253,8 +1264,8 @@ fn reread_index_stmt(
 			if name != "" {
 				index.facts.remove(name)
 			}
-			reread_index_expr(words, target, depth, index)
-			reread_index_expr(words, value, depth, index)
+			reread_index_expr(words, target, nested, index)
+			reread_index_expr(words, value, nested, index)
 		},
 		Stmt::For { bindings, iter, body, handler, .. } => {
 			for one in bindings {
@@ -1263,8 +1274,8 @@ fn reread_index_stmt(
 					return
 				}
 			}
-			reread_index_expr(words, iter, depth, index)
-			reread_index_block(words, body, depth + 1, index)
+			reread_index_expr(words, iter, nested, index)
+			reread_index_block(words, body, true, index)
 			match handler {
 				null => {},
 				caught => {
@@ -1279,16 +1290,16 @@ fn reread_index_stmt(
 			}
 		},
 		Stmt::While { cond, body } => {
-			reread_index_expr(words, cond, depth, index)
-			reread_index_block(words, body, depth + 1, index)
+			reread_index_expr(words, cond, nested, index)
+			reread_index_block(words, body, true, index)
 		},
 		Stmt::Return(value) => {
 			match value {
 				null => {},
-				given => reread_index_expr(words, given, depth, index),
+				given => reread_index_expr(words, given, nested, index),
 			}
 		},
-		Stmt::Expr(value) => reread_index_expr(words, value, depth, index),
+		Stmt::Expr(value) => reread_index_expr(words, value, nested, index),
 		Stmt::Break => {},
 		Stmt::Continue => {},
 		else => {
@@ -1303,7 +1314,7 @@ fn reread_index_stmt(
 fn reread_index_expr(
 	words: ref winnow_grammar::InternerContext,
 	expr: ref Expr,
-	depth: i64,
+	nested: bool,
 	mut index: RereadIndex,
 ) sync {
 	if !index.ok {
@@ -1320,8 +1331,8 @@ fn reread_index_expr(
 				&& index.names.contains(reread_named(words, at)) {
 					return
 				}
-			reread_index_expr(words, base, depth, index)
-			reread_index_expr(words, at, depth, index)
+			reread_index_expr(words, base, nested, index)
+			reread_index_expr(words, at, nested, index)
 		},
 		Expr::Binary { op, lhs, rhs, .. } => {
 			if reread_compares(op) {
@@ -1334,20 +1345,20 @@ fn reread_index_expr(
 						return
 					}
 			}
-			reread_index_expr(words, lhs, depth, index)
-			reread_index_expr(words, rhs, depth, index)
+			reread_index_expr(words, lhs, nested, index)
+			reread_index_expr(words, rhs, nested, index)
 		},
-		Expr::Unary { expr, .. } => reread_index_expr(words, expr, depth, index),
-		Expr::Cast { expr, .. } => reread_index_expr(words, expr, depth, index),
+		Expr::Unary { expr, .. } => reread_index_expr(words, expr, nested, index),
+		Expr::Cast { expr, .. } => reread_index_expr(words, expr, nested, index),
 		Expr::MethodCall { receiver, args, config, .. } => {
 			for setting in config {
 				if reread_mentions_any(words, setting.value, index.names) {
 					index.ok = false
 				}
 			}
-			reread_index_expr(words, receiver, depth, index)
+			reread_index_expr(words, receiver, nested, index)
 			for arg in args {
-				reread_index_expr(words, arg, depth, index)
+				reread_index_expr(words, arg, nested, index)
 			}
 		},
 		Expr::Call { func, args, config, .. } => {
@@ -1356,31 +1367,31 @@ fn reread_index_expr(
 					index.ok = false
 				}
 			}
-			reread_index_expr(words, func, depth, index)
+			reread_index_expr(words, func, nested, index)
 			for arg in args {
-				reread_index_expr(words, arg, depth, index)
+				reread_index_expr(words, arg, nested, index)
 			}
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
-			reread_index_expr(words, cond, depth, index)
+			reread_index_expr(words, cond, nested, index)
 			let under = index.under.len()
 			index.under.push(reread_prefix(words, cond))
-			reread_index_block(words, then_branch, depth + 1, index)
+			reread_index_block(words, then_branch, true, index)
 			index.under.truncate(under)
 			match else_branch {
 				null => {},
-				other => reread_index_block(words, other, depth + 1, index),
+				other => reread_index_block(words, other, true, index),
 			}
 		},
-		Expr::Block(block, _) => reread_index_block(words, block, depth + 1, index),
+		Expr::Block(block, _) => reread_index_block(words, block, true, index),
 		Expr::Coalesce { value, fallback, .. } => {
-			reread_index_expr(words, value, depth, index)
-			reread_index_expr(words, fallback, depth, index)
+			reread_index_expr(words, value, nested, index)
+			reread_index_expr(words, fallback, nested, index)
 		},
 		Expr::Return(value, _) => {
 			match value {
 				null => {},
-				given => reread_index_expr(words, given, depth, index),
+				given => reread_index_expr(words, given, nested, index),
 			}
 		},
 		Expr::LitInt { .. } => {},
@@ -1438,7 +1449,7 @@ fn reread_callers_answer(
 		}
 		let mut calls = RereadCalls {
 			ok: true,
-			count: 0,
+			called: false,
 			name: function.name.clone(),
 			arity: function.names.len() as i64,
 			start: position,
@@ -1453,7 +1464,7 @@ fn reread_callers_answer(
 		} else {
 			reread_calls_in(world.here.words, world.here.items, calls)
 		}
-		if !calls.ok || calls.count == 0 {
+		if !calls.ok || !calls.called {
 			return false
 		}
 	}
@@ -1574,7 +1585,7 @@ fn reread_calls_expr(
 	match expr {
 		Expr::Call { func, args, config, .. } => {
 			if reread_named(words, func) == calls.name {
-				calls.count += 1
+				calls.called = true
 				if args.len() as i64 != calls.arity || config.len() != 0 {
 					calls.ok = false
 					return
