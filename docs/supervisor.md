@@ -27,13 +27,21 @@ reports under *Briefs and reports*.
 
 ## Reporting to the owner
 
+* **Silent unless the owner must decide** (owner, 2026-12-12): a session
+  writes to the owner only to escalate a decision about the language, or
+  about the workflow by the language's principles and goals, and to answer
+  the owner's own question. Otherwise it sends nothing: no unasked status
+  line, no "nothing needed from you", no "the driver is running again", no
+  confirmation that a routine step was done. The same holds for a message to
+  another session. Detail decisions are the session's own; it takes them and
+  records them in the drive log, the reports or the issues, not in a message.
 * **Every message to the owner begins with the time** (owner, 2026-11-07):
   `HH:MM` in the owner's time zone (Europe/Berlin, `TZ=Europe/Berlin date
   +%H:%M`), before the first word, in replies, status updates and questions
   alike. The owner reads the session later and on several devices; the time
   says how fresh a status is.
-* **Short, progress by topic** (owner, 2026-11-07). A status report to the
-  owner names the topics and how far each has got: what is finished, what is
+* **Short, progress by topic** (owner, 2026-11-07). A status report, given
+  only when the owner asks for one, names the topics and how far each has got: what is finished, what is
   being built now, what comes next, and what needs the owner. Each topic is
   named by what it is ("the JSON reader for the tools", "the language
   server"), with its issue number only in brackets after the name, never the

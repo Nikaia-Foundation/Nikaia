@@ -2947,7 +2947,7 @@ pub(crate) fn owned_by_every_method(ledger: &Ledger, methods: &MethodIndex, meth
             any = true;
             let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             if a_ledger_type_with_a_view(result) { return false; }
-        }
+        };
     }
     any
 }

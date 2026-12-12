@@ -740,6 +740,7 @@ pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, name: &str, args: &[Expr], config: &[ConfigArg], span: &Span, filled: bool) -> Ty {
     check_core_call_names(state, world, func, name, args, span);
+    if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" { state.a_pointer_operation_outside_unsafe(name, span); }
     if name == "raw::alloc" || name == "raw::free" {
         state.a_pointer_operation_outside_unsafe(name, span);
         let called = match func {

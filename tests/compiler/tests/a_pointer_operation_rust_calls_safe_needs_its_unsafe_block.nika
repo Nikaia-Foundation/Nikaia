@@ -1,0 +1,20 @@
+// Nikaia asks for `unsafe` around every pointer operation (ADR-pointers-v1
+// D2), and some are safe Rust: `raw::address`, `p.cast[U]()`,
+// `p.reading()`, `p.to_address()`. A block that holds only those draws no
+// warning of rustc's that the block is unneeded.
+use std::raw
+
+fn main() throws {
+	let n: i64 = 6
+	let p = unsafe { raw::address(n) }
+	let room = unsafe { raw::alloc[i64](1) } ?? return
+	let bytes = unsafe { room.cast[u8]() }
+	let read_only = unsafe { room.reading() }
+	let a = unsafe { bytes.to_address() }
+	let b = unsafe { read_only.to_address() }
+	println(a == b)
+	println(unsafe { p.read() })
+	unsafe {
+		raw::free(room)
+	}
+}
