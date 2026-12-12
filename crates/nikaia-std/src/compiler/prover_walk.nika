@@ -686,6 +686,18 @@ fn prover_function(
 						program,
 						words,
 					)
+					prover_dependency_fields(
+						walk,
+						scope,
+						params,
+						arg_name,
+						ty,
+						null,
+						program,
+						words,
+						own,
+						library,
+					)
 				} else if arg.ty.generics.is_empty() {
 					// **So is one from a `mut` parameter the body never
 					// changes** (ADR-prover-walk-v1 D3, #2816): `p.n` of `mut p:
@@ -701,6 +713,18 @@ fn prover_function(
 						body,
 						program,
 						words,
+					)
+					prover_dependency_fields(
+						walk,
+						scope,
+						params,
+						arg_name,
+						ty,
+						body,
+						program,
+						words,
+						own,
+						library,
 					)
 				}
 			}
@@ -940,6 +964,7 @@ fn prover_block(
 			prover_carry_fills(scope, carried_fills)
 		}
 		prover_follow_mutables(walk, stmt.node, stmt.span, scope, untracked, pinned, program, words)
+		prover_mutable_literal(walk, scope, block, index, words)
 		// A statement that may leave for some states and not for others
 		// narrows what goes on past it, and only an `if` or a `match` the
 		// prover reads says how (`prover_expr_stmt`).
@@ -1508,41 +1533,156 @@ fn prover_parameter_fields(
 			Item::Struct { name: declared, generics, fields, .. } => {
 				if words.resolve(declared) == ty && generics.is_empty() {
 					for field in fields {
-						let path = f"{name}.{words.resolve(field.name)}"
-						// Only a field `stays` cannot change, where it is given.
-						if stays != null && !elements_stay(stays ?? continue, path, words) {
-							continue
-						}
-						let field_ty = words.resolve(field.ty.name)
-						if field.ty.generics.is_empty() && is_whole_number(field_ty) {
-							scope.ints.insert(path.clone())
-							scope.loose.insert(path.clone())
-							params.insert(path.clone())
-							params.insert(name.clone())
-							if entered {
-								let at_entry = walk.arena.var(path)
-								scope.entry.insert(path.clone(), at_entry)
-							}
-							if field_ty.starts_with("u") {
-								scope.not_negative(walk.arena, path)
-							}
-						}
-						if has_a_length(field_ty) {
-							scope.has_length(walk.arena, path, null)
-							params.insert(path.clone())
-							params.insert(name.clone())
-							if entered {
-								let length = length_of(path)
-								let at_entry = walk.arena.var(length)
-								scope.entry.insert(length, at_entry)
-							}
-						}
+						prover_parameter_path(
+							walk,
+							scope,
+							params,
+							name,
+							words.resolve(field.name),
+							words.resolve(field.ty.name),
+							field.ty.generics.is_empty(),
+							entered,
+							stays,
+							words,
+						)
 					}
 				}
 			},
 			else => {},
 		}
 	}
+}
+
+/// **So are a dependency's type's, read from the ledger** (ADR-prover-walk-v1
+/// D3, ADR-369 D2, #3419): `p.end` of `p: lib::Piece`, whose fields the
+/// program does not declare.
+fn prover_dependency_fields(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	mut params: collections::BTreeSet[String],
+	name: ref String,
+	ty: ref String,
+	stays: ref Block?,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+) {
+	for item in program.items {
+		match item.node {
+			Item::Struct { name: declared, .. } => {
+				if words.resolve(declared) == ty {
+					return
+				}
+			},
+			else => {},
+		}
+	}
+	let contract = own.types[ty]?.clone() ?? library.types[ty]?.clone() ?? return
+	for field in contract.fields {
+		match field.ty {
+			Ty::Named { name: field_ty, args: held, view } => prover_parameter_path(
+				walk,
+				scope,
+				params,
+				name,
+				field.name,
+				field_ty,
+				held.is_empty() && !view,
+				true,
+				stays,
+				words,
+			),
+			else => {},
+		}
+	}
+}
+
+/// One field `field` of type `field_ty` of the parameter `name` as a name
+/// (`prover_parameter_fields`).
+fn prover_parameter_path(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	mut params: collections::BTreeSet[String],
+	name: ref String,
+	field: ref String,
+	field_ty: ref String,
+	plain: bool,
+	entered: bool,
+	stays: ref Block?,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let path = f"{name}.{field}"
+	// Only a field `stays` cannot change, where it is given.
+	if stays != null && !elements_stay(stays ?? return, path, words) {
+		return
+	}
+	if plain && is_whole_number(field_ty) {
+		scope.ints.insert(path.clone())
+		scope.loose.insert(path.clone())
+		params.insert(path.clone())
+		params.insert(name.clone())
+		if entered {
+			let at_entry = walk.arena.var(path)
+			scope.entry.insert(path.clone(), at_entry)
+		}
+		if field_ty.starts_with("u") {
+			scope.not_negative(walk.arena, path)
+		}
+	}
+	if has_a_length(field_ty) {
+		scope.has_length(walk.arena, path, null)
+		params.insert(path.clone())
+		params.insert(name.clone())
+		if entered {
+			let length = length_of(path)
+			let at_entry = walk.arena.var(length)
+			scope.entry.insert(length, at_entry)
+		}
+	}
+}
+
+/// **A `let mut` literal's fields are names while nothing changes them**
+/// (ADR-prover-walk-v1 D3, #3419): `let mut p = Piece { start: 1, end: 2 }`
+/// knows `p.end == 2` where no later statement of the block writes `p.end`
+/// or `p`, hands `p` on or binds it again - so `p.start = 2` keeps a rule
+/// that reads `p.end`. A field the rest of the block may change is not one.
+fn prover_mutable_literal(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	block: ref Block,
+	index: i64,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let (names, value) = match block.stmts[index].node {
+		Stmt::Let { names, mutable, value, .. } => {
+			if !mutable || names.len() != 1 {
+				return
+			}
+			(names, value)
+		},
+		else => return,
+	}
+	let fields = match value {
+		Expr::StructLit { fields, .. } => fields,
+		else => return,
+	}
+	let name = words.resolve(names[0]).clone()
+	let mut staying: Vec[FieldInit] = []
+	for field in fields {
+		let path = f"{name}.{words.resolve(field.name)}"
+		let mut stays = true
+		for later in (index + 1)..<block.stmts.len() {
+			if elements_change(block.stmts[later].node, path, words) {
+				stays = false
+				break
+			}
+		}
+		if stays {
+			staying.push(field.clone())
+		}
+	}
+	prover_literal_fields(walk, scope, name, staying, words)
 }
 
 /// **A literal's fields are names of the binding** (ADR-prover-walk-v1 D3): `let p =

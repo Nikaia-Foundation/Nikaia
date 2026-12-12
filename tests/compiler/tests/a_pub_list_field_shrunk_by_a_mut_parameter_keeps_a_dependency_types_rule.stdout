@@ -1,0 +1,10 @@
+-- a field no rule reads: exit 0
+-- a list handed over: exit 1
+error[NK1300]: `lib::Ring's rule slots.len() == 4` is not proved: `shrink` takes `slots` as `mut` and may change it.
+1 type error
+-- a list shrunk: exit 101
+TMP/app/src/main.nika:17: the program stopped: assertion failed: a ring has four slots
+the rule of `lib::Ring`: slots.len() == 4
+slots.len() is 3
+-- a field no rule reads, run: exit 0
+15

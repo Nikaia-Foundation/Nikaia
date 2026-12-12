@@ -264,11 +264,10 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
             Ty::Fn { params, result, is_sync, can_throw, .. } => {
                 let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
                 wants_fn = true;
-                let wanted: Ty = nikaia_std::index::or(match result {
-                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                wants_never = nikaia_std::index::or(match result {
+                    Some(__nikaia_it) => Some(__nikaia_it.is_never()),
                     None => None,
-                }, || Ty::Unknown);
-                wants_never = wanted.is_never();
+                }, || false);
                 for p in params.iter() {
                     viewed.push(p.is_a_view());
                     let variable = matches!(p, Ty::Var { .. });
@@ -306,11 +305,10 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
     match found {
         Ty::Fn { ref params, ref result, can_throw, is_sync, .. } => {
             let result = nikaia_std::boxed::open(result);
-            let gives: Ty = nikaia_std::index::or(match result.as_ref() {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            found_never = nikaia_std::index::or(match result.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.is_never()),
                 None => None,
-            }, || Ty::Unknown);
-            found_never = gives.is_never();
+            }, || false);
             found_fn = true;
             found_throws = can_throw;
             found_sync = is_sync;

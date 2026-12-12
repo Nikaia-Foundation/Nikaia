@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1711] — 2026-12-12
+
+**A function value's never result is read in place**
+- The check of a function handed where a result is asked for reads whether its result is `never` without cloning the type (ADR-never-v1 D9); it costs `check.drive` less.
+
 ## [0.0.1710] — 2026-12-12
 
 **A statement after one that leaves is refused**
