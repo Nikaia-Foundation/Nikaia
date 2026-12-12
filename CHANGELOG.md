@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1720] — 2026-12-12
+
+**A mut list parameter handed lists made outside grows outside**
+- A `mut` parameter of a `Vec` that every call of its function hands a list made outside grows with `place::Outside` and asks no address (ADR-327 D19, #3596).
+
 ## [0.0.1719] — 2026-12-12
 
 **Builders' changes (#3651, #3658)**
