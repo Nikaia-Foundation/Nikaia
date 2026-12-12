@@ -1,0 +1,41 @@
+// A rule claimed before a call that hands `self` on is looked at where the
+// call stands inside an operand (ADR-369 D2, #3605): the value of a `??`,
+// an operator, a conversion and an index's base. Each stands in a method
+// that wrote `mask` first, so the rule is proved from that write.
+
+struct T {
+	slots: Vec[i64],
+	mask: i64,
+	assert(mask >= 0 && mask < 1_000; message: "the mask is small"),
+}
+
+impl T {
+	fn width(ref self) -> i64 {
+		return self.mask + 1
+	}
+
+	fn found(ref self) -> i64? {
+		if self.slots.is_empty() {
+			return null
+		}
+		return self.mask
+	}
+
+	fn copied(ref self) -> Vec[i64] {
+		return self.slots.clone()
+	}
+
+	fn sum(mut self) -> i64 {
+		self.mask = 3
+		let at = self.found() ?? return 0
+		let w = self.width() + at
+		let u = self.width() as u64
+		let first = self.copied()[0]
+		return w + (u as i64) + first
+	}
+}
+
+fn main() throws {
+	let mut t = T { slots: [7], mask: 1 }
+	println(t.sum())
+}
