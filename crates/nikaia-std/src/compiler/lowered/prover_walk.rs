@@ -269,6 +269,11 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
                 scope.locals.insert(String::from("self"));
                 let lent = nikaia_std::index::or(receiver, || Receiver { is_ref: true, is_mut: true, is_keep: false });
                 if !lent.is_mut { scope.fixed.insert(String::from("self")); }
+                if lent.is_mut && has_owner {
+                    let mut unread: collections::BTreeSet<String> = collections::BTreeSet::new();
+                    prover_parameter_fields(walk, &mut scope, &mut unread, "self", nikaia_std::index::or(owner, || ""), true, Some(body), program, words);
+                    prover_kept_lengths(walk, &mut scope, nikaia_std::index::or(owner, || ""), body, program, words);
+                }
                 if !lent.is_mut && has_owner {
                     let mut fields: collections::BTreeSet<String> = collections::BTreeSet::new();
                     prover_parameter_fields(walk, &mut scope, &mut fields, "self", nikaia_std::index::or(owner, || ""), true, None, program, words);
@@ -377,6 +382,16 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
     }
     for index in 0..block.stmts.len() as i64 {
         let stmt = unsafe { nikaia_std::proven::read(&block.stmts, (index) as usize) };
+        let before = prover_a_rule_before_a_call(&stmt.node, words);
+        if before.is_some() {
+            let mut next = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
+            while next < block.stmts.len() as i64 && prover_a_claim_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, words) { next = unsafe { nikaia_std::proven::add::<i64>(next, 1) }; }
+            let fails = next < block.stmts.len() as i64 && prover_calls_may_fail(&walk, &unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, &scope, at, program, words, own, library, &mut &mut *unaliased, &mut &mut *holes_of);
+            if !fails {
+                walk.held.insert((stmt.span.start as i64, nikaia_std::index::or(before, || 0)), ClaimHeld::ProvedThrough(String::from("proved: no call it stands before can fail")));
+                continue;
+            }
+        }
         if walk.state.collecting && unsafe { nikaia_std::proven::add::<i64>(index, 1) } < block.stmts.len() as i64 {
             let mut next = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             while unsafe { nikaia_std::proven::add::<i64>(next, 1) } < block.stmts.len() as i64 && prover_a_claim_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (next) as usize) }.node, words) { next = unsafe { nikaia_std::proven::add::<i64>(next, 1) }; }
@@ -617,6 +632,27 @@ pub(crate) fn prover_parameter_fields(walk: &mut ProverWalk, scope: &mut ProverS
             Item::Struct { name: declared, generics, fields, .. } => {
                 let declared = *declared;
                 if words.resolve(declared) == ty && generics.is_empty() { for field in fields.iter() { prover_parameter_path(walk, scope, params, name, words.resolve(field.name), words.resolve(field.ty.name), field.ty.generics.is_empty(), entered, stays, words); } }
+            },
+            _ => { },
+        }
+    }
+}
+
+pub(crate) fn prover_kept_lengths(walk: &mut ProverWalk, scope: &mut ProverScope, ty: &str, body: &Block, program: &Program, words: &winnow_grammar::InternerContext) {
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Struct { name: declared, generics, fields, .. } => {
+                let declared = *declared;
+                if words.resolve(declared) != ty || !generics.is_empty() { continue; }
+                for field in fields.iter() {
+                    let path = format!("self.{}", words.resolve(field.name));
+                    if !has_a_length(words.resolve(field.ty.name)) || elements_stay(body, &path, words) { continue; }
+                    if !length_stays(body, &path, words) { continue; }
+                    scope.has_length(&mut walk.arena, &path, None);
+                    let length = length_of(&path);
+                    let at_entry = walk.arena.var(&length);
+                    scope.entry.insert(length, at_entry);
+                }
             },
             _ => { },
         }
@@ -5052,6 +5088,81 @@ pub(crate) fn prover_known_from(cond: &Expr, scope: &ProverScope, state: &Prover
     }
     if sources.is_empty() { return None; }
     Some(nikaia_std::block::Text::from(sources.join(" and ")))
+}
+
+#[inline(always)]
+pub(crate) fn prover_a_rule_before_a_call(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    match stmt {
+        Stmt::Expr(inner) => { match inner {
+            Expr::Call { func, args, config, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                if args.len() != 1 || nikaia_std::index::or(prover_variable_named(Some(func), words), || "".into()) != "assert" { return None; }
+                for option in config.iter() { if words.resolve(option.name) == "rule before a call" { return Some(node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })); } }
+            },
+            _ => { },
+        }; },
+        _ => { },
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn prover_calls_may_fail(walk: &ProverWalk, stmt: &Stmt, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> bool {
+    let mut own_level: Vec<&Expr> = vec![];
+    match stmt {
+        Stmt::Let { value, .. } => { own_level.push(value); },
+        Stmt::Comptime { value, .. } => { own_level.push(value); },
+        Stmt::Assign { target, value, .. } => {
+            own_level.push(target);
+            own_level.push(value);
+        },
+        Stmt::For { iter, .. } => { own_level.push(iter); },
+        Stmt::While { cond, .. } => { own_level.push(cond); },
+        Stmt::Expr(value) => { own_level.push(value); },
+        _ => { return true; },
+    }
+    for e in own_level.iter() {
+        let e = *e;
+        if leaves_within(e, &mut |call| { prover_call_fails(walk, call, scope, at, program, words, own, library, &mut *unaliased) }, &mut *holes_of, false, false) { return true; }
+    }
+    false
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn prover_call_fails(walk: &ProverWalk, e: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl FnMut(&str) -> String) -> bool {
+    if !at.throws_out { return false; }
+    let (receiver, args) = match e {
+        Expr::MethodCall { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); (receiver, args) },
+        Expr::SafeMethod { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); (receiver, args) },
+        _ => return prover_throws(e, at, program, words, own, library, &mut *unaliased),
+    };
+    for arg in args.iter() {
+        match arg {
+            Expr::Closure { .. } => { return true; },
+            _ => { },
+        }
+    }
+    let key: String = match match walk.state.method_callees.get(&(id_of(receiver) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let cut = nikaia_std::text::rfind(&key, &"::");
+    if cut.is_some() {
+        let c = match cut { Some(__nikaia_value) => __nikaia_value, None => return true };
+        let owner = nikaia_std::block::Text::from({ let __nikaia_at = (c.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
+        let name = nikaia_std::block::Text::from({ let __nikaia_at = (c.end).byte(); unsafe { nikaia_std::proven::text_from(&key, __nikaia_at) } }.to_string());
+        let found = own_method(program, words, &owner, &name);
+        if found.is_some() {
+            let method = match found { Some(__nikaia_value) => __nikaia_value, None => return true };
+            if !method.can_throw { return false; }
+            let inferred = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            return inferred.fails_with.is_empty() || fails_by_the_program(&inferred.fails_with);
+        }
+    }
+    let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return true } };
+    !contract.throws_from.is_empty() || fails_by_the_program(&contract.fails_with)
 }
 
 pub(crate) fn prover_rule_type(config: &[ConfigArg], words: &winnow_grammar::InternerContext) -> String {

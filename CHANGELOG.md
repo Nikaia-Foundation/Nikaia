@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1717] — 2026-12-12
+
+**A throwing `mut self` method claims its type's rule before each call that may fail, so the rule is a fact at every entry (ADR-369 D2, D3) (#3425)**
+- A `mut self` method that `throws` now checks its type's rule before each call that may fail, not only where it returns or throws, so the rule holds wherever a caller catches the failure and is a fact at every method's entry (`self.slots[3]` proved from `assert(slots.len() == 4)`); claims before calls that cannot fail are dropped, and NK1300 names the field path it cannot read instead of `self` (#3425)
+
 ## [0.0.1716] — 2026-12-12
 
 **One filter over the block's memory answers outside first**

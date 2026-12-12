@@ -1,4 +1,4 @@
-error[NK1300]: `assert(p.n > 0)` is not proved: `p` is not a whole number the prover reads.
+error[NK1300]: `assert(p.n > 0)` is not proved: `p.n` is not a whole number the prover reads: the function may change it, and a field of `p` it changes is not followed.
    --> tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika:11:3
     |
  11 | 		assert(p.n > 0)

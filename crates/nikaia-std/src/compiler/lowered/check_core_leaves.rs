@@ -817,10 +817,12 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     let viewed = Ty::Named { name: String::from("str"), args: vec![], view: true };
     let mut message: i64 = -1;
     let mut index: i64 = 0;
+    let mut before_call = false;
     for option in config.iter() {
         let name = nikaia_std::block::Text::from(world.words.resolve(option.name).to_string());
         let given = check_core_expr(state, world, host, &option.value, span);
-        if name == "rule of the type" {
+        if name == "rule of the type" || name == "rule before a call" {
+            before_call = before_call || name == "rule before a call";
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             continue;
         }
@@ -860,7 +862,7 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     let mut claimed: String = format!("{}({}", word, written_expression(world.words, condition));
     if message >= 0 { claimed = format!("{}; message: {}", claimed, written_expression(world.words, &nikaia_std::index::get(&config, nikaia_std::index::at(message)).value)); }
     claimed = format!("{})", claimed);
-    state.facts.claims.insert((span.start as i64, id_of(condition) as i64), FactClaim { held: None, written: claimed, left, right, assumed });
+    state.facts.claims.insert((span.start as i64, id_of(condition) as i64), FactClaim { held: None, written: claimed, left, right, assumed, before_call });
     unit
 }
 

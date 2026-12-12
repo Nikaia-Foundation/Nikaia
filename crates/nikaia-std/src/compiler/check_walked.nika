@@ -441,6 +441,7 @@ fn check_walked_proved(
 				left: null,
 				right: null,
 				assumed: false,
+				before_call: false,
 			},
 		)
 	}
