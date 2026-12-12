@@ -1,6 +1,7 @@
 // A `@stream` entry whose later items are parsed in steps of their own: a
 // position read in such a step counts from the input's start
-// (ADR-text-positions-v3 D11), as a plain grammar's `here` does.
+// (ADR-text-positions-v3 D11), as a plain grammar's `here` does, read in an
+// action that returns it (`At`) or in one that emits (`Word`).
 @text
 grammar Words {
 	@stream entry rule items(n: i64 = 1) -> i64 = Opened First(n) Part(n)* eof
@@ -8,7 +9,7 @@ grammar Words {
 	rule At -> i64 = p:here -> { p.bytes() }
 	rule First(_n: i64) = Word => ";" b:At -> { emit b }
 	rule Part(_n: i64) = Word => ";" b:At -> { emit b }
-	rule Word = a:At (not(";") any)+ -> { emit a }
+	rule Word = a:here (not(";") any)+ -> { emit a.bytes() }
 }
 
 grammar Plain {

@@ -360,14 +360,13 @@ pub fn position<C: winnow_grammar::Ctx>(
 /// **`p.bytes()` in an action, of a position of the input**
 /// (ADR-text-positions-v3 D7, D11): the bytes of the input before `p`, from
 /// the input's start, so the window's `origin` [`position`] took off is put
-/// back (0 outside a stream).
+/// back (0 outside a stream). The origin is the action's `_state.origin`,
+/// read through the context the backend lends every action, since an
+/// emitting action holds `input.state` for its `emit`s.
 #[doc(hidden)]
 #[inline]
-pub fn position_bytes<C: winnow_grammar::Ctx>(
-    input: &winnow_grammar::ParseInputOf<'_, C>,
-    p: crate::text::Pos,
-) -> i64 {
-    (p.byte() + winnow_grammar::Ctx::cx(&input.state).origin) as i64
+pub fn position_bytes(origin: usize, p: crate::text::Pos) -> i64 {
+    (p.byte() + origin) as i64
 }
 
 /// **`p.scalars()` in an action, of a position of the input**
