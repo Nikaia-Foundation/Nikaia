@@ -436,8 +436,9 @@ fn check_core_flow_else[H: CheckHost](
 	state.a_branch_that_leaves(from, leaves, span)
 	state.branch.pop()
 	// **An arm that leaves gives no value** (#375).
-	let then_leaves = check_core_flow_leaves(state, world, then_branch)
-	let other_leaves = check_core_flow_leaves(state, world, otherwise)
+	// So does one whose value is never there (Part I 7.1, ADR-276 D20).
+	let then_leaves = check_core_flow_leaves(state, world, then_branch) || then.is_never()
+	let other_leaves = check_core_flow_leaves(state, world, otherwise) || other.is_never()
 	// **Each arm's type is kept for the position the value goes into** (#596).
 	if !then_leaves {
 		check_core_flow_arm_type(state, then_branch, then)
@@ -1957,7 +1958,9 @@ fn check_core_flow_arm[H: CheckHost](
 	}
 	state.branch.pop()
 	state.scope.pop()
-	if state.leaves(world, arm.body) {
+	// An arm whose value is never there (Part I 7.1, ADR-276 D20) is not
+	// one of the answers that have to agree, written as a jump or not.
+	if state.leaves(world, arm.body) || ty.is_never() {
 		return null
 	}
 	return ty
@@ -2264,6 +2267,11 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	if any && agree {
 		return seen
+	}
+	// **Every arm jumps**: the `match` has no value, and its type is a
+	// jump's (Part I 7.1, ADR-276 D20).
+	if !any && arms.len() > 0 {
+		return Ty::Never
 	}
 	return check_core_flow_meet(state, world, expr, answered, span)
 }

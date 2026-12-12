@@ -835,7 +835,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         return other;
     }
     if !nullable { return Ty::Unknown; }
-    if inner.is_open() && !other.is_open() { return other; }
+    if inner.is_open() && !other.is_open() && !other.is_never() { return other; }
     if !other.is_a_view() { return value_of_a_copy(&inner); }
     inner
 }
