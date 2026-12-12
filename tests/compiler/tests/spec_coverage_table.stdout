@@ -1,0 +1,24 @@
+| Section | Rule | Evidence | Kind | Verdict |
+| :--- | :--- | :--- | :--- | :--- |
+| I 3.4 | A `match` must name every case | cites: uses_match; construct: 1 (uses_match); example: #1 refused NK1234 | cites, construct, example | checked |
+| I 3.4 | A match without one is refused with NK1234. | cites: uses_match; code: misses; construct: 1 (uses_match); example: #1 refused NK1234 | cites, code, construct, example | checked |
+| I 3.4 | NK1234 | code: misses; example: #1 refused NK1234 | code, example | checked |
+| I 3.5 | The right side of `??` must be a value of the type. | construct: 1 (misses) | construct | used |
+| II 12.1 | A lock taken inside a lock is an error (NK2201). | rust: it/locks.rs | rust | rust |
+| II 12.1 | NK2201 | rust: it/locks.rs | rust | rust |
+| III C.3 | NK1234 | code: misses | code | checked |
+
+7 sections, 7 rules, 2 test programs.
+
+| Part | Rules | Checked by a test program | Only by a Rust test | Construct only used | Example only | No evidence |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| I | 4 | 3 | 0 | 1 | 0 | 0 |
+| II | 2 | 0 | 2 | 0 | 0 | 0 |
+| III | 1 | 1 | 0 | 0 | 0 | 0 |
+
+The 10 largest gaps (rules no test program checks, by section):
+
+| Section | Title | Rules | Not checked |
+| :--- | :--- | ---: | ---: |
+| II 12.1 | The `sync` Keyword | 2 | 2 |
+| I 3.5 | Null Safety Operators | 1 | 1 |
