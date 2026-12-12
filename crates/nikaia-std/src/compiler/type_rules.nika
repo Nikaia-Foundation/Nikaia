@@ -33,6 +33,16 @@ fn tr_given() -> String {
 	return "rule of the type"
 }
 
+/// **The option that marks a rule's `assert` as standing before a call**
+/// (ADR-369 D2, #3425): in a method that changes `self` and `throws`, each
+/// call may leave it, so the rule is claimed before each statement that
+/// holds one. The prover drops the claim where no call of that statement can
+/// fail; the ones left are claims as the exit's are. A name with spaces,
+/// which no program can write.
+fn tr_before_a_call() -> String {
+	return "rule before a call"
+}
+
 /// One rule: its claim and its `message:`, as written.
 pub struct TrRule {
 	pub claim: Expr,
@@ -277,6 +287,23 @@ fn tr_asserts_as(
 	given: bool,
 	said: bool,
 ) -> Vec[Spanned[Stmt]] {
+	return tr_rule_asserts(words, intern, renew, ruled, type_name, base, span, given, said, false)
+}
+
+/// `tr_asserts_as`, each `assert` marked as standing before a call where
+/// `before_call` says so (`tr_before_a_call`).
+fn tr_rule_asserts(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	ruled: ref TrRuled,
+	type_name: ref String,
+	base: ref Expr,
+	span: ref Span,
+	given: bool,
+	said: bool,
+	before_call: bool,
+) -> Vec[Spanned[Stmt]] {
 	let mut out: Vec[Spanned[Stmt]] = []
 	for rule in ruled.rules {
 		let condition = tr_on(words, rule.claim, base, ruled.fields, renew) ?? continue
@@ -284,6 +311,12 @@ fn tr_asserts_as(
 		if given {
 			config.push(ConfigArg {
 				name: intern(tr_given()),
+				value: Expr::LitStr { text: type_name.clone(), id: node_id::NodeId::fresh() },
+			})
+		}
+		if before_call {
+			config.push(ConfigArg {
+				name: intern(tr_before_a_call()),
 				value: Expr::LitStr { text: type_name.clone(), id: node_id::NodeId::fresh() },
 			})
 		}
@@ -361,7 +394,7 @@ fn tr_collect(
 	let mut ruled: collections::BTreeMap[String, TrRuled] = collections::BTreeMap()
 	for item in items {
 		match item.node {
-			Item::Struct { name, fields, rules, generics, .. } => {
+			Item::Struct { name, fields, rules, .. } => {
 				if rules.len() == 0 {
 					continue
 				}
@@ -380,16 +413,6 @@ fn tr_collect(
 								span: tr_span(rule.span),
 								head: f"A rule of `{type_name}` has to be an `assert`.",
 								help: "Write it as `assert(claim)` or `assert(claim; message: \"…\")` after the fields.",
-							},
-						}
-					}
-					if generics.len() > 0 {
-						return TrFound {
-							ruled: ruled,
-							refusal: TrRefusal {
-								span: tr_span(rule.span),
-								head: f"`{type_name}` is generic, and a generic struct states no rule yet.",
-								help: "Check what the methods need with an `assert` in each of them.",
 							},
 						}
 					}
@@ -464,10 +487,11 @@ fn tr_methods_of(
 /// **The types a method can leave broken through a failure it passes on**:
 /// a method that changes its receiver and `throws` leaves at every call that
 /// fails, and a caller that catches the failure still holds the value, its
-/// rule maybe broken for a while. The rule is checked before each `return`
-/// and `throw` written, not before each call that may fail, so the rule of
-/// such a type is not a fact at an entry (D3): what is lost is a proof, never
-/// a check.
+/// rule maybe broken for a while. The rule is claimed before each statement
+/// that holds a call (`tr_before_calls`, #3425), which covers every call but
+/// one in a `while`'s condition, tested again after each turn: the rule of a
+/// type with such a method is not a fact at an entry (D3), and what is lost
+/// is a proof, never a check.
 fn tr_fails_changed(
 	words: ref winnow_grammar::InternerContext,
 	ruled: ref collections::BTreeMap[String, TrRuled],
@@ -484,9 +508,9 @@ fn tr_fails_changed(
 				let mut fails = false
 				for m in methods {
 					match m.node {
-						Item::Fn { receiver, can_throw, .. } => {
+						Item::Fn { receiver, can_throw, body, .. } => {
 							let how = receiver ?? continue
-							if how.is_mut && can_throw {
+							if how.is_mut && can_throw && tr_calls_in_a_condition(body) {
 								fails = true
 							}
 						},
@@ -501,6 +525,41 @@ fn tr_fails_changed(
 		}
 	}
 	return out
+}
+
+/// Whether a `while` in `block` calls something in its condition.
+fn tr_calls_in_a_condition(block: ref Block) -> bool {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::While { cond, .. } => {
+				let mut inside: Vec[ref Expr] = []
+				tr_in_expr_into(cond, false, inside)
+				if tr_any_call(inside) {
+					return true
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if tr_calls_in_a_condition(inner) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// Whether one of `exprs` is a call.
+fn tr_any_call(exprs: ref Vec[ref Expr]) -> bool {
+	for e in exprs {
+		match e {
+			Expr::Call { .. } => return true,
+			Expr::MethodCall { .. } => return true,
+			Expr::SafeMethod { .. } => return true,
+			else => {},
+		}
+	}
+	return false
 }
 
 // --- Reading the tree ------------------------------------------------------
@@ -942,8 +1001,9 @@ fn tr_field_of_self(e: ref Expr, words: ref winnow_grammar::InternerContext) -> 
 
 /// **A rule a method cannot break** (D2, proved by what the method does):
 /// every use of `self` in its body reads a field the rule does not read,
-/// counts one it reads only the length of (`self.xs.len()`) or indexes it
-/// (`self.xs[i]`, which keeps its length), or calls a method of the type,
+/// counts one it reads only the length of (`self.xs.len()`), indexes it
+/// (`self.xs[i]`, which keeps its length), only reads one as a value
+/// (`i & self.mask`, `tr_value_reads`), or calls a method of the type,
 /// whose exits hold the rule. The rule then holds wherever the body stands as
 /// it held at the entry, and no point of it needs a check.
 fn tr_kept_by(
@@ -956,6 +1016,7 @@ fn tr_kept_by(
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut full: collections::BTreeSet[String] = collections::BTreeSet()
 	tr_rule_reads(words, claim, fields, names, full)
+	let reads = tr_value_reads(words, body)
 	let mut seen = 0
 	let mut allowed = 0
 	for expr in tr_in_block(body, false) {
@@ -967,7 +1028,7 @@ fn tr_kept_by(
 			},
 			Expr::Field { .. } => {
 				let name = tr_field_of_self(expr, words)
-				if name != null && !names.contains(name ?? "") {
+				if name != null && (!names.contains(name ?? "") || reads.contains(id_of(expr))) {
 					allowed += 1
 				}
 			},
@@ -996,6 +1057,73 @@ fn tr_kept_by(
 		}
 	}
 	return seen == allowed
+}
+
+/// **The fields of `self` a body only reads as a value** (ADR-369 D2,
+/// #3636), by their expressions' ids: an operand of an operator or a cast,
+/// the index of an index, or the value of a `let` without `mut`. None of
+/// these can change the field, so a rule over it holds past them as it held
+/// before; a field handed to a call, a method or a `let mut` is not one.
+fn tr_value_reads(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> collections::BTreeSet[u32] {
+	let mut out: collections::BTreeSet[u32] = collections::BTreeSet()
+	let mut blocks: Vec[ref Block] = [body]
+	for expr in tr_in_block(body, false) {
+		match expr {
+			Expr::Binary { lhs, rhs, .. } => {
+				tr_value_read(words, lhs, out)
+				tr_value_read(words, rhs, out)
+			},
+			Expr::Unary { expr: inner, .. } => tr_value_read(words, inner, out),
+			Expr::Cast { expr: inner, .. } => tr_value_read(words, inner, out),
+			Expr::Index { index, .. } => tr_value_read(words, index, out),
+			Expr::If { then_branch, else_branch, .. } => {
+				blocks.push(then_branch)
+				match else_branch {
+					other => blocks.push(other),
+					null => {},
+				}
+			},
+			Expr::TryCatch { handler, .. } => blocks.push(handler),
+			Expr::Block(block, _) => blocks.push(block),
+			Expr::AsyncGroup(block, _, _, _, _) => blocks.push(block),
+			Expr::Unsafe(block, _) => blocks.push(block),
+			Expr::Closure { body: inner, .. } => blocks.push(inner),
+			else => {},
+		}
+	}
+	// Each block once: those below an expression above, the bodies of
+	// `for` and `while` as their statements are met.
+	let mut at = 0
+	while at < blocks.len() {
+		let block = blocks[at]
+		at += 1
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { value, mutable, .. } => {
+					if !mutable {
+						tr_value_read(words, value, out)
+					}
+				},
+				Stmt::For { body: inner, .. } => blocks.push(inner),
+				Stmt::While { body: inner, .. } => blocks.push(inner),
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+fn tr_value_read(
+	words: ref winnow_grammar::InternerContext,
+	e: ref Expr,
+	mut out: collections::BTreeSet[u32],
+) {
+	if tr_field_of_self(e, words) != null {
+		out.insert(id_of(e))
+	}
 }
 
 // --- What a package declares -------------------------------------------------
@@ -1179,7 +1307,7 @@ fn tr_rewrite_fn(
 	span: ref Span,
 ) sync {
 	match item {
-		Item::Fn { receiver, args, ret_type, body, .. } => tr_rewrite_body(
+		Item::Fn { receiver, args, ret_type, body, can_throw, .. } => tr_rewrite_body(
 			words,
 			intern,
 			renew,
@@ -1191,6 +1319,7 @@ fn tr_rewrite_fn(
 			receiver,
 			args,
 			ret_type != null,
+			can_throw,
 			body,
 			owner,
 			span,
@@ -1207,6 +1336,7 @@ fn tr_rewrite_fn(
 			null,
 			[],
 			false,
+			false,
 			body,
 			owner,
 			span,
@@ -1222,6 +1352,7 @@ fn tr_rewrite_fn(
 			spans,
 			null,
 			[],
+			false,
 			false,
 			body,
 			owner,
@@ -1243,6 +1374,7 @@ fn tr_rewrite_body(
 	receiver: ref Receiver?,
 	args: ref Vec[FnArg],
 	returns: bool,
+	can_fail: bool,
 	mut body: Block,
 	owner: ref String?,
 	span: ref Span,
@@ -1266,6 +1398,12 @@ fn tr_rewrite_body(
 	let others: Vec[bool] = taken.iter().map(fn(t) { !t }).collect()
 	let kept = tr_part(rules, taken)
 	let checked = tr_part(rules, others)
+	// **A call that fails leaves the method with `self` as it stands** (D2,
+	// #3425): the rule is claimed before each one.
+	if changes_self && can_fail && checked.rules.len() > 0 {
+		let base = Expr::Variable(intern("self"), node_id::NodeId::fresh())
+		tr_before_calls(words, intern, renew, checked, type_name, base, body)
+	}
 	if kept_as_fact {
 		tr_given_after_calls(words, intern, renew, rules, type_name, methods.changing, body)
 	}
@@ -1341,7 +1479,7 @@ fn tr_rewrite_body(
 	for arg in args {
 		let named = words.resolve(arg.ty.name).clone()
 		let of_arg = ruled.get(named) ?? continue
-		if changed.contains(named) || arg.ty.generics.len() > 0 || arg.ty.is_tuple {
+		if changed.contains(named) || arg.ty.is_tuple {
 			continue
 		}
 		let base = Expr::Variable(arg.name, node_id::NodeId::fresh())
@@ -1403,7 +1541,7 @@ fn tr_typed_name(
 	let element = tr_element_of(words, ty)
 	if element != null {
 		read.lists.insert(name.clone(), element ?? "")
-	} else if ty.generics.len() == 0 && !ty.is_tuple && !ty.is_nullable {
+	} else if !ty.is_tuple && !ty.is_nullable {
 		read.holders.insert(name.clone(), words.resolve(ty.name).clone())
 	}
 }
@@ -1427,7 +1565,7 @@ fn tr_element_of(words: ref winnow_grammar::InternerContext, ty: ref Type) -> St
 		return null
 	}
 	let element = ty.generics[0]
-	if element.generics.len() > 0 || element.is_tuple || element.is_nullable {
+	if element.is_tuple || element.is_nullable {
 		return null
 	}
 	return words.resolve(element.name).clone()
@@ -1865,6 +2003,176 @@ fn tr_checked_literal(
 			block.stmts.push(Spanned(Stmt::Expr(literal), tr_span(at)))
 			return block.stmts
 		},
+	}
+}
+
+/// **The rule claimed before each statement that holds a call** (ADR-369
+/// D2, #3425), in a method that changes `self` and `throws`: a call that
+/// fails leaves the method where it stands, so the rule holds before it.
+/// Marked (`tr_before_a_call`): the prover drops the claim where no call of
+/// the statement can fail, or proves it. A `return`, a `throw` and a claim
+/// get none: the first two have the exit's (`tr_before_returns`,
+/// `TrJob::Leaving`), a claim calls nothing that fails.
+fn tr_before_calls(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	rules: ref TrRuled,
+	type_name: ref String,
+	base: ref Expr,
+	mut block: Block,
+) sync {
+	let mut out: Vec[Spanned[Stmt]] = []
+	for mut stmt in block.stmts.drain() {
+		let here = tr_calls_here(words, stmt.node)
+		tr_calls_nested(words, intern, renew, rules, type_name, base, stmt.node)
+		if here {
+			out.extend(tr_rule_asserts(
+				words,
+				intern,
+				renew,
+				rules,
+				type_name,
+				base,
+				stmt.span,
+				false,
+				true,
+				true,
+			))
+		}
+		out.push(stmt)
+	}
+	block.stmts = out
+}
+
+/// Whether a statement holds a call the rule is claimed before
+/// (`tr_before_calls`).
+fn tr_calls_here(words: ref winnow_grammar::InternerContext, stmt: ref Stmt) -> bool {
+	match stmt {
+		Stmt::Return(_) => return false,
+		Stmt::Expr(value) => match value {
+			Expr::Throw(_, _) => return false,
+			Expr::Call { func, .. } => {
+				let named = match func {
+					Expr::Variable(name, _) => words.resolve(name).clone(),
+					else => "",
+				}
+				if named == "assert" || named == "assume" {
+					return false
+				}
+			},
+			else => {},
+		},
+		else => {},
+	}
+	return tr_any_call(tr_in_stmt(stmt, false))
+}
+
+/// The blocks a statement holds, each with its rules before its calls.
+fn tr_calls_nested(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	rules: ref TrRuled,
+	type_name: ref String,
+	base: ref Expr,
+	mut stmt: Stmt,
+) sync {
+	match stmt {
+		Stmt::For { body, .. } => tr_before_calls(
+			words,
+			intern,
+			renew,
+			rules,
+			type_name,
+			base,
+			body,
+		),
+		Stmt::While { body, .. } => tr_before_calls(
+			words,
+			intern,
+			renew,
+			rules,
+			type_name,
+			base,
+			body,
+		),
+		Stmt::Let { value, .. } => tr_calls_nested_in(
+			words,
+			intern,
+			renew,
+			rules,
+			type_name,
+			base,
+			value,
+		),
+		Stmt::Expr(value) => tr_calls_nested_in(
+			words,
+			intern,
+			renew,
+			rules,
+			type_name,
+			base,
+			value,
+		),
+		else => {},
+	}
+}
+
+/// The blocks an expression holds as statements of its own: an `if`'s
+/// branches, a `match`'s arms, a block.
+fn tr_calls_nested_in(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	rules: ref TrRuled,
+	type_name: ref String,
+	base: ref Expr,
+	mut expr: Expr,
+) sync {
+	match expr {
+		Expr::If { then_branch, else_branch, .. } => {
+			tr_before_calls(words, intern, renew, rules, type_name, base, then_branch)
+			tr_calls_in_else(words, intern, renew, rules, type_name, base, else_branch)
+		},
+		Expr::Block(block, _) => tr_before_calls(
+			words,
+			intern,
+			renew,
+			rules,
+			type_name,
+			base,
+			block,
+		),
+		Expr::Unsafe(block, _) => tr_before_calls(
+			words,
+			intern,
+			renew,
+			rules,
+			type_name,
+			base,
+			block,
+		),
+		Expr::Match { arms, .. } => {
+			for mut arm in arms {
+				tr_calls_nested_in(words, intern, renew, rules, type_name, base, arm.body)
+			}
+		},
+		else => {},
+	}
+}
+
+fn tr_calls_in_else(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	rules: ref TrRuled,
+	type_name: ref String,
+	base: ref Expr,
+	mut block: Block?,
+) sync {
+	if block != null {
+		tr_before_calls(words, intern, renew, rules, type_name, base, block)
 	}
 }
 

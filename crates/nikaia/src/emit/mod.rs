@@ -924,6 +924,7 @@ impl nikaia_std::compiler::emit_contracts::EmitContractsHost for ContractsHost<'
             indices: proven.indices.into_iter().collect(),
             arithmetic: proven.arithmetic.into_iter().collect(),
             negations: proven.negations.into_iter().collect(),
+            conversions: proven.conversions.into_iter().collect(),
             calls: proven.calls,
         }
     }

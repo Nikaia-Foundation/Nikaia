@@ -1,0 +1,18 @@
+// A generic struct's rule is proved once in a generic construction (ADR-369
+// D6, #3648): `make` builds a `T[K]` whose `n` breaks the rule, for every
+// `K`, and is refused there.
+
+struct T[K] {
+	key: K,
+	n: i64,
+	assert(n >= 0; message: "a count is not negative"),
+}
+
+fn make[K](key: K) -> T[K] {
+	return T { key: key, n: -1 }
+}
+
+fn main() throws {
+	let t: T[i64] = make(3)
+	println(t.n)
+}

@@ -154,6 +154,21 @@ pub(crate) fn mask_facts(arena: &mut logic::TermArena, result: i64, mask: i64) -
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn and_facts(arena: &mut logic::TermArena, result: i64, a: i64, b: i64) -> Vec<i64> {
+    let zero = arena.int(0);
+    let mut out: Vec<i64> = vec![];
+    for side in [a, b] {
+        let negative = arena.lt(side, zero);
+        let low = arena.le(zero, result);
+        let high = arena.le(result, side);
+        let inside = arena.and(vec![low, high]);
+        out.push(arena.or(vec![negative, inside]));
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn shift_facts(arena: &mut logic::TermArena, result: i64, x: i64, k: i64) -> Vec<i64> {
     let power = arena.int(1 << k);
     let scaled = arena.mul(power, result);

@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1716 (Draft)
+**Version:** 0.0.1717 (Draft)
 **Date:** 2026-12-12
 
 ---
@@ -1763,7 +1763,9 @@ argument, where the rule holds once the call returns. Each of these points is
 proved, or where the compiler cannot, refused or checked as the build says, as any `assert` is (Part III 14.2). Wherever a value of the
 type is read, the rule is a fact the compiler proves from. Where a struct with
 private fields writes no rule, the compiler may find one its package's code
-always keeps, and uses it only as a fact.
+always keeps, and uses it only as a fact. A generic struct (`struct Table[K, V]`)
+states its rule the same way; the rule is proved or checked once, in the
+generic code, and holds for every type it is given (ADR-369 D6).
 
 ### 4.2. Constructors and Instantiation
 A struct literal `Type { field: value }` names fields, and a private field

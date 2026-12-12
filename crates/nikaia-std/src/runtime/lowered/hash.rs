@@ -134,7 +134,7 @@ pub(crate) fn long_mix(bytes: &[u8]) -> u64 {
     }
     s0 ^= bytes.u64_le(unsafe { nikaia_std::proven::sub::<i64>(len, 16) });
     s1 ^= bytes.u64_le(unsafe { nikaia_std::proven::sub::<i64>(len, 8) });
-    multiply_mix(s0, s1) ^ u64::try_from(len).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))
+    multiply_mix(s0, s1) ^ len as u64
 }
 
 pub const TEXT_NONE: i64 = -1;
@@ -291,7 +291,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut times: collections::HashSet<u64> = collections::HashSet::new();
     let mut shifted: collections::HashSet<u64> = collections::HashSet::new();
     for i in 0..4096 {
-        let n = u64::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"));
+        let n = i as u64;
         let a = fx_finish(fx_add(0u64, unsafe { nikaia_std::proven::mul::<u64>(n, 1024u64) }));
         let b = fx_finish(fx_add(0u64, n << 32));
         if !(a == fx_finish(fx_add(0u64, unsafe { nikaia_std::proven::mul::<u64>(n, 1024u64) }))) { nikaia_std::abort::assertion_failed("assert(a == fx_finish(fx_add(0, n * 1024)))", None, &[("a", (&&nikaia_std::abort::Operand(&(a))).shown()), ("fx_finish(fx_add(0, n * 1024))", (&&nikaia_std::abort::Operand(&(fx_finish(fx_add(0u64, unsafe { nikaia_std::proven::mul::<u64>(n, 1024u64) }))))).shown()), ]) };
@@ -331,8 +331,8 @@ pub fn sha256(data: &[u8]) -> Vec<u8> {
     for i in unsafe { nikaia_std::proven::mul::<i64>(full, 64) }..n { tail.push(*unsafe { nikaia_std::proven::read(&data, (i) as usize) }); }
     tail.push(128);
     while tail.len() as i64 % 64 != 56 { tail.push(0); }
-    let bits = (u64::try_from(n).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))).wrapping_mul(8u64);
-    for i in 0..8 { tail.push(u8::try_from(unsafe { nikaia_std::proven::shr::<u64>(bits, (nikaia_std::proven::sub::<u64>(56u64, nikaia_std::proven::mul::<u64>(8u64, u64::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))))) as u32) } & 255u64).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))); }
+    let bits = (n as u64).wrapping_mul(8u64);
+    for i in 0..8 { tail.push((unsafe { nikaia_std::proven::shr::<u64>(bits, (nikaia_std::proven::sub::<u64>(56u64, nikaia_std::proven::mul::<u64>(8u64, i as u64))) as u32) } & 255u64) as u8); }
     let mut off: i64 = 0;
     while off + 64 <= tail.len() as i64 {
         sha256_compress(&mut h, &tail, off, hardware);
@@ -341,10 +341,10 @@ pub fn sha256(data: &[u8]) -> Vec<u8> {
     let mut out: Vec<u8> = vec![];
     for x in h.iter() {
         let x = nikaia_std::num::value(x);
-        out.push(u8::try_from(x >> 24 & 255u32).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")));
-        out.push(u8::try_from(x >> 16 & 255u32).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")));
-        out.push(u8::try_from(x >> 8 & 255u32).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")));
-        out.push(u8::try_from(x & 255u32).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")));
+        out.push((x >> 24 & 255u32) as u8);
+        out.push((x >> 16 & 255u32) as u8);
+        out.push((x >> 8 & 255u32) as u8);
+        out.push((x & 255u32) as u8);
     }
     out
 }

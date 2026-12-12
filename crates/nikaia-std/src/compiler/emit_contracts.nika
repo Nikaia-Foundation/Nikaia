@@ -16,6 +16,7 @@ pub struct EmitContractsProven {
 	pub indices: collections::BTreeSet[i64],
 	pub arithmetic: collections::BTreeSet[i64],
 	pub negations: collections::BTreeSet[i64],
+	pub conversions: collections::BTreeSet[i64],
 	pub calls: collections::BTreeMap[i64, String],
 }
 
@@ -245,6 +246,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 			indices: proven.indices.clone(),
 			arithmetic: proven.arithmetic.clone(),
 			negations: proven.negations.clone(),
+			conversions: proven.conversions.clone(),
 			calls: collections::BTreeMap(),
 		}
 	}
@@ -314,6 +316,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		proven_indices: proven_indices,
 		proven_arithmetic: proven_arithmetic,
 		proven_negations: proven_negations,
+		proven_conversions: if build.overflow_removed { proven.conversions.clone() } else { collections::BTreeSet() },
 		tested_indices: tested_indices,
 		tested_arithmetic: tested_arithmetic,
 		tested_negations: tested_negations,

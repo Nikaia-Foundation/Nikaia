@@ -180,7 +180,7 @@ impl CheckState {
         let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let elements = match *nikaia_std::index::get(&self.flow.list_constants, &local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let at = match self.constant_of(world, index) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if at.value.negative || at.value.magnitude >= u64::try_from(elements.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")) { return None; }
+        if at.value.negative || at.value.magnitude >= elements.len() as i64 as u64 { return None; }
         let found = (*nikaia_std::index::get(&elements, nikaia_std::index::at(i64::try_from(at.value.magnitude).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"))))).clone();
         Some(CheckConstant { value: found.value.clone(), beyond: false, pinned: None })
     }
