@@ -436,6 +436,7 @@ pub(crate) fn prover_block(walk: &mut ProverWalk, block: &Block, scope: &mut Pro
             if !(carried_kept && carried == scope.carried && carried_from == scope.carried_from) { carried_fills = prover_carried_found(&walk, &stmt.node, &scope, words, library, &mut &mut *holes_of); }
             prover_carry_fills(scope, &carried_fills);
         }
+        for place in prover_pointed_here(&stmt.node, words) { scope.rebind(&walk.arena, &place); }
         prover_follow_mutables(walk, &stmt.node, &stmt.span, scope, &untracked, &pinned, program, words);
         prover_mutable_literal(walk, scope, block, index, words);
         if !prover_a_branch(&stmt.node) && leaves_stmt(&stmt.node, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, true) { scope.exact = false; }
@@ -1794,7 +1795,9 @@ pub(crate) fn prover_expr_stmt(walk: &mut ProverWalk, expr: &Expr, span: Span, s
         Expr::Break(_) => { return true; },
         Expr::Continue(_) => { return true; },
         Expr::Unsafe(block, _) => {
-            prover_expr(walk, expr, span, &scope, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+            let mut inner = scope.clone();
+            if prover_block(walk, block, &mut inner, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition) { return true; }
+            prover_unsafe_join(walk, scope, inner, block, &span, words);
             for cond in prover_assumed_in_unsafe(block, words) {
                 prover_read_properties(&cond, scope, &walk.state, program, words);
                 let vouched = claim_term(&cond, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &scope, name) }, &mut walk.arena.nodes);
@@ -4208,7 +4211,7 @@ pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &Prove
     match expr {
         Expr::Block(block, _) => { if prover_claims_then_value(block, words) { prover_block(walk, block, &mut scope.clone(), &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } else { prover_nested(walk, block, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
         Expr::AsyncGroup(block, _, _, _, _) => { if prover_claims_then_value(block, words) { prover_block(walk, block, &mut scope.clone(), &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } else { prover_nested(walk, block, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } },
-        Expr::Unsafe(block, _) => { prover_nested(walk, block, None, scope, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },
+        Expr::Unsafe(block, _) => { prover_block(walk, block, &mut scope.clone(), &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); },
         Expr::Closure { params, mutable, body, .. } => {
             let declared: Vec<String> = nikaia_std::index::or(match walk.state.typed_lambdas.get(&(id_of(expr) as i64)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -4360,6 +4363,63 @@ pub(crate) fn prover_nested(walk: &mut ProverWalk, block: &Block, lambda: Option
     } else {
         let mut inner = scope.blind();
         prover_block(walk, block, &mut inner, &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn prover_unsafe_join(walk: &mut ProverWalk, scope: &mut ProverScope, inner: ProverScope, block: &Block, span: &Span, words: &winnow_grammar::InternerContext) {
+    if scope.mutables.is_empty() { return; }
+    let mut assigns = assigned_in(block, words);
+    prover_lengths_changed(&mut assigns, block, &scope, &walk.state.readers, words);
+    if !prover_changes_followed(&scope, &assigns) { return; }
+    let sides = vec![ProverArm { scope: inner, leaves: false, assigns, own: prover_own_names(block, words), tag: format!("{}u", span.start) }];
+    prover_join_arms(walk, scope, &sides, &span);
+}
+
+pub(crate) fn prover_pointed_here(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for expr in check_visit_stmt(stmt) {
+        match expr {
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                if !args.is_empty() && prover_a_pointer_hand_over(func, words) {
+                    let place = match written_place(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    out.push(place);
+                }
+            },
+            Expr::Unsafe(block, _) => { for inner in block.stmts.iter() { out.extend(prover_pointed_in(&inner.node, words)); } },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn prover_pointed_in(stmt: &Stmt, words: &winnow_grammar::InternerContext) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for expr in check_visit_stmt(stmt) {
+        match expr {
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                if !args.is_empty() && prover_a_pointer_hand_over(func, words) {
+                    let place = match written_place(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    out.push(place);
+                }
+            },
+            _ => { },
+        }
+    }
+    for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { out.extend(prover_pointed_in(&inner.node, words)); } }
+    out
+}
+
+pub(crate) fn prover_a_pointer_hand_over(func: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    match func {
+        Expr::Path(segments, _) => {
+            let name = path_text(segments, words);
+            name == "raw::address_mut" || name == "raw::with_address_mut"
+        },
+        _ => false,
     }
 }
 
@@ -5520,6 +5580,10 @@ pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, params: 
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
+            if !args.is_empty() && prover_a_pointer_hand_over(func, words) {
+                let place = match written_place(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                return path_within(base, &place) || path_within(&place, base);
+            }
             let callee = match mut_scan_variable(func, words) { Some(__nikaia_value) => __nikaia_value, None => return expression_says(expr, seek, words) };
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
@@ -5740,7 +5804,7 @@ pub(crate) fn prover_follow_mutables(walk: &mut ProverWalk, stmt: &Stmt, span: &
         Stmt::While { .. } => { },
         Stmt::For { .. } => { },
         Stmt::Assign { .. } => { },
-        _ => { if !scope.mutables.is_empty() && !prover_a_branch(stmt) { for n in assigned_in_statement(stmt, words) { if scope.mutables.contains(nikaia_std::index::as_text(&n)) { scope.rebind(&walk.arena, &n); } } } },
+        _ => { if !scope.mutables.is_empty() && !prover_a_branch(stmt) && !prover_an_unsafe(stmt) { for n in assigned_in_statement(stmt, words) { if scope.mutables.contains(nikaia_std::index::as_text(&n)) { scope.rebind(&walk.arena, &n); } } } },
     }
 }
 
@@ -6082,6 +6146,13 @@ pub(crate) fn prover_relength(walk: &mut ProverWalk, n: &str, scope: &mut Prover
 pub(crate) fn prover_a_branch(stmt: &Stmt) -> bool {
     match stmt {
         Stmt::Expr(expr) => matches!(expr, Expr::If { .. } | Expr::Match { .. }),
+        _ => false,
+    }
+}
+
+pub(crate) fn prover_an_unsafe(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::Expr(expr) => matches!(expr, Expr::Unsafe(_, _)),
         _ => false,
     }
 }
