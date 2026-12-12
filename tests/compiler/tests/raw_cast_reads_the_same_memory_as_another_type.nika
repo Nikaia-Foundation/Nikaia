@@ -1,0 +1,21 @@
+// `p.cast[U]()` is the same address read as a pointer to `U`
+// (ADR-pointers-v1 D2, Part III 15.1): an `i64` read back as its bytes,
+// lowest first, and as itself again.
+use std::raw
+
+fn main() throws {
+	unsafe {
+		let p = raw::alloc[i64](2) ?? return
+		p.write(258)
+		p.offset(1).write(-1)
+		let bytes = p.cast[u8]()
+		println(bytes.read())
+		println(bytes.offset(1).read())
+		println(bytes.offset(8).read())
+		let again = bytes.cast[i64]()
+		println(again.offset(1).read())
+		let halves = p.reading().cast[i32]()
+		println(halves.read())
+		raw::free(p)
+	}
+}

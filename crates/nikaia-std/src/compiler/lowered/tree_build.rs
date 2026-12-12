@@ -7,6 +7,7 @@ pub enum Postfix {
     SafeField(winnow_grammar::Symbol),
     SafeMethod(winnow_grammar::Symbol, Vec<Expr>, Vec<ConfigArg>),
     Method(winnow_grammar::Symbol, Vec<Expr>, Vec<ConfigArg>),
+    TypedMethod(winnow_grammar::Symbol, Vec<Type>, Vec<Expr>, Vec<ConfigArg>),
     Index(Expr),
     IndexFrom(Expr, winnow_grammar::Symbol),
     With(Vec<FieldInit>, u32),
@@ -99,9 +100,10 @@ pub fn fold_postfix(base: Expr, start: u32, tail: Vec<(Postfix, u32)>) -> Expr {
             Postfix::Field(name) => Expr::Field { base: nikaia_std::block::Boxed::new(recv), name, id },
             Postfix::SafeField(name) => Expr::SafeField { base: nikaia_std::block::Boxed::new(recv), name, id },
             Postfix::SafeMethod(method, args, config) => Expr::SafeMethod { receiver: nikaia_std::block::Boxed::new(recv), method, args, config, id },
-            Postfix::Method(method, args, config) => Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(recv), method, args, config, id },
+            Postfix::Method(method, args, config) => Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(recv), method, types: vec![], args, config, id },
+            Postfix::TypedMethod(method, types, args, config) => Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(recv), method, types, args, config, id },
             Postfix::Index(index) => Expr::Index { base: nikaia_std::block::Boxed::new(recv), index: nikaia_std::block::Boxed::new(index), id },
-            Postfix::IndexFrom(start, len) => Expr::Index { base: nikaia_std::block::Boxed::new(recv.clone()), index: nikaia_std::block::Boxed::new(Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(recv), method: len, args: vec![], config: vec![], id: node_id::NodeId::parsed() }), inclusive: false, id: node_id::NodeId::parsed() }), id },
+            Postfix::IndexFrom(start, len) => Expr::Index { base: nikaia_std::block::Boxed::new(recv.clone()), index: nikaia_std::block::Boxed::new(Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(recv), method: len, types: vec![], args: vec![], config: vec![], id: node_id::NodeId::parsed() }), inclusive: false, id: node_id::NodeId::parsed() }), id },
             Postfix::With(fields, at) => Expr::With { base: nikaia_std::block::Boxed::new(recv), fields, at, id },
         }; __nikaia_value };
     }
@@ -139,4 +141,50 @@ pub(crate) fn tree_build_written_count(e: &Expr) -> Option<u32> {
         _ => None,
     }
 }
+
+pub fn bracket_arguments(args: Vec<Expr>, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
+    let mut parts: Vec<Expr> = vec![];
+    for arg in args.into_iter() { parts.push(tree_build_type_argument(arg, words, &mut *intern)); }
+    if parts.len() == 1 { return parts.remove(0); }
+    Expr::Tuple(parts, node_id::NodeId::parsed())
+}
+
+pub(crate) fn tree_build_type_argument(arg: Expr, words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
+    let id = match arg {
+        Expr::Index { id, .. } => id,
+        Expr::Tuple(_, id) => id,
+        _ => return arg,
+    };
+    let ty: Type = match tree_build_type_of(&arg, words, &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return arg };
+    Expr::TypeArgument(ty, id)
+}
+
+pub(crate) fn tree_build_type_of(expr: &Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn FnMut(&str) -> winnow_grammar::Symbol) -> Option<Type> {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; return Some(tree_build_type_named(name, vec![], false)) },
+        Expr::Path(segments, _) => {
+            let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match segments.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            return Some(tree_build_type_named(intern(&nikaia_std::block::Text::from(spelled.join("::"))), vec![], false));
+        },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            let outer: Type = match base {
+                Expr::Variable(_, _) => match tree_build_type_of(base, words, &mut &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None },
+                Expr::Path(_, _) => match tree_build_type_of(base, words, &mut &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None },
+                _ => return None,
+            };
+            let inner: Type = match tree_build_type_of(index, words, &mut &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            return Some(tree_build_type_named(outer.name, vec![inner], false));
+        },
+        Expr::Tuple(parts, _) => {
+            let mut types: Vec<Type> = vec![];
+            types.reserve(parts.iter().size_hint().0); for part in parts.iter() { types.push(match tree_build_type_of(part, words, &mut &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+            return Some(tree_build_type_named(intern("tuple"), types, true));
+        },
+        Expr::TypeArgument(ty, _) => return Some(ty.clone()),
+        _ => return None,
+    }
+}
+
+pub(crate) fn tree_build_type_named(name: winnow_grammar::Symbol, generics: Vec<Type>, tuple: bool) -> Type { Type { name, generics, is_view: false, is_tuple: tuple, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
 

@@ -771,7 +771,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 		Expr::Path(segments, id) => {
 			return Expr::Path(segments, numbers_id(id, st))
 		},
-		Expr::MethodCall { receiver, method, args, config, id } => {
+		Expr::MethodCall { receiver, method, types, args, config, id } => {
 			let id2 = numbers_id(id, st)
 			let receiver2 = numbers_expr(receiver, st)
 			let args2 = numbers_exprs(args, st)
@@ -779,6 +779,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			return Expr::MethodCall {
 				receiver: receiver2,
 				method: method,
+				types: types,
 				args: args2,
 				config: config2,
 				id: id2,

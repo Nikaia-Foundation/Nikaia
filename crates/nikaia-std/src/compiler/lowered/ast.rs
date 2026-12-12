@@ -95,7 +95,7 @@ pub enum Expr {
     AsyncGroup(Block, node_id::NodeId, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>, nikaia_std::block::Boxed<Option<Expr>>),
     Dsl { target: winnow_grammar::Symbol, package: Option<winnow_grammar::Symbol>, context: Option<winnow_grammar::Symbol>, content: String, id: node_id::NodeId },
     Path(Vec<winnow_grammar::Symbol>, node_id::NodeId),
-    MethodCall { receiver: nikaia_std::block::Boxed<Expr>, method: winnow_grammar::Symbol, args: Vec<Expr>, config: Vec<ConfigArg>, id: node_id::NodeId },
+    MethodCall { receiver: nikaia_std::block::Boxed<Expr>, method: winnow_grammar::Symbol, types: Vec<Type>, args: Vec<Expr>, config: Vec<ConfigArg>, id: node_id::NodeId },
     Field { base: nikaia_std::block::Boxed<Expr>, name: winnow_grammar::Symbol, id: node_id::NodeId },
     StructLit { name: winnow_grammar::Symbol, fields: Vec<FieldInit>, id: node_id::NodeId },
     With { base: nikaia_std::block::Boxed<Expr>, fields: Vec<FieldInit>, at: u32, id: node_id::NodeId },

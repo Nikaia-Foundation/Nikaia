@@ -1082,7 +1082,7 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let got: Ty = check_core_call_named_call(state, world, host, base, &name, args, config, span, true);
-    if !pathed || !needed { return Some(got); }
+    if !needed { return Some(got); }
     let declared: Ty = match match signature.result.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

@@ -1,0 +1,29 @@
+// A tuple type is one type argument (#3610): `make[(i64, String)](3)` names
+// one type, `two[i64, String]()` two.
+use std::raw
+
+fn make[T](n: i64) -> Vec[T] {
+	let mut v: Vec[T] = []
+	v.reserve(n)
+	return v
+}
+
+fn two[A, B]() -> (Vec[A], Vec[B]) {
+	return ([], [])
+}
+
+fn main() throws {
+	let b: Vec[(i64, String)] = make[(i64, String)](3)
+	println(b.len())
+	let c = make[Vec[(i64, bool)]](1)
+	println(c.len())
+	let (n, s) = two[i64, String]()
+	println(f"{n.len()} {s.len()}")
+	unsafe {
+		let p = raw::alloc[(i64, i64)](4) ?? return
+		p.write((40, 2))
+		let (x, y) = p.read()
+		println(x + y)
+		raw::free(p)
+	}
+}

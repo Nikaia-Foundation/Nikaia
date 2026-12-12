@@ -1974,6 +1974,10 @@ fn check_core_call_on_described[H: CheckHost](
 	contract: ref FnContract,
 	span: ref Span,
 ) -> Ty sync {
+	// What the call names in its brackets is this call's alone: taken before
+	// anything below checks another call.
+	let named_types: Vec[Ty] = state.flow.method_types.clone()
+	state.flow.method_types = []
 	let node = id_of(receiver) as i64
 	state.facts.method_callees.insert(node, key.clone())
 	// **A walk made with `race:` ends in `map` or `for_each`, directly
@@ -2239,6 +2243,7 @@ fn check_core_call_on_described[H: CheckHost](
 	for (name, ty) in state.arguments_of(on) {
 		bound.entry(name).or_insert(ty)
 	}
+	check_core_call_on_named_types(world, key, contract, named_types, bound)
 	// The arguments are walked **after** the contract is in hand (ADR-288).
 	let patterns = expected_arguments(contract)
 	let mut expected: Vec[Ty] = []
@@ -2899,6 +2904,84 @@ fn check_core_call_on_a_lambda(
 /// the receiver's type, for a `?.` the type inside; `entry` is the name the
 /// ledger knows the call by (`set(after)` at a witness door), `method` the
 /// one the program wrote.
+/// **The type arguments a method call names bind its own type parameters**
+/// (Part I 5, #3610), in the order they are declared: `p.cast[U]()` binds
+/// `cast`'s `U`, and `T` stays the receiver's. A method this file declares
+/// keeps that order in its `impl`; a ledger's entry keeps only the order
+/// its signature first names them in, so there the brackets bind one
+/// parameter, as at a pathed function's call.
+fn check_core_call_on_named_types(
+	world: ref CheckWorld,
+	key: ref String,
+	contract: ref FnContract,
+	named: ref Vec[Ty],
+	mut bound: collections::BTreeMap[String, Ty],
+) sync {
+	if named.len() == 0 {
+		return
+	}
+	let mut own: Vec[String] = check_core_call_on_declared_type_parameters(world, key)
+	if own.len() == 0 {
+		let signature: Signature = contract.signature?.clone() ?? return
+		let mut of_self: Vec[String] = []
+		if signature.params.len() > 0 && signature.params[0].0 == "self" {
+			check_core_call_variables_in(signature.params[0].1, of_self)
+		}
+		for name in signature_type_variables(signature) {
+			if !of_self.contains(name) {
+				own.push(name.clone())
+			}
+		}
+		if own.len() != 1 {
+			return
+		}
+	}
+	let mut at: i64 = 0
+	for name in own {
+		if at < named.len() as i64 && !named[at].is_unknown() {
+			bound.insert(name.clone(), named[at].clone())
+		}
+		at += 1
+	}
+}
+
+/// The type parameters of the method `key` (`W::conv`) an `impl` of this
+/// file declares, in the order written; empty for any other.
+fn check_core_call_on_declared_type_parameters(
+	world: ref CheckWorld,
+	key: ref String,
+) -> Vec[String] sync {
+	let mut found: Vec[String] = []
+	let mut parts: Vec[String] = key.split("::").collect()
+	let method: String = parts.pop() ?? return found
+	let owner: String = parts.join("::")
+	for item in world.here.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				if world.here.text(target.name) != owner {
+					continue
+				}
+				for declared in methods {
+					match declared.node {
+						Item::Fn { name: written, generics, .. } => {
+							let called = written ?? continue
+							if world.here.text(called) == method {
+								for generic in generics {
+									found.push(world.here.text(generic.name).clone())
+								}
+								return found
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
 fn check_core_call_on[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,

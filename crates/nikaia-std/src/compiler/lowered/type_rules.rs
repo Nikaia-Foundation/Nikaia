@@ -127,12 +127,12 @@ pub(crate) fn tr_on(words: &winnow_grammar::InternerContext, claim: &Expr, base:
             let over = match tr_on(words, inner, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(Expr::Field { base: nikaia_std::block::Boxed::new(over), name, id: node_id::NodeId::fresh() });
         },
-        Expr::MethodCall { receiver, method, args, config, .. } => {
+        Expr::MethodCall { receiver, method, types, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !config.is_empty() { return None; }
             let over = match tr_on(words, receiver, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let all = match tr_all_on(args, words, base, fields, &mut &mut *renew) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(over), method, args: all, config: vec![], id: node_id::NodeId::fresh() });
+            return Some(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(over), method, types: types.copy_owned(), args: all, config: vec![], id: node_id::NodeId::fresh() });
         },
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
@@ -1423,8 +1423,8 @@ pub(crate) fn tr_leaving(expr: &mut Expr, words: &winnow_grammar::InternerContex
     let mut stmts = tr_leaving_asserts(words, &mut *intern, &mut *renew, checked, kept, type_name, base, &tr_span(&at));
     match expr {
         Expr::MethodCall { .. } => {
-            let Expr::MethodCall { receiver, method, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
-            stmts.push(Spanned::new(Stmt::Expr(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver), method, args, config, id }), at));
+            let Expr::MethodCall { receiver, method, types, args, config, id } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let receiver = nikaia_std::boxed::open(receiver);
+            stmts.push(Spanned::new(Stmt::Expr(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver), method, types, args, config, id }), at));
             *expr = Expr::Block(Block { stmts }, node_id::NodeId::fresh());
         },
         Expr::Call { .. } => {

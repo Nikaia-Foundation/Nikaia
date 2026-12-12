@@ -2186,7 +2186,7 @@ A type parameter is written, never inferred. **Inside the body it is a type**:
 `i64` hands back an `i64`, and `Box { item: n }` is a `Box[i64]`. A parameter
 list may hold the type itself, `fn schema[T](T)`; the call then writes a type
 there, `schema(User)`, and the function needs no value of it (Part II 10.3).
-A call may also name a function's type arguments in brackets, `parse[Config](text)`;
+An `impl` bounds a parameter in the slot that declares it, `impl Table[K: Hash, V]`, and its methods reach what the bound declares ([ADR-295](adr/adr-295.md) D20). A call may also name a function's type arguments in brackets, `parse[Config](text)`;
 the types fill the type parameters in order. The call is warned with `NK1233`
 ([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md) D9) where a value argument's type could have said
 the type, and not where the brackets are the only place that says it,

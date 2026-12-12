@@ -1,0 +1,23 @@
+// A struct with a `String` field moves through raw memory as a `String`
+// does (ADR-pointers-v1 D13); `p.read()` as a statement drops it in place.
+use std::raw
+
+struct Entry {
+	name: String,
+	count: i64,
+}
+
+fn main() throws {
+	unsafe {
+		let p = raw::alloc[Entry](2) ?? return
+		p.write(Entry { name: "one", count: 1 })
+		p.offset(1).write(Entry { name: "two", count: 2 })
+		let first = p.read()
+		p.write(Entry { name: f"{first.name} more", count: first.count + 10 })
+		let again = p.read()
+		println(f"{first.name} {first.count}")
+		println(f"{again.name} {again.count}")
+		p.offset(1).read()
+		raw::free(p)
+	}
+}
