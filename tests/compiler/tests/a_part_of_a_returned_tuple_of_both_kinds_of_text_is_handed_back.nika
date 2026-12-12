@@ -1,0 +1,45 @@
+// A part of a tuple of both kinds of text, handed back as `String`, makes
+// the function's result mixed (#3380): through a name a `catch` that leaves
+// binds, and read straight off the call (Part I 7.1).
+enum LoadError { Missing(String) }
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		return "m"
+	}
+}
+
+fn load(which: String) -> String throws {
+	if which == "a" {
+		throw LoadError::Missing(which)
+	}
+	return which
+}
+
+fn failing() -> (String, String) throws {
+	return (load("a"), load("c"))
+}
+
+fn passing() -> (String, String) throws {
+	return (load("b"), load("c"))
+}
+
+fn first_or_failed() -> String {
+	let pair = failing() catch { return "failed" }
+	return pair.0
+}
+
+fn second_or_failed() -> String {
+	let pair = passing() catch { return "failed" }
+	return pair.1
+}
+
+fn first_off_the_call() -> String throws {
+	return passing().0
+}
+
+fn main() throws {
+	println(first_or_failed())
+	println(second_or_failed())
+	println(first_off_the_call())
+}

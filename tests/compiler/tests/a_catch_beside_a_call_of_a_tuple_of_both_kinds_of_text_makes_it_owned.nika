@@ -1,0 +1,38 @@
+// A `catch` whose fallback is a tuple of literals, beside a call whose result
+// is a tuple of both kinds of text, makes each part owned (#3379): the
+// handler's value stands beside the guarded one (Part I 7.1).
+enum LoadError { Missing(String) }
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		return "m"
+	}
+}
+
+fn load(which: String) -> String throws {
+	if which == "a" {
+		throw LoadError::Missing(which)
+	}
+	return which
+}
+
+fn failing() -> (String, String) throws {
+	return (load("a"), load("c"))
+}
+
+fn passing() -> (String, i64, String) throws {
+	return (load("b"), 7, load("c"))
+}
+
+fn main() throws {
+	let fallback = failing() catch { ("x", "y") }
+	println(fallback.0)
+	println(fallback.1)
+	let kept = passing() catch { ("x", 0, "y") }
+	println(f"{kept.0} {kept.1} {kept.2}")
+	let named = {
+		let got = failing()
+		got
+	} catch { ("p", "q") }
+	println(named.1)
+}

@@ -791,7 +791,7 @@ pub(crate) fn part_root(base: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, 
         },
         _ => { },
     }
-    let place = match place_of(base, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let place = match source_of(base, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(going_into(&place.owner, &place.ty, vec![], true))
 }
 
@@ -2054,7 +2054,24 @@ pub(crate) fn source_of(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>,
         Expr::MethodCall { method, .. } => { let method = *method; method_result(ask.names.resolve(method), &walk) },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); source_of(inner, ask, walk) },
         Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); source_of(inner, ask, walk) },
+        Expr::TryCatch { expr: guarded, handler, .. } => {
+            let guarded = nikaia_std::boxed::open(guarded);
+            if !a_jumping_block(handler) { return None; }
+            source_of(guarded, ask, walk)
+        },
         _ => None,
+    }
+}
+
+pub(crate) fn a_jumping_block(block: &Block) -> bool {
+    if block.stmts.is_empty() { return false; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
+        Stmt::Return(_) => true,
+        Stmt::Expr(last) => match last {
+            Expr::Throw(_, _) => true,
+            _ => tier_a_jump(last),
+        },
+        _ => false,
     }
 }
 

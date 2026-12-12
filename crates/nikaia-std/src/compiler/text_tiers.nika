@@ -1483,7 +1483,9 @@ fn part_root(base: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> TierGoing?
 		}
 		else => {}
 	}
-	let place = place_of(base, ask, walk) ?? return null
+	// **A part of a call's result is the part its function hands back**
+	// (#3380): `return pair().0`, as `let p = pair()` then `return p.0`.
+	let place = source_of(base, ask, walk) ?? return null
 	return going_into(place.owner, place.ty, [], true)
 }
 
@@ -3437,7 +3439,32 @@ fn source_of(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Declaring
 		Expr::MethodCall { method, .. } => method_result(ask.names.resolve(method), walk),
 		Expr::Try(inner, _) => source_of(inner, ask, walk),
 		Expr::Async(inner, _, _, _, _) => source_of(inner, ask, walk),
+		// **A `catch` whose handler never gives a value** hands on the
+		// guarded value alone, as a `?` does (#3380): `let pair = f() catch
+		// { return "x" }` is `f()`'s result, its parts of mixed text too.
+		Expr::TryCatch { expr: guarded, handler, .. } => {
+			if !a_jumping_block(handler) {
+				return null
+			}
+			source_of(guarded, ask, walk)
+		}
 		else => null,
+	}
+}
+
+/// Whether a block ends by leaving it: a `return`, `break`, `continue` or
+/// `throw` as its last statement.
+fn a_jumping_block(block: ref Block) -> bool {
+	if block.stmts.len() == 0 {
+		return false
+	}
+	return match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Return(_) => true,
+		Stmt::Expr(last) => match last {
+			Expr::Throw(_, _) => true,
+			else => tier_a_jump(last),
+		},
+		else => false,
 	}
 }
 
