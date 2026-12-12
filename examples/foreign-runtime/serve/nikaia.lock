@@ -1090,7 +1090,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=b9026e3#b9026e38e79b644c4cc6306510e743534f1db2f9"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd0186492e3656ad39293e970f957be1c319"
 dependencies = [
  "ahash",
  "lasso",
@@ -1106,7 +1106,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=b9026e3#b9026e38e79b644c4cc6306510e743534f1db2f9"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd0186492e3656ad39293e970f957be1c319"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1117,7 +1117,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=b9026e3#b9026e38e79b644c4cc6306510e743534f1db2f9"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd0186492e3656ad39293e970f957be1c319"
 dependencies = [
  "proc-macro2",
  "quote",

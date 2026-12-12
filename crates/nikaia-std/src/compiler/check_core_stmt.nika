@@ -1948,7 +1948,10 @@ fn check_core_stmt_let[H: CheckHost](
 			fn(was, wanted) { f"This value is `{was}`, but the `let` declares `{wanted}`." },
 		)
 		check_core_stmt_a_number_read_through_a_lent_binding(state, world, want, value, span)
-		bound = want
+		// **The stamp sticks through an annotation** (ADR-281 D23-D25, #2333):
+		// `let k: i64 = n.get()` names what is under the stamp, and no word
+		// turns a `Seen[T]` into a `T`, so the local stays stamped.
+		bound = if found.is_seen() && !want.is_seen() { stamped_type(want) } else { want }
 	} else if mutable && state.flow.mixed_text.contains(name) && found.is_a_view() && check_core_stmt_literal(value) != null {
 		// **A `let mut` of a literal that is later given views and text of its
 		// own holds `EitherText`** (ADR-text-representation-v2 D13, D14, #840): the literal is

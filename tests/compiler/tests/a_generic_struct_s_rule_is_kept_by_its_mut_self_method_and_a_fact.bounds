@@ -1,4 +1,4 @@
-bounds in tests/a_generic_struct_s_rule_is_kept_by_its_mut_self_method_and_a_fact.nika: 2 indexes, 2 proved; 13 operations, 13 proved
+bounds in tests/a_generic_struct_s_rule_is_kept_by_its_mut_self_method_and_a_fact.nika: 2 indexes, 2 proved; 18 operations, 18 proved
     14  t.mask + 17                proved
     14  self.mask + 17             proved
     14  self.mask + 17             proved
@@ -6,6 +6,11 @@ bounds in tests/a_generic_struct_s_rule_is_kept_by_its_mut_self_method_and_a_fac
     14  self.mask + 17             proved
     14  t.mask + 17                proved
     14  t.mask + 17                proved
+    14  words.mask + 17            proved
+    14  words.mask + 17            proved
+    14  numbers.mask + 17          proved
+    14  numbers.mask + 17          proved
+    14  numbers.mask + 17          proved
     21  mask + 17                  proved
     27  self.slots[i & self.mask]  proved
     29  self.mask + 1              proved
