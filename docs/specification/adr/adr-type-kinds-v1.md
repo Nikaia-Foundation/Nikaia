@@ -276,7 +276,10 @@ type (`List(it)`, `Map(k, v)`, `Maybe(a)`, `Array(a, n)`, `Tuple(parts)`,
 `k.len()`; a member of a type (`T::fields`, `T::variants`, `T::name`,
 `T::doc`, `T::access`, `field.ty`, `field.of(x)`, `field.attribute(X)`,
 `F::params`, `F::result`); a type as an argument (D1); a grammar that chooses
-its pattern by kind. It is emitted once per type it is used with (D4,
+its pattern by kind; an arm of `Text` or `Bytes` that hands back as the
+type parameter a value it made (`Text => f"{k}!"` where the result is `K`):
+written once, `K` may be a borrowed text the new value cannot become, while a
+scalar can be handed back. It is emitted once per type it is used with (D4,
 [ADR-304](adr-304.md) D6). A generic function that calls a shape walk with its
 own type parameter is a shape walk itself, up to the call where the type is
 known.

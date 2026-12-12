@@ -4539,7 +4539,23 @@ impl EmitState {
 			return true
 		}
 		if self.facts.unrolled_calls.contains_key(node_key(func)) {
-			let copy = self.facts.unrolled_calls.get(node_key(func)) ?? return false
+			let mut copy: String = self.facts.unrolled_calls.get(node_key(func))?.clone()
+				?? return false
+			// **A copy calls the copy for its own type** (ADR-type-kinds-v1 D11):
+			// the call was typed on the type parameter.
+			let pair: EmitPair? = walk.specialising?.clone()
+			match pair {
+				null => {},
+				held => {
+					let callee: String = match func {
+						Expr::Variable(name, _) => emit_text(world, name).clone(),
+						else => "",
+					}
+					if callee != "" && copy == check_specialised(callee, held.first) {
+						copy = check_specialised(callee, held.second)
+					}
+				},
+			}
 			if self.emit_call_walks(world, func, copy) {
 				out.push(f"{copy}(")
 				let mut at = 0
@@ -4735,7 +4751,7 @@ impl EmitState {
 		let node = node_key(arg)
 		return self.facts.lent_args.contains(node)
 			&& (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(node))
-				|| self.facts.lent_literals.contains(node))
+					|| self.facts.lent_literals.contains(node))
 	}
 
 	/// **A call that hands a reflected field to a function** (Part II 10.3,
