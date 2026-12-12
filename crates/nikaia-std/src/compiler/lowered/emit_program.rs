@@ -19,7 +19,7 @@ impl EmitState {
             let shape = nikaia_std::index::or(self.walks_a_shape(world, &item.node), || "".into());
             if shape != "" {
                 let mut copies: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                for ((written, on), _) in self.facts.unrolled.iter() { if *written == shape { copies.push(nikaia_std::block::Text::from(on.to_string())); } }
+                for ((written, on), _) in self.facts.unrolled.iter() { if *written == shape { copies.push_in(nikaia_std::block::Text::from(on.to_string()), nikaia_std::block::place::Turn); } }
                 for on in copies.iter() {
                     let walked = nikaia_std::index::or(match self.facts.walks_fields.get(nikaia_std::index::as_text(&shape)) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -82,7 +82,7 @@ impl EmitState {
             _ => return Ok(()),
         };
         let mut copies: Vec<(String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for ((written, on), fields) in self.facts.field_copies.iter() { if *written == name { copies.push((nikaia_std::block::Text::from(on.to_string()), fields.copy_owned())); } }
+        for ((written, on), fields) in self.facts.field_copies.iter() { if *written == name { copies.push_in((nikaia_std::block::Text::from(on.to_string()), fields.copy_owned()), nikaia_std::block::place::Block); } }
         for (on, fields) in copies.iter() {
             for field in fields.iter() {
                 walk.specialising = Some(EmitPair { first: String::from(""), second: nikaia_std::block::Text::from(on.to_string()) });
@@ -138,8 +138,8 @@ impl EmitState {
             #[allow(unused_mut)] let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics;
             for i in 0..parameters.len() as i64 {
-                generics.push(format!("P{}", i));
-                fields.push(format!("    pub {}: P{},", *unsafe { nikaia_std::proven::read(&parameters, (i) as usize) }, i));
+                generics.push_in(format!("P{}", i), nikaia_std::block::place::Turn);
+                fields.push_in(format!("    pub {}: P{},", *unsafe { nikaia_std::proven::read(&parameters, (i) as usize) }, i), nikaia_std::block::place::Turn);
             }
             let listed = nikaia_std::block::Text::from(generics.join(", "));
             let body = nikaia_std::block::Text::from(fields.join("\n"));

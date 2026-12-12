@@ -66,7 +66,7 @@ pub(crate) fn path_components(path: &str) -> Option<String> {
     for part in path.split('/') {
         if part.is_empty() || AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&(".")) { continue; }
         if AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&("..")) { return None; }
-        parts.push(nikaia_std::block::Text::from(part.to_string()));
+        parts.push_in(nikaia_std::block::Text::from(part.to_string()), nikaia_std::block::place::Block);
     }
     Some(nikaia_std::block::Text::from(parts.join("/")))
 }
@@ -148,7 +148,7 @@ pub fn trust_lines(trust: &[String]) -> Vec<String> {
     let mut dirs: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
     for entry in trust.iter() {
         match entry.strip_prefix("files:") {
-            Some(dir) => { dirs.push(format!("\"{}\"", dir)); },
+            Some(dir) => { dirs.push_in(format!("\"{}\"", dir), nikaia_std::block::place::Block); },
             None => { lines.push(format!("{} = true", entry)); },
         }
     }
@@ -270,12 +270,12 @@ pub fn mark_trusted(ledger: &mut Ledger, calls: &[SourceCall], file: &str, text:
     let mut marks: Vec<(String, i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if ledger.functions.contains_key("main") {
         let mut place: i64 = -1000000;
-        marks.reserve(trust.iter().size_hint().0); for entry in trust.iter() {
+        marks.reserve_in(trust.iter().size_hint().0, nikaia_std::block::place::Block); for entry in trust.iter() {
             let line = match entry.strip_prefix("files:") {
                 Some(dir) => format!("files: {}", dir),
                 None => format!("{} = true", entry),
             };
-            marks.push((String::from("main"), place, format!("[trust] {}", line)));
+            marks.push_in((String::from("main"), place, format!("[trust] {}", line)), nikaia_std::block::place::Block);
             place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
         }
     }
@@ -283,7 +283,7 @@ pub fn mark_trusted(ledger: &mut Ledger, calls: &[SourceCall], file: &str, text:
         let key = match call.covered.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if ledger.functions.contains_key(nikaia_std::index::as_text(&call.function)) {
             let line = line_of_byte(text, call.at);
-            marks.push((nikaia_std::block::Text::from(call.function.to_string()), call.at, format!("{} at {}:{} ({})", call.source, file, line, key)));
+            marks.push_in((nikaia_std::block::Text::from(call.function.to_string()), call.at, format!("{} at {}:{} ({})", call.source, file, line, key)), nikaia_std::block::place::Block);
         }
     }
     marks.sort();

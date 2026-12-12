@@ -149,7 +149,7 @@ pub fn lg_horn_write(arena: &mut TermArena, problem: &LgLoop) -> String {
     let mut primed_names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in problem.state.iter() { primed_names.insert(lg_primed(name)); }
     let mut head: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for name in read.iter() { if !primed_names.contains(nikaia_std::index::as_text(&name)) { head.push(nikaia_std::block::Text::from(name.to_string())); } }
+    for name in read.iter() { if !primed_names.contains(nikaia_std::index::as_text(&name)) { head.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
     #[allow(unused_mut)] let mut sorts: Vec<&'static str> = vec![];
     #[allow(unused_mut)] let mut bound: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut sorts = sorts;
     #[allow(unused_mut)] let mut at_head: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut sorts = sorts; #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
@@ -157,8 +157,8 @@ pub fn lg_horn_write(arena: &mut TermArena, problem: &LgLoop) -> String {
     for name in head.iter() {
         sorts.push("Int");
         bound.push(format!("({} Int)", lg_symbol(name)));
-        at_head.push(lg_symbol(name));
-        if primed_names.contains(nikaia_std::index::as_text(&(lg_primed(name)))) { after.push(lg_symbol(&lg_primed(name))); } else { after.push(lg_symbol(name)); }
+        at_head.push_in(lg_symbol(name), nikaia_std::block::place::Block);
+        if primed_names.contains(nikaia_std::index::as_text(&(lg_primed(name)))) { after.push_in(lg_symbol(&lg_primed(name)), nikaia_std::block::place::Block); } else { after.push_in(lg_symbol(name), nikaia_std::block::place::Block); }
     }
     #[allow(unused_mut)] let mut with_primed = bound.copy_owned();
     with_primed.reserve(problem.state.iter().size_hint().0); for name in problem.state.iter() { with_primed.push(format!("({} Int)", lg_symbol(&lg_primed(name)))); }
@@ -192,10 +192,10 @@ pub fn lg_horn_write(arena: &mut TermArena, problem: &LgLoop) -> String {
 
 pub(crate) fn lg_horn_and(arena: &TermArena, parts: &[i64], first: &str) -> String {
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    if !first.is_empty() { written.push(nikaia_std::block::Text::from(first.to_string())); }
-    written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+    if !first.is_empty() { written.push_in(nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::place::Block); }
+    written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = nikaia_std::num::value(part);
-        written.push(lg_term(arena, part));
+        written.push_in(lg_term(arena, part), nikaia_std::block::place::Block);
     }
     if written.is_empty() { return String::from("true"); }
     if written.len() == 1 { return nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&written, (0) as usize) }).to_string()); }

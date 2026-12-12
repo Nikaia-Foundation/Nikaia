@@ -31,8 +31,8 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
             match book.lit_bound(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) }) {
                 None => { },
                 Some(ref b) => {
-                    unit_lits.push(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) });
-                    unit_ids.push(*nikaia_std::index::get(&ids, (c) as usize));
+                    unit_lits.push_in(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) }, nikaia_std::block::place::Block);
+                    unit_ids.push_in(*nikaia_std::index::get(&ids, (c) as usize), nikaia_std::block::place::Block);
                     held.push(SvHeld { row: b.row.clone(), src: SvSrc::Lit(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) }) });
                 },
             }
@@ -51,7 +51,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
                 let l = *unsafe { nikaia_std::proven::read(&unit_lits, (i) as usize) };
                 let negation = if l % 2u32 == 0u32 { l + 1u32 } else { l - 1u32 };
                 if lemma.lits.contains(&negation) && !hinted.contains(&l) {
-                    hinted.push(l);
+                    hinted.push_in(l, nikaia_std::block::place::Block);
                     hints.push(*unsafe { nikaia_std::proven::read(&unit_ids, (i) as usize) });
                 }
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };

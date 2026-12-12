@@ -496,7 +496,7 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
     if !ty.contains("::") && (state.structs.contains_key(nikaia_std::index::as_text(&ty)) || state.enums.contains_key(nikaia_std::index::as_text(&ty)) || walking.own.types.contains_key(nikaia_std::index::as_text(&ty))) { return CheckWalksDoor::NotADoor; }
     let owner = match bound_owner(&ty) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
     let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    options.reserve(config.iter().size_hint().0); for option in config.iter() { options.push(nikaia_std::block::Text::from(words.resolve(option.name).to_string())); }
+    options.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { options.push_in(nikaia_std::block::Text::from(words.resolve(option.name).to_string()), nikaia_std::block::place::Block); }
     let key = if options.is_empty() { format!("{}::{}", owner, door) } else { format!("{}::{}({})", owner, door, nikaia_std::block::Text::from(options.join(", "))) };
     let contract = match *nikaia_std::index::get(&walking.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
     if !contract.touches_known { return CheckWalksDoor::NotADoor; }
@@ -1131,9 +1131,9 @@ impl CheckState {
             },
             Expr::Path(segments, _) => {
                 let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
+                parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                     let segment = *segment;
-                    parts.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
+                    parts.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
                 }
                 let joined = nikaia_std::block::Text::from(parts.join("::"));
                 name = world.here.unaliased(&joined);
@@ -1267,9 +1267,9 @@ pub(crate) fn check_walks_share_in_traits(groups: &collections::BTreeMap<String,
     for one in marked.iter() {
         for (member, owner) in groups.iter() {
             let in_member = one.strip_prefix(&*format!("{}::", member));
-            if in_member.is_some() { added.push(format!("{}::{}", owner, nikaia_std::index::or(in_member, || ""))); }
+            if in_member.is_some() { added.push_in(format!("{}::{}", owner, nikaia_std::index::or(in_member, || "")), nikaia_std::block::place::Block); }
             let in_owner = one.strip_prefix(&*format!("{}::", owner));
-            if in_owner.is_some() { added.push(format!("{}::{}", member, nikaia_std::index::or(in_owner, || ""))); }
+            if in_owner.is_some() { added.push_in(format!("{}::{}", member, nikaia_std::index::or(in_owner, || "")), nikaia_std::block::place::Block); }
         }
     }
     let mut grew = false;

@@ -588,7 +588,7 @@ impl CheckState {
     pub(crate) fn data_handed_over_is_used_again(&mut self) {
         let mut said: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let mut found: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        found.reserve(self.handed.iter().size_hint().0); for taken in self.handed.iter() {
+        found.reserve_in(self.handed.iter().size_hint().0, nikaia_std::block::place::Block); for taken in self.handed.iter() {
             let used = match self.first_read_after(taken) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let name = nikaia_std::block::Text::from(taken.path.to_string());
             let mut message: String = format!("You're using `{}`, but `{}` was {}.", used.path, name, taken.to);
@@ -596,10 +596,10 @@ impl CheckState {
             if said.contains(&used.at) { continue; }
             said.insert(used.at);
             if check_core_method_task_handle(&taken.ty) {
-                found.push(check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`: a task's handle is not copied, and its `join()`, `cancel()` and `detach()` take it.", name, taken.ty.shown())], Some(String::from("Take the handle once: bind what `join()` gives with `let` and use that."))));
+                found.push_in(check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`: a task's handle is not copied, and its `join()`, `cancel()` and `detach()` take it.", name, taken.ty.shown())], Some(String::from("Take the handle once: bind what `join()` gives with `let` and use that."))), nikaia_std::block::place::Block);
                 continue;
             }
-            found.push(check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.", name, taken.ty.shown()), String::from("Numbers, `bool`s, `scalar`s and views would be fine: they're copied.")], Some(format!("If both need it, hand over a copy: `{}`.", a_copy_said(&name, &taken.ty)))));
+            found.push_in(check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.", name, taken.ty.shown()), String::from("Numbers, `bool`s, `scalar`s and views would be fine: they're copied.")], Some(format!("If both need it, hand over a copy: `{}`.", a_copy_said(&name, &taken.ty)))), nikaia_std::block::place::Block);
         }
         self.handed = vec![];
         for one in found.iter() { self.findings.push(one.clone()); }
@@ -640,14 +640,14 @@ impl CheckState {
     pub(crate) fn a_sequence_was_walked_twice(&mut self) {
         let mut said: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let mut found: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        found.reserve(self.walked.iter().size_hint().0); for taken in self.walked.iter() {
+        found.reserve_in(self.walked.iter().size_hint().0, nikaia_std::block::place::Block); for taken in self.walked.iter() {
             let used = match self.first_read_after(taken) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if said.contains(&used.at) { continue; }
             said.insert(used.at);
             let item = an_item_text(&taken.ty);
             let mut help = format!("Collect it first and walk the collection: `let {} = {}.collect()`.", taken.path, taken.path);
             if the_command_line(&taken.ty) { help = String::from("Walk a second `cli::args()`: each call reads the words again from the first."); }
-            found.push(check_refusal("NK2702", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, format!("`{}` is a sequence, and it was already used up.", taken.path), vec![format!("A sequence of `{}` makes its elements as they're asked for, so walking it uses it up: a `for`, a `collect()`, a `count()` or any other walk.", item), String::from("A `Vec` is different: it already holds its elements and can be walked as often as you like.")], Some(help)));
+            found.push_in(check_refusal("NK2702", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, format!("`{}` is a sequence, and it was already used up.", taken.path), vec![format!("A sequence of `{}` makes its elements as they're asked for, so walking it uses it up: a `for`, a `collect()`, a `count()` or any other walk.", item), String::from("A `Vec` is different: it already holds its elements and can be walked as often as you like.")], Some(help)), nikaia_std::block::place::Block);
         }
         self.walked = vec![];
         for one in found.iter() { self.findings.push(one.clone()); }
@@ -662,7 +662,7 @@ impl CheckState {
         self.read_at = vec![];
         self.written_at = vec![];
         let mut found: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        found.reserve(moved.iter().size_hint().0); for (name, ty, at, who) in moved.iter() {
+        found.reserve_in(moved.iter().size_hint().0, nikaia_std::block::place::Block); for (name, ty, at, who) in moved.iter() {
             let at = nikaia_std::num::value(at);
             let mut used: i64 = -1;
             for seen in read.iter() { if seen.0 == *name && seen.1 >= at && (used < 0 || seen.1 < used) { used = seen.1; } }
@@ -672,7 +672,7 @@ impl CheckState {
             if given_back { continue; }
             let mut first: String = format!("A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `{}` is a `{}`, so it went to the task.", name, ty.shown());
             if who != "a detached task" && who != "a background task" { first = format!("A function kept to be called later - a supervisor's child, a handler - is called after this function has moved on, so it takes the variables it uses with it. `{}` is a `{}`, so it went to the function.", name, ty.shown()); }
-            found.push(check_refusal("NK2101", &Span { start: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, format!("You're using `{}` after {} took it.", name, who), vec![first, String::from("Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.")], Some(format!("Make a copy before and hand over the copy: `let copy = {}.clone()`, then use `copy` inside.", name))));
+            found.push_in(check_refusal("NK2101", &Span { start: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, format!("You're using `{}` after {} took it.", name, who), vec![first, String::from("Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.")], Some(format!("Make a copy before and hand over the copy: `let copy = {}.clone()`, then use `copy` inside.", name))), nikaia_std::block::place::Block);
         }
         for one in found.iter() { self.findings.push(one.clone()); }
     }
@@ -724,12 +724,12 @@ impl CheckState {
                 if given_back { continue; }
                 let mut found: i64 = -1;
                 for r in 0..reports.len() as i64 { if found < 0 && unsafe { nikaia_std::proven::read(&reports, (r) as usize) }.subject == out.subject && unsafe { nikaia_std::proven::read(&reports, (r) as usize) }.at == position.0 && unsafe { nikaia_std::proven::read(&reports, (r) as usize) }.seq == position.1 { found = r; } }
-                if found >= 0 { (*unsafe { nikaia_std::proven::slot(&mut reports, (found) as usize) }).parts.push(index); } else { reports.push(CheckMissing { subject: nikaia_std::block::Text::from(out.subject.to_string()), at: position.0, seq: position.1, way: position.2, parts: vec![index] }); }
+                if found >= 0 { (*unsafe { nikaia_std::proven::slot(&mut reports, (found) as usize) }).parts.push(index); } else { reports.push_in(CheckMissing { subject: nikaia_std::block::Text::from(out.subject.to_string()), at: position.0, seq: position.1, way: position.2, parts: vec![index] }, nikaia_std::block::place::Block); }
                 break;
             }
         }
         let mut said: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        said.reserve(reports.iter().size_hint().0); for report in reports.iter() { said.push(self.a_part_is_missing(&outs, &ways, report)); }
+        said.reserve_in(reports.iter().size_hint().0, nikaia_std::block::place::Block); for report in reports.iter() { said.push_in(self.a_part_is_missing(&outs, &ways, report), nikaia_std::block::place::Block); }
         for one in said.iter() { self.findings.push(one.clone()); }
     }
     #[inline(always)]
@@ -738,9 +738,9 @@ impl CheckState {
         let taken = (*nikaia_std::index::get(&self.handed, nikaia_std::index::at(out.handed))).clone();
         let subject = nikaia_std::block::Text::from(out.subject.to_string());
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        names.reserve(report.parts.iter().size_hint().0); for index in report.parts.iter() {
+        names.reserve_in(report.parts.iter().size_hint().0, nikaia_std::block::place::Block); for index in report.parts.iter() {
             let index = nikaia_std::num::value(index);
-            names.push(format!("`{}`", nikaia_std::index::get(&outs, nikaia_std::index::at(index)).part));
+            names.push_in(format!("`{}`", nikaia_std::index::get(&outs, nikaia_std::index::at(index)).part), nikaia_std::block::place::Block);
         }
         let mut part: String = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
         if names.len() > 1 {

@@ -380,8 +380,8 @@ impl CheckState {
         let named = written_expression(world.words, base);
         let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         match index {
-            Expr::Tuple(parts, _) => { generics.reserve(parts.iter().size_hint().0); for part in parts.iter() { generics.push(written_expression(world.words, part)); } },
-            _ => { generics.push(written_expression(world.words, index)); },
+            Expr::Tuple(parts, _) => { generics.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() { generics.push_in(written_expression(world.words, part), nikaia_std::block::place::Block); } },
+            _ => { generics.push_in(written_expression(world.words, index), nikaia_std::block::place::Block); },
         }
         let written = arith_shown(&format!("{}[{}]", named, nikaia_std::block::Text::from(generics.join(", "))));
         self.flow.unknown_said += 1;

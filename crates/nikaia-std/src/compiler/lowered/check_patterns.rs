@@ -154,9 +154,9 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn pattern_variant(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], owner: &str) -> String {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        written.reserve(path.iter().size_hint().0); for part in path.iter() {
+        written.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for part in path.iter() {
             let part = *part;
-            written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
         }
         if written.len() == 1 { return format!("{}::{}", owner, *unsafe { nikaia_std::proven::read(&written, (0) as usize) }); }
         nikaia_std::block::Text::from(written.join("::"))
@@ -264,9 +264,9 @@ impl CheckState {
             MatchPattern::Named { path, fields, rest } => {
                 let rest = *rest;
                 #[allow(unused_mut)] let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                written.reserve(path.iter().size_hint().0); for part in path.iter() {
+                written.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for part in path.iter() {
                     let part = *part;
-                    written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
+                    written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
                 }
                 let mut key: String = self.pattern_variant(world, path, &owner); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
                 if written.len() == 1 && *unsafe { nikaia_std::proven::read(&written, (0) as usize) } == owner { key = nikaia_std::block::Text::from(owner.to_string()); }
@@ -275,9 +275,9 @@ impl CheckState {
                     None => None,
                 }, || vec![].into());
                 #[allow(unused_mut)] let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                named.reserve(fields.iter().size_hint().0); for each in fields.iter() {
+                named.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for each in fields.iter() {
                     let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
-                    named.push(nikaia_std::block::Text::from(name.to_string()));
+                    named.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
                     for field in declared.iter() {
                         if field.name == name {
                             self.a_struct_pattern_that_leaves_fields_out(world, &each.pat, &field.ty, span);
@@ -287,7 +287,7 @@ impl CheckState {
                 }
                 if rest || declared.is_empty() { return; }
                 #[allow(unused_mut)] let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
-                for field in declared.iter() { if !nikaia_std::list::contains(&named, &field.name) { missing.push(format!("`{}`", field.name)); } }
+                for field in declared.iter() { if !nikaia_std::list::contains(&named, &field.name) { missing.push_in(format!("`{}`", field.name), nikaia_std::block::place::Block); } }
                 if missing.is_empty() { return; }
                 let shown = nikaia_std::block::Text::from(written.join("::")); #[allow(unused_mut, clippy::redundant_locals)] let mut missing = missing;
                 let mut one: &'static str = "field"; #[allow(unused_mut, clippy::redundant_locals)] let mut missing = missing;

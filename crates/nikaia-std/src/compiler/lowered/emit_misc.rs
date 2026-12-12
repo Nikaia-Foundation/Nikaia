@@ -367,7 +367,7 @@ impl EmitState {
         let mut inside: String = String::from("");
         if pieces.len() > 1 {
             let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for at in 1..pieces.len() as i64 { rest.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }).to_string())); }
+            for at in 1..pieces.len() as i64 { rest.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
             let joined = nikaia_std::block::Text::from(rest.join(" { "));
             let stripped = joined.strip_suffix(" }");
             if stripped.is_some() { inside = nikaia_std::block::Text::from(nikaia_std::index::or(stripped, || "").to_string()); } else { inside = nikaia_std::block::Text::from(joined.to_string()); }
@@ -379,10 +379,10 @@ impl EmitState {
             if halves.len() < 2 { continue; }
             let field = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (0) as usize) }).to_string());
             let mut value_parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            for at in 1..halves.len() as i64 { value_parts.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (at) as usize) }).to_string())); }
+            for at in 1..halves.len() as i64 { value_parts.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (at) as usize) }).to_string()), nikaia_std::block::place::Turn); }
             let value = nikaia_std::block::Text::from(value_parts.join(": "));
             let ty = emit_field_type((self.field_contract(world, &name, &field)).as_ref());
-            fields.push(format!("{}: {}", escaped_name(&field), held_literal(&value, &ty)));
+            fields.push_in(format!("{}: {}", escaped_name(&field), held_literal(&value, &ty)), nikaia_std::block::place::Block);
         }
         format!("{} {{ {} }}", name, nikaia_std::block::Text::from(fields.join(", ")))
     }

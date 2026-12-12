@@ -391,7 +391,7 @@ impl EmitState {
             if ((i) as usize) < values.len() { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&values, (i) as usize) }, depth, flow, scope)?; }
             if lent { out.push(")"); }
             out.push("; ");
-            { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("__wg_value{}, ", i)); };
+            { handed.write_fmt_in(format_args!("__wg_value{}, ", i), nikaia_std::block::place::Block); };
         }
         let mut j = 0;
         for option in rule.config.iter() {
@@ -405,7 +405,7 @@ impl EmitState {
             }
             if !given { self.emit_expr(world, walk, out, host, &option.default, depth, flow, scope)?; }
             out.push("; ");
-            { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("__wg_option{}, ", j)); };
+            { handed.write_fmt_in(format_args!("__wg_option{}, ", j), nikaia_std::block::place::Block); };
             j += 1;
         }
         let mut context = emit_grammar_context("");
@@ -531,10 +531,10 @@ impl EmitState {
                 if ((i) as usize) < values.len() { self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&values, (i) as usize) }, depth, flow, scope)?; }
                 if lent {
                     out.push(").to_owned()");
-                    handed.push_str("&");
+                    handed.push_str_in("&", nikaia_std::block::place::Block);
                 }
                 out.push("; ");
-                { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("__wg_value{}, ", i)); };
+                { handed.write_fmt_in(format_args!("__wg_value{}, ", i), nikaia_std::block::place::Block); };
             }
             let mut j = 0;
             for option in rule.config.iter() {
@@ -548,7 +548,7 @@ impl EmitState {
                 }
                 if !given { self.emit_expr(world, walk, out, host, &option.default, depth, flow, scope)?; }
                 out.push("; ");
-                { use ::core::fmt::Write as _; let _ = handed.write_fmt(format_args!("__wg_option{}, ", j)); };
+                { handed.write_fmt_in(format_args!("__wg_option{}, ", j), nikaia_std::block::place::Block); };
                 j += 1;
             }
             let mut context = emit_grammar_context("");

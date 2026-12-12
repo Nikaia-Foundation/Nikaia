@@ -141,10 +141,10 @@ pub(crate) fn cx_java_record_laid(record: &CxRecord, ctx: &CxCtx) -> (String, i6
     #[allow(unused_mut)] let mut union_members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut union_size: i64 = 0;
     let mut union_align: i64 = 1;
-    union_members.reserve(record.variants.iter().size_hint().0); for variant in record.variants.iter() {
+    union_members.reserve_in(record.variants.iter().size_hint().0, nikaia_std::block::place::Block); for variant in record.variants.iter() {
         if variant.fields.is_empty() { continue; }
         let (members, _, size, align) = cx_java_fields_laid(&variant.fields, ctx);
-        union_members.push(format!("MemoryLayout.structLayout({}).withName(\"{}\")", nikaia_std::block::Text::from(members.join(", ")), variant.member));
+        union_members.push_in(format!("MemoryLayout.structLayout({}).withName(\"{}\")", nikaia_std::block::Text::from(members.join(", ")), variant.member), nikaia_std::block::place::Block);
         if size > union_size { union_size = size; }
         if align > union_align { union_align = align; }
     }
@@ -154,9 +154,9 @@ pub(crate) fn cx_java_record_laid(record: &CxRecord, ctx: &CxCtx) -> (String, i6
     if union_align > align { align = union_align; }
     let end = cx_java_round(start + union_size, align);
     let mut members: Vec<String> = nikaia_std::block::List::from_array_in([String::from("JAVA_INT.withName(\"tag\")")], nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut union_members = union_members;
-    if start > 4 { members.push(format!("MemoryLayout.paddingLayout({})", unsafe { nikaia_std::proven::sub::<i64>(start, 4) })); }
-    members.push(format!("MemoryLayout.unionLayout({}).withName(\"u\")", nikaia_std::block::Text::from(union_members.join(", "))));
-    if end > start + union_size { members.push(format!("MemoryLayout.paddingLayout({})", end - start - union_size)); }
+    if start > 4 { members.push_in(format!("MemoryLayout.paddingLayout({})", unsafe { nikaia_std::proven::sub::<i64>(start, 4) }), nikaia_std::block::place::Block); }
+    members.push_in(format!("MemoryLayout.unionLayout({}).withName(\"u\")", nikaia_std::block::Text::from(union_members.join(", "))), nikaia_std::block::place::Block);
+    if end > start + union_size { members.push_in(format!("MemoryLayout.paddingLayout({})", end - start - union_size), nikaia_std::block::place::Block); }
     (format!("MemoryLayout.structLayout({})", nikaia_std::block::Text::from(members.join(", "))), end, align)
 }
 
@@ -260,7 +260,7 @@ impl CxJava {
         if entry.receiver.is_some() {
             layouts.push(String::from("ADDRESS"));
             if by_value && on_segment {
-                params.push(String::from("MemorySegment self"));
+                params.push_in(String::from("MemorySegment self"), nikaia_std::block::place::Block);
                 args.push(String::from("self"));
             } else if by_value {
                 arena = true;
@@ -280,7 +280,7 @@ impl CxJava {
             let kind_taken = match taken { Some(__nikaia_value) => __nikaia_value, None => continue };
             match kind_taken {
                 CxIn::Value(ref shape) => {
-                    params.push(format!("{} {}", cx_java_scalar(shape), name));
+                    params.push_in(format!("{} {}", cx_java_scalar(shape), name), nikaia_std::block::place::Block);
                     layouts.push(cx_java_layout(shape));
                     args.push(nikaia_std::block::Text::from(name.to_string()));
                 },
@@ -289,7 +289,7 @@ impl CxJava {
                     layouts.push(String::from("ADDRESS"));
                     layouts.push(String::from("JAVA_LONG"));
                     if as_text {
-                        params.push(format!("String {}", name));
+                        params.push_in(format!("String {}", name), nikaia_std::block::place::Block);
                         before.push(format!("byte[] {}_b = {}.getBytes(UTF_8);", name, name));
                         before.push(format!("MemorySegment {}_at = nkBytes(arena, {}_b);", name, name));
                         args.push(format!("{}_at", name));
@@ -297,7 +297,7 @@ impl CxJava {
                     } else {
                         let mut element: &'static str = "boolean";
                         if rust == "i32" { element = "int"; } else if rust == "i64" { element = "long"; } else if rust == "u8" { element = "byte"; } else if rust == "f64" { element = "double"; }
-                        params.push(format!("{}[] {}", element, name));
+                        params.push_in(format!("{}[] {}", element, name), nikaia_std::block::place::Block);
                         before.push(format!("MemorySegment {}_at = nkRun(arena, {});", name, name));
                         args.push(format!("{}_at", name));
                         args.push(format!("(long) {}.length", name));
@@ -307,26 +307,26 @@ impl CxJava {
                     arena = true;
                     layouts.push(String::from("ADDRESS"));
                     layouts.push(String::from("JAVA_LONG"));
-                    params.push(format!("byte[] {}", name));
+                    params.push_in(format!("byte[] {}", name), nikaia_std::block::place::Block);
                     before.push(format!("MemorySegment {}_at = nkBytes(arena, {});", name, name));
                     args.push(format!("{}_at", name));
                     args.push(format!("(long) {}.length", name));
                 },
                 CxIn::Choice(at) => {
-                    params.push(format!("{} {}", nikaia_std::index::get(&ctx.plains, (at) as usize).name, name));
+                    params.push_in(format!("{} {}", nikaia_std::index::get(&ctx.plains, (at) as usize).name, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("JAVA_INT"));
                     args.push(format!("{}.ordinal()", name));
                 },
                 CxIn::Record(at) => {
                     arena = true;
-                    params.push(format!("{} {}", nikaia_std::index::get(&ctx.records, (at) as usize).name, name));
+                    params.push_in(format!("{} {}", nikaia_std::index::get(&ctx.records, (at) as usize).name, name), nikaia_std::block::place::Block);
                     layouts.push(format!("{}.LAYOUT", nikaia_std::index::get(&ctx.records, (at) as usize).name));
                     args.push(format!("{}.segment(arena)", name));
                 },
                 CxIn::Records { record, .. } => {
                     arena = true;
                     let record_name = nikaia_std::block::Text::from(nikaia_std::index::get(&ctx.records, nikaia_std::index::at(record)).name.to_string());
-                    params.push(format!("List<{}> {}", record_name, name));
+                    params.push_in(format!("List<{}> {}", record_name, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("ADDRESS"));
                     layouts.push(String::from("JAVA_LONG"));
                     before.push(format!("MemorySegment {}_at = {}.run(arena, {});", name, record_name, name));
@@ -334,19 +334,19 @@ impl CxJava {
                     args.push(format!("(long) {}.size()", name));
                 },
                 CxIn::Handle(at) => {
-                    params.push(format!("{} {}", nikaia_std::index::get(&ctx.handles, (at) as usize).name, name));
+                    params.push_in(format!("{} {}", nikaia_std::index::get(&ctx.handles, (at) as usize).name, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("ADDRESS"));
                     args.push(format!("{}.live()", name));
                 },
                 CxIn::AbsentHandle(at) => {
-                    params.push(format!("{} {}", nikaia_std::index::get(&ctx.handles, (at) as usize).name, name));
+                    params.push_in(format!("{} {}", nikaia_std::index::get(&ctx.handles, (at) as usize).name, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("ADDRESS"));
                     before.push(format!("MemorySegment {}_at = {} == null ? MemorySegment.NULL : {}.live();", name, name, name));
                     args.push(format!("{}_at", name));
                 },
                 CxIn::AbsentText => {
                     arena = true;
-                    params.push(format!("String {}", name));
+                    params.push_in(format!("String {}", name), nikaia_std::block::place::Block);
                     layouts.push(String::from("ADDRESS"));
                     layouts.push(String::from("JAVA_LONG"));
                     before.push(format!("byte[] {}_b = {} == null ? null : {}.getBytes(UTF_8);", name, name, name));
@@ -366,31 +366,31 @@ impl CxJava {
                     for part in lent.iter() {
                         match part {
                             CxLent::Value(shape) => {
-                                java_params.push(format!("{} a{}", cx_java_scalar(shape), at));
-                                c_params.push(format!("{} a{}", cx_java_scalar(shape), at));
-                                c_layouts.push(cx_java_layout(shape));
-                                handed.push(format!("a{}", at));
+                                java_params.push_in(format!("{} a{}", cx_java_scalar(shape), at), nikaia_std::block::place::Turn);
+                                c_params.push_in(format!("{} a{}", cx_java_scalar(shape), at), nikaia_std::block::place::Turn);
+                                c_layouts.push_in(cx_java_layout(shape), nikaia_std::block::place::Turn);
+                                handed.push_in(format!("a{}", at), nikaia_std::block::place::Turn);
                             },
                             CxLent::Choice(which) => {
                                 let which = *which;
-                                java_params.push(format!("{} a{}", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(which)).name, at));
-                                c_params.push(format!("int a{}", at));
-                                c_layouts.push(String::from("JAVA_INT"));
-                                handed.push(format!("{}.values()[a{}]", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(which)).name, at));
+                                java_params.push_in(format!("{} a{}", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(which)).name, at), nikaia_std::block::place::Turn);
+                                c_params.push_in(format!("int a{}", at), nikaia_std::block::place::Turn);
+                                c_layouts.push_in(String::from("JAVA_INT"), nikaia_std::block::place::Turn);
+                                handed.push_in(format!("{}.values()[a{}]", nikaia_std::index::get(&ctx.plains, nikaia_std::index::at(which)).name, at), nikaia_std::block::place::Turn);
                             },
                             CxLent::Text => {
-                                java_params.push(format!("String a{}", at));
-                                c_params.push(format!("MemorySegment a{}", at));
-                                c_params.push(format!("long a{}_len", at));
-                                c_layouts.push(String::from("ADDRESS"));
-                                c_layouts.push(String::from("JAVA_LONG"));
-                                handed.push(format!("nkText(a{}, a{}_len)", at, at));
+                                java_params.push_in(format!("String a{}", at), nikaia_std::block::place::Turn);
+                                c_params.push_in(format!("MemorySegment a{}", at), nikaia_std::block::place::Turn);
+                                c_params.push_in(format!("long a{}_len", at), nikaia_std::block::place::Turn);
+                                c_layouts.push_in(String::from("ADDRESS"), nikaia_std::block::place::Turn);
+                                c_layouts.push_in(String::from("JAVA_LONG"), nikaia_std::block::place::Turn);
+                                handed.push_in(format!("nkText(a{}, a{}_len)", at, at), nikaia_std::block::place::Turn);
                             },
                         }
                         at += 1;
                     }
-                    c_params.push(String::from("MemorySegment ctx"));
-                    c_layouts.push(String::from("ADDRESS"));
+                    c_params.push_in(String::from("MemorySegment ctx"), nikaia_std::block::place::Turn);
+                    c_layouts.push_in(String::from("ADDRESS"), nikaia_std::block::place::Turn);
                     let mut returns: String = String::from("void"); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_params = c_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_layouts = c_layouts; #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
                     let mut descriptor = format!("FunctionDescriptor.ofVoid({})", nikaia_std::block::Text::from(c_layouts.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_params = c_params; #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
                     let mut body = format!("try {{\n                target.call({});\n            }} catch (Throwable t) {{\n                if (raised == null) {{\n                    raised = t;\n                }}\n            }}", nikaia_std::block::Text::from(handed.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params; #[allow(unused_mut, clippy::redundant_locals)] let mut c_params = c_params;
@@ -403,12 +403,12 @@ impl CxJava {
                     self.callbacks.push(format!("    /** The callback `{}` of `{}` (ADR-284 D5). */\n    @FunctionalInterface\n    public interface {} {{\n        {} call({});\n    }}\n\n    private static final FunctionDescriptor {}_C = {};\n    private static final MethodHandle {}_UP = nkVirtual({}Upcall.class, {}_C);\n\n    private static final class {}Upcall {{\n        final {} target;\n        Throwable raised;\n\n        {}Upcall({} target) {{\n            this.target = target;\n        }}\n\n        {} c({}) {{\n            {}\n        }}\n    }}\n", param, entry.written(), stem, returns, nikaia_std::block::Text::from(java_params.join(", ")), stem, descriptor, stem, stem, stem, stem, stem, stem, stem, returns, nikaia_std::block::Text::from(c_params.join(", ")), body));
                     before.push(format!("{}Upcall {}_up = new {}Upcall({});", stem, name, stem, name));
                     before.push(format!("MemorySegment {}_c = LINKER.upcallStub({}_UP.bindTo({}_up), {}_C, arena);", name, stem, name, stem));
-                    params.push(format!("{} {}", stem, name));
+                    params.push_in(format!("{} {}", stem, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("ADDRESS"));
                     layouts.push(String::from("ADDRESS"));
                     args.push(format!("{}_c", name));
                     args.push(String::from("MemorySegment.NULL"));
-                    raising.push(format!("{}_up.raised", name));
+                    raising.push_in(format!("{}_up.raised", name), nikaia_std::block::place::Block);
                 },
             }
         }
@@ -502,11 +502,11 @@ impl CxJava {
         let owner = nikaia_std::block::Text::from(owner_text.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
         if made_here {
             let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            names.reserve(params.iter().size_hint().0); for one in params.iter() {
-                names.push(nikaia_std::index::or(match one.split(' ').last() {
+            names.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for one in params.iter() {
+                names.push_in(nikaia_std::index::or(match one.split(' ').last() {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
-                }, || "".into()));
+                }, || "".into()), nikaia_std::block::place::Block);
             }
             self.add_class(&owner, format!("{}    public {}({}) {{\n        this(new State(create({})));\n    }}\n\n    private static MemorySegment create({}) {{\n{}    }}\n", docs, owner, nikaia_std::block::Text::from(params.join(", ")), nikaia_std::block::Text::from(names.join(", ")), nikaia_std::block::Text::from(params.join(", ")), cx_java_indent(&body, "        ")));
         } else if entry.receiver.is_some() && !on_segment {
@@ -524,17 +524,17 @@ impl CxJava {
         #[allow(unused_mut)] let mut errors: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut taken: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut errors = errors;
         let mut number: i64 = 0;
-        errors.reserve(boundary_names.iter().size_hint().0); for name in boundary_names.iter() {
+        errors.reserve_in(boundary_names.iter().size_hint().0, nikaia_std::block::place::Block); for name in boundary_names.iter() {
             let name = *name;
             number = unsafe { nikaia_std::proven::sub::<i64>(number, 1) };
             out.push_str(&cx_java_exception(&format!("{}Exception", name), &format!("{}BoundaryException", class), number, &format!("The boundary's status {}.", number)));
-            errors.push((format!("{}Exception", name), number));
+            errors.push_in((format!("{}Exception", name), number), nikaia_std::block::place::Block);
             taken.insert(format!("{}Exception", name));
         }
         for raising in ctx.codes.iter() {
             let error = nikaia_std::block::Text::from(raising.error.to_string());
             let spelled = cx_java_pascal(&nikaia_std::block::Text::from(error.replace("::", "_")));
-            errors.reserve(raising.codes.iter().size_hint().0); for code in raising.codes.iter() {
+            errors.reserve_in(raising.codes.iter().size_hint().0, nikaia_std::block::place::Block); for code in raising.codes.iter() {
                 let word: String = nikaia_std::index::or(match code.variant.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -553,7 +553,7 @@ impl CxJava {
                 };
                 if errno.is_some() { said = format!("`{}`, `{}`.", what, nikaia_std::index::or(errno.as_deref(), || "")); }
                 out.push_str(&cx_java_exception(&name, &format!("{}Exception", class), code.number, &said));
-                errors.push((name, code.number));
+                errors.push_in((name, code.number), nikaia_std::block::place::Block);
             }
         }
         let mut cases: String = String::from("");
@@ -621,8 +621,8 @@ impl CxJava {
             let mut at: i64 = 0;
             for (field, part) in record.fields.iter() {
                 let java = cx_java_name(field);
-                components.push(format!("{} {}", cx_java_field_type(part, ctx), java));
-                reads.push(cx_java_get(part, *nikaia_std::index::get(&offsets, (at) as usize), ctx));
+                components.push_in(format!("{} {}", cx_java_field_type(part, ctx), java), nikaia_std::block::place::Block);
+                reads.push_in(cx_java_get(part, *nikaia_std::index::get(&offsets, (at) as usize), ctx), nikaia_std::block::place::Block);
                 { use ::core::fmt::Write as _; let _ = writes.write_fmt(format_args!("            {}\n", cx_java_set(part, *nikaia_std::index::get(&offsets, (at) as usize), &java, ctx))); };
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
@@ -642,8 +642,8 @@ impl CxJava {
             let mut at: i64 = 0;
             for (field, part) in variant.fields.iter() {
                 let java = cx_java_name(field);
-                components.push(format!("{} {}", cx_java_field_type(part, ctx), java));
-                got.push(cx_java_get(part, start + *nikaia_std::index::get(&offsets, (at) as usize), ctx));
+                components.push_in(format!("{} {}", cx_java_field_type(part, ctx), java), nikaia_std::block::place::Turn);
+                got.push_in(cx_java_get(part, start + *nikaia_std::index::get(&offsets, (at) as usize), ctx), nikaia_std::block::place::Turn);
                 { use ::core::fmt::Write as _; let _ = put.write_fmt(format_args!(" {}", cx_java_set(part, start + *nikaia_std::index::get(&offsets, (at) as usize), &format!("v.{}()", java), ctx))); };
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }

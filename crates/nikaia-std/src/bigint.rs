@@ -500,7 +500,7 @@ impl BigInt {
         let mut rest = self.digits.copy_owned();
         while !rest.is_empty() {
             let (q, r) = magnitude_div_digit(&rest, 10000000000000000000u64);
-            chunks.push(r);
+            chunks.push_in(r, nikaia_std::block::place::Block);
             rest = q;
         }
         let mut text = if self.sign < 0 { String::from("-") } else { String::from("") };

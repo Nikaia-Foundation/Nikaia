@@ -49,7 +49,7 @@ pub(crate) fn unclosed_bracket(source: &str) -> i64 {
         } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '"' { in_string = true; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '/' && unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '/' {
             at = past_the_line(&c, at);
             continue;
-        } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '{' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '(' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '[' { stack.push(at); } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '}' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ')' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ']' { stack.pop(); }
+        } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '{' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '(' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '[' { stack.push_in(at, nikaia_std::block::place::Block); } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '}' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ')' || *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == ']' { stack.pop(); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     if stack.is_empty() { return -1; }
@@ -85,7 +85,7 @@ pub(crate) fn opening_of_an_unclosed_comment(source: &str) -> i64 {
             }
         }
         if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == '/' && unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } == '*' {
-            open.push(at);
+            open.push_in(at, nikaia_std::block::place::Block);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
             continue;
         }

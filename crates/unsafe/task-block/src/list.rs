@@ -181,6 +181,27 @@ fn grow_exact_at<T>(items: &mut PlacedVec<T, Address>, at: Where, more: usize) {
     }
 }
 
+/// **A `Vec` with room for exactly `room`, made at the place the build
+/// tells** (D19): the place's own allocator, so a place known while
+/// building asks no mark and no address (#3596: through an empty marked
+/// `Vec` and its growth, every copy of a text or list outside compared its
+/// pointer with both marks first). Where the block refuses, the task ends
+/// (D6).
+#[inline(always)]
+#[track_caller]
+pub(crate) fn with_room_at<T, P: Place>(room: usize, place: P) -> PlacedVec<T, Address> {
+    if room == 0 {
+        return empty_at(place.at());
+    }
+    let mut placed = ManuallyDrop::new(PlacedVec::<T, P>::new_in(place));
+    if placed.try_reserve_exact(room).is_err() {
+        full()
+    }
+    // SAFETY: the new buffer, with no elements, has one owner again; it is
+    // freed and grown by its address as every place's is.
+    unsafe { PlacedVec::from_raw_parts_in(placed.as_mut_ptr(), 0, placed.capacity(), Address) }
+}
+
 /// **An empty `Vec` placed at `at`** (D19): no room, its pointer the
 /// place's mark, so its first growth goes there.
 #[inline(always)]
@@ -316,10 +337,9 @@ impl<T> List<T> {
 
     /// A new list with room for `room` elements, placed at `place`.
     #[inline]
+    #[track_caller]
     pub fn with_capacity_in(room: usize, place: impl Place) -> List<T> {
-        let mut list = List::new_in(place);
-        list.reserve_exact(room);
-        list
+        List::of(with_room_at(room, place))
     }
 
     /// A new list with room for `room` elements, outside every block.
@@ -420,6 +440,55 @@ impl<T> List<T> {
         if items.capacity() - items.len() < more {
             crate::list::grow_in_place_at(items, place, more);
         }
+    }
+
+    /// **Put `item` at `at`, its room made at the place the build tells**
+    /// (D19), or the task ends (D6).
+    #[inline]
+    #[track_caller]
+    pub fn insert_in(&mut self, at: usize, item: T, place: impl Place) {
+        self.reserve_in(1, place);
+        self.items_mut().insert(at, item);
+    }
+
+    /// **`extend`, its room made at the place the build tells** (D19): as
+    /// many as the items' lower bound; a growth past it asks the address,
+    /// which the room made answers with the same place.
+    #[inline]
+    #[track_caller]
+    pub fn extend_in<I: IntoIterator>(&mut self, items: I, place: impl Place)
+    where
+        Self: Extend<I::Item>,
+    {
+        let items = items.into_iter();
+        self.reserve_in(items.size_hint().0, place);
+        self.extend(items);
+    }
+
+    /// **[`List::extend_from_slice`], its room made at the place the build
+    /// tells** (D19).
+    #[inline]
+    #[track_caller]
+    pub fn extend_from_slice_in(&mut self, run: &[T], place: impl Place)
+    where
+        T: Clone,
+    {
+        self.reserve_in(run.len(), place);
+        self.extend_from_slice(run);
+    }
+
+    /// **[`List::resize`], its room made at the place the build tells**
+    /// (D19).
+    #[inline]
+    #[track_caller]
+    pub fn resize_in(&mut self, len: usize, item: T, place: impl Place)
+    where
+        T: Clone,
+    {
+        if len > self.len() {
+            self.reserve_in(len - self.len(), place);
+        }
+        self.resize(len, item);
     }
 
     /// The last element, taken out.

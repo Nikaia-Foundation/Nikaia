@@ -177,7 +177,7 @@ impl Splitter {
         for k in self.at + 4..close { header.push(*nikaia_std::index::get(&self.c, nikaia_std::index::at(k))); }
         self.at = close + 1;
         let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for word in header.split_whitespace() { words.push(nikaia_std::block::Text::from(word.to_string())); }
+        for word in header.split_whitespace() { words.push_in(nikaia_std::block::Text::from(word.to_string()), nikaia_std::block::place::Block); }
         if words.len() != 3 || *unsafe { nikaia_std::proven::read(&words, (1) as usize) } != "in" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a template loop is written `<for name in :collection>`, not `<for{}>`", header)), &"loop_header")); }
         let binding = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).to_string());
         let written = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (2) as usize) }).to_string());

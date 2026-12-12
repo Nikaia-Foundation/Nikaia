@@ -290,9 +290,9 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
                 },
                 Expr::Path(segments, _) => {
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                    names.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
+                    names.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                         let segment = *segment;
-                        names.push(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()));
+                        names.push_in(nikaia_std::block::Text::from(world.words.resolve(segment).to_string()), nikaia_std::block::place::Block);
                     }
                     let joined = nikaia_std::block::Text::from(names.join("::"));
                     if world.own.functions.contains_key(nikaia_std::index::as_text(&joined)) {
@@ -577,9 +577,9 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
     if !body.stmts.is_empty() { ends_in_a_return = matches!(unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) }.node, Stmt::Return(_)); }
     let mut first: Option<Ty> = None;
     let mut seen: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    if !ends_in_a_return { seen.push(tail.clone()); }
+    if !ends_in_a_return { seen.push_in(tail.clone(), nikaia_std::block::place::Block); }
     let mut result: Ty = tail.clone();
-    seen.reserve(returns.iter().size_hint().0); for one in returns.iter() {
+    seen.reserve_in(returns.iter().size_hint().0, nikaia_std::block::place::Block); for one in returns.iter() {
         if first.is_none() && wholly_known(&one.ty) { first = Some(one.ty.clone()); }
         for other in seen.iter() {
             if !check_core_lambda_results_agree(other, &one.ty) {
@@ -588,7 +588,7 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
                 state.findings.push(check_refusal("NK1104", &one.at, spoken_in(&format!("You're returning `{}`, but this lambda's other result is `{}`.", was, wanted), &one.ty, Some(other)), vec![String::from("A lambda's `return`s and its last value are its result, so they are of one type.")], Some(format!("Make it a `{}`, or the others a `{}`.", other.shown(), one.ty.shown()))));
             }
         }
-        seen.push(one.ty.clone());
+        seen.push_in(one.ty.clone(), nikaia_std::block::place::Block);
     }
     if ends_in_a_return && first.is_some() { result = nikaia_std::index::or(first, || Ty::Unknown); } else if ends_in_a_return && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match returns.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.ty.is_open_integer() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { result = Ty::OpenInteger; }
     check_core_lambda_some_at_plain_ends(state, &returns, ends_in_a_return, tail, body, result)

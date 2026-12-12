@@ -252,9 +252,9 @@ pub(crate) fn lg_atom(lin: &LgLin) -> String {
     let mut items: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, k) in lin.terms.iter() {
         let k = nikaia_std::num::value(k);
-        if k == 1 { items.push(lg_symbol(name)); } else { items.push(format!("(* {} {})", lg_alethe_number(k), lg_symbol(name))); }
+        if k == 1 { items.push_in(lg_symbol(name), nikaia_std::block::place::Block); } else { items.push_in(format!("(* {} {})", lg_alethe_number(k), lg_symbol(name)), nikaia_std::block::place::Block); }
     }
-    if lin.constant != 0 || items.is_empty() { items.push(lg_alethe_number(lin.constant)); }
+    if lin.constant != 0 || items.is_empty() { items.push_in(lg_alethe_number(lin.constant), nikaia_std::block::place::Block); }
     if items.len() == 1 { return format!("(<= {} 0)", *unsafe { nikaia_std::proven::read(&items, (0) as usize) }); }
     format!("(<= (+ {}) 0)", nikaia_std::block::Text::from(items.join(" ")))
 }
@@ -323,7 +323,7 @@ pub(crate) fn lg_choice(arena: &mut TermArena, proof: &mut LgProof, chosen: &[Lg
     for step in steps.iter() {
         let step = *step;
         let made = match lg_lemma_of(&step, &bounds, &source_text, &source_weight, &made_lin, &made_atom, &mut used) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        lemmas.push(proof.step(&made.lemma));
+        lemmas.push_in(proof.step(&made.lemma), nikaia_std::block::place::Block);
         made_atom.push(lg_atom(&made.bound));
         made_lin.push(made.bound.clone());
     }
@@ -331,7 +331,7 @@ pub(crate) fn lg_choice(arena: &mut TermArena, proof: &mut LgProof, chosen: &[Lg
     let last = (*unsafe { nikaia_std::proven::read(&made_lin, (nikaia_std::proven::sub::<i64>(made_lin.len() as i64, 1)) as usize) }).clone();
     let last_atom = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&made_atom, (nikaia_std::proven::sub::<i64>(made_atom.len() as i64, 1)) as usize) }).to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut lemmas = lemmas;
     if !last.terms.is_empty() || last.constant <= 0 { return None; }
-    lemmas.push(proof.step(&format!("(cl (not {})) :rule la_generic :args (1)", last_atom)));
+    lemmas.push_in(proof.step(&format!("(cl (not {})) :rule la_generic :args (1)", last_atom)), nikaia_std::block::place::Block);
     let step = proof.step(&format!("(cl{}) :rule resolution :premises ({})", lg_spaced(&used), nikaia_std::block::Text::from(lemmas.join(" "))));
     Some(LgBelow { step, lits: used })
 }
@@ -396,7 +396,7 @@ pub(crate) fn lg_hulled(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
     let mut bounds: Vec<LgLin> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in indexed.top.iter() {
         let item = *item;
-        if item.atom { bounds.push((*nikaia_std::index::get(&indexed.atoms, nikaia_std::index::at(item.n))).clone()); }
+        if item.atom { bounds.push_in((*nikaia_std::index::get(&indexed.atoms, nikaia_std::index::at(item.n))).clone(), nikaia_std::block::place::Block); }
     }
     for bound in bounds.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -404,7 +404,7 @@ pub(crate) fn lg_hulled(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
         #[allow(unused_mut)] let mut lemmas: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         #[allow(unused_mut)] let mut lits: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut lemmas = lemmas;
         let mut complete = true;
-        lemmas.reserve(clause.parts.iter().size_hint().0); for part in clause.parts.iter() {
+        lemmas.reserve_in(clause.parts.iter().size_hint().0, nikaia_std::block::place::Turn); for part in clause.parts.iter() {
             let part = *part;
             let found = lg_choice(arena, proof, &vec![LgPart { id: part.id, positive: part.positive }, LgPart { id: hull, positive: false }]);
             if found.is_none() {
@@ -414,12 +414,12 @@ pub(crate) fn lg_hulled(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
             let below = match found { Some(__nikaia_value) => __nikaia_value, None => return out };
             let pivot = lg_negation(&lg_literal(&arena, &part)); #[allow(clippy::redundant_locals)] let below = below;
             for lit in below.lits.iter() { if *lit != pivot && !lg_has(&lits, lit) { lits.push(nikaia_std::block::Text::from(lit.to_string())); } }
-            lemmas.push(nikaia_std::block::Text::from(below.step.to_string()));
+            lemmas.push_in(nikaia_std::block::Text::from(below.step.to_string()), nikaia_std::block::place::Turn);
         }
         if !complete { continue; }
         if (lemmas.len() as i64) != clause.parts.len() as i64 { continue; }
         let mut premises: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(clause.step.to_string())], nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut lits = lits;
-        premises.reserve(lemmas.iter().size_hint().0); for lemma in lemmas.iter() { premises.push(nikaia_std::block::Text::from(lemma.to_string())); }
+        premises.reserve_in(lemmas.iter().size_hint().0, nikaia_std::block::place::Turn); for lemma in lemmas.iter() { premises.push_in(nikaia_std::block::Text::from(lemma.to_string()), nikaia_std::block::place::Turn); }
         let step = proof.step(&format!("(cl{}) :rule resolution :premises ({})", lg_spaced(&lits), nikaia_std::block::Text::from(premises.join(" "))));
         if lits.len() == 1 && *unsafe { nikaia_std::proven::read(&lits, (0) as usize) } == lg_term(&arena, hull) { out.push(LgClause { step, parts: vec![LgPart { id: hull, positive: true }] }); }
     }
@@ -451,8 +451,8 @@ pub(crate) fn lg_below(search: &mut LgSearch, depth: i64, chosen: &mut Vec<LgPar
         let here = match found { Some(__nikaia_value) => __nikaia_value, None => return None };
         let pivot = lg_negation(&lg_literal(&search.arena, &part)); #[allow(clippy::redundant_locals)] let here = here;
         if !lg_has(&here.lits, &pivot) { return Some(here); }
-        steps.push(nikaia_std::block::Text::from(here.step.to_string()));
-        all_lits.push(here.lits.copy_owned());
+        steps.push_in(nikaia_std::block::Text::from(here.step.to_string()), nikaia_std::block::place::Block);
+        all_lits.push_in(here.lits.copy_owned(), nikaia_std::block::place::Block);
     }
     #[allow(unused_mut)] let mut lits: Vec<String> = vec![];
     let mut at: i64 = 0;
@@ -463,7 +463,7 @@ pub(crate) fn lg_below(search: &mut LgSearch, depth: i64, chosen: &mut Vec<LgPar
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let mut premises: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(clause.step.to_string())], nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lits = lits;
-    premises.reserve(steps.iter().size_hint().0); for one in steps.iter() { premises.push(nikaia_std::block::Text::from(one.to_string())); }
+    premises.reserve_in(steps.iter().size_hint().0, nikaia_std::block::place::Block); for one in steps.iter() { premises.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block); }
     let step = search.proof.step(&format!("(cl{}) :rule resolution :premises ({})", lg_spaced(&lits), nikaia_std::block::Text::from(premises.join(" "))));
     Some(LgBelow { step, lits })
 }
@@ -474,13 +474,13 @@ pub fn lg_alethe_write(source: &TermArena, facts: &[i64], goal: i64) -> Option<S
     let mut arena = source.clone();
     let mut proof = LgProof { text: String::from(""), count: 0 };
     let mut pending: Vec<LgClause> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    pending.reserve(facts.iter().size_hint().0); for fact in facts.iter() {
+    pending.reserve_in(facts.iter().size_hint().0, nikaia_std::block::place::Block); for fact in facts.iter() {
         let fact = nikaia_std::num::value(fact);
         let step = proof.assume(&lg_term(&arena, fact));
-        pending.push(LgClause { step, parts: vec![LgPart { id: fact, positive: true }] });
+        pending.push_in(LgClause { step, parts: vec![LgPart { id: fact, positive: true }] }, nikaia_std::block::place::Block);
     }
     let step = proof.assume(&format!("(not {})", lg_term(&arena, goal)));
-    pending.push(LgClause { step, parts: vec![LgPart { id: goal, positive: false }] });
+    pending.push_in(LgClause { step, parts: vec![LgPart { id: goal, positive: false }] }, nikaia_std::block::place::Block);
     let mut clauses: Vec<LgClause> = nikaia_std::block::list(nikaia_std::block::place::Block);
     while !pending.is_empty() {
         let clause = (*unsafe { nikaia_std::proven::read(&pending, (nikaia_std::proven::sub::<i64>(pending.len() as i64, 1)) as usize) }).clone();
@@ -492,9 +492,9 @@ pub fn lg_alethe_write(source: &TermArena, facts: &[i64], goal: i64) -> Option<S
             if open < 0 && !lg_is_literal(&arena, &part) { open = index; }
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
         }
-        if open < 0 { clauses.push(clause); } else {
+        if open < 0 { clauses.push_in(clause, nikaia_std::block::place::Block); } else {
             let more = match lg_opened(&mut arena, &mut proof, &clause, open) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            pending.reserve(more.iter().size_hint().0); for one in more.iter() { pending.push(one.clone()); }
+            pending.reserve_in(more.iter().size_hint().0, nikaia_std::block::place::Block); for one in more.iter() { pending.push_in(one.clone(), nikaia_std::block::place::Block); }
         }
     }
     for clause in clauses.iter() { if clause.parts.is_empty() { return Some(nikaia_std::block::Text::from(proof.text.to_string())); } }
@@ -502,11 +502,11 @@ pub fn lg_alethe_write(source: &TermArena, facts: &[i64], goal: i64) -> Option<S
     let mut back = clauses.len() as i64;
     while back > 0 {
         back = unsafe { nikaia_std::proven::sub::<i64>(back, 1) };
-        reversed.push((*unsafe { nikaia_std::proven::read(&clauses, (back) as usize) }).clone());
+        reversed.push_in((*unsafe { nikaia_std::proven::read(&clauses, (back) as usize) }).clone(), nikaia_std::block::place::Block);
     }
     let mut hulls: Vec<LgClause> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for clause in reversed.iter() { if clause.parts.len() > 1 { hulls.extend(lg_hulled(&mut arena, &mut proof, clause)); } }
-    reversed.reserve(hulls.iter().size_hint().0); for hull in hulls.iter() { reversed.push(hull.clone()); }
+    for clause in reversed.iter() { if clause.parts.len() > 1 { hulls.extend_in(lg_hulled(&mut arena, &mut proof, clause), nikaia_std::block::place::Block); } }
+    reversed.reserve_in(hulls.iter().size_hint().0, nikaia_std::block::place::Block); for hull in hulls.iter() { reversed.push_in(hull.clone(), nikaia_std::block::place::Block); }
     let mut ordered: Vec<LgClause> = vec![];
     for clause in reversed.iter() {
         let mut at = ordered.len() as i64;

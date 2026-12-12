@@ -302,7 +302,7 @@ pub async fn project_members_members_of<H: ProjectMembersHost>(entry_manifest: &
         let dependencies = project_members_packages_in(&manifest, &root, out.is_empty(), &fetched, host).await?;
         for dependency in dependencies.iter() {
             let manifest = match host.manifest_at(&nikaia_std::fs::path::join(&(dependency.root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_members_of").into()) };
-            queue.push((manifest, project_members_canonical(&dependency.root)));
+            queue.push_in((manifest, project_members_canonical(&dependency.root)), nikaia_std::block::place::Block);
         }
         seen.insert(nikaia_std::fs::path::clone(&(root)), out.len() as i64);
         let found_as: Option<String> = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fetched.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&pair| { nikaia_std::fs::path::same(&(project_members_canonical(pair.1)), &(root)) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).map(|__nikaia_it| __nikaia_it.0) {
@@ -379,7 +379,7 @@ pub(crate) async fn project_members_fetched_of<H: ProjectMembersHost>(manifest: 
         for (_, path) in read.paths.iter() {
             let dir = project_members_canonical(&nikaia_std::fs::path::join(&(at), &path));
             let below = match host.manifest_at(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_fetched_of")) };
-            queue.push((below, dir));
+            queue.push_in((below, dir), nikaia_std::block::place::Block);
         }
     }
     if entries.is_empty() { return Ok(out); }

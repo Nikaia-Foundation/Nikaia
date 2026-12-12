@@ -87,7 +87,7 @@ impl CheckState {
                     if ask.2 {
                         let mut place = beside.len() as i64;
                         while place > 0 && unsafe { nikaia_std::proven::read(&beside, (nikaia_std::proven::sub::<i64>(place, 1)) as usize) }.1.start > ask.1.start { place = unsafe { nikaia_std::proven::sub::<i64>(place, 1) }; }
-                        beside.insert(nikaia_std::count::of(place), (nikaia_std::block::Text::from(ask.0.to_string()), ask.1.clone()));
+                        beside.insert_in(nikaia_std::count::of(place), (nikaia_std::block::Text::from(ask.0.to_string()), ask.1.clone()), nikaia_std::block::place::Turn);
                     } else { indexed = true; }
                 }
             }
@@ -95,7 +95,7 @@ impl CheckState {
             for ask in beside.iter() {
                 let mut seen = false;
                 for one in types.iter() { if one.0 == ask.0 { seen = true; } }
-                if !seen { types.push((nikaia_std::block::Text::from(ask.0.to_string()), ask.1.clone())); }
+                if !seen { types.push_in((nikaia_std::block::Text::from(ask.0.to_string()), ask.1.clone()), nikaia_std::block::place::Turn); }
             }
             if types.len() >= 2 {
                 if self.flow.open_map_parts.contains_key(&head_at) {

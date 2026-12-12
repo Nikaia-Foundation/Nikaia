@@ -333,7 +333,7 @@ pub(crate) fn item_placeholder_of_enum(view: &ParsedView<'_, '_, '_, '_, '_, '_,
                 for f in fields.iter() {
                     tys.push(written_ty(view.words, view.aliases, &f.ty));
                     let fname = view.text(f.name);
-                    holes.push(format!("{}: Default::default()", fname));
+                    holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Turn);
                 }
                 if !item_all_default(&tys) { usable = false; } else {
                     let joined = nikaia_std::block::Text::from(holes.join(", "));
@@ -375,7 +375,7 @@ pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) 
         tys.reserve(variant.holds.iter().size_hint().0); for f in variant.holds.iter() {
             tys.push(f.ty.clone());
             let fname = nikaia_std::block::Text::from(f.name.to_string());
-            if variant.positional { holes.push(String::from("Default::default()")); } else { holes.push(format!("{}: Default::default()", fname)); }
+            if variant.positional { holes.push_in(String::from("Default::default()"), nikaia_std::block::place::Turn); } else { holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Turn); }
         }
         if !item_all_default(&tys) { continue; }
         let joined = nikaia_std::block::Text::from(holes.join(", "));
@@ -427,10 +427,10 @@ impl CheckState {
         let parameters = self.struct_parameters.get(nikaia_std::index::as_text(&name));
         if parameters.is_some() && !match parameters { Some(__nikaia_value) => __nikaia_value, None => return None }.is_empty() { return None; }
         let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        holes.reserve(fields.iter().size_hint().0); for f in fields.iter() {
+        holes.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for f in fields.iter() {
             if !item_has_a_default(&f.ty) { return None; }
             let fname = nikaia_std::block::Text::from(f.name.to_string());
-            holes.push(format!("{}: Default::default()", fname));
+            holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block);
         }
         let joined = nikaia_std::block::Text::from(holes.join(", "));
         Some(format!("{} {{ {} }}", name, joined))
@@ -453,7 +453,7 @@ impl CheckState {
         }
         if (variants.len() as i64) != known.len() as i64 {
             variants = vec![];
-            variants.reserve(known.iter().size_hint().0); for k in known.iter() { variants.push(nikaia_std::block::Text::from(k.to_string())); }
+            variants.reserve_in(known.iter().size_hint().0, nikaia_std::block::place::Block); for k in known.iter() { variants.push_in(nikaia_std::block::Text::from(k.to_string()), nikaia_std::block::place::Block); }
         }
         let mut out: Vec<FieldContract> = vec![];
         out.reserve(variants.iter().size_hint().0); for variant in variants.iter() { out.push(FieldContract { name: nikaia_std::block::Text::from(variant.to_string()), ty: Ty::Named { name: String::from("$Variant"), args: vec![], view: false }, public: true, default: String::from(""), attributes: vec![] }); }
@@ -603,7 +603,7 @@ pub(crate) fn item_reaches(from: &str, to: &str, holds: &collections::BTreeMap<S
             if next == to { return true; }
             if !seen.contains(nikaia_std::index::as_text(&next)) {
                 seen.insert(nikaia_std::block::Text::from(next.to_string()));
-                stack.push(nikaia_std::block::Text::from(next.to_string()));
+                stack.push_in(nikaia_std::block::Text::from(next.to_string()), nikaia_std::block::place::Block);
             }
         }
     }

@@ -183,7 +183,7 @@ pub fn constructed(constructor: &str) -> Option<String> {
     let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
     let mut at: i64 = 0;
     while at < unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } {
-        kept.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string()));
+        kept.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string()), nikaia_std::block::place::Block);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     Some(nikaia_std::block::Text::from(kept.join("::")))

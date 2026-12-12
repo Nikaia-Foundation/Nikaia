@@ -246,7 +246,7 @@ pub(crate) async fn describe_qualified_written<H: DescribeHost>(root: &std::path
             };
             if meta.is_dir() {
                 let word = nikaia_std::fs::path::text_of(&(name));
-                if word != "target" && word != contracts { pending.push(path); }
+                if word != "target" && word != contracts { pending.push_in(path, nikaia_std::block::place::Block); }
                 continue;
             }
             if nikaia_std::index::or(match nikaia_std::fs::path::extension(&(path)).as_ref() {

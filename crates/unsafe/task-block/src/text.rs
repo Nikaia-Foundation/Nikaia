@@ -6,7 +6,7 @@
 //! task's block (D8): `String::from(text)` hands over the same memory, as
 //! `Text::from(string)` takes it; only text in the block is copied out.
 
-use crate::list::{Grow, empty_at, grow_in_place};
+use crate::list::{Grow, empty_at, grow_in_place, with_room_at};
 use crate::{Address, List, Place, Where};
 use allocator_api2::vec::Vec as PlacedVec;
 use std::borrow::Borrow;
@@ -56,9 +56,9 @@ impl Text {
     /// A new text with room for `room` bytes, placed at `place`.
     #[inline]
     pub fn with_capacity_in(room: usize, place: impl Place) -> Text {
-        let mut text = Text::new_in(place);
-        text.bytes.grow_exact(room);
-        text
+        Text {
+            bytes: with_room_at(room, place),
+        }
     }
 
     /// A new text with room for `room` bytes, outside every block.
@@ -138,6 +138,52 @@ impl Text {
                 );
             }
         }
+    }
+
+    /// **Append `s`, its room made at the place the build tells** (D19),
+    /// or the task ends (D6).
+    #[inline]
+    #[track_caller]
+    pub fn push_str_in(&mut self, s: &str, place: impl Place) {
+        if self.bytes.capacity() - self.bytes.len() < s.len() {
+            crate::list::grow_in_place_at(&mut self.bytes, place, s.len());
+        }
+        self.bytes.extend_copied(s.as_bytes());
+    }
+
+    /// **Append one character, grown at the place the build tells** (D19):
+    /// an ASCII one with room left is written here, as [`Text::push`] does.
+    #[inline(always)]
+    #[track_caller]
+    pub fn push_in(&mut self, c: char, place: impl Place) {
+        let len = self.bytes.len();
+        if c.is_ascii() && len < self.bytes.capacity() {
+            // SAFETY: as in `push`.
+            unsafe {
+                self.bytes.as_mut_ptr().add(len).write(c as u8);
+                self.bytes.set_len(len + 1);
+            }
+        } else {
+            self.push_str_in(c.encode_utf8(&mut [0; 4]), place);
+        }
+    }
+
+    /// **Formatted text written in, grown at the place the build tells**
+    /// (D19), as `write_fmt` through [`fmt::Write`] does.
+    #[inline]
+    #[track_caller]
+    pub fn write_fmt_in(&mut self, args: fmt::Arguments<'_>, place: impl Place) {
+        struct Into<'t, P>(&'t mut Text, P);
+        impl<P: Place> fmt::Write for Into<'_, P> {
+            #[inline]
+            fn write_str(&mut self, s: &str) -> fmt::Result {
+                self.0.push_str_in(s, self.1);
+                Ok(())
+            }
+        }
+        // Writing into a text does not fail: only a `Display` that fails
+        // could, and `format!` ignores it as `write_fmt` here does.
+        let _ = fmt::Write::write_fmt(&mut Into(self, place), args);
     }
 
     /// `push`'s other paths: a character wider than a byte, or no room left.
