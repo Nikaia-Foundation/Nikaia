@@ -571,7 +571,7 @@ impl EmitState {
                         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                         continue;
                     }
-                    let is_source = nikaia_std::index::or(source_at, || -1) == k || several_at.contains(nikaia_std::index::AsKey::as_key(&k));
+                    let is_source = nikaia_std::index::or(source_at, || -1) == k || several_at.contains(&k);
                     let pname = emit_text(world, each.name);
                     let at = unsafe { nikaia_std::proven::add::<i64>(k, recv) };
                     let changes = self.emit_fn_changes(&key, &pname);

@@ -1,0 +1,44 @@
+use std::simd
+
+// `Mask.last()` answers the highest lane that holds, or nothing (ADR-377
+// D15), the counterpart of `first()`: on `Fixed[u8, 16]` and on `Lanes[u8]`,
+// with no lane set, lane 0 only, lane 15 only and several lanes.
+fn bytes_with(set: ref Vec[i64]) -> Bytes {
+	let mut v: Vec[u8] = []
+	for i in 0..<64 {
+		v.push(if set.contains(i) { 1 } else { 0 })
+	}
+	return Bytes(v)
+}
+
+fn fixed(set: Vec[i64]) -> i64 {
+	let block: simd::Fixed[u8, 16] = simd::load(bytes_with(set), 0)
+	return block.eq(simd::splat(1)).last() ?? -1
+}
+
+fn lanes(set: Vec[i64]) -> i64 {
+	let block: simd::Lanes[u8] = simd::load(bytes_with(set), 0)
+	return block.eq(simd::splat(1)).last() ?? -1
+}
+
+// The prover knows the position as it knows `first`'s: at least 0, below 64.
+fn bounded(set: Vec[i64]) -> i64 {
+	let block: simd::Fixed[u8, 16] = simd::load(bytes_with(set), 0)
+	let at = block.eq(simd::splat(1)).last() ?? return -1
+	assert(at >= 0 && at < 64)
+	return at
+}
+
+fn main() throws {
+	let v: simd::Fixed[u8, 16] = simd::splat(0)
+	println(v.eq(simd::splat(0)).last() ?? -1)
+	println(fixed([]))
+	println(fixed([0]))
+	println(fixed([15]))
+	println(fixed([2, 7, 11]))
+	println(lanes([]))
+	println(lanes([0]))
+	println(lanes([15]))
+	println(lanes([2, 7, 11]))
+	println(bounded([3, 9]))
+}
