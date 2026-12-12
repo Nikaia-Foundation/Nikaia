@@ -574,7 +574,7 @@ fn check_walks_values_operations(
 /// A `let` of one name: its handle noted in `handles` where its value opens a
 /// file, the name taken out of `handles` where it does not. What the opening
 /// performs comes back. `fs::open` is read here by its shape, since the ledger
-/// walk stops at a call with options: its arguments literals or names, its
+/// walk stops at a call with options: its arguments and options literals or names, its
 /// file named by the literal path. An opening with `append: true` reaches its
 /// file as a write of whole lines (ADR-races-v1 D2), since it reads nothing
 /// and creates the file only where it is missing, which meets other such
@@ -617,9 +617,13 @@ fn check_walks_note_handle(
 			else => return null,
 		}
 	}
+	// An option given by a name (`write: on`, #3381) reads nothing but that
+	// name: what the opening reaches does not depend on it, and an `append:`
+	// not written as the literal `true` is not read as appending.
 	for option in config {
 		match option.value {
 			Expr::LitBool(_, _) => {},
+			Expr::Variable(_, _) => {},
 			else => return null,
 		}
 	}
