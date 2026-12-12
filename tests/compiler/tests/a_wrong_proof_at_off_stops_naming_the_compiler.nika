@@ -49,7 +49,7 @@ fn main() throws {
 	for path in fs::walk("target/nikaia/cache", tmp) {
 		let name = f"target/nikaia/cache/{path.to_text()}"
 		let text = fs::read_to_string(name, tmp) catch { continue }
-		if text.contains(read) && text.contains(sum) && !text.contains("unsafe") {
+		if text.contains(read) && text.contains(sum) && !text.replace("unused_unsafe", "").contains("unsafe") {
 			let wrong = text.replace(
 				read,
 				"nikaia_std::index::get(&xs, nikaia_std::index::at(k + 1))",

@@ -222,7 +222,7 @@ pub fn number_at(text: &str, signed: bool) -> Number {
             let mut fits = true;
             for ch in value.chars() {
                 let d = u64::try_from(digit_of(ch, radix)).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"));
-                let times_radix = n.checked_mul(u64::try_from(radix).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")));
+                let times_radix = n.checked_mul(radix as u64);
                 if times_radix.is_none() {
                     fits = false;
                     break;

@@ -640,6 +640,29 @@ fn bounds_report_site(
 				})
 			}
 		},
+		// **A vector's load or store** (ADR-377 D3, D14, #3637), a candidate
+		// as the cut it reads or writes is: keyed by the called path.
+		Expr::Call { func, args: given, .. } => {
+			let key = node_key(func)
+			if given.len() >= 2 && facts.lists.contains(key) && !walk.seen.contains(key) {
+				walk.seen.insert(key)
+				let proved = facts.proven_indices.contains(key)
+				let mut blocked: String? = null
+				if !proved {
+					blocked = blocked_index(given[0], given[1], args, body, words, source, walk.gate)
+				}
+				walk.sites.push(BoundsReportSite {
+					line: bounds_report_line(source, walk.at.start as i64),
+					text: written_expression(words, expr),
+					index: true,
+					proved: proved,
+					blocked: blocked,
+					span: Span { start: walk.at.start, end: walk.at.end },
+					keeps: "in bounds",
+					guard: bounds_report_index_guard(words, given[0], given[1]),
+				})
+			}
+		},
 		// **A word read of a `Bytes`** (ADR-320 D12), a candidate as the cut it
 		// reads is: keyed by its receiver.
 		Expr::MethodCall { receiver, method, args: given, .. } => {

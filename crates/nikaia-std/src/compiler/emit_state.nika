@@ -87,6 +87,9 @@ pub struct EmitState {
 	pub proven_arithmetic: collections::BTreeMap[i64, String],
 	/// The negations whose overflow check the build drops, with the type.
 	pub proven_negations: collections::BTreeMap[i64, String],
+	/// The narrowing conversions whose check the build drops, proved to fit
+	/// (ADR-285 D12), by operand.
+	pub proven_conversions: collections::BTreeSet[i64],
 	/// **A proved check the build keeps** (ADR-prover-checks-v1 D14): at
 	/// `remove-bounds-checks:off` the index nodes proved, written as an
 	/// unproved one is and listed in the table of sites by their place.

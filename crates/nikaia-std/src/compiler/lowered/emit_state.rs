@@ -40,6 +40,7 @@ pub struct EmitState {
     pub proven_indices: collections::BTreeSet<i64>,
     pub proven_arithmetic: collections::BTreeMap<i64, String>,
     pub proven_negations: collections::BTreeMap<i64, String>,
+    pub proven_conversions: collections::BTreeSet<i64>,
     pub tested_indices: collections::BTreeSet<i64>,
     pub tested_arithmetic: collections::BTreeMap<i64, String>,
     pub tested_negations: collections::BTreeMap<i64, String>,
