@@ -8,6 +8,22 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1712] — 2026-12-12
+
+**Builders' changes (#2417, #2496, #2521, #2703, #2735, #2835, #2836, #2879, #2883)**
+- yaml: `text()` no longer copies a double-quoted scalar's decoded value; its result keeps the scalar (breaking). The bench table: events 0.56-1.01 and load 0.67-1.05 times saphyr with checks off.
+- A typed grammar read keeps a string without escapes as a view of the input and decodes one with escapes into text of its own (ADR-grammar-typed-read-v1 D5): a struct field read by `members[S]` is a view, or either per value where a decoding arm stands beside the view; a rule whose `String` result has both a view arm and a decoding arm builds instead of drawing NK1104.
+- A grammar entry called with an input made in the call (`G::entry(Bytes(...))`, `G::entry(f"...")`) whose result views the input builds: the input is kept beside the call.
+- A text takes no brackets: `t[a..<b]`, its ends and a literal's length included, is NK1214 and the help names `before`, `after` and `between`; the ADR-320 D5 number trail is removed (ADR-374 D3)
+- Grammar engine pinned to winnow-grammar a310181: a stream lends its context to each step and short streams allocate less; 20 000 short `@stream` parses take 87 % fewer instructions, deep.yaml as before (+0.06 %), the compiler's parser 0.67 % fewer.
+- Changed: `for e in G::entry(input)` over a `@stream` entry runs its body inside the parser's walk, with no thread or channel; `return`, `throw`, `break` and `continue` work in it as in any loop (yaml-deep's stream walk 188.8M to 176.0M instructions). Fixed: a call to a function that fails in two ways, from one that fails in those and more, no longer fails to compile.
+- Changed: a `@stream` item views its input in every entry, a `pub grammar`'s too; the Rust reader `G::<rule>_reader` of an item type that views hands out its owned twin `<Item>Owned`, generated beside it with `<Item>Owned::of(&item)` and `From<&Item>`.
+- An emitting `@stream` entry whose item type can view the input no longer fails rustc with "missing lifetime specifier" on its item rule.
+- Fixed: a function with several `ref` parameters handing back a struct that may hold views, holding none, no longer fails in rustc with "missing lifetime specifiers"; its result is `'static`.
+- A text field of a lent struct parameter, of a `for` binding over a lent list or of `ns[0]`, put into a struct literal that is handed back or pushed into a `mut` parameter, is a view of the parameter again: `fn walk(n: Node, mut out: Vec[Event]) { out.push(Event { value: n.raw }) }` lowers to `fn walk<'a>(n: &'a Node, out: &mut Vec<Event<'a>>)` with no copy (ADR-views-v4 D5, D16, D32)
+- The yaml package parses its input as text after one UTF-8 check (`@text`), with no second check per scalar, key or tag: 3.5 % fewer instructions loading the large benchmark input, 0.9 % fewer for its event stream.
+- A `@text` grammar's positions read with `p.bytes()` in a `@stream` walk count from the start of the input, also in the later steps.
+
 ## [0.0.1711] — 2026-12-12
 
 **A function value's never result is read in place**
