@@ -1,0 +1,12 @@
+// Known defect: A chain over io::lines() whose lambda throws fails in rustc (NK1343, Lines is not an iterator) (#2974)
+use std::io
+
+fn width(l: ref String) -> i64 throws {
+	if l.len() > 100 { throw io::IoError::Other("long") }
+	return l.len()
+}
+
+fn main() throws {
+	let s = io::lines().map(fn(l) { width(l) })
+	println(f"{s.count()}")
+}

@@ -1,0 +1,18 @@
+// Known defect: A chain whose step pauses over a list, ended by fold, sum, any, all or find, fails in rustc (NK1343) (#2992)
+use std::time
+
+fn p(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x * 2
+}
+
+fn pp(x: i64) -> bool {
+	time::sleep(0.millis())
+	return x % 2 == 0
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let s = xs.iter().map(fn(x) { p(x) }).fold(0, fn(acc, x) { acc + x })
+	println(f"{s}")
+}

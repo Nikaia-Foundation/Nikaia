@@ -1,0 +1,8 @@
+// Known defect: A kept lazy step whose lambda reads a local does not compile when the step outlives the local (#2933)
+use std::io
+fn main() throws {
+	let mut ss = []
+	let n = 1
+	ss.push(io::lines().filter(fn(l) { l.len() >= n }).take(1))
+	for s in ss.drain() { println(f"{s.join("|")}") }
+}

@@ -1,0 +1,3 @@
+exit 1
+program "warns" (tests/warns.nika) ... FAILED
+test result: FAILED. 9 passed; 1 failed

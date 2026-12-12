@@ -1,0 +1,19 @@
+// Known defect: A pausing chain collected into a declared HashSet fails in rustc (NK1343, found List) (#2993)
+use std::collections
+use std::time
+
+fn p(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x * 2
+}
+
+fn pp(x: i64) -> bool {
+	time::sleep(0.millis())
+	return x % 2 == 0
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let ys: collections::HashSet[i64] = xs.iter().map(fn(x) { p(x) }).collect()
+	println(f"{ys.len()}")
+}

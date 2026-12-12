@@ -1,0 +1,15 @@
+// Known defect: A map with a failing lambda over io::lines() does not compile (NK1343) (#2929)
+use std::io
+use std::text
+struct Bad {}
+impl Error for Bad { fn message(ref self) -> String { return "bad" } }
+fn quick(x: i64) -> i64 throws {
+	if x > 2 { throw Bad {} }
+	return x
+}
+fn main() throws {
+	let v: Vec[i64] = io::lines().map(fn(l) { quick(text::parse_i64(l) ?? 0) }).collect() catch {
+		[]
+	}
+	println(f"{v.len()}")
+}

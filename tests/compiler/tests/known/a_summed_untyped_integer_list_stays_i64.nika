@@ -1,0 +1,7 @@
+// Known defect: An unannotated integer list that is summed becomes Vec<i32>, and a collect from it into Vec[i64] fails (NK1343) (#2943)
+fn main() throws {
+	let xs = [1, 2, 3]
+	let s = xs.iter().sum()
+	let v: Vec[i64] = xs.iter().collect()
+	println(f"{v.len()} {s}")
+}
