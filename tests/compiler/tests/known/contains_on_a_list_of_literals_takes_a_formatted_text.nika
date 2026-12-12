@@ -1,0 +1,5 @@
+// Known defect: `contains` on a list of literals with an `f"…"` argument lowers to Rust that rustc refuses (#2896)
+fn main() throws {
+	let x = "b"
+	println(["a", "b"].contains(f"{x}"))
+}

@@ -1,0 +1,7 @@
+// Known defect: A lambda over zip's pairs cannot read the pair: p.0 gives NK1245 (#2942)
+fn main() throws {
+	let xs = [1, 2, 3]
+	let ys = [4, 5, 6]
+	let a = xs.iter().zip(ys.iter()).map(fn(p) { p.0 + p.1 }).sum()
+	println(f"{a}")
+}
