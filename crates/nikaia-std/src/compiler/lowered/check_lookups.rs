@@ -83,9 +83,9 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn names_a_grammar_rule(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> bool {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        written.reserve(segments.iter().size_hint().0); for part in segments.iter() {
+        written.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for part in segments.iter() {
             let part = *part;
-            written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
         }
         let name = nikaia_std::block::Text::from(written.join("::"));
         let at = match nikaia_std::text::find_first(&name, &"::") { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -137,9 +137,9 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn names_a_function_by_path(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> bool {
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        written.reserve(segments.iter().size_hint().0); for part in segments.iter() {
+        written.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for part in segments.iter() {
             let part = *part;
-            written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
         }
         resolve_call(world, &nikaia_std::block::Text::from(written.join("::"))).is_some()
     }
@@ -208,7 +208,7 @@ pub(crate) fn as_this_program_says(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
         let mut prefix: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut at: i64 = 0;
         while at < take {
-            prefix.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (at) as usize) }).to_string()));
+            prefix.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (at) as usize) }).to_string()), nikaia_std::block::place::Turn);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let qualified = format!("{}::{}", nikaia_std::block::Text::from(prefix.join("::")), trait_name);

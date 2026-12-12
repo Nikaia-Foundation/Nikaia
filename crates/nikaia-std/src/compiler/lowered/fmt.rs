@@ -384,10 +384,10 @@ pub(crate) fn fmt_shape(toks: &[FmtToken]) -> FmtShape {
         } else {
             depth.push(unsafe { nikaia_std::proven::sub::<i64>(stack.len() as i64, under) });
             if t.kind == FmtKind::Open {
-                stack.push(nikaia_std::block::Text::from(t.text.to_string()));
+                stack.push_in(nikaia_std::block::Text::from(t.text.to_string()), nikaia_std::block::place::Block);
                 barred.push(bars > 0);
             } else if bar && fmt_bar_opens(toks, k) {
-                stack.push(String::from("|"));
+                stack.push_in(String::from("|"), nikaia_std::block::place::Block);
                 bars += 1;
                 barred.push(true);
             } else { barred.push(bars > 0); }
@@ -612,14 +612,14 @@ impl FmtPrinter {
         let mut opens: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut kinds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for f in self.frames.iter() {
-            opens.push(-1);
-            kinds.push(nikaia_std::block::Text::from(f.open.to_string()));
+            opens.push_in(-1, nikaia_std::block::place::Block);
+            kinds.push_in(nikaia_std::block::Text::from(f.open.to_string()), nikaia_std::block::place::Block);
         }
         for k in 0..n {
             let t = (*unsafe { nikaia_std::proven::read(&toks, (k) as usize) }).clone();
             if t.kind == FmtKind::Open {
-                opens.push(k);
-                kinds.push(nikaia_std::block::Text::from(t.text.to_string()));
+                opens.push_in(k, nikaia_std::block::place::Block);
+                kinds.push_in(nikaia_std::block::Text::from(t.text.to_string()), nikaia_std::block::place::Block);
             } else if t.kind == FmtKind::Close {
                 if !opens.is_empty() {
                     opens.pop();
@@ -782,15 +782,15 @@ pub(crate) fn fmt_broken(line: &FmtLine, open: i64, close: i64) -> Vec<FmtLine> 
         let level = t.kind == FmtKind::Punct && *nikaia_std::index::get(&shape.depth, nikaia_std::index::at(k)) == inside;
         if level && t.text == "," {
             item.push(t);
-            items.push(item);
+            items.push_in(item, nikaia_std::block::place::Block);
             item = vec![];
             listed = true;
         } else if level && block && t.text == ";" {
-            if !item.is_empty() { items.push(item); }
+            if !item.is_empty() { items.push_in(item, nikaia_std::block::place::Block); }
             item = vec![];
         } else { item.push(t); }
     }
-    if !item.is_empty() { items.push(item); }
+    if !item.is_empty() { items.push_in(item, nikaia_std::block::place::Block); }
     pieces.reserve(items.iter().size_hint().0); for each in items.iter() {
         let mut toks_of = each.copy_owned();
         let end = (*nikaia_std::index::get(&toks_of, nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(toks_of.len() as i64, 1) }))).clone();

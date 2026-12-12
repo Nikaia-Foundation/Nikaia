@@ -177,8 +177,8 @@ pub(crate) fn frame_attribute(frame: &FrameAttr) -> String {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
-    if boundary.is_some() { keys.push(format!("boundary = \"{}\"", nikaia_std::index::or(boundary.as_deref(), || ""))); }
-    if frame.unchecked { keys.push(String::from("unchecked")); }
+    if boundary.is_some() { keys.push_in(format!("boundary = \"{}\"", nikaia_std::index::or(boundary.as_deref(), || "")), nikaia_std::block::place::Block); }
+    if frame.unchecked { keys.push_in(String::from("unchecked"), nikaia_std::block::place::Block); }
     if keys.is_empty() { return String::from("#[frame]"); }
     format!("#[frame({})]", nikaia_std::block::Text::from(keys.join(", ")))
 }

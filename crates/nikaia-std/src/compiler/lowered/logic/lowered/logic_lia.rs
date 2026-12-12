@@ -167,14 +167,14 @@ pub(crate) fn lg_terms_cmp(a: &collections::BTreeMap<String, i64>, b: &collectio
     for (name, k) in a.iter() {
         let k = nikaia_std::num::value(k);
         left_names.push(name);
-        left_ks.push(k);
+        left_ks.push_in(k, nikaia_std::block::place::Block);
     }
     let mut right_names: Vec<&str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut left_names = left_names;
     let mut right_ks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, k) in b.iter() {
         let k = nikaia_std::num::value(k);
         right_names.push(name);
-        right_ks.push(k);
+        right_ks.push_in(k, nikaia_std::block::place::Block);
     }
     let mut at: i64 = 0;
     while ((at) as usize) < left_ks.len() && ((at) as usize) < right_ks.len() {
@@ -893,7 +893,7 @@ pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed
 #[inline(always)]
 pub(crate) fn lg_traced(steps: &[LgStep], last: i64) -> LgRefutation {
     let mut needed: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    needed.reserve(steps.iter().size_hint().0); for _ in steps.iter() { needed.push(false); }
+    needed.reserve_in(steps.iter().size_hint().0, nikaia_std::block::place::Block); for _ in steps.iter() { needed.push_in(false, nikaia_std::block::place::Block); }
     { let __nikaia_stored = true; nikaia_std::index::set(&mut needed, nikaia_std::index::at(last), __nikaia_stored); }
     let mut at = last;
     while at >= 0 {
@@ -910,7 +910,7 @@ pub(crate) fn lg_traced(steps: &[LgStep], last: i64) -> LgRefutation {
         at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
     }
     let mut renumbered: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    renumbered.reserve(steps.iter().size_hint().0); for _ in steps.iter() { renumbered.push(-1); }
+    renumbered.reserve_in(steps.iter().size_hint().0, nikaia_std::block::place::Block); for _ in steps.iter() { renumbered.push_in(-1, nikaia_std::block::place::Block); }
     let mut kept: Vec<LgStep> = vec![];
     at = 0;
     while at <= last {

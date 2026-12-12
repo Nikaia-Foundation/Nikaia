@@ -24,8 +24,8 @@ pub(crate) fn cx_converted_choice(plain: &CxPlain, of: &str) -> (String, String,
     let mut outward: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut inward = inward;
     let mut number = 0;
     for variant in plain.variants.iter() {
-        inward.push(format!("{} => Some({}::{}),", number, plain.name, variant));
-        outward.push(format!("{}::{} => {},", plain.name, variant, number));
+        inward.push_in(format!("{} => Some({}::{}),", number, plain.name, variant), nikaia_std::block::place::Block);
+        outward.push_in(format!("{}::{} => {},", plain.name, variant, number), nikaia_std::block::place::Block);
         number += 1;
     }
     (nikaia_std::block::Text::from("std::ffi::c_int"), format!("match {} {{ {} _ => None }}", of, nikaia_std::block::Text::from(inward.join(" "))), format!("match {} {{ {} }}", of, nikaia_std::block::Text::from(outward.join(" "))))
@@ -55,8 +55,8 @@ pub(crate) fn cx_mirror(record: &CxRecord, records: &[CxRecord], plains: &[CxPla
         let local = cx_escaped(field);
         let (lowered, inward, outward) = cx_field_mirror(part, records, plains, &format!("self.{}", local), &format!("value.{}", local));
         { use ::core::fmt::Write as _; let _ = fields.write_fmt(format_args!("    {}: {},\n", local, lowered)); };
-        into.push(format!("{}: {}", local, inward));
-        from.push(format!("{}: {}", local, outward));
+        into.push_in(format!("{}: {}", local, inward), nikaia_std::block::place::Block);
+        from.push_in(format!("{}: {}", local, outward), nikaia_std::block::place::Block);
     }
     format!("\n/// `{}` as C lays it out and hands it over (ADR-284 D14).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{} {{\n{}}}\n\n#[allow(dead_code)]\nimpl __nikaia_c_{} {{\n    fn into_nikaia(self) -> Option<{}> {{\n        Some({} {{ {} }})\n    }}\n    fn from_nikaia(value: {}) -> Self {{\n        Self {{ {} }}\n    }}\n}}\n", ty, ty, fields, ty, ty, ty, nikaia_std::block::Text::from(into.join(", ")), ty, nikaia_std::block::Text::from(from.join(", ")))
 }
@@ -72,14 +72,14 @@ pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: 
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let path = format!("{}::{}", ty, cx_escaped(&variant.name));
         if variant.fields.is_empty() {
-            into.push(format!("{} => Some({}),", tag, path));
-            from.push(format!("{} => Self {{ tag: {}, ..Self::zeroed() }},", path, tag));
+            into.push_in(format!("{} => Some({}),", tag, path), nikaia_std::block::place::Block);
+            from.push_in(format!("{} => Self {{ tag: {}, ..Self::zeroed() }},", path, tag), nikaia_std::block::place::Block);
             tag += 1;
             continue;
         }
         let shape = format!("__nikaia_cv_{}_{}", ty, variant.name);
         let member = cx_escaped(&variant.member);
-        members.push(format!("{}: {}", member, shape));
+        members.push_in(format!("{}: {}", member, shape), nikaia_std::block::place::Block);
         let mut fields: String = String::from("");
         #[allow(unused_mut)] let mut taken: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         #[allow(unused_mut)] let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut taken = taken;
@@ -90,9 +90,9 @@ pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: 
             if variant.positional { named = format!("__nikaia{}", local); }
             let (lowered, inward, outward) = cx_field_mirror(part, records, plains, &format!("v.{}", local), &named);
             { use ::core::fmt::Write as _; let _ = fields.write_fmt(format_args!("    {}: {},\n", local, lowered)); };
-            if variant.positional { taken.push(inward); } else { taken.push(format!("{}: {}", local, inward)); }
-            made.push(format!("{}: {}", local, outward));
-            bound.push(named);
+            if variant.positional { taken.push_in(inward, nikaia_std::block::place::Turn); } else { taken.push_in(format!("{}: {}", local, inward), nikaia_std::block::place::Turn); }
+            made.push_in(format!("{}: {}", local, outward), nikaia_std::block::place::Turn);
+            bound.push_in(named, nikaia_std::block::place::Turn);
         }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct {} {{\n{}}}\n", shape, fields)); };
         let mut built = format!("{} {{ {} }}", path, nikaia_std::block::Text::from(taken.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
@@ -101,8 +101,8 @@ pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: 
             built = format!("{}({})", path, nikaia_std::block::Text::from(taken.join(", ")));
             pattern = format!("{}({})", path, nikaia_std::block::Text::from(bound.join(", ")));
         }
-        into.push(format!("{} => {{\n            // SAFETY: the tag names this variant, so C wrote this member (ADR-284 D32).\n            let v = unsafe {{ self.u.{} }};\n            Some({})\n        }}", tag, member, built));
-        from.push(format!("{} => {{\n            let mut made = Self {{ tag: {}, ..Self::zeroed() }};\n            made.u.{} = {} {{ {} }};\n            made\n        }}", pattern, tag, member, shape, nikaia_std::block::Text::from(made.join(", "))));
+        into.push_in(format!("{} => {{\n            // SAFETY: the tag names this variant, so C wrote this member (ADR-284 D32).\n            let v = unsafe {{ self.u.{} }};\n            Some({})\n        }}", tag, member, built), nikaia_std::block::place::Block);
+        from.push_in(format!("{} => {{\n            let mut made = Self {{ tag: {}, ..Self::zeroed() }};\n            made.u.{} = {} {{ {} }};\n            made\n        }}", pattern, tag, member, shape, nikaia_std::block::Text::from(made.join(", "))), nikaia_std::block::place::Block);
         tag += 1;
     }
     let mut union: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;

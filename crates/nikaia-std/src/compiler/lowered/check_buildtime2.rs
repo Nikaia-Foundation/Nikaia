@@ -37,7 +37,7 @@ impl CheckState {
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
         if !path.is_empty() {
             let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for step in path.split(" > ") { if AsRef::<str>::as_ref(&(step)) == AsRef::<str>::as_ref(&("…")) { shown.push(nikaia_std::block::Text::from(step.to_string())); } else if AsRef::<str>::as_ref(&(step)) == AsRef::<str>::as_ref(&(value_fn)) { shown.push(format!("`{}`", bound)); } else { shown.push(format!("`{}`", step)); } }
+            for step in path.split(" > ") { if AsRef::<str>::as_ref(&(step)) == AsRef::<str>::as_ref(&("…")) { shown.push_in(nikaia_std::block::Text::from(step.to_string()), nikaia_std::block::place::Block); } else if AsRef::<str>::as_ref(&(step)) == AsRef::<str>::as_ref(&(value_fn)) { shown.push_in(format!("`{}`", bound), nikaia_std::block::place::Block); } else { shown.push_in(format!("`{}`", step), nikaia_std::block::place::Block); } }
             notes.push(format!("It was in {}.", nikaia_std::block::Text::from(shown.join(" > "))));
         }
         notes.push(note);
@@ -55,7 +55,7 @@ impl CheckState {
         if self.said_rings.contains(&unique) { return; }
         self.said_rings.insert(unique);
         let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        named.reserve(ring.iter().size_hint().0); for name in ring.iter() { named.push(format!("`{}`", name)); }
+        named.reserve_in(ring.iter().size_hint().0, nikaia_std::block::place::Block); for name in ring.iter() { named.push_in(format!("`{}`", name), nikaia_std::block::place::Block); }
         self.findings.push(check_refusal("NK1168", span, format!("`{}` depends on itself.", bound), vec![format!("The chain is {}, and a `comptime` has to be computable while the program is built.", nikaia_std::block::Text::from(named.join(" → ")))], Some(String::from("Give one of them a value that doesn't depend on the others, or make it a `let` so it's computed while the program runs."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

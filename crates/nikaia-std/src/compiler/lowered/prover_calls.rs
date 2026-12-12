@@ -1025,8 +1025,8 @@ impl OutsideProof {
         let mut at = mark;
         while at < self.trail.len() as i64 {
             match unsafe { nikaia_std::proven::read(&self.trail, (at) as usize) } {
-                OutsideUndo::Added(set, name) => { if *set == OutsideSet::Lists && !self.lists.contains(nikaia_std::index::as_text(&name)) { unproved.push(nikaia_std::block::Text::from(name.to_string())); } },
-                OutsideUndo::Removed(set, name) => { if *set == OutsideSet::Lists && !self.lists.contains(nikaia_std::index::as_text(&name)) { unproved.push(nikaia_std::block::Text::from(name.to_string())); } },
+                OutsideUndo::Added(set, name) => { if *set == OutsideSet::Lists && !self.lists.contains(nikaia_std::index::as_text(&name)) { unproved.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } },
+                OutsideUndo::Removed(set, name) => { if *set == OutsideSet::Lists && !self.lists.contains(nikaia_std::index::as_text(&name)) { unproved.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } },
                 _ => { },
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -1504,8 +1504,8 @@ impl ProverLeaving {
     pub(crate) fn within(&self, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> ProverLeaving {
         let mut here = self.clone();
         let mut alone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        if self.panic { alone.push(String::from("panic")); }
-        alone.reserve(self.exit_names.iter().size_hint().0); for name in self.exit_names.iter() { alone.push(nikaia_std::block::Text::from(name.to_string())); }
+        if self.panic { alone.push_in(String::from("panic"), nikaia_std::block::place::Block); }
+        alone.reserve_in(self.exit_names.iter().size_hint().0, nikaia_std::block::place::Block); for name in self.exit_names.iter() { alone.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
         let mut wanted: collections::BTreeSet<String> = collections::BTreeSet::new();
         for name in alone.iter() { wanted.insert(nikaia_std::block::Text::from(name.to_string())); }
         let mut named = false;

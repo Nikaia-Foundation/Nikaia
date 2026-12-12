@@ -1108,7 +1108,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         if nikaia_std::list::contains(&keeps, &named) {
             for local in frame.iter() {
                 if local.name == named {
-                    kept_args.push((nikaia_std::block::Text::from(named.to_string()), local.ty.clone(), arg.span.clone()));
+                    kept_args.push_in((nikaia_std::block::Text::from(named.to_string()), local.ty.clone(), arg.span.clone()), nikaia_std::block::place::Block);
                     break;
                 }
             }

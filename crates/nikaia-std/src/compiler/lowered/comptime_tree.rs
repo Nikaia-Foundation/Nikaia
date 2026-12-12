@@ -67,7 +67,7 @@ pub(crate) fn comptime_turn_of(value: &Expr) -> Option<ComptimeTurn> {
             { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = 3; for __nikaia_item in __nikaia_cursor {
                 if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let arg = __nikaia_item; 
                 match arg {
-                    Expr::LitStr { text: one, .. } => { texts.push(nikaia_std::block::Text::from(one.to_string())); },
+                    Expr::LitStr { text: one, .. } => { texts.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block); },
                     _ => { return None; },
                 }
             } } } }

@@ -138,7 +138,7 @@ pub(crate) fn plain_named(written: &str, args: &[Ty], view: bool) -> String {
     let mut inner: String = String::from("");
     if !args.is_empty() {
         let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        spelled.reserve(args.iter().size_hint().0); for arg in args.iter() { spelled.push(plain_rust_spelling(arg)); }
+        spelled.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { spelled.push_in(plain_rust_spelling(arg), nikaia_std::block::place::Block); }
         inner = format!("<{}>", nikaia_std::block::Text::from(spelled.join(", ")));
     }
     if view {
@@ -160,7 +160,7 @@ pub(crate) fn format_compared_check(kind: &str, pieces: &[String]) -> String {
     }
     if kind == "==" {
         let mut lengths: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        lengths.reserve(pieces.iter().size_hint().0); for piece in pieces.iter() { lengths.push(format!("{}.len()", piece)); }
+        lengths.reserve_in(pieces.iter().size_hint().0, nikaia_std::block::place::Block); for piece in pieces.iter() { lengths.push_in(format!("{}.len()", piece), nikaia_std::block::place::Block); }
         return format!("__nikaia_t.len() == {} && {}.is_some()", nikaia_std::block::Text::from(lengths.join(" + ")), format_stripped("__nikaia_t", pieces, 0, "strip_prefix"));
     }
     if kind == "contains" {

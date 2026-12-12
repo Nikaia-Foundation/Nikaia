@@ -82,7 +82,7 @@ impl ProverScope {
         self.starts.remove(nikaia_std::index::as_text(&name));
         self.start_names.remove(nikaia_std::index::as_text(&name));
         let mut started: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for (bound, start) in self.start_names.iter() { if start == name { started.push(nikaia_std::block::Text::from(bound.to_string())); } }
+        for (bound, start) in self.start_names.iter() { if start == name { started.push_in(nikaia_std::block::Text::from(bound.to_string()), nikaia_std::block::place::Block); } }
         for bound in started.iter() {
             self.starts.remove(nikaia_std::index::as_text(&bound));
             self.start_names.remove(nikaia_std::index::as_text(&bound));
@@ -106,7 +106,7 @@ impl ProverScope {
         for (bound, alts) in self.summed.iter() {
             for alt in alts.iter() {
                 if arena.mentions(alt.guard, name) || arena.mentions(alt.value, name) || arena.mentions(alt.guard, &length) || arena.mentions(alt.value, &length) {
-                    gone.push(nikaia_std::block::Text::from(bound.to_string()));
+                    gone.push_in(nikaia_std::block::Text::from(bound.to_string()), nikaia_std::block::place::Block);
                     break;
                 }
             }
@@ -117,8 +117,8 @@ impl ProverScope {
         self.known_from.remove(nikaia_std::index::as_text(&name));
         if !self.held.is_empty() || !self.failed.is_empty() {
             let mut stale: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for (bound, facts) in self.held.iter() { if mentions_any(arena, facts, name, &length) { stale.push(nikaia_std::block::Text::from(bound.to_string())); } }
-            for (bound, facts) in self.failed.iter() { if mentions_any(arena, facts, name, &length) { stale.push(nikaia_std::block::Text::from(bound.to_string())); } }
+            for (bound, facts) in self.held.iter() { if mentions_any(arena, facts, name, &length) { stale.push_in(nikaia_std::block::Text::from(bound.to_string()), nikaia_std::block::place::Block); } }
+            for (bound, facts) in self.failed.iter() { if mentions_any(arena, facts, name, &length) { stale.push_in(nikaia_std::block::Text::from(bound.to_string()), nikaia_std::block::place::Block); } }
             for bound in stale.iter() {
                 self.held.remove(nikaia_std::index::as_text(&bound));
                 self.failed.remove(nikaia_std::index::as_text(&bound));

@@ -83,7 +83,7 @@ pub(crate) fn result_from_of_code(names: &winnow_grammar::InternerContext, ty: &
     #[allow(unused_mut)] let mut parameters: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;
     let mut at: i64 = 0;
-    shown.reserve(ty.generics.iter().size_hint().0); for parameter in ty.generics.iter() {
+    shown.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for parameter in ty.generics.iter() {
         let mut text = written_type(names, parameter);
         let written: Option<winnow_grammar::Symbol> = if ((at) as usize) < code.param_names.len() { *unsafe { nikaia_std::proven::read(&code.param_names, (at) as usize) } } else { None };
         match written {
@@ -91,10 +91,10 @@ pub(crate) fn result_from_of_code(names: &winnow_grammar::InternerContext, ty: &
             Some(symbol) => {
                 let name = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
                 text = format!("{}: {}", name, text);
-                parameters.push(name);
+                parameters.push_in(name, nikaia_std::block::place::Block);
             },
         }
-        shown.push(text);
+        shown.push_in(text, nikaia_std::block::place::Block);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let joined = nikaia_std::block::Text::from(shown.join(", "));

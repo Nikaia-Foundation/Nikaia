@@ -565,7 +565,7 @@ impl CheckState {
         let mut numbers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for value in values.iter() {
             let value = *value;
-            numbers.extend(self.open_numbers_in(world, value));
+            numbers.extend_in(self.open_numbers_in(world, value), nikaia_std::block::place::Block);
         }
         if numbers.is_empty() { return; }
         let head = self.open_root(*unsafe { nikaia_std::proven::read(&numbers, (0) as usize) });

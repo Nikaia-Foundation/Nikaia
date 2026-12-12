@@ -35,7 +35,7 @@ impl EmitState {
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let slots = slots;
         let mut at: i64 = 0;
         while ((at) as usize) < slots.len() {
-            parts.push(nikaia_std::block::Text::from(lifetime.to_string()));
+            parts.push_in(nikaia_std::block::Text::from(lifetime.to_string()), nikaia_std::block::place::Block);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         nikaia_std::block::Text::from(parts.join(", "))
@@ -391,7 +391,7 @@ impl EmitState {
 pub(crate) fn emit_sums_written(sums: &collections::BTreeMap<Vec<String>, String>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_>], used_here: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut declared: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    declared.reserve(units.iter().size_hint().0); for unit in units.iter() { declared.push(declared_errors(unit.words, unit.items)); }
+    declared.reserve_in(units.iter().size_hint().0, nikaia_std::block::place::Block); for unit in units.iter() { declared.push_in(declared_errors(unit.words, unit.items), nikaia_std::block::place::Block); }
     for (members, name) in sums.iter() {
         if units.len() < 2 {
             out.insert(nikaia_std::block::Text::from(name.to_string()));
@@ -422,7 +422,7 @@ pub(crate) fn sums_declared_here(world: &EmitWorld<'_, '_, '_, '_>) -> collectio
                 let mut owners: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(world.words.resolve(target.name).to_string())], nikaia_std::block::place::Turn);
                 match trait_name {
                     None => { },
-                    Some(named) => { owners.push(nikaia_std::block::Text::from(world.words.resolve(named).to_string())); },
+                    Some(named) => { owners.push_in(nikaia_std::block::Text::from(world.words.resolve(named).to_string()), nikaia_std::block::place::Turn); },
                 }
                 for method in methods.iter() {
                     match &method.node {

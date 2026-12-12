@@ -157,7 +157,7 @@ impl EmitState {
             if framed && i < last && (walk.async_rests.len() as i64) > base {
                 let line = emit_async_line(&walk.async_gates);
                 out.push(&format!("{}let __nikaia_rested_{} = std::boxed::Box::pin((async ||{} {{ let {} = nikaia_std::task::Waiting::within(&{});\n", inner_pad, frames.len() as i64, framing, line, line));
-                frames.push(base);
+                frames.push_in(base, nikaia_std::block::place::Block);
                 base = walk.async_rests.len() as i64;
             }
             i += 1;

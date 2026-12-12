@@ -199,7 +199,7 @@ pub(crate) fn check_arguments_named_for_positional(state: &CheckState, world: &C
     let declared = format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, keeps)));
     if (unsafe { nikaia_std::proven::add::<i64>(given.len() as i64, passed.len() as i64) }) != wanted.len() as i64 { return check_refusal("NK1101", span, message, vec![declared], Some(help)); }
     #[allow(unused_mut)] let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    texts.reserve(given.iter().size_hint().0); for value in given.iter() { texts.push(check_walked_written(value, world.words)); }
+    texts.reserve_in(given.iter().size_hint().0, nikaia_std::block::place::Block); for value in given.iter() { texts.push_in(check_walked_written(value, world.words), nikaia_std::block::place::Block); }
     let mut at = given.len() as i64;
     while at < wanted.len() as i64 {
         let mut found: i64 = -1;
@@ -209,7 +209,7 @@ pub(crate) fn check_arguments_named_for_positional(state: &CheckState, world: &C
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
         }
         if found < 0 { return check_refusal("NK1101", span, message, vec![declared], Some(help)); }
-        if found < state.flow.option_written.len() as i64 { texts.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&state.flow.option_written, (found) as usize) }).to_string())); } else { texts.push(String::from("…")); }
+        if found < state.flow.option_written.len() as i64 { texts.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&state.flow.option_written, (found) as usize) }).to_string()), nikaia_std::block::place::Block); } else { texts.push_in(String::from("…"), nikaia_std::block::place::Block); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let mut call: String = nikaia_std::block::Text::from(key.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut texts = texts;
@@ -228,7 +228,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let mut help: String = format!("Call it without arguments: `{}()`.", key);
         if !wanted.is_empty() {
             let mut takes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            takes.reserve(wanted.iter().size_hint().0); for (n, t) in wanted.iter() { takes.push(format!("`{}: {}`", n, t.shown())); }
+            takes.reserve_in(wanted.iter().size_hint().0, nikaia_std::block::place::Block); for (n, t) in wanted.iter() { takes.push_in(format!("`{}: {}`", n, t.shown()), nikaia_std::block::place::Block); }
             help = format!("It takes {}{}.", nikaia_std::block::Text::from(takes.join(", ")), a_root_is_one_of_two(&wanted));
         }
         if !passed.is_empty() {
@@ -323,7 +323,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if found_here.is_open() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
         if arms.is_empty() {
             let here: Option<&Expr> = if at < given.len() as i64 { Some(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) } else { None };
-            expanded.push(CheckArgument { at, arm: false, given: here, found: found_here });
+            expanded.push_in(CheckArgument { at, arm: false, given: here, found: found_here }, nikaia_std::block::place::Block);
             continue;
         }
         let no_number = at < wanted.len() as i64 && state.no_integer_is(world, &unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1);
@@ -333,7 +333,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
             let literal = matches!(check_peeled(tail), Expr::LitInt { .. });
-            if arm.ty.is_open() && literal && no_number { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: Ty::Named { name: String::from("i64"), args: vec![], view: false } }); } else { expanded.push(CheckArgument { at, arm: true, given: Some(tail), found: arm.ty.clone() }); }
+            if arm.ty.is_open() && literal && no_number { expanded.push_in(CheckArgument { at, arm: true, given: Some(tail), found: Ty::Named { name: String::from("i64"), args: vec![], view: false } }, nikaia_std::block::place::Block); } else { expanded.push_in(CheckArgument { at, arm: true, given: Some(tail), found: arm.ty.clone() }, nikaia_std::block::place::Block); }
         }
     }
     let own = world.own.functions.contains_key(nikaia_std::index::as_text(&key));

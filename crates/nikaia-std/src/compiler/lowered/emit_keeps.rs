@@ -56,14 +56,14 @@ impl EmitState {
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if plan.first == at {
-            if plan.frame_keep { lines.push(String::from("let __keep_frame = nikaia_std::tether::Keep::new();")); }
-            if plan.task_keep { lines.push(String::from("let __keep_task = std::sync::Arc::new(nikaia_std::tether::Keep::new());")); }
-            lines.reserve(plan.reads.iter().size_hint().0); for read in plan.reads.iter() {
+            if plan.frame_keep { lines.push_in(String::from("let __keep_frame = nikaia_std::tether::Keep::new();"), nikaia_std::block::place::Block); }
+            if plan.task_keep { lines.push_in(String::from("let __keep_task = std::sync::Arc::new(nikaia_std::tether::Keep::new());"), nikaia_std::block::place::Block); }
+            lines.reserve_in(plan.reads.iter().size_hint().0, nikaia_std::block::place::Block); for read in plan.reads.iter() {
                 let read = nikaia_std::num::value(read);
-                lines.push(format!("let __spare_{} = nikaia_std::tether::Spare::<nikaia_std::block::Text>::new();", read));
+                lines.push_in(format!("let __spare_{} = nikaia_std::tether::Spare::<nikaia_std::block::Text>::new();", read), nikaia_std::block::place::Block);
             }
         }
-        if plan.local_keeps.contains(&at) { lines.push(format!("let __keep_{} = nikaia_std::tether::Keep::new();", at)); }
+        if plan.local_keeps.contains(&at) { lines.push_in(format!("let __keep_{} = nikaia_std::tether::Keep::new();", at), nikaia_std::block::place::Block); }
         let mut element = false;
         for (_, keep) in plan.puts.iter() {
             let keep = *keep;
@@ -75,7 +75,7 @@ impl EmitState {
         }
         if element && emit_stream_pool(plan, at).is_none() {
             let handle = emit_keep_handle(&plan.count);
-            if plan.reads.contains(&at) { lines.push(format!("let __keep_{} = {}::new(nikaia_std::tether::Keep::returning(&__spare_{}));", at, handle, at)); } else { lines.push(format!("let __keep_{} = {}::new(nikaia_std::tether::Keep::new());", at, handle)); }
+            if plan.reads.contains(&at) { lines.push_in(format!("let __keep_{} = {}::new(nikaia_std::tether::Keep::returning(&__spare_{}));", at, handle, at), nikaia_std::block::place::Block); } else { lines.push_in(format!("let __keep_{} = {}::new(nikaia_std::tether::Keep::new());", at, handle), nikaia_std::block::place::Block); }
         }
         if lines.is_empty() { return None; }
         Some(nikaia_std::block::Text::from(lines.join(" ")))
@@ -428,7 +428,7 @@ impl EmitState {
         let mut at: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for field in fields.iter() {
             if !holds_view(&field.ty) && !self.names_borrowing(world, &field.ty) {
-                at.push(String::from("nikaia_std::tether::At::Found"));
+                at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block);
                 continue;
             }
             let mut named_here: Option<(i64, bool)> = match by_field.get(nikaia_std::index::as_text(&(world.words.resolve(field.name)))) {
@@ -441,12 +441,12 @@ impl EmitState {
             }
             let (buffer, sure) = nikaia_std::index::or(named_here, || (-2, false.into()));
             if buffer == -1 {
-                at.push(String::from("nikaia_std::tether::At::Copied(0)"));
+                at.push_in(String::from("nikaia_std::tether::At::Copied(0)"), nikaia_std::block::place::Block);
                 continue;
             }
             let mut keep: i64 = -1;
             if packed { keep = 0; } else { for k in 0..buffers.len() as i64 { if keep < 0 && *unsafe { nikaia_std::proven::read(&buffers, (k) as usize) } == buffer { keep = k; } } }
-            if buffer < 0 || keep < 0 { at.push(String::from("nikaia_std::tether::At::Found")); } else if sure { at.push(format!("nikaia_std::tether::At::In({}, __place_{})", keep, buffer)); } else { at.push(format!("nikaia_std::tether::At::Near({}, __place_{})", keep, buffer)); }
+            if buffer < 0 || keep < 0 { at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block); } else if sure { at.push_in(format!("nikaia_std::tether::At::In({}, __place_{})", keep, buffer), nikaia_std::block::place::Block); } else { at.push_in(format!("nikaia_std::tether::At::Near({}, __place_{})", keep, buffer), nikaia_std::block::place::Block); }
         }
         let joined = nikaia_std::block::Text::from(at.join(", "));
         Some(format!("[{}]", joined))
@@ -480,7 +480,7 @@ impl EmitState {
         let mut keep: i64 = -1;
         for k in 0..buffers.len() as i64 { if keep < 0 && *unsafe { nikaia_std::proven::read(&buffers, (k) as usize) } == buffer { keep = k; } }
         let mut at: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for field in fields.iter() { if world.words.resolve(field.name) != written || buffer < 0 || keep < 0 { at.push(String::from("nikaia_std::tether::At::Found")); } else if sure { at.push(format!("nikaia_std::tether::At::In({}, __place_{})", keep, buffer)); } else { at.push(format!("nikaia_std::tether::At::Near({}, __place_{})", keep, buffer)); } }
+        for field in fields.iter() { if world.words.resolve(field.name) != written || buffer < 0 || keep < 0 { at.push_in(String::from("nikaia_std::tether::At::Found"), nikaia_std::block::place::Block); } else if sure { at.push_in(format!("nikaia_std::tether::At::In({}, __place_{})", keep, buffer), nikaia_std::block::place::Block); } else { at.push_in(format!("nikaia_std::tether::At::Near({}, __place_{})", keep, buffer), nikaia_std::block::place::Block); } }
         let joined = nikaia_std::block::Text::from(at.join(", "));
         Some(format!("[{}]", joined))
     }

@@ -1,0 +1,42 @@
+// **A call that grows a placed list or text is told its place** (ADR-327
+// D19, #3587): where the checker placed a list or a text in the task's
+// block (D9) or its loop turn (D18), each later `push`, `reserve`,
+// `insert`, `extend`, `push_str`, `+=` and formatted append on its name,
+// in an arm too, and the room made before a loop that pushes, is lowered
+// to its `_in` form with `place::Block` or `place::Turn`, a type of no
+// size, so nothing of the place is kept in the value. A list grown
+// past many pages stays in the block: it fits a large budget and ends a
+// small one with `task::OverBudget`. A list field of a struct and the
+// lists a list holds were built outside (D9): no place is known for them,
+// their growth keeps the plain call, the address answers, and they grow
+// outside past the small budget.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = "struct One {}\n\nimpl task::Admission for One {\n\tfn decide(mut self, _load: task::Load) -> task::Decision sync {\n\t\treturn task::Decision { start: 1, budget: 65536 }\n\t}\n}\n\nstruct Roomy {}\n\nimpl task::Admission for Roomy {\n\tfn decide(mut self, _load: task::Load) -> task::Decision sync {\n\t\treturn task::Decision { start: 1, budget: 8388608 }\n\t}\n}\n\nstruct Row {\n\txs: Vec[i64],\n}\n\nfn grow(n: i64) -> i64 {\n\tlet mut xs: Vec[i64] = []\n\txs.reserve(8)\n\tfor i in 0..<n {\n\t\txs.push(i)\n\t}\n\txs.insert(0, -1)\n\txs.extend([1, 2, 3])\n\tmatch n % 2 {\n\t\t0 => xs.push(0),\n\t\telse => xs.push(1),\n\t}\n\tlet more = [4, 5, 6]\n\tfor v in more {\n\t\txs.push(v)\n\t}\n\tlet mut s = String()\n\tfor i in 0..<n {\n\t\ts.push_str(\"ab\")\n\t\ts.push('c')\n\t\ts += \"d\"\n\t\ts.push_str(f\"{i % 10}\")\n\t}\n\tlet mut turns = 0\n\tfor i in 0..<4 {\n\t\tlet mut t: Vec[i64] = []\n\t\tt.push(i)\n\t\tturns += t.len()\n\t}\n\treturn xs.len() + s.len() + turns\n}\n\nfn held(n: i64) -> i64 {\n\tlet mut r = Row { xs: [] }\n\tfor i in 0..<n {\n\t\tr.xs.push(i)\n\t}\n\tlet mut rows: Vec[Vec[i64]] = []\n\tlet mut first: Vec[i64] = []\n\tfirst.push(0)\n\trows.push(first)\n\trows.push([])\n\tfor i in 0..<n {\n\t\trows[0].push(i)\n\t\trows[1].push(i)\n\t}\n\treturn r.xs.len() + rows[0].len() + rows[1].len()\n}\n\nfn main() throws {\n\tlet roomy = async(admission: Roomy {}) grow(100000) catch { -1 }\n\tlet over = async(admission: One {}) grow(100000) catch {\n\t\tmatch error {\n\t\t\ttask::OverBudget => -2,\n\t\t\telse => -1,\n\t\t}\n\t}\n\tlet outside = async(admission: One {}) held(100000) catch {\n\t\tmatch error {\n\t\t\ttask::OverBudget => -2,\n\t\t\telse => -1,\n\t\t}\n\t}\n\tprintln(f\"in the block, past many pages: {roomy}\")\n\tprintln(f\"in the block, over budget is -2: {over}\")\n\tprintln(f\"a field and the elements, outside: {outside}\")\n}\n"
+	fs::write("p.nika", tmp, source)
+	let lowered = process::run(
+		toolchain(),
+		["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
+	)
+	if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
+	let rust = fs::read_to_string("p.rs", tmp)
+	for form in ["push_in(", "reserve_in(", "insert_in(", "extend_from_slice_in(", "push_str_in(", "write_fmt_in("] {
+		println(f"{form} {rust.split(f".{form}").count() - 1}")
+	}
+	println(f"told the block: {rust.split("nikaia_std::block::place::Block)").count() - 1}")
+	println(f"told the turn: {rust.split("nikaia_std::block::place::Turn)").count() - 1}")
+	println(f"the address answers: {rust.split("r.xs.push(i)").count() - 1 + rust.split(").push(i)").count() - 1}")
+	let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+	println(ran.stdout.trim())
+	println(ran.stderr.trim())
+}

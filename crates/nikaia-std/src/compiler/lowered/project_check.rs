@@ -4,66 +4,66 @@
 pub fn project_check_summary(findings: &[CheckFinding], violations: i64) -> String {
     let mut refused: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let refuted = project_check_count(findings, "NK1207");
-    if refuted > 0 { refused.push(format!("{} claim{} shown false", refuted, project_check_plural(refuted))); }
+    if refuted > 0 { refused.push_in(format!("{} claim{} shown false", refuted, project_check_plural(refuted)), nikaia_std::block::place::Block); }
     let types = project_check_count(findings, "NK1") - refuted;
-    if types > 0 { refused.push(format!("{} type error{}", types, project_check_plural(types))); }
+    if types > 0 { refused.push_in(format!("{} type error{}", types, project_check_plural(types)), nikaia_std::block::place::Block); }
     let reaching = project_check_count(findings, "NK2503");
-    if reaching > 0 { refused.push(format!("{} call{} that can reach a lock", reaching, project_check_plural(reaching))); }
+    if reaching > 0 { refused.push_in(format!("{} call{} that can reach a lock", reaching, project_check_plural(reaching)), nikaia_std::block::place::Block); }
     let undescribed = project_check_count(findings, "NK2504");
-    if undescribed > 0 { refused.push(format!("{} Rust crate{} nothing describes", undescribed, project_check_plural(undescribed))); }
+    if undescribed > 0 { refused.push_in(format!("{} Rust crate{} nothing describes", undescribed, project_check_plural(undescribed)), nikaia_std::block::place::Block); }
     let stale = project_check_count(findings, "NK2505");
-    if stale > 0 { refused.push(format!("{} description{} of a crate that has moved", stale, project_check_plural(stale))); }
+    if stale > 0 { refused.push_in(format!("{} description{} of a crate that has moved", stale, project_check_plural(stale)), nikaia_std::block::place::Block); }
     let unfollowed = project_check_count(findings, "NK2506");
-    if unfollowed > 0 { refused.push(format!("{} value{} handed to Rust that the compiler can't follow back", unfollowed, project_check_plural(unfollowed))); }
+    if unfollowed > 0 { refused.push_in(format!("{} value{} handed to Rust that the compiler can't follow back", unfollowed, project_check_plural(unfollowed)), nikaia_std::block::place::Block); }
     let clashing = project_check_count(findings, "NK2507");
-    if clashing > 0 { refused.push(format!("{} name{} both a Rust and a Nikaia module", clashing, project_check_plural(clashing))); }
+    if clashing > 0 { refused.push_in(format!("{} name{} both a Rust and a Nikaia module", clashing, project_check_plural(clashing)), nikaia_std::block::place::Block); }
     let published = project_check_count(findings, "NK2508");
-    if published > 0 { refused.push(format!("{} entr{} of the package's own Rust marked `pub = true`", published, if published == 1 { "y" } else { "ies" })); }
+    if published > 0 { refused.push_in(format!("{} entr{} of the package's own Rust marked `pub = true`", published, if published == 1 { "y" } else { "ies" }), nikaia_std::block::place::Block); }
     let crossings = project_check_count(findings, "NK25") - reaching - undescribed - stale - unfollowed - clashing - published;
-    if crossings > 0 { refused.push(format!("{} value{} that may not cross a thread", crossings, project_check_plural(crossings))); }
+    if crossings > 0 { refused.push_in(format!("{} value{} that may not cross a thread", crossings, project_check_plural(crossings)), nikaia_std::block::place::Block); }
     let aliases = project_check_count(findings, "NK2302");
-    if aliases > 0 { refused.push(format!("{} view{} kept past the call that was given it", aliases, project_check_plural(aliases))); }
+    if aliases > 0 { refused.push_in(format!("{} view{} kept past the call that was given it", aliases, project_check_plural(aliases)), nikaia_std::block::place::Block); }
     let changed_under = project_check_count(findings, "NK2305");
-    if changed_under > 0 { refused.push(format!("{} change{} to data a view still to be used may point into", changed_under, project_check_plural(changed_under))); }
+    if changed_under > 0 { refused.push_in(format!("{} change{} to data a view still to be used may point into", changed_under, project_check_plural(changed_under)), nikaia_std::block::place::Block); }
     let tethered = project_check_count(findings, "NK2303");
-    if tethered > 0 { refused.push(format!("{} view{} that would keep a buffer alive without a declaration saying so", tethered, project_check_plural(tethered))); }
+    if tethered > 0 { refused.push_in(format!("{} view{} that would keep a buffer alive without a declaration saying so", tethered, project_check_plural(tethered)), nikaia_std::block::place::Block); }
     let untethered = project_check_count(findings, "NK2304");
-    if untethered > 0 { refused.push(format!("{} buffer{} whose views have no one place to live", untethered, project_check_plural(untethered))); }
+    if untethered > 0 { refused.push_in(format!("{} buffer{} whose views have no one place to live", untethered, project_check_plural(untethered)), nikaia_std::block::place::Block); }
     let streamed = project_check_count(findings, "NK2308");
-    if streamed > 0 { refused.push(format!("{} view{} of a stream kept in a place that grows", streamed, project_check_plural(streamed))); }
+    if streamed > 0 { refused.push_in(format!("{} view{} of a stream kept in a place that grows", streamed, project_check_plural(streamed)), nikaia_std::block::place::Block); }
     let moved = project_check_count(findings, "NK2101");
-    if moved > 0 { refused.push(format!("{} value{} a task took with it", moved, project_check_plural(moved))); }
+    if moved > 0 { refused.push_in(format!("{} value{} a task took with it", moved, project_check_plural(moved)), nikaia_std::block::place::Block); }
     let together = project_check_count(findings, "NK2104");
     if together > 0 {
         let hole_84 = if together == 1 { "" } else { "es" };
-        refused.push(format!("{} branch{} that cannot run beside the others", together, hole_84));
+        refused.push_in(format!("{} branch{} that cannot run beside the others", together, hole_84), nikaia_std::block::place::Block);
     }
     let raced = project_check_count(findings, "NK2107");
-    if raced > 0 { refused.push(format!("{} name{} changed from code that runs at the same time as other code", raced, project_check_plural(raced))); }
+    if raced > 0 { refused.push_in(format!("{} name{} changed from code that runs at the same time as other code", raced, project_check_plural(raced)), nikaia_std::block::place::Block); }
     let tasks = project_check_count(findings, "NK21");
     let walked = project_check_count(findings, "NK2702");
     let lent_out = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match findings.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&f| { f.severity == CheckSeverity::Error && f.code == "NK2702" && f.message.contains("would take it out of") }) as i64; } __nikaia_count } } });
-    if lent_out > 0 { refused.push(format!("{} sequence{} used up out of a list", lent_out, project_check_plural(lent_out))); }
+    if lent_out > 0 { refused.push_in(format!("{} sequence{} used up out of a list", lent_out, project_check_plural(lent_out)), nikaia_std::block::place::Block); }
     let walked = walked - lent_out;
-    if walked > 0 { refused.push(format!("{} sequence{} walked a second time", walked, project_check_plural(walked))); }
+    if walked > 0 { refused.push_in(format!("{} sequence{} walked a second time", walked, project_check_plural(walked)), nikaia_std::block::place::Block); }
     let pausing = project_check_count(findings, "NK2202");
     let paused_in_a_door = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match findings.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&f| { f.severity == CheckSeverity::Error && f.code == "NK2202" && f.message.contains("holding a lock") }) as i64; } __nikaia_count } } });
-    if paused_in_a_door > 0 { refused.push(format!("{} pause{} with a lock held", paused_in_a_door, project_check_plural(paused_in_a_door))); }
+    if paused_in_a_door > 0 { refused.push_in(format!("{} pause{} with a lock held", paused_in_a_door, project_check_plural(paused_in_a_door)), nikaia_std::block::place::Block); }
     let pausing = pausing - paused_in_a_door;
     let pauses_forbidden = project_check_count(findings, "NK2209");
-    if pauses_forbidden > 0 { refused.push(format!("{} call{} that can pause where nothing may", pauses_forbidden, project_check_plural(pauses_forbidden))); }
+    if pauses_forbidden > 0 { refused.push_in(format!("{} call{} that can pause where nothing may", pauses_forbidden, project_check_plural(pauses_forbidden)), nikaia_std::block::place::Block); }
     let under_a_lock = project_check_count(findings, "NK2201");
-    if under_a_lock > 0 { refused.push(format!("{} read{} of a file with a lock held", under_a_lock, project_check_plural(under_a_lock))); }
+    if under_a_lock > 0 { refused.push_in(format!("{} read{} of a file with a lock held", under_a_lock, project_check_plural(under_a_lock)), nikaia_std::block::place::Block); }
     let rules = project_check_count(findings, "NK2605") + project_check_count(findings, "NK2701");
-    if rules > 0 { refused.push(format!("{} place{} that can fail without saying so", rules, project_check_plural(rules))); }
+    if rules > 0 { refused.push_in(format!("{} place{} that can fail without saying so", rules, project_check_plural(rules)), nikaia_std::block::place::Block); }
     let locks = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match vec!["NK2203", "NK2204", "NK2205", "NK2207", "NK2208"].iter() { __nikaia_cursor => { let mut __nikaia_sum: i64 = Default::default(); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |code| { project_check_count(findings, code) }); __nikaia_sum += __nikaia_item; } __nikaia_sum } } });
-    if locks > 0 { refused.push(format!("{} mistake{} with a lock", locks, project_check_plural(locks))); }
+    if locks > 0 { refused.push_in(format!("{} mistake{} with a lock", locks, project_check_plural(locks)), nikaia_std::block::place::Block); }
     let others = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match findings.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&f| { f.severity == CheckSeverity::Error }) as i64; } __nikaia_count } } }) - locks - rules - refuted - types - crossings - reaching - undescribed - stale - unfollowed - clashing - published - aliases - changed_under - tethered - untethered - streamed - tasks - walked - lent_out - pausing - paused_in_a_door - pauses_forbidden - under_a_lock;
-    if others > 0 { refused.push(format!("{} other error{}", others, project_check_plural(others))); }
+    if others > 0 { refused.push_in(format!("{} other error{}", others, project_check_plural(others)), nikaia_std::block::place::Block); }
     let may_not = violations + pausing;
     if may_not > 0 {
         let hole_118 = if may_not == 1 { "" } else { "s" };
-        refused.push(format!("{} call{} a `sync` function may not make", may_not, hole_118));
+        refused.push_in(format!("{} call{} a `sync` function may not make", may_not, hole_118), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(refused.join(", "))
 }
@@ -140,7 +140,7 @@ pub(crate) fn project_check_raw_sink_key(help: &str) -> (String, String) {
 pub(crate) fn project_check_raw_sink_allowed(help: &str, allow: &[String], package: &str) -> bool {
     let (key, source) = project_check_raw_sink_key(help);
     let mut keys: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(key.to_string())], nikaia_std::block::place::Block);
-    if key.starts_with("untrusted-paths-") && key != "untrusted-paths-anywhere" { keys.push(String::from("untrusted-paths-anywhere")); }
+    if key.starts_with("untrusted-paths-") && key != "untrusted-paths-anywhere" { keys.push_in(String::from("untrusted-paths-anywhere"), nikaia_std::block::place::Block); }
     for one in keys.iter() {
         let word = if package.is_empty() { nikaia_std::block::Text::from(one.to_string()) } else { format!("{}:{}", package, one) };
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match allow.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |given| { AsRef::<str>::as_ref(&(given)) == AsRef::<str>::as_ref(&(word)) || !source.is_empty() && ::core::convert::identity(match (AsRef::<str>::as_ref(&(given)), AsRef::<str>::as_ref(&(word)), AsRef::<str>::as_ref(&(source)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => __nikaia_t.len() == __nikaia_f0.len() + "=".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("=")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
@@ -265,7 +265,7 @@ pub fn project_check_explain<H: ProjectCheckExplainHost>(host: &H, comptime_aske
     if comptime_asked { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(host.unrolling_report()))), false, false)?; }
     let mut races: Option<String> = None;
     let mut each: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for kind in kinds.iter() { if kind.starts_with("races") { races = Some(nikaia_std::block::Text::from(kind.to_string())); } else { each.push(nikaia_std::block::Text::from(kind.to_string())); } }
+    for kind in kinds.iter() { if kind.starts_with("races") { races = Some(nikaia_std::block::Text::from(kind.to_string())); } else { each.push_in(nikaia_std::block::Text::from(kind.to_string()), nikaia_std::block::place::Block); } }
     let units = host.units();
     if !each.is_empty() {
         for at in 0..units {

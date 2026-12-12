@@ -172,7 +172,7 @@ pub(crate) fn check_holds_a_symbol(state: &CheckState, world: &CheckWorld<'_, '_
             let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
             if state.structs.contains_key(nikaia_std::index::as_text(&name)) {
                 let fields = match state.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(field.ty.clone()); }
+                parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for field in fields.iter() { parts.push_in(field.ty.clone(), nikaia_std::block::place::Block); }
             } else if state.enum_payloads.contains_key(nikaia_std::index::as_text(&name)) {
                 let held = match state.enum_payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 parts = held.copy_owned();
@@ -688,7 +688,7 @@ pub(crate) fn check_reflect_record(state: &mut CheckState, world: &CheckWorld<'_
     }, || check_reflect_kind(&state, ty).into());
     let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); parts.push(inner.clone()); },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); parts.push_in(inner.clone(), nikaia_std::block::place::Block); },
         Ty::Tuple(each) => { parts.extend(each.iter().cloned()); },
         Ty::Named { args, .. } => { if kind == "List" || kind == "Map" || kind == "Array" { parts.extend(args.iter().cloned()); } },
         _ => { },
@@ -830,12 +830,12 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         #[allow(unused_mut)] let mut bounds: Vec<String> = vec![];
         if case == "Struct" || case == "Enum" { bounds.push(nikaia_std::block::Text::from(case.to_string())); }
         let mut held: Vec<(String, Option<Vec<String>>)> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
-        held.reserve(names.iter().size_hint().0); for name in names.iter() {
+        held.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Turn); for name in names.iter() {
             if name == "_" { continue; }
-            held.push((nikaia_std::block::Text::from(name.to_string()), match state.type_parameters.get(nikaia_std::index::as_text(&name)) {
+            held.push_in((nikaia_std::block::Text::from(name.to_string()), match state.type_parameters.get(nikaia_std::index::as_text(&name)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }));
+            }), nikaia_std::block::place::Turn);
             state.type_parameters.insert(nikaia_std::block::Text::from(name.to_string()), bounds.copy_owned());
             state.walks_fields.insert(format!("$kind {}", name), nikaia_std::block::Text::from(name.to_string()));
         }

@@ -3,7 +3,7 @@
 
 pub fn changed_lines(ledger: &str, committed: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for line in committed.lines() { kept.push(nikaia_std::block::Text::from(line.to_string())); }
+    for line in committed.lines() { kept.push_in(nikaia_std::block::Text::from(line.to_string()), nikaia_std::block::place::Block); }
     #[allow(unused_mut)] let mut out: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut kept = kept;
     let mut entry: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut kept = kept; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     let mut named: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut kept = kept; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
@@ -38,7 +38,7 @@ pub fn differing_lines(expected: &str, produced: &str) -> String {
     for _i in 0..unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, 1) } {
         let mut row: Vec<i64> = vec![];
         for _j in 0..unsafe { nikaia_std::proven::add::<i64>(b.len() as i64, 1) } { row.push(0); }
-        common.push(row);
+        common.push_in(row, nikaia_std::block::place::Block);
     }
     let mut i = unsafe { nikaia_std::proven::sub::<i64>(a.len() as i64, 1) };
     while i >= 0 {
@@ -55,17 +55,17 @@ pub fn differing_lines(expected: &str, produced: &str) -> String {
     let mut y: i64 = 0;
     while ((x) as usize) < a.len() || ((y) as usize) < b.len() {
         if ((x) as usize) < a.len() && ((y) as usize) < b.len() && *unsafe { nikaia_std::proven::read(&a, (x) as usize) } == *unsafe { nikaia_std::proven::read(&b, (y) as usize) } {
-            marks.push(' ');
-            lines.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&a, (x) as usize) }).to_string()));
+            marks.push_in(' ', nikaia_std::block::place::Block);
+            lines.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&a, (x) as usize) }).to_string()), nikaia_std::block::place::Block);
             x = unsafe { nikaia_std::proven::add::<i64>(x, 1) };
             y = unsafe { nikaia_std::proven::add::<i64>(y, 1) };
         } else if ((y) as usize) < b.len() && (((x) as usize) == a.len() || *nikaia_std::index::get(nikaia_std::index::get(&common, (x) as usize), (unsafe { nikaia_std::proven::add::<i64>(y, 1) }) as usize) >= *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&common, (nikaia_std::proven::add::<i64>(x, 1)) as usize) }, (y) as usize)) {
-            marks.push('+');
-            lines.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&b, (y) as usize) }).to_string()));
+            marks.push_in('+', nikaia_std::block::place::Block);
+            lines.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&b, (y) as usize) }).to_string()), nikaia_std::block::place::Block);
             y = unsafe { nikaia_std::proven::add::<i64>(y, 1) };
         } else {
-            marks.push('-');
-            lines.push(nikaia_std::block::Text::from((*nikaia_std::index::get(&a, (x) as usize)).to_string()));
+            marks.push_in('-', nikaia_std::block::place::Block);
+            lines.push_in(nikaia_std::block::Text::from((*nikaia_std::index::get(&a, (x) as usize)).to_string()), nikaia_std::block::place::Block);
             x = unsafe { nikaia_std::proven::add::<i64>(x, 1) };
         }
     }

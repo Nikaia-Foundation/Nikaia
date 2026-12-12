@@ -75,7 +75,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if !args.is_empty() {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            written.reserve(args.iter().size_hint().0); for arg in args.iter() { written.push(arg.text()); }
+            written.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { written.push_in(arg.text(), nikaia_std::block::place::Block); }
             key = format!("{}[{}]", name, nikaia_std::block::Text::from(written.join(", ")));
         }
         if seen.contains(nikaia_std::index::as_text(&key)) { return true; }
@@ -140,7 +140,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if !args.is_empty() {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            written.reserve(args.iter().size_hint().0); for arg in args.iter() { written.push(arg.text()); }
+            written.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { written.push_in(arg.text(), nikaia_std::block::place::Block); }
             key = format!("{}[{}]", name, nikaia_std::block::Text::from(written.join(", ")));
         }
         if seen.contains(nikaia_std::index::as_text(&key)) { return true; }
@@ -292,8 +292,8 @@ pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, 
     let mut declared: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in here.items.iter() {
         match &item.node {
-            Item::Struct { name, .. } => { let name = *name; declared.push(here.text(name)); },
-            Item::Enum { name, .. } => { let name = *name; declared.push(here.text(name)); },
+            Item::Struct { name, .. } => { let name = *name; declared.push_in(here.text(name), nikaia_std::block::place::Block); },
+            Item::Enum { name, .. } => { let name = *name; declared.push_in(here.text(name), nikaia_std::block::place::Block); },
             _ => { },
         }
     }
@@ -306,7 +306,7 @@ pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, 
         let mut parts: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if asking.payloads.contains_key(nikaia_std::index::as_text(&name)) { parts = match asking.payloads.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue }.copy_owned(); } else if asking.structs.contains_key(nikaia_std::index::as_text(&name)) {
             let fields = match asking.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            parts.reserve(fields.iter().size_hint().0); for field in fields.iter() { parts.push(field.ty.clone()); }
+            parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Turn); for field in fields.iter() { parts.push_in(field.ty.clone(), nikaia_std::block::place::Turn); }
         }
         let mut compares = true;
         let mut totally = true;
@@ -479,10 +479,10 @@ pub(crate) fn compare_keys_with_no_order(asking: &CheckComparable<'_, '_, '_, '_
                     let note: String = String::from("A number, a `String`, a `bool`, a `scalar`, and a tuple, list or option of those have one. A float doesn't (`NaN`), a `struct` or an `enum` you declare isn't given one, and a type from a library has one only where its ledger says `orders = true`.");
                     refused.push(check_refusal("NK1247", span, format!("`{}` keeps its keys in order, and `{}` has no order.", last, key), vec![note], Some(String::from("Use a `HashMap` or `HashSet` where the order of the keys is not observable, or key by a text or a number that says what comes first."))));
                 }
-                stack.reserve(args.iter().size_hint().0); for arg in args.iter() { stack.push(arg.clone()); }
+                stack.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { stack.push_in(arg.clone(), nikaia_std::block::place::Block); }
             },
-            Ty::Tuple(ref parts) => { stack.reserve(parts.iter().size_hint().0); for part in parts.iter() { stack.push(part.clone()); } },
-            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); stack.push(inner.clone()); },
+            Ty::Tuple(ref parts) => { stack.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() { stack.push_in(part.clone(), nikaia_std::block::place::Block); } },
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); stack.push_in(inner.clone(), nikaia_std::block::place::Block); },
             _ => { },
         }
     }
@@ -498,10 +498,10 @@ pub(crate) fn compare_keys_that_do_not_hash(asking: &CheckComparable<'_, '_, '_,
             Ty::Named { ref name, ref args, .. } => {
                 let last = compare_base(name);
                 if (last == "HashMap" || last == "HashSet") && !args.is_empty() && !asking.hashes(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { refused.push(compare_unhashed_refusal(asking, &last, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span)); }
-                stack.reserve(args.iter().size_hint().0); for arg in args.iter() { stack.push(arg.clone()); }
+                stack.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { stack.push_in(arg.clone(), nikaia_std::block::place::Block); }
             },
-            Ty::Tuple(ref parts) => { stack.reserve(parts.iter().size_hint().0); for part in parts.iter() { stack.push(part.clone()); } },
-            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); stack.push(inner.clone()); },
+            Ty::Tuple(ref parts) => { stack.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() { stack.push_in(part.clone(), nikaia_std::block::place::Block); } },
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); stack.push_in(inner.clone(), nikaia_std::block::place::Block); },
             _ => { },
         }
     }

@@ -204,11 +204,11 @@ impl CheckState {
                     return Some(CheckCleanup { owner: found, fails, pauses });
                 }
                 held = args.copy_owned();
-                for field in self.fields_of_base(world, &base) { held.push(field); }
+                for field in self.fields_of_base(world, &base) { held.push_in(field, nikaia_std::block::place::Block); }
             },
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                held.push(inner.clone());
+                held.push_in(inner.clone(), nikaia_std::block::place::Block);
             },
             Ty::Tuple(ref parts) => { held = parts.copy_owned(); },
             _ => { return None; },

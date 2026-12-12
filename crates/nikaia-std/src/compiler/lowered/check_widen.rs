@@ -317,9 +317,9 @@ impl CheckState {
                 scan = unsafe { nikaia_std::proven::add::<i64>(scan, 1) };
             }
             if seen < 0 {
-                variables.push(nikaia_std::block::Text::from(variable.to_string()));
-                types.push(nikaia_std::block::Text::from(ty.to_string()));
-                places.push(here);
+                variables.push_in(nikaia_std::block::Text::from(variable.to_string()), nikaia_std::block::place::Block);
+                types.push_in(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::place::Block);
+                places.push_in(here, nikaia_std::block::place::Block);
                 continue;
             }
             let bound = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&types, (seen) as usize) }).to_string());

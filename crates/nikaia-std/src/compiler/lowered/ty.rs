@@ -186,7 +186,7 @@ pub(crate) fn named_text(name: &str, args: &[Ty], view: bool) -> String {
         let raw = handle_marker_set(unsafe { nikaia_std::proven::read(&args, (1) as usize) });
         if !raw.is_empty() {
             let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            names.reserve(raw.iter().size_hint().0); for error in raw.iter() { names.push(nikaia_std::block::Text::from(error.to_string())); }
+            names.reserve_in(raw.iter().size_hint().0, nikaia_std::block::place::Block); for error in raw.iter() { names.push_in(nikaia_std::block::Text::from(error.to_string()), nikaia_std::block::place::Block); }
             out.push_str(&format!(" throws {}", nikaia_std::block::Text::from(names.join(", "))));
         }
         return out;

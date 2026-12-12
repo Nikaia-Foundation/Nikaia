@@ -332,28 +332,28 @@ pub fn reuses_report(narrated: &collections::BTreeSet<(i64, String)>, source: &s
 pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTreeSet<String>, plans: &[BufferPlan], library: &Ledger) -> String {
     #[allow(unused_mut)] let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if !texts.is_empty() {
-        lines.push(String::from("text (declared `String`):\n"));
-        lines.reserve(texts.iter().size_hint().0); for line in texts.iter() { lines.push(format!("    {}\n", line)); }
+        lines.push_in(String::from("text (declared `String`):\n"), nikaia_std::block::place::Block);
+        lines.reserve_in(texts.iter().size_hint().0, nikaia_std::block::place::Block); for line in texts.iter() { lines.push_in(format!("    {}\n", line), nikaia_std::block::place::Block); }
     }
     let copying: Vec<&Ledger> = vec![library];
-    lines.reserve(ledger.functions.iter().size_hint().0); for (key, contract) in ledger.functions.iter() {
+    lines.reserve_in(ledger.functions.iter().size_hint().0, nikaia_std::block::place::Block); for (key, contract) in ledger.functions.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if contract.views.is_empty() || !here.contains(nikaia_std::index::as_text(&key)) { continue; }
-        lines.push(format!("{}:\n", key));
+        lines.push_in(format!("{}:\n", key), nikaia_std::block::place::Block);
         let mut lent: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if contract.signature.is_some() {
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut at: i64 = 0;
             for (name, ty) in signature.params.iter() {
-                if ty.is_a_view() || lends_in(contract, at, &copying) { lent.push(format!("`{}`", name)); }
+                if ty.is_a_view() || lends_in(contract, at, &copying) { lent.push_in(format!("`{}`", name), nikaia_std::block::place::Turn); }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         }
-        lines.reserve(contract.views.iter().size_hint().0); for held in contract.views.iter() {
+        lines.reserve_in(contract.views.iter().size_hint().0, nikaia_std::block::place::Block); for held in contract.views.iter() {
             let state = held.state.as_str();
             let mut from = String::from("");
             if state == "borrowed" && held.position == "<result>" && !lent.is_empty() { from = format!(" - from the caller's argument for {}", nikaia_std::block::Text::from(lent.join(", "))); }
-            lines.push(format!("    {} `{}`{}\n", padded(&state, 9), held.position, from));
+            lines.push_in(format!("    {} `{}`{}\n", padded(&state, 9), held.position, from), nikaia_std::block::place::Block);
         }
     }
     let mut handed: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
@@ -373,58 +373,58 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         }
         handed.insert(nikaia_std::block::Text::from(plan.key.to_string()), names);
     }
-    lines.reserve(plans.iter().size_hint().0); for plan in plans.iter() {
+    lines.reserve_in(plans.iter().size_hint().0, nikaia_std::block::place::Block); for plan in plans.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        said.reserve(plan.puts.iter().size_hint().0); for (at, keep) in plan.puts.iter() {
+        said.reserve_in(plan.puts.iter().size_hint().0, nikaia_std::block::place::Turn); for (at, keep) in plan.puts.iter() {
             let at = nikaia_std::num::value(at);let keep = *keep;
             let name = nikaia_std::index::or(buffer_named(plan, at), || "a buffer".into());
-            said.push(format!("    {} lives {}\n", name, keep_words(&keep)));
+            said.push_in(format!("    {} lives {}\n", name, keep_words(&keep)), nikaia_std::block::place::Turn);
         }
         for (id, keep) in plan.calls.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start(); let keep = *keep;
             let (_, callee) = id;
             if callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@") {
-                said.push(format!("    {} lives {}\n", an_argument(callee), keep_words(&keep)));
+                said.push_in(format!("    {} lives {}\n", an_argument(callee), keep_words(&keep)), nikaia_std::block::place::Turn);
                 continue;
             }
             #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let found = handed.get(nikaia_std::index::as_text(&callee)); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
             if found.is_some() {
                 let list = match found { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-                names.reserve(list.iter().size_hint().0); for one in list.iter() { names.push(nikaia_std::block::Text::from(one.to_string())); }
+                names.reserve_in(list.iter().size_hint().0, nikaia_std::block::place::Turn); for one in list.iter() { names.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Turn); }
             }
-            if lives_in_a_local_keep(&keep) && !names.is_empty() { said.push(format!("    {} lives in `{}`'s keep: handed back by `{}`\n", nikaia_std::block::Text::from(names.join(", ")), plan.key, callee)); } else { said.push(format!("    what `{}` reads lives {}\n", callee, keep_words(&keep))); }
+            if lives_in_a_local_keep(&keep) && !names.is_empty() { said.push_in(format!("    {} lives in `{}`'s keep: handed back by `{}`\n", nikaia_std::block::Text::from(names.join(", ")), plan.key, callee), nikaia_std::block::place::Turn); } else { said.push_in(format!("    what `{}` reads lives {}\n", callee, keep_words(&keep)), nikaia_std::block::place::Turn); }
         }
         for keeper in plan.element_keepers.iter() {
             if plan.struct_keepers.contains(nikaia_std::index::as_text(&keeper)) {
                 let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&keeper)), || 1);
                 let mut handles = String::from("a handle on the buffer it points into");
                 if width != 1 { handles = format!("a handle on each of the {} buffers it points into", width); }
-                said.push(format!("    `{}` holds each struct with {}\n", keeper, handles));
-            } else { said.push(format!("    `{}` holds each view with its own handle\n", keeper)); }
+                said.push_in(format!("    `{}` holds each struct with {}\n", keeper, handles), nikaia_std::block::place::Turn);
+            } else { said.push_in(format!("    `{}` holds each view with its own handle\n", keeper), nikaia_std::block::place::Turn); }
         }
         for at in counted_keeps(plan) {
             let name = nikaia_std::index::or(buffer_named(plan, at), || "a buffer".into());
             let mut pooled: Option<String> = None;
             for stream in plan.streams.iter() { if stream.at == at { pooled = Some(format!("`{}` over `{}()` is held in `std`'s pool, whose keeps `std` counts atomically", stream.binding, stream.callee)); } }
-            if pooled.is_some() { said.push(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(pooled.as_deref(), || ""))); } else if plan.count == Count::Plain { said.push(format!("    the keep of {} counts plainly: no view of it and no handle on it reaches another thread\n", name)); } else { said.push(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(plan.count_why.as_deref(), || "nothing proved it stays on its thread"))); }
+            if pooled.is_some() { said.push_in(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(pooled.as_deref(), || "")), nikaia_std::block::place::Turn); } else if plan.count == Count::Plain { said.push_in(format!("    the keep of {} counts plainly: no view of it and no handle on it reaches another thread\n", name), nikaia_std::block::place::Turn); } else { said.push_in(format!("    the keep of {} counts atomically: {}\n", name, nikaia_std::index::or(plan.count_why.as_deref(), || "nothing proved it stays on its thread")), nikaia_std::block::place::Turn); }
         }
         if said.is_empty() { continue; }
-        lines.push(format!("{} (keeps):\n", plan.key));
-        lines.reserve(said.iter().size_hint().0); for line in said.iter() { lines.push(nikaia_std::block::Text::from(line.to_string())); }
+        lines.push_in(format!("{} (keeps):\n", plan.key), nikaia_std::block::place::Block);
+        lines.reserve_in(said.iter().size_hint().0, nikaia_std::block::place::Block); for line in said.iter() { lines.push_in(nikaia_std::block::Text::from(line.to_string()), nikaia_std::block::place::Block); }
     }
-    lines.reserve(plans.iter().size_hint().0); for plan in plans.iter() {
+    lines.reserve_in(plans.iter().size_hint().0, nikaia_std::block::place::Block); for plan in plans.iter() {
         if plan.streams.is_empty() { continue; }
-        lines.push(format!("{} (stream):\n", plan.key));
-        lines.reserve(plan.streams.iter().size_hint().0); for one in plan.streams.iter() {
+        lines.push_in(format!("{} (stream):\n", plan.key), nikaia_std::block::place::Block);
+        lines.reserve_in(plan.streams.iter().size_hint().0, nikaia_std::block::place::Block); for one in plan.streams.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let mut counts: String = String::from("counts nothing");
             let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            named.reserve(one.counted.iter().size_hint().0); for place in one.counted.iter() { named.push(format!("`{}`", place)); }
-            named.reserve(one.channels.iter().size_hint().0); for channel in one.channels.iter() { named.push(format!("the channel `{}` sends on, {} on it and {} its receiver holds", channel.sender, channel.capacity, channel.held)); }
+            named.reserve_in(one.counted.iter().size_hint().0, nikaia_std::block::place::Turn); for place in one.counted.iter() { named.push_in(format!("`{}`", place), nikaia_std::block::place::Turn); }
+            named.reserve_in(one.channels.iter().size_hint().0, nikaia_std::block::place::Turn); for channel in one.channels.iter() { named.push_in(format!("the channel `{}` sends on, {} on it and {} its receiver holds", channel.sender, channel.capacity, channel.held), nikaia_std::block::place::Turn); }
             if !named.is_empty() { counts = format!("counts {}", nikaia_std::block::Text::from(named.join(", "))); }
-            lines.push(format!("    `{}` over `{}()` {}: a pool of {} buffers, {}\n", one.binding, one.callee, counts, one.pool, counting_words(&one.counting)));
+            lines.push_in(format!("    `{}` over `{}()` {}: a pool of {} buffers, {}\n", one.binding, one.callee, counts, one.pool, counting_words(&one.counting)), nikaia_std::block::place::Block);
         }
     }
     if lines.is_empty() { return String::from("no view in a signature here, so there is no state to solve.\n"); }

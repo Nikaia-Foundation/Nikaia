@@ -63,8 +63,8 @@ pub fn emit_tables_borrowing_structs_beside(words: &winnow_grammar::InternerCont
         }
         let at = match declared { Some(__nikaia_value) => __nikaia_value, None => continue };
         if emit_tables_any_holds(words, &types, outside) { borrowing.push(at); }
-        names.push(at);
-        fields_of.push(types);
+        names.push_in(at, nikaia_std::block::place::Block);
+        fields_of.push_in(types, nikaia_std::block::place::Block);
     }
     let mut changed = true;
     while changed {

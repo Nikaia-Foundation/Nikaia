@@ -515,7 +515,7 @@ pub(crate) fn vc_changes_in<'a>(stmt: &'a Stmt, at: &Span, views: &[VcView], ask
         let root = match call.root.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         let method = match call.callee.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if vc_methods_all(method, true, ask, &walk) {
-            changed.push((nikaia_std::block::Text::from(root.to_string()), nikaia_std::block::Text::from(call.path.to_string())));
+            changed.push_in((nikaia_std::block::Text::from(root.to_string()), nikaia_std::block::Text::from(call.path.to_string())), nikaia_std::block::place::Block);
             vc_receiver_lent(call, root, method, at, views, ask, walk);
         }
     }
@@ -533,14 +533,14 @@ pub(crate) fn vc_changes_in<'a>(stmt: &'a Stmt, at: &Span, views: &[VcView], ask
         if call.method {
             for index in 0..call.names.len() as i64 {
                 let name = match unsafe { nikaia_std::proven::read(&call.names, (index) as usize) }.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if vc_method_keeps(callee, index, ask, &walk) { handed.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(callee.to_string()))); }
+                if vc_method_keeps(callee, index, ask, &walk) { handed.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(callee.to_string())), nikaia_std::block::place::Block); }
             }
             continue;
         }
         let contract = match *nikaia_std::index::get(&ask.own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => continue } };
         for index in 0..call.names.len() as i64 {
             let name = match unsafe { nikaia_std::proven::read(&call.names, (index) as usize) }.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if vc_owns(contract, index) { handed.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(callee.to_string()))); }
+            if vc_owns(contract, index) { handed.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(callee.to_string())), nikaia_std::block::place::Block); }
         }
     }
     for (root, callee) in handed.iter() { if vc_first_viewing(views, root) >= 0 { vc_refuse_hand_over(root, callee, at, views, walk); } }
@@ -1245,7 +1245,7 @@ pub(crate) fn vc_refuse_move(root: &str, name: &str, head: &str, refusal: &TierR
             None => { },
             Some(callee) => {
                 let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                given.reserve(view.shown.iter().size_hint().0); for shown in view.shown.iter() { given.push(if shown == root { format!("{}.{}", name, part) } else { nikaia_std::block::Text::from(shown.to_string()) }); }
+                given.reserve_in(view.shown.iter().size_hint().0, nikaia_std::block::place::Block); for shown in view.shown.iter() { given.push_in(if shown == root { format!("{}.{}", name, part) } else { nikaia_std::block::Text::from(shown.to_string()) }, nikaia_std::block::place::Block); }
                 { use ::core::fmt::Write as _; let _ = help.write_fmt(format_args!(", then `{}({})`", callee, nikaia_std::block::Text::from(given.join(", ")))); };
             },
         }

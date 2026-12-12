@@ -110,13 +110,13 @@ impl SvAssumes {
         while ((i) as usize) < sources.len() {
             if *nikaia_std::index::get(&multipliers, (i) as usize) != 0 {
                 match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
-                    SvSrc::Lit(l) => { lits.push(l); },
+                    SvSrc::Lit(l) => { lits.push_in(l, nikaia_std::block::place::Block); },
                     SvSrc::Fact(id) => {
                         let at = id as i64;
                         if at >= self.seen.len() as i64 { return None; }
                         if *nikaia_std::index::get(&self.seen, nikaia_std::index::at(at)) != self.stamp {
                             { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
-                            queue.push(id);
+                            queue.push_in(id, nikaia_std::block::place::Block);
                         }
                     },
                 }
@@ -134,13 +134,13 @@ impl SvAssumes {
                     while ((j) as usize) < srcs.len() {
                         if *nikaia_std::index::get(&ms, (j) as usize) != 0 {
                             match *unsafe { nikaia_std::proven::read(&srcs, (j) as usize) } {
-                                SvSrc::Lit(l) => { lits.push(l); },
+                                SvSrc::Lit(l) => { lits.push_in(l, nikaia_std::block::place::Block); },
                                 SvSrc::Fact(id) => {
                                     let at = id as i64;
                                     if at >= self.seen.len() as i64 { return None; }
                                     if *nikaia_std::index::get(&self.seen, nikaia_std::index::at(at)) != self.stamp {
                                         { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
-                                        queue.push(id);
+                                        queue.push_in(id, nikaia_std::block::place::Block);
                                     }
                                 },
                             }
@@ -154,7 +154,7 @@ impl SvAssumes {
                     if at >= self.seen.len() as i64 { return None; }
                     if *nikaia_std::index::get(&self.seen, nikaia_std::index::at(at)) != self.stamp {
                         { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
-                        queue.push(id);
+                        queue.push_in(id, nikaia_std::block::place::Block);
                     }
                 },
                 SvStep::Extend(_, _, _) => { },

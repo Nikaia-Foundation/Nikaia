@@ -53,7 +53,7 @@ pub fn pause_chain(graph: &collections::BTreeMap<String, SyncReach>, holds: &col
             if graph.contains_key(nikaia_std::index::as_text(&callee)) && !held(holds, callee) && !seen.contains(nikaia_std::index::as_text(&callee)) {
                 seen.insert(nikaia_std::block::Text::from(callee.to_string()));
                 came_from.insert(nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::Text::from(at.to_string()));
-                queue.push(nikaia_std::block::Text::from(callee.to_string()));
+                queue.push_in(nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::place::Block);
             }
         }
     }
@@ -69,7 +69,7 @@ pub(crate) fn chain_back_to(came_from: &collections::BTreeMap<String, String>, a
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        backwards.push(nikaia_std::block::Text::from(back.to_string()));
+        backwards.push_in(nikaia_std::block::Text::from(back.to_string()), nikaia_std::block::place::Block);
     }
     let mut chain: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut backwards = backwards;
     let mut i = backwards.len() as i64;
@@ -516,11 +516,11 @@ pub(crate) fn promise_of(caller: &str, args: &[FnArg], body: &Block, is_sync: bo
         if declared.is_sync { allowed.insert(nikaia_std::block::Text::from(names.resolve(arg.name).to_string())); }
     }
     #[allow(unused_mut)] let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    named.reserve(sync_by.iter().size_hint().0); for one in sync_by.iter() {
+    named.reserve_in(sync_by.iter().size_hint().0, nikaia_std::block::place::Block); for one in sync_by.iter() {
         let one = *one;
         let parameter = nikaia_std::block::Text::from(names.resolve(one).to_string());
         allowed.insert(nikaia_std::block::Text::from(parameter.to_string()));
-        named.push(parameter);
+        named.push_in(parameter, nikaia_std::block::place::Block);
     }
     let mut kept: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for parameter in allowed.iter() { kept.insert(nikaia_std::block::Text::from(parameter.to_string()), false); }

@@ -1,0 +1,13 @@
+push_in( 8
+reserve_in( 2
+insert_in( 1
+extend_from_slice_in( 1
+push_str_in( 2
+write_fmt_in( 1
+told the block: 18
+told the turn: 2
+the address answers: 3
+in the block, past many pages: 600012
+in the block, over budget is -2: -2
+a field and the elements, outside: 300001
+

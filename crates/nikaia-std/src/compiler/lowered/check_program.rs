@@ -202,7 +202,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             let mut found = (*nikaia_std::index::get(&state.findings, nikaia_std::index::at(next))).clone();
             if !already.contains(&(nikaia_std::block::Text::from(found.code.to_string()), found.span.start)) {
                 found.notes.push(nikaia_std::block::Text::from(said.to_string()));
-                fresh.push(found);
+                fresh.push_in(found, nikaia_std::block::place::Turn);
             }
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         }
@@ -216,7 +216,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
 pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     check_program_copies_called(state, world);
     let mut instantiations: Vec<(String, String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    instantiations.reserve(state.facts.unrolled.iter().size_hint().0); for ((name, on), fields) in state.facts.unrolled.iter() { instantiations.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned())); }
+    instantiations.reserve_in(state.facts.unrolled.iter().size_hint().0, nikaia_std::block::place::Block); for ((name, on), fields) in state.facts.unrolled.iter() { instantiations.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned()), nikaia_std::block::place::Block); }
     for (name, on, fields) in instantiations.iter() {
         for item in world.here.items.iter() {
             match &item.node {
@@ -242,7 +242,7 @@ pub(crate) fn check_program_field_copies<H: CheckHost>(state: &mut CheckState, w
     loop {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut pending: Vec<(String, String, Vec<FieldContract>)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for ((name, on), fields) in state.facts.field_copies.iter() { if !walked.contains(&(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()))) { pending.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned())); } }
+        for ((name, on), fields) in state.facts.field_copies.iter() { if !walked.contains(&(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()))) { pending.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string()), fields.copy_owned()), nikaia_std::block::place::Turn); } }
         if pending.is_empty() { break; }
         for (name, on, fields) in pending.iter() {
             walked.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string())));
@@ -267,18 +267,18 @@ pub(crate) fn check_program_field_copies<H: CheckHost>(state: &mut CheckState, w
 // this was written - see `contracts::sync`.
 pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
     let mut pending: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    pending.reserve(state.facts.unrolled.iter().size_hint().0); for (key, _) in state.facts.unrolled.iter() { pending.push(key.clone()); }
+    pending.reserve_in(state.facts.unrolled.iter().size_hint().0, nikaia_std::block::place::Block); for (key, _) in state.facts.unrolled.iter() { pending.push_in(key.clone(), nikaia_std::block::place::Block); }
     while !pending.is_empty() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let next = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         let mut through: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for (caller, callee) in state.facts.copies_through.iter() { if *caller == next.0 { through.push(nikaia_std::block::Text::from(callee.to_string())); } }
+        for (caller, callee) in state.facts.copies_through.iter() { if *caller == next.0 { through.push_in(nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::place::Turn); } }
         for callee in through.iter() {
             let key: (String, String) = (nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::Text::from(next.1.to_string()));
             if !state.facts.unrolled.contains_key(&key) {
                 let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, &next.1), || vec![].into());
                 state.facts.unrolled.insert(key.clone(), fields);
-                pending.push(key);
+                pending.push_in(key, nikaia_std::block::place::Block);
             }
         }
         let reached = check_program_reached(&state, &next.1);
@@ -288,7 +288,7 @@ pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckW
                 if !state.facts.unrolled.contains_key(&key) {
                     let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, on), || vec![].into());
                     state.facts.unrolled.insert(key.clone(), fields);
-                    pending.push(key);
+                    pending.push_in(key, nikaia_std::block::place::Block);
                 }
             }
         }
@@ -307,11 +307,11 @@ pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> Vec<String>
         for part in nikaia_std::index::or(match state.facts.type_parts.get(nikaia_std::index::as_text(&next)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || vec![].into()) { queue.push(part); }
+        }, || vec![].into()) { queue.push_in(part, nikaia_std::block::place::Block); }
         for field in nikaia_std::index::or(match state.facts.type_fields.get(nikaia_std::index::as_text(&next)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || vec![].into()) { queue.push(check_reflect_written(&field.ty)); }
+        }, || vec![].into()) { queue.push_in(check_reflect_written(&field.ty), nikaia_std::block::place::Block); }
     }
     out
 }

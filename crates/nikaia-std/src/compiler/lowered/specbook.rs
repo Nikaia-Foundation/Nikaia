@@ -11,7 +11,7 @@ pub struct SpecBlock {
 
 pub fn blocks_in(text: &str) -> Vec<SpecBlock> {
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for line in text.split("\n") { lines.push(nikaia_std::block::Text::from(line.to_string())); }
+    for line in text.split("\n") { lines.push_in(nikaia_std::block::Text::from(line.to_string()), nikaia_std::block::place::Block); }
     let mut found: Vec<SpecBlock> = vec![];
     let mut at: i64 = 0;
     while at < lines.len() as i64 {
@@ -94,7 +94,7 @@ pub(crate) fn wrapped(body: &str) -> String {
 
 pub(crate) fn split_at_the_first_statement(code: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for line in code.trim_end().split("\n") { lines.push(nikaia_std::block::Text::from(line.to_string())); }
+    for line in code.trim_end().split("\n") { lines.push_in(nikaia_std::block::Text::from(line.to_string()), nikaia_std::block::place::Block); }
     let mut head: i64 = 0;
     let mut depth: i64 = 0;
     for at in 0..lines.len() as i64 {
@@ -196,9 +196,9 @@ pub fn specbook_report(lines: &[SpecLine]) -> String {
         let ordinal = nikaia_std::index::or(nth.get(nikaia_std::index::as_text(&v.file)), || 0) + 1;
         nth.insert(nikaia_std::block::Text::from(v.file.to_string()), ordinal);
         #[allow(unused_mut)] let mut notes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        if v.discusses_a_refusal { notes.push(String::from("about-a-refusal")); }
-        if v.sketch { notes.push(String::from("sketch")); }
-        if !v.codes.is_empty() { notes.push(nikaia_std::block::Text::from(v.codes.join(","))); }
+        if v.discusses_a_refusal { notes.push_in(String::from("about-a-refusal"), nikaia_std::block::place::Turn); }
+        if v.sketch { notes.push_in(String::from("sketch"), nikaia_std::block::place::Turn); }
+        if !v.codes.is_empty() { notes.push_in(nikaia_std::block::Text::from(v.codes.join(",")), nikaia_std::block::place::Turn); }
         let mut noted: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         if !notes.is_empty() { noted = format!(" [{}]", nikaia_std::block::Text::from(notes.join(" "))); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} #{} {} ({}){}  {}\n", v.file, ordinal, v.stage, v.reading, noted, opening(&v.code))); };

@@ -173,7 +173,7 @@ pub(crate) fn hex_of(n: i64) -> String {
     let mut backwards: Vec<scalar> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut rest = n;
     while rest > 0 {
-        backwards.push(*nikaia_std::index::get(&digits, nikaia_std::index::at(rest % 16)));
+        backwards.push_in(*nikaia_std::index::get(&digits, nikaia_std::index::at(rest % 16)), nikaia_std::block::place::Block);
         rest /= 16;
     }
     let mut out: String = String::from("");

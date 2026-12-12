@@ -530,7 +530,7 @@ impl EmitState {
         let mut read: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let boxed = boxed;
         for each in self.emit_holes_names_read(world, host, guard) {
             let name = escaped_name(&each);
-            if boxed.contains(&name) && !read.contains(&name) { read.push(name); }
+            if boxed.contains(&name) && !read.contains(&name) { read.push_in(name, nikaia_std::block::place::Block); }
         }
         let mut out: String = String::from("");
         for name in read.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("let {} = nikaia_std::boxed::peek(&{}); ", name, name)); }; }

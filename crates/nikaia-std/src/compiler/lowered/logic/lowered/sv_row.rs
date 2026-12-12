@@ -25,8 +25,8 @@ pub(crate) fn sv_row_of(terms: Vec<SvTerm>, constant: i64) -> Option<SvRow> {
         let t = *t;
         let last = unsafe { nikaia_std::proven::sub::<i64>(cols.len() as i64, 1) };
         if !cols.is_empty() && *unsafe { nikaia_std::proven::read(&cols, (last) as usize) } == t.col { { let __nikaia_stored = match (*unsafe { nikaia_std::proven::read(&ks, (last) as usize) }).checked_add(t.k) { Some(__nikaia_value) => __nikaia_value, None => return None }; unsafe { nikaia_std::proven::write(&mut ks, (last) as usize, __nikaia_stored) }; } } else {
-            cols.push(t.col);
-            ks.push(t.k);
+            cols.push_in(t.col, nikaia_std::block::place::Block);
+            ks.push_in(t.k, nikaia_std::block::place::Block);
         }
     }
     let mut row = SvRow { cols: Vec::with_capacity(nikaia_std::count::of(cols.len() as i64)), ks: Vec::with_capacity(nikaia_std::count::of(cols.len() as i64)), constant };

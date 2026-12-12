@@ -5,9 +5,9 @@ pub(crate) fn check_core_call_named(name: &str) -> Ty { Ty::Named { name: nikaia
 
 pub(crate) fn check_core_call_joined(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
+    parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
         let segment = *segment;
-        parts.push(format!("{}", world.words.resolve(segment)));
+        parts.push_in(format!("{}", world.words.resolve(segment)), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join("::"))
 }
@@ -325,7 +325,7 @@ pub(crate) fn check_core_call_from_given<H: CheckHost>(state: &CheckState, world
     let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if contract.signature.is_some() {
         let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return given };
-        params.reserve(signature.params.iter().size_hint().0); for (param, _) in signature.params.iter() { params.push(nikaia_std::block::Text::from(param.to_string())); }
+        params.reserve_in(signature.params.iter().size_hint().0, nikaia_std::block::place::Block); for (param, _) in signature.params.iter() { params.push_in(nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::place::Block); }
     }
     for error in contract.fails_with.iter() {
         if !throws_given(error) {
@@ -364,7 +364,7 @@ pub(crate) fn check_core_call_from_newly<H: CheckHost>(state: &mut CheckState, w
     let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if contract.signature.is_some() {
         let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-        params.reserve(signature.params.iter().size_hint().0); for (param, _) in signature.params.iter() { params.push(nikaia_std::block::Text::from(param.to_string())); }
+        params.reserve_in(signature.params.iter().size_hint().0, nikaia_std::block::place::Block); for (param, _) in signature.params.iter() { params.push_in(nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::place::Block); }
     }
     for error in contract.fails_with.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -381,8 +381,8 @@ pub(crate) fn check_core_call_from_newly<H: CheckHost>(state: &mut CheckState, w
         let mut stored = CheckStoredCode::empty();
         check_core_places_code_into(&state, world, host, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, &mut stored);
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        names.reserve(stored.free.iter().size_hint().0); for name in stored.free.iter() { names.push(nikaia_std::block::Text::from(name.to_string())); }
-        names.reserve(stored.resolved.iter().size_hint().0); for name in stored.resolved.iter() { names.push(nikaia_std::block::Text::from(name.to_string())); }
+        names.reserve_in(stored.free.iter().size_hint().0, nikaia_std::block::place::Turn); for name in stored.free.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); }
+        names.reserve_in(stored.resolved.iter().size_hint().0, nikaia_std::block::place::Turn); for name in stored.resolved.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); }
         for name in names.iter() {
             if world.newly_throws.contains_key(nikaia_std::index::as_text(&name)) {
                 let list = match world.newly_throws.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -585,7 +585,7 @@ pub(crate) fn check_core_call_a_method_by_its_path(state: &mut CheckState, world
         #[allow(unused_mut)] let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
             let arg = __nikaia_item; 
-            rest.push(check_walked_written(arg, world.words));
+            rest.push_in(check_walked_written(arg, world.words), nikaia_std::block::place::Block);
         } } } }
         let receiver = check_walked_written(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, world.words); #[allow(unused_mut, clippy::redundant_locals)] let mut rest = rest;
         help = format!("Write `{}.{}({})`.", receiver, method, nikaia_std::block::Text::from(rest.join(", ")));
@@ -1049,10 +1049,10 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     let mut written: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
     match index {
         Expr::Tuple(parts, _) => { written = parts.copy_owned(); },
-        _ => { written.push(index.clone()); },
+        _ => { written.push_in(index.clone(), nikaia_std::block::place::Block); },
     }
     let mut filled: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    filled.reserve(written.iter().size_hint().0); for arg in written.iter() { filled.push(check_core_type_argument(state, world, arg, &name, span)); }
+    filled.reserve_in(written.iter().size_hint().0, nikaia_std::block::place::Block); for arg in written.iter() { filled.push_in(check_core_type_argument(state, world, arg, &name, span), nikaia_std::block::place::Block); }
     let mut needed = false;
     let mut at: i64 = 0;
     for parameter in parameters.iter() {

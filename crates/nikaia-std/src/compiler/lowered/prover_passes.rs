@@ -93,7 +93,7 @@ pub(crate) fn same_sinks(now: &collections::BTreeMap<String, Vec<ParamSink>>, be
 #[inline(always)]
 pub(crate) fn strike_broken(state: &mut ProverState) {
     let mut broken: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    broken.reserve(state.broken.iter().size_hint().0); for one in state.broken.iter() { broken.push(one.clone()); }
+    broken.reserve_in(state.broken.iter().size_hint().0, nikaia_std::block::place::Block); for one in state.broken.iter() { broken.push_in(one.clone(), nikaia_std::block::place::Block); }
     let mut k = broken.len() as i64;
     while k > 0 {
         k = unsafe { nikaia_std::proven::sub::<i64>(k, 1) };
@@ -221,7 +221,7 @@ pub(crate) fn checked_through(checked: &collections::BTreeMap<String, i64>, carr
             seen.insert(next);
             continue;
         } };
-        todo.reserve(callers.iter().size_hint().0); for caller in callers.iter() { todo.push(nikaia_std::block::Text::from(caller.to_string())); }
+        todo.reserve_in(callers.iter().size_hint().0, nikaia_std::block::place::Block); for caller in callers.iter() { todo.push_in(nikaia_std::block::Text::from(caller.to_string()), nikaia_std::block::place::Block); }
         seen.insert(next);
     }
     total
@@ -231,11 +231,11 @@ pub(crate) fn hold_unreached(walk: &mut ProverWalk, program: &Program, words: &w
     let mut tests: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for item in program.items.iter() {
         match &item.node {
-            Item::Test { .. } => { tests.push((item.span.start as i64, item.span.end as i64)); },
-            Item::Bench { .. } => { tests.push((item.span.start as i64, item.span.end as i64)); },
+            Item::Test { .. } => { tests.push_in((item.span.start as i64, item.span.end as i64), nikaia_std::block::place::Block); },
+            Item::Bench { .. } => { tests.push_in((item.span.start as i64, item.span.end as i64), nikaia_std::block::place::Block); },
             Item::Fn { name, .. } => {
                 let name = *name;
-                if prover_a_test_function((prover_symbol_text((name).as_ref(), words)).as_deref()) { tests.push((item.span.start as i64, item.span.end as i64)); }
+                if prover_a_test_function((prover_symbol_text((name).as_ref(), words)).as_deref()) { tests.push_in((item.span.start as i64, item.span.end as i64), nikaia_std::block::place::Block); }
             },
             _ => { },
         }
