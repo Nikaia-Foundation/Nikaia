@@ -138,6 +138,14 @@ pub struct Block {
     /// How many chunks are runs of more than one segment, for a value over
     /// a segment, which only a walk of the chunks finds.
     turn_runs: Cell<usize>,
+    /// **Which segment numbers may be the block's** (#3596): a bit per hash
+    /// of each number its memory covers - the current segment, the parked
+    /// ones, the runs, the turn's space and its chunks - built again on
+    /// every cold path that changes them. A free or a growth asks the
+    /// address of every value it is not told the place of (D19), most of
+    /// them outside the block; a clear bit answers "outside" in a few
+    /// instructions, before any of the block's own checks.
+    held_filter: Cell<u64>,
 }
 
 /// **The region's own space** (ADR-327 D18): four D12 pages.
@@ -169,50 +177,13 @@ struct Chain {
     /// Runs of whole segments, one allocation each: where it starts and how
     /// many segments it is.
     runs: Vec<(*mut u8, usize)>,
-    /// **Which numbers may be the chain's** (#3596): a bit per hash of each
-    /// number in `numbered` or covered by a run, set as one comes in and
-    /// cleared with the last. A free or a growth asks the address of every
-    /// value it is not told the place of (D19), most of them outside; a
-    /// clear bit answers "not the chain's" in a few instructions, where the
-    /// look-up costs a hash and a walk over the runs. A bit may stay set
-    /// after its segment left: that only sends a pointer to the look-up.
-    filter: u64,
 }
 
-/// **The bit of `number` in [`Chain::filter`]**: the high six bits of the
-/// same multiplication [`Numbers`] hashes with.
+/// **The bit of `number` in [`Block::held_filter`]**: the high six bits of
+/// the same multiplication [`Numbers`] hashes with.
 #[inline(always)]
 fn filter_bit(number: usize) -> u64 {
     1 << ((number as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58)
-}
-
-impl Chain {
-    /// Whether `ptr` may be in a segment of the chain: false only where it
-    /// is not.
-    #[inline(always)]
-    fn may_hold(&self, ptr: *mut u8) -> bool {
-        self.filter & filter_bit(number(ptr)) != 0
-    }
-
-    /// Set the bits of every number from `start` over `bytes` bytes.
-    fn admit(&mut self, start: *mut u8, bytes: usize) {
-        let first = number(start);
-        let last = start.addr().saturating_add(bytes.max(1) - 1) / BLOCK;
-        if last - first >= 64 {
-            self.filter = u64::MAX;
-            return;
-        }
-        for n in first..=last {
-            self.filter |= filter_bit(n);
-        }
-    }
-
-    /// Clear the filter once the chain holds nothing.
-    fn settle_filter(&mut self) {
-        if self.numbered.is_empty() && self.runs.is_empty() {
-            self.filter = 0;
-        }
-    }
 }
 
 /// **A hash of a segment's number**: one multiplication, whose high bits the
@@ -390,7 +361,6 @@ impl Block {
                 parked: Vec::new(),
                 numbered: HashMap::default(),
                 runs: Vec::new(),
-                filter: 0,
             }),
             outside: Cell::new(0),
             turn_base: Cell::new(std::ptr::null_mut()),
@@ -403,6 +373,7 @@ impl Block {
             chunks: UnsafeCell::new(Vec::new()),
             turn_numbered: UnsafeCell::new(HashSet::default()),
             turn_runs: Cell::new(0),
+            held_filter: Cell::new(0),
         }
     }
 
@@ -578,6 +549,7 @@ impl Block {
             return None;
         }
         self.start.set(memory);
+        self.refilter();
         self.free.set(ALL & !1);
         self.current.set(0);
         self.offset.set(0);
@@ -677,7 +649,6 @@ impl Block {
                     }
                     chain.extra += 1;
                     chain.numbered.insert(number(memory), chain.parked.len());
-                    chain.filter |= filter_bit(number(memory));
                     chain.parked.push(Parked {
                         start: memory,
                         free: ALL & !1,
@@ -696,8 +667,8 @@ impl Block {
             chain
                 .numbered
                 .insert(number(chain.parked[index].start), index);
-            chain.filter |= filter_bit(number(chain.parked[index].start));
         }
+        self.refilter();
         self.take(size, align)
     }
 
@@ -758,16 +729,60 @@ impl Block {
         SEGMENTS.fetch_add(segments, Ordering::Relaxed);
         chain.extra += segments;
         chain.runs.push((memory, segments));
-        chain.admit(memory, segments * BLOCK);
+        self.refilter();
         Some(memory)
+    }
+
+    /// **Whether `ptr` may be the block's** (#3596): false only where it is
+    /// in none of its segments, its turn's space or its chunks.
+    #[inline(always)]
+    fn may_hold(&self, ptr: *mut u8) -> bool {
+        self.held_filter.get() & filter_bit(number(ptr)) != 0
+    }
+
+    /// Build [`Block::held_filter`] again from what the block holds now:
+    /// every cold path that takes or gives back a segment, a chunk or the
+    /// turn's space ends here.
+    #[cold]
+    #[inline(never)]
+    fn refilter(&self) {
+        fn admit(filter: &mut u64, start: *mut u8, bytes: usize) {
+            if start.is_null() {
+                return;
+            }
+            let first = number(start);
+            let last = start.addr().saturating_add(bytes.max(1) - 1) / BLOCK;
+            if last - first >= 64 {
+                *filter = u64::MAX;
+                return;
+            }
+            for n in first..=last {
+                *filter |= filter_bit(n);
+            }
+        }
+        let mut filter = 0;
+        admit(&mut filter, self.start.get(), BLOCK);
+        admit(&mut filter, self.turn_space.get(), TURN);
+        // SAFETY: as in `next`; only read, and no other borrow lives.
+        let chain = unsafe { &*self.chain.get() };
+        for parked in &chain.parked {
+            admit(&mut filter, parked.start, BLOCK);
+        }
+        for &(start, segments) in &chain.runs {
+            admit(&mut filter, start, segments * BLOCK);
+        }
+        // SAFETY: as in `chunk`; only read.
+        for &(start, segments) in unsafe { &*self.chunks.get() } {
+            admit(&mut filter, start, segments * BLOCK);
+        }
+        self.held_filter.set(filter);
     }
 
     /// Whether `ptr` is in a segment of the chain beyond the current one.
     #[inline(always)]
     fn chained(&self, ptr: *mut u8) -> bool {
         // SAFETY: as in `next`; only read.
-        let may = unsafe { (*self.chain.get()).may_hold(ptr) };
-        may && self.in_chain(ptr)
+        self.may_hold(ptr) && self.in_chain(ptr)
     }
 
     #[cold]
@@ -789,8 +804,7 @@ impl Block {
     #[inline]
     fn give_if_chained(&self, ptr: *mut u8, size: usize) -> bool {
         // SAFETY: as in `next`; only read.
-        let may = unsafe { (*self.chain.get()).may_hold(ptr) };
-        may && self.give_chained(ptr, size)
+        self.may_hold(ptr) && self.give_chained(ptr, size)
     }
 
     /// [`Block::give_if_chained`] where the chain holds more than the current
@@ -806,7 +820,7 @@ impl Block {
             unsafe { System.dealloc(start, run_layout(segments)) };
             SEGMENTS.fetch_sub(segments, Ordering::Relaxed);
             chain.extra -= segments;
-            chain.settle_filter();
+            self.refilter();
             return true;
         }
         let Some(&at) = chain.numbered.get(&number(ptr)) else {
@@ -820,8 +834,8 @@ impl Block {
                 chain.numbered.insert(number(moved.start), at);
             }
             chain.extra -= 1;
-            chain.settle_filter();
             hand_back(emptied.start);
+            self.refilter();
         }
         true
     }
@@ -996,6 +1010,7 @@ impl Block {
             }
         }
         self.turn_chunks.set(self.turn_chunks.get() + 1);
+        self.refilter();
         Some(memory)
     }
 
@@ -1080,6 +1095,7 @@ impl Block {
         let space = unsafe { System.alloc(TURN_LAYOUT) };
         if !space.is_null() {
             self.turn_space.set(space);
+            self.refilter();
         }
     }
 
@@ -1130,6 +1146,7 @@ impl Block {
             give_chunk(start, segments);
         }
         self.turn_chunks.set(keep);
+        self.refilter();
     }
 
     /// Grow the region cut at `ptr` from `old` to `new` bytes: in place where
@@ -1499,7 +1516,10 @@ impl Where {
     #[inline(always)]
     pub fn holds(self, ptr: *mut u8) -> bool {
         self.block().is_some_and(|block| {
-            (self == Where::Turn && block.in_turn(ptr)) || block.ours(ptr) || block.chained(ptr)
+            block.may_hold(ptr)
+                && ((self == Where::Turn && block.in_turn(ptr))
+                    || block.ours(ptr)
+                    || block.chained(ptr))
         })
     }
 
@@ -1509,6 +1529,7 @@ impl Where {
     pub fn of_address(ptr: *const u8) -> Where {
         let at = ptr.cast_mut();
         match current() {
+            Some(block) if !block.may_hold(at) => Where::Outside,
             Some(block) if block.in_turn(at) => Where::Turn,
             Some(block) if block.ours(at) || block.chained(at) => Where::Block,
             _ => Where::Outside,
@@ -1610,6 +1631,9 @@ unsafe impl Allocator for Where {
     unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
         let at = ptr.as_ptr();
         match self.block() {
+            // Not the block's: the global allocator's (#3596).
+            // SAFETY: not a block's, so the global allocator's.
+            Some(block) if !block.may_hold(at) => unsafe { Global.deallocate(ptr, layout) },
             // A cut of the turn region goes with its turn (D18).
             Some(block) if *self == Where::Turn && block.in_turn(at) => {}
             Some(block) if block.ours(at) => {
@@ -1632,6 +1656,13 @@ unsafe impl Allocator for Where {
         new: Layout,
     ) -> Result<NonNull<[u8]>, AllocError> {
         let at = ptr.as_ptr();
+        // Not the block's: the global allocator's (#3596), before any of the
+        // block's own checks.
+        if !self.block().is_some_and(|block| block.may_hold(at)) {
+            // SAFETY: the caller keeps `grow`'s contract, and the memory is
+            // not a block's.
+            return unsafe { Global.grow(ptr, old, new) };
+        }
         if *self == Where::Turn
             && let Some(block) = self.block().filter(|block| block.in_turn(at))
         {
