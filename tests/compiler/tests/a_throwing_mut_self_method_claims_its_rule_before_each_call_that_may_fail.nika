@@ -1,5 +1,5 @@
 // A method that changes `self` and `throws` claims its type's rule before
-// each call that may fail (ADR-369 D2, #3425): a caller that catches the
+// each call that may fail (ADR-369 D2, #3425, #2518): a caller that catches the
 // failure holds a value whose rule holds, so the rule is a fact at every
 // entry (D3) and `self.slots[3]` in `last` is proved. A claim before a call
 // that cannot fail is dropped.
