@@ -728,6 +728,15 @@ fn prover_function(
 					)
 				}
 			}
+			// **A parameter a caller fills with data from outside**
+			// (ADR-prover-refusals-v1 D6, #1778) is outside data in the body,
+			// named by the source the caller handed.
+			let entered = walk.state.outside.entered.get(key ?? "")?.clone()
+				?? collections::BTreeMap()
+			for (param, source) in entered {
+				scope.tainted.insert(param.clone())
+				scope.sources.insert(param.clone(), f"{outside_entered_mark()}{source}")
+			}
 			let mut unchanged: collections::BTreeSet[String] = collections::BTreeSet()
 			for arg in args {
 				if !arg.mutable {
@@ -910,7 +919,12 @@ fn prover_block(
 			prover_carry_fills(scope, carried_fills)
 			carried_kept = carried == scope.carried && carried_from == scope.carried_from
 		}
-		raw_sink_option_list(walk, stmt.node, scope, words, library, holes_of, ask, written_of)
+		if prover_handed_any(scope) {
+			let own = prover_unentered(scope)
+			raw_sink_option_list(walk, stmt.node, own, words, library, holes_of, ask, written_of)
+		} else {
+			raw_sink_option_list(walk, stmt.node, scope, words, library, holes_of, ask, written_of)
+		}
 		if prover_stmt(
 			walk,
 			stmt,
@@ -3262,16 +3276,30 @@ fn prover_carry_fills(mut scope: ProverScope, fills: ref collections::BTreeMap[S
 /// **A whole-number element is a whole number** (ADR-prover-refusals-v1 D7, #2393): `for
 /// j in at` over a `Vec[i64]` reads `j`, so a guard `j < xs.len()` proves
 /// `xs[j]`; nothing pins its value more, and an unsigned one is not negative.
+/// A narrow one is within its type (#1778): a byte of `s.bytes()` is at most
+/// 255, so `digits[b / 16]` on sixteen digits is proved. An `i64`'s and a
+/// `u64`'s window is no such range (`prover_proof_window`).
 fn prover_whole_element(
 	mut walk: ProverWalk,
 	mut inner: ProverScope,
 	name: ref String,
-	unsigned: bool,
+	ty: ref String,
 ) {
 	inner.ints.insert(name.clone())
 	inner.loose.insert(name.clone())
-	if unsigned {
+	if ty.starts_with("u") {
 		inner.not_negative(walk.arena, name)
+	}
+	if prover_proof_window(ty) != "" {
+		return
+	}
+	let (lo, hi) = prover_stated_range(ty) ?? return
+	let n = walk.arena.var(name)
+	let low = walk.arena.int(lo)
+	inner.facts.push(walk.arena.le(low, n))
+	if hi != null {
+		let high = walk.arena.int(hi ?? 0)
+		inner.facts.push(walk.arena.le(n, high))
 	}
 }
 
@@ -3529,15 +3557,10 @@ fn prover_for(
 					inner.has_length(walk.arena, words.resolve(bindings[0]), null)
 				} else if is_whole_number(element) {
 					// A range's counter is stated below, with its bounds.
-					let unsigned = element.starts_with("u")
+					let ty = element.clone()
 					match iter {
 						Expr::Range { .. } => {},
-						else => prover_whole_element(
-							walk,
-							inner,
-							words.resolve(bindings[0]),
-							unsigned,
-						),
+						else => prover_whole_element(walk, inner, words.resolve(bindings[0]), ty),
 					}
 				} else {
 					// **A struct element has its fields' names** (ADR-prover-refusals-v1
@@ -5605,21 +5628,40 @@ fn prover_calls_in(
 					written_of,
 					condition,
 				)
-				prover_raw_sink(
-					walk,
-					callee ?? "",
-					args,
-					config,
-					span,
-					scope,
-					at,
-					program,
-					words,
-					library,
-					holes_of,
-					ask,
-					written_of,
-				)
+				if prover_handed_any(scope) {
+					let own = prover_unentered(scope)
+					prover_raw_sink(
+						walk,
+						callee ?? "",
+						args,
+						config,
+						span,
+						own,
+						at,
+						program,
+						words,
+						library,
+						holes_of,
+						ask,
+						written_of,
+					)
+				} else {
+					prover_raw_sink(
+						walk,
+						callee ?? "",
+						args,
+						config,
+						span,
+						scope,
+						at,
+						program,
+						words,
+						library,
+						holes_of,
+						ask,
+						written_of,
+					)
+				}
 			}
 		},
 		else => {},
@@ -6529,25 +6571,29 @@ fn prover_unwritten_check(
 				},
 				else => {},
 			}
-			if from_outside(index, scope.tainted, words, library, walk.state, holes_of) {
-				if !walk.state.collecting {
-					prover_outside_index(
-						walk,
-						expr,
-						base,
-						index,
-						span,
-						scope,
-						words,
-						library,
-						holes_of,
-						ask,
-						model,
-						written_of,
-					)
+			// An index on a parameter a caller filled with outside data is
+			// asked at that call where its bound can be carried there
+			// (ADR-prover-refusals-v1 D6, #1778); else it is this one's.
+			if from_outside(index, scope.tainted, words, library, walk.state, holes_of)
+				&& !prover_entered_carried(walk, base, index, scope, at, words) {
+					if !walk.state.collecting {
+						prover_outside_index(
+							walk,
+							expr,
+							base,
+							index,
+							span,
+							scope,
+							words,
+							library,
+							holes_of,
+							ask,
+							model,
+							written_of,
+						)
+					}
+					return
 				}
-				return
-			}
 			match index {
 				Expr::Range { .. } => return,
 				else => {},
@@ -6637,6 +6683,7 @@ fn prover_unwritten_check(
 										holes_of,
 										ask,
 										written_of,
+										at,
 									)
 								} else {
 									prover_outside_operation(
@@ -6652,6 +6699,7 @@ fn prover_unwritten_check(
 										holes_of,
 										ask,
 										written_of,
+										at,
 									)
 								}
 							}
@@ -6701,6 +6749,7 @@ fn prover_unwritten_check(
 						holes_of,
 						ask,
 						written_of,
+						at,
 					)
 				}
 			let d = lin_term(
@@ -6748,6 +6797,58 @@ fn prover_unwritten_check(
 		},
 		else => {},
 	}
+}
+
+/// **Whether an index's bound is its callers'** (ADR-prover-refusals-v1 D6,
+/// #1778): in a function a caller hands data from outside, a bound that can
+/// be carried back to the entry over the parameters is asked at each call,
+/// with the call's arguments, as an unwritten check; only one that cannot is
+/// refused where it stands.
+fn prover_entered_carried(
+	mut walk: ProverWalk,
+	base: ref Expr,
+	index: ref Expr,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	if !walk.state.outside.entered.contains_key(at.function ?? "") {
+		return false
+	}
+	match index {
+		Expr::Range { .. } => return false,
+		else => {},
+	}
+	let i = lin_term(
+		index,
+		words,
+		fn(name) { scope.ints.contains(name) },
+		fn(name) { prover_pinned(walk.state.pinned, scope, name) },
+		walk.arena.nodes,
+	)
+		?? return false
+	let n = prover_length_of(walk, base, scope, words) ?? return false
+	let zero = walk.arena.int(0)
+	let from = walk.arena.le(zero, i)
+	let below = walk.arena.lt(i, n)
+	let goal = walk.arena.and([from, below])
+	return prover_goal_carried(walk, goal, scope, at)
+}
+
+/// **A goal of an entered function its callers are asked** (#1778): one
+/// stated over the parameters, a precondition or a claim at entry, which
+/// the call carries to the caller; the callee does not ask it again.
+fn prover_goal_carried(
+	mut walk: ProverWalk,
+	goal: i64,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
+) -> bool {
+	if !walk.state.outside.entered.contains_key(at.function ?? "") {
+		return false
+	}
+	return scope.precondition_at(walk.arena, goal, at.params) != null
+		|| scope.claim_at_entry(walk.arena, goal, at.params) != null
 }
 
 /// **An index that data from outside the program reaches is proved, or the
@@ -6830,7 +6931,7 @@ fn prover_outside_index(
 		},
 	}
 	let first = prover_outside_name(walk, goal, index, scope, words, written_of)
-	let source = outside_source(
+	let source = outside_unmarked(outside_source(
 		index,
 		scope.tainted,
 		scope.sources,
@@ -6838,7 +6939,7 @@ fn prover_outside_index(
 		library,
 		walk.state,
 		holes_of,
-	)
+	))
 	if goal != null && prover_proves_here(walk, goal ?? 0, scope, ask) {
 		prover_outside_record(
 			walk,
@@ -6896,6 +6997,33 @@ fn prover_outside_index(
 		warning: false,
 		labels: [],
 	})
+}
+
+/// **Whether a caller handed a name of this scope its outside data**
+/// (#1778): one whose source carries `outside_entered_mark`.
+fn prover_handed_any(scope: ref ProverScope) -> bool sync {
+	let mark = outside_entered_mark()
+	for (name, source) in scope.sources {
+		if source.starts_with(mark) && scope.tainted.contains(name) {
+			return true
+		}
+	}
+	return false
+}
+
+/// **The scope the raw sinks read** (ADR-raw-sinks-1, #1778): without the
+/// names whose outside data a caller handed, which the sink's own check at
+/// the call asks (`raw_sink_carried_param`); only the bounds ask them in
+/// the callee (ADR-prover-refusals-v1 D6).
+fn prover_unentered(scope: ref ProverScope) -> ProverScope sync {
+	let mark = outside_entered_mark()
+	let mut own = scope.clone()
+	for (name, source) in scope.sources {
+		if source.starts_with(mark) {
+			own.tainted.remove(name)
+		}
+	}
+	return own
 }
 
 /// **Data from outside at a raw sink** (ADR-raw-sinks-1 D2, D3, D10, D11,
@@ -9971,9 +10099,13 @@ fn prover_outside_operation(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	written_of: fn(ref Expr) -> String sync,
+	at: ref ProverWhere,
 ) {
+	if goal != null && prover_goal_carried(walk, goal ?? 0, scope, at) {
+		return
+	}
 	let first = prover_outside_name(walk, goal, reached, scope, words, written_of)
-	let source = outside_source(
+	let source = outside_unmarked(outside_source(
 		reached,
 		scope.tainted,
 		scope.sources,
@@ -9981,7 +10113,7 @@ fn prover_outside_operation(
 		library,
 		walk.state,
 		holes_of,
-	)
+	))
 	if goal != null && prover_proves_here(walk, goal ?? 0, scope, ask) {
 		prover_outside_record(
 			walk,
@@ -11194,6 +11326,7 @@ fn prover_a_call(
 				all,
 				span,
 				scope,
+				at,
 				words,
 				ask,
 				model,
@@ -11445,7 +11578,7 @@ fn prover_a_method_call(
 			model,
 		)
 	} else if walk.findings.len() == told {
-		prover_unwritten_call(walk, callee, params, all, span, scope, words, ask, model)
+		prover_unwritten_call(walk, callee, params, all, span, scope, at, words, ask, model)
 	}
 }
 
@@ -11579,7 +11712,7 @@ fn prover_a_call_on(
 			model,
 		)
 	} else if walk.findings.len() == told {
-		prover_unwritten_call(walk, callee, params, all, span, scope, words, ask, model)
+		prover_unwritten_call(walk, callee, params, all, span, scope, at, words, ask, model)
 	}
 }
 
@@ -11635,6 +11768,7 @@ fn prover_unwritten_call(
 	args: ref Vec[Expr],
 	span: Span,
 	scope: ref ProverScope,
+	at: ref ProverWhere,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
@@ -11649,6 +11783,7 @@ fn prover_unwritten_call(
 		args,
 		span,
 		scope,
+		at,
 		ask,
 		model,
 		walk.outside,

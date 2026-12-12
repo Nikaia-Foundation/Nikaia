@@ -173,7 +173,7 @@ fn fix_planned(
 			let mut broke = false
 			if part.line >= 0 && start <= size {
 				let from = fix_blanks_before(source, start)
-				if from > 0 && source.bytes[from - 1] != 10 {
+				if from > 0 && from <= size && source.bytes[from - 1] != 10 {
 					text = f"\n{fix_indent(source, edit.span.start as i64, part.line)}{part.text}"
 					start = from
 					broke = true
@@ -303,11 +303,11 @@ fn fix_diff(path: ref String, old: ref String, new: ref String) -> String sync {
 			b = now.len() as i64
 		}
 		out.push_str(f"@@ -{i + 1},{a - i} +{j + 1},{b - j} @@\n")
-		for k in i..<a {
-			out.push_str(f"-{was[k]}\n")
+		for line in was.iter().skip(i).take(a - i) {
+			out.push_str(f"-{line}\n")
 		}
-		for k in j..<b {
-			out.push_str(f"+{now[k]}\n")
+		for line in now.iter().skip(j).take(b - j) {
+			out.push_str(f"+{line}\n")
 		}
 		i = a
 		j = b
@@ -318,7 +318,7 @@ fn fix_diff(path: ref String, old: ref String, new: ref String) -> String sync {
 // Whether `was` from `a` and `now` from `b` start with an equal line, or are
 // both at their end.
 fn fix_same_from(was: ref Vec[ref String], a: i64, now: ref Vec[ref String], b: i64) -> bool sync {
-	if a == was.len() as i64 || b == now.len() as i64 {
+	if a < 0 || b < 0 || a >= was.len() as i64 || b >= now.len() as i64 {
 		return a == was.len() as i64 && b == now.len() as i64
 	}
 	return was[a] == now[b]
@@ -352,7 +352,7 @@ fn fix_indent(source: ref String, at: i64, deeper: i64) -> String sync {
 
 fn fix_line_of(source: ref String, at: i64) -> i64 sync {
 	let mut line = 1
-	for b in source.bytes[0..<at] {
+	for b in source.bytes().take(at) {
 		if b == 10 {
 			line += 1
 		}

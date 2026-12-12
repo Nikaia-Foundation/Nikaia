@@ -541,6 +541,7 @@ pub fn prove_outside(
 			&& found.operand_valued.len() == state.outside.operand_valued.len()
 			&& found.starts == state.outside.starts
 			&& found.unstarted == state.outside.unstarted
+			&& found.entered == state.outside.entered
 		state.outside = found
 		if settled {
 			break

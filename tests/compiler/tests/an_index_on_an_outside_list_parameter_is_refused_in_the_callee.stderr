@@ -1,0 +1,19 @@
+error[NK1302]: `v[k]` is not proved in bounds, and `k` comes from outside the program.
+  --> tests/an_index_on_an_outside_list_parameter_is_refused_in_the_callee.nika:9:3
+   |
+ 9 | 		n += v[k].len()
+   |   ^^^^^^^^^^^^^^^
+   |
+   = note: `k` comes from `process::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+   = note: What is known here does not exclude `k` can be -1, `v.len()` can be 0, for which `0 <= k < v.len()` fails.
+   = help: Check it where it arrives, with a guard the program handles: `throw BadInput(k) if !(0 <= k && k < v.len())`, or the early `return` that rejects it. After that line, the index is proved.
+error[NK1302]: `v[k]` is not proved in bounds, and `k` comes from outside the program.
+   --> tests/an_index_on_an_outside_list_parameter_is_refused_in_the_callee.nika:22:4
+    |
+ 22 | 			self.seen += v[k].len()
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `k` comes from `process::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: What is known here does not exclude `k` can be -1, `v.len()` can be 0, for which `0 <= k < v.len()` fails.
+    = help: Check it where it arrives, with a guard the program handles: `throw BadInput(k) if !(0 <= k && k < v.len())`, or the early `return` that rejects it. After that line, the index is proved.
+2 type errors
