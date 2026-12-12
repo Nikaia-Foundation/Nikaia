@@ -23,8 +23,12 @@ fn main() throws {
     if out.code != 0 { print(out.stderr.replace(tmp.path().to_text(), "TMP")) }
     println(f"exit {out.code}")
     let lock = process::run("cat", [f"{tmp.path().to_text()}/app/nikaia.lock"]).stdout
+    // The `[[dependencies]]` entry of `json`: its name and the version taken.
+    let mut in_json = false
     for line in lock.lines() {
-        if line.contains("json") { println(f"lock: {line}") }
+        if line == "name = \"json\"" { in_json = true }
+        if in_json && (line.starts_with("name = ") || line.starts_with("version = ")) { println(f"lock: {line}") }
+        if in_json && line.starts_with("version = ") { in_json = false }
     }
     // A `[dependencies]` entry named `json` is the package that `use` takes.
     fs::write("mine/nikaia.toml", tmp, "[package]\nname = \"json\"\nversion = \"0.1.0\"\n")
