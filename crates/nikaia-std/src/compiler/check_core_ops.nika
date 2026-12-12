@@ -1668,7 +1668,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	if !nullable {
 		return Ty::Unknown
 	}
-	if inner.is_open() && !other.is_open() {
+	if inner.is_open() && !other.is_open() && !other.is_never() {
 		return other
 	}
 	if !other.is_a_view() {

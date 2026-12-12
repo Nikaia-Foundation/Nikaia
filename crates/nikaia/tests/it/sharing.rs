@@ -802,7 +802,7 @@ fn carries_a_handle(ty: &nikaia::contracts::ty::Ty) -> bool {
         // ([ADR-c-boundary-v1](../../../docs/specification/adr/adr-c-boundary-v1.md) D5), so a
         // handle cannot be taken out of one and kept.
         Ty::Pointed { .. } => false,
-        Ty::Unknown | Ty::OpenInteger | Ty::Var { .. } | Ty::Count(_) => false,
+        Ty::Unknown | Ty::OpenInteger | Ty::Never | Ty::Var { .. } | Ty::Count(_) => false,
     }
 }
 
