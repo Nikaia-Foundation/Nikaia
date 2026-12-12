@@ -334,6 +334,17 @@ fn size[K](k: K) -> i64 sync {
 }
 ```
 
+**A `match` whose arms only narrow is a kind test; one that needs the type's
+shape is a shape walk** ([ADR-type-kinds-v1](adr/adr-type-kinds-v1.md) D11). Where every arm
+names a kind without parts (`I64`, `Text`, `Bytes`, …) or is `else`, and none
+asks a member of a type, the function is written once and the arm chosen by a
+test of the value's type, which an optimised build folds away. An arm that
+binds a type (`List(it)`, `Struct(s)`, …), a member such as `T::fields` or
+`T::name`, or a type as an argument makes it a shape walk, emitted once per
+type, and so is a generic function calling one with its own type parameter.
+A `pub` generic of `std` cannot be a shape walk (`NK1389`): `std` is built
+before the programs that use it.
+
 A type answers `T::kind`, its kind; `T::access`, how it is reached; `T::fields` and `T::variants`; `T::doc`,
 the `///` lines before its declaration; and `T::name`, its name as the
 declaration writes it. `T::kind` is a `meta::Type`, whose parts are types:
