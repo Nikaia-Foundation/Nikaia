@@ -27,7 +27,7 @@ pub fn build(keys: &[String]) -> Option<Table> {
     let mut buckets = (unsafe { nikaia_std::proven::add::<i64>(n, 4) }) / 5;
     if buckets < 1 { buckets = 1; }
     for seed in 0..200 {
-        let table = attempt(keys, u64::try_from(seed).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")), buckets, n);
+        let table = attempt(keys, seed as u64, buckets, n);
         if table.is_some() { return std::convert::identity(table); }
     }
     None
