@@ -3566,20 +3566,21 @@ fn check_core_stmt_assign[H: CheckHost](
 				world,
 				into,
 			) || check_core_stmt_has_no_arithmetic(world,
-				found) || text_or_bool_in_arithmetic(arithmetic.clone(),
-					into,
-					found)) {
-						state.arithmetic_on_something_that_has_none(
-							world,
-							arithmetic.clone(),
-							target,
-							into,
-							value,
-							found,
-							true,
-							span,
-						)
-					}
+				found) || arith_library_refused(world, arithmetic.clone(), into, found) != null
+					|| text_or_bool_in_arithmetic(arithmetic.clone(),
+						into,
+						found)) {
+							state.arithmetic_on_something_that_has_none(
+								world,
+								arithmetic.clone(),
+								target,
+								into,
+								value,
+								found,
+								true,
+								span,
+							)
+						}
 	}
 	// Only a plain assignment.
 	if op == null {

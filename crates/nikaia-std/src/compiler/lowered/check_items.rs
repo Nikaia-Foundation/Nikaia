@@ -40,6 +40,36 @@ pub(crate) fn declared_with_no_arithmetic(view: &ParsedView<'_, '_, '_, '_, '_, 
     None
 }
 
+pub(crate) fn library_type_without(library: &Ledger, op: &str, ty: &Ty, other: &Ty, first: bool) -> Option<String> {
+    let name = match value_of_a_copy(&ty.unseen()) {
+        Ty::Named { name, .. } => name,
+        _ => return None,
+    };
+    let contract = match library.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !first && library_operand_named(other) == name { return None; }
+    for entry in contract.operators.iter() {
+        let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
+        if parts.len() == 1 { if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == op { return None; } } else if parts.len() == 2 {
+            if first && *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == op && library_operand_fits(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, other) { return None; }
+            if !first && *unsafe { nikaia_std::proven::read(&parts, (1) as usize) } == op && library_operand_fits(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, other) { return None; }
+        }
+    }
+    Some(nikaia_std::block::Text::from(name.to_string()))
+}
+
+pub(crate) fn library_operand_named(ty: &Ty) -> String {
+    match value_of_a_copy(&ty.unseen()) {
+        Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => String::from(""),
+    }
+}
+
+pub(crate) fn library_operand_fits(want: &str, other: &Ty) -> bool {
+    if other.is_unknown() { return true; }
+    if other.is_open() { return a_number_name(want); }
+    library_operand_named(other) == want
+}
+
 pub(crate) fn item_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, node: &Item, own: &str, at: i64) -> bool {
     match node {
         Item::Fn { name, args, .. } => { let name = *name; item_fn_takes_either(view, name, args, own, at) },

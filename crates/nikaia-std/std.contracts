@@ -3478,6 +3478,8 @@ equates = true
 orders = true
 hashes = true
 copies = true
+# Its arithmetic is the wide integer's own (#2122).
+operators = ["+", "-", "*", "/", "%", "neg"]
 
 # A value of `T` as a `Wide[T]`.
 [fn."Wide::of"]
@@ -7354,6 +7356,8 @@ compares = true
 orders = true
 copies = true
 constant = "time::Duration::new(secs: u64, nanos: u32)"
+# A span adds and takes another, and scales by a `u32` (#2122).
+operators = ["+ time::Duration", "- time::Duration", "* u32", "/ u32", "u32 *"]
 
 # The constructor `constant` names, for the compiler and not for a program: a
 # span is made with `seconds`, `millis` and the rest.
@@ -7580,6 +7584,8 @@ crosses = true
 compares = true
 orders = true
 copies = true
+# An instant moves by a span; two instants give the span between (#2122).
+operators = ["+ time::Duration", "- time::Duration", "- time::Instant"]
 
 # **No `touches`**, the fail-closed answer: what a clock read orders against is
 # everything, because the point of it is to be read between two other things.
@@ -9193,6 +9199,8 @@ signature = "(ref self, span: time::Duration)"
 pub = true
 crosses = true
 copies = true
+# Lane by lane, as ADR-377's lane check (`NK1296`) decides (#2122).
+operators = ["+", "-", "*", "/", "%", "neg", "not"]
 
 # **`simd::Fixed[T, N]` holds `N` lanes on every target** (D2), `N` a literal
 # power of two from 2 to 64 (`NK1297`).
@@ -9200,6 +9208,8 @@ copies = true
 pub = true
 crosses = true
 copies = true
+# Lane by lane, as ADR-377's lane check (`NK1296`) decides (#2122).
+operators = ["+", "-", "*", "/", "%", "neg", "not"]
 
 # **What a comparison answers** (D5): `simd::Mask[T]` of two `Lanes[T]`,
 # `simd::Mask[T, N]` of two `Fixed[T, N]`, read as positions, never as a
@@ -9208,6 +9218,8 @@ copies = true
 pub = true
 crosses = true
 copies = true
+# Lane by lane, as ADR-377's lane check (`NK1296`) decides (#2122).
+operators = ["+", "-", "*", "/", "%", "neg", "not"]
 
 # The lanes in `bytes[at..<at + n]`, `n` the bytes of the type the result is
 # written as, least significant byte first (D3): checked as that cut is, and
