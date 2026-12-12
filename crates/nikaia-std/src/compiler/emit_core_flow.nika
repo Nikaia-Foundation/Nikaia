@@ -29,7 +29,11 @@ fn emit_flow_null(node: ref Expr) -> bool {
 }
 
 /// `a ?? return …` and the other `??`s lowered as a `match` (ADR-276 D20).
-fn emit_flow_a_jumping_coalesce(world: ref EmitWorld, facts: ref CheckFacts, node: ref Expr) -> bool {
+fn emit_flow_a_jumping_coalesce(
+	world: ref EmitWorld,
+	facts: ref CheckFacts,
+	node: ref Expr,
+) -> bool {
 	return match node {
 		Expr::Coalesce { fallback, .. } => jumps_at_the_end(fallback)
 			|| emit_flow_never_returns(world, facts, fallback),
@@ -820,6 +824,27 @@ impl EmitState {
 				out.push("))")
 				return
 			}
+		// **A never-negative signed number divided by a positive literal**
+		// (#1840) is divided as its unsigned twin: the quotient and the
+		// remainder are the same, and the machine code is a shift or a mask
+		// where the literal is a power of two, without the signed correction.
+		if (op == BinaryOp::Div || op == BinaryOp::Rem)
+			&& !wide.widen
+			&& !wide.inferred
+			&& self.facts.constant_divisions.contains_key(site)
+			&& !self.facts.compared_numbers.contains((site, "lhs"))
+			&& walk.never_negative(world, scope.function, lhs) {
+				let ty = (self.facts.constant_divisions.get(site) ?? "").clone()
+				let twin = f"u{ty.strip_prefix("i") ?? ""}"
+				// A method turns it back, not an `as`: a cast needs parentheses
+				// beside a `<` or a `-`, and they are unneeded elsewhere.
+				out.push("((")
+				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
+				out.push(f") as {twin} {binary_op(op)} ")
+				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
+				out.push(").cast_signed()")
+				return
+			}
 		// **The arithmetic of a believed `assume` is exact** (ADR-376 D2): a
 		// claim whose arithmetic overflows is false, and a false believed
 		// claim is undefined behaviour, so `+`, `-` and `*` in it are written
@@ -1077,111 +1102,113 @@ impl EmitState {
 			&& walk.statements_open > 0
 			&& !flow.in_lambda
 		let fails = !slotted && self.branch_can_fail(world, node_key(node), fallback)
-		if jumps_at_the_end(fallback) || emit_flow_never_returns(world, self.facts, fallback) || fails {
-			// **A `let mut` of a `mut` place is a mutable view of the entry**
-			// (#816): `get_mut`, and the answer is the `&mut` itself.
-			if self.facts.mut_view_reads.contains_key(node_key(node)) {
-				match value {
-					Expr::Field { .. } => {
-						out.push("match ")
-						self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-						out.push(".as_mut() { Some(__nikaia_value) => __nikaia_value, None => ")
-						self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-						out.push(" }")
-						return
-					},
-					Expr::Index { base, index, .. } => {
-						let lend = self.facts.mut_view_reads.get(node_key(node)) ?? return
-						out.push(f"match nikaia_std::index::get_mut({lend}")
-						self.emit_core_postfix_base(
-							world,
-							walk,
-							out,
-							host,
-							base,
-							depth,
-							flow,
-							scope,
-						)
-						out.push(", ")
-						let key = self.map_key(index, false)
-						if key != null {
-							let form = key ?? return
-							self.emit_core_key(
-								world,
-								walk,
-								out,
-								host,
-								form,
-								index,
-								depth,
-								flow,
-								scope,
-							)
-						} else {
-							out.push("nikaia_std::index::at(")
-							self.emit_expr(world, walk, out, host, index, depth, flow, scope)
-							out.push(")")
-						}
-						out.push(") { Some(__nikaia_value) => __nikaia_value, None => ")
-						self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-						out.push(" }")
-						return
-					},
-					else => {},
-				}
-			}
-			// **A loan on the left is opened, and the answer is a view** (ADR-279
-			// D10); a list element is read without the `*` (#819).
-			let opened_jump = self.emit_flow_opened(node)
-			out.push("match ")
-			let mut wrote = false
-			if opened_jump != "" {
-				match value {
-					Expr::Index { base, index, .. } => {
-						if self.map_key(index, false) == null {
-							self.emit_core_index_read(
+		if jumps_at_the_end(fallback)
+			|| emit_flow_never_returns(world, self.facts, fallback)
+			|| fails {
+				// **A `let mut` of a `mut` place is a mutable view of the entry**
+				// (#816): `get_mut`, and the answer is the `&mut` itself.
+				if self.facts.mut_view_reads.contains_key(node_key(node)) {
+					match value {
+						Expr::Field { .. } => {
+							out.push("match ")
+							self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+							out.push(".as_mut() { Some(__nikaia_value) => __nikaia_value, None => ")
+							self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+							out.push(" }")
+							return
+						},
+						Expr::Index { base, index, .. } => {
+							let lend = self.facts.mut_view_reads.get(node_key(node)) ?? return
+							out.push(f"match nikaia_std::index::get_mut({lend}")
+							self.emit_core_postfix_base(
 								world,
 								walk,
 								out,
 								host,
 								base,
-								index,
-								false,
 								depth,
 								flow,
 								scope,
 							)
-							wrote = true
-						}
-					},
-					else => {},
+							out.push(", ")
+							let key = self.map_key(index, false)
+							if key != null {
+								let form = key ?? return
+								self.emit_core_key(
+									world,
+									walk,
+									out,
+									host,
+									form,
+									index,
+									depth,
+									flow,
+									scope,
+								)
+							} else {
+								out.push("nikaia_std::index::at(")
+								self.emit_expr(world, walk, out, host, index, depth, flow, scope)
+								out.push(")")
+							}
+							out.push(") { Some(__nikaia_value) => __nikaia_value, None => ")
+							self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+							out.push(" }")
+							return
+						},
+						else => {},
+					}
 				}
+				// **A loan on the left is opened, and the answer is a view** (ADR-279
+				// D10); a list element is read without the `*` (#819).
+				let opened_jump = self.emit_flow_opened(node)
+				out.push("match ")
+				let mut wrote = false
+				if opened_jump != "" {
+					match value {
+						Expr::Index { base, index, .. } => {
+							if self.map_key(index, false) == null {
+								self.emit_core_index_read(
+									world,
+									walk,
+									out,
+									host,
+									base,
+									index,
+									false,
+									depth,
+									flow,
+									scope,
+								)
+								wrote = true
+							}
+						},
+						else => {},
+					}
+				}
+				if !wrote {
+					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				}
+				// **An option in a list element is cloned out of it** (D31): the element
+				// is behind a borrow, and the `match` would move out of it.
+				if opened_jump == "" && emit_flow_a_field_of_an_index(value) {
+					out.push(".clone()")
+				}
+				out.push(opened_jump)
+				// **A number read past a jump is read out of the view** (#456).
+				if self.facts.copied_jump_reads.contains(node_key(node)) {
+					out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
+				} else if fails && !jumps_at_the_end(fallback) {
+					// **A value a failing fallback comes beside is read as
+					// `index::or` reads it** (#3077): a number out of a view of
+					// a map is the number, whose type the fallback's arm decides.
+					out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
+				} else {
+					out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
+				}
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(" }")
+				return
 			}
-			if !wrote {
-				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-			}
-			// **An option in a list element is cloned out of it** (D31): the element
-			// is behind a borrow, and the `match` would move out of it.
-			if opened_jump == "" && emit_flow_a_field_of_an_index(value) {
-				out.push(".clone()")
-			}
-			out.push(opened_jump)
-			// **A number read past a jump is read out of the view** (#456).
-			if self.facts.copied_jump_reads.contains(node_key(node)) {
-				out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
-			} else if fails && !jumps_at_the_end(fallback) {
-				// **A value a failing fallback comes beside is read as
-				// `index::or` reads it** (#3077): a number out of a view of
-				// a map is the number, whose type the fallback's arm decides.
-				out.push(" { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => ")
-			} else {
-				out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
-			}
-			self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-			out.push(" }")
-			return
-		}
 		// **A `??` whose answer is only read lends its left side** (ADR-279 D5): the
 		// option is opened (`.as_deref()` for text, `.as_ref()` for the rest) and
 		// the fallback is a view of what it names.
