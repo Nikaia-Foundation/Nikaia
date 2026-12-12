@@ -1,0 +1,43 @@
+// A kind test whose type parameter the signature takes only by `ref` lowers
+// it as `?Sized` (ADR-type-kinds-v1 D11, #3546): `std`'s own Rust asks such a
+// test about a `str` or a `[u8]`, which the kind primitives read as text and
+// bytes. A parameter taken by value, or in the result, stays sized.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let source = "pub fn size[K](k: ref K) -> i64 sync { return match K::kind { Text => k.len(), I64 => k, else => 0 } }\npub fn twice[K](k: K) -> K sync { return match K::kind { I64 => k * 2, else => k } }\npub fn plain[T](t: ref T) -> i64 sync { return 1 }\n"
+	fs::write("kinds.nika", tmp, source)
+	let file = f"{tmp.path().to_text()}/kinds.nika"
+	let out = process::run(
+		nikaia,
+		["lower", file]; dir: tmp.path().to_text(),
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	println(f"exit {out.code}")
+	let lowered = fs::read_to_string("kinds.rs", tmp)
+	for line in lowered.lines() {
+		if line.contains("pub fn size<") {
+			println("size: unsized")
+			println(f"{line.contains("pub fn size<K: ?Sized>(")}")
+		}
+		if line.contains("pub fn twice<") {
+			println(f"twice: {line.contains("pub fn twice<K>(")}")
+		}
+		if line.contains("pub fn plain<") {
+			println(f"plain: {line.contains("pub fn plain<T>(")}")
+		}
+	}
+}

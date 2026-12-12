@@ -32,7 +32,7 @@ fn main() throws {
 		if line.contains("fn size") {
 			functions += 1
 		}
-		if line.contains("pub fn size<K>(") {
+		if line.contains("pub fn size<K") {
 			generic += 1
 		}
 	}

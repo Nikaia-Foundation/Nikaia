@@ -1141,3 +1141,30 @@ pub(crate) fn emit_kind_handed(read: &str) -> (String, String) {
     (format!("nikaia_std::kind::hand::<{}, {}>(", scalar, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), String::from(").unwrap()"))
 }
 
+impl EmitState {
+    pub(crate) fn emit_kind_tested_by_ref(&self, world: &EmitWorld<'_, '_, '_, '_>, parameter: &str, args: &[FnArg], ret_type: Option<&Type>, body: &Block) -> bool {
+        let mut tested = false;
+        for expr in visited_in_block(body) {
+            match expr {
+                Expr::Match { value, .. } => {
+                    let value = nikaia_std::boxed::open(value);
+                    if nikaia_std::index::or(match self.facts.kind_tests.get(&node_key(value)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || "".into()) == parameter { tested = true; }
+                },
+                _ => { },
+            }
+        }
+        if !tested { return false; }
+        for each in args.iter() {
+            let whole = each.ty.is_view && !each.ty.is_nullable && !each.ty.is_tuple && each.ty.generics.is_empty() && emit_text(world, each.ty.name) == parameter;
+            if !whole && emit_type_names(world, &each.ty, parameter) { return false; }
+        }
+        match ret_type {
+            None => true,
+            Some(ty) => !emit_type_names(world, ty, parameter),
+        }
+    }
+}
+
