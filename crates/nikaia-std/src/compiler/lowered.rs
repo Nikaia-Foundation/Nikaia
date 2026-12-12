@@ -3927,7 +3927,7 @@ pub mod traits {
 }
 pub mod tree_build {
     #[allow(unused_imports)]
-    pub use super::{Postfix, split_mut, unpacked, flat_shape, marked_names, lambda, params_of, guarded, fold_binary, grouped, fold_postfix, counted_pattern};
+    pub use super::{Postfix, split_mut, unpacked, flat_shape, marked_names, lambda, params_of, guarded, fold_binary, grouped, fold_postfix, counted_pattern, bracket_arguments};
 }
 pub mod trust {
     #[allow(unused_imports)]
@@ -4031,4 +4031,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e81a5a96b0cd8bf57430d06df478c6604c4e32ff9aaf098a1a90633d1418bb43";
+pub const LOWERED_DIGEST: &str = "c9cdf00d3bb1318380d56c551b1b5fbcc484ec381ab91d00bb2e0785dcce197d";

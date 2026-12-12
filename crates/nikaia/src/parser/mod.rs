@@ -14,8 +14,8 @@ pub use nikaia_std::compiler::parse_errors::RESERVED_WORDS;
 /// What the grammar's actions build the tree with - the postfix steps and the folds of
 /// a head and its tails - is `tools/tree_build.nika`'s (ADR-294, #125).
 pub use nikaia_std::compiler::tree_build::{
-    Postfix, counted_pattern, flat_shape, fold_binary, fold_postfix, grouped, guarded, lambda,
-    marked_names, params_of, split_mut, unpacked,
+    Postfix, bracket_arguments, counted_pattern, flat_shape, fold_binary, fold_postfix, grouped,
+    guarded, lambda, marked_names, params_of, split_mut, unpacked,
 };
 
 /// A lambda's parameter: written `mut`, its name, and - for a tuple pattern -
@@ -3533,6 +3533,17 @@ grammar! {
           | "." name:SEGMENT lambda:trailing_lambda -> {
                 Postfix::Method(name, vec![lambda], Vec::new())
             }
+          // **A method call names its type arguments as a call does**
+          // (Part I 5, Part III 15.1's `p.cast[U]()`, #3610): the brackets
+          // stand on the line of the name and a `(` follows them, so
+          // `xs.items[i]` stays a field and an index. Only types: a method's
+          // brackets are never an index into a value.
+          | "." name:SEGMENT same_line "[" types:type_refs "]" args:called
+            lambda:trailing_lambda? -> {
+                let (mut positional, config) = args;
+                positional.extend(lambda);
+                Postfix::TypedMethod(name, types, positional, config)
+            }
           // **A path after a member access, `field.ty::kind`**
           // ([ADR-type-kinds-v1](../../../../docs/specification/adr/adr-type-kinds-v1.md) D5): a
           // reflected field's `.ty` is a type, and a type is asked with `::`.
@@ -5018,12 +5029,13 @@ grammar! {
             }
 
         rule type_arguments -> Expr =
+            // **A part that spells a type with parts is read as that type**
+            // (#3610): `make[Slot[i64]](3)` and `make[(i64, String)](3)`; a
+            // tuple is one part here, where the list still says how many
+            // were written.
             same_line "[" args:call_args "]" peek("(") -> {
-                if args.len() == 1 {
-                    args.into_iter().next().unwrap()
-                } else {
-                    Expr::Tuple(args, NodeId::parsed())
-                }
+                let words = _state.interner.clone();
+                bracket_arguments(args, &words, &mut |text| words.intern_string(text))
             }
           // A type no expression spells (`id[i64?](null)`, ADR-type-kinds-v1 D9,
           // #1079): tried after the expressions, so `f[T](…)` and

@@ -343,9 +343,10 @@ fn check_core_comptime_turned(
 			config: config.clone(),
 			id: id,
 		},
-		Expr::MethodCall { receiver, method, args, config, id } => Expr::MethodCall {
+		Expr::MethodCall { receiver, method, types, args, config, id } => Expr::MethodCall {
 			receiver: check_core_comptime_turned(state, world, receiver, field),
 			method: method,
+			types: types.clone(),
 			args: check_core_comptime_all_turned(state, world, args, field),
 			config: config.clone(),
 			id: id,

@@ -475,13 +475,13 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
         },
         Expr::Dsl { target, package, context, content, id } => { return Expr::Dsl { target, package, context, content, id: numbers_id(id, st) }; },
         Expr::Path(segments, id) => { return Expr::Path(segments, numbers_id(id, st)); },
-        Expr::MethodCall { receiver, method, args, config, id } => {
+        Expr::MethodCall { receiver, method, types, args, config, id } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let id2 = numbers_id(id, st);
             let receiver2 = numbers_expr(receiver, st);
             let args2 = numbers_exprs(args, st);
             let config2 = numbers_config(config, st);
-            return Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver2), method, args: args2, config: config2, id: id2 };
+            return Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver2), method, types, args: args2, config: config2, id: id2 };
         },
         Expr::Field { base, name, id } => {
             let base = nikaia_std::boxed::open(base);

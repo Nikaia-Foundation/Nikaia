@@ -188,6 +188,7 @@ fn comptime_turn_function(
 	let push = Expr::MethodCall {
 		receiver: Expr::Variable(kept, fresh_id()),
 		method: intern("push"),
+		types: [],
 		args: [pushed],
 		config: [],
 		id: fresh_id(),
@@ -282,6 +283,7 @@ fn comptime_turn_call(
 	return Expr::MethodCall {
 		receiver: called,
 		method: intern("remove"),
+		types: [],
 		args: [Expr::LitInt { value: 0, negative: false, id: fresh_id() }],
 		config: [],
 		id: fresh_id(),
