@@ -367,6 +367,11 @@ pub struct CheckFacts {
 	/// `-1`, is a goal of the bounds walk, which `--bounds` lists (ADR-prover-refusals-v1
 	/// D12, #1578). The check stays in the machine code (ADR-prover-refusals-v1 D4).
 	pub divisions: collections::BTreeMap[i64, String],
+	/// **Every `/` and `%` of a signed whole number by a positive literal**,
+	/// by the byte its operator starts at, with that type (#1840): where the
+	/// walk finds the dividend never negative, the emitter divides it as the
+	/// unsigned twin, a shift for a power of two.
+	pub constant_divisions: collections::BTreeMap[i64, String],
 	/// **A method call on a type `std`'s ledger describes**, by the call's
 	/// node, with that type's name as the ledger keys it (`Bytes`, `u64`):
 	/// the bounds walk reads the entry's `ensures` and `ensures_each`
@@ -1460,6 +1465,7 @@ impl CheckFacts {
 			arithmetic: collections::BTreeMap(),
 			shifts: collections::BTreeMap(),
 			divisions: collections::BTreeMap(),
+			constant_divisions: collections::BTreeMap(),
 			std_receivers: collections::BTreeMap(),
 			wide_calls: collections::BTreeMap(),
 			method_callees: collections::BTreeMap(),

@@ -158,6 +158,22 @@ pub(crate) fn check_core_ops_whole_name(side: &Expr, ty: &Ty) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_constant_division(lhs: &Expr, left: &Ty, rhs: &Expr) -> String {
+    let positive = match rhs {
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; !negative && value > 0u64 },
+        _ => false,
+    };
+    if !positive { return String::from(""); }
+    let name = match left {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => String::from(""),
+    };
+    if check_core_ops_lit_int(lhs) || name != "i8" && name != "i16" && name != "i32" && name != "i64" && name != "isize" { return String::from(""); }
+    name
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_division(lhs: &Expr, left: &Ty, rhs: &Expr, right: &Ty) -> String {
     if check_core_ops_lit_int(rhs) || !check_core_ops_whole(lhs, left) || !check_core_ops_whole(rhs, right) { return String::from(""); }
     let a = check_core_ops_whole_name(lhs, left);
@@ -354,6 +370,8 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
     if *op == BinaryOp::Div || *op == BinaryOp::Rem {
         let divided = check_core_ops_division(lhs, left, rhs, right);
         if divided != "" { state.facts.divisions.insert(at.start as i64, nikaia_std::block::Text::from(divided.to_string())); }
+        let signed = check_core_ops_constant_division(lhs, left, rhs);
+        if signed != "" { state.facts.constant_divisions.insert(at.start as i64, signed); }
     }
     if named != "" { state.facts.arithmetic.insert(at.start as i64, named); } else if check_core_ops_unchecked(&op) && check_core_ops_whole_or_open(&state, world, lhs, left) && check_core_ops_whole_or_open(&state, world, rhs, right) { state.open_number_site(world, &vec![lhs, rhs], at.start as i64); }
     found
