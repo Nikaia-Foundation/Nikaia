@@ -1393,7 +1393,10 @@ fn prover_stmt(
 			) {
 				scope.exact = false
 			}
-			false
+			// **A `while true` without a `break` does not end** (ADR-276
+			// D6, ADR-never-v1 D10): nothing after it runs, so the body
+			// has no exit past it.
+			a_true_literal(cond) && !breaks(body, words)
 		},
 		Stmt::Return(value) => {
 			prover_return(
