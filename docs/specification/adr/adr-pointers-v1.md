@@ -1,7 +1,7 @@
 # ADR-pointers-v1: A Raw Pointer Is Written Inside `unsafe`; Where It Points Into a Value of the Program the Compiler Checks It, Where It Points Into Raw Memory It Does Not
 
 **Status:** Accepted
-**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605)
+**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605); D14: December 12, 2026 (owner, #3617)
 **Answers:** whether a program may hold a raw pointer, which operations on one
 are written where, and what the compiler checks about it
 ([#2486](https://github.com/Nikaia-Foundation/Nikaia/issues/2486))
@@ -238,6 +238,33 @@ which the compiler follows; the code is reserved when D3-D6 are built.
 meaning that raw memory needs is Rust's `ptr::read` and `ptr::write`, the
 only one under which a table over raw memory can move keys when it grows and
 drop one when it erases. Found by the reference table of #3605.*
+
+### D14 — A pointer is indexed as a place: `p[i]`, inside `unsafe`.
+
+`p[i]` is the value at element `i` behind `p` as a place, as `xs[i]` is for a
+list: it is read, its fields are read and changed, it is assigned, and it is
+viewed for a statement or with `let mut` by the rules of a list element
+([ADR-views-v4](adr-views-v4.md) D18-D23), a part moved out of it being D18's
+taking. `p[0]` is the value `p` points at. Through a `raw::Pointer[T]` the
+place is read only; a change through one is refused as a change of a `let`.
+Nothing about it is checked: whether element `i` is within the allocation
+and initialised, and how long a view of it holds, are the program's, as in
+D7. Outside `unsafe` it is `NK1143` (D2).
+
+```nika
+unsafe {
+    slots[i].value += 1                    // changed in place
+    if slots[i].key == key { return i }    // compared in place, nothing moved
+}
+```
+
+It lowers to `(*p.as_ptr().add(i))`, Rust's place through a raw pointer.
+
+*Owner's decision (2026-12-12, option A of #3617), against reading and
+writing the whole value (0), a pointer to a field (B) and a view as a value
+(C): it is the form C, Zig, Rust and Swift offer, it comes from the rules
+Nikaia has for a place, and it removes the write-back that cost the reference
+table of #3605 4.3 times hashbrown's data references.*
 
 ## 5. Consequences
 
