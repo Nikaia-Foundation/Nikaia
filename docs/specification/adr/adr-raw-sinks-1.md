@@ -23,7 +23,9 @@ the same day (owner's decision on
 alternative C); D19 (a shell or interpreter named as the program) added the
 same day (owner's decision on
 [#2717](https://github.com/Nikaia-Foundation/Nikaia/issues/2717),
-alternative B), which changes D9 item 3
+alternative B), which changes D9 item 3; D20 (the allowances of a single-file
+program in a file beside it) added December 12, 2026 (owner's decision on
+[#2443](https://github.com/Nikaia-Foundation/Nikaia/issues/2443))
 **Answers:** what the compiler does when data from outside the program reaches
 a place that reads text as code or as a location: a shell command, an SQL
 text, markup written as is, a path with no root to keep it in
@@ -628,6 +630,41 @@ The run time check under `raw-sinks = "warn"` (D7) throws
 `io::IoError::Other`, naming the program and the argument, before the
 process starts.
 
+### D20 — A single-file program states its allowances in a file beside it
+
+Added December 12, 2026 (owner's decision on
+[#2443](https://github.com/Nikaia-Foundation/Nikaia/issues/2443): "die
+Freigaben müssten schon neben dem Skript liegen"). A program of one file, such
+as `scripts/drive.nika` run with `nikaia run scripts/drive.nika`, has no
+manifest, so D4's second half, the key in the manifest, had no place. A
+`nikaia.toml` in `scripts/` is no answer: it makes every script there a member
+of one project (D17 item 8), `nikaia run scripts/x.nika` then refuses the file
+as not the project's entry point, and one list would admit for every script
+what one of them needs. So:
+
+1. **The allowances of `DIR/NAME.nika` are in `DIR/NAME.allow.toml`**, the
+   file beside it with the same stem. It holds the `[allow]` table of D4 and
+   D15 and its `[allow.packages.NAME]` tables of D5, in the form a manifest
+   writes them, and nothing else: any other table or key is an error that
+   names the file. It is not a manifest: `Layout::resolve` still looks for
+   `nikaia.toml` only, so the file makes no project and changes no other
+   program in the directory.
+2. **It is read only for a program of one file.** When the file belongs to a
+   project (a `nikaia.toml` above it), the project's manifest holds its
+   allowances, and an `.allow.toml` beside a member file is an error that
+   names both files: an allowance is written in one place.
+3. **The same rules as in a manifest.** A line names the operation and the
+   sources (D15), never `true`, and a comment says why (D16 item 2). `--trust`
+   and `nikaia check` show the file and its lines as they show a manifest's,
+   and `--allow=KEY` on the command line still adds to it for one run.
+4. **A proof comes first.** The file is for a program whose job is the
+   operation the line names (a tool that reads the files its command line
+   names: `untrusted-paths-read = ["args"]`). A script that walks a directory
+   it was given proves its paths below it by D11-D14 and needs no line.
+5. **No file, no allowances.** A script without the file is checked as a
+   program whose manifest has an empty `[allow]`: what is not proved is
+   `NK1308` under `raw-sinks = "deny"`.
+
 ## 4. Not decided here
 
 * **Names and codes** are confirmed by the supervisor (2026-11-16, #1253):
@@ -688,7 +725,8 @@ own precondition, and only a proof of that one admits the value.
   [#2460](https://github.com/Nikaia-Foundation/Nikaia/issues/2460); D18 by
   [#2694](https://github.com/Nikaia-Foundation/Nikaia/issues/2694); D18 item 6 and D19 by the
   issues listed on [#2718](https://github.com/Nikaia-Foundation/Nikaia/issues/2718) and
-  [#2717](https://github.com/Nikaia-Foundation/Nikaia/issues/2717).
+  [#2717](https://github.com/Nikaia-Foundation/Nikaia/issues/2717); D20 by
+  [#2443](https://github.com/Nikaia-Foundation/Nikaia/issues/2443).
 * Part III 13.3 names the keys of D15 and their source lists; Part III 17
   (`std::fs`, `std::path`) gives `Root::join`, `Root::path`,
   `path::is_component` and `path::is_below`.
