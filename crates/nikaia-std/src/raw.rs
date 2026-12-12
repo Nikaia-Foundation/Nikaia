@@ -1,0 +1,74 @@
+//! **Pointers into raw memory** ([ADR-pointers-v1](../../../docs/specification/adr/adr-pointers-v1.md)).
+//!
+//! `raw::Pointer[T]` and `raw::PointerMut[T]` are Rust's `NonNull<T>`, so
+//! `raw::Pointer[T]?` is `Option<NonNull<T>>`, one machine word (D1). Every
+//! operation on one is written inside the program's `unsafe` block, and the
+//! emitter writes it there (ADR-218 D5): nothing here dereferences an address,
+//! which is why this file needs no `unsafe` of its own.
+//!
+//! What is here is the arithmetic of `raw::alloc` and `raw::free` (D7): Rust's
+//! allocator wants the size and alignment back at the free, and `raw::free(p)`
+//! is given only the address, as C's `free` is. So the room starts with a
+//! header of two words, the size and the alignment of the whole block, right
+//! before the first value; [`room`] says how large that is.
+
+use std::alloc::Layout;
+use std::ptr::NonNull;
+
+/// What reads through a pointer (D1).
+pub type Pointer<T> = NonNull<T>;
+
+/// What reads and writes through a pointer (D1).
+pub type PointerMut<T> = NonNull<T>;
+
+/// The header before the first value: at least two words, and a multiple of
+/// the alignment so the values after it stay aligned.
+pub fn header(align: usize) -> usize {
+    align.max(2 * size_of::<usize>())
+}
+
+/// The block for `count` values of `T` and the offset of the first one, or
+/// `None` where the count is negative or the size does not fit an address.
+pub fn room<T>(count: i64) -> Option<(Layout, usize)> {
+    let count = usize::try_from(count).ok()?;
+    let values = Layout::array::<T>(count).ok()?;
+    let offset = header(values.align());
+    let layout = Layout::from_size_align(values.size().checked_add(offset)?, offset).ok()?;
+    Some((layout, offset))
+}
+
+/// What `raw::alloc[T](count)` asks the allocator for: the block, and where
+/// the first value stands in it. The emitter allocates it inside the
+/// program's `unsafe` and writes the header.
+pub struct Room<T> {
+    layout: Option<(Layout, usize)>,
+    of: std::marker::PhantomData<T>,
+}
+
+impl<T> Room<T> {
+    /// The block and the offset of the first value, or `None` where it
+    /// cannot be had.
+    pub fn layout(&self) -> Option<(Layout, usize)> {
+        self.layout
+    }
+
+    /// The pointer to the first value, `first` the address the emitter
+    /// computed in the block it was handed.
+    pub fn at(self, first: *mut u8) -> NonNull<T> {
+        NonNull::new(first.cast::<T>()).expect("an address inside an allocated block")
+    }
+}
+
+/// `raw::alloc[T](count)`: the room the emitter allocates (D7).
+pub fn alloc<T>(count: i64) -> Room<T> {
+    Room {
+        layout: room::<T>(count),
+        of: std::marker::PhantomData,
+    }
+}
+
+/// `raw::free(p)`: the address the emitter reads the header before and gives
+/// the block back from (D7).
+pub fn free<T>(p: NonNull<T>) -> *mut u8 {
+    p.as_ptr().cast::<u8>()
+}

@@ -215,6 +215,25 @@ impl CheckState {
 		))
 	}
 
+	/// `NK1143`: an operation on a raw pointer outside an `unsafe` block
+	/// (ADR-pointers-v1 D2): `what` is how it was written, `raw::alloc` or
+	/// `.read()`.
+	fn a_pointer_operation_outside_unsafe(ref mut self, what: ref String, span: ref Span) sync {
+		if self.inside_unsafe {
+			return
+		}
+		self.findings.push(check_refusal(
+			"NK1143",
+			span,
+			f"`{what}` is an operation on a raw pointer, so it has to happen inside an `unsafe` block.",
+			[
+				"Nothing checks where a raw pointer points, so every operation on one is marked where it happens.",
+				"Holding, storing and handing on a pointer is not an operation; taking, reading, writing, moving and casting one, and making and freeing raw memory, are.",
+			],
+			f"Write `unsafe {{ … }}` around the `{what}`.",
+		))
+	}
+
 	/// `NK1294`: an `assume` outside an `unsafe` block (ADR-376 D1).
 	fn an_assume_outside_unsafe(ref mut self, span: ref Span) sync {
 		if self.inside_unsafe {

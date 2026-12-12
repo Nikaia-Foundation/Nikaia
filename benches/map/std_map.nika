@@ -1,0 +1,69 @@
+// The workloads of `benches/map/reference.nika` over `std`'s
+// `collections::HashMap` (hashbrown underneath), for the comparison of
+// #3605: the same numbers, the same output, byte for byte.
+//
+//     nikaia run benches/map/std_map.nika -- knuc
+//     nikaia run benches/map/std_map.nika -- churn
+use std::cli
+use std::collections
+
+/// A step of splitmix64: the workload's numbers, the same in both programs.
+fn next(mut state: u64) -> u64 {
+	state = state.wrapping_add(0x9e37_79b9_7f4a_7c15)
+	let mut z = state
+	z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+	z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb)
+	return z ^ (z >> 31)
+}
+
+/// k-nucleotide-like: 2,000,000 counts over 300,000 keys.
+fn knuc() throws {
+	let mut counts: collections::HashMap[i64, i64] = collections::HashMap()
+	let mut state: u64 = 7
+	for _ in 0..<2_000_000 {
+		let r = next(state)
+		let key = ((r % 300_000) as i64) * 1_000_003
+		counts.entry(key).and_modify fn (n) { n += 1 }.or_insert(1)
+	}
+	let mut sum: u64 = 0
+	let mut most = 0
+	for (key, n) in counts {
+		sum = sum.wrapping_add((key as u64).wrapping_mul(n as u64))
+		if n > most {
+			most = n
+		}
+	}
+	println(f"{counts.len()} keys, most {most}, checksum {sum}")
+}
+
+/// Inserts and erases over few keys, as `reference.nika`'s `churn`.
+fn churn() throws {
+	let mut counts: collections::HashMap[i64, i64] = collections::HashMap()
+	let mut state: u64 = 11
+	let mut erased = 0
+	for _ in 0..<200_000 {
+		let r = next(state)
+		let key = (r % 5_000) as i64
+		if r % 3 == 0 {
+			if counts.remove(key) != null {
+				erased += 1
+			}
+		} else {
+			counts.entry(key).and_modify fn (n) { n += 1 }.or_insert(1)
+		}
+	}
+	let mut sum: u64 = 0
+	for (key, n) in counts {
+		sum = sum.wrapping_add((key as u64).wrapping_mul(n as u64))
+	}
+	println(f"{counts.len()} keys, {erased} erased, checksum {sum}")
+}
+
+fn main() throws {
+	let which = cli::args().nth(1) ?? "knuc"
+	if which == "churn" {
+		churn()
+	} else {
+		knuc()
+	}
+}

@@ -1,0 +1,14 @@
+use std::raw
+
+fn main() throws {
+	unsafe {
+		let p = raw::alloc[i64](4) ?? return
+		for i in 0..<4 {
+			p.offset(i).write((i + 1) * 10)
+		}
+		for i in 0..<4 {
+			println(p.offset(i).read())
+		}
+		raw::free(p)
+	}
+}
