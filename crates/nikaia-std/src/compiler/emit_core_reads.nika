@@ -1025,8 +1025,22 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		// **`p[i]` on a raw pointer** (ADR-pointers-v1 D14): the place, lent
-		// where the read is a reference.
+		// where the read is a reference; a cut (D15) is lent.
 		if self.facts.raw_indices.contains(node_key(base)) {
+			if self.emit_core_raw_cut(
+				world,
+				walk,
+				out,
+				host,
+				base,
+				index,
+				true,
+				depth,
+				flow,
+				scope,
+			) {
+				return
+			}
 			if deref {
 				self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)
 			} else {

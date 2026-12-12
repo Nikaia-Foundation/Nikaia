@@ -1897,6 +1897,10 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if path.is_none() && element.is_some() { state.gives.push(CheckGive { path: nikaia_std::block::Text::from(nikaia_std::index::or(element.as_deref(), || "").to_string()), at: span.start as i64, choices: state.branch.copy_owned() }); }
     let shared = check_core_stmt_shared(&state, world, target);
     state.a_change_through_a_reading_pointer(world, target, span);
+    match target {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if state.a_mut_view_name(world, base) { state.facts.reborrowed_args.insert(id_of(base) as i64); }; },
+        _ => { },
+    }
     if !shared {
         let rooted = state.rooted_at(world, target);
         if rooted.is_some() {
