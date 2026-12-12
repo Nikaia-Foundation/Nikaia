@@ -21,7 +21,7 @@ pub fn check_impls(
 	let mut found: Vec[Finding] = []
 	for item in items {
 		match item.node {
-			Item::Impl { trait_name, target, methods, words } => {
+			Item::Impl { trait_name, target, methods, words, .. } => {
 				let named: String = match trait_name {
 					null => "",
 					t => names.resolve(t).clone(),

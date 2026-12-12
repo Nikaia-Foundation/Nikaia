@@ -316,11 +316,11 @@ impl CheckState {
 		self.parts_beside = world.parts_beside.clone()
 		for item in world.here.items {
 			match item.node {
-				Item::Fn { .. } => self.bounds_declared_by(world, item.node, null),
-				Item::Impl { target, methods, .. } => {
+				Item::Fn { .. } => self.bounds_declared_by(world, item.node, null, []),
+				Item::Impl { target, methods, bounds, .. } => {
 					let named = world.here.text(target.name)
 					for method in methods {
-						self.bounds_declared_by(world, method.node, named)
+						self.bounds_declared_by(world, method.node, named, bounds)
 					}
 				},
 				else => {},

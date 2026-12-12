@@ -190,10 +190,10 @@ pub fn comptime_drop_readers(items: &mut Vec<Spanned<Item>>, words: &winnow_gram
     let mut kept: Vec<Spanned<Item>> = vec![];
     for item in items.drain(..) {
         match item.node {
-            Item::Impl { trait_name, target, ref methods, words: said } => {
+            Item::Impl { trait_name, target, ref methods, words: said, bounds } => {
                 let mut left: Vec<Spanned<Item>> = vec![];
                 for method in methods.iter() { if comptime_reads_any(words, &method.node, gone) { comptime_note_own(words, &method.node, &mut dropped); } else { left.push(method.clone()); } }
-                let node = Item::Impl { trait_name, target, methods: left, words: said };
+                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
             other => { if comptime_reads_any(words, &other, gone) { comptime_note_own(words, &other, &mut dropped); } else { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },
@@ -494,13 +494,13 @@ pub fn comptime_without_foreign(items: &mut Vec<Spanned<Item>>, words: &winnow_g
     for item in items.drain(..) {
         match item.node {
             Item::Extern { .. } => { },
-            Item::Impl { trait_name, target, methods, words: said } => {
+            Item::Impl { trait_name, target, methods, words: said, bounds } => {
                 let owner = format!("{}::", a_symbols_text(words, Some(target.name)));
                 let whole = methods.len() as i64;
                 let mut left = methods;
                 left.retain(|method| { comptime_runs(&method.node, words, &owner, &mut *runs) });
                 if trait_name.is_some() && (left.len() as i64) != whole { continue; }
-                let node = Item::Impl { trait_name, target, methods: left, words: said };
+                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
             other => { if comptime_runs(&other, words, "", &mut *runs) { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },

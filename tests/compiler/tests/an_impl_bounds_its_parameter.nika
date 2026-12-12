@@ -1,0 +1,55 @@
+// An `impl` bounds its own parameter in the slot that declares it
+// (ADR-295 D20): `impl Keyed[K: Key]` reaches `Key`'s method, and
+// `impl Pair[K: Hash + Clone, V]` gives its methods `==` and `.clone()`.
+
+trait Key {
+	fn hash64(ref self) -> u64 sync
+}
+
+impl Key for i64 {
+	fn hash64(ref self) -> u64 sync {
+		return self as u64 * 3
+	}
+}
+
+impl Key for String {
+	fn hash64(ref self) -> u64 sync {
+		return self.len() as u64
+	}
+}
+
+struct Keyed[K] {
+	key: K,
+}
+
+impl Keyed[K: Key] {
+	fn hashed(ref self) -> u64 {
+		return self.key.hash64()
+	}
+}
+
+struct Pair[K, V] {
+	key: K,
+	value: V,
+}
+
+impl Pair[K: Hash + Clone, V] {
+	fn holds(ref self, other: ref K) -> bool {
+		return self.key == other
+	}
+
+	fn key_again(ref self) -> K {
+		return self.key.clone()
+	}
+}
+
+fn main() throws {
+	let a = Keyed { key: 7 }
+	let four: String = "four"
+	let b = Keyed { key: four }
+	println(f"{a.hashed()} {b.hashed()}")
+	let p = Pair { key: 2, value: "two" }
+	let q = Pair { key: "k", value: 1.5 }
+	println(f"{p.holds(2)} {p.holds(3)} {p.key_again()} {p.value}")
+	println(f"{q.holds("k")} {q.key_again()} {q.value}")
+}

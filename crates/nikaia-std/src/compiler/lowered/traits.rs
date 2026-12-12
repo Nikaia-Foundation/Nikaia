@@ -6,7 +6,7 @@ pub fn check_impls(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
     for item in items.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         match &item.node {
-            Item::Impl { trait_name, target, methods, words } => {
+            Item::Impl { trait_name, target, methods, words, .. } => {
                 let trait_name = *trait_name;
                 let named: String = match trait_name {
                     None => String::from(""),

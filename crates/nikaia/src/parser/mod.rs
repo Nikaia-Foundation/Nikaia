@@ -1233,17 +1233,55 @@ grammar! {
         // first and the `for` is what tells the two apart, so the grammar reads
         // a name and only then finds out which form it was in.
         rule impl_item -> Item =
-            KW_IMPL first:type_ref rest:impl_for_target? words:impl_word*
+            KW_IMPL first:impl_type rest:impl_for_target? words:impl_word*
             "{" methods:impl_method* "}"
             -> {
-                let (trait_name, target) = match rest {
-                    Some(t) => (Some(first.name), t),
+                let (trait_name, (target, bounds)) = match rest {
+                    Some(t) => (Some(first.0.name), t),
                     None => (None, first),
                 };
-                Item::Impl { trait_name, target, methods, words }
+                Item::Impl { trait_name, target, methods, words, bounds }
             }
 
-        rule impl_for_target -> Type = KW_FOR t:type_ref -> { t }
+        rule impl_for_target -> (Type, Vec<GenericParam>) = KW_FOR t:impl_type -> { t }
+
+        // **A bound stands in the slot that declares the parameter**
+        // ([ADR-295](../../../../docs/specification/adr/adr-295.md) D20):
+        // `impl Table[K: Hash + Clone, V]` declares `K` and bounds it, with
+        // the reading D7 gives a function's brackets. The type keeps its
+        // arguments as `type_ref` reads them; each bounded slot is one
+        // `GenericParam`, in source order.
+        rule impl_type -> (Type, Vec<GenericParam>) =
+            name:type_name [ head:impl_slot tail:impl_slot_tail* ] not("?") -> {
+                let mut generics = Vec::new();
+                let mut bounds = Vec::new();
+                for (ty, bound) in std::iter::once(head).chain(tail) {
+                    if !bound.is_empty() {
+                        bounds.push(GenericParam { name: ty.name, bounds: bound });
+                    }
+                    generics.push(ty);
+                }
+                let target = Type {
+                    name,
+                    generics,
+                    is_view: false,
+                    is_tuple: false,
+                    is_nullable: false,
+                    code: nikaia_std::block::Boxed::new(None),
+                    count: None,
+                    is_mut: false,
+                    is_slice: false,
+                    either: false,
+                    lasting: false,
+                };
+                (target, bounds)
+            }
+          | t:type_ref -> { (t, Vec::new()) }
+
+        rule impl_slot -> (Type, Vec<Symbol>) =
+            t:type_ref bound:generic_bound? -> { (t, bound.unwrap_or_default()) }
+
+        rule impl_slot_tail -> (Type, Vec<Symbol>) = "," s:impl_slot -> { s }
 
         // **What a sequence is as a whole**, after the type of an `impl`
         // ([ADR-iterator-v2](../../../../docs/specification/adr/adr-iterator-v2.md)

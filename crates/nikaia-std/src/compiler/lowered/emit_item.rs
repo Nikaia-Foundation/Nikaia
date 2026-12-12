@@ -312,9 +312,9 @@ impl EmitState {
                 let carries = self.emit_item_carries(i64::from(at));
                 self.emit_function(world, walk, out, host, written, 0, EmitLifetimes::Elided, &carries, None, None, None)?;
             },
-            Item::Impl { trait_name, target, methods, words, .. } => {
+            Item::Impl { trait_name, target, methods, words, bounds } => {
                 let trait_name = *trait_name;
-                self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words)?;
+                self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words, bounds)?;
             },
             Item::Trait { name, methods, is_public } => {
                 let is_public = *is_public; let name = *name;
@@ -379,7 +379,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_item_impl<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: Option<winnow_grammar::Symbol>, target: &Type, methods: &[Spanned<Item>], words: &[String], bounds: &[GenericParam]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let borrows = self.borrows(world, target.name);
         let mut params = "";
         let mut lifetimes = EmitLifetimes::Elided;
@@ -403,7 +403,11 @@ impl EmitState {
         let generics = impl_parameters(world.words, target, &declared);
         #[allow(unused_mut)] let mut head_parts: Vec<String> = vec![];
         if borrows { head_parts.push(String::from("'a")); }
-        head_parts.reserve(generics.iter().size_hint().0); for g in generics.iter() { head_parts.push(nikaia_std::block::Text::from(g.to_string())); }
+        head_parts.reserve(generics.iter().size_hint().0); for g in generics.iter() {
+            let mut slot = nikaia_std::block::Text::from(g.to_string());
+            for written in bounds.iter() { if world.words.resolve(written.name) == g { slot = emit_bounded(world, written); } }
+            head_parts.push(slot);
+        }
         #[allow(unused_mut)] let mut target_parts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut head_parts = head_parts;
         if borrows { target_parts.push(self.lifetime_args(&target_name, "'a")); }
         target_parts.reserve(target.generics.iter().size_hint().0); for g in target.generics.iter() { target_parts.push(self.emit_item_ty(world, walk, host, g, &EmitLifetimes::Elided)); }
