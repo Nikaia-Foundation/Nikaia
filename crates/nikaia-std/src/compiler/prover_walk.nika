@@ -11218,6 +11218,26 @@ fn prover_blocks_in(
 				)
 			}
 		},
+		// **What `??` falls back to is reached too** (ADR-369 D2, #3653): the
+		// rule claimed at `?? return` stands in the block that leaves, which
+		// reads what is known where the `??` stands.
+		Expr::Coalesce { fallback, .. } => prover_blocks_in(
+			walk,
+			fallback,
+			scope,
+			at,
+			program,
+			words,
+			own,
+			library,
+			ask,
+			model,
+			escape,
+			holes_of,
+			unaliased,
+			written_of,
+			condition,
+		),
 		else => {},
 	}
 }
