@@ -1275,6 +1275,13 @@ impl EmitState {
 				}
 			}
 		}
+		// **A kept buffer's option is already the view** (#3405): `let t:
+		// String? = made(w)` is bound `Some(&**t)` of the caller's keep, so it
+		// is handed on as it is.
+		if has_how && self.emit_stmt_a_kept_name(world, walk, arg) {
+			has_how = false
+			how = ""
+		}
 		// **A plain value put into the option is lent inside it**: `Some(&value)`.
 		if before == "Some(" {
 			has_how = false
