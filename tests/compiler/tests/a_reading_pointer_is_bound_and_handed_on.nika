@@ -1,0 +1,19 @@
+// `p.reading()` is the same address, read only (ADR-pointers-v1 D1), bound
+// by a `let` or handed to a call as it is, with nothing around it the
+// language below would warn of.
+use std::raw
+
+fn first(p: raw::Pointer[i64]) -> i64 {
+	return unsafe { p.read() }
+}
+
+fn main() throws {
+	unsafe {
+		let p = raw::alloc[i64](1) ?? return
+		p.write(41)
+		let q = p.reading()
+		println(first(q) + 1)
+		println(first(p.reading()))
+		raw::free(p)
+	}
+}
