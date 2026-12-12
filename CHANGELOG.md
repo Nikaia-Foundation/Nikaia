@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1721] — 2026-12-12
+
+**nikaia check --constructs lists the syntax constructs a file uses, by line (#3666)**
+- `nikaia check --constructs FILE` prints each syntax construct (Item, Stmt, Expr, MatchPattern variant) a file uses with its line, read by the parser, for the specification's coverage analysis.
+
 ## [0.0.1720] — 2026-12-12
 
 **A mut list parameter handed lists made outside grows outside**
