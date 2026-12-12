@@ -684,6 +684,7 @@ impl EmitState {
                     declared.reserve(generics.iter().size_hint().0); for each in generics.iter() {
                         let mut bounded = emit_bounded(world, each);
                         if walk.specialising.is_some() && self.facts.constructs_by_kind.contains(&(nikaia_std::block::Text::from(key.to_string()), emit_text(world, each.name))) { if bounded.contains(": ") { bounded = format!("{} + ::core::default::Default", bounded); } else { bounded = format!("{}: ::core::default::Default", bounded); } }
+                        if walk.specialising.is_none() && self.emit_kind_tested_by_ref(world, &emit_text(world, each.name), &args, (ret_type).as_ref(), body) { if bounded.contains(": ") { bounded = format!("{} + ?Sized", bounded); } else { bounded = format!("{}: ?Sized", bounded); } }
                         declared.push(bounded);
                     }
                     if has_dsl { declared.push(String::from("NikaiaDsl")); }
