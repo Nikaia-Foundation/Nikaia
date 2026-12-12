@@ -940,13 +940,6 @@ touches = []
 views = ["n: borrowed", "t: borrowed"]
 signature = "(n: ref Node, t: String) -> i64"
 
-[fn."resolve"]
-sync = true
-panics = true
-touches = []
-views = ["s: borrowed"]
-signature = "(k: TagKind, s: ref String, plain: bool) -> Kind"
-
 [fn."resolved"]
 sync = true
 mixed = ["t"]
@@ -970,6 +963,13 @@ panics = true
 touches = []
 views = ["n: borrowed", "<result>: borrowed"]
 signature = "(keep n: ref Node) -> String"
+
+[fn."settled"]
+sync = true
+panics = true
+touches = []
+views = ["ds: borrowed", "n: borrowed"]
+signature = "(ds: ref Vec[Dir], mut n: Node)"
 
 [fn."simple_key"]
 sync = true
@@ -1015,6 +1015,13 @@ touches = []
 views = ["n: borrowed"]
 signature = "(n: ref Node) -> String?"
 
+[fn."tag_fixed"]
+sync = true
+panics = false
+touches = []
+views = ["s: borrowed"]
+signature = "(k: TagKind, s: ref String) -> Kind"
+
 [fn."tag_kind"]
 sync = true
 mixed = ["t"]
@@ -1055,7 +1062,7 @@ throws = ["Error"]
 panics = true
 touches = []
 views = ["input: borrowed", "ds: borrowed", "n: borrowed"]
-signature = "(input: ref Bytes, ds: ref Vec[Dir], n: ref Node)"
+signature = "(input: ref Bytes, ds: ref Vec[Dir], mut n: Node)"
 
 [fn."taken_text"]
 sync = true
