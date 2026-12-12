@@ -250,7 +250,12 @@ pub mod meta {
     clippy::needless_borrow,
     clippy::type_complexity,
     clippy::borrow_deref_ref,
-    clippy::match_single_binding
+    clippy::match_single_binding,
+    // A kind test's arms, each a constant once folded (ADR-type-kinds-v1
+    // D11): `Text => true, Bytes => true`, and a text read as its bytes.
+    clippy::if_same_then_else,
+    clippy::needless_bool,
+    clippy::needless_as_bytes
 )]
 pub mod runtime {
     include!("runtime/lowered.rs");

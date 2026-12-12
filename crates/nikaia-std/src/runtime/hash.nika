@@ -216,6 +216,90 @@ fn long_mix(bytes: Bytes) -> u64 sync {
     return multiply_mix(s0, s1) ^ (len as u64)
 }
 
+/// **Not a text or a byte run**: the class `key_words` gives a key the map
+/// does not read itself, which it hashes and compares by its own `Hash` and
+/// `==`.
+pub comptime TEXT_NONE: i64 = -1
+
+/// **Whether a map reads keys of type `K` itself** (ADR-type-kinds-v1 D11,
+/// #3546): text and byte runs, whose bytes it hashes and compares; a key of
+/// any other type is hashed and compared by its own `Hash` and `==`. A kind
+/// test, so a constant once the language below has folded it.
+@inline(always)
+pub fn reads_key[K]() -> bool sync {
+    return match K::kind {
+        Text => true,
+        Bytes => true,
+        else => false,
+    }
+}
+
+/// **A key's length class, its length and its two words** (`text_words`),
+/// where a map reads its type; `TEXT_NONE` for every other type. A lookup
+/// asks this once and serves the hash and every compare with it (#3346).
+@inline(always)
+pub fn key_words[K](key: ref K) -> (i64, i64, u64, u64) sync {
+    return match K::kind {
+        Text => {
+            let (class, first, last) = text_words(key.bytes)
+            (class, key.bytes.len(), first, last)
+        },
+        Bytes => {
+            let (class, first, last) = text_words(key)
+            (class, key.len(), first, last)
+        },
+        else => (TEXT_NONE, 0, 0, 0),
+    }
+}
+
+/// **A stored key's hash** (#3541): with the fast hasher (`fast`) and a key
+/// the map reads, `hash_bytes` of its bytes alone, which is what `short_mix`
+/// and `hash_long` give a lookup of it; `keyed`, the hasher's own, otherwise.
+@inline(always)
+pub fn key_hash[K](key: ref K, fast: bool, keyed: fn() -> u64 sync) -> u64 sync {
+    if !fast {
+        return keyed()
+    }
+    return match K::kind {
+        Text => hash_bytes(key.bytes),
+        Bytes => hash_bytes(key),
+        else => keyed(),
+    }
+}
+
+/// `hash_long` of a key of more than 16 bytes a map reads; 0 for any other.
+@inline(always)
+pub fn key_hash_long[K](key: ref K) -> u64 sync {
+    return match K::kind {
+        Text => hash_long(key.bytes),
+        Bytes => hash_long(key),
+        else => 0,
+    }
+}
+
+/// **Whether `stored` is the key of up to 16 bytes whose class, length and
+/// words `key_words` gave** (`same_text`): never for a type a map does not
+/// read.
+@inline(always)
+pub fn same_key[K](stored: ref K, class: i64, len: i64, first: u64, last: u64) -> bool sync {
+    return match K::kind {
+        Text => same_text(class, stored.bytes, len, first, last),
+        Bytes => same_text(class, stored, len, first, last),
+        else => false,
+    }
+}
+
+/// **Whether `stored` is `query`, a key of more than 16 bytes** (`same_long`):
+/// never for a type a map does not read.
+@inline(always)
+pub fn same_long_key[K](query: ref K, stored: ref K) -> bool sync {
+    return match K::kind {
+        Text => same_long(query.bytes, stored.bytes),
+        Bytes => same_long(query, stored),
+        else => false,
+    }
+}
+
 /// What the fast hasher gives a run of bytes written alone: one step from a
 /// zero state, then the finish.
 fn hash_of(bytes: Bytes) -> u64 sync {
