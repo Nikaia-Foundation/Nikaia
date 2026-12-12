@@ -132,9 +132,10 @@ impl EmitState {
 		// D37): the representation is the compiler's, and today it is this one.
 		let mut name = if written == "int" { "i64" } else { written }
 		// **`never` is a type with no value below** (ADR-never-v1): Rust's
-		// `!` stands only as a plain result, not in a `Result` or a future.
+		// `!` stands only as a plain result, not in a `Result` or a function
+		// type (`nikaia_std::never`).
 		if name == "never" && !ty.is_tuple && ty.code == null && ty.generics.is_empty() {
-			name = "std::convert::Infallible"
+			name = "nikaia_std::Never"
 		}
 		return self.emit_core_ty_named(world, walk, crossings, overlaps, ty, name, lifetimes, count)
 	}

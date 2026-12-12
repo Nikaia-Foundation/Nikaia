@@ -554,8 +554,13 @@ fn check_core_value_of[H: CheckHost](
 			state.a_raw_sink_checked(world, host, func, args)
 			let called = check_core_call(state, world, host, func, args, config, span)
 			// **`panic(…)` never comes back** (ADR-276 D27): its type is a
-			// jump's.
-			if state.a_panic(world, expr) { Ty::Never } else { called }
+			// jump's, and so is a call of a `never` function or code
+			// (ADR-never-v1 D4), whose value the lowering turns into the jump.
+			let never = state.a_panic(world, expr) || called.is_never()
+			if never && !check_core_call_the_prelude_claim(state, world, func, "panic") {
+				state.facts.never_values.insert(id_of(expr) as i64)
+			}
+			if never { Ty::Never } else { called }
 		},
 		Expr::MethodCall { receiver, method, args, config, .. } => {
 			let read = check_core_method(
@@ -584,6 +589,12 @@ fn check_core_value_of[H: CheckHost](
 				&& check_core_expr_pushed_cut(state, world, expr, span) {
 					return a_string_type()
 				}
+			// A method declared `-> never` is a jump as a function is
+			// (ADR-never-v1 D4). A method whose answer is only found to be
+			// never, a `join` of a task that panics, hands back its own type.
+			if read.is_never() && check_core_expr_a_never_method(state, world, receiver) {
+				state.facts.never_values.insert(id_of(expr) as i64)
+			}
 			read
 		},
 		Expr::SafeMethod { receiver, method, args, config, .. } => {
@@ -1094,6 +1105,16 @@ fn check_core_expr_another_part(
 /// **A name read.**
 /// **What a method call names** (#1396): the method its receiver resolved it
 /// to, where the ledger describes one.
+/// Whether the method called on `receiver` is declared `-> never`
+/// (ADR-never-v1 D4): the program's own, or one a ledger describes.
+fn check_core_expr_a_never_method(state: ref CheckState, world: ref CheckWorld, receiver: ref Expr) -> bool sync {
+	let key: String = state.facts.method_callees[id_of(receiver) as i64]?.clone() ?? return false
+	let contract = world.own.functions.get(key) ?? world.library.functions.get(key) ?? return false
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	return result.is_never()
+}
+
 fn check_core_expr_declared_method(mut state: CheckState, expr: ref Expr, receiver: ref Expr) sync {
 	let key: String = state.facts.method_callees[id_of(receiver) as i64]?.clone() ?? return
 	state.declared_use(expr, CheckDeclared::Function(key))

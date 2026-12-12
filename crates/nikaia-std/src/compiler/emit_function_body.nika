@@ -7,8 +7,10 @@
 use std::collections
 
 /// Whether `expr` is a call that never comes back: `panic(..)`, which is
-/// ADR-collections-v4 D12's written way out for a key the program knows is present.
-fn emit_never_returns(world: ref EmitWorld, expr: ref Expr) -> bool {
+/// ADR-collections-v4 D12's written way out for a key the program knows is
+/// present, or a call the checker found hands back `never` (ADR-never-v1 D4):
+/// a function's, a method's or a function value's.
+fn emit_never_returns(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Expr) -> bool {
 	let plain = match expr {
 		Expr::Call { func, .. } => match func {
 			Expr::Variable(name, _) => emit_text(world, name) == "panic",
@@ -16,73 +18,17 @@ fn emit_never_returns(world: ref EmitWorld, expr: ref Expr) -> bool {
 		},
 		else => false,
 	}
-	return plain || emit_a_never_call(world, expr)
-}
-
-/// **A call of a function declared `-> never`** (ADR-never-v1 D4): the
-/// program's own, or one a ledger describes. It is a jump, as `panic(..)` is,
-/// and below it is a `match` with no arms over what the call hands back.
-fn emit_a_never_call(world: ref EmitWorld, expr: ref Expr) -> bool {
-	return emit_never_callee(world, expr) != 0
-}
-
-/// **A call of a `never` function that can fail**: below it hands back
-/// `Result<Infallible, E>`, so the value after its `?` is one with none, and
-/// a `match` with no arms over it is the jump. One that cannot fail is
-/// Rust's `!` already.
-fn emit_a_failing_never_call(world: ref EmitWorld, expr: ref Expr) -> bool {
-	return emit_never_callee(world, expr) == 2
-}
-
-/// 0 where `expr` is no call of a `never` function, 1 where it calls one
-/// that cannot fail, 2 where it calls one that can.
-fn emit_never_callee(world: ref EmitWorld, expr: ref Expr) -> i64 {
-	let called = match expr {
-		Expr::Call { func, .. } => match func {
-			Expr::Variable(name, _) => emit_text(world, name),
-			else => "",
-		},
-		else => "",
-	}
-	if called == "" {
-		return 0
-	}
-	for item in world.items {
-		match item.node {
-			Item::Fn { name, ret_type, can_throw, .. } => {
-				let declared = name ?? continue
-				if world.words.resolve(declared) == called {
-					let ty = ret_type ?? return 0
-					let never = world.words.resolve(ty.name) == "never"
-						&& !ty.is_nullable
-						&& !ty.is_tuple
-						&& ty.generics.is_empty()
-					if !never {
-						return 0
-					}
-					return if can_throw { 2 } else { 1 }
-				}
-			},
-			else => {},
-		}
-	}
-	let contract = world.library.functions.get(called) ?? return 0
-	let signature = contract.signature ?? return 0
-	let result = signature.result ?? return 0
-	if !result.is_never() {
-		return 0
-	}
-	return if contract.fails_with.is_empty() { 1 } else { 2 }
+	return plain || facts.never_values.contains(node_key(expr))
 }
 
 /// Whether a body ending in this statement has left before its `Ok(())`
 /// (0.0.240): `panic(..)`, `throw` or `return`, or a `while true` no `break`
 /// leaves: it is emitted as `loop` (ADR-276 D1), which only a `return` ends,
 /// and `rustc` said *unreachable expression* about the `Ok(())` after it.
-fn emit_ends_in_a_jump(world: ref EmitWorld, stmt: ref Stmt) -> bool {
+fn emit_ends_in_a_jump(world: ref EmitWorld, facts: ref CheckFacts, stmt: ref Stmt) -> bool {
 	return match stmt {
 		Stmt::Return(..) => true,
-		Stmt::Expr(expr) => jumps(expr) || emit_never_returns(world, expr),
+		Stmt::Expr(expr) => jumps(expr) || emit_never_returns(world, facts, expr),
 		Stmt::While { cond, body } => emit_is_literal_true(cond) && !breaks(body, world.words),
 		else => false,
 	}
@@ -92,12 +38,12 @@ fn emit_ends_in_a_jump(world: ref EmitWorld, stmt: ref Stmt) -> bool {
 /// [`emit_ends_in_a_jump`] asks of a function's: a lambda's that hands back
 /// nothing is then not followed by its `Ok(..)`, where `rustc` said
 /// *unreachable expression* (#1369).
-fn emit_a_body_that_leaves(world: ref EmitWorld, body: ref Block) -> bool {
+fn emit_a_body_that_leaves(world: ref EmitWorld, facts: ref CheckFacts, body: ref Block) -> bool {
 	let count = body.stmts.len()
 	if count == 0 {
 		return false
 	}
-	return emit_ends_in_a_jump(world, body.stmts[count - 1].node)
+	return emit_ends_in_a_jump(world, facts, body.stmts[count - 1].node)
 }
 
 /// Whether the statement is a `while true` no `break` leaves: emitted as
@@ -242,7 +188,7 @@ impl EmitState {
 		for stmt in body.stmts {
 			seen += 1
 			if seen == count {
-				leaves = emit_ends_in_a_jump(world, stmt.node)
+				leaves = emit_ends_in_a_jump(world, self.facts, stmt.node)
 			}
 		}
 		// **The program's `main` says where its last statement ended**
