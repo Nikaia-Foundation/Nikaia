@@ -8,6 +8,14 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1713] — 2026-12-12
+
+**Builders' changes (#2522, #2730)**
+- A pub function's assert on a raw-sink predicate is its precondition: an `assert(html::is_plain(p))` leading a pub function whose `p` reaches `html::Raw` is asked at each call as the sink, so an unguarded outside value is NK1308 at the call (refused under `raw-sinks = "warn"` too) and a literal or a guarded caller builds (ADR-raw-sinks-1 D6, #2522).
+- check: reading a field through `?.` of an optional member whose type copies (`m.trust?.stdin`) no longer moves the member
+- std gains process::shells, runners, is_shell, is_runner, runner_options and runner_operand, the list of ADR-raw-sinks-1 D19; the prover check comes later
+- Tools: prover_fuzz.nika runs generated loop programs at off and at on to find wrong proofs, and raw_sink_variants.nika checks that rewrites of each NK1308 test stay refused (#2730)
+
 ## [0.0.1712] — 2026-12-12
 
 **Builders' changes (#2417, #2496, #2521, #2703, #2835, #2879, #2883)**
