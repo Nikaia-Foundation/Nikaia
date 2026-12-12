@@ -802,13 +802,10 @@ impl EmitState {
 					else => func,
 				}
 				let copied = self.facts.copied_results.contains(node_key(callee))
-				// **A call of a `never` function that can fail is a jump**
-				// (ADR-never-v1 D4): a `match` with no arms over the value with
-				// none its `?` hands back, which Rust types as `!`.
-				let never = emit_a_failing_never_call(world, node)
-				if never {
-					out.push("match ")
-				}
+				// **A call whose value is `never` is a jump** (ADR-never-v1
+				// D4): `.absurd()` turns the `nikaia_std::Never` it hands back
+				// into Rust's `!`.
+				let never = self.facts.never_values.contains(node_key(node))
 				if copied {
 					out.push("Clone::clone(")
 				}
@@ -817,7 +814,7 @@ impl EmitState {
 					out.push(")")
 				}
 				if never {
-					out.push(" {}")
+					out.push(".absurd()")
 				}
 				if breaks {
 					self.emit_expr_break_close(out, flow)
@@ -863,6 +860,11 @@ impl EmitState {
 						flow,
 						scope,
 					)
+					// A method declared `-> never` is a jump as a function is
+					// (ADR-never-v1 D4).
+					if self.facts.never_values.contains(at) {
+						out.push(".absurd()")
+					}
 				}
 			},
 			// **A `?.` after a value that cannot be absent is the plain call**

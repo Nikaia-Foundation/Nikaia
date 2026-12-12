@@ -782,7 +782,7 @@ impl EmitState {
                 }
                 let inner = EmitScope { changed: changed, awaited: awaited, ..EmitScope::plain() };
                 let valueless = self.facts.valueless_lambdas.contains(&node_key(arg));
-                let leaves = emit_a_body_that_leaves(world, body);
+                let leaves = emit_a_body_that_leaves(world, &self.facts, body);
                 if self.facts.failing_lambdas.contains(&node_key(arg)) {
                     let plain = EmitFlow::plain().at(inside.statement);
                     let failing = EmitFlow { can_throw: true, ..plain };
@@ -1441,7 +1441,7 @@ impl EmitState {
                 if params.is_empty() {
                     self.emit_core_block(world, walk, &mut body, host, block, depth, failing, &inner, &EmitTail::Value)?;
                     ran = true;
-                    leaves = emit_a_body_that_leaves(world, block);
+                    leaves = emit_a_body_that_leaves(world, &self.facts, block);
                 }
             },
             _ => { },

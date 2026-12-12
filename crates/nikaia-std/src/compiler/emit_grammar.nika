@@ -2327,7 +2327,7 @@ impl EmitState {
 		// **An action that leaves at its end has no `Ok` after it** (#3573):
 		// `-> { throw … }` refuses what it matched, and an `Ok` after the
 		// `throw` is code `rustc` warns is unreachable.
-		let leaves = emit_a_body_that_leaves(world, action)
+		let leaves = emit_a_body_that_leaves(world, self.facts, action)
 		out.push("{ let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| ")
 		out.push(if leaves { "" } else { "{ let __nikaia_done = " })
 		self.emit_core_block(

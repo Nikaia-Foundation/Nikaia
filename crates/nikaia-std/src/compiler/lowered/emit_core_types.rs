@@ -54,7 +54,7 @@ impl EmitState {
     pub(crate) fn emit_core_ty_counted(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, crossings: bool, overlaps: bool, ty: &Type, lifetimes: &EmitLifetimes, count: &Count) -> String {
         let written = nikaia_std::block::Text::from(world.words.resolve(ty.name).to_string());
         let mut name = if written == "int" { String::from("i64") } else { written };
-        if name == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.generics.is_empty() { name = String::from("std::convert::Infallible"); }
+        if name == "never" && !ty.is_tuple && (*ty.code).is_none() && ty.generics.is_empty() { name = String::from("nikaia_std::Never"); }
         self.emit_core_ty_named(world, walk, crossings, overlaps, ty, &name, &lifetimes, &count)
     }
     #[allow(clippy::too_many_arguments)]
