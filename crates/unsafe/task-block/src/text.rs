@@ -6,7 +6,7 @@
 //! task's block (D8): `String::from(text)` hands over the same memory, as
 //! `Text::from(string)` takes it; only text in the block is copied out.
 
-use crate::list::{Grow, empty_at, grow_in_place};
+use crate::list::{Grow, empty_at, grow_in_place, with_room_at};
 use crate::{Address, List, Place, Where};
 use allocator_api2::vec::Vec as PlacedVec;
 use std::borrow::Borrow;
@@ -56,9 +56,9 @@ impl Text {
     /// A new text with room for `room` bytes, placed at `place`.
     #[inline]
     pub fn with_capacity_in(room: usize, place: impl Place) -> Text {
-        let mut text = Text::new_in(place);
-        text.bytes.grow_exact(room);
-        text
+        Text {
+            bytes: with_room_at(room, place),
+        }
     }
 
     /// A new text with room for `room` bytes, outside every block.
