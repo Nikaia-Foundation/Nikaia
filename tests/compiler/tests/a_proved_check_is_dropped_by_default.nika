@@ -1,5 +1,5 @@
-// #1474, ADR-prover-checks-v1 D11: a build that names neither `remove-bounds-checks` nor
-// `remove-overflow-checks` drops the index and overflow checks a proof shows
+// #1474, ADR-prover-checks-v1 D11: a build that names neither `proven-bounds-checks` nor
+// `proven-overflow-checks` drops the index and overflow checks a proof shows
 // unneeded, as `on` does; the two `off` words keep them. `pick`'s index is
 // proved by the claim derived from its one call (ADR-prover-found-facts-v1 D11; kept until
 // #2447, which read the file beside itself), an addition the walk cannot
@@ -33,14 +33,14 @@ fn main() throws {
     let tmp = fs::scratch()
     fs::write("p.nika", tmp, "fn total(xs: ref Vec[i64]) -> i64 {\n    let mut t = 0\n    for i in 0..<xs.len() {\n        t = t ^ xs[i]\n    }\n    return t\n}\n\nfn pick(xs: ref Vec[i64], i: i64) -> i64 {\n    return xs[i]\n}\n\nfn double(x: u32) -> u32 {\n    if x < 1000 {\n        return x + x\n    }\n    return 0\n}\n\nfn sum(x: u32, y: u32) -> u32 {\n    return x + y\n}\n\nfn main() throws {\n    let xs = [3, 5, 9]\n    println(f\"{total(xs)} {pick(xs, 2)} {double(21)} {sum(40, 2)}\")\n}\n")
     let named_nothing = lowered(tmp, [])
-    let on = lowered(tmp, ["--optimization=remove-bounds-checks:on,remove-overflow-checks:on"])
-    let off = lowered(tmp, ["--optimization=remove-bounds-checks:off,remove-overflow-checks:off"])
+    let on = lowered(tmp, ["--checks=proven-bounds-checks:remove,proven-overflow-checks:remove"])
+    let off = lowered(tmp, ["--checks=proven-bounds-checks:keep,proven-overflow-checks:keep"])
     counted("named nothing", named_nothing)
     counted("on", on)
     counted("off", off)
     println(f"named nothing is on: {named_nothing == on}")
     let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
     println(ran.stdout.trim())
-    let kept = process::run(toolchain(), ["--optimization=remove-bounds-checks:off,remove-overflow-checks:off", "run", "p.nika"]; dir: tmp.path().to_text())
+    let kept = process::run(toolchain(), ["--checks=proven-bounds-checks:keep,proven-overflow-checks:keep", "run", "p.nika"]; dir: tmp.path().to_text())
     println(kept.stdout.trim())
 }

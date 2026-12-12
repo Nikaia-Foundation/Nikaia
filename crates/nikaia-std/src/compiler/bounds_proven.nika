@@ -4,7 +4,7 @@
 // the compiler's `bounds::proven` (ADR-294, #125, #1431).
 //
 // An index into a list stops the program where it is outside (Part III A.2).
-// `--optimization=remove-bounds-checks:on` drops that check where it is
+// `--checks=proven-bounds-checks:remove` drops that check where it is
 // **proved** that the position is inside, every time the index is reached -
 // never on a guess (D2). Two walks find what is proved:
 //

@@ -72,12 +72,12 @@ pub use nikaia_std::compiler::emit_build::ReentrancyCheck;
 pub struct Build {
     pub target: Target,
     pub reentrancy_check: ReentrancyCheck,
-    /// `--optimization=remove-bounds-checks:on`
+    /// `--checks=proven-bounds-checks:remove`
     /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D1): how hard the
     /// compiler works to prove an index inside. Nothing a program means
     /// depends on it.
     pub bounds: crate::bounds::BoundsChecks,
-    /// `--optimization=remove-overflow-checks:on`
+    /// `--checks=proven-overflow-checks:remove`
     /// ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md) D6).
     pub overflow: crate::bounds::OverflowChecks,
     /// `--optimization=skip-free-at-exit:on`

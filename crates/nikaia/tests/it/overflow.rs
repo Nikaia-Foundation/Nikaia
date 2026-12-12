@@ -67,8 +67,8 @@ fn lower(dir: &Path, source: &str) -> String {
         .args(["--refuted-claims=warn"])
         // Every check as written: the default drops a proved one (ADR-prover-checks-v1 D11).
         .args([
-            "--optimization",
-            "remove-bounds-checks:off,remove-overflow-checks:off",
+            "--checks",
+            "proven-bounds-checks:keep,proven-overflow-checks:keep",
         ])
         .env("NIKAIA_CACHE_DIR", dir.join("cache"))
         .output()

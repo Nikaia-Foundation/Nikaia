@@ -5,7 +5,7 @@
 //! without its growth path, where the caller has proved the room is there.
 //!
 //! The caller is the Nikaia compiler's generated code, at an index its
-//! `--optimization=remove-bounds-checks` pass proved: by a loop over the
+//! `--checks=proven-bounds-checks` pass proved: by a loop over the
 //! list's own length whose body cannot change that length, or by a
 //! certificate of the solver that its checker accepted (ADR-prover-checks-v1). Everywhere
 //! else the generated code indexes with the check.

@@ -1,4 +1,4 @@
-//! **`--optimization=remove-bounds-checks`** ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md)):
+//! **`--checks=proven-bounds-checks`** ([ADR-prover-checks-v1](../../../../docs/specification/adr/adr-prover-checks-v1.md)):
 //! an index's check is dropped where it is proved inside, and only there.
 //!
 //! Every program here is lowered at each level, compiled and run, and prints
@@ -265,36 +265,41 @@ fn main() throws {
     stops_at_the_index("counter", source);
 }
 
-/// D14: the words are `on` and `off`, a later one wins, and the old levels are
-/// refused with the word they now are.
+/// D15: the words are `remove` and `keep`, a later one wins, and the old
+/// names and levels are refused with the words they now are.
 #[test]
 fn the_option_is_read_and_a_wrong_word_is_refused() {
-    use nikaia::project::optimizations;
-    let bounds = |words: &str| optimizations(words).unwrap().0;
-    // ADR-prover-checks-v1 D11: a name the words leave out is `on`.
+    use nikaia::project::{optimizations, proven_checks};
+    let bounds = |words: &str| proven_checks(words).unwrap().0;
+    // ADR-prover-checks-v1 D11: a name the words leave out is `remove`.
     assert_eq!(bounds(""), BoundsChecks::Removed);
     assert_eq!(
-        optimizations("remove-bounds-checks:off").unwrap().1,
+        proven_checks("proven-bounds-checks:keep").unwrap().1,
         nikaia::bounds::OverflowChecks::Removed
     );
-    assert_eq!(bounds("remove-bounds-checks:off"), BoundsChecks::Kept);
-    assert_eq!(bounds("remove-bounds-checks:on"), BoundsChecks::Removed);
+    assert_eq!(bounds("proven-bounds-checks:keep"), BoundsChecks::Kept);
+    assert_eq!(bounds("proven-bounds-checks:remove"), BoundsChecks::Removed);
     assert_eq!(
-        bounds("remove-bounds-checks:on, remove-bounds-checks:off"),
+        bounds("proven-bounds-checks:remove, proven-bounds-checks:keep"),
         BoundsChecks::Kept
     );
-    let level = optimizations("remove-bounds-checks:all").unwrap_err();
-    assert!(level.to_text().contains("`on` or `off`"), "{level}");
-    let old = optimizations("remove-bounds-checks:aggressive").unwrap_err();
-    assert!(old.to_text().contains("are `on`"), "{old}");
-    let name = optimizations("inline:aggressive").unwrap_err();
-    assert!(name.to_text().contains("remove-bounds-checks"));
-    assert!(name.to_text().contains("remove-overflow-checks"));
-    let bare = optimizations("remove-bounds-checks").unwrap_err();
-    assert!(bare.to_text().contains("needs `on` or `off`"));
+    let level = proven_checks("proven-bounds-checks:all").unwrap_err();
+    assert!(level.to_text().contains("`remove` or `keep`"), "{level}");
+    let old = proven_checks("proven-bounds-checks:off").unwrap_err();
+    assert!(old.to_text().contains("now `keep`"), "{old}");
+    let name = proven_checks("inline:aggressive").unwrap_err();
+    assert!(name.to_text().contains("proven-bounds-checks"));
+    assert!(name.to_text().contains("proven-overflow-checks"));
+    let bare = proven_checks("proven-bounds-checks").unwrap_err();
+    assert!(bare.to_text().contains("needs `remove` or `keep`"));
+    let moved = optimizations("remove-bounds-checks:off").unwrap_err();
+    assert!(
+        moved.to_text().contains("proven-bounds-checks:keep"),
+        "{moved}"
+    );
 }
 
-/// D1 on the command line: `--optimization` reaches the lowering, and a word
+/// D15 on the command line: `--checks` reaches the lowering, and a word
 /// it does not know stops the build before anything is read.
 #[test]
 fn the_command_line_carries_the_option_to_the_lowering() {
@@ -310,7 +315,7 @@ fn the_command_line_carries_the_option_to_the_lowering() {
             .output()
             .expect("run nikaia")
     };
-    let done = lower("--optimization=remove-bounds-checks:on");
+    let done = lower("--checks=proven-bounds-checks:remove");
     assert!(
         done.status.success(),
         "{}",
@@ -319,10 +324,10 @@ fn the_command_line_carries_the_option_to_the_lowering() {
     let rust = std::fs::read_to_string(dir.join("total.rs")).expect("the lowered file");
     assert_eq!(unchecked(&rust), 1, "{rust}");
 
-    let refused = lower("--optimization=remove-bounds-checks:everything");
+    let refused = lower("--checks=proven-bounds-checks:everything");
     assert!(!refused.status.success());
     assert!(
-        String::from_utf8_lossy(&refused.stderr).contains("`on` or `off`"),
+        String::from_utf8_lossy(&refused.stderr).contains("`remove` or `keep`"),
         "{}",
         String::from_utf8_lossy(&refused.stderr)
     );

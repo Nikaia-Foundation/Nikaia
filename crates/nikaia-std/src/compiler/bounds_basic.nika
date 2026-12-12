@@ -1,7 +1,7 @@
 // crates/nikaia-std/src/compiler/bounds_basic.nika
 //
 // **The index checks a loop over a list's own length makes unneeded**
-// (ADR-prover-checks-v1 D3, `--optimization=remove-bounds-checks:basic`), moved from the
+// (ADR-prover-checks-v1 D3, `--checks=proven-bounds-checks:remove`), moved from the
 // compiler's `bounds` (ADR-294, #125). One shape and no solver: `xs[k]` where
 // `k` is the binding of an enclosing `for k in lo..<xs.len()`, `lo` is not
 // negative, and nothing in the loop's body can change `xs`'s length or bind

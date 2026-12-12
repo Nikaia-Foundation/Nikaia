@@ -80,9 +80,9 @@ What the compiler did:
   is dropped only when a small checker accepts the certificate. The test suite's proofs are
   also exported as Alethe proofs and verified by the independent checker
   [Carcara](https://github.com/ufmg-smite/carcara).
-* **A proved check can be dropped.** Where a proof shows that an index or overflow check
-  cannot fail, a build that asks for it (`--optimization`,
-  [ADR-prover-checks-v1](../docs/specification/adr/adr-prover-checks-v1.md)) drops the check.
+* **A proved check is removed.** Where a proof shows that an index or overflow check
+  cannot fail, the build removes the check by default; `checks` in `[build]` or `--checks`
+  keeps it with `keep` ([ADR-prover-checks-v1](../docs/specification/adr/adr-prover-checks-v1.md) D15).
 
 ## A claim decided while building
 

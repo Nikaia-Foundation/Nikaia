@@ -2,7 +2,7 @@
 //! ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md)).
 //!
 //! An index into a list stops the program where it is outside (Part III A.2).
-//! `--optimization=remove-bounds-checks:<level>` drops that check where it is
+//! `--checks=proven-bounds-checks:<level>` drops that check where it is
 //! **proved** that the position is inside, every time the index is reached -
 //! never on a guess, so a program that passes the option means what it meant
 //! without it (D2). Two levels:
@@ -21,7 +21,7 @@
 //! expression ([`crate::check::value_node`] of the `base`), which the emitter
 //! reads where it writes an index of a list.
 //!
-//! **`--optimization=remove-overflow-checks:aggressive`**
+//! **`--checks=proven-overflow-checks:remove`**
 //! ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D6) asks the same walk
 //! whether a `+`, `-` or `*` stays inside its type, and the walk knows more
 //! than ADR-prover-found-facts-v1 gave it: a bound on **every value a list holds**, the join of

@@ -6,7 +6,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // optimizations of ADR-prover-checks-v1 may drop the check of, and what became of each
 // (#389).
 //
-// An author could see what `remove-bounds-checks` and `remove-overflow-checks`
+// An author could see what `proven-bounds-checks` and `proven-overflow-checks`
 // proved only by reading the lowered Rust for `proven::read` and
 // `<T>::wrapping_*`. `--asserts` already answers the same question for written
 // claims (ADR-269 D7); this is that report for the checks the compiler writes

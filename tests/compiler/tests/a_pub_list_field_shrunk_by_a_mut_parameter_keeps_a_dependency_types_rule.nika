@@ -70,8 +70,8 @@ fn main() throws {
 			nikaia,
 			[
 				"run",
-				"--optimization",
-				"remove-bounds-checks:on",
+				"--checks",
+				"proven-bounds-checks:remove",
 				"src/main.nika",
 			]; dir: f"{tmp}/app",
 			env: [("RUST_BACKTRACE", "0")],

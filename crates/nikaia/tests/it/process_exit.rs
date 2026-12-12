@@ -731,7 +731,7 @@ fn skip_free_at_exit_is_on_or_off() {
     assert!(!skip_free_at_exit(
         "skip-free-at-exit:on,skip-free-at-exit:off"
     ));
-    assert!(!skip_free_at_exit("remove-bounds-checks:on"));
+    assert!(!skip_free_at_exit("prove-through-loops:on"));
     assert!(optimizations("skip-free-at-exit:on").is_ok());
     assert!(optimizations("skip-free-at-exit:yes").is_err());
 }

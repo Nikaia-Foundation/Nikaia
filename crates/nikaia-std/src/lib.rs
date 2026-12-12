@@ -117,7 +117,7 @@ pub use joined_borrow as joined;
 /// (`async_pooled`), and nowhere else.
 pub use moved_task;
 /// **An index the compiler proved inside**, read and written without its
-/// check: `--optimization=remove-bounds-checks`
+/// check: `--checks=proven-bounds-checks`
 /// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D4). The generated code
 /// calls it inside `unsafe`, at an index its proof covers, and nowhere else.
 pub use proven_index as proven;

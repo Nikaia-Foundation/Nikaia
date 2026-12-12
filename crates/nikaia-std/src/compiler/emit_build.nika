@@ -501,57 +501,57 @@ fn emit_build_rust_targets() -> Vec[ref String] sync {
 	]
 }
 
-/// What happens to an index check the walk proved (ADR-prover-checks-v1 D9): `on` writes
-/// it without its check, `off` (`Kept`) keeps it. A program's build is `on`
-/// unless it says `off` (ADR-prover-checks-v1 D11). What is proved does not depend on it.
+/// What happens to an index check the walk proved (ADR-prover-checks-v1 D9, D15): `remove`
+/// writes it without its check, `keep` (`Kept`) keeps it. A program's build is `remove`
+/// unless it says `keep` (ADR-prover-checks-v1 D11). What is proved does not depend on it.
 pub enum BoundsChecks {
-	/// Every index is checked: `off`.
+	/// Every index is checked: `keep`.
 	Kept,
 	/// An index the walk proved inside is written without its check.
 	Removed,
 }
 
 impl BoundsChecks {
-	/// The word after `remove-bounds-checks:`.
+	/// The word after `proven-bounds-checks:` (ADR-prover-checks-v1 D15).
 	pub fn parse(word: String) -> BoundsChecks? sync {
 		return match word {
-			"off" => BoundsChecks::Kept,
-			"on" => BoundsChecks::Removed,
+			"keep" => BoundsChecks::Kept,
+			"remove" => BoundsChecks::Removed,
 			else => null,
 		}
 	}
 
 	pub fn name(self) -> ref String sync {
 		return match self {
-			BoundsChecks::Kept => "off",
-			BoundsChecks::Removed => "on",
+			BoundsChecks::Kept => "keep",
+			BoundsChecks::Removed => "remove",
 		}
 	}
 }
 
 /// What happens to an overflow check the walk proved (ADR-prover-checks-v1 D9), as for
-/// `BoundsChecks`; a program's build is `Removed` unless it says `off`.
+/// `BoundsChecks`; a program's build is `Removed` unless it says `keep`.
 pub enum OverflowChecks {
-	/// Every `+`, `-` and `*` is checked: `off`.
+	/// Every `+`, `-` and `*` is checked: `keep`.
 	Kept,
 	/// One the walk proved stays inside its type is written without its check.
 	Removed,
 }
 
 impl OverflowChecks {
-	/// The word after `remove-overflow-checks:`.
+	/// The word after `proven-overflow-checks:` (ADR-prover-checks-v1 D15).
 	pub fn parse(word: String) -> OverflowChecks? sync {
 		return match word {
-			"off" => OverflowChecks::Kept,
-			"on" => OverflowChecks::Removed,
+			"keep" => OverflowChecks::Kept,
+			"remove" => OverflowChecks::Removed,
 			else => null,
 		}
 	}
 
 	pub fn name(self) -> ref String sync {
 		return match self {
-			OverflowChecks::Kept => "off",
-			OverflowChecks::Removed => "on",
+			OverflowChecks::Kept => "keep",
+			OverflowChecks::Removed => "remove",
 		}
 	}
 }

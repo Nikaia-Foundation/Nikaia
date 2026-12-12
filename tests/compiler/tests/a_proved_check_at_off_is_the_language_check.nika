@@ -1,5 +1,5 @@
-// ADR-prover-checks-v1 D14 as changed (#3557): at `remove-bounds-checks:off`
-// and `remove-overflow-checks:off` a check the walk proved is written as an
+// ADR-prover-checks-v1 D14 as changed (#3557): at `proven-bounds-checks:keep`
+// and `proven-overflow-checks:keep` a check the walk proved is written as an
 // unproved one is, with the language's check (`index::get`, `+`), and the
 // lowered program holds no `proven::` and no `unsafe`; at `on` it is the
 // `unsafe` form, as before. `total`'s index and `double`'s `+` are proved;
@@ -40,16 +40,16 @@ fn main() throws {
 		tmp,
 		"fn total(xs: ref Vec[i64]) -> i64 {\n    let mut t = 0\n    for i in 0..<xs.len() {\n        t = t ^ xs[i]\n    }\n    return t\n}\n\nfn double(x: u32) -> u32 {\n    if x < 1000 {\n        return x + x\n    }\n    return 0\n}\n\nfn sum(x: u32, y: u32) -> u32 {\n    return x + y\n}\n\nfn main() throws {\n    let xs = [3, 5, 9]\n    println(f\"{total(xs)} {double(21)} {sum(40, 2)}\")\n}\n",
 	)
-	let off = "--optimization=remove-bounds-checks:off,remove-overflow-checks:off"
+	let off = "--checks=proven-bounds-checks:keep,proven-overflow-checks:keep"
 	counted(
 		"on",
-		lowered(tmp, ["--optimization=remove-bounds-checks:on,remove-overflow-checks:on"]),
+		lowered(tmp, ["--checks=proven-bounds-checks:remove,proven-overflow-checks:remove"]),
 	)
 	counted("off", lowered(tmp, [off.clone()]))
 	let ran = process::run(
 		toolchain(),
 		[
-			"--optimization=remove-bounds-checks:on,remove-overflow-checks:on",
+			"--checks=proven-bounds-checks:remove,proven-overflow-checks:remove",
 			"run",
 			"p.nika",
 		]; dir: tmp.path().to_text(),

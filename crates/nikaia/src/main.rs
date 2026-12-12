@@ -51,20 +51,28 @@ pub struct Cli {
     pub target: Option<String>,
 
     /// An optimization that changes nothing a program means, as `NAME:on` or
-    /// `NAME:off` (ADR-prover-checks-v1 D9). `remove-bounds-checks:on` writes an index
-    /// the compiler proved inside without its check, and
-    /// `remove-overflow-checks:on` a `+`, `-` or `*` it proved stays inside its
-    /// type; what is proved does not depend on them, and a check nothing
-    /// proves stays either way; every build asks a check a loop leaves open
-    /// through the loop's invariant (ADR-361 D14). `skip-free-at-exit:on`
-    /// leaves what `main` holds at its end to the operating system. The two
-    /// `remove-*` are `on` unless the build says `off` (ADR-prover-checks-v1 D11);
-    /// `skip-free-at-exit` is `off`.
+    /// `NAME:off` (ADR-prover-checks-v1 D1). `skip-free-at-exit:on` leaves
+    /// what `main` holds at its end to the operating system; it is `off`
+    /// unless the build says `on`.
     ///
     /// May be given more than once; overrides `nikaia.toml`'s
     /// `[build] optimization`.
     #[arg(long, global = true, value_name = "NAME:LEVEL")]
     pub optimization: Vec<String>,
+
+    /// What becomes of a check the compiler proved can never fail, as
+    /// `NAME:remove` or `NAME:keep` (ADR-prover-checks-v1 D15).
+    /// `proven-bounds-checks` is an index the compiler proved inside its list,
+    /// `proven-overflow-checks` a `+`, `-` or `*` it proved stays inside its
+    /// type. `remove`, the default, writes it without its check; `keep` keeps
+    /// the check. What is proved does not depend on them, and a check nothing
+    /// proves stays either way; every build asks a check a loop leaves open
+    /// through the loop's invariant (ADR-361 D14).
+    ///
+    /// May be given more than once; overrides `nikaia.toml`'s
+    /// `[build] checks`.
+    #[arg(long, global = true, value_name = "NAME:LEVEL")]
+    pub checks: Vec<String>,
 
     /// The least CPU the program runs on, on `build`, `run` and `test`
     /// ([ADR-002](../../../docs/specification/adr/adr-002.md) D6): the build
@@ -215,7 +223,7 @@ pub struct Cli {
     /// Print every index into a list and every `+`, `-` and `*` the
     /// optimizations may drop the check of, and for each whether it was proved
     /// or why it is still checked (#389). At the build's
-    /// `--optimization` levels, `on` where it names none (ADR-prover-checks-v1 D11).
+    /// `--checks` levels, `remove` where it names none (ADR-prover-checks-v1 D11, D15).
     ///
     /// Like `--asserts`, it explains a decision rather than changing one.
     #[arg(long, global = true)]
@@ -536,7 +544,7 @@ pub enum Command {
     /// With `--bounds`, a development aid (#1053): it writes nothing and reads
     /// no cache, and prints `check --bounds`'s report for each file of the
     /// toolchain's package (`tools/`), each checked with the package beside
-    /// it as `lower-std` checks it, at the `--optimization` levels given. A
+    /// it as `lower-std` checks it, at the `--checks` levels given. A
     /// file that check refuses is the line `refused: <path>`. The `runtime`
     /// package and the `std` modules are left out. With `--asserts` too, each
     /// file's `check --asserts` block follows its `--bounds` one (`--asserts`
@@ -723,22 +731,22 @@ fn lower_std(sysroot: Option<PathBuf>) -> Result<i32> {
 }
 
 /// `nikaia lower-std --bounds` (#1053): the tools package's `--bounds`
-/// report, each file seeing the package, at the `--optimization` levels
-/// given (each `on` where none is, ADR-prover-checks-v1 D11). With `--asserts`, each file's
+/// report, each file seeing the package, at the `--checks` levels
+/// given (each `remove` where none is, ADR-prover-checks-v1 D11, D15). With `--asserts`, each file's
 /// `check --asserts` block too, after its `--bounds` one; `--asserts` alone
 /// prints those blocks alone. With `--findings`, each file's warnings
 /// (#1625), after the others.
 fn lower_std_bounds(
     sysroot: Option<PathBuf>,
-    optimization: &[String],
+    checks: &[String],
     reports: [bool; 3],
 ) -> Result<i32> {
     let sysroot = match sysroot {
         Some(root) => Sysroot::new(root),
         None => Sysroot::resolve(),
     };
-    let words = optimization.join(",");
-    let (bounds, overflow) = project::optimizations(&words)?;
+    let words = checks.join(",");
+    let (bounds, overflow) = project::proven_checks(&words)?;
     let through_loops = project::prove_through_loops(&words);
     print!(
         "{}",
@@ -815,7 +823,9 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                     .map(str::to_text)
                     .collect()
             });
-            project.settings.optimize(&args.optimization)?;
+            project
+                .settings
+                .optimize(&args.optimization, &args.checks)?;
             project.settings.choose_cpu(args.cpu.as_deref())?;
             return drive(args, &project, "build", &[]);
         }
@@ -896,7 +906,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         Command::LowerStd { sysroot } if args.bounds || args.asserts || args.findings => {
             return lower_std_bounds(
                 sysroot.clone(),
-                &args.optimization,
+                &args.checks,
                 [args.bounds, args.asserts, args.findings],
             );
         }
@@ -924,7 +934,9 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
     };
 
     let mut project = Project::open(&start, args.target.as_deref())?;
-    project.settings.optimize(&args.optimization)?;
+    project
+        .settings
+        .optimize(&args.optimization, &args.checks)?;
     project.settings.choose_cpu(args.cpu.as_deref())?;
     project.settings.refutations(
         args.refuted_claims.as_deref(),
@@ -942,7 +954,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
 /// The command line's settings for `nikaia run <file>` and `check --rustc`,
 /// applied before the file is first checked (#1565).
 fn command_line_settings(args: &Cli, settings: &mut Settings) -> Result<()> {
-    settings.optimize(&args.optimization)?;
+    settings.optimize(&args.optimization, &args.checks)?;
     settings.choose_cpu(args.cpu.as_deref())?;
     settings.refutations(
         args.refuted_claims.as_deref(),
@@ -1017,7 +1029,9 @@ fn test_command(
         None => std::env::current_dir().context("finding the working directory")?,
     };
     let mut project = Project::open(&start, args.target.as_deref())?;
-    project.settings.optimize(&args.optimization)?;
+    project
+        .settings
+        .optimize(&args.optimization, &args.checks)?;
     project.settings.choose_cpu(args.cpu.as_deref())?;
     project.settings.refutations(
         args.refuted_claims.as_deref(),
@@ -1119,7 +1133,7 @@ impl TestHost<'_> {
         let mut built = Project::open(self.start, args.target.as_deref())?;
         built.settings.words.tests = testing;
         built.variant = Some(variant.to_text());
-        built.settings.optimize(&args.optimization)?;
+        built.settings.optimize(&args.optimization, &args.checks)?;
         built.settings.choose_cpu(args.cpu.as_deref())?;
         built.settings.refutations(
             args.refuted_claims.as_deref(),
@@ -1208,7 +1222,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
     let manifest = Manifest::find(input)?;
     report_moved_keys(&manifest);
     let mut settings = Settings::resolve(&manifest, args.target.as_deref())?;
-    settings.optimize(&args.optimization)?;
+    settings.optimize(&args.optimization, &args.checks)?;
     settings.refutations(
         args.refuted_claims.as_deref(),
         args.unproved_claims.as_deref(),

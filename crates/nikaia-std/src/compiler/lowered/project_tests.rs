@@ -385,7 +385,7 @@ pub(crate) fn project_tests_bounds_report(printed: &str, written: &str) -> Bytes
         }
         if line.starts_with(&*head) {
             inside = true;
-            let cut = nikaia_std::text::find_first(&line, &" - written without their check: ");
+            let cut = nikaia_std::text::find_first(&line, &" - proven checks: ");
             if cut.is_some() {
                 let at = match cut { Some(__nikaia_value) => __nikaia_value, None => continue };
                 report.push_str({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&line, 0, __nikaia_at) } });

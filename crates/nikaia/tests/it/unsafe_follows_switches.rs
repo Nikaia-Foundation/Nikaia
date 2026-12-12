@@ -44,9 +44,9 @@ fn main() throws {
 }
 "#;
 
-const ON: &str = "remove-bounds-checks:on,remove-overflow-checks:on";
+const ON: &str = "proven-bounds-checks:remove,proven-overflow-checks:remove";
 /// Both `off`, named: the default is `on` (ADR-prover-checks-v1 D11).
-const OFF: &str = "remove-bounds-checks:off,remove-overflow-checks:off";
+const OFF: &str = "proven-bounds-checks:keep,proven-overflow-checks:keep";
 
 fn lowered(name: &str, source: &str, optimization: Option<&str>) -> String {
     let dir = common::scratch_dir(name);
@@ -54,7 +54,7 @@ fn lowered(name: &str, source: &str, optimization: Option<&str>) -> String {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nikaia"));
     command.current_dir(&dir).args(["lower", "main.nika"]);
     if let Some(switches) = optimization {
-        command.args(["--optimization", switches]);
+        command.args(["--checks", switches]);
     }
     let out = command.output().expect("the nikaia binary runs");
     let rust = std::fs::read_to_string(dir.join("main.rs")).unwrap_or_default();

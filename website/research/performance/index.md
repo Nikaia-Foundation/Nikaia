@@ -97,7 +97,7 @@ turn a program that stops cleanly at a failed check into one that reads past
 the end of a list. Dropping proved checks is nonetheless the default
 ([ADR-prover-checks-v1](/docs/specification/adr/adr-prover-checks-v1.html)
 D11): no check that is not proved is dropped, and a build can keep every check
-with `remove-bounds-checks:off,remove-overflow-checks:off`. At `off` every
+with `checks = "proven-bounds-checks:keep,proven-overflow-checks:keep"`. At `keep` every
 proved check is kept, and one that fails names the proof as wrong (D14). Whether that
 default is safe stays an open question.
 
@@ -125,7 +125,7 @@ of the prover. Kani reads the Rust before LLVM, which is the code that ships,
 so the chain runs from the dropped check to the code that lost it. The mode
 holds for every lowering, the compiler's own included. Beside it, once a
 day when `main` changed, the whole test suite runs with its programs built
-at `off`, where every check the prover proved is kept and one that fails
+at `keep`, where every check the prover proved is kept and one that fails
 names the proof as wrong. Both run beside the CI and never in front of it,
 because Kani needs minutes per crate. A probe by hand showed that Kani accepts loop contracts on the Rust
 the compiler writes
@@ -137,7 +137,7 @@ invariants and contracts from the prover
 [#2725](https://github.com/Nikaia-Foundation/Nikaia/issues/2725)) and the
 Kani run itself
 ([#2727](https://github.com/Nikaia-Foundation/Nikaia/issues/2727)) are not
-built yet; the daily run of the suite at `off`
+built yet; the daily run of the suite at `keep`
 ([#2726](https://github.com/Nikaia-Foundation/Nikaia/issues/2726)) is. Its limits, such as loops without an invariant that Kani can only
 unroll to a bound, are listed in
 [formal verification](/docs/formal-verification.html), section 7.

@@ -6916,7 +6916,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		// **At `remove-bounds-checks:off` the cut is the safe one**
+		// **At `proven-bounds-checks:keep` the cut is the safe one**
 		// (ADR-prover-checks-v1 D14, ADR-378): Rust's slice of a `str`, which
 		// checks the boundaries, and no `unsafe` from the emitter.
 		let safe = self.bounds_tested

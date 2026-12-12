@@ -1,4 +1,4 @@
-//! **A bound on a list's values, and `--optimization=remove-overflow-checks`**
+//! **A bound on a list's values, and `--checks=proven-overflow-checks`**
 //! ([ADR-prover-found-facts-v1](../../../../docs/specification/adr/adr-prover-found-facts-v1.md)).
 //!
 //! Every program here is lowered with both options off and both at
@@ -432,15 +432,15 @@ fn main() {
 /// D1: the words.
 #[test]
 fn the_overflow_option_is_read_and_a_wrong_level_is_refused() {
-    use nikaia::project::optimizations;
+    use nikaia::project::proven_checks;
     let (bounds, overflow) =
-        optimizations("remove-bounds-checks:off,remove-overflow-checks:on").unwrap();
+        proven_checks("proven-bounds-checks:keep,proven-overflow-checks:remove").unwrap();
     assert_eq!(bounds, BoundsChecks::Kept);
     assert_eq!(overflow, OverflowChecks::Removed);
-    // ADR-prover-checks-v1 D11: a name the words leave out is `on`.
-    assert_eq!(optimizations("").unwrap().1, OverflowChecks::Removed);
-    let basic = optimizations("remove-overflow-checks:basic").unwrap_err();
-    assert!(basic.to_text().contains("`on` or `off`"), "{basic}");
+    // ADR-prover-checks-v1 D11, D15: a name the words leave out is `remove`.
+    assert_eq!(proven_checks("").unwrap().1, OverflowChecks::Removed);
+    let basic = proven_checks("proven-overflow-checks:basic").unwrap_err();
+    assert!(basic.to_text().contains("`remove` or `keep`"), "{basic}");
 }
 
 /// **A compound assignment is proved as the operation it is** (#387,

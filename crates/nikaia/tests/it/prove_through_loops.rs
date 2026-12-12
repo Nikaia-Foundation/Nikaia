@@ -48,7 +48,7 @@ fn main() throws {
 }
 ";
 
-const ALL_ON: &str = "remove-bounds-checks:on,remove-overflow-checks:on";
+const ALL_ON: &str = "proven-bounds-checks:remove,proven-overflow-checks:remove";
 
 fn nikaia(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_nikaia"))
@@ -62,7 +62,7 @@ fn nikaia(dir: &Path, args: &[&str]) -> Output {
 fn lowered(purpose: &str, words: &str) -> String {
     let dir = common::scratch_dir(purpose);
     std::fs::write(dir.join("main.nika"), PROBED).expect("the source");
-    let out = nikaia(&dir, &["lower", "main.nika", "--optimization", words]);
+    let out = nikaia(&dir, &["lower", "main.nika", "--checks", words]);
     assert!(
         out.status.success(),
         "{}",
@@ -121,7 +121,7 @@ fn a_loop_that_leaves_its_table_keeps_its_check_and_stops_there() {
             .to_text();
         (String::from_utf8_lossy(&out.stdout).to_text(), line)
     };
-    let with = stops("through-loops-run-on", &["--optimization", ALL_ON]);
+    let with = stops("through-loops-run-on", &["--checks", ALL_ON]);
     let without = stops("through-loops-run-off", &[]);
     assert_eq!(with, without);
     assert_eq!(with.0, "5\n");
@@ -139,7 +139,7 @@ fn the_invariant_through_a_loop_is_kept_in_nikaia_proofs() {
     std::fs::write(
         dir.join("nikaia.toml"),
         format!(
-            "[package]\nname = \"tl\"\nversion = \"0.1.0\"\n\n[build]\noptimization = \"{ALL_ON}\"\n"
+            "[package]\nname = \"tl\"\nversion = \"0.1.0\"\n\n[build]\nchecks = \"{ALL_ON}\"\n"
         ),
     )
     .expect("a manifest");
@@ -175,7 +175,7 @@ fn lower_reads_the_projects_optimization() {
     std::fs::write(
         dir.join("nikaia.toml"),
         format!(
-            "[package]\nname = \"tl\"\nversion = \"0.1.0\"\n\n[build]\noptimization = \"{ALL_ON}\"\n"
+            "[package]\nname = \"tl\"\nversion = \"0.1.0\"\n\n[build]\nchecks = \"{ALL_ON}\"\n"
         ),
     )
     .expect("a manifest");
@@ -226,7 +226,7 @@ fn bounds_report(purpose: &str, source: &str) -> String {
     std::fs::write(dir.join("main.nika"), source).expect("the source");
     let out = nikaia(
         &dir,
-        &["--bounds", "lower", "main.nika", "--optimization", ALL_ON],
+        &["--bounds", "lower", "main.nika", "--checks", ALL_ON],
     );
     assert!(
         out.status.success(),

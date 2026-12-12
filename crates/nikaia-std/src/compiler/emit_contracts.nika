@@ -23,7 +23,7 @@ pub struct EmitContractsProven {
 pub struct EmitContractsBuild {
 	/// The check leaves every `comptime` and default alone (`Build::leaves_values`).
 	pub leaves_values: bool,
-	/// `remove-bounds-checks:on` and `remove-overflow-checks:on` (ADR-prover-checks-v1 D1, D6).
+	/// `proven-bounds-checks:remove` and `proven-overflow-checks:remove` (ADR-prover-checks-v1 D1, D6).
 	pub bounds_removed: bool,
 	pub overflow_removed: bool,
 	/// The package is trusted (ADR-010 D9).
@@ -132,7 +132,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	let published_contracts = prove_with_published(own_contracts, propagation.published)
 	// **Proved at every build, written without the check only where the
 	// build says so** (ADR-prover-checks-v1 D9): what is proved does not depend on
-	// `remove-bounds-checks` or `remove-overflow-checks`.
+	// `proven-bounds-checks` or `proven-overflow-checks`.
 	let proven = host.proven(propagation, published_contracts)
 
 	// **Which checks a statement holds and which are proved**, whatever

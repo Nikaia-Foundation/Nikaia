@@ -228,14 +228,14 @@ fn a_proved_load_has_no_check() {
         "simd-kept",
         "lower",
         GUARDED,
-        &["--optimization", "remove-bounds-checks:off"],
+        &["--checks", "proven-bounds-checks:keep"],
     );
     assert_eq!(kept.matches("load_proven").count(), 0, "{said}{kept}");
     let (said, rust) = tool(
         "simd-proved",
         "lower",
         GUARDED,
-        &["--optimization", "remove-bounds-checks:on"],
+        &["--checks", "proven-bounds-checks:remove"],
     );
     assert!(
         rust.contains("simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&b"),

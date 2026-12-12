@@ -1,4 +1,4 @@
-# ADR-prover-checks-v1: An Index or Overflow Check a Proof Shows Unneeded Is Not Emitted — `remove-bounds-checks`, `remove-overflow-checks` and What a Dropped Check Lowers To
+# ADR-prover-checks-v1: An Index or Overflow Check a Proof Shows Unneeded Is Not Emitted — `[build] checks` (`proven-bounds-checks`, `proven-overflow-checks`) and What a Dropped Check Lowers To
 
 **Status:** Accepted
 **Date:** November 29, 2026 (the consolidation, #1790; the decisions themselves October 3 to November 8, 2026)
@@ -404,6 +404,54 @@ where the walk proved a check (the first form of this decision, built in
 1c268a93): the same test, but a call where the language writes an operator,
 2 % more instructions in the safe mode of `benches/brc`, and a call at
 `opt-level=0`; the table says the same at no cost on the path that runs.
+
+### D15 — The setting is `checks`, its names `proven-bounds-checks` and `proven-overflow-checks`, its levels `remove` and `keep` (owner, 2026-12-12).
+
+The owner (2026-12-12): the words confused users, the website did not say
+the same thing everywhere about which one was the default, and the negation
+made them harder still: `remove-bounds-checks:off` meant *keep*, a double
+negative, and the setting sat among `optimization`'s words although it is
+about checks. From:
+
+```toml
+[build]
+optimization = "remove-bounds-checks:on,remove-overflow-checks:on"
+```
+
+to:
+
+```toml
+[build]
+checks = "proven-bounds-checks:remove,proven-overflow-checks:remove"
+```
+
+* **`checks` in `[build]`, `--checks=NAME:LEVEL` on the command line**, comma
+  separated, a later word for a name winning, the flag over the manifest, as
+  `optimization` was (D1). The resolved words reach the `rustc` wrapper as
+  `NIKAIA_CHECKS`.
+* **The names say what the setting acts on**: `proven-bounds-checks` (D1) and
+  `proven-overflow-checks` (D6), the checks the walk proved.
+* **The levels say what happens to them**: `remove` is the default (D11) and
+  writes a proved check without it; `keep` is what a build says by hand, and
+  keeps it as D14 describes. Nothing else changes: what is proved, the
+  lowering (D4, D10, D13) and the cache's dimension stay; the key now reads
+  `/proven-bounds-checks:remove`.
+* **`optimization` keeps `skip-free-at-exit`** ([ADR-348](adr-348.md)) and
+  nothing of this decision.
+* **The old words are refused, not ignored**: `remove-bounds-checks` and
+  `remove-overflow-checks`, under `optimization` or `checks`, stop the build
+  with a message naming the `checks` word that replaces them (`off` as
+  `keep`, `on` as `remove`); `on`, `off`, `basic` and `aggressive` as a level
+  of the new names are refused naming `remove` and `keep`. Read wherever
+  the earlier decisions and the history name the old words: `on` is
+  `remove`, `off` is `keep`.
+* **`--bounds`' header** says `proven checks: indexes remove, operations
+  remove` (or `keep`) instead of `written without their check: indexes on,
+  operations on`, the same words as the setting.
+
+**Rejected:** keeping the old words beside the new ones as aliases. Two
+spellings of one setting is the confusion this decision removes, and a
+refusal that names the new word costs a user one edit.
 
 ## 5. Consequences
 
