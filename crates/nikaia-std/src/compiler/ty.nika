@@ -2200,6 +2200,12 @@ pub struct TypeContract {
 	/// where it builds a value of the type or writes a `pub` field of one.
 	/// A found rule is never here (ADR-369 D4).
 	pub rules: Vec[String],
+	/// **The arithmetic a library type has** (Part III 13.5 `operators`,
+	/// #2122): `"*"` with any operand, `"* u32"` with a `u32` after it, `"u32
+	/// *"` with one before it, `"neg"` and `"not"` for `-` and `!` in front.
+	/// Absent means it has none (`NK1191`), as a `struct` of the program's
+	/// own has none.
+	pub operators: Vec[String],
 }
 
 impl TypeContract {
@@ -2223,6 +2229,7 @@ impl TypeContract {
 			mark: "",
 			attributes: [],
 			rules: [],
+			operators: [],
 		}
 	}
 }

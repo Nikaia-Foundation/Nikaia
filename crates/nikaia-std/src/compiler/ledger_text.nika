@@ -426,6 +426,9 @@ fn type_text(contract: ref TypeContract) -> String {
 	if contract.copies {
 		out.push_str("copies = true\n")
 	}
+	if contract.operators.len() > 0 {
+		out.push_str(f"operators = [{quoted_all(contract.operators)}]\n")
+	}
 	if contract.iterates_fallibly {
 		out.push_str("iterates = \"throws\"\n")
 	}

@@ -90,18 +90,31 @@ fn rules_type_places(
 }
 
 /// A field a file beside changes (`BoundsBeside.changed`), with a local
-/// bound to a call `f().field` named by the type `f` returns, or by the
-/// field alone where `returns` does not know `f` (#1930).
+/// bound to a call `f().field` named by the type `f` returns (#1930), and
+/// a path through types its own file does not declare
+/// (`Holder.others[].rows`) by the types `types` of the whole package
+/// declare along it (#1924); by the field alone where either does not know
+/// a step.
 fn rules_changed_name(
 	name: ref String,
 	returns: ref collections::BTreeMap[String, String],
+	types: ref collections::BTreeMap[String, String],
 ) -> String {
-	let parts: Vec[ref String] = name.split("().").collect()
-	if parts.len() != 2 {
+	let steps: Vec[ref String] = name.split(".").collect()
+	if steps.len() < 2 {
 		return name.clone()
 	}
-	let ty = returns.get(parts[0]) ?? return parts[1].clone()
-	return f"{ty}.{parts[1]}"
+	let field = steps[steps.len() - 1]
+	let root = steps[0]
+	let mut ty = root.clone()
+	if root.ends_with("()") {
+		let called = root.strip_suffix("()") ?? ""
+		ty = returns.get(called)?.clone() ?? return field.clone()
+	}
+	for step in steps[1..<steps.len() - 1] {
+		ty = types.get(f"{ty}.{step}")?.clone() ?? return field.clone()
+	}
+	return f"{ty}.{field}"
 }
 
 /// The most rounds a type's candidates are checked: each drops at least
@@ -146,11 +159,19 @@ fn rules_candidates(
 			returns.insert(f.clone(), ty.clone())
 		}
 	}
+	// A path through a type another file declares (`Holder.others[].rows`)
+	// is read with the field types of every file of the package (#1924).
+	let mut types = fields_types(program, words)
+	for other in beside {
+		for (key, ty) in other.field_types {
+			types.insert(key.clone(), ty.clone())
+		}
+	}
 	let mut lost: collections::BTreeSet[String] = collections::BTreeSet()
 	for other in beside {
 		a_program = a_program || other.has_main
 		for name in other.changed {
-			lost.insert(rules_changed_name(name, returns))
+			lost.insert(rules_changed_name(name, returns, types))
 		}
 	}
 	// The private list fields of each struct that is not generic, and of

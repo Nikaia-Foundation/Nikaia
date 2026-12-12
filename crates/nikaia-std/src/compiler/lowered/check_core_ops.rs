@@ -356,7 +356,7 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
         state.a_concatenated_name(world, rhs, right, span);
         return check_core_ops_named("String");
     }
-    if check_core_ops_arithmetic(&op) && (check_core_ops_has_no_arithmetic(world, left) || check_core_ops_has_no_arithmetic(world, right)) {
+    if check_core_ops_arithmetic(&op) && (check_core_ops_has_no_arithmetic(world, left) || check_core_ops_has_no_arithmetic(world, right) || arith_library_refused(world, &op, left, right).is_some()) {
         state.arithmetic_on_something_that_has_none(world, &op, lhs, left, rhs, right, false, span);
         return Ty::Unknown;
     }

@@ -1172,10 +1172,11 @@ pub struct TypeContract {
     pub mark: String,
     pub attributes: Vec<String>,
     pub rules: Vec<String>,
+    pub operators: Vec<String>,
 }
 
 impl TypeContract {
-    pub fn empty() -> TypeContract { TypeContract { public: false, fields: vec![], variants: vec![], crosses: Crosses::Undecided, iterates_fallibly: false, compares: false, orders: false, equates: false, hashes: false, copies: false, touches: vec![], tethered: vec![], mixed: vec![], constant: String::from(""), mark: String::from(""), attributes: vec![], rules: vec![] } }
+    pub fn empty() -> TypeContract { TypeContract { public: false, fields: vec![], variants: vec![], crosses: Crosses::Undecided, iterates_fallibly: false, compares: false, orders: false, equates: false, hashes: false, copies: false, touches: vec![], tethered: vec![], mixed: vec![], constant: String::from(""), mark: String::from(""), attributes: vec![], rules: vec![], operators: vec![] } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
