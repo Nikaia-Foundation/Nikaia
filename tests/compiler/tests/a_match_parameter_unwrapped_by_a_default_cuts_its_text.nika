@@ -1,0 +1,36 @@
+// A `text::Match?` or `text::Pos?` parameter unwrapped by `??` into a local
+// is a position of the text it is used with (ADR-text-positions-v3 D1, D10,
+// #3383): a cut at the local's `end` is a view of `t`, not of `m`.
+use std::text
+
+fn after_match(t: String, m: text::Match?) -> String {
+	let k = m ?? return t
+	return t.after(k.end)
+}
+
+fn after_end(t: String, m: text::Match?) -> String {
+	let k = m ?? return t
+	let e = k.end
+	return t.after(e)
+}
+
+fn after_pos(t: String, p: text::Pos?) -> String {
+	let k = p ?? return t
+	return t.after(k)
+}
+
+fn make() -> String {
+	let mut g = String()
+	g.push_str("key=value")
+	return g
+}
+
+fn main() throws {
+	let s = make()
+	println(after_match(s, s.find("=")))
+	println(after_match(s, null))
+	println(after_end(s, s.find("=")))
+	let found = s.find("=") ?? return
+	println(after_pos(s, found.end))
+	println(after_pos(s, null))
+}
