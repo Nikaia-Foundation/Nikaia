@@ -175,10 +175,10 @@ impl CheckState {
         self.parts_beside = world.parts_beside.copy_owned();
         for item in world.here.items.iter() {
             match &item.node {
-                Item::Fn { .. } => { self.bounds_declared_by(world, &item.node, None); },
-                Item::Impl { target, methods, .. } => {
+                Item::Fn { .. } => { self.bounds_declared_by(world, &item.node, None, &vec![]); },
+                Item::Impl { target, methods, bounds, .. } => {
                     let named = world.here.text(target.name);
-                    for method in methods.iter() { self.bounds_declared_by(world, &method.node, Some(&named)); }
+                    for method in methods.iter() { self.bounds_declared_by(world, &method.node, Some(&named), bounds); }
                 },
                 _ => { },
             }

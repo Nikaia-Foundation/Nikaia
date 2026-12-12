@@ -351,6 +351,10 @@ fn arith_structural(expr: ref Expr) -> bool {
 		Expr::Unary { .. } => true,
 		Expr::If { .. } => true,
 		Expr::Block(_, _) => true,
+		// **An `unsafe` block is a block** (ADR-c-boundary-v1 D3, #3614): a
+		// `return` in it leaves the function, and what its last statement
+		// leaves untyped was asked there.
+		Expr::Unsafe(_, _) => true,
 		Expr::AsyncGroup(_, _, _, _, _) => true,
 		Expr::Match { .. } => true,
 		Expr::Select(_, _, _, _, _, _) => true,

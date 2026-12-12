@@ -182,6 +182,10 @@ pub enum Item {
 		/// D3): `replays`, `ends` and `sized`, as written, in order. Empty
 		/// for every other `impl`.
 		words: Vec[String],
+		/// **The bounds the head's slots write** (ADR-295 D20): `impl
+		/// Table[K: Hash + Clone, V]` declares `K` with its bounds, one entry
+		/// per bounded slot, in source order. Empty where no slot writes one.
+		bounds: Vec[GenericParam],
 	},
 
 	// Kap 4.7: trait Summarize { fn summary(&self) -> String }

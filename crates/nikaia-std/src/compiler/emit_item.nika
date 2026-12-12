@@ -555,8 +555,18 @@ impl EmitState {
 					null,
 				)
 			},
-			Item::Impl { trait_name, target, methods, words, .. } => {
-				self.emit_item_impl(world, walk, out, host, trait_name, target, methods, words)
+			Item::Impl { trait_name, target, methods, words, bounds } => {
+				self.emit_item_impl(
+					world,
+					walk,
+					out,
+					host,
+					trait_name,
+					target,
+					methods,
+					words,
+					bounds,
+				)
 			},
 			// Kap 4.7: `trait Summarize { … }` becomes the same trait below, and
 			// the method is a signature with a `;` where an `impl`'s has a body
@@ -675,6 +685,7 @@ impl EmitState {
 		target: ref Type,
 		methods: ref Vec[Spanned[Item]],
 		words: ref Vec[String],
+		bounds: ref Vec[GenericParam],
 	) sync throws {
 		// A type that holds a view carries the input lifetime, and the impl
 		// has to declare the lifetime its methods are written with.
@@ -721,8 +732,16 @@ impl EmitState {
 		if borrows {
 			head_parts.push("'a")
 		}
+		// **A bounded slot declares its bounds** (ADR-295 D20):
+		// `impl Table[K: Hash, V]` is `impl<K: Hash + Eq, V> Table<K, V>`.
 		for g in generics {
-			head_parts.push(g.clone())
+			let mut slot = g.clone()
+			for written in bounds {
+				if world.words.resolve(written.name) == g {
+					slot = emit_bounded(world, written)
+				}
+			}
+			head_parts.push(slot)
 		}
 		let mut target_parts: Vec[String] = []
 		if borrows {
