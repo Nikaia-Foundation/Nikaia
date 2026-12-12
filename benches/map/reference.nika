@@ -210,7 +210,9 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// `value` added to the one `key` holds, or a copy of `key` put in with
 	/// `value`: `*map.entry(key).or_insert(..) += value`.
 	fn add(mut self, key: ref K, value: V, plus: fn(V, V) -> V sync) {
-		self.reserve_one()
+		if self.growth_left == 0 {
+			self.reserve_rehash()
+		}
 		let hash = key.hash64()
 		let found = self.find_or_insert_index(key, hash)
 		let slots = self.slots ?? return
@@ -254,12 +256,12 @@ impl Table[K: Key + Eq + Clone, V] {
 		return pair.value
 	}
 
-	/// Room for one more: an in-place rehash where half the capacity would
-	/// do, else a table twice as large (`reserve_rehash_inner`).
-	fn reserve_one(mut self) {
-		if self.growth_left > 0 {
-			return
-		}
+	/// Room for one more where none is left: an in-place rehash where half
+	/// the capacity would do, else a table twice as large
+	/// (`reserve_rehash_inner`). The caller asks only when `growth_left` is
+	/// 0, as hashbrown's inlined `reserve` does before its cold
+	/// `reserve_rehash`, so the common path is one comparison, not a call.
+	fn reserve_rehash(mut self) {
 		let full = capacity_of(self.mask)
 		if self.items + 1 <= full / 2 {
 			self.rehash_in_place()
@@ -270,21 +272,32 @@ impl Table[K: Key + Eq + Clone, V] {
 	}
 
 	/// Every pair moved into a table for `cap` items (`resize_inner`), in
-	/// bucket order, and the old slots given back.
+	/// bucket order, and the old slots given back. The full buckets are
+	/// walked a group at a time where they stand, as hashbrown's
+	/// `full_buckets_indices` does, with no list of them built first.
 	fn resize(mut self, cap: i64) {
 		let mut grown: Table[K, V] = table_of(buckets_for(cap))
 		let into = grown.slots ?? return
 		let from = self.slots
 		if from != null {
 			let old = from ?? return
-			for i in self.full() {
-				unsafe {
-					let pair = old.offset(i).read()
-					let hash = pair.key.hash64()
-					let index = grown.insert_index(hash)
-					grown.set_ctrl(index, tag_of(hash))
-					into.offset(index).write(pair)
+			let buckets = self.mask + 1
+			let mut at = 0
+			while at < buckets {
+				let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, at)
+				for bit in group.lt(simd::splat(0x80)).positions() {
+					let i = at + bit
+					if i < buckets {
+						unsafe {
+							let pair = old.offset(i).read()
+							let hash = pair.key.hash64()
+							let index = grown.insert_index(hash)
+							grown.set_ctrl(index, tag_of(hash))
+							into.offset(index).write(pair)
+						}
+					}
 				}
+				at += 16
 			}
 			unsafe {
 				raw::free(old)

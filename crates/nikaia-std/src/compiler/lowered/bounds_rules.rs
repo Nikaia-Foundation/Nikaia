@@ -32,11 +32,28 @@ pub(crate) fn rules_type_places(ty: &Type, words: &winnow_grammar::InternerConte
     for inner in ty.generics.iter() { rules_type_places(inner, words, out); }
 }
 
-pub(crate) fn rules_changed_name(name: &str, returns: &collections::BTreeMap<String, String>) -> String {
-    let parts: Vec<&str> = name.split("().").collect::<Vec<_>>();
-    if parts.len() != 2 { return nikaia_std::block::Text::from(name.to_string()); }
-    let ty = match returns.get(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }))) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string()) };
-    format!("{}.{}", ty, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) })
+#[inline(always)]
+pub(crate) fn rules_changed_name(name: &str, returns: &collections::BTreeMap<String, String>, types: &collections::BTreeMap<String, String>) -> String {
+    let steps: Vec<&str> = name.split('.').collect::<Vec<_>>();
+    if steps.len() < 2 { return nikaia_std::block::Text::from(name.to_string()); }
+    let field = *unsafe { nikaia_std::proven::read(&steps, (nikaia_std::proven::sub::<i64>(steps.len() as i64, 1)) as usize) };
+    let root = *unsafe { nikaia_std::proven::read(&steps, (0) as usize) };
+    let mut ty = nikaia_std::block::Text::from(root.to_string());
+    if root.ends_with("()") {
+        let called = nikaia_std::index::or(root.strip_suffix("()"), || "");
+        ty = match match returns.get(nikaia_std::index::as_text(&called)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(field.to_string()) };
+    }
+    for step in nikaia_std::index::get(&steps, nikaia_std::index::at(1..unsafe { nikaia_std::proven::sub::<i64>(steps.len() as i64, 1) })).iter() {
+        let step = *step;
+        ty = match match types.get(nikaia_std::index::as_text(&(format!("{}.{}", ty, step)))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(field.to_string()) };
+    }
+    format!("{}.{}", ty, field)
 }
 
 pub(crate) fn rules_rounds() -> i64 { 8 }
@@ -58,11 +75,16 @@ pub(crate) fn rules_candidates(program: &Program, beside: &[&BoundsBeside], cont
         let other = *other;
         for (f, ty) in other.returns.iter() { returns.insert(nikaia_std::block::Text::from(f.to_string()), nikaia_std::block::Text::from(ty.to_string())); }
     }
+    let mut types = fields_types(program, words);
+    for other in beside.iter() {
+        let other = *other;
+        for (key, ty) in other.field_types.iter() { types.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(ty.to_string())); }
+    }
     let mut lost: collections::BTreeSet<String> = collections::BTreeSet::new();
     for other in beside.iter() {
         let other = *other;
         a_program = a_program || other.has_main;
-        for name in other.changed.iter() { lost.insert(rules_changed_name(name, &returns)); }
+        for name in other.changed.iter() { lost.insert(rules_changed_name(name, &returns, &types)); }
     }
     let mut lists: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     let mut whole: collections::BTreeSet<String> = collections::BTreeSet::new();

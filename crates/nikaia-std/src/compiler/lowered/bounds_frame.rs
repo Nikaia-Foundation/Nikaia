@@ -326,6 +326,7 @@ pub struct BoundsBeside {
     pub changed: collections::BTreeSet<String>,
     pub returns: collections::BTreeMap<String, String>,
     pub constructors: collections::BTreeMap<String, Vec<bool>>,
+    pub field_types: collections::BTreeMap<String, String>,
 }
 
 pub(crate) fn bounds_constructors(program: &Program, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeMap<String, Vec<bool>>) {
@@ -360,7 +361,7 @@ pub fn bounds_beside(program: &Program, words: &winnow_grammar::InternerContext)
     for item in program.items.iter() { fields_item(item, words, &mut scan, &mut ignored); }
     let mut constructors: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     bounds_constructors(program, words, &mut constructors);
-    BoundsBeside { names, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words), constructors }
+    BoundsBeside { names, declared, reached, has_main, lost: scan.lost, changed: scan.changed, returns: fields_returns(program, words), constructors, field_types: scan.field_types }
 }
 
 pub(crate) fn fields_plain(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
@@ -427,10 +428,11 @@ pub(crate) fn fields_type_of(expr: &Expr, words: &winnow_grammar::InternerContex
             let base = nikaia_std::boxed::open(base); let name = *name;
             let of = fields_type_of(base, words, scan);
             if of.is_empty() { return String::from(""); }
-            return nikaia_std::index::or(match scan.field_types.get(nikaia_std::index::as_text(&(format!("{}.{}", of, words.resolve(name))))) {
+            let path = format!("{}.{}", of, words.resolve(name));
+            return nikaia_std::index::or(match scan.field_types.get(nikaia_std::index::as_text(&path)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || "".into());
+            }, || path.into());
         },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return fields_items_of(base, words, scan) },
         Expr::MethodCall { receiver, method, args, .. } => {
@@ -438,10 +440,11 @@ pub(crate) fn fields_type_of(expr: &Expr, words: &winnow_grammar::InternerContex
             if words.resolve(method) == "clone" && args.is_empty() { return fields_type_of(receiver, words, scan); }
             let of = fields_type_of(receiver, words, scan);
             if of.is_empty() { return String::from(""); }
-            return nikaia_std::index::or(match scan.field_types.get(nikaia_std::index::as_text(&(format!("{}.{}()", of, words.resolve(method))))) {
+            let path = format!("{}.{}()", of, words.resolve(method));
+            return nikaia_std::index::or(match scan.field_types.get(nikaia_std::index::as_text(&path)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || "".into());
+            }, || path.into());
         },
         Expr::If { then_branch, else_branch, .. } => {
             let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -466,10 +469,11 @@ pub(crate) fn fields_items_of(expr: &Expr, words: &winnow_grammar::InternerConte
             let base = nikaia_std::boxed::open(base); let name = *name;
             let of = fields_type_of(base, words, scan);
             if of.is_empty() { return String::from(""); }
-            return nikaia_std::index::or(match scan.field_types.get(nikaia_std::index::as_text(&(format!("{}.{}[]", of, words.resolve(name))))) {
+            let path = format!("{}.{}[]", of, words.resolve(name));
+            return nikaia_std::index::or(match scan.field_types.get(nikaia_std::index::as_text(&path)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || "".into());
+            }, || path.into());
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;

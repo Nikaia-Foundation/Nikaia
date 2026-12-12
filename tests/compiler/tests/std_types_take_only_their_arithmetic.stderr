@@ -1,0 +1,36 @@
+error[NK1191]: You can't use `+` between `time::Instant` and `i64`.
+  --> tests/std_types_take_only_their_arithmetic.nika:8:2
+   |
+ 8 | 	let b = a + 1
+   |  ^^^^^^^^^^^^^
+   |
+   = note: `time::Instant` has `+` with a `time::Duration`, `-` with a `time::Duration` and `-` with a `time::Instant`, as its ledger lists, and no other arithmetic.
+error[NK1191]: You can't use `+` between `thread::Id` and `i64`.
+  --> tests/std_types_take_only_their_arithmetic.nika:9:2
+   |
+ 9 | 	let c = thread::id() + 1
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `thread::Id` has no arithmetic: its ledger lists no operator, so it has none, as a `struct` of your own has none.
+error[NK1191]: You can't use `*` between `time::Duration` and `time::Duration`.
+   --> tests/std_types_take_only_their_arithmetic.nika:10:2
+    |
+ 10 | 	let d = 2.seconds() * 3.seconds()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `time::Duration` has `+` with a `time::Duration`, `-` with a `time::Duration`, `*` with a `u32`, `/` with a `u32` and `*` after a `u32`, as its ledger lists, and no other arithmetic.
+error[NK1191]: You can't use `-` on `time::Duration`.
+   --> tests/std_types_take_only_their_arithmetic.nika:11:2
+    |
+ 11 | 	let e = -(2.seconds())
+    |  ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `-` negates a number.
+error[NK1191]: You can't use `+` between `time::Instant` and `i64`.
+   --> tests/std_types_take_only_their_arithmetic.nika:13:2
+    |
+ 13 | 	f += 1
+    |  ^^^^^^
+    |
+    = note: `time::Instant` has `+` with a `time::Duration`, `-` with a `time::Duration` and `-` with a `time::Instant`, as its ledger lists, and no other arithmetic.
+5 type errors

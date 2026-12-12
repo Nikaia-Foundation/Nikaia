@@ -1680,6 +1680,13 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
         state.facts.raw_indices.insert(id_of(base) as i64);
         return (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone();
     }
+    if (name == "raw::Pointer" || name == "raw::PointerMut") && args.len() == 1 && written_range {
+        let at = check_span_at(world, expr, span);
+        state.a_pointer_operation_outside_unsafe(&written_expression(world.words, expr), &at);
+        state.facts.raw_indices.insert(id_of(base) as i64);
+        if name == "raw::PointerMut" { state.facts.raw_mut_cuts.insert(id_of(base) as i64); }
+        return Ty::Named { name: String::from("Array"), args: vec![(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()], view: true };
+    }
     if state.opaque_handles.contains(nikaia_std::index::as_text(&name)) {
         state.a_handle_has_nothing_inside(&name, "an index", span);
         return Ty::Unknown;

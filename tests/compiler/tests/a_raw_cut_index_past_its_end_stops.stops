@@ -1,0 +1,1 @@
+tests/a_raw_cut_index_past_its_end_stops.nika:17: the program stopped: index out of bounds: the len is 8 but the index is 8

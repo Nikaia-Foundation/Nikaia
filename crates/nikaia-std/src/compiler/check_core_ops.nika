@@ -654,22 +654,21 @@ fn check_core_ops_outcome[H: CheckHost](
 	}
 	// **`NK1191`: arithmetic on something that has none** (0.0.234).
 	if check_core_ops_arithmetic(op)
-		&& (check_core_ops_has_no_arithmetic(
-			world,
-			left,
-		) || check_core_ops_has_no_arithmetic(world, right)) {
-			state.arithmetic_on_something_that_has_none(
-				world,
-				op,
-				lhs,
-				left,
-				rhs,
-				right,
-				false,
-				span,
-			)
-			return Ty::Unknown
-		}
+		&& (check_core_ops_has_no_arithmetic(world, left)
+				|| check_core_ops_has_no_arithmetic(world, right)
+				|| arith_library_refused(world, op, left, right) != null) {
+					state.arithmetic_on_something_that_has_none(
+						world,
+						op,
+						lhs,
+						left,
+						rhs,
+						right,
+						false,
+						span,
+					)
+					return Ty::Unknown
+				}
 	// **An operator on a lent value that copies reads the value** (#1240):
 	// `self * 2` in a method lent a `time::Duration` is `*self * 2` below,
 	// where no operator takes the reference; a number's view needs no `*`.

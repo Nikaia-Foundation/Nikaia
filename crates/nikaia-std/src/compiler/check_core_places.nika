@@ -2750,6 +2750,19 @@ fn check_core_index_of(
 		state.facts.raw_indices.insert(id_of(base) as i64)
 		return args[0].clone()
 	}
+	// **A pointer is cut as a run** (ADR-pointers-v1 D15): the view of the
+	// elements `a` up to `b` behind it, as a list's cut is (ADR-views-v4),
+	// made inside `unsafe` (D2); what is done with it afterwards is checked
+	// as for any run. A `raw::Pointer`'s run only reads.
+	if (name == "raw::Pointer" || name == "raw::PointerMut") && args.len() == 1 && written_range {
+		let at = check_span_at(world, expr, span)
+		state.a_pointer_operation_outside_unsafe(written_expression(world.words, expr), at)
+		state.facts.raw_indices.insert(id_of(base) as i64)
+		if name == "raw::PointerMut" {
+			state.facts.raw_mut_cuts.insert(id_of(base) as i64)
+		}
+		return Ty::Named { name: "Array", args: [args[0].clone()], view: true }
+	}
 	// **And no indexing** (ADR-c-boundary-v1 D7).
 	if state.opaque_handles.contains(name) {
 		state.a_handle_has_nothing_inside(name, "an index", span)

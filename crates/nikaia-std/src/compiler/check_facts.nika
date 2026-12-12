@@ -410,6 +410,11 @@ pub struct CheckFacts {
 	/// indexed base: the place behind the pointer, written
 	/// `(*p.as_ptr().add(i))` below, with no check of the position.
 	pub raw_indices: collections::BTreeSet[i64],
+	/// **`p[a..<b]` on a `raw::PointerMut`** (ADR-pointers-v1 D15), by the
+	/// node of the cut base, which is in `raw_indices` too: the run is
+	/// `from_raw_parts_mut` below, and through a `raw::Pointer` the reading
+	/// `from_raw_parts`.
+	pub raw_mut_cuts: collections::BTreeSet[i64],
 	/// **The type arguments a method call names**, by its receiver's node
 	/// (Part I 5, #3610): `p.cast[U]()` is `.cast::<U>()` below.
 	pub method_type_arguments: collections::BTreeMap[i64, Vec[Type]],
@@ -1478,6 +1483,7 @@ impl CheckFacts {
 			raw_calls: collections::BTreeMap(),
 			raw_methods: collections::BTreeMap(),
 			raw_indices: collections::BTreeSet(),
+			raw_mut_cuts: collections::BTreeSet(),
 			method_type_arguments: collections::BTreeMap(),
 			negations: collections::BTreeMap(),
 			copied_slots: collections::BTreeSet(),
