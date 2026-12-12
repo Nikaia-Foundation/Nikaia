@@ -62,6 +62,16 @@ reports under *Briefs and reports*.
   after the suite.
 * **Before any push, look**: `git log --oneline origin/develop..develop`;
   a commit that is not the supervisor's own means the step above.
+* **A hand push checks the merge it pushes** (owner, 2026-12-12: a session
+  pushed packages/yaml without the work gate, #3586, and a fix pushed without
+  the tests whose expectations it changed, #3590). Every session that pushes
+  `develop` outside its driver merges `origin/develop` first and runs, on that
+  merge commit, the driver's short checks: the compiler built,
+  `nikaia run scripts/pre-push.nika -- push`, the tests named after the changed
+  scripts and the changed tests, and, when a package or the compiler's sources
+  changed, the work gate as CI runs it (`NIKAIA_WORK_LOG=target/work.log
+  nikaia run scripts/ledgers.nika -- --check`, then `nikaia run
+  scripts/workgate.nika -- --log target/work.log`). Red means no push.
 * **Green is green** (owner, 2026-11-17): a batch the full suite passed is
   not tested in full again only because `develop` moved meanwhile. The driver
   merges `origin/develop` and runs the short checks, up to three rounds

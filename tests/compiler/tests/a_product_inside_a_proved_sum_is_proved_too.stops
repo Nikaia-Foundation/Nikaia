@@ -1,5 +1,3 @@
-note: 1 pub function never pauses and does not promise it: `set`
-  help: write `sync` after the result, and callers in other packages can rely on it
 warning: Value assigned to `i` is never read.
    --> tests/a_product_inside_a_proved_sum_is_proved_too.nika:14:9
     |
