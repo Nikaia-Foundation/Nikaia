@@ -1,0 +1,10 @@
+use std::raw
+
+fn main() throws {
+	let mut x: i64 = 1
+	let p = raw::address_mut(x)
+	unsafe {
+		p.write(2)
+	}
+	println(x)
+}

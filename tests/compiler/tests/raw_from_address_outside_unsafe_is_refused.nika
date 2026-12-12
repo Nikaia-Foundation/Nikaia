@@ -1,0 +1,6 @@
+use std::raw
+
+fn main() throws {
+	let p = raw::from_address[i64](0)
+	println(p == null)
+}

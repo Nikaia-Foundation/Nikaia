@@ -191,7 +191,7 @@ pub const EMIT_PROGRAM_COUNTING_HEAP: &str = "#[global_allocator]\nstatic NIKAIA
 
 pub const EMIT_PROGRAM_RECURSION_LIMIT: &str = "#![recursion_limit = \"512\"]\n";
 
-pub const EMIT_PROGRAM_GLOB_SHADOWING: &str = "#![allow(hidden_glob_reexports)]\n";
+pub const EMIT_PROGRAM_GLOB_SHADOWING: &str = "#![allow(hidden_glob_reexports, unused_unsafe)]\n";
 
 #[inline(always)]
 pub(crate) fn emit_program_param_type(param: &str) -> String {

@@ -1,0 +1,13 @@
+use std::raw
+
+fn set(x: i64) {
+	unsafe {
+		raw::address_mut(x).write(2)
+	}
+}
+
+fn main() throws {
+	let mut x: i64 = 1
+	set(x)
+	println(x)
+}

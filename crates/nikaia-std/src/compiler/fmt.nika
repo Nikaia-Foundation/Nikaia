@@ -348,7 +348,11 @@ fn fmt_joins(before: ref Vec[FmtToken], line: ref Vec[FmtToken]) -> bool sync {
 	}
 	let first = line[0].clone()
 	if first.kind == FmtKind::Open && first.text == "{" {
-		return fmt_head(before[0].text)
+		// A head ends before its body's `{`: after a `{` or a lone `}`, the
+		// `{` opens a block statement and keeps its line.
+		let opened = last.kind == FmtKind::Open && last.text == "{"
+		let closed = before.len() == 1 && last.kind == FmtKind::Close
+		return !opened && !closed && fmt_head(before[0].text)
 	}
 	if first.text == "else" && first.kind == FmtKind::Word {
 		let arm = line.len() > 1 && line[1].text == "=>"
