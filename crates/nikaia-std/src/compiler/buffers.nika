@@ -3302,11 +3302,7 @@ fn struct_made_by(
 	}
 	let found = ask.own.types[name] ?? ask.library.types[name] ?? return null
 	for field in found.fields {
-		let text = match field.ty {
-			Ty::Named { name, .. } => a_viewed_buffer(name),
-			else => false,
-		}
-		if text {
+		if text_of_a_field(field.ty) != null {
 			return name
 		}
 	}
@@ -3327,11 +3323,7 @@ fn struct_made_here(value: ref Expr, ask: ref BufferAsk) -> String? {
 	}
 	let found = ask.own.types[name] ?? return null
 	for field in found.fields {
-		let text = match field.ty {
-			Ty::Named { name, .. } => a_viewed_buffer(name),
-			else => false,
-		}
-		if text {
+		if text_of_a_field(field.ty) != null {
 			return name
 		}
 	}
@@ -3353,11 +3345,9 @@ fn text_field_of_a_call(
 	let found = ask.own.types[held] ?? ask.library.types[held] ?? return null
 	for one in found.fields {
 		if one.name == field {
+			// An optional field moved out is no buffer of one type.
 			return match one.ty {
-				Ty::Named { name, .. } => match a_viewed_buffer(name) {
-					true => name.clone(),
-					false => null,
-				},
+				Ty::Named { .. } => text_of_a_field(one.ty),
 				else => null,
 			}
 		}
@@ -3381,16 +3371,27 @@ fn held_text_field(
 	let found = ask.own.types[held] ?? ask.library.types[held] ?? return null
 	for one in found.fields {
 		if one.name == field {
-			return match one.ty {
-				Ty::Named { name, .. } => match a_viewed_buffer(name) {
-					true => local.at,
-					false => null,
-				},
-				else => null,
+			return match text_of_a_field(one.ty) {
+				null => null,
+				else => local.at,
 			}
 		}
 	}
 	return null
+}
+
+// **The text or bytes type a field holds, optional or not** (#3406): a
+// view of `d.tag` where `tag: String?` points into `d` as one of a plain
+// `String` field does.
+fn text_of_a_field(ty: ref Ty) -> String? {
+	return match ty {
+		Ty::Named { name, .. } => match a_viewed_buffer(name) {
+			true => name.clone(),
+			false => null,
+		},
+		Ty::Nullable(inner) => text_of_a_field(inner),
+		else => null,
+	}
 }
 
 // Text or bytes a keep can find a view in by address (`tether::Viewed`).
@@ -4504,17 +4505,23 @@ fn lent_origins(
 	mut walk: BufferWalk,
 ) -> collections::BTreeSet[(i64, String)] {
 	let mut out = origins_of(expr, ask, holes_of, unaliased, walk)
-	match expr {
-		Expr::Field { base, name, .. } => {
-			let held = held_text_field(base, ask.names.resolve(name), ask, walk)
-			if held != null {
-				let no_callee: String = ""
-				out.insert((held ?? 0, no_callee))
-			}
-		}
-		else => {}
+	let held = lent_text_field(expr, ask, walk)
+	if held != null {
+		let no_callee: String = ""
+		out.insert((held ?? 0, no_callee))
 	}
 	return out
+}
+
+// The `let` of the struct a lent `base.field` points into, read as it
+// stands or as the value of a `??` (#3406): `cut(d.tag ?? "")` lends the
+// field where it is not null.
+fn lent_text_field(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> i64? {
+	return match expr {
+		Expr::Field { base, name, .. } => held_text_field(base, ask.names.resolve(name), ask, walk),
+		Expr::Coalesce { value, .. } => lent_text_field(value, ask, walk),
+		else => null,
+	}
 }
 
 // **A struct of its own handed whole** to a callee whose result, or whose

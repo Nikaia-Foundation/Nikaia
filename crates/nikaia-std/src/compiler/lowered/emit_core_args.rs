@@ -666,6 +666,10 @@ impl EmitState {
             let a_map_read = self.emit_arg_a_map_read(arg) || self.facts.flat_reads.contains(&node) || self.facts.map_gets.contains(&node);
             if a_map_read { if how == ".as_deref()" { how = String::from(".map(std::ops::Deref::deref)"); } else { how = String::from(""); } }
         }
+        if has_how && self.emit_stmt_a_kept_name(world, &walk, arg) {
+            has_how = false;
+            how = String::from("");
+        }
         if before == "Some(" {
             has_how = false;
             how = String::from("");

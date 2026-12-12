@@ -160,6 +160,16 @@ checked as for any function handed over. Added on 2026-12-12, after the
 first build; it is the rule Part I 7.1 gives a jump, applied to a function's
 result.
 
+### D10 — A statement after one that leaves is refused.
+
+`NK1133` refuses a statement after a `break` or a `continue` in the same
+block; it refuses one after any other statement that leaves the block on
+every path too: a `return`, a `throw`, a call that never comes back (D4), a
+`while true` no `break` leaves, an `if` or a `match` every branch of which
+leaves. It is never reached, which is the diagnostic ADR-276 §6 asks for in
+place of silence. The `return` ADR-276 D6 leaves legal after a `while true`
+stays legal. Added on 2026-12-12, after the first build.
+
 ## 5. Consequences
 
 * A failing helper is called where a jump stands; a function that runs
@@ -180,5 +190,3 @@ result.
 * **`never` in other positions** (D1): a type argument (`Result[T, never]`),
   a field, a parameter. Asked again when a program needs one.
 * **`main` declared `-> never`**: `main`'s result follows Part I 5.5.
-* **A statement after a call of a `never` function**: unreachable, as one
-  after a `while true` is; ADR-276 §6 asks for its own diagnostic.
