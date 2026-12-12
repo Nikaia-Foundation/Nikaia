@@ -289,12 +289,19 @@ impl CheckState {
 	/// A field of a parameter is the parameter's, which is why the whole chain
 	/// is followed rather than only its last step: `row.total = 0` changes
 	/// `row` ([ADR-094](../../docs/specification/adr/adr-094.md) D3).
+	///
+	/// **The value behind a raw pointer is rooted nowhere** (ADR-pointers-v1
+	/// D14): `p[i].value += 1` changes no name of the program, `p` included.
 	pub fn rooted_at(ref self, world: ref CheckWorld, place: ref Expr) -> String? sync {
 		return match place {
 			Expr::Variable(name, _) => world.words.resolve(name).clone(),
 			Expr::Field { base, .. } => self.rooted_at(world, base),
 			Expr::SafeField { base, .. } => self.rooted_at(world, base),
-			Expr::Index { base, .. } => self.rooted_at(world, base),
+			Expr::Index { base, .. } => if check_core_places_a_pointer(self, world, base) != null {
+				null
+			} else {
+				self.rooted_at(world, base)
+			},
 			else => null,
 		}
 	}

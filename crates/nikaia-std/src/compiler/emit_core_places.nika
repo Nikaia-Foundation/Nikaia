@@ -733,6 +733,108 @@ impl EmitState {
 		out.push(f"{lent}.{how}(|__nikaia_it| {reach})")
 	}
 
+	/// **The value at element `i` behind a raw pointer** (ADR-pointers-v1
+	/// D14): `(*p.as_ptr().add(i))`, Rust's place through a raw pointer,
+	/// inside the program's `unsafe`; and the run of a cut (D15).
+	fn emit_core_raw_place[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		base: ref Expr,
+		index: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		if self.emit_core_raw_cut(world, walk, out, host, base, index, false, depth, flow, scope) {
+			return
+		}
+		out.push("(*(")
+		self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+		out.push(").as_ptr().add((")
+		if only_literals(index) {
+			self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)
+		} else {
+			self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+		}
+		out.push(") as usize))")
+	}
+
+	/// **A cut of a pointer is the run behind it** (ADR-pointers-v1 D15):
+	/// `from_raw_parts(p.as_ptr().add(a), b - a)`, `_mut` through a
+	/// `raw::PointerMut`, as the place `[T]` it is, `(*{…})`, so it is
+	/// changed and lent as a list's cut is, or `lent` where it is read, the
+	/// block `{…}` that is the `&[T]` (a call's argument, a `let`'s value or
+	/// a method's receiver without parentheses Rust would warn of); `b - a`
+	/// below `0` stops the program. False where `index` is no range.
+	fn emit_core_raw_cut[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		base: ref Expr,
+		index: ref Expr,
+		lent: bool,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		match index {
+			Expr::Range { start, end, inclusive, .. } => {
+				let parts = if self.facts.raw_mut_cuts.contains(node_key(base)) {
+					"from_raw_parts_mut"
+				} else {
+					"from_raw_parts"
+				}
+				if lent {
+					out.push("{ let __nikaia_base = (")
+				} else {
+					out.push("(*{ let __nikaia_base = (")
+				}
+				self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+				out.push(").as_ptr(); let __nikaia_from = (")
+				self.emit_core_raw_end(world, walk, out, host, start, depth, flow, scope)
+				out.push(") as usize; ::std::slice::")
+				out.push(if lent { "from_raw_parts" } else { parts })
+				out.push("(__nikaia_base.add(__nikaia_from), ((")
+				self.emit_core_raw_end(world, walk, out, host, end, depth, flow, scope)
+				if inclusive {
+					out.push(") as usize) + 1 - __nikaia_from) }")
+				} else {
+					out.push(") as usize) - __nikaia_from) }")
+				}
+				if !lent {
+					out.push(")")
+				}
+				return true
+			},
+			else => return false,
+		}
+	}
+
+	/// An end of a pointer's cut (ADR-pointers-v1 D15), a literal as the
+	/// number its place infers.
+	fn emit_core_raw_end[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		end: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		if only_literals(end) {
+			self.emit_expr(world, walk, out, host, end, depth, flow.inferred(), scope)
+		} else {
+			self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+		}
+	}
+
 	/// **A length is an `i64`, so an index is one too** (ADR-285 D1), and Rust
 	/// indexes a sequence by `usize`; the conversion is emitted and never
 	/// written. **A read is a call and a place is brackets** (ADR-collections-v4 D15): the
@@ -779,6 +881,27 @@ impl EmitState {
 			} else {
 				out.push(f", {stand_in})")
 			}
+			return
+		}
+		// **`p[i]` on a raw pointer is the place behind it** (ADR-pointers-v1
+		// D14), read, changed or lent as the place it is, and unchecked.
+		if self.facts.raw_indices.contains(node_key(base)) {
+			if !flow.in_a_place
+				&& self.emit_core_raw_cut(
+					world,
+					walk,
+					out,
+					host,
+					base,
+					index,
+					true,
+					depth,
+					flow,
+					scope,
+				) {
+					return
+				}
+			self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)
 			return
 		}
 		if !flow.in_a_place {

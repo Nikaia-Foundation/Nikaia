@@ -233,6 +233,7 @@ pub(crate) fn type_text(contract: &TypeContract) -> String {
     if contract.orders { out.push_str("orders = true\n"); }
     if contract.hashes { out.push_str("hashes = true\n"); }
     if contract.copies { out.push_str("copies = true\n"); }
+    if !contract.operators.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("operators = [{}]\n", quoted_all(&contract.operators))); }; }
     if contract.iterates_fallibly { out.push_str("iterates = \"throws\"\n"); }
     if !contract.touches.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("touches = [{}]\n", quoted_all(&contract.touches))); }; }
     if !contract.tethered.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("tethered = [{}]\n", quoted_all(&contract.tethered))); }; }

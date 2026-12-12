@@ -282,6 +282,29 @@ fn check_core_ops_whole_name(side: ref Expr, ty: ref Ty) -> String sync {
 	}
 }
 
+/// **The signed type a `/` or `%` by a positive literal divides in**, or the
+/// empty text (#1840): a dividend the walk finds never negative is divided
+/// as its unsigned twin there, which gives the same quotient and remainder
+/// in fewer instructions.
+fn check_core_ops_constant_division(lhs: ref Expr, left: ref Ty, rhs: ref Expr) -> String sync {
+	let positive = match rhs {
+		Expr::LitInt { value, negative, .. } => !negative && value > 0,
+		else => false,
+	}
+	if !positive {
+		return ""
+	}
+	let name = match left {
+		Ty::Named { name, .. } => name.clone(),
+		else => "",
+	}
+	if check_core_ops_lit_int(lhs)
+		|| (name != "i8" && name != "i16" && name != "i32" && name != "i64" && name != "isize") {
+			return ""
+		}
+	return name
+}
+
 /// **The whole-number type a `/` or `%` divides in**, or the empty text:
 /// both sides of that one type, or a literal dividend beside it (#1578).
 fn check_core_ops_division(
@@ -631,22 +654,21 @@ fn check_core_ops_outcome[H: CheckHost](
 	}
 	// **`NK1191`: arithmetic on something that has none** (0.0.234).
 	if check_core_ops_arithmetic(op)
-		&& (check_core_ops_has_no_arithmetic(
-			world,
-			left,
-		) || check_core_ops_has_no_arithmetic(world, right)) {
-			state.arithmetic_on_something_that_has_none(
-				world,
-				op,
-				lhs,
-				left,
-				rhs,
-				right,
-				false,
-				span,
-			)
-			return Ty::Unknown
-		}
+		&& (check_core_ops_has_no_arithmetic(world, left)
+				|| check_core_ops_has_no_arithmetic(world, right)
+				|| arith_library_refused(world, op, left, right) != null) {
+					state.arithmetic_on_something_that_has_none(
+						world,
+						op,
+						lhs,
+						left,
+						rhs,
+						right,
+						false,
+						span,
+					)
+					return Ty::Unknown
+				}
 	// **An operator on a lent value that copies reads the value** (#1240):
 	// `self * 2` in a method lent a `time::Duration` is `*self * 2` below,
 	// where no operator takes the reference; a number's view needs no `*`.
@@ -670,6 +692,10 @@ fn check_core_ops_outcome[H: CheckHost](
 		let divided = check_core_ops_division(lhs, left, rhs, right)
 		if divided != "" {
 			state.facts.divisions.insert(at.start as i64, divided.clone())
+		}
+		let signed = check_core_ops_constant_division(lhs, left, rhs)
+		if signed != "" {
+			state.facts.constant_divisions.insert(at.start as i64, signed)
 		}
 	}
 	if named != "" {

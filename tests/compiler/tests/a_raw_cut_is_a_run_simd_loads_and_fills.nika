@@ -1,0 +1,26 @@
+// `p[a..<b]` on a raw pointer is the run of elements `a` up to `b` behind it
+// (ADR-pointers-v1 D15), made inside `unsafe`: filled, written by index,
+// read by `simd::load` (checked as the cut `run[at..<at + 16]`) and measured,
+// as a list's cut is; through `reading()` it only reads.
+use std::raw
+use std::simd
+
+fn main() throws {
+	unsafe {
+		let bytes = raw::alloc[u8](48) ?? return
+		let mut ctrl = bytes[0..<48]
+		ctrl.fill(0xFF)
+		ctrl[19] = 7
+		ctrl[20] = 1
+		ctrl[20] += 1
+		let group: simd::Fixed[u8, 16] = simd::load(ctrl, 16)
+		println(f"{ctrl.len()} {group.eq(simd::splat(7)).first() ?? -1} {ctrl[20]}")
+		bytes[32..<48].fill(0x80)
+		let tail: simd::Fixed[u8, 16] = simd::load(bytes[0..<48], 32)
+		println(tail.lt(simd::splat(0x80)).any())
+		let reading = bytes.reading()
+		let seen = reading[18..20]
+		println(f"{seen.len()} {seen[0]} {seen[1]} {seen[2]}")
+		raw::free(bytes)
+	}
+}

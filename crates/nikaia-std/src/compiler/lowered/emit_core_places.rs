@@ -383,6 +383,48 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_raw_place<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if self.emit_core_raw_cut(world, walk, out, host, base, index, false, depth, flow, scope)? { return Ok(()); }
+        out.push("(*(");
+        self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
+        out.push(").as_ptr().add((");
+        if only_literals(index) { self.emit_core_index_expr(world, walk, out, host, index, depth, flow.inferred(), scope)?; } else { self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?; }
+        out.push(") as usize))");
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_raw_cut<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, index: &Expr, lent: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+        Ok(match index {
+            Expr::Range { start, end, inclusive, .. } => {
+                let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
+                let parts = if self.facts.raw_mut_cuts.contains(&node_key(base)) { "from_raw_parts_mut" } else { "from_raw_parts" };
+                if lent { out.push("{ let __nikaia_base = ("); } else { out.push("(*{ let __nikaia_base = ("); }
+                self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
+                out.push(").as_ptr(); let __nikaia_from = (");
+                self.emit_core_raw_end(world, walk, out, host, start, depth, flow, scope)?;
+                out.push(") as usize; ::std::slice::");
+                out.push(if lent { "from_raw_parts" } else { parts });
+                out.push("(__nikaia_base.add(__nikaia_from), ((");
+                self.emit_core_raw_end(world, walk, out, host, end, depth, flow, scope)?;
+                if inclusive { out.push(") as usize) + 1 - __nikaia_from) }"); } else { out.push(") as usize) - __nikaia_from) }"); }
+                if !lent { out.push(")"); }
+                return Ok(true);
+            },
+            _ => return Ok(false),
+        })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_raw_end<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, end: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if only_literals(end) { self.emit_expr(world, walk, out, host, end, depth, flow.inferred(), scope)?; } else { self.emit_expr(world, walk, out, host, end, depth, flow, scope)?; }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_index<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, index: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let taken: Option<String> = match self.facts.taken_parts.get(&node_key(node)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -393,6 +435,11 @@ impl EmitState {
             if stand_in == "" { out.push("std::mem::take(&mut "); } else { out.push("std::mem::replace(&mut "); }
             self.emit_core_index(world, walk, out, host, node, base, index, depth, flow.place(), scope)?;
             if stand_in == "" { out.push(")"); } else { out.push(&format!(", {})", stand_in)); }
+            return Ok(());
+        }
+        if self.facts.raw_indices.contains(&node_key(base)) {
+            if !flow.in_a_place && self.emit_core_raw_cut(world, walk, out, host, base, index, true, depth, flow, scope)? { return Ok(()); }
+            self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)?;
             return Ok(());
         }
         if !flow.in_a_place {

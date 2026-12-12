@@ -146,15 +146,11 @@ impl Table[K: Key + Eq + Clone, V] {
 		return index
 	}
 
-	/// Whether bucket `index` holds `key`: the pair is moved out to compare
-	/// and put back (ADR-pointers-v1 D13).
+	/// Whether bucket `index` holds `key`, compared in place (ADR-pointers-v1
+	/// D14).
 	fn holds(ref self, slots: raw::PointerMut[Slot[K, V]], index: i64, key: ref K) -> bool {
 		unsafe {
-			let at = slots.offset(index)
-			let pair = at.read()
-			let same = pair.key == key
-			at.write(pair)
-			return same
+			return slots[index].key == key
 		}
 	}
 
@@ -214,15 +210,15 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// `value` added to the one `key` holds, or a copy of `key` put in with
 	/// `value`: `*map.entry(key).or_insert(..) += value`.
 	fn add(mut self, key: ref K, value: V, plus: fn(V, V) -> V sync) {
-		self.reserve_one()
+		if self.growth_left == 0 {
+			self.reserve_rehash()
+		}
 		let hash = key.hash64()
 		let found = self.find_or_insert_index(key, hash)
 		let slots = self.slots ?? return
 		if found >= 0 {
 			unsafe {
-				let at = slots.offset(found)
-				let pair = at.read()
-				at.write(Slot { key: pair.key, value: plus(pair.value, value) })
+				slots[found].value = plus(slots[found].value, value)
 			}
 			return
 		}
@@ -260,12 +256,12 @@ impl Table[K: Key + Eq + Clone, V] {
 		return pair.value
 	}
 
-	/// Room for one more: an in-place rehash where half the capacity would
-	/// do, else a table twice as large (`reserve_rehash_inner`).
-	fn reserve_one(mut self) {
-		if self.growth_left > 0 {
-			return
-		}
+	/// Room for one more where none is left: an in-place rehash where half
+	/// the capacity would do, else a table twice as large
+	/// (`reserve_rehash_inner`). The caller asks only when `growth_left` is
+	/// 0, as hashbrown's inlined `reserve` does before its cold
+	/// `reserve_rehash`, so the common path is one comparison, not a call.
+	fn reserve_rehash(mut self) {
 		let full = capacity_of(self.mask)
 		if self.items + 1 <= full / 2 {
 			self.rehash_in_place()
@@ -276,21 +272,32 @@ impl Table[K: Key + Eq + Clone, V] {
 	}
 
 	/// Every pair moved into a table for `cap` items (`resize_inner`), in
-	/// bucket order, and the old slots given back.
+	/// bucket order, and the old slots given back. The full buckets are
+	/// walked a group at a time where they stand, as hashbrown's
+	/// `full_buckets_indices` does, with no list of them built first.
 	fn resize(mut self, cap: i64) {
 		let mut grown: Table[K, V] = table_of(buckets_for(cap))
 		let into = grown.slots ?? return
 		let from = self.slots
 		if from != null {
 			let old = from ?? return
-			for i in self.full() {
-				unsafe {
-					let pair = old.offset(i).read()
-					let hash = pair.key.hash64()
-					let index = grown.insert_index(hash)
-					grown.set_ctrl(index, tag_of(hash))
-					into.offset(index).write(pair)
+			let buckets = self.mask + 1
+			let mut at = 0
+			while at < buckets {
+				let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, at)
+				for bit in group.lt(simd::splat(0x80)).positions() {
+					let i = at + bit
+					if i < buckets {
+						unsafe {
+							let pair = old.offset(i).read()
+							let hash = pair.key.hash64()
+							let index = grown.insert_index(hash)
+							grown.set_ctrl(index, tag_of(hash))
+							into.offset(index).write(pair)
+						}
+					}
 				}
+				at += 16
 			}
 			unsafe {
 				raw::free(old)
@@ -334,15 +341,11 @@ impl Table[K: Key + Eq + Clone, V] {
 			}
 			let mut settled = false
 			while !settled {
-				let pair = unsafe { slots.offset(at).read() }
-				let hash = pair.key.hash64()
+				let hash = unsafe { slots[at].key.hash64() }
 				let index = self.insert_index(hash)
 				let probe = (hash & (self.mask as u64)) as i64
 				if ((at - probe) & self.mask) / 16 == ((index - probe) & self.mask) / 16 {
 					self.set_ctrl(at, tag_of(hash))
-					unsafe {
-						slots.offset(at).write(pair)
-					}
 					settled = true
 				} else {
 					let previous = self.ctrl[index]
@@ -350,14 +353,14 @@ impl Table[K: Key + Eq + Clone, V] {
 					if previous == 0xFF {
 						self.set_ctrl(at, 0xFF)
 						unsafe {
-							slots.offset(index).write(pair)
+							slots.offset(index).write(slots.offset(at).read())
 						}
 						settled = true
 					} else {
 						unsafe {
-							let other = slots.offset(index).read()
+							let pair = slots.offset(at).read()
+							slots.offset(at).write(slots.offset(index).read())
 							slots.offset(index).write(pair)
-							slots.offset(at).write(other)
 						}
 					}
 				}

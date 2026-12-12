@@ -198,7 +198,7 @@ pub(crate) fn key_of(len: i64, step: i64, plus: i64) -> Bytes {
 pub(crate) fn key_changed(len: i64, at: i64) -> Bytes {
     let mut v: Vec<u8> = vec![];
     for i in 0..len {
-        let b = u8::try_from(unsafe { nikaia_std::proven::add::<i64>(i % 251, 1) }).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"));
+        let b = u8::try_from(unsafe { nikaia_std::proven::add::<i64>(((i) as u64 % 251).cast_signed(), 1) }).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"));
         v.push(if i == at { b ^ 64 } else { b });
     }
     Bytes(v)

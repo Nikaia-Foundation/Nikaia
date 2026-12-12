@@ -367,6 +367,11 @@ pub struct CheckFacts {
 	/// `-1`, is a goal of the bounds walk, which `--bounds` lists (ADR-prover-refusals-v1
 	/// D12, #1578). The check stays in the machine code (ADR-prover-refusals-v1 D4).
 	pub divisions: collections::BTreeMap[i64, String],
+	/// **Every `/` and `%` of a signed whole number by a positive literal**,
+	/// by the byte its operator starts at, with that type (#1840): where the
+	/// walk finds the dividend never negative, the emitter divides it as the
+	/// unsigned twin, a shift for a power of two.
+	pub constant_divisions: collections::BTreeMap[i64, String],
 	/// **A method call on a type `std`'s ledger describes**, by the call's
 	/// node, with that type's name as the ledger keys it (`Bytes`, `u64`):
 	/// the bounds walk reads the entry's `ensures` and `ensures_each`
@@ -401,6 +406,15 @@ pub struct CheckFacts {
 	/// the language below writes otherwise (`offset` counts in `isize`,
 	/// `reading` is the same address).
 	pub raw_methods: collections::BTreeMap[i64, String],
+	/// **`p[i]` on a raw pointer** (ADR-pointers-v1 D14), by the node of the
+	/// indexed base: the place behind the pointer, written
+	/// `(*p.as_ptr().add(i))` below, with no check of the position.
+	pub raw_indices: collections::BTreeSet[i64],
+	/// **`p[a..<b]` on a `raw::PointerMut`** (ADR-pointers-v1 D15), by the
+	/// node of the cut base, which is in `raw_indices` too: the run is
+	/// `from_raw_parts_mut` below, and through a `raw::Pointer` the reading
+	/// `from_raw_parts`.
+	pub raw_mut_cuts: collections::BTreeSet[i64],
 	/// **The type arguments a method call names**, by its receiver's node
 	/// (Part I 5, #3610): `p.cast[U]()` is `.cast::<U>()` below.
 	pub method_type_arguments: collections::BTreeMap[i64, Vec[Type]],
@@ -1456,6 +1470,7 @@ impl CheckFacts {
 			arithmetic: collections::BTreeMap(),
 			shifts: collections::BTreeMap(),
 			divisions: collections::BTreeMap(),
+			constant_divisions: collections::BTreeMap(),
 			std_receivers: collections::BTreeMap(),
 			wide_calls: collections::BTreeMap(),
 			method_callees: collections::BTreeMap(),
@@ -1467,6 +1482,8 @@ impl CheckFacts {
 			simd_loads: collections::BTreeMap(),
 			raw_calls: collections::BTreeMap(),
 			raw_methods: collections::BTreeMap(),
+			raw_indices: collections::BTreeSet(),
+			raw_mut_cuts: collections::BTreeSet(),
 			method_type_arguments: collections::BTreeMap(),
 			negations: collections::BTreeMap(),
 			copied_slots: collections::BTreeSet(),

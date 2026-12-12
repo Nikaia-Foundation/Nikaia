@@ -1,0 +1,53 @@
+// **A never-negative signed number divided by a positive literal** (#1840)
+// is divided as its unsigned twin below, a shift or a mask where the literal
+// is a power of two: the quotients and remainders are the ones the signed
+// division gives. A dividend that may be negative keeps the signed one.
+
+fn triangle(v: ref Vec[i64]) -> i64 sync {
+	let n = v.len()
+	let mut s = 0
+	for i in 0..<n {
+		for j in 0..<n {
+			s = s + ((i + j) * (i + j + 1) / 2 + i + 1)
+		}
+	}
+	return s
+}
+
+fn thirds(v: ref Vec[i64]) -> i64 sync {
+	let n = v.len()
+	let mut s = 0
+	for k in 0..<n {
+		s = s + k / 3 + k % 4 + (k * 7) % 5
+	}
+	return s
+}
+
+fn beside_a_comparison(v: ref Vec[i64]) -> i64 sync {
+	let n = v.len()
+	let mut s = 0
+	for k in 0..<n {
+		if k / 2 < 3 {
+			s = s + 1
+		}
+		s = s + -(k % 3)
+	}
+	return s
+}
+
+fn below_zero(v: ref Vec[i64]) -> i64 sync {
+	let n = v.len()
+	let mut s = 0
+	for k in 0..<n {
+		s = s + (k - 5) / 2 + (k - 5) % 4
+	}
+	return s
+}
+
+fn main() sync throws {
+	let v = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+	println(triangle(v))
+	println(thirds(v))
+	println(beside_a_comparison(v))
+	println(below_zero(v))
+}

@@ -62,6 +62,65 @@ fn declared_with_no_arithmetic(view: ref ParsedView, ty: ref Ty) -> String? {
 	return null
 }
 
+/// **A library type's name where its ledger lists no `op` with `other`**
+/// (Part III 13.5 `operators`, #2122): `op` is `+`, `-`, `*`, `/`, `%`, or
+/// `neg` and `not` for `-` and `!` in front; `first` says `ty` stands before
+/// the operator. Nothing where `ty` is no library type, or the ledger lists
+/// the operation. Where both sides are the one type, the first decides.
+fn library_type_without(
+	library: ref Ledger,
+	op: ref String,
+	ty: ref Ty,
+	other: ref Ty,
+	first: bool,
+) -> String? {
+	let name = match value_of_a_copy(ty.unseen()) {
+		Ty::Named { name, .. } => name,
+		else => return null,
+	}
+	let contract = library.types.get(name) ?? return null
+	if !first && library_operand_named(other) == name {
+		return null
+	}
+	for entry in contract.operators {
+		let parts: Vec[ref String] = entry.split(" ").collect()
+		if parts.len() == 1 {
+			if parts[0] == op {
+				return null
+			}
+		} else if parts.len() == 2 {
+			if first && parts[0] == op && library_operand_fits(parts[1], other) {
+				return null
+			}
+			if !first && parts[1] == op && library_operand_fits(parts[0], other) {
+				return null
+			}
+		}
+	}
+	return name.clone()
+}
+
+/// The name of the type `ty` is, or `""`.
+fn library_operand_named(ty: ref Ty) -> String {
+	return match value_of_a_copy(ty.unseen()) {
+		Ty::Named { name, .. } => name.clone(),
+		else => "",
+	}
+}
+
+/// Whether `other` is the operand an `operators` entry names: that type, or
+/// a number whose width its use decides where the entry names a number.
+/// An unknown type is another check's.
+fn library_operand_fits(want: ref String, other: ref Ty) -> bool {
+	if other.is_unknown() {
+		return true
+	}
+	if other.is_open() {
+		return a_number_name(want)
+	}
+	return library_operand_named(other) == want
+}
+
 /// Whether a function item called `own` takes text of both kinds at `at`.
 fn item_takes_either(view: ref ParsedView, node: ref Item, own: ref String, at: i64) -> bool {
 	return match node {

@@ -149,6 +149,32 @@ pub(crate) fn arith_symbol(op: &BinaryOp) -> String {
     }
 }
 
+pub(crate) fn arith_library_refused(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, left: &Ty, right: &Ty) -> Option<String> {
+    if left.is_unknown() || right.is_unknown() { return None; }
+    let symbol = arith_symbol(&op);
+    let first = library_type_without(world.library, &symbol, left, right, true);
+    if first.is_some() { return std::convert::identity(first); }
+    if world.library.types.contains_key(nikaia_std::index::as_text(&(library_operand_named(left)))) { return None; }
+    library_type_without(world.library, &symbol, right, left, false)
+}
+
+pub(crate) fn arith_library_listed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> String {
+    let contract = match world.library.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for entry in contract.operators.iter() {
+        let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
+        if parts.len() == 2 && a_number_name(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { said.push_in(format!("`{}` after a `{}`", *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), nikaia_std::block::place::Block); } else if parts.len() == 2 { said.push_in(format!("`{}` with {} `{}`", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), nikaia_std::block::place::Block); } else if entry == "neg" { said.push_in(String::from("`-` in front"), nikaia_std::block::place::Block); } else if entry == "not" { said.push_in(String::from("`!` in front"), nikaia_std::block::place::Block); } else { said.push_in(format!("`{}`", entry), nikaia_std::block::place::Block); }
+    }
+    let mut out: String = String::from("");
+    let mut at: i64 = 0;
+    for one in said.iter() {
+        if at > 0 && at == unsafe { nikaia_std::proven::sub::<i64>(said.len() as i64, 1) } { out.push_str(" and "); } else if at > 0 { out.push_str(", "); }
+        out.push_str(one);
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    out
+}
+
 pub(crate) fn arith_extend_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, value: &Expr, compound: bool) -> String {
     if !compound { return String::from("a.extend(b)"); }
     match target {
@@ -272,6 +298,14 @@ impl CheckState {
                 let note: String = String::from("A `text::Pos` is a boundary in one text, not a number, and takes no arithmetic; a `text::Match`'s `start` and `end` are two (ADR-text-positions-v3 D1, D2).");
                 let help: String = String::from("Cut the text there with `before`, `after` or `between`; the bytes before it are `t.before(p).bytes.len()`.");
                 self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on a `{}`.", symbol, kind), vec![note], Some(help)));
+            } else if arith_library_refused(world, &op, left, right).is_some() {
+                let name = nikaia_std::index::or(arith_library_refused(world, &op, left, right), || "".into());
+                let listed = arith_library_listed(world, &name);
+                let mut note: String = format!("`{}` has no arithmetic: its ledger lists no operator, so it has none, as a `struct` of your own has none.", name);
+                if listed != "" { note = format!("`{}` has {}, as its ledger lists, and no other arithmetic.", name, listed); }
+                let shown_left = left.shown();
+                let shown_right = right.shown();
+                self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` between `{}` and `{}`.", symbol, shown_left, shown_right), vec![note], None));
             } else if text_or_bool_in_arithmetic(&op, left, right) {
                 let mut culprit = left.shown();
                 if is_text_type(&left.unseen()) { culprit = String::from("String"); } else if !is_a_bool_type(left) {
@@ -309,6 +343,8 @@ impl CheckState {
         if found.is_open() { return; }
         let seen = found.unseen();
         let mut wrong = is_text_type(&seen) || is_a_collection_type(&seen) || declared_with_no_arithmetic(&world.here, &seen).is_some();
+        let front: String = if negation { String::from("neg") } else { String::from("not") };
+        if library_type_without(world.library, &front, &seen, &Ty::Unknown, true).is_some() { wrong = true; }
         if negation && is_a_bool_type(&seen) { wrong = true; }
         let vector = value_of_a_copy(&seen);
         if negation && !check_simd_kind(&vector).is_empty() || !negation && check_simd_float_vector(&vector) { wrong = true; }

@@ -314,10 +314,14 @@ pub(crate) fn check_core_stmt_mut_view(state: &mut CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_mut_view_of_an_element(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, a_copy_type: bool) {
+pub(crate) fn check_core_stmt_mut_view_of_an_element(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, a_copy_type: bool, span: &Span) {
     match value {
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
+            if check_core_places_a_pointer(&state, world, base).is_some() {
+                if !state.a_change_through_a_reading_pointer(world, value, &check_span_at(world, value, span)) { state.facts.mut_view_reads.insert(id_of(value) as i64, String::from("")); }
+                return;
+            }
             let path = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
             let root = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
@@ -1522,7 +1526,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if copied_word { state.a_map_read_assigned(world, &bound, value, span); }
     let read_through_a_jump = jumped && !copied_read && !copied_word;
     let got_a_view = got && !a_copy_by_value(&bound) && !copies_as_a_view(&bound) && !(state.a_package_copy(world, &bound) && check_core_stmt_a_named(&bound));
-    if mutable && (read_through_a_jump || got_a_view || check_core_stmt_a_field_jump(&state, world, value)) { check_core_stmt_mut_view(state, world, value, span, a_copy_by_value(&bound)); } else if mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_a_named(&bound) && !a_copy_by_value(&bound) { ({ let __nikaia_arg3 = state.a_package_copy(world, &bound); check_core_stmt_mut_view_of_an_element(state, world, value, __nikaia_arg3) }); }
+    if mutable && (read_through_a_jump || got_a_view || check_core_stmt_a_field_jump(&state, world, value)) { check_core_stmt_mut_view(state, world, value, span, a_copy_by_value(&bound)); } else if mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_a_named(&bound) && !a_copy_by_value(&bound) { ({ let __nikaia_arg3 = state.a_package_copy(world, &bound); check_core_stmt_mut_view_of_an_element(state, world, value, __nikaia_arg3, span) }); }
     if mutable && state.flow.std_entry_views.contains(&(id_of(value) as i64)) {
         state.facts.mut_view_reads.insert(id_of(value) as i64, String::from(""));
         if copies_as_a_view(&bound) { bound = unviewed_type(&bound); }
@@ -1892,6 +1896,11 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     let element = state.an_element_path(world, target, false);
     if path.is_none() && element.is_some() { state.gives.push(CheckGive { path: nikaia_std::block::Text::from(nikaia_std::index::or(element.as_deref(), || "").to_string()), at: span.start as i64, choices: state.branch.copy_owned() }); }
     let shared = check_core_stmt_shared(&state, world, target);
+    state.a_change_through_a_reading_pointer(world, target, span);
+    match target {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if state.a_mut_view_name(world, base) { state.facts.reborrowed_args.insert(id_of(base) as i64); }; },
+        _ => { },
+    }
     if !shared {
         let rooted = state.rooted_at(world, target);
         if rooted.is_some() {
@@ -2041,7 +2050,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     }
     if check_core_stmt_arithmetic(op) {
         let arithmetic: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
-        if !(*arithmetic == BinaryOp::Add && is_text_type(&into)) && (check_core_stmt_has_no_arithmetic(world, &into) || check_core_stmt_has_no_arithmetic(world, &found) || text_or_bool_in_arithmetic(&arithmetic.clone(), &into, &found)) { state.arithmetic_on_something_that_has_none(world, &arithmetic.clone(), target, &into, value, &found, true, span); }
+        if !(*arithmetic == BinaryOp::Add && is_text_type(&into)) && (check_core_stmt_has_no_arithmetic(world, &into) || check_core_stmt_has_no_arithmetic(world, &found) || arith_library_refused(world, &arithmetic.clone(), &into, &found).is_some() || text_or_bool_in_arithmetic(&arithmetic.clone(), &into, &found)) { state.arithmetic_on_something_that_has_none(world, &arithmetic.clone(), target, &into, value, &found, true, span); }
     }
     if op.is_none() {
         check_core_stmt_wraps_into_nullable(state, world, host, &found, &into, value, span);

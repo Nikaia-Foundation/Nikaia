@@ -479,9 +479,23 @@ fn check_core_stmt_mut_view_of_an_element(
 	world: ref CheckWorld,
 	value: ref Expr,
 	a_copy_type: bool,
+	span: ref Span,
 ) sync {
 	match value {
 		Expr::Index { base, .. } => {
+			// **A view of the value behind a pointer** (ADR-pointers-v1 D14)
+			// is one of its place, the pointer unchanged; a `raw::Pointer`
+			// only reads.
+			if check_core_places_a_pointer(state, world, base) != null {
+				if !state.a_change_through_a_reading_pointer(
+					world,
+					value,
+					check_span_at(world, value, span),
+				) {
+					state.facts.mut_view_reads.insert(id_of(value) as i64, "")
+				}
+				return
+			}
 			let path = dotted_path(world, base) ?? return
 			let parts: Vec[ref String] = path.split(".").collect()
 			let root = parts[0].clone()
@@ -2531,6 +2545,7 @@ fn check_core_stmt_let[H: CheckHost](
 				world,
 				value,
 				state.a_package_copy(world, bound),
+				span,
 			)
 		}
 	// **A `let mut` of an entry's `or_insert` is the `&mut` Rust hands back**
@@ -3250,6 +3265,15 @@ fn check_core_stmt_assign[H: CheckHost](
 	}
 	// **D3**: an assignment into a parameter says `mut`.
 	let shared = check_core_stmt_shared(state, world, target)
+	state.a_change_through_a_reading_pointer(world, target, span)
+	// **An element of a mutable view is written through it** (#975): `run`
+	// of `let mut run = v[a..<b]` is the `&mut` already, lent on again.
+	match target {
+		Expr::Index { base, .. } => if state.a_mut_view_name(world, base) {
+			state.facts.reborrowed_args.insert(id_of(base) as i64)
+		},
+		else => {},
+	}
 	if !shared {
 		let rooted = state.rooted_at(world, target)
 		if rooted != null {
@@ -3550,20 +3574,21 @@ fn check_core_stmt_assign[H: CheckHost](
 				world,
 				into,
 			) || check_core_stmt_has_no_arithmetic(world,
-				found) || text_or_bool_in_arithmetic(arithmetic.clone(),
-					into,
-					found)) {
-						state.arithmetic_on_something_that_has_none(
-							world,
-							arithmetic.clone(),
-							target,
-							into,
-							value,
-							found,
-							true,
-							span,
-						)
-					}
+				found) || arith_library_refused(world, arithmetic.clone(), into, found) != null
+					|| text_or_bool_in_arithmetic(arithmetic.clone(),
+						into,
+						found)) {
+							state.arithmetic_on_something_that_has_none(
+								world,
+								arithmetic.clone(),
+								target,
+								into,
+								value,
+								found,
+								true,
+								span,
+							)
+						}
 	}
 	// Only a plain assignment.
 	if op == null {

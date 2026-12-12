@@ -944,6 +944,14 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_cut_write<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, index: &Expr, value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let copies = nikaia_std::index::or(self.facts.cut_writes.get(&node_key(base)), || true);
+        if self.facts.raw_indices.contains(&node_key(base)) {
+            out.push("{ let __nikaia_stored = &");
+            self.emit_expr_written(world, walk, out, host, value, depth, flow, scope)?;
+            out.push("; ");
+            self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow.place(), scope)?;
+            if copies { out.push(".copy_from_slice(__nikaia_stored); }"); } else { out.push(".clone_from_slice(__nikaia_stored); }"); }
+            return Ok(());
+        }
         let mut lent_on = false;
         match base {
             Expr::Variable(name, _) => {
@@ -1046,11 +1054,17 @@ impl EmitState {
         } else { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; }
         if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         out.push(&after);
-        let mut lent_on = false;
+        if self.facts.raw_indices.contains(&node_key(base)) {
+            out.push("; ");
+            self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)?;
+            out.push(" = __nikaia_stored; }");
+            return Ok(());
+        }
+        let mut lent_on = self.facts.reborrowed_args.contains(&node_key(base));
         match base {
             Expr::Variable(name, _) => {
                 let name = *name;
-                lent_on = self.changes_in_place(&scope.function, &emit_text(world, name));
+                lent_on = lent_on || self.changes_in_place(&scope.function, &emit_text(world, name));
             },
             _ => { },
         }
