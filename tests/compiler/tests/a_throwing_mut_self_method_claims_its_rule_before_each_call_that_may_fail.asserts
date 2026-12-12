@@ -1,0 +1,12 @@
+asserts in tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika: 7 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 7 (proved 7, preconditions proved at every call 0); derived from the callers 3; type rules 1 (written 1, found 0, not found 0)
+  tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:30  assert(self.slots.len() == 4)  proved
+  tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:36  assert(self.slots.len() == 4)  proved
+  tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:43  assert(self.slots.len() == 4)  proved
+  tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika  derived  add_last: 0 <= n, proved at the calls on lines 50, 51
+  tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika  derived  count_first: 0 <= n, proved at the calls on lines 52
+  tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika  derived  fail: 0 <= n, proved at the calls on lines 31
+  tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika  written  the rule of `Ring`: four slots: checked at 4 points
+    tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:33  where a method that changes it ends  proved
+    tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:36  after a write to its fields  proved
+    tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:41  where a method that changes it ends  proved
+    tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika:49  where a value of it is built  proved

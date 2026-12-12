@@ -83,6 +83,9 @@ pub struct FactClaim {
 	pub right: String?,
 	/// **An `assume`** (ADR-376): a fact from where it stands, never a goal.
 	pub assumed: bool,
+	/// **A type's rule claimed before a call that may fail** (ADR-369 D2,
+	/// #3425), as `type_rules.nika` marks it.
+	pub before_call: bool,
 }
 
 /// **Where a task of `async e` is waited for** (ADR-async-v7 D6), for the
@@ -1917,7 +1920,7 @@ pub fn check_claims_report(
 		let rule = check_claim_rule(claim.written)
 		if rule != null {
 			let label = rule ?? ""
-			let point = check_claim_point(source, start, line, label)
+			let point = check_claim_point(source, start, line, label, claim.before_call)
 			let paint = check_claim_paint(how, claim.held != null)
 			ruled.insert(row.clone())
 			let shown = f"    {path}:{line}  {point}  {how}"
@@ -2035,8 +2038,18 @@ fn check_claim_rule(written: ref String) -> String? {
 
 /// **What a rule's point is** (ADR-369 D2), read off the source where its
 /// claim stands: the end of a method that changes the value, a `return` or
-/// a `throw` of one, a construction, or a write to a field.
-fn check_claim_point(source: ref String, start: i64, line: i64, rule: ref String) -> String {
+/// a `throw` of one, a construction, a write to a field, or a call that may
+/// fail out of a method that changes it (`before_call`).
+fn check_claim_point(
+	source: ref String,
+	start: i64,
+	line: i64,
+	rule: ref String,
+	before_call: bool,
+) -> String {
+	if before_call {
+		return "before a call that may fail out of a method that changes it"
+	}
 	let text = (source.lines().nth(line - 1) ?? "").clone()
 	let lead = text.trim_start()
 	if start < source.bytes.len() && source.bytes[start] == '}' {
