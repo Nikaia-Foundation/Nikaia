@@ -100,6 +100,33 @@ fn check_core_flow_owned_text(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// Whether `ty` is a view of text (#3564): `ref String`, or the `str` a
+/// `String` is lent as.
+fn check_core_flow_viewed_text(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => view
+			&& args.len() == 0
+			&& (name == "str" || check_core_flow_base(name) == "String"),
+		else => false,
+	}
+}
+
+/// Whether `value` names a parameter of the function, not a binding that
+/// shadows it.
+fn check_core_flow_a_parameter(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let name = check_core_flow_variable(world, value)
+	if name == "" {
+		return false
+	}
+	let local = state.binding(name) ?? return false
+	let kind = local.without_mut?.kind ?? return false
+	return kind == CheckKind::Parameter
+}
+
 /// The place a chain of fields and brackets starts from.
 fn check_core_flow_root(value: ref Expr) -> ref Expr sync {
 	return match value {
@@ -2072,8 +2099,11 @@ fn check_core_flow_match[H: CheckHost](
 	// **An owned `String` matched against a text literal is matched as a
 	// view** (#704): the language below compares a literal with a `&str`,
 	// so a name the arms bind is a view of the subject.
-	let text = !typed.is_a_view()
-		&& check_core_flow_owned_text(typed)
+	// So is a view of text (#3564), but for a parameter, which is a `&str`
+	// already (ADR-text-representation-v2 D5).
+	let viewed_text = check_core_flow_viewed_text(typed)
+		&& !check_core_flow_a_parameter(state, world, value)
+	let text = (check_core_flow_owned_text(typed) || viewed_text)
 		&& !shapes_has_a_null_arm(arms)
 		&& check_core_flow_text_arms(arms)
 	// A struct that copies is lent too (ADR-279 D8): with a `null` arm the
@@ -2106,6 +2136,9 @@ fn check_core_flow_match[H: CheckHost](
 		}
 	if text {
 		state.facts.text_scrutinees.insert(id_of(value) as i64)
+		if viewed_text {
+			state.facts.viewed_text_scrutinees.insert(id_of(value) as i64)
+		}
 		if !typed.is_a_view() {
 			typed = view_of_type(typed)
 		}

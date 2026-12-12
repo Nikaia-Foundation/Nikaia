@@ -81,9 +81,9 @@ pub fn optimizations(words: &str) -> Result<(BoundsChecks, OverflowChecks), nika
     let mut overflow = OverflowChecks::Removed;
     for word in words.split(',').map(|w| { w.trim() }).filter(|&w| { !w.is_empty() }) {
         let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--optimization={}` needs `on` or `off`: write `--optimization=remove-bounds-checks:on` or `--optimization=remove-overflow-checks:on`", word)), &"optimizations")) };
-        match name {
+        match AsRef::<str>::as_ref(&name) {
             "remove-bounds-checks" => { bounds = match BoundsChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`remove-bounds-checks` is `on` or `off`, not `{}`{}", level, project_settings_renamed(level))), &"optimizations")) }; },
-            "skip-free-at-exit" => { if !matches!(level, "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`{}` is `on` or `off`, not `{}`", name, level)), &"optimizations")); } },
+            "skip-free-at-exit" => { if !matches!(AsRef::<str>::as_ref(&level), "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`{}` is `on` or `off`, not `{}`", name, level)), &"optimizations")); } },
             "remove-overflow-checks" => { overflow = match OverflowChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`remove-overflow-checks` is `on` or `off`, not `{}`{}", level, project_settings_renamed(level))), &"optimizations")) }; },
             "prove-through-loops" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-361 D14). Remove `{}`", word)), &"optimizations")); },
             _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization called `{}`: the ones there are, are `remove-bounds-checks`, `remove-overflow-checks` and `skip-free-at-exit`", name)), &"optimizations")); },

@@ -757,8 +757,7 @@ impl EmitState {
 				if name == ARRAY && spelled.len() == 2 {
 					return f"[{spelled[0]}; {spelled[1]}]"
 				}
-				let plain: String = name.clone()
-				let mut head: String = match plain {
+				let mut head: String = match name {
 					"scalar" => "char",
 					"str" => "String",
 					else => name.clone(),

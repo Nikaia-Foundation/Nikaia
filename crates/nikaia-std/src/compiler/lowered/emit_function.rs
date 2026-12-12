@@ -627,7 +627,8 @@ impl EmitState {
                     let copied_text = walk.slotted && type_name == nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "") && spelled == "String";
                     let plain_text = (type_name == "String" || copied_text) && each.ty.generics.is_empty() && (!each.ty.is_view || each.ty.either) && !each.ty.is_nullable && !each.ty.is_slice;
                     let plain_list = type_name == "Vec" && each.ty.generics.len() == 1 && !each.ty.is_nullable && !each.ty.is_slice && spelled.ends_with('>');
-                    let plain_bytes = type_name == "Bytes" && each.ty.generics.is_empty() && !each.ty.is_nullable && !each.ty.is_slice;
+                    let copied_bytes = walk.slotted && type_name == nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "") && spelled == "Bytes";
+                    let plain_bytes = (type_name == "Bytes" || copied_bytes) && each.ty.generics.is_empty() && !each.ty.is_nullable && !each.ty.is_slice;
                     let by_four = reference == "&" || reference == "&'r " || reference == "&'k " || reference == "&'a ";
                     let by_three = reference == "&" || reference == "&'r " || reference == "&'k ";
                     if by_four && plain_bytes { spelled = String::from("[u8]"); } else if by_four && plain_text { spelled = String::from("str"); } else if by_three && plain_list && spelled.starts_with("Vec<") {

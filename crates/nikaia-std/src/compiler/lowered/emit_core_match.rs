@@ -112,8 +112,17 @@ pub(crate) fn emit_match_yes_or_no(arms: &[MatchArm]) -> Option<bool> {
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_match_subject<H: EmitHost>(state: &EmitState, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, arms: &[MatchArm], depth: i64, flow: EmitFlow, scope: &EmitScope, deref: &str, text: bool, copied_view: bool) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    let plain = matches!(value, Expr::Variable(..) | Expr::Field { .. });
+    if text && state.facts.viewed_text_scrutinees.contains(&node_key(value)) {
+        out.push("AsRef::<str>::as_ref(&");
+        out.push(deref);
+        if !plain { out.push("("); }
+        state.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+        if !plain { out.push(")"); }
+        out.push(")");
+        return Ok(());
+    }
     if text {
-        let plain = matches!(value, Expr::Variable(..) | Expr::Field { .. });
         out.push("&*");
         out.push(deref);
         if !plain { out.push("("); }

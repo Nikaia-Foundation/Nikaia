@@ -295,8 +295,7 @@ impl EmitState {
             Ty::Named { name, args, .. } => {
                 let spelled: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { self.copy_type_spelled(part) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 if name == ARRAY && spelled.len() == 2 { return format!("[{}; {}]", *unsafe { nikaia_std::proven::read(&spelled, (0) as usize) }, *unsafe { nikaia_std::proven::read(&spelled, (1) as usize) }); }
-                let plain: String = nikaia_std::block::Text::from(name.to_string());
-                let mut head: String = match &*plain {
+                let mut head: String = match AsRef::<str>::as_ref(&name) {
                     "scalar" => String::from("char"),
                     "str" => String::from("String"),
                     _ => nikaia_std::block::Text::from(name.to_string()),

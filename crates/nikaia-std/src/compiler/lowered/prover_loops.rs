@@ -388,7 +388,7 @@ pub(crate) fn loop_grown(stmt: &Stmt, words: &winnow_grammar::InternerContext, a
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if args.len() != 1 { return (String::from(""), 0); }
-            let by: i64 = match words.resolve(method) {
+            let by: i64 = match AsRef::<str>::as_ref(&(words.resolve(method))) {
                 "push" => 1,
                 "extend" => match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                     Expr::ListLit { items, .. } => items.len() as i64,

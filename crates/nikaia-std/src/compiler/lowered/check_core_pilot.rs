@@ -845,6 +845,7 @@ pub(crate) fn check_reflect_narrowed(case: &str, names: &[String]) -> Option<Ty>
         "Bool" => String::from("bool"),
         "Scalar" => String::from("scalar"),
         "Text" => String::from("String"),
+        "Bytes" => String::from("Bytes"),
         _ => String::from(""),
     };
     if scalar != "" { return Some(check_reflect_type_named(&scalar, vec![])); }

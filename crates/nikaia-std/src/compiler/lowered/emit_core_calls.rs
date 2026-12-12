@@ -3294,7 +3294,7 @@ impl EmitState {
         if self.emit_wide_call(world, walk, out, host, node_key(node), Some(receiver), args, depth, flow, scope)? { return Ok(()); }
         if rotation == "widening_mul" && args.len() == 1 {
             let on_type = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.std_receivers, &(node_key(node))), || "");
-            let (wide, low, bits) = match on_type {
+            let (wide, low, bits) = match AsRef::<str>::as_ref(&on_type) {
                 "u8" => ("u16", "u8", 8),
                 "u32" => ("u64", "u32", 32),
                 "i32" => ("i64", "u32", 32),
@@ -3313,7 +3313,7 @@ impl EmitState {
         }
         if rotation == "narrowing_div_rem" && args.len() == 2 {
             let on_type = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.std_receivers, &(node_key(node))), || "");
-            let (wide, bits) = match on_type {
+            let (wide, bits) = match AsRef::<str>::as_ref(&on_type) {
                 "u8" => ("u16", 8),
                 "u32" => ("u64", 32),
                 "i32" => ("i64", 32),

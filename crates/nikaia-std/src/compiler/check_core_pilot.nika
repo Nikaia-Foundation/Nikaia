@@ -1380,7 +1380,7 @@ fn check_reflect_match[H: CheckHost](
 }
 
 /// **The type a value of the matched type has in an arm of a `match` on a
-/// kind** (ADR-type-kinds-v1 D10): the scalar or text the case names, the type
+/// kind** (ADR-type-kinds-v1 D10): the scalar, text or bytes the case names, the type
 /// a `Struct(s)` or `Enum(e)` binds, `Vec[it]`, `a?`, `HashMap[k, v]`,
 /// `Array[a, n]`. `null` where it keeps the matched type: `Opaque`, `Tuple`,
 /// `Fn`, `else`, and an arm that leaves a part unnamed (`List(_)`).
@@ -1398,6 +1398,7 @@ fn check_reflect_narrowed(case: ref String, names: ref Vec[String]) -> Ty? {
 		"Bool" => "bool",
 		"Scalar" => "scalar",
 		"Text" => "String",
+		"Bytes" => "Bytes",
 		else => "",
 	}
 	if scalar != "" {
