@@ -1011,8 +1011,9 @@ fn tr_field_of_self(e: ref Expr, words: ref winnow_grammar::InternerContext) -> 
 
 /// **A rule a method cannot break** (D2, proved by what the method does):
 /// every use of `self` in its body reads a field the rule does not read,
-/// counts one it reads only the length of (`self.xs.len()`) or indexes it
-/// (`self.xs[i]`, which keeps its length), or calls a method of the type,
+/// counts one it reads only the length of (`self.xs.len()`), indexes it
+/// (`self.xs[i]`, which keeps its length), only reads one as a value
+/// (`i & self.mask`, `tr_value_reads`), or calls a method of the type,
 /// whose exits hold the rule. The rule then holds wherever the body stands as
 /// it held at the entry, and no point of it needs a check.
 fn tr_kept_by(
@@ -1025,6 +1026,7 @@ fn tr_kept_by(
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut full: collections::BTreeSet[String] = collections::BTreeSet()
 	tr_rule_reads(words, claim, fields, names, full)
+	let reads = tr_value_reads(words, body)
 	let mut seen = 0
 	let mut allowed = 0
 	for expr in tr_in_block(body, false) {
@@ -1036,7 +1038,7 @@ fn tr_kept_by(
 			},
 			Expr::Field { .. } => {
 				let name = tr_field_of_self(expr, words)
-				if name != null && !names.contains(name ?? "") {
+				if name != null && (!names.contains(name ?? "") || reads.contains(id_of(expr))) {
 					allowed += 1
 				}
 			},
@@ -1065,6 +1067,73 @@ fn tr_kept_by(
 		}
 	}
 	return seen == allowed
+}
+
+/// **The fields of `self` a body only reads as a value** (ADR-369 D2,
+/// #3636), by their expressions' ids: an operand of an operator or a cast,
+/// the index of an index, or the value of a `let` without `mut`. None of
+/// these can change the field, so a rule over it holds past them as it held
+/// before; a field handed to a call, a method or a `let mut` is not one.
+fn tr_value_reads(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+) -> collections::BTreeSet[u32] {
+	let mut out: collections::BTreeSet[u32] = collections::BTreeSet()
+	let mut blocks: Vec[ref Block] = [body]
+	for expr in tr_in_block(body, false) {
+		match expr {
+			Expr::Binary { lhs, rhs, .. } => {
+				tr_value_read(words, lhs, out)
+				tr_value_read(words, rhs, out)
+			},
+			Expr::Unary { expr: inner, .. } => tr_value_read(words, inner, out),
+			Expr::Cast { expr: inner, .. } => tr_value_read(words, inner, out),
+			Expr::Index { index, .. } => tr_value_read(words, index, out),
+			Expr::If { then_branch, else_branch, .. } => {
+				blocks.push(then_branch)
+				match else_branch {
+					other => blocks.push(other),
+					null => {},
+				}
+			},
+			Expr::TryCatch { handler, .. } => blocks.push(handler),
+			Expr::Block(block, _) => blocks.push(block),
+			Expr::AsyncGroup(block, _, _, _, _) => blocks.push(block),
+			Expr::Unsafe(block, _) => blocks.push(block),
+			Expr::Closure { body: inner, .. } => blocks.push(inner),
+			else => {},
+		}
+	}
+	// Each block once: those below an expression above, the bodies of
+	// `for` and `while` as their statements are met.
+	let mut at = 0
+	while at < blocks.len() {
+		let block = blocks[at]
+		at += 1
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { value, mutable, .. } => {
+					if !mutable {
+						tr_value_read(words, value, out)
+					}
+				},
+				Stmt::For { body: inner, .. } => blocks.push(inner),
+				Stmt::While { body: inner, .. } => blocks.push(inner),
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+fn tr_value_read(
+	words: ref winnow_grammar::InternerContext,
+	e: ref Expr,
+	mut out: collections::BTreeSet[u32],
+) {
+	if tr_field_of_self(e, words) != null {
+		out.insert(id_of(e))
+	}
 }
 
 // --- What a package declares -------------------------------------------------

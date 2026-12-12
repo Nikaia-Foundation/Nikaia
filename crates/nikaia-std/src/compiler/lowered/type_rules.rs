@@ -645,6 +645,7 @@ pub(crate) fn tr_kept_by(words: &winnow_grammar::InternerContext, claim: &Expr, 
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut full: collections::BTreeSet<String> = collections::BTreeSet::new();
     tr_rule_reads(words, claim, fields, &mut names, &mut full);
+    let reads = tr_value_reads(words, body);
     let mut seen = 0;
     let mut allowed = 0;
     for expr in tr_in_block(body, false) {
@@ -652,7 +653,7 @@ pub(crate) fn tr_kept_by(words: &winnow_grammar::InternerContext, claim: &Expr, 
             Expr::Variable(..) => { if tr_is_self(expr, words) { seen += 1; } },
             Expr::Field { .. } => {
                 let name = tr_field_of_self(expr, words);
-                if name.is_some() && !names.contains(nikaia_std::index::or(name.as_deref(), || "")) { allowed += 1; }
+                if name.is_some() && (!names.contains(nikaia_std::index::or(name.as_deref(), || "")) || reads.contains(&id_of(expr))) { allowed += 1; }
             },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -675,6 +676,55 @@ pub(crate) fn tr_kept_by(words: &winnow_grammar::InternerContext, claim: &Expr, 
     }
     seen == allowed
 }
+
+pub(crate) fn tr_value_reads(words: &winnow_grammar::InternerContext, body: &Block) -> collections::BTreeSet<u32> {
+    let mut out: collections::BTreeSet<u32> = collections::BTreeSet::new();
+    let mut blocks: Vec<&Block> = vec![body];
+    for expr in tr_in_block(body, false) {
+        match expr {
+            Expr::Binary { lhs, rhs, .. } => {
+                let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+                tr_value_read(words, lhs, &mut out);
+                tr_value_read(words, rhs, &mut out);
+            },
+            Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tr_value_read(words, inner, &mut out); },
+            Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tr_value_read(words, inner, &mut out); },
+            Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); tr_value_read(words, index, &mut out); },
+            Expr::If { then_branch, else_branch, .. } => {
+                blocks.push(then_branch);
+                match else_branch {
+                    Some(other) => { blocks.push(other); },
+                    None => { },
+                }
+            },
+            Expr::TryCatch { handler, .. } => { blocks.push(handler); },
+            Expr::Block(block, _) => { blocks.push(block); },
+            Expr::AsyncGroup(block, _, _, _, _) => { blocks.push(block); },
+            Expr::Unsafe(block, _) => { blocks.push(block); },
+            Expr::Closure { body: inner, .. } => { blocks.push(inner); },
+            _ => { },
+        }
+    }
+    let mut at: i64 = 0;
+    while ((at) as usize) < blocks.len() {
+        let block = *unsafe { nikaia_std::proven::read(&blocks, (at) as usize) };
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { value, mutable, .. } => {
+                    let mutable = *mutable;
+                    if !mutable { tr_value_read(words, value, &mut out); }
+                },
+                Stmt::For { body: inner, .. } => { blocks.push(inner); },
+                Stmt::While { body: inner, .. } => { blocks.push(inner); },
+                _ => { },
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn tr_value_read(words: &winnow_grammar::InternerContext, e: &Expr, out: &mut collections::BTreeSet<u32>) { if tr_field_of_self(e, words).is_some() { out.insert(id_of(e)); } }
 
 pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], written_at: &mut impl FnMut(&Span) -> String) -> collections::BTreeMap<String, TrDeclared> {
     let mut out: collections::BTreeMap<String, TrDeclared> = collections::BTreeMap::new();
