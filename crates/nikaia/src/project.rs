@@ -3043,6 +3043,8 @@ pub struct Explain {
     /// ADR-races-v1 D6's `--races`: every place tasks meet; what it keeps
     /// is [`RACES_ASKED`].
     pub races: bool,
+    /// #3666's report: each syntax construct a file uses, with its line.
+    pub constructs: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the
@@ -3074,6 +3076,7 @@ impl Explain {
             self.bounds,
             self.trust,
             self.order_free,
+            self.constructs,
             self.races
                 .then(|| RACES_ASKED.get().map_or("", |asked| asked.as_str())),
         )
@@ -3249,6 +3252,12 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 // D2, #1502); an explanation runs before it, so it asks the
                 // check's walk the emitter asks.
                 Some(&self.propagation(at as usize)),
+            ),
+            // The constructs the parser read (#3666); the walk is Nikaia's.
+            "constructs" => nikaia_std::compiler::constructs_report(
+                &unit.parsed.program,
+                &unit.parsed.expr_spans,
+                &unit.source,
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),

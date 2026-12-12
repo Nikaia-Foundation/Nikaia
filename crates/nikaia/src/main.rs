@@ -228,6 +228,13 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub bounds: bool,
 
+    /// Print each syntax construct the file uses, as the parser read it:
+    /// one line `Kind::Variant LINE` per use of a variant of `Item`, `Stmt`,
+    /// `Expr` and `MatchPattern`, sorted by line (#3666, for the
+    /// specification's coverage analysis, #3659).
+    #[arg(long, global = true)]
+    pub constructs: bool,
+
     /// Print the streams, `stdout` and `stderr`, that tasks write whole lines
     /// of in any order: `nikaia test` compares the lines of each as a
     /// multiset ([ADR-races-v1](../../../docs/specification/adr/adr-races-v1.md) D8).
@@ -651,6 +658,7 @@ fn explanations(args: &Cli) -> project::Explain {
         asserts: args.asserts,
         bounds: args.bounds,
         order_free: args.order_free,
+        constructs: args.constructs,
         races: races_asked(args),
     }
 }
@@ -1001,6 +1009,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
         asserts: args.asserts,
         bounds: args.bounds,
         order_free: args.order_free,
+        constructs: args.constructs,
         races: races_asked(args),
     }
 }
