@@ -5291,6 +5291,14 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     if !puts_its_argument(method) && any_still(&given) && !std_has_method(method, ask) { kept_args(args, &given, ask, walk); }
     if place_of(receiver, ask, walk).is_none() { kept_beside(receiver, method, args, ask, walk); }
     if puts_its_argument(method) && any_still(&given) && place_of(receiver, ask, walk).is_none() { kept_args(args, &given, ask, walk); }
+    if !puts_its_argument(method) {
+        let kept = std_kept_arguments(method, (of).as_deref(), args.len() as i64, ask);
+        let mut at: i64 = 0;
+        for arg in args.iter() {
+            if ((at) as usize) < given.len() && ((at) as usize) < kept.len() && *unsafe { nikaia_std::proven::read(&kept, (at) as usize) } { if unsafe { nikaia_std::proven::read(&given, (at) as usize) }.still { kept_unseen(arg, ask, walk); } else if unsafe { nikaia_std::proven::read(&given, (at) as usize) }.lasting { owned_literal_lets(arg, ask, walk); } }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+    }
     let place = place_of(receiver, ask, walk);
     if place.is_some() {
         let found = match place { Some(__nikaia_value) => __nikaia_value, None => return owned_kinds() };
@@ -5461,6 +5469,38 @@ pub(crate) fn std_method_views(method: &str, of: Option<&str>, ask: &TierAsk<'_,
         any = true;
     }
     any
+}
+
+pub(crate) fn std_kept_arguments(method: &str, of: Option<&str>, count: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> Vec<bool> {
+    let mut kept: Vec<bool> = vec![];
+    let bucket = match *nikaia_std::index::get(&ask.methods.keys, method) { Some(__nikaia_value) => __nikaia_value, None => return kept };
+    let mut own = String::new();
+    let mut within = String::new();
+    if of.is_some() {
+        own = format!("{}::{}", last_segment(nikaia_std::index::or(of, || "")), method);
+        within = format!("::{}", own);
+    }
+    let mut any = false;
+    let mut at: i64 = 0;
+    while at < count {
+        kept.push(true);
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    for key in bucket.iter() {
+        if own != "" && *key != own && !key.ends_with(AsRef::<str>::as_ref(&within)) { continue; }
+        let contract = match *nikaia_std::index::get(&ask.library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !signature.takes_a_receiver() { continue; }
+        any = true;
+        let mut i: i64 = 0;
+        while i < count {
+            let param: i64 = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            if param >= signature.params.len() as i64 || !nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&signature.params, (param) as usize) }.0) || unsafe { nikaia_std::proven::read(&signature.params, (param) as usize) }.1.is_a_view() { { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut kept, (i) as usize, __nikaia_stored) }; } }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+    }
+    if !any { return vec![]; }
+    kept
 }
 
 pub(crate) fn cuts_in_two(method: &str) -> bool { method == "split_at" || method == "split_once" || method == "rsplit_once" }
