@@ -1,7 +1,7 @@
 # ADR-pointers-v1: A Raw Pointer Is Written Inside `unsafe`; Where It Points Into a Value of the Program the Compiler Checks It, Where It Points Into Raw Memory It Does Not
 
 **Status:** Accepted
-**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605); D14: December 12, 2026 (owner, #3617); D15: December 12, 2026 (owner, #3618)
+**Date:** November 21, 2026 (owner's decision on #2486: option C, and the four questions under its recommendation as proposed); D13: December 12, 2026 (supervisor, #3605); D14: December 12, 2026 (owner, #3617); D15: December 12, 2026 (owner, #3618); D16: December 12, 2026 (supervisor, #3618)
 **Answers:** whether a program may hold a raw pointer, which operations on one
 are written where, and what the compiler checks about it
 ([#2486](https://github.com/Nikaia-Foundation/Nikaia/issues/2486))
@@ -294,6 +294,32 @@ It lowers to `std::slice::from_raw_parts(p.as_ptr().add(a), b - a)`, and
 (0), `simd::load` from a pointer (A) and a typed region (C): it follows D14
 from index to cut, only its making is unchecked, and it lets a table keep its
 control bytes and its slots in one allocation, as hashbrown does.*
+
+### D16 — A type's size and alignment: `raw::size_of[T]()` and `raw::align_of[T]()`.
+
+`raw::size_of[T]()` is the number of bytes one `T` takes in raw memory, the
+step of `p.offset(1)`, and `raw::align_of[T]()` the alignment `raw::alloc[T]`
+gives. Both are `i64`, known while building, and need no `unsafe`: they read
+nothing. They are what places two kinds of value in one allocation, the way a
+hash table keeps its slots and its control bytes together:
+
+```nika
+let slot = raw::size_of[Slot[K, V]]()
+let room = buckets + (buckets + 16 + slot - 1) / slot     // slots, then the control bytes
+unsafe {
+    let base = raw::alloc[Slot[K, V]](room) ?? return
+    let ctrl = base.offset(buckets).cast[u8]()[0..<buckets + 16]
+}
+```
+
+They lower to `std::mem::size_of::<T>()` and `align_of::<T>()`. A size is the
+target's, as Rust's is: the program does not rely on it beyond the
+allocation it computes.
+
+*Decided by the supervisor (2026-12-12): the obvious companion of D7's
+`raw::alloc`, which every language with raw memory offers; found where the
+reference table of #3605 could not keep its slots and control bytes in one
+allocation (#3618 item 4).*
 
 ## 5. Consequences
 
