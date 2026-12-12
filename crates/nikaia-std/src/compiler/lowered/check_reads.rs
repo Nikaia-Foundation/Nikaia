@@ -384,7 +384,7 @@ pub(crate) fn check_reads_keyed_by_numbers(on: &Ty) -> bool {
     match on {
         Ty::Named { name, args, .. } => {
             let base = type_last_segment(name);
-            let keyed = base == "HashMap" || base == "BTreeMap" || base == "HashSet" || base == "BTreeSet" || base == "Map" || base == "Set";
+            let keyed = base == "HashMap" || base == "BTreeMap" || base == "HashSet" || base == "BTreeSet" || base == "Map" || base == "Set" || base == "Vec" || base == "Array";
             keyed && !args.is_empty() && check_copied(unsafe { nikaia_std::proven::read(&args, (0) as usize) })
         },
         _ => false,
