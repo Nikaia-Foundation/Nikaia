@@ -1,0 +1,22 @@
+// A buffer a view of which is handed back goes into the caller's keep
+// (ADR-tether-v1 D23); bound to a name written `String?`, it is still a
+// nullable value there (Part I 2.3, #3405).
+fn made(w: String) -> String sync {
+	return f"!<{w}>"
+}
+
+fn cut(t: String?) -> String? sync {
+	let s = t ?? return null
+	return s.strip_prefix("!")
+}
+
+fn first(w: String) -> String? {
+	let t: String? = made(w)
+	return cut(t)
+}
+
+fn main() throws {
+	for w in "a;bbb".split(";") {
+		println(first(w) ?? "none")
+	}
+}

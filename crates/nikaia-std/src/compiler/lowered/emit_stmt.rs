@@ -707,6 +707,16 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
             walk.read_into = None;
             out.push(");");
+            let hulled = match self.facts.nullable_sites.get(&at) {
+                None => false,
+                Some(FactWrap::Constructor) => true,
+                _ => false,
+            };
+            if hulled {
+                let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed");
+                let view = if viewed { format!("&**{}", local) } else { nikaia_std::block::Text::from(local.to_string()) };
+                out.push(&format!(" let {}{} = Some({});", mut_word, local, view));
+            }
             return Ok(());
         }
         let held_keeps = self.emit_stmt_held_keeps(&walk, &scope.function, at, &bound);
