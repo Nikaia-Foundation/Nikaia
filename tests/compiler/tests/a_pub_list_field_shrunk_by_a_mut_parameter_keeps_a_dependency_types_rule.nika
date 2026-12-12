@@ -1,0 +1,80 @@
+// A `pub` list field of a dependency's type handed to a `mut` parameter that
+// shrinks it (`fn shrink(mut xs: Vec[i64]) { xs.pop() }`, `shrink(r.slots)`)
+// is held to the type's length rule (Part I 4.1, ADR-369 D2, #3418): the
+// prover asks each rule that reads a field handed to a `mut` parameter,
+// not only a method called on the field (`prover_rule_changed_lists_args`
+// in prover_walk.nika). `NK1300` by default; under `unproved-claims =
+// "warn"` the check after the call stops the program with the rule's message.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn library() -> String {
+	return "pub struct Slot {\n    pub at: i64,\n    pub mark: i64,\n    assert(0 <= at && at <= 4; message: \"a slot lies within the table\")\n}\n\nimpl Slot {\n    pub fn read(self, table: ref Vec[i64]) -> i64 {\n        if table.len() != 5 { return 0 }\n        return table[self.at]\n    }\n}\n\npub struct Ring {\n    pub slots: Vec[i64],\n    assert(slots.len() == 4; message: \"a ring has four slots\")\n}\n\nimpl Ring {\n    pub fn last(self) -> i64 {\n        return self.slots[3]\n    }\n}\n"
+}
+
+// The consumer: `bump` and `shrink` take a `mut` parameter, `main` runs `body`.
+fn consumer(body: String) -> String {
+	return f"use lib\nuse std::cli\n\nfn bump(mut x: i64, by: i64) {{\n    x = x + by\n}}\n\nfn shrink(mut xs: Vec[i64]) {{\n    xs.pop()\n}}\n\nfn main() throws {{\n    let n = cli::args().len()\n    let table = [10, 11, 12, 13, 14]\n    let mut s = lib::Slot {{ at: 1, mark: 0 }}\n    let mut r = lib::Ring {{ slots: [1, 2, 3, 4] }}\n{body}\n    println(s.read(table) + r.last())\n}}\n"
+}
+
+fn shown(tmp: String, label: String, out: ref process::Output) throws {
+	println(f"-- {label}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.contains("error[")
+			|| line.contains("stopped")
+			|| line.starts_with("    the rule")
+			|| line.starts_with("    at is")
+			|| line.starts_with("    slots")
+			|| line.starts_with("1") {
+				println(line.replace(tmp, "TMP").trim())
+			}
+	}
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let scratch = fs::scratch()
+	let tmp = f"{scratch.path().display()}"
+	fs::create_dir("lib", scratch)
+	fs::create_dir("lib/src", scratch)
+	fs::create_dir("app", scratch)
+	fs::create_dir("app/src", scratch)
+	fs::write("lib/nikaia.toml", scratch, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("lib/src/lib.nika", scratch, library())
+	let manifest = f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = {{ path = \"{tmp}/lib\" }}\n"
+	fs::write("app/nikaia.toml", scratch, manifest.clone())
+	for (label, body) in [
+		("a field no rule reads", "    bump(s.mark, n)"),
+		("a list handed over", "    shrink(r.slots)"),
+	] {
+		fs::write("app/src/main.nika", scratch, consumer(body))
+		shown(
+			tmp.clone(),
+			label,
+			process::run(nikaia, ["check", "src/main.nika"]; dir: f"{tmp}/app"),
+		)
+	}
+	fs::write("app/nikaia.toml", scratch, f"{manifest}\n[build]\nunproved-claims = \"warn\"\n")
+	for (label, body) in [
+		("a list shrunk", "    shrink(r.slots)"),
+		("a field no rule reads, run", "    bump(s.mark, n + 8)"),
+	] {
+		fs::write("app/src/main.nika", scratch, consumer(body))
+		shown(tmp.clone(), label, process::run(
+			nikaia,
+			[
+				"run",
+				"--optimization",
+				"remove-bounds-checks:on",
+				"src/main.nika",
+			]; dir: f"{tmp}/app",
+			env: [("RUST_BACKTRACE", "0")],
+		))
+	}
+}
