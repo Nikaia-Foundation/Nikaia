@@ -1017,6 +1017,9 @@ fn prover_block(
 			}
 			prover_carry_fills(scope, carried_fills)
 		}
+		for place in prover_pointed_here(stmt.node, words) {
+			scope.rebind(walk.arena, place)
+		}
 		prover_follow_mutables(walk, stmt.node, stmt.span, scope, untracked, pinned, program, words)
 		prover_mutable_literal(walk, scope, block, index, words)
 		// A statement that may leave for some states and not for others
@@ -4235,15 +4238,17 @@ fn prover_expr_stmt(
 		},
 		Expr::Break(_) => return true,
 		Expr::Continue(_) => return true,
-		// **An `assume` holds past the `unsafe` around it** (ADR-376 D1):
-		// the block's own walk is blind, and what it vouches for is the
-		// function's from here on.
+		// **An `unsafe` block is walked with what is known where it stands**
+		// (ADR-prover-walk-v1 D16): as any block, so its writes and calls
+		// change the facts and what it learns of the mutable whole numbers
+		// holds past it. **An `assume` holds past it** (ADR-376 D1): what it vouches
+		// for is the function's from here on.
 		Expr::Unsafe(block, _) => {
-			prover_expr(
+			let mut inner = scope.clone()
+			if prover_block(
 				walk,
-				expr,
-				span,
-				scope,
+				block,
+				inner,
 				nested,
 				program,
 				words,
@@ -4256,7 +4261,10 @@ fn prover_expr_stmt(
 				unaliased,
 				written_of,
 				condition,
-			)
+			) {
+				return true
+			}
+			prover_unsafe_join(walk, scope, inner, block, span, words)
 			for cond in prover_assumed_in_unsafe(block, words) {
 				// **A named property it vouches for is known** (ADR-381
 				// D2): a name of the proof, as after an `assert`.
@@ -10828,12 +10836,13 @@ fn prover_blocks_in(
 				)
 			}
 		},
-		Expr::Unsafe(block, _) => prover_nested(
+		// **An `unsafe` block is walked with what is known where it stands**
+		// (ADR-prover-walk-v1 D16), as a block of claims before a call is.
+		Expr::Unsafe(block, _) => prover_block(
 			walk,
 			block,
-			null,
-			scope,
-			at,
+			scope.clone(),
+			at.inside(false),
 			program,
 			words,
 			own,
@@ -11399,6 +11408,100 @@ fn prover_nested(
 			written_of,
 			condition,
 		)
+	}
+}
+
+/// **What an `unsafe` block learns of the mutable whole numbers holds past
+/// it** (ADR-prover-walk-v1 D16): the join of its one side, as an `if`'s
+/// sides are joined, so a name the block binds is told apart from one
+/// outside it.
+fn prover_unsafe_join(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	inner: ProverScope,
+	block: ref Block,
+	span: Span,
+	words: ref winnow_grammar::InternerContext,
+) sync {
+	if scope.mutables.is_empty() {
+		return
+	}
+	let mut assigns = assigned_in(block, words)
+	prover_lengths_changed(assigns, block, scope, walk.state.readers, words)
+	if !prover_changes_followed(scope, assigns) {
+		return
+	}
+	let sides = [
+		ProverArm {
+			scope: inner,
+			leaves: false,
+			assigns: assigns,
+			own: prover_own_names(block, words),
+			tag: f"{span.start}u",
+		},
+	]
+	prover_join_arms(walk, scope, sides, span)
+}
+
+/// **A place handed to `raw::address_mut` is known of no more** past the
+/// statement (ADR-prover-walk-v1 D16, ADR-pointers-v1 D5): the pointer may
+/// change it, as a call handed it to change does (D3). Asked of the
+/// statement's own calls and of every statement of an `unsafe` block it
+/// holds, where alone a pointer is taken (ADR-pointers-v1 D2); a block of
+/// another kind is walked statement by statement and asks its own.
+fn prover_pointed_here(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for expr in check_visit_stmt(stmt) {
+		match expr {
+			Expr::Call { func, args, .. } => {
+				if args.len() > 0 && prover_a_pointer_hand_over(func, words) {
+					let place = written_place(args[0], words) ?? continue
+					out.push(place)
+				}
+			},
+			Expr::Unsafe(block, _) => {
+				for inner in block.stmts {
+					out.extend(prover_pointed_in(inner.node, words))
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The places `stmt` hands to `raw::address_mut` or
+/// `raw::with_address_mut`, in it and in the blocks it holds.
+fn prover_pointed_in(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for expr in check_visit_stmt(stmt) {
+		match expr {
+			Expr::Call { func, args, .. } => {
+				if args.len() > 0 && prover_a_pointer_hand_over(func, words) {
+					let place = written_place(args[0], words) ?? continue
+					out.push(place)
+				}
+			},
+			else => {},
+		}
+	}
+	for block in check_visit_stmt_blocks(stmt) {
+		for inner in block.stmts {
+			out.extend(prover_pointed_in(inner.node, words))
+		}
+	}
+	return out
+}
+
+/// Whether `func` is `raw::address_mut` or `raw::with_address_mut`
+/// (ADR-pointers-v1 D3, D5).
+fn prover_a_pointer_hand_over(func: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match func {
+		Expr::Path(segments, _) => {
+			let name = path_text(segments, words)
+			name == "raw::address_mut" || name == "raw::with_address_mut"
+		},
+		else => false,
 	}
 }
 
@@ -13984,6 +14087,12 @@ fn prover_changes_here(
 ) -> bool {
 	return match expr {
 		Expr::Call { func, args, .. } => {
+			// **A place handed to `raw::address_mut` may change**
+			// (ADR-prover-walk-v1 D16, ADR-pointers-v1 D5).
+			if args.len() > 0 && prover_a_pointer_hand_over(func, words) {
+				let place = written_place(args[0], words) ?? return false
+				return path_within(base, place) || path_within(place, base)
+			}
 			let callee = mut_scan_variable(func, words) ?? return expression_says(expr, seek, words)
 			for (i, arg) in args.iter().enumerate() {
 				if holds_path(arg, base, words)
@@ -14386,10 +14495,11 @@ fn prover_follow_mutables(
 		},
 		Stmt::While { .. } => {},
 		Stmt::For { .. } => {},
-		// An assignment, an `if` and a `match` see to their own (D9).
+		// An assignment, an `if` and a `match` see to their own (D9), and
+		// so does an `unsafe` block (ADR-prover-walk-v1 D16).
 		Stmt::Assign { .. } => {},
 		else => {
-			if !scope.mutables.is_empty() && !prover_a_branch(stmt) {
+			if !scope.mutables.is_empty() && !prover_a_branch(stmt) && !prover_an_unsafe(stmt) {
 				for n in assigned_in_statement(stmt, words) {
 					if scope.mutables.contains(n) {
 						scope.rebind(walk.arena, n)
@@ -15047,6 +15157,18 @@ fn prover_a_branch(stmt: ref Stmt) -> bool {
 		Stmt::Expr(expr) => match expr {
 			Expr::If { .. } => true,
 			Expr::Match { .. } => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// Whether `stmt` is an `unsafe` block, which the walk joins as it joins a
+/// branch's one side (ADR-prover-walk-v1 D16, `prover_unsafe_join`).
+fn prover_an_unsafe(stmt: ref Stmt) -> bool {
+	return match stmt {
+		Stmt::Expr(expr) => match expr {
+			Expr::Unsafe(_, _) => true,
 			else => false,
 		},
 		else => false,
