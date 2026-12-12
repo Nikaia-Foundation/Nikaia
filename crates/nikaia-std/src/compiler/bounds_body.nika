@@ -517,6 +517,17 @@ fn tally_statement(
 				if root != null {
 					tally.names.insert(root ?? "")
 				}
+				// **And the path a write to a field names** (ADR-prover-walk-v1
+				// D15): `self.mask` of `self.mask = e`, which the walk follows.
+				match target {
+					Expr::Field { .. } => {
+						let path = path_of(target, words)
+						if path != null {
+							tally.names.insert(path ?? "")
+						}
+					},
+					else => {},
+				}
 			},
 			else => {},
 		},

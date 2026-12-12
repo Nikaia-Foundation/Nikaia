@@ -962,6 +962,9 @@ fn prover_block(
 			carried_kept = carried == scope.carried && carried_from == scope.carried_from
 		}
 		raw_sink_option_list(walk, stmt.node, scope, words, library, holes_of, ask, written_of)
+		if !scope.mutables.is_empty() {
+			prover_paths_changed(walk, stmt.node, scope, true, program, words)
+		}
 		if prover_stmt(
 			walk,
 			stmt,
@@ -1267,25 +1270,28 @@ fn prover_stmt(
 					}
 					scope.carry(n, carried)
 				},
-				Expr::Field { base, name, .. } => prover_field_write(
-					walk,
-					target,
-					base,
-					name,
-					op,
-					value,
-					span,
-					scope,
-					at,
-					program,
-					words,
-					own,
-					library,
-					ask,
-					model,
-					escape,
-					condition,
-				),
+				Expr::Field { base, name, .. } => {
+					prover_field_write(
+						walk,
+						target,
+						base,
+						name,
+						op,
+						value,
+						span,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						condition,
+					)
+					prover_path_written(walk, target, op, value, span, scope, words)
+				},
 				Expr::Index { base, .. } => {
 					// **`v[i] = x` fills `v` from outside as `v.push(x)`
 					// does** (ADR-raw-sinks-1 D2, #2694).
@@ -1358,12 +1364,15 @@ fn prover_stmt(
 			// a turn and past the loop; a whole number the walk follows is
 			// read past it through the loop's invariant (D2).
 			let mut changed = assigned_in(body, words)
+			let moved = prover_paths_moved(walk, body, scope, program, words)
+			changed.extend(moved.clone())
 			prover_lengths_changed(changed, body, scope, walk.state.readers, words)
 			prover_loop_elements(walk, body, [], scope, program, words)
 			let mut state: Vec[String] = []
 			for n in changed {
 				if scope.mutables.contains(n)
 					&& scope.ints.contains(n)
+					&& !moved.contains(n)
 					&& prover_length_follows(n, cond, body, walk.state.readers, words) {
 						state.push(n.clone())
 					}
@@ -1581,8 +1590,11 @@ fn prover_parameter_fields(
 ) {
 	for item in program.items {
 		match item.node {
-			Item::Struct { name: declared, generics, fields, .. } => {
-				if words.resolve(declared) == ty && generics.is_empty() {
+			// **A generic struct's fields are names as any struct's are**
+			// (ADR-369 D6): a whole number or a list field is one whatever
+			// the type is given; a field of a type parameter is neither.
+			Item::Struct { name: declared, fields, .. } => {
+				if words.resolve(declared) == ty {
 					for field in fields {
 						prover_parameter_path(
 							walk,
@@ -1617,8 +1629,8 @@ fn prover_kept_lengths(
 ) {
 	for item in program.items {
 		match item.node {
-			Item::Struct { name: declared, generics, fields, .. } => {
-				if words.resolve(declared) != ty || !generics.is_empty() {
+			Item::Struct { name: declared, fields, .. } => {
+				if words.resolve(declared) != ty {
 					continue
 				}
 				for field in fields {
@@ -1703,6 +1715,26 @@ fn prover_parameter_path(
 	let path = f"{name}.{field}"
 	// Only a field `stays` cannot change, where it is given.
 	if stays != null && !elements_stay(stays ?? return, path, words) {
+		// **A whole number the body writes is followed as a `let mut` is**
+		// (ADR-prover-walk-v1 D15, #3652): its entry value until the first
+		// write, the written value after it, unknown again where anything
+		// else may change it (`prover_paths_changed`). Not where a lambda
+		// or a task may change it, which no statement shows; nor a
+		// precondition's name, since its value moves.
+		let body = stays ?? return
+		if !plain || !is_whole_number(field_ty) || pinned_in(body, words).contains(name) {
+			return
+		}
+		scope.ints.insert(path.clone())
+		scope.loose.insert(path.clone())
+		scope.mutables.insert(path.clone())
+		if entered {
+			let at_entry = walk.arena.var(path)
+			scope.entry.insert(path.clone(), at_entry)
+		}
+		if field_ty.starts_with("u") {
+			scope.not_negative(walk.arena, path)
+		}
 		return
 	}
 	if plain && is_whole_number(field_ty) {
@@ -3410,6 +3442,8 @@ fn prover_for(
 	let tainted = from_outside(iter, scope.tainted, words, library, walk.state, holes_of)
 	// What a turn changes is unknown at its head and past the loop.
 	let mut changed = assigned_in(body, words)
+	let moved = prover_paths_moved(walk, body, scope, program, words)
+	changed.extend(moved.clone())
 	prover_lengths_changed(changed, body, scope, walk.state.readers, words)
 	prover_loop_elements(walk, body, bindings, scope, program, words)
 	let mut state: Vec[String] = []
@@ -3421,6 +3455,7 @@ fn prover_for(
 				for n in changed {
 					if scope.mutables.contains(n)
 						&& scope.ints.contains(n)
+						&& !moved.contains(n)
 						&& prover_length_follows(n, iter, body, walk.state.readers, words) {
 							state.push(n.clone())
 						}
@@ -3494,6 +3529,7 @@ fn prover_for(
 					for n in changed {
 						if scope.mutables.contains(n)
 							&& scope.ints.contains(n)
+							&& !moved.contains(n)
 							&& prover_length_follows(n, iter, body, walk.state.readers, words) {
 								state.push(n.clone())
 							}
@@ -11185,8 +11221,72 @@ fn prover_blocks_in(
 				)
 			}
 		},
+		// **What `??` falls back to is reached too** (ADR-369 D2, #3653): the
+		// rule claimed at `?? return` stands in the block that leaves, which
+		// reads what is known where the `??` stands. So is every part of an
+		// index, a range, an operator, a conversion, a field read and the
+		// value of `??` (#3605): a rule claimed before a call that hands
+		// `self` on, `self.control(slots)[0..<n]`, stands where the call does.
+		Expr::Coalesce { .. }
+			| Expr::Index { .. }
+			| Expr::Range { .. }
+			| Expr::Binary { .. }
+			| Expr::Unary { .. }
+			| Expr::Cast { .. }
+			| Expr::Field { .. }
+			| Expr::Try(..) => {
+				for part in prover_operand_parts(expr) {
+					prover_blocks_in(
+						walk,
+						part,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				}
+			},
 		else => {},
 	}
+}
+
+/// The operands of an index, a range, an operator, a conversion, a field
+/// read, a `?` and a `??`, in the order they are read.
+fn prover_operand_parts(expr: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match expr {
+		Expr::Coalesce { value, fallback, .. } => {
+			out.push(value)
+			out.push(fallback)
+		},
+		Expr::Index { base, index, .. } => {
+			out.push(base)
+			out.push(index)
+		},
+		Expr::Range { start, end, .. } => {
+			out.push(start)
+			out.push(end)
+		},
+		Expr::Binary { lhs, rhs, .. } => {
+			out.push(lhs)
+			out.push(rhs)
+		},
+		Expr::Unary { expr: inner, .. } => out.push(inner),
+		Expr::Cast { expr: inner, .. } => out.push(inner),
+		Expr::Field { base, .. } => out.push(base),
+		Expr::Try(inner, _) => out.push(inner),
+		else => {},
+	}
+	return out
 }
 
 /// The parts a list, tuple or struct literal (or a `with`) is built of.
@@ -11992,6 +12092,209 @@ fn prover_rule_parts(rule: ref String) -> (String, String?) {
 	let quoted = (said.strip_prefix("\"") ?? "").clone()
 	let text = (quoted.strip_suffix("\"") ?? "").replace("\\\"", "\"").replace("\\\\", "\\")
 	return (claim, text)
+}
+
+/// **A write to a path the walk follows is learned** (ADR-prover-walk-v1
+/// D15, #3652): `self.mask = e` and `self.mask op= e` give the path the
+/// value, as `prover_assigned` gives a `let mut`'s; a value it cannot read
+/// leaves a fresh unknown one.
+fn prover_path_written(
+	mut walk: ProverWalk,
+	target: ref Expr,
+	op: ref BinaryOp?,
+	value: ref Expr,
+	span: Span,
+	mut scope: ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let n = path_of(target, words) ?? return
+	if !scope.mutables.contains(n) || prover_assigned(walk, n, op, value, span, scope, words) {
+		return
+	}
+	scope.rebind(walk.arena, n)
+	scope.ints.insert(n.clone())
+	scope.loose.insert(n.clone())
+	if op == null {
+		let bits = prover_bit_range(walk, value, scope, words)
+		if bits != null {
+			scope.bounded_bits(walk.arena, n, bits ?? return)
+		}
+	}
+}
+
+/// **Whether `stmt` may change the followed path `path` other than by a
+/// write to it** (ADR-prover-walk-v1 D3, D15): as `elements_change`, but a
+/// write `path = e` is the walk's own (`prover_path_written`), a method on
+/// the whole number itself changes nothing, and a method of the program's
+/// own `impl` that takes its receiver without `mut`, or a free function that
+/// takes the name without `mut` (#3159), only lends what holds the path.
+fn prover_path_changed(
+	stmt: ref Stmt,
+	path: ref String,
+	state: ref ProverState,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let seek = Seek::ElementsChanged(path.clone())
+	let written = match stmt {
+		Stmt::Assign { target, .. } => (written_place(target, words) ?? "") == path,
+		else => false,
+	}
+	if !written && statement_says(stmt, seek, words) {
+		return true
+	}
+	for expr in check_visit_stmt(stmt) {
+		let lent = match expr {
+			Expr::MethodCall { receiver, args, .. } => {
+				let on = path_of(receiver, words) ?? ""
+				if on == path {
+					!any_holds_path(args, path, words)
+				} else if !path_within(path, on) {
+					false
+				} else {
+					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
+					prover_lends_receiver(program, words, callee) && !any_holds_path(
+						args,
+						path,
+						words,
+					)
+				}
+			},
+			else => false,
+		}
+		if !lent && prover_changes_here(expr, seek, path, state.mut_params, words) {
+			return true
+		}
+	}
+	for block in check_visit_stmt_blocks(stmt) {
+		for inner in block.stmts {
+			if prover_path_changed(inner.node, path, state, program, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// Whether the method `T::m` of the program's own `impl` takes its receiver
+/// without `mut`: then a call of it changes nothing of the receiver.
+fn prover_lends_receiver(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	callee: ref String,
+) -> bool {
+	let cut = callee.rfind("::") ?? return false
+	let owner = callee.before(cut.start)
+	let wanted = callee.after(cut.end)
+	for item in program.items {
+		match item.node {
+			Item::Impl { methods, target, .. } => {
+				if words.resolve(target.name) != owner {
+					continue
+				}
+				for one in methods {
+					match one.node {
+						Item::Fn { name, receiver, .. } => {
+							if named_as(name, words, wanted) {
+								let taken = receiver ?? return false
+								return !taken.is_mut && !taken.is_keep
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **The followed paths a statement may change other than by a write are
+/// unknown past it** (ADR-prover-walk-v1 D15): a fresh name each, which the
+/// type's rule, given after a call that changes `self`, speaks of again.
+/// Where the statement reads the path besides, what it reads may come after
+/// the change, so the path is unknown before it too (`before`).
+fn prover_paths_changed(
+	mut walk: ProverWalk,
+	stmt: ref Stmt,
+	mut scope: ProverScope,
+	before: bool,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let mut gone: Vec[String] = []
+	for n in scope.mutables {
+		if !n.contains(".") || n.ends_with(".len()") || n.contains("#") {
+			continue
+		}
+		gone.push(n.clone())
+	}
+	if gone.is_empty() {
+		return
+	}
+	prover_mut_params_ready(walk, program, words)
+	for n in gone {
+		if !prover_path_changed(stmt, n, walk.state, program, words) {
+			continue
+		}
+		let looped = match stmt {
+			Stmt::For { .. } => true,
+			Stmt::While { .. } => true,
+			else => false,
+		}
+		if before && (looped || prover_a_branch(stmt) || !prover_reads_path(stmt, n, words)) {
+			continue
+		}
+		scope.rebind(walk.arena, n)
+		scope.ints.insert(n.clone())
+		scope.loose.insert(n.clone())
+	}
+}
+
+/// **The followed paths a loop's body may change other than by a write**
+/// (ADR-prover-walk-v1 D15): unknown at the head of a turn and past the
+/// loop, and never a loop's state, whose turns the writes alone describe.
+fn prover_paths_moved(
+	mut walk: ProverWalk,
+	body: ref Block,
+	scope: ref ProverScope,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
+	for n in scope.mutables {
+		if !n.contains(".") || n.ends_with(".len()") || n.contains("#") {
+			continue
+		}
+		prover_mut_params_ready(walk, program, words)
+		for stmt in body.stmts {
+			if prover_path_changed(stmt.node, n, walk.state, program, words) {
+				moved.insert(n.clone())
+				break
+			}
+		}
+	}
+	return moved
+}
+
+/// Whether `stmt` reads the path `path` anywhere outside the blocks in it.
+fn prover_reads_path(
+	stmt: ref Stmt,
+	path: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for expr in check_visit_stmt(stmt) {
+		match expr {
+			Expr::Field { .. } => {
+				if (path_of(expr, words) ?? "") == path {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 /// **A write to a `pub` field of another package's type keeps the type's
@@ -14034,6 +14337,7 @@ fn prover_follow_mutables(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) {
+	prover_paths_changed(walk, stmt, scope, false, program, words)
 	prover_follow_lengths(walk, stmt, span, scope, words)
 	prover_follow_elements(walk, stmt, scope, program, words)
 	match stmt {
