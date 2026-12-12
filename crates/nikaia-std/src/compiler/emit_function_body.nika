@@ -21,6 +21,15 @@ fn emit_never_returns(world: ref EmitWorld, facts: ref CheckFacts, expr: ref Exp
 	return plain || facts.never_values.contains(node_key(expr))
 }
 
+/// Whether `stmt` is a call the checker found never comes back
+/// (ADR-never-v1 D4), whose lowering ends in `.absurd()`.
+fn emit_a_never_statement(facts: ref CheckFacts, stmt: ref Stmt) -> bool {
+	return match stmt {
+		Stmt::Expr(expr) => facts.never_values.contains(node_key(expr)),
+		else => false,
+	}
+}
+
 /// Whether a body ending in this statement has left before its `Ok(())`
 /// (0.0.240): `panic(..)`, `throw` or `return`, or a `while true` no `break`
 /// leaves: it is emitted as `loop` (ADR-276 D1), which only a `return` ends,
@@ -282,9 +291,13 @@ impl EmitState {
 			// wrapped: it is rewritten to its bare value here, and the `Ok(`
 			// makes that value the function's outcome. Nor is a `while true`
 			// no `break` leaves: its `loop` is `!` and leaves by `return` only.
+			// Nor a call that never comes back (ADR-never-v1 D4): its
+			// `.absurd()` is `!`, and rustc calls an `Ok(..)` around it
+			// unreachable.
 			let wrap = emit_is_a_return_tail(here)
 				&& !emit_is_a_throw(stmt.node)
 				&& !emit_is_a_forever_loop(world, stmt.node)
+				&& !emit_a_never_statement(self.facts, stmt.node)
 			// **A tail that enters a grammar binds its value first** (ADR-185
 			// D2): the lowering's temporaries borrowing the local would live
 			// past it inside `Ok(..)`; a `let` makes them drop at the `;`.

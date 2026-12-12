@@ -8077,7 +8077,8 @@ panics = false
 sync = true
 throws = ["process::Exit"]
 # No `touches` line (ADR-touch-kinds-v1 D6): it ends everything, so it orders against everything.
-signature = "(code: i64)"
+# It never comes back (ADR-never-v1 D8): a call of it is a jump.
+signature = "(code: i64) -> never"
 
 # What `process::exit` throws.
 [type."process::Exit"]

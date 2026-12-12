@@ -12,6 +12,13 @@ pub(crate) fn emit_never_returns(world: &EmitWorld<'_, '_, '_, '_>, facts: &Chec
     plain || facts.never_values.contains(&node_key(expr))
 }
 
+pub(crate) fn emit_a_never_statement(facts: &CheckFacts, stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::Expr(expr) => facts.never_values.contains(&node_key(expr)),
+        _ => false,
+    }
+}
+
 pub(crate) fn emit_ends_in_a_jump(world: &EmitWorld<'_, '_, '_, '_>, facts: &CheckFacts, stmt: &Stmt) -> bool {
     match stmt {
         Stmt::Return(..) => true,
@@ -126,7 +133,7 @@ impl EmitState {
             let stmt = nikaia_std::index::get(&body.stmts, nikaia_std::index::at(index));
             out.push(&inner_pad);
             let here = tail.at(i, last);
-            let wrap = emit_is_a_return_tail(&here) && !emit_is_a_throw(&stmt.node) && !emit_is_a_forever_loop(world, &stmt.node);
+            let wrap = emit_is_a_return_tail(&here) && !emit_is_a_throw(&stmt.node) && !emit_is_a_forever_loop(world, &stmt.node) && !emit_a_never_statement(&self.facts, &stmt.node);
             let binds = wrap && self.a_tail_that_enters_a_grammar(world, &stmt.node);
             self.write_keep_prelude(walk, out, key, stmt.span.start as i64, depth + 1);
             self.emit_async_joins(walk, out, stmt.span.start as i64, &inner_pad);

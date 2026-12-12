@@ -723,8 +723,9 @@ impl std::fmt::Display for Exit {
 impl std::error::Error for Exit {}
 
 /// Throw [`Exit`] with `code`. A code outside `0..=255` is an unrecoverable
-/// error (ADR-343 D4).
-pub fn exit(code: i64) -> Result<(), Exit> {
+/// error (ADR-343 D4). It never comes back (ADR-never-v1 D8), so what it
+/// hands back where it does not fail is [`crate::Never`], of which no value exists.
+pub fn exit(code: i64) -> Result<crate::Never, Exit> {
     if !(0..=255).contains(&code) {
         panic!("process::exit: the exit code {code} is not in 0..=255");
     }

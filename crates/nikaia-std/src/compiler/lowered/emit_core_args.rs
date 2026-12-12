@@ -852,6 +852,25 @@ impl EmitState {
         }
         let arity = self.emit_arg_run_async(world, inside.statement, i, arg);
         let lent = self.emit_arg_lent_params(world, arg);
+        let never_fn: Option<(i64, bool)> = match self.facts.never_fn_values.get(&node_key(arg)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if never_fn.is_some() {
+            let (count, fails) = nikaia_std::index::or(never_fn, || (0, false.into()));
+            let mut names: Vec<String> = vec![];
+            for n in 0..count { names.push(format!("__nikaia_a{}", n)); }
+            let key: String = nikaia_std::block::Text::from(nikaia_std::index::or(emit_arg_function_key(world, arg), || "".into()).to_string());
+            let pauses = key != "" && call_pauses(&self.own_contracts, &key);
+            if arity >= 0 || pauses { out.push("async "); }
+            out.push(&format!("|{}| ", self.emit_arg_closure_params(world, walk, host, arg, &names)));
+            if fails { out.push("match "); }
+            self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
+            out.push(&format!("({})", emit_arg_passing(&names, &lent)));
+            if pauses { out.push(".await"); }
+            if fails { out.push(" { Ok(__nikaia_never) => __nikaia_never.absurd(), Err(__nikaia_error) => Err(Into::into(__nikaia_error)) }"); } else { out.push(".absurd()"); }
+            return Ok(());
+        }
         let never_fails = nikaia_std::index::or(self.facts.infallible_fn_values.get(&node_key(arg)), || -1);
         if never_fails >= 0 {
             let mut names: Vec<String> = vec![];
