@@ -8,11 +8,6 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1711] — 2026-12-12
-
-**Nothing after a leaving statement, in programs and the prover**
-- A breakless `while true` ends no body in the prover, so a method whose last statement is such a loop keeps its postconditions (ADR-never-v1 D10). The brc benches and test programs that had a statement after a loop or a call that never comes back drop it (NK1133).
-
 ## [0.0.1710] — 2026-12-12
 
 **A statement after one that leaves is refused**
