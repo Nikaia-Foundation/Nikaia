@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1706] — 2026-12-12
+
+**A function that never comes back says -> never (ADR-never-v1)**
+- `never` is written as a function's result (`fn fail(m: String) -> never throws`) and refused elsewhere (`NK1390`); the body does not reach its end (`NK1391`) and has no `return` (`NK1392`); a call of one is a jump, as `panic(…)` is. Below it is Rust's `!`, or `Result<Infallible, E>` where it fails. A function type's `never` and a failing method declared `-> never` are not built yet.
+
 ## [0.0.1705] — 2026-12-12
 
 **NK1372 checker and race nesting: write the counts and positions so the prover proves them (#3514)**

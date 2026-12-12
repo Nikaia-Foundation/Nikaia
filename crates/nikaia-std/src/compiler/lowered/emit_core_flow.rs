@@ -63,15 +63,7 @@ pub(crate) fn emit_flow_proven(op: &BinaryOp) -> String {
     }
 }
 
-pub(crate) fn emit_flow_never_returns(world: &EmitWorld<'_, '_, '_, '_>, node: &Expr) -> bool {
-    match node {
-        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) == "panic" },
-            _ => false,
-        } },
-        _ => false,
-    }
-}
+pub(crate) fn emit_flow_never_returns(world: &EmitWorld<'_, '_, '_, '_>, node: &Expr) -> bool { emit_never_returns(world, node) }
 
 pub(crate) fn emit_flow_a_struct_written(node: &Expr) -> bool {
     match node {

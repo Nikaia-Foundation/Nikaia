@@ -2,13 +2,49 @@
 // Edit emit_function_body.nika in the directory above, not this file.
 
 pub(crate) fn emit_never_returns(world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> bool {
-    match expr {
+    let plain = match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(name, _) => { let name = *name; emit_text(world, name) == "panic" },
             _ => false,
         } },
         _ => false,
+    };
+    plain || emit_a_never_call(world, expr)
+}
+
+pub(crate) fn emit_a_never_call(world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> bool { emit_never_callee(world, expr) != 0 }
+
+pub(crate) fn emit_a_failing_never_call(world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> bool { emit_never_callee(world, expr) == 2 }
+
+pub(crate) fn emit_never_callee(world: &EmitWorld<'_, '_, '_, '_>, expr: &Expr) -> i64 {
+    let called = match expr {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+            _ => String::from(""),
+        } },
+        _ => String::from(""),
+    };
+    if called == "" { return 0; }
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Fn { name, ret_type, can_throw, .. } => {
+                let can_throw = *can_throw; let name = *name;
+                let declared = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if world.words.resolve(declared) == called {
+                    let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+                    let never = world.words.resolve(ty.name) == "never" && !ty.is_nullable && !ty.is_tuple && ty.generics.is_empty();
+                    if !never { return 0; }
+                    return if can_throw { 2 } else { 1 };
+                }
+            },
+            _ => { },
+        }
     }
+    let contract = match world.library.functions.get(nikaia_std::index::as_text(&called)) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+    if !result.is_never() { return 0; }
+    if contract.fails_with.is_empty() { 1 } else { 2 }
 }
 
 pub(crate) fn emit_ends_in_a_jump(world: &EmitWorld<'_, '_, '_, '_>, stmt: &Stmt) -> bool {
