@@ -2533,16 +2533,21 @@ impl EmitState {
 	}
 
 	/// **The place a call that grows a placed list or text is told**
-	/// (ADR-327 D19, `grown_in_block`): `Block` or `Turn`, or `""` where the
-	/// checker does not know it (the address answers) or the program is not
-	/// on the block types, whose `List` and `Text` have the `_in` forms.
+	/// (ADR-327 D19, `grown_in_block`, `grown_outside`): `Block`, `Turn` or
+	/// `Outside`, or `""` where the checker does not know it (the address
+	/// answers) or the program is not on the block types, whose `List` and
+	/// `Text` have the `_in` forms.
 	fn grown_place(ref self, on_node: i64) -> String {
-		if !self.on_block_types() || !self.facts.grown_in_block.contains(on_node) {
+		let outside = self.facts.grown_outside.contains(on_node)
+		if !self.on_block_types() || (!outside && !self.facts.grown_in_block.contains(on_node)) {
 			return ""
 		}
 		let callee = self.facts.method_callees[on_node]?.clone() ?? ""
 		if !callee.starts_with("Vec::") && !callee.starts_with("String::") {
 			return ""
+		}
+		if outside {
+			return "Outside"
 		}
 		return if self.facts.grown_in_turn.contains(on_node) { "Turn" } else { "Block" }
 	}

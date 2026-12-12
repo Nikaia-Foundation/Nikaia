@@ -379,6 +379,32 @@ A method that writes its type's fields is where a rule is broken and made
 good again (ADR-369 D2); a walk that forgets the path at the write proves no
 rule a growing table keeps.
 
+### D16 — An `unsafe` block is walked with what is known where it stands.
+
+*December 12, 2026, supervisor.*
+
+`unsafe` admits operations the compiler does not check (ADR-pointers-v1 D2);
+it does not change what the safe code around it knows. The walk enters an
+`unsafe` block as it enters any block: every fact about a name or a path
+holds inside, the block's own writes and calls change them as D3 and D15
+say, and what the block learns holds after it. A pointer changes a name only
+as ADR-pointers-v1 D5 says: `raw::address_mut(place)` hands the place on to be
+changed, so the facts about its root end there, as for a call that changes it
+(D3). A read or write through a pointer into raw memory (D7) touches no name
+of the walk. Checks and claims inside the block are proved as anywhere else
+(ADR-pointers-v1 D14, D15).
+
+```nika
+fn put(mut self) -> i64 {
+    self.mask = 3
+    let w = unsafe { self.width() }   // self.mask is 3 here, as outside
+    return w
+}
+```
+
+A table's cuts, loads and rule claims stand inside the `unsafe` block that
+reaches its memory; a walk that starts that block blind proves none of them.
+
 ## 3. Consequences
 
 * The walk is a second client of the solver beside `assert` (ADR-269), with
