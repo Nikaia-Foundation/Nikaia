@@ -909,6 +909,11 @@ pub fn refuse_assumes_in_std(checked: &mut Checked) {
     let refused =
         nikaia_std::compiler::check_claims::check_claims_assumes_in_std(&checked.facts.claims);
     checked.findings.extend(refused);
+    // **A `pub` generic of `std` is no shape walk** (`NK1389`,
+    // ADR-type-kinds-v1 D11): `tools/check_claims.nika`.
+    let walks =
+        nikaia_std::compiler::check_claims::check_function_shape_walks_in_std(&checked.facts);
+    checked.findings.extend(walks);
 }
 
 /// **`std` reaches its own helpers** (`NK1110`, #1606):

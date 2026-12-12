@@ -1036,6 +1036,73 @@ impl EmitState {
 		return (n, found)
 	}
 
+	/// **A kind test, written once** (ADR-type-kinds-v1 D11): an `if` chain,
+	/// each arm taken where `std`'s primitive says the type `parameter` stands
+	/// for is of the arm's kind (and its guard holds), `else` last. The test
+	/// is a constant per type, which the language below folds away.
+	fn emit_kind_test[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		parameter: ref String,
+		arms: ref Vec[MatchArm],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let body_flow = flow with { arms_are_statements: false }
+		let mut first = true
+		for arm in arms {
+			let read: (String, Vec[String])? = check_reflect_arm(world.words, arm.pattern)
+			let (case, _) = read ?? continue
+			let asked = emit_kind_test_of(case, parameter)
+			let guarded = arm.guard != null
+			let whole = asked == "" && !guarded
+			if !first {
+				out.push(" else ")
+			}
+			if !whole {
+				out.push("if ")
+				out.push(asked)
+				if guarded {
+					let guard = arm.guard ?? return
+					if asked != "" {
+						out.push(" && (")
+					}
+					self.emit_expr(world, walk, out, host, guard, depth, body_flow, scope)
+					if asked != "" {
+						out.push(")")
+					}
+				}
+				out.push(" ")
+			}
+			first = false
+			out.push("{ ")
+			let handed: String = self.facts.kind_handed
+				.get(node_key(check_peeled(arm.body)))
+				?.clone()
+				?? ""
+			let (open, close) = emit_kind_handed(handed)
+			out.push(open)
+			self.emit_expr(world, walk, out, host, arm.body, depth, body_flow, scope)
+			out.push(close)
+			if flow.arms_are_statements {
+				out.push(";")
+			}
+			out.push(" }")
+			if whole {
+				return
+			}
+		}
+		if first {
+			out.push("unreachable!(\"no arm takes this kind\")")
+			return
+		}
+		out.push(" else { unreachable!(\"no arm takes this kind\") }")
+	}
+
 	/// **The arm of a `match` on a kind that this copy's type takes** (ADR-type-kinds-v1
 	/// D4), with the names it binds standing for the types its kind carries.
 	fn emit_kind_match[H: EmitHost](
@@ -1050,6 +1117,13 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **A kind test is written once** (ADR-type-kinds-v1 D11): its arms
+		// are chosen by a test of the value's type.
+		let tested: String = self.facts.kind_tests.get(node_key(value))?.clone() ?? ""
+		if tested != "" && walk.specialising == null {
+			self.emit_kind_test(world, walk, out, host, tested, arms, depth, flow, scope)
+			return
+		}
 		let kind = self.kind_named(world, walk, value)
 		let ty: String = self.kind_subject(world, walk, value)
 		// **An arm with a guard is taken where the guard holds** (ADR-291 D11):
@@ -2293,4 +2367,75 @@ fn emit_match_alternatives(pattern: ref MatchPattern) -> bool {
 		MatchPattern::Or(_) => true,
 		else => false,
 	}
+}
+
+/// **The scalar a kind without parts names, as the language below writes
+/// it** (ADR-type-kinds-v1 D11); `""` for `Text`, `Bytes` and `else`.
+fn emit_kind_scalar(case: ref String) -> String {
+	return match case {
+		"I64" => "i64",
+		"I32" => "i32",
+		"U8" => "u8",
+		"U64" => "u64",
+		"U32" => "u32",
+		"F64" => "f64",
+		"Bool" => "bool",
+		"Scalar" => "char",
+		else => "",
+	}
+}
+
+/// **The test of a kind test's arm** (ADR-type-kinds-v1 D11): whether the
+/// type `parameter` stands for is of the kind `case`, asked of `std`'s
+/// primitive (ADR-platform-layer-v1 D2); `""` for `else`.
+fn emit_kind_test_of(case: ref String, parameter: ref String) -> String {
+	if case == "Text" {
+		return f"nikaia_std::kind::is_text::<{parameter}>()"
+	}
+	if case == "Bytes" {
+		return f"nikaia_std::kind::is_bytes::<{parameter}>()"
+	}
+	let scalar = emit_kind_scalar(case)
+	if scalar == "" {
+		return ""
+	}
+	return f"nikaia_std::kind::is::<{scalar}, {parameter}>()"
+}
+
+/// **A value of a kind test's arm, handed to the arm as its type**
+/// (ADR-type-kinds-v1 D10, D11): around the value of type `P`, read as
+/// `P Case`, the primitive that hands it over as text, bytes or the scalar.
+fn emit_kind_narrowed(read: ref String) -> (String, String) {
+	let parts: Vec[String] = read.split(" ").map(fn(part) { part.clone() }).collect()
+	if parts.len() != 2 {
+		return ("", "")
+	}
+	let parameter = parts[0].clone()
+	let case = parts[1].clone()
+	let close: String = ").unwrap()"
+	if case == "Text" {
+		return (f"nikaia_std::kind::text::<{parameter}>(&", close)
+	}
+	if case == "Bytes" {
+		return (f"nikaia_std::kind::bytes::<{parameter}>(&", close)
+	}
+	let scalar = emit_kind_scalar(case)
+	if scalar == "" {
+		return ("", "")
+	}
+	return (f"nikaia_std::kind::scalar::<{scalar}, {parameter}>(&", close)
+}
+
+/// **A scalar a kind test's arm computed, handed out as the matched type**
+/// (ADR-type-kinds-v1 D10): `hand` gives it back as the `P` it is.
+fn emit_kind_handed(read: ref String) -> (String, String) {
+	let parts: Vec[String] = read.split(" ").map(fn(part) { part.clone() }).collect()
+	if parts.len() != 2 {
+		return ("", "")
+	}
+	let scalar = emit_kind_scalar(parts[1])
+	if scalar == "" {
+		return ("", "")
+	}
+	return (f"nikaia_std::kind::hand::<{scalar}, {parts[0]}>(", ").unwrap()")
 }

@@ -1,0 +1,46 @@
+// A `match` on a kind whose arms only narrow is a kind test, written once
+// (ADR-type-kinds-v1 D11, #3571): each arm is taken where the value's type is
+// of its kind, and the value is the arm's type there (D10), whether it is
+// text owned or lent, bytes, a scalar or none of these.
+
+fn size[K](k: ref K) -> i64 sync {
+	return match K::kind {
+		Text => k.len(),
+		Bytes => k.len() + 100,
+		I64 => k,
+		F64 => k as i64,
+		else => -1,
+	}
+}
+
+fn twice[K](k: K) -> K sync {
+	return match K::kind {
+		I64 => k * 2,
+		else => k,
+	}
+}
+
+fn flag[K](k: K) -> i64 sync {
+	return match K::kind {
+		Bool => if k { 1 } else { 0 },
+		else => -1,
+	}
+}
+
+fn guarded[K](k: ref K) -> String sync {
+	return match K::kind {
+		Text if k.len() > 3 => "long text",
+		Text => "short text",
+		else => "other",
+	}
+}
+
+fn main() throws {
+	let s: String = "abc"
+	let b: Bytes = Bytes("abcd".bytes().collect())
+	let words: Vec[String] = ["x", "yz"]
+	println(f"{size("ab")} {size(s)} {size(words[1])} {size(b)} {size(7)} {size(2.5)} {size(words)}")
+	println(f"{flag(true)} {flag(false)} {flag(3)}")
+	println(f"{twice(21)} {twice("same")}")
+	println(f"{guarded("abcdef")} {guarded("ab")} {guarded(1)}")
+}

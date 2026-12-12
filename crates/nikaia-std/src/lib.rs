@@ -60,6 +60,7 @@ pub mod html;
 pub mod http1;
 pub mod index;
 pub mod io;
+pub mod kind;
 pub mod list;
 pub mod lock;
 pub mod map;
