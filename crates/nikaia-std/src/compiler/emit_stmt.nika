@@ -3751,11 +3751,14 @@ impl EmitState {
 		}
 		// `if x { … };` is legal and noisy; a block-shaped statement ends where
 		// its brace does. `async { … }` is not one: it is written as the call
-		// of `task::group` (ADR-async-v7 D9), which a `;` ends.
+		// of `task::group` (ADR-async-v7 D9), which a `;` ends. Nor is a
+		// block or an `unsafe` block in statement position: it is written with
+		// its last statement as its value, so `unsafe { fputs(s, f) }` hands
+		// back C's `i32`, which the `;` drops.
 		let block_shaped = match expr {
 			Expr::If { .. } => true,
-			Expr::Block(_, _) => true,
-			Expr::Unsafe(_, _) => true,
+			Expr::Block(_, _) => !is_statement,
+			Expr::Unsafe(_, _) => !is_statement,
 			else => false,
 		}
 		if !tail.is_value() && !block_shaped {

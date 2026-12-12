@@ -1802,7 +1802,12 @@ impl EmitState {
         if either { out.push(")"); }
         if is_return && !self.facts.wrapped.contains_key(&node_key(expr)) && !self.facts.some_tails.contains(&node_key(expr)) && self.either_into_owned(world, expr, &scope.function, at) { out.push(".into()"); }
         if !is_return && walk.owned_either_tails.contains(&node_key(expr)) { out.push(".into()"); }
-        let block_shaped = matches!(expr, Expr::If { .. } | Expr::Block(_, _) | Expr::Unsafe(_, _));
+        let block_shaped = match expr {
+            Expr::If { .. } => true,
+            Expr::Block(_, _) => !is_statement,
+            Expr::Unsafe(_, _) => !is_statement,
+            _ => false,
+        };
         if !tail.is_value() && !block_shaped { out.push(";"); }
         Ok(())
     }

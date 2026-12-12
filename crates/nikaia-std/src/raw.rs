@@ -72,3 +72,36 @@ pub fn alloc<T>(count: i64) -> Room<T> {
 pub fn free<T>(p: NonNull<T>) -> *mut u8 {
     p.as_ptr().cast::<u8>()
 }
+
+/// `raw::address(place)`: the address of a place, read through (D2). The
+/// borrow ends at once; what holds the pointer valid is the checker's (D4).
+pub fn address<T>(place: &T) -> NonNull<T> {
+    NonNull::from(place)
+}
+
+/// `raw::address_mut(place)`: the address of a place the function may
+/// change, read and written through (D2, D3).
+pub fn address_mut<T>(place: &mut T) -> NonNull<T> {
+    NonNull::from(place)
+}
+
+/// `raw::from_address[T](a)`: the pointer at an integer address, `None` for
+/// `0` (D2). Its provenance is the one `to_address` exposed, as C's is.
+pub fn from_address<T>(a: u64) -> Option<NonNull<T>> {
+    NonNull::new(std::ptr::with_exposed_provenance_mut::<T>(
+        usize::try_from(a).ok()?,
+    ))
+}
+
+/// `p.to_address()`: the address as an integer (D2), its provenance exposed
+/// so that `raw::from_address` may make a pointer of it again.
+pub trait Address {
+    /// The address, as a `u64`.
+    fn to_address(self) -> u64;
+}
+
+impl<T> Address for NonNull<T> {
+    fn to_address(self) -> u64 {
+        self.as_ptr().expose_provenance() as u64
+    }
+}
