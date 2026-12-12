@@ -1,0 +1,40 @@
+// ADR-269 D17 (#776), ADR-never-v1 D10: a function whose body ends in a
+// `while true` no `break` leaves never reaches its end, so the end does not
+// strike its postcondition: `assert(i >= 0)` before its only `return` is what
+// `first_at_least` ensures, and `assert(at >= 0)` at the call is proved by it.
+// Before, the walk counted the loop as one that ends, and only a dead
+// `panic` after it (which NK1133 now refuses) kept the postcondition.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.len() > 0 { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shown(tmp: ref fs::Root, text: String) -> String throws {
+	let mut lines: Vec[String] = []
+	for line in text.replace(tmp.path().to_text(), "TMP").lines() {
+		let t = line.trim()
+		if t.starts_with("Compiling") || t.starts_with("Finished") || t.starts_with("Running") {
+			continue
+		}
+		lines.push(line.clone())
+	}
+	return lines.join("\n")
+}
+
+fn ran(tmp: ref fs::Root, file: String, text: String, args: Vec[String]) throws {
+	fs::write(f"{file}", tmp, text)
+	println(f"== {args.join(" ")}")
+	let out = process::run(toolchain(), args; dir: tmp.path().to_text())
+	println(shown(tmp, f"{out.stdout}{out.stderr}"))
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	ran(tmp, "post.nika", "fn first_at_least(v: Vec[i64], low: i64) -> i64 {\n\tlet mut i = 0\n\twhile true {\n\t\tif i >= v.len() || v[i] >= low {\n\t\t\tassert(i >= 0)\n\t\t\treturn i\n\t\t}\n\t\ti = i + 1\n\t}\n}\n\nfn main() throws {\n\tlet at = first_at_least([1, 5, 9], 4)\n\tassert(at >= 0)\n\tprintln(at)\n}\n", ["check", "--asserts", "--unproved-claims=warn", "post.nika"])
+}
