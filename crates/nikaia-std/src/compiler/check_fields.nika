@@ -117,6 +117,12 @@ impl CheckState {
 					self.facts.flattened_reaches.insert(key)
 					return viewed_nullable(held)
 				}
+				// **A member `T?` that copies is read through a lent
+				// receiver** (ADR-278 D18), as a plain member is below:
+				// `m.t?.flag` of a `bool?` leaves `m.t` where it is.
+				if !moves(held) || self.copied(world, held) {
+					self.facts.copied_reaches.insert(key)
+				}
 				self.facts.flattened_reaches.insert(key)
 				return held_ty.clone()
 			},

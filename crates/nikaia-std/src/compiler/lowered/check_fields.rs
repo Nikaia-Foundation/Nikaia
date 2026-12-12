@@ -65,6 +65,7 @@ impl CheckState {
                     self.facts.flattened_reaches.insert(key);
                     return viewed_nullable(held);
                 }
+                if !moves(held) || self.copied(world, held) { self.facts.copied_reaches.insert(key); }
                 self.facts.flattened_reaches.insert(key);
                 return held_ty.clone();
             },
