@@ -105,7 +105,7 @@
 10-nikaia-light.md #105 lowered (as written)  enum ConfigError {
 10-nikaia-light.md #106 refused (a body) [NK1117,NK1181]  if !fs::exists(path, fs::Root::Anywhere) {
 10-nikaia-light.md #107 refused (a body) [NK1117]  let user = find(id) ?? throw NotFound(id)
-10-nikaia-light.md #108 refused (items, then a body) [NK1117,NK1135]  fn invalid(field: String) -> never throws {
+10-nikaia-light.md #108 refused (items, then a body) [NK1117]  fn invalid(field: String) -> never throws {
 10-nikaia-light.md #109 refused (as written) [NK1117,NK1135]  fn load() -> Config throws {
 10-nikaia-light.md #110 refused (a body) [NK1117]  let config = load() catch {
 10-nikaia-light.md #111 fragment (as written)  let port = read_port() catch { null }                //…

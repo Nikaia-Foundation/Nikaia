@@ -1,0 +1,9 @@
+error[NK1391]: This function is declared `-> never`, but it can reach its end.
+  --> tests/a_never_function_that_can_reach_its_end_is_refused.nika:4:5
+   |
+ 4 |     if why.len() > 0 {
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+   = note: A function that says `-> never` never comes back to its caller, so its last statement has to leave: a `throw`, a `panic(…)`, a call of another `never` function, a `while true` no `break` leaves, or an `if` with `else` or a `match` whose every branch ends so (ADR-never-v1).
+   = help: End the body with one of those, or declare the type it hands back.
+1 type error

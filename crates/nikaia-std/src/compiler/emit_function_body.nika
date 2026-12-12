@@ -9,13 +9,70 @@ use std::collections
 /// Whether `expr` is a call that never comes back: `panic(..)`, which is
 /// ADR-collections-v4 D12's written way out for a key the program knows is present.
 fn emit_never_returns(world: ref EmitWorld, expr: ref Expr) -> bool {
-	return match expr {
+	let plain = match expr {
 		Expr::Call { func, .. } => match func {
 			Expr::Variable(name, _) => emit_text(world, name) == "panic",
 			else => false,
 		},
 		else => false,
 	}
+	return plain || emit_a_never_call(world, expr)
+}
+
+/// **A call of a function declared `-> never`** (ADR-never-v1 D4): the
+/// program's own, or one a ledger describes. It is a jump, as `panic(..)` is,
+/// and below it is a `match` with no arms over what the call hands back.
+fn emit_a_never_call(world: ref EmitWorld, expr: ref Expr) -> bool {
+	return emit_never_callee(world, expr) != 0
+}
+
+/// **A call of a `never` function that can fail**: below it hands back
+/// `Result<Infallible, E>`, so the value after its `?` is one with none, and
+/// a `match` with no arms over it is the jump. One that cannot fail is
+/// Rust's `!` already.
+fn emit_a_failing_never_call(world: ref EmitWorld, expr: ref Expr) -> bool {
+	return emit_never_callee(world, expr) == 2
+}
+
+/// 0 where `expr` is no call of a `never` function, 1 where it calls one
+/// that cannot fail, 2 where it calls one that can.
+fn emit_never_callee(world: ref EmitWorld, expr: ref Expr) -> i64 {
+	let called = match expr {
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(name, _) => emit_text(world, name),
+			else => "",
+		},
+		else => "",
+	}
+	if called == "" {
+		return 0
+	}
+	for item in world.items {
+		match item.node {
+			Item::Fn { name, ret_type, can_throw, .. } => {
+				let declared = name ?? continue
+				if world.words.resolve(declared) == called {
+					let ty = ret_type ?? return 0
+					let never = world.words.resolve(ty.name) == "never"
+						&& !ty.is_nullable
+						&& !ty.is_tuple
+						&& ty.generics.is_empty()
+					if !never {
+						return 0
+					}
+					return if can_throw { 2 } else { 1 }
+				}
+			},
+			else => {},
+		}
+	}
+	let contract = world.library.functions.get(called) ?? return 0
+	let signature = contract.signature ?? return 0
+	let result = signature.result ?? return 0
+	if !result.is_never() {
+		return 0
+	}
+	return if contract.fails_with.is_empty() { 1 } else { 2 }
 }
 
 /// Whether a body ending in this statement has left before its `Ok(())`

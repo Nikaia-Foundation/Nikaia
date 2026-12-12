@@ -89,7 +89,7 @@ struct Pending { reason: never }
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **A** | every caller of a failing helper pays, at every call | the developer writes the jump out or a dummy value | none | a jump is never but a helper of one is not | nothing to undo |
 | **B** | only the function that never comes back writes a word | the compiler checks the body as for C | none | a second spelling for a type the language already names | a new word to retire |
-| **C** | only that function writes `-> never` | the compiler checks the body never reaches its end and types each call as a jump | none: below it is a type with no value and a `match` with no arms | the type 7.1 gives a jump, now with a name a program writes | a narrow rule, widened by a later version |
+| **C** | only that function writes `-> never` | the compiler checks the body never reaches its end and types each call as a jump | none: below it is Rust's `!`, or a type with no value where the function fails | the type 7.1 gives a jump, now with a name a program writes | a narrow rule, widened by a later version |
 | **D** | as C, and every generic position learns about a type with no value | the matching rules for a value that cannot exist, an empty `match`, an uninhabited struct | none at run time; the lowering stands `!` in for positions Rust refuses it in | as C | widening positions nobody uses, then keeping them |
 
 C decides. B is the same check spelled as something other than the type the
@@ -150,11 +150,11 @@ change of the function's contract and is shown to its callers as any other
   forever says so in its head.
 * Three diagnostics carry the rules: `NK1390` (D1), `NK1391` (D2) and
   `NK1392` (D3), in Part III C.3.
-* Below, the result is a type with no value (`std::convert::Infallible`), the
-  same for a function that fails or pauses, whose `Result` or future holds it,
-  where Rust's `!` is accepted only as a plain result. A call is a `match` with
-  no arms over what it hands back, which Rust types as `!`, so it stands
-  wherever a jump does there too.
+* Below, a `never` function that cannot fail hands back Rust's `!`. One that
+  can fail hands back a `Result` whose value is a type with no value
+  (`std::convert::Infallible`), since Rust accepts `!` only as a plain
+  result; a call of it is a `match` with no arms over what its `?` hands
+  back, which Rust types as `!`.
 * **What it costs:** a function's head carries one more word where it never
   comes back; a `return` in it, which ADR-276 D6 leaves legal after a
   `while true`, is not legal here.

@@ -1014,6 +1014,10 @@ pub fn parse(written: ref String) -> Ty {
 	if trimmed.len() == 0 || trimmed == "?" {
 		return Ty::Unknown
 	}
+	// What a function that never comes back hands back (ADR-never-v1 D7).
+	if trimmed == "never" {
+		return Ty::Never
+	}
 	// **A run of digits is a count** (ADR-152 D1), read first because no type
 	// name begins with a digit.
 	let count = text::parse_i64(trimmed)

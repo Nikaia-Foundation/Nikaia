@@ -529,6 +529,7 @@ pub(crate) fn shown_in(message: &str, first: &Ty, second: Option<&Ty>) -> String
 pub fn parse(written: &str) -> Ty {
     let trimmed = written.trim();
     if trimmed.is_empty() || trimmed == "?" { return Ty::Unknown; }
+    if trimmed == "never" { return Ty::Never; }
     let count = text::parse_i64(trimmed);
     if count.is_some() { return Ty::Count(nikaia_std::index::or(count, || 0)); }
     let viewed = a_view_of(trimmed);
