@@ -179,6 +179,18 @@ of `events.off`, checks off:
   95.94 to 95.84, small 0.748 to 0.745; events large 2,225.66 to 2,225.66
   (293 fewer), deep, scalars and small 41 fewer each (2026-12-12, on
   `16688fe2`, built as above).
+* **Arms called where their first byte does not stand**: fixed (#3192,
+  winnow-grammar `9562bd0`). The engine tests the next byte against an
+  arm's first bytes before calling it; a capture (`text(p)`, `bytes(p)`,
+  `intern(p)`) had no set, so `Props` (`s:text(TagForm)` under it) was
+  called before every key and node. On large `Props` runs 733 times, once
+  per node with properties (551,589 before), its own cost 42.4 to 0.1
+  million; `Double` 36,626 times, once per line with a `"`. Checks off,
+  callgrind, millions, outputs identical: events large 2,223.1 to 2,153.7,
+  deep 61.97 to 59.34, scalars 92.98 to 92.84, small 0.623 to 0.621; load
+  large 3,779.9 to 3,660.5, deep 85.31 to 82.85, scalars 95.17 to 94.80,
+  small 0.743 to 0.738 (built as above, 2026-12-12, on `6c18b973`, pin
+  `b9026e3` to `9562bd0`).
 * **The engine's alternatives**: the choices of `FlowItem` and `FlowAny` and
   `winnow_grammar::rt::expected` are 15 % of deep.
 * **Allocation and the UTF-8 check of slices**: `malloc` and `free` are
