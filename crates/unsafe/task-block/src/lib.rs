@@ -169,6 +169,50 @@ struct Chain {
     /// Runs of whole segments, one allocation each: where it starts and how
     /// many segments it is.
     runs: Vec<(*mut u8, usize)>,
+    /// **Which numbers may be the chain's** (#3596): a bit per hash of each
+    /// number in `numbered` or covered by a run, set as one comes in and
+    /// cleared with the last. A free or a growth asks the address of every
+    /// value it is not told the place of (D19), most of them outside; a
+    /// clear bit answers "not the chain's" in a few instructions, where the
+    /// look-up costs a hash and a walk over the runs. A bit may stay set
+    /// after its segment left: that only sends a pointer to the look-up.
+    filter: u64,
+}
+
+/// **The bit of `number` in [`Chain::filter`]**: the high six bits of the
+/// same multiplication [`Numbers`] hashes with.
+#[inline(always)]
+fn filter_bit(number: usize) -> u64 {
+    1 << ((number as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58)
+}
+
+impl Chain {
+    /// Whether `ptr` may be in a segment of the chain: false only where it
+    /// is not.
+    #[inline(always)]
+    fn may_hold(&self, ptr: *mut u8) -> bool {
+        self.filter & filter_bit(number(ptr)) != 0
+    }
+
+    /// Set the bits of every number from `start` over `bytes` bytes.
+    fn admit(&mut self, start: *mut u8, bytes: usize) {
+        let first = number(start);
+        let last = start.addr().saturating_add(bytes.max(1) - 1) / BLOCK;
+        if last - first >= 64 {
+            self.filter = u64::MAX;
+            return;
+        }
+        for n in first..=last {
+            self.filter |= filter_bit(n);
+        }
+    }
+
+    /// Clear the filter once the chain holds nothing.
+    fn settle_filter(&mut self) {
+        if self.numbered.is_empty() && self.runs.is_empty() {
+            self.filter = 0;
+        }
+    }
 }
 
 /// **A hash of a segment's number**: one multiplication, whose high bits the
@@ -346,6 +390,7 @@ impl Block {
                 parked: Vec::new(),
                 numbered: HashMap::default(),
                 runs: Vec::new(),
+                filter: 0,
             }),
             outside: Cell::new(0),
             turn_base: Cell::new(std::ptr::null_mut()),
@@ -632,6 +677,7 @@ impl Block {
                     }
                     chain.extra += 1;
                     chain.numbered.insert(number(memory), chain.parked.len());
+                    chain.filter |= filter_bit(number(memory));
                     chain.parked.push(Parked {
                         start: memory,
                         free: ALL & !1,
@@ -650,6 +696,7 @@ impl Block {
             chain
                 .numbered
                 .insert(number(chain.parked[index].start), index);
+            chain.filter |= filter_bit(number(chain.parked[index].start));
         }
         self.take(size, align)
     }
@@ -711,6 +758,7 @@ impl Block {
         SEGMENTS.fetch_add(segments, Ordering::Relaxed);
         chain.extra += segments;
         chain.runs.push((memory, segments));
+        chain.admit(memory, segments * BLOCK);
         Some(memory)
     }
 
@@ -718,8 +766,8 @@ impl Block {
     #[inline(always)]
     fn chained(&self, ptr: *mut u8) -> bool {
         // SAFETY: as in `next`; only read.
-        let extra = unsafe { (*self.chain.get()).extra };
-        extra != 0 && self.in_chain(ptr)
+        let may = unsafe { (*self.chain.get()).may_hold(ptr) };
+        may && self.in_chain(ptr)
     }
 
     #[cold]
@@ -741,8 +789,8 @@ impl Block {
     #[inline]
     fn give_if_chained(&self, ptr: *mut u8, size: usize) -> bool {
         // SAFETY: as in `next`; only read.
-        let extra = unsafe { (*self.chain.get()).extra };
-        extra != 0 && self.give_chained(ptr, size)
+        let may = unsafe { (*self.chain.get()).may_hold(ptr) };
+        may && self.give_chained(ptr, size)
     }
 
     /// [`Block::give_if_chained`] where the chain holds more than the current
@@ -758,6 +806,7 @@ impl Block {
             unsafe { System.dealloc(start, run_layout(segments)) };
             SEGMENTS.fetch_sub(segments, Ordering::Relaxed);
             chain.extra -= segments;
+            chain.settle_filter();
             return true;
         }
         let Some(&at) = chain.numbered.get(&number(ptr)) else {
@@ -771,6 +820,7 @@ impl Block {
                 chain.numbered.insert(number(moved.start), at);
             }
             chain.extra -= 1;
+            chain.settle_filter();
             hand_back(emptied.start);
         }
         true
