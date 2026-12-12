@@ -1,0 +1,41 @@
+// A struct of views made in the call whose result borrows it (#3394, #3183):
+// it cannot go into a keep, which takes only values of their own, so it is
+// bound in a slot beside the statement, as `let n = W { key: w }` would be.
+
+struct W {
+	key: String,
+}
+
+struct Node {
+	tag: String,
+	key: String,
+}
+
+fn make(w: String) -> String {
+	let mut g = String()
+	g.push_str(w)
+	return g
+}
+
+fn trimmed(n: W) -> String {
+	return n.key.trim()
+}
+
+fn tag(n: Node) -> String {
+	return n.tag
+}
+
+fn key(n: Node) -> String {
+	return n.key.trim()
+}
+
+fn main() throws {
+	let line = make("a <b")
+	for w in line.split(" ") {
+		let a = trimmed(W { key: w })
+		let b = tag(Node { tag: make(w), key: w })
+		let c = key(Node { tag: make(w), key: w })
+		println(f"{a} {b} {c}")
+		println(f"{trimmed(W { key: w })} {trimmed(W { key: w })}")
+	}
+}

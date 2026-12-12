@@ -64,6 +64,13 @@ impl EmitState {
             }
         }
         if plan.local_keeps.contains(&at) { lines.push(format!("let __keep_{} = nikaia_std::tether::Keep::new();", at)); }
+        for (node, made) in plan.made_structs.iter() {
+            let node = nikaia_std::num::value(node);
+            if made.0.0 == at {
+                let slot = match self.made_struct_slot(plan, node) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                lines.push(format!("let {};", slot));
+            }
+        }
         let mut element = false;
         for (_, keep) in plan.puts.iter() {
             let keep = *keep;
@@ -161,6 +168,22 @@ impl EmitState {
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let keep = match plan.calls.get(&(statement, format!("{}#{}", callee, i))) { Some(__nikaia_value) => __nikaia_value, None => return None };
         Some(emit_keep_expr(&keep, true))
+    }
+    pub(crate) fn argument_slot(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str, i: i64, node: i64) -> Option<String> {
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let made = match plan.made_structs.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if made.0 != (statement, format!("{}#{}", callee, i)) { return None; }
+        self.made_struct_slot(plan, node)
+    }
+    pub(crate) fn made_struct_slot(&self, plan: &BufferPlan, node: i64) -> Option<String> {
+        let made = match plan.made_structs.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if !(self.borrowing.contains(nikaia_std::index::as_text(&made.1)) || self.borrowing.contains(nikaia_std::index::as_text(&(last_segment(&made.1))))) { return None; }
+        let keep = match plan.calls.get(&made.0) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        match keep {
+            KeepAt::Local(at) => { let at = *at; if at == made.0.0 { Some(format!("__made_{}", node)) } else { None } },
+            _ => None,
+        }
     }
     pub(crate) fn copy_keep(&self, walk: &EmitWalk, function: &str, statement: i64, node: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };

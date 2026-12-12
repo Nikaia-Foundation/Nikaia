@@ -115,6 +115,14 @@ impl EmitState {
 		if plan.local_keeps.contains(at) {
 			lines.push(f"let __keep_{at} = nikaia_std::tether::Keep::new();")
 		}
+		// **A struct of views made in the call gets a slot beside the
+		// statement** (#3394): a keep takes only values of their own.
+		for (node, made) in plan.made_structs {
+			if made.0.0 == at {
+				let slot = self.made_struct_slot(plan, node) ?? continue
+				lines.push(f"let {slot};")
+			}
+		}
 		let mut element = false
 		for (_, keep) in plan.puts {
 			if emit_is_element(keep, at) {
@@ -350,6 +358,44 @@ impl EmitState {
 		let plan = self.keep_plans.get(key) ?? return null
 		let keep = plan.calls.get((statement, f"{callee}#{i}")) ?? return null
 		return emit_keep_expr(keep, true)
+	}
+
+	/// **The slot a struct of views made in the call is bound in** (#3394),
+	/// where argument `i` of the call to `callee` at the statement is one: a
+	/// keep takes only values of their own, so `again(Node { .. })` binds the
+	/// literal as `{ __made_<node> = Node { .. }; &__made_<node> }`, declared
+	/// beside the statement, which lives as long as the result.
+	fn argument_slot(
+		ref self,
+		walk: ref EmitWalk,
+		function: ref String,
+		statement: i64,
+		callee: ref String,
+		i: i64,
+		node: i64,
+	) -> String? {
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		let made = plan.made_structs.get(node) ?? return null
+		if made.0 != (statement, f"{callee}#{i}") {
+			return null
+		}
+		return self.made_struct_slot(plan, node)
+	}
+
+	// The slot of the struct literal at `node`, where it is lowered with a
+	// lifetime and the keep of its call is the one declared beside its own
+	// statement: bound once per statement, never in a turn before it.
+	fn made_struct_slot(ref self, plan: ref BufferPlan, node: i64) -> String? {
+		let made = plan.made_structs.get(node) ?? return null
+		if !(self.borrowing.contains(made.1) || self.borrowing.contains(last_segment(made.1))) {
+			return null
+		}
+		let keep = plan.calls.get(made.0) ?? return null
+		return match keep {
+			KeepAt::Local(at) => if at == made.0.0 { f"__made_{node}" } else { null },
+			else => null,
+		}
 	}
 
 	/// **The keep a copy of a struct of views goes into** (owner, 2026-12-02,

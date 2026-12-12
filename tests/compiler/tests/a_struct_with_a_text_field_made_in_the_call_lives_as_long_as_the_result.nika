@@ -1,0 +1,27 @@
+// A struct with a text field made in the call whose text result may borrow
+// it (#3394): the literal lives in a slot beside the statement, not in a
+// temporary dropped while the result still borrows it.
+
+struct Node {
+	tag: String,
+	n: i64,
+}
+
+fn make(w: String) -> String {
+	let mut g = String()
+	g.push_str(w)
+	return g
+}
+
+fn again(n: Node) -> String {
+	return n.tag
+}
+
+fn main() throws {
+	let line = make("a <b")
+	for w in line.split(" ") {
+		let a = again(Node { tag: w, n: 1 })
+		let b = again(Node { tag: make(w), n: 2 })
+		println(f"{a} {b}")
+	}
+}

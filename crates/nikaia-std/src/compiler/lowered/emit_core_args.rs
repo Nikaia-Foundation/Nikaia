@@ -680,12 +680,17 @@ impl EmitState {
             return Ok(());
         }
         let mut kept_here = false;
+        let mut slotted = String::new();
         let mut lent_whole = false;
         let mut unwalked = false;
         if pointer == 0 {
             if changing_code == 3 { } else if changing_code == 2 && walk.dyn_code && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { out.push("&mut &mut *"); } else if changing_code == 2 || change && self.facts.reborrowed_args.contains(&node) { out.push("&mut *"); } else if change { out.push("&mut "); } else {
                 let keep = if lend && made_in_the_call(arg) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
-                if lend && keep != "" {
+                let slot = if keep != "" { nikaia_std::index::or(self.argument_slot(&walk, &scope.function, flow.statement, callee, i, node), || "".into()) } else { String::from("") };
+                if slot != "" {
+                    out.push(&format!("{{ {} = ", slot));
+                    slotted.push_str(&slot);
+                } else if lend && keep != "" {
                     if self.facts.lent_text_views.contains(&node) { out.push("&"); }
                     out.push(&format!("({}).put(", keep));
                     kept_here = true;
@@ -730,6 +735,7 @@ impl EmitState {
             out.push(")");
         }
         if kept_here { out.push(")"); }
+        if slotted != "" { out.push(&format!("; &{} }}", slotted)); }
         if lend && self.facts.lent_text_views.contains(&node) { out.push(".as_str()"); }
         if keeps_bytes { out.push(")"); }
         if either { out.push(")"); }

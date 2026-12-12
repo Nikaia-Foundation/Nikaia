@@ -124,6 +124,15 @@ pub struct BufferPlan {
 	/// when the last view of it dies, and the next turn's read reads into it
 	/// (Perceus's reuse, ADR-stream-buffers-v1 D5).
 	pub reads: collections::BTreeSet[i64],
+	/// **A struct literal made in the call that the result borrows**
+	/// (ADR-tether-v1 D24, #3394), by the call's key in `calls`: the struct's
+	/// name and the literal's node. A struct that holds a view cannot go into a
+	/// keep, which takes only values of their own, so the emitter binds it in
+	/// a slot of the caller beside the keep, which lives as long as the
+	/// result, as `let n = Node { .. }; again(n)` does. By the literal's
+	/// node, since a second call of the callee in the statement shares the
+	/// key (#678) and needs a slot of its own.
+	pub made_structs: collections::BTreeMap[i64, ((i64, String), String)],
 	/// **The count the function's keeps are counted with** (ADR-tether-v1
 	/// D28, #2892): plain where the sharing analysis proved that no view and
 	/// no handle of them reaches another thread, atomic everywhere else - one
@@ -360,6 +369,9 @@ struct BufferWalk {
 	/// **Every `send` of a stream's item on a channel** (ADR-stream-buffers-v1
 	/// D2's third row): the loop's `for`, the sending end, the statement and
 	/// its place, each one, since each is held by the chunk's keep.
+	/// The struct literals made in a call the result borrows (#3394), as
+	/// `BufferPlan.made_structs`.
+	made_structs: collections::BTreeMap[i64, ((i64, String), String)],
 	stream_sends: Vec[(i64, String, i64, Span)],
 	/// The `let`s whose buffer is a whole file read (`fs::read_to_string`),
 	/// which a buffer freed before can be read into (#2859).
@@ -694,6 +706,7 @@ fn joined_plan(found: BufferPlan, mut plan: BufferPlan) {
 		}
 	}
 	plan.reads.extend(found.reads)
+	plan.made_structs.extend(found.made_structs)
 }
 
 /// **The statements of a keep that carries a count** (ADR-tether-v1 D28): a
@@ -2156,6 +2169,7 @@ fn walked_body(
 		stream_gathers: [],
 		stream_sends: [],
 		reads: collections::BTreeSet(),
+		made_structs: collections::BTreeMap(),
 	}
 	open_scope(walk)
 	for arg in args {
@@ -3428,7 +3442,10 @@ fn copies_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 		Expr::LitStr { .. } => true,
 		Expr::LitInterpolated { .. } => true,
 		Expr::Variable(name, _) => text_local(ask.names.resolve(name), ask, walk),
-		Expr::MethodCall { receiver, method, .. } => match buffers_a_trim(ask.names.resolve(method), ask) {
+		Expr::MethodCall { receiver, method, .. } => match buffers_a_trim(
+			ask.names.resolve(method),
+			ask,
+		) {
 			true => copies_text(receiver, ask, walk),
 			false => false,
 		},
@@ -3451,7 +3468,10 @@ fn copies_an_element_of_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref B
 				else => false,
 			},
 		},
-		Expr::MethodCall { receiver: inner, method, .. } => match buffers_a_trim(ask.names.resolve(method), ask) {
+		Expr::MethodCall { receiver: inner, method, .. } => match buffers_a_trim(
+			ask.names.resolve(method),
+			ask,
+		) {
 			true => copies_an_element_of_text(inner, ask, walk),
 			false => false,
 		},
@@ -3485,7 +3505,9 @@ fn buffers_a_trim(method: ref String, ask: ref BufferAsk) -> bool {
 	let signature = contract.signature ?? return false
 	let result: Ty = signature.result?.clone() ?? return false
 	let a_text_view = match result {
-		Ty::Named { name, args, view } => view && args.len() == 0 && (name == "String" || name == "str"),
+		Ty::Named { name, args, view } => view
+			&& args.len() == 0
+			&& (name == "String" || name == "str"),
 		else => false,
 	}
 	return a_text_view && contract.borrows.contains("self")
@@ -3501,7 +3523,10 @@ fn clones_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 		Expr::Coalesce { value, fallback, .. } => clones_text(value, ask, walk)
 			|| clones_text(fallback, ask, walk),
 		// `(opt ?? "").trim()`, and a copy of one.
-		Expr::MethodCall { receiver: inner, method, .. } => match buffers_a_trim(ask.names.resolve(method), ask) {
+		Expr::MethodCall { receiver: inner, method, .. } => match buffers_a_trim(
+			ask.names.resolve(method),
+			ask,
+		) {
 			true => clones_text(inner, ask, walk),
 			false => false,
 		},
@@ -5086,7 +5111,10 @@ fn made_arguments(
 	stored_arguments(contract, named, args, each, ask, unaliased, walk)
 	let signature = contract.signature ?? return
 	let result = signature.result ?? return
-	if !a_result_of_views(result, ask) {
+	// **A text result that may borrow** (`EitherText`, #3394) borrows a
+	// struct literal made in the call as a view result does.
+	let views = a_result_of_views(result, ask)
+	if !views && !contract.mixed.contains("<result>") {
 		return
 	}
 	let copying: Vec[ref Ledger] = [ask.own, ask.library]
@@ -5096,6 +5124,17 @@ fn made_arguments(
 			continue
 		}
 		let id = (walk.statement, f"{named}#{k}")
+		match args[k] {
+			Expr::StructLit { name, .. } => note_made_struct(
+				id.clone(),
+				ask.names.resolve(name),
+				node_key(args[k]),
+				walk,
+			),
+			else => if !views {
+				continue
+			},
+		}
 		if !walk.sources.contains_key(id) {
 			let source = Source::Argument {
 				at: walk.statement,
@@ -5107,6 +5146,11 @@ fn made_arguments(
 		}
 		out.insert(id)
 	}
+}
+
+// A struct literal made in the call `id` keys (#3394), by its node.
+fn note_made_struct(id: (i64, String), name: ref String, node: i64, mut walk: BufferWalk) {
+	walk.made_structs.insert(node, (id, name.clone()))
 }
 
 /// **A grammar entry's input is lent** (Part II 10.6, #2496): the parse
@@ -5452,6 +5496,7 @@ fn decide(key: String, body: ref Block, walk: ref BufferWalk, ask: ref BufferAsk
 		reput_places: collections::BTreeMap(),
 		streams: [],
 		reads: collections::BTreeSet(),
+		made_structs: walk.made_structs.clone(),
 		count: Count::Atomic,
 		count_why: null,
 	}
