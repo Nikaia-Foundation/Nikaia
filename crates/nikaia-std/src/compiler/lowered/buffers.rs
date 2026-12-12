@@ -1909,13 +1909,7 @@ pub(crate) fn struct_made_by(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
         _ => return None,
     };
     let found = match *nikaia_std::index::get(&ask.own.types, &name) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, &name) { Some(__nikaia_value) => __nikaia_value, None => return None } };
-    for field in found.fields.iter() {
-        let text = match &field.ty {
-            Ty::Named { name, .. } => a_viewed_buffer(name),
-            _ => false,
-        };
-        if text { return Some(name); }
-    }
+    for field in found.fields.iter() { if text_of_a_field(&field.ty).is_some() { return Some(name); } }
     None
 }
 
@@ -1927,13 +1921,7 @@ pub(crate) fn struct_made_here(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_,
     let result = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false };
     if a_struct_of_views(&result, ask) { return None; }
     let found = match *nikaia_std::index::get(&ask.own.types, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    for field in found.fields.iter() {
-        let text = match &field.ty {
-            Ty::Named { name, .. } => a_viewed_buffer(name),
-            _ => false,
-        };
-        if text { return Some(name); }
-    }
+    for field in found.fields.iter() { if text_of_a_field(&field.ty).is_some() { return Some(name); } }
     None
 }
 
@@ -1947,10 +1935,7 @@ pub(crate) fn text_field_of_a_call(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_,
     for one in found.fields.iter() {
         if AsRef::<str>::as_ref(&(one.name)) == AsRef::<str>::as_ref(&(field)) {
             return match &one.ty {
-                Ty::Named { name, .. } => match a_viewed_buffer(name) {
-                    true => Some(nikaia_std::block::Text::from(name.to_string())),
-                    false => None,
-                },
+                Ty::Named { .. } => text_of_a_field(&one.ty),
                 _ => None,
             };
         }
@@ -1967,16 +1952,24 @@ pub(crate) fn held_text_field(base: &Expr, field: &str, ask: &BufferAsk<'_, '_, 
     let found = match *nikaia_std::index::get(&ask.own.types, held) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, held) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     for one in found.fields.iter() {
         if one.name == field {
-            return match &one.ty {
-                Ty::Named { name, .. } => match a_viewed_buffer(name) {
-                    true => Some(local.at),
-                    false => None,
-                },
-                _ => None,
+            return match text_of_a_field(&one.ty) {
+                None => None,
+                _ => Some(local.at),
             };
         }
     }
     None
+}
+
+pub(crate) fn text_of_a_field(ty: &Ty) -> Option<String> {
+    match ty {
+        Ty::Named { name, .. } => match a_viewed_buffer(name) {
+            true => Some(nikaia_std::block::Text::from(name.to_string())),
+            false => None,
+        },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); text_of_a_field(inner) },
+        _ => None,
+    }
 }
 
 pub(crate) fn a_viewed_buffer(ty: &str) -> bool {
@@ -2688,18 +2681,20 @@ pub(crate) fn plain_pieces(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, 
 
 pub(crate) fn lent_origins(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, walk: &mut BufferWalk) -> collections::BTreeSet<(i64, String)> {
     let mut out = origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
-    match expr {
-        Expr::Field { base, name, .. } => {
-            let base = nikaia_std::boxed::open(base); let name = *name;
-            let held = held_text_field(base, ask.names.resolve(name), ask, &walk);
-            if held.is_some() {
-                let no_callee: String = String::from("");
-                out.insert((nikaia_std::index::or(held, || 0), no_callee));
-            }
-        },
-        _ => { },
+    let held = lent_text_field(expr, ask, &walk);
+    if held.is_some() {
+        let no_callee: String = String::from("");
+        out.insert((nikaia_std::index::or(held, || 0), no_callee));
     }
     out
+}
+
+pub(crate) fn lent_text_field(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<i64> {
+    match expr {
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; held_text_field(base, ask.names.resolve(name), ask, walk) },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); lent_text_field(value, ask, walk) },
+        _ => None,
+    }
 }
 
 pub(crate) fn held_whole(arg: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<(i64, String)> {
