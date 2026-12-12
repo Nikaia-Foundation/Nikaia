@@ -2,6 +2,7 @@
 
 **Status:** Accepted
 **Date:** November 29, 2026 (the consolidation, #1790; the decisions themselves October 3 to November 8, 2026)
+**Words:** since D15 (2026-12-12) the setting is `[build] checks` / `--checks`, its names `proven-bounds-checks` and `proven-overflow-checks`, its levels `remove` (the default) and `keep`. D1-D14 keep the words of their day: read `remove-bounds-checks:on` as `proven-bounds-checks:remove`, `:off` as `:keep`, and the same for overflow.
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decision was reached
 **Answers:** [ADR-269](adr-269.md) §6's open question for two of the checks
 nobody writes - *whether a proved check is not emitted* - for an index out of

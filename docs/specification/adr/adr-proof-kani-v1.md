@@ -194,7 +194,7 @@ the mode still builds with `cargo build`.
 ### D7 — one run on `main`, once a day: the suite at `off`, then Kani
 
 *Changed by the owner (2026-12-11): once a day when `main` moved, not on each
-commit `main` is moved to; and the first leg builds the programs at `off`
+commit `main` is moved to; and the first leg builds the programs at `keep`
 (ADR-prover-checks-v1 D14) instead of with Rust's debug assertions, since a
 property of Nikaia does not hang on a flag of Rust.*
 
@@ -204,7 +204,7 @@ never in front of the CI that moves `main`. Neither a push nor `promote`
 starts it. It has two legs:
 
 1. **Proofs checked**: the suite, with the programs of `tests/compiler`
-   built at `remove-bounds-checks:off,remove-overflow-checks:off`, where every
+   built at `proven-bounds-checks:keep,proven-overflow-checks:keep`, where every
    check the walk proved runs and one that fails names the proof
    (ADR-prover-checks-v1 D14). ADR-002 D5 stands: no run turns debug
    assertions on.

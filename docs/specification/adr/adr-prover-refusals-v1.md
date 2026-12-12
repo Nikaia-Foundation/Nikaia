@@ -117,7 +117,7 @@ whatever `remove-*-checks` says. A divisor that is a constant zero stays
 ### D4 — No setting drops the check.
 
 The check that a divisor is not zero stays in the machine code, proved or
-not. Whether `remove-overflow-checks` may also drop a proved one is not part
+not. Whether `proven-overflow-checks:remove` may also drop a proved one is not part
 of this decision; it is a question of speed and is asked with a measurement.
 
 ### D5 — A package can refuse every index, overflow and division the compiler does not prove: `unproved-checks = "error"` (supervisor, 2026-11-09).
@@ -291,5 +291,5 @@ case.
 
 ## 7. What this does not decide
 
-* Whether `remove-overflow-checks` may also drop a proved divisor check (D4):
+* Whether `proven-overflow-checks:remove` may also drop a proved divisor check (D4):
   a question of speed, asked with a measurement.

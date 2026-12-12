@@ -186,7 +186,7 @@ let digits = (w & keep) << (28 - dot)      // 0 <= 28 - dot < 64: no check
 
 A shift whose count is not a literal, `x << k` and `x >> k`, asks
 `0 <= k < w`, `w` the width of `x`'s type, as an index asks `0 <= i < len`.
-Where the walk proves it, `remove-overflow-checks:on` writes the shift without
+Where the walk proves it, `proven-overflow-checks:remove` writes the shift without
 its check; where it does not, the shift is checked as Part I says, and a
 count it shows outside is an error as [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D1 says.
 
