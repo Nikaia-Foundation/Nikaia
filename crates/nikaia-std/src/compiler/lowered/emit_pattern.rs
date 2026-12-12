@@ -169,8 +169,8 @@ impl EmitState {
                     match &unsafe { nikaia_std::proven::read(&parts, (1) as usize) }.node {
                         Pattern::Guard { cond, .. } => {
                             for label in walk.grammar_labels.iter() { if *label != x && emit_mentions(world, cond, label) { return Ok(false); } }
-                            #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-                            let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+                            #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                            let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                             for i in 0..walk.grammar_value_names.len() as i64 {
                                 let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&walk.grammar_value_names, (i) as usize) }).to_string());
                                 if name != x && emit_mentions(world, cond, &name) {
@@ -349,7 +349,7 @@ impl EmitState {
         let raw_any = walk.grammar_raw && called == "any" && args.is_empty();
         out.push(&if raw_any { String::from("byte") } else { nikaia_std::block::Text::from(called.to_string()) });
         if !generics.is_empty() {
-            let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             params.reserve(generics.iter().size_hint().0); for g in generics.iter() { params.push(host.ty_named(walk, g)?); }
             out.push(&format!("<{}>", nikaia_std::block::Text::from(params.join(", "))));
         }
@@ -404,7 +404,7 @@ pub(crate) fn emit_label_names(world: &EmitWorld<'_, '_, '_, '_>, pattern: &Patt
 }
 
 pub(crate) fn emit_scan_function(grammar_name: &str, at: i64, params: &str, x: &str, cond: &str) -> String {
-    #[allow(unused_mut)] let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let taken = if !params.is_empty() { format!(", {}", params) } else { String::from("") }; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     out.push(String::from("#[allow(non_snake_case, dead_code, unused_variables)]\n#[inline]\n"));
     out.push(format!("fn __nikaia_scan_{}_{}<B, C>(i: &mut ::winnow_grammar::rt::InputOf<B, C>{}) -> ::core::result::Result<(), ::winnow_grammar::ParseError>\n", grammar_name, at, taken));

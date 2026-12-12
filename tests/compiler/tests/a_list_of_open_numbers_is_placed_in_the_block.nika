@@ -1,6 +1,6 @@
 // **A list written in number literals is placed in the task's block**
 // (ADR-327 D9, #2349): `let mut w = [4, 5]` that stays in its function
-// (`push`, `len`, a `for` over it) is built with `Place::Block`, as a list
+// (`push`, `len`, a `for` over it) is built with `place::Block`, as a list
 // of `f64` literals already was. Its elements are open numbers, `Unknown`
 // to the checker until their uses type them, and still no views.
 use std::env
@@ -20,7 +20,7 @@ fn main() throws {
     let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
     if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
     let rust = fs::read_to_string("p.rs", tmp)
-    println(f"placed in the block: {rust.split("List::from_array_in([4, 5], nikaia_std::block::Place::Block)").count() - 1}")
+    println(f"placed in the block: {rust.split("List::from_array_in([4, 5], nikaia_std::block::place::Block)").count() - 1}")
     println(f"handed to a call, outside: {rust.split("vec![1, 2]").count() - 1}")
     let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
     println(ran.stdout.trim())

@@ -508,7 +508,7 @@ pub(crate) fn nothing_declares(name: &str, known: &collections::BTreeSet<String>
 pub(crate) fn nothing_in_its_module(name: &str, known: &collections::BTreeSet<String>, span: &Span, out: &mut Vec<Finding>) {
     let module = before_last_segment(name);
     if module == "meta" || !known.contains(nikaia_std::index::as_text(&(format!("{}::", module)))) { return; }
-    #[allow(unused_mut)] let mut offered: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut offered: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let prefix = format!("{}::", module); #[allow(unused_mut, clippy::redundant_locals)] let mut offered = offered;
     for key in known.iter() {
         if key.starts_with(AsRef::<str>::as_ref(&prefix)) && (key.len() as i64) > prefix.len() as i64 {

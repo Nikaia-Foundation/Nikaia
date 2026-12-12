@@ -78,8 +78,8 @@ pub(crate) fn emit_call_word_scalar(c: scalar) -> bool { c == '_' || c.is_alphan
 pub(crate) fn emit_call_bound_checks(names: &[String], hoisted: &[i64], checks: &[PreconditionCheck], receiver: Option<&str>) -> String {
     let mut first: i64 = 0;
     if receiver.is_some() { first = 1; }
-    #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
+    #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
     for k in hoisted.iter() {
         let k = nikaia_std::num::value(k);
         let at = k + first;
@@ -115,7 +115,7 @@ pub(crate) fn emit_call_claim_held(claim: &FactClaim) -> bool {
 pub(crate) fn emit_call_owner(function: &str) -> Option<String> {
     let parts: Vec<&str> = function.split("::").collect::<Vec<_>>();
     if parts.len() < 2 { return None; }
-    let mut owner: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
+    let mut owner: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
     let mut n: i64 = 0;
     for part in parts.iter() {
         let part = *part;
@@ -441,12 +441,12 @@ pub(crate) fn emit_list_loop_head(stride: bool) -> (&'static str, &'static str, 
 }
 
 pub(crate) fn emit_stream_enum(count: i64) -> String {
-    #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    #[allow(unused_mut)] let mut variants: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-    #[allow(unused_mut)] let mut nexts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants;
-    #[allow(unused_mut)] let mut lends: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants; #[allow(unused_mut, clippy::redundant_locals)] let mut nexts = nexts;
-    #[allow(unused_mut)] let mut stepped: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants; #[allow(unused_mut, clippy::redundant_locals)] let mut nexts = nexts; #[allow(unused_mut, clippy::redundant_locals)] let mut lends = lends;
-    #[allow(unused_mut)] let mut lent: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants; #[allow(unused_mut, clippy::redundant_locals)] let mut nexts = nexts; #[allow(unused_mut, clippy::redundant_locals)] let mut lends = lends; #[allow(unused_mut, clippy::redundant_locals)] let mut stepped = stepped;
+    #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut variants: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+    #[allow(unused_mut)] let mut nexts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants;
+    #[allow(unused_mut)] let mut lends: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants; #[allow(unused_mut, clippy::redundant_locals)] let mut nexts = nexts;
+    #[allow(unused_mut)] let mut stepped: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants; #[allow(unused_mut, clippy::redundant_locals)] let mut nexts = nexts; #[allow(unused_mut, clippy::redundant_locals)] let mut lends = lends;
+    #[allow(unused_mut)] let mut lent: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants; #[allow(unused_mut, clippy::redundant_locals)] let mut nexts = nexts; #[allow(unused_mut, clippy::redundant_locals)] let mut lends = lends; #[allow(unused_mut, clippy::redundant_locals)] let mut stepped = stepped;
     for at in 0..count {
         params.push(format!("T{}", at));
         variants.push(format!("V{}(T{})", at, at));
@@ -558,7 +558,7 @@ impl EmitState {
     }
     pub(crate) fn emit_call_hoisted(&self, world: &EmitWorld<'_, '_, '_, '_>, function: &str, func: &Expr, args: &[Expr]) -> Vec<i64> {
         let callee = self.emit_call_callee(world, func);
-        let mut lent: Vec<bool> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut lent: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut at: i64 = 0;
         lent.reserve(args.iter().size_hint().0); for arg in args.iter() {
             lent.push(self.facts.mut_args.contains(&node_key(arg)) || self.changes_at(&callee, at));
@@ -668,7 +668,7 @@ impl EmitState {
         }
         let callee = self.emit_call_checked_callee(world, func);
         if callee.is_some() {
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve(args.iter().size_hint().0); for arg in args.iter() { written.push(host.written(arg)); }
             let key = (nikaia_std::index::or(callee, || "".into()), nikaia_std::block::Text::from(written.join(", ")));
             if self.facts.reaches.contains_key(&key) {
@@ -985,7 +985,7 @@ impl EmitState {
                 let mut pieces = false;
                 let mut streamed = false;
                 let mut stream_item: String = String::from("");
-                let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 let contract = self.own_contracts.functions.get(nikaia_std::index::as_text(&(format!("{}{}::{}", package, book, rule))));
                 if contract.is_some() {
                     let held = match contract { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
@@ -1415,11 +1415,11 @@ impl EmitState {
             out.push(").ok()");
             return Ok(());
         }
-        let mut witness: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut witness: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if name == "set" && self.facts.witnessed_sets.contains(&flow.statement) { witness = emit_call_option_named(world, config, "after"); }
         let mut limit: Vec<Expr> = vec![];
         if name == "join" && args.is_empty() { limit = emit_call_option_named(world, config, "within"); }
-        let mut deadline: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut deadline: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if name == "read" && args.is_empty() && nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &on_node) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -2154,7 +2154,7 @@ impl EmitState {
         let first = emit_list_cursor_steps(world, &steps).2;
         let mut last = steps.len() as i64;
         let mut counted: Option<Expr> = None;
-        let mut less: Vec<(Expr, Option<String>)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut less: Vec<(Expr, Option<String>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if name == "count" {
             let mut at = steps.len() as i64;
             while at > first && emit_list_step_name(world, unsafe { nikaia_std::proven::read(&steps, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }) == "skip" { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
@@ -2609,7 +2609,7 @@ impl EmitState {
     }
     pub(crate) fn emit_stream_variants(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, values: &[Expr]) -> bool {
         if values.len() < 2 { return false; }
-        let mut receivers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut receivers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for value in values.iter() {
             let mut steps: Vec<(Expr, String, Vec<Expr>)> = vec![];
             if self.emit_stream_value_steps(world, value, &mut steps).is_none() { return false; }
@@ -2682,12 +2682,12 @@ impl EmitState {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); emit_chain_streams(world, func) },
             _ => false,
         };
-        #[allow(unused_mut)] let mut fields: Vec<String> = nikaia_std::block::List::from_array_in([String::from("__nikaia_sequence: nikaia_std::io::Lines")], nikaia_std::block::Place::Block);
-        #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::List::from_array_in([String::from("__nikaia_sequence: nikaia_std::io::Lines")], nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields;
-        #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::List::from_array_in([String::from("__nikaia_sequence")], nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-        #[allow(unused_mut)] let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-        #[allow(unused_mut)] let mut bounds: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics;
-        #[allow(unused_mut)] let mut phantoms: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
+        #[allow(unused_mut)] let mut fields: Vec<String> = nikaia_std::block::List::from_array_in([String::from("__nikaia_sequence: nikaia_std::io::Lines")], nikaia_std::block::place::Block);
+        #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::List::from_array_in([String::from("__nikaia_sequence: nikaia_std::io::Lines")], nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields;
+        #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::List::from_array_in([String::from("__nikaia_sequence")], nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+        #[allow(unused_mut)] let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+        #[allow(unused_mut)] let mut bounds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics;
+        #[allow(unused_mut)] let mut phantoms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
         let mut still = true;
         let mut item = String::from("nikaia_std::block::Text"); #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut phantoms = phantoms;
         let mut error = "nikaia_std::io::IoError"; #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut phantoms = phantoms;
@@ -2811,7 +2811,7 @@ impl EmitState {
                 }
             }
         }
-        #[allow(unused_mut)] let mut inits: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+        #[allow(unused_mut)] let mut inits: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         inits.reserve(names.iter().size_hint().0); for n in names.iter() { inits.push(nikaia_std::block::Text::from(n.to_string())); }
         inits.reserve(phantoms.iter().size_hint().0); for n in phantoms.iter() { inits.push(format!("{}: ::core::marker::PhantomData", n)); }
         let shape = if generics.is_empty() { String::from("") } else { format!("<{}>", nikaia_std::block::Text::from(generics.join(", "))) }; #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut inits = inits;
@@ -3106,7 +3106,7 @@ impl EmitState {
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let mut unit: &'static str = "";
-        let mut count: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut count: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if !emit_call_option_named(world, config, "scalars").is_empty() {
             unit = "scalars";
             count = emit_call_option_named(world, config, "scalars");
@@ -3259,7 +3259,7 @@ impl EmitState {
             out.push(&format!(", {}::{} {{ .. }})", owner, written));
             return Ok(());
         }
-        let wanted: Vec<String> = nikaia_std::block::List::from_array_in([String::from("attribute"), String::from("attributes")], nikaia_std::block::Place::Block);
+        let wanted: Vec<String> = nikaia_std::block::List::from_array_in([String::from("attribute"), String::from("attributes")], nikaia_std::block::place::Block);
         for each in wanted.iter() {
             let field = walk.reflected(world, receiver, method, each);
             let owner = walk.specialised_to();

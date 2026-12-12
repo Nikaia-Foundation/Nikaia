@@ -156,7 +156,7 @@ impl EmitState {
                     match &variant.fields {
                         VariantFields::Unit => { out.push(&format!("    {},\n", vname)); },
                         VariantFields::Tuple(types) => {
-                            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+                            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                             let mut i: i64 = 0;
                             parts.reserve(types.iter().size_hint().0); for t in types.iter() {
                                 let member = boxed_member(&owner, i, "");
@@ -167,7 +167,7 @@ impl EmitState {
                             out.push(&format!("    {}({}),\n", vname, nikaia_std::block::Text::from(parts.join(", "))));
                         },
                         VariantFields::Named(fields) => {
-                            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+                            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                             parts.reserve(fields.iter().size_hint().0); for f in fields.iter() {
                                 let member = boxed_member(&owner, -1, &emit_text(world, f.name));
                                 let lowered = self.emit_item_ty(world, walk, host, &f.ty, &EmitLifetimes::Named);
@@ -179,15 +179,15 @@ impl EmitState {
                 }
                 out.push("}\n");
                 if !self.is_std && !variants.is_empty() {
-                    let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                    let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     for variant in variants.iter() {
                         let _nikaia_turn = nikaia_std::block::Turn::start();
                         let vname = escaped_name(&emit_text(world, variant.name));
                         match &variant.fields {
                             VariantFields::Unit => { arms.push(format!("Self::{} => 0", vname)); },
                             VariantFields::Tuple(types) => {
-                                #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
-                                let mut walked: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
+                                #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                                let mut walked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
                                 for i in 0..types.len() as i64 {
                                     bound.push(format!("f{}", i));
                                     walked.push(format!(" + nikaia_std::__nikaia_deep_size!(*f{})", i));
@@ -195,8 +195,8 @@ impl EmitState {
                                 arms.push(format!("Self::{}({}) => 0{}", vname, nikaia_std::block::Text::from(bound.join(", ")), nikaia_std::block::Text::from(walked.join(""))));
                             },
                             VariantFields::Named(fields) => {
-                                #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
-                                let mut walked: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
+                                #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                                let mut walked: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
                                 for f in fields.iter() {
                                     let n = escaped_name(&emit_text(world, f.name));
                                     walked.push(format!(" + nikaia_std::__nikaia_deep_size!(*{})", n));
@@ -271,7 +271,7 @@ impl EmitState {
                     let declares = emit_angled(&emit_seeds_declared(0, hidden, false));
                     let applied = emit_angled(&emit_seeds_applied(0, hidden));
                     let me = escaped_name(&text);
-                    #[allow(unused_mut)] let mut same: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                    #[allow(unused_mut)] let mut same: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     same.reserve(fields.iter().size_hint().0); for f in fields.iter() {
                         let n = escaped_name(&emit_text(world, f.name));
                         same.push(format!("self.{} == other.{}", n, n));
@@ -330,7 +330,7 @@ impl EmitState {
             },
             Item::Import { path, alias } => {
                 let alias = *alias;
-                let mut segments: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut segments: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 segments.reserve(path.iter().size_hint().0); for s in path.iter() {
                     let s = *s;
                     segments.push(emit_text(world, s));
@@ -537,7 +537,7 @@ impl EmitState {
     pub(crate) fn emit_trait_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, trait_name: &str, method: &TraitMethod, is_sync: bool, foreign: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         walk.floor = true;
         let key = format!("{}::{}", trait_name, emit_text(world, method.name));
-        #[allow(unused_mut)] let mut from_names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut from_names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if !foreign {
             from_names.reserve(method.ret_from.iter().size_hint().0); for source in method.ret_from.iter() {
                 let source = *source;
@@ -545,7 +545,7 @@ impl EmitState {
             }
         }
         let mut shares_a_lifetime = false;
-        #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut from_names = from_names;
+        #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut from_names = from_names;
         let mut at: i64 = 0;
         if method.receiver.is_some() {
             let mut receiver = emit_item_receiver(Option::as_ref(&method.receiver));
@@ -666,7 +666,7 @@ impl EmitState {
         self.emit_trait_method(world, walk, &mut written, host, trait_name, declared, declared.is_sync, false)?;
         let trimmed = written.buf.trim_end();
         let signature = nikaia_std::block::Text::from(nikaia_std::index::or(trimmed.strip_suffix(';'), || std::convert::AsRef::<str>::as_ref(trimmed)).to_string());
-        #[allow(unused_mut)] let mut passed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        #[allow(unused_mut)] let mut passed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if declared.receiver.is_some() { passed.push(String::from("self")); }
         passed.reserve(declared.args.iter().size_hint().0); for a in declared.args.iter() { passed.push(escaped_name(&emit_text(world, a.name))); }
         passed.reserve(declared.config.iter().size_hint().0); for o in declared.config.iter() { passed.push(escaped_name(&emit_text(world, o.name))); }
@@ -695,7 +695,7 @@ pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_>, own: &
 
 pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, String)], vis: &str, borrowing: &collections::BTreeSet<String>) -> String {
     let count = if lifetimes > 0 { lifetimes } else { 1 };
-    #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut kept: Vec<&'static str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut own = own;
     let mut k: i64 = 0;
     while k < count {
@@ -703,7 +703,7 @@ pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, St
         kept.push("'k");
         k += 1;
     }
-    #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve(fields.iter().size_hint().0); for (field, ty) in fields.iter() {
         let mut plain = nikaia_std::block::Text::from(ty.to_string());
         let mut n: i64 = 1;
@@ -774,7 +774,7 @@ pub(crate) fn emit_item_copied_all(gathered: &[EmitCopied]) -> String {
             }
         }
     }
-    let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for one in gathered.iter() { if copyable.contains(nikaia_std::index::as_text(&one.name)) { out.push(emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, if one.public { "pub " } else { "" }, &copyable)); } }
     nikaia_std::block::Text::from(out.join("\n"))
 }

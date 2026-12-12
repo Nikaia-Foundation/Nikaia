@@ -1310,6 +1310,7 @@ impl EmitState {
 			return
 		}
 		let mut kept_here = false
+		let mut slotted = String()
 		let mut lent_whole = false
 		let mut unwalked = false
 		if pointer == 0 {
@@ -1337,7 +1338,25 @@ impl EmitState {
 							} else {
 								""
 							}
-							if lend && keep != "" {
+							// **A struct of views made in the call** goes into a slot
+							// beside the statement, not the keep (#3394).
+							let slot = if keep != "" {
+								self.argument_slot(
+									walk,
+									scope.function,
+									flow.statement,
+									callee,
+									i,
+									node,
+								)
+									?? ""
+							} else {
+								""
+							}
+							if slot != "" {
+								out.push(f"{{ {slot} = ")
+								slotted.push_str(slot)
+							} else if lend && keep != "" {
 								// Text of its own lent as a view (#1498): `&(k).put(t).as_str()`.
 								if self.facts.lent_text_views.contains(node) {
 									out.push("&")
@@ -1456,6 +1475,9 @@ impl EmitState {
 		}
 		if kept_here {
 			out.push(")")
+		}
+		if slotted != "" {
+			out.push(f"; &{slotted} }}")
 		}
 		// **Text of its own lent where a type variable holds a view of text**
 		// (ADR-views-v4 D12, #1498): `&o.as_str()`, the `&str` beside the
@@ -4651,7 +4673,7 @@ impl EmitState {
 				) {
 					return true
 				}
-				out.push(f"nikaia_std::block::list(nikaia_std::block::Place::{place})")
+				out.push(f"nikaia_std::block::list(nikaia_std::block::place::{place})")
 				return true
 			}
 			// **With its room held ahead** (#2114): `String(capacity: n)` in
@@ -4669,7 +4691,7 @@ impl EmitState {
 			) {
 				return true
 			}
-			out.push(f"nikaia_std::block::Text::new_in(nikaia_std::block::Place::{place})")
+			out.push(f"nikaia_std::block::Text::new_in(nikaia_std::block::place::{place})")
 			return true
 		}
 		match func {
@@ -5321,8 +5343,8 @@ impl EmitState {
 		let mut after: String = ")"
 		if placed != null {
 			out.push(f"{placed ?? ""}::with_capacity_in(nikaia_std::count::of(")
-			after = if turned != null { "), nikaia_std::block::Place::Turn)" } else {
-				"), nikaia_std::block::Place::Block)"
+			after = if turned != null { "), nikaia_std::block::place::Turn)" } else {
+				"), nikaia_std::block::place::Block)"
 			}
 		} else if plain != null {
 			out.push(f"{plain ?? ""}::with_capacity(nikaia_std::count::of(")

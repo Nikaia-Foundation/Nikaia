@@ -405,7 +405,7 @@ impl EmitState {
 	/// **unless the use asked for an array** (ADR-152 D4): a fact about the
 	/// literal's *type*, and therefore the checker's to hand over. **A list
 	/// the checker placed in the task's block** (ADR-327 D9,
-	/// `check_core_place_in_block`) is built there: `Place::Block`, from an
+	/// `check_core_place_in_block`) is built there: `place::Block`, from an
 	/// array so that its items take the list's element type.
 	fn emit_core_list_lit[H: EmitHost](
 		ref self,
@@ -432,7 +432,7 @@ impl EmitState {
 			"Block"
 		}
 		if placed && items.len() == 0 {
-			out.push(f"nikaia_std::block::list(nikaia_std::block::Place::{place})")
+			out.push(f"nikaia_std::block::list(nikaia_std::block::place::{place})")
 			return
 		}
 		if placed {
@@ -455,7 +455,7 @@ impl EmitState {
 				out.push(".clone()")
 			}
 		}
-		out.push(if placed { f"], nikaia_std::block::Place::{place})" } else { "]" })
+		out.push(if placed { f"], nikaia_std::block::place::{place})" } else { "]" })
 	}
 
 	/// **`[v; n]`, Rust's own spelling** (ADR-362 D1): `[v; _]` where the use

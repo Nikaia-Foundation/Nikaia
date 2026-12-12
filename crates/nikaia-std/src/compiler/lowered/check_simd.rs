@@ -161,7 +161,7 @@ pub(crate) fn check_simd_constant_indices(world: &CheckWorld<'_, '_, '_, '_, '_,
         Expr::Path(parts, _) => parts,
         _ => return None,
     };
-    let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
         let part = *part;
         written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
@@ -375,7 +375,7 @@ impl CheckState {
                     Expr::Path(parts, _) => parts,
                     _ => return None,
                 };
-                let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
                     let part = *part;
                     written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
@@ -419,7 +419,7 @@ impl CheckState {
             Expr::Path(parts, _) => parts,
             _ => return None,
         };
-        let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
             let part = *part;
             written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));

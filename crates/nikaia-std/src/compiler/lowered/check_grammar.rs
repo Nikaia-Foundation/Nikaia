@@ -697,7 +697,7 @@ pub(crate) fn grammar_streamed_rules(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_reached_from(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, gram: &GrammarDef, start: &str, rules: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(start.to_string())], nikaia_std::block::Place::Block);
+    let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(start.to_string())], nikaia_std::block::place::Block);
     while !todo.is_empty() {
         let next = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         if seen.contains(nikaia_std::index::as_text(&next)) { continue; }
@@ -1167,7 +1167,7 @@ pub(crate) fn grammar_written_atom(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_written_list(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, parts: &[Spanned<Pattern>], between: &str) -> String {
-    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     said.reserve(parts.iter().size_hint().0); for part in parts.iter() { said.push(grammar_written_atom(world, &part.node)); }
     nikaia_std::block::Text::from(said.join(between))
 }

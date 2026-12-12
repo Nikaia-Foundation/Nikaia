@@ -221,7 +221,7 @@ impl EmitState {
         let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
         if parts.len() < 2 { return self.map_name(trusting, name); }
         let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
-        let mut module: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut module: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for at in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { module.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string())); }
         format!("{}::{}", nikaia_std::block::Text::from(module.join("::")), self.map_name(trusting, &last))
     }

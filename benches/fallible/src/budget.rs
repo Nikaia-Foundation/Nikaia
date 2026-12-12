@@ -7,10 +7,10 @@
 //! outside, with the global allocator, so that side counts the handle and the
 //! fallible collections; the tasks' side counts the block.
 
-pub use nikaia_std::block::{enter, extend, full as spent, list, push, Block, List, Place};
+pub use nikaia_std::block::{enter, extend, full as spent, list, push, Block, List};
 
 /// Where the collections here are placed: the running task's block.
-pub const BUDGET: Place = Place::Block;
+pub const BUDGET: nikaia_std::block::place::Block = nikaia_std::block::place::Block;
 
 /// Text, as the bytes of a list that may refuse.
 pub type Text = List<u8>;

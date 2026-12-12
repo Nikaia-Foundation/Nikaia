@@ -330,7 +330,7 @@ pub fn reuses_report(narrated: &collections::BTreeSet<(i64, String)>, source: &s
 }
 
 pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTreeSet<String>, plans: &[BufferPlan], library: &Ledger) -> String {
-    #[allow(unused_mut)] let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if !texts.is_empty() {
         lines.push(String::from("text (declared `String`):\n"));
         lines.reserve(texts.iter().size_hint().0); for line in texts.iter() { lines.push(format!("    {}\n", line)); }
@@ -340,7 +340,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if contract.views.is_empty() || !here.contains(nikaia_std::index::as_text(&key)) { continue; }
         lines.push(format!("{}:\n", key));
-        let mut lent: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut lent: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if contract.signature.is_some() {
             let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut at: i64 = 0;
@@ -375,7 +375,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
     }
     lines.reserve(plans.iter().size_hint().0); for plan in plans.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         said.reserve(plan.puts.iter().size_hint().0); for (at, keep) in plan.puts.iter() {
             let at = nikaia_std::num::value(at);let keep = *keep;
             let name = nikaia_std::index::or(buffer_named(plan, at), || "a buffer".into());
@@ -388,7 +388,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
                 said.push(format!("    {} lives {}\n", an_argument(callee), keep_words(&keep)));
                 continue;
             }
-            #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+            #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let found = handed.get(nikaia_std::index::as_text(&callee)); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
             if found.is_some() {
                 let list = match found { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -420,7 +420,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         lines.reserve(plan.streams.iter().size_hint().0); for one in plan.streams.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let mut counts: String = String::from("counts nothing");
-            let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+            let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             named.reserve(one.counted.iter().size_hint().0); for place in one.counted.iter() { named.push(format!("`{}`", place)); }
             named.reserve(one.channels.iter().size_hint().0); for channel in one.channels.iter() { named.push(format!("the channel `{}` sends on, {} on it and {} its receiver holds", channel.sender, channel.capacity, channel.held)); }
             if !named.is_empty() { counts = format!("counts {}", nikaia_std::block::Text::from(named.join(", "))); }
@@ -461,7 +461,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let words = winnow_grammar::InternerContext::new();
     let items: Vec<Spanned<Item>> = vec![tether_test_fn(&words, "a", "s", true, true, Some("b")), tether_test_fn(&words, "b", "t", false, false, Some("c")), tether_test_fn(&words, "c", "u", false, true, None), tether_test_fn(&words, "p", "v", false, false, Some("q")), tether_test_fn(&words, "q", "w", true, false, Some("p"))];
     let mut own = Ledger::blank();
-    let params = nikaia_std::block::List::from_array_in([("a", "s"), ("b", "t"), ("c", "u"), ("p", "v"), ("q", "w")], nikaia_std::block::Place::Block);
+    let params = nikaia_std::block::List::from_array_in([("a", "s"), ("b", "t"), ("c", "u"), ("p", "v"), ("q", "w")], nikaia_std::block::place::Block);
     for (name, param) in params.iter() {
         let name = *name;let param = *param;
         let mut contract = FnContract::empty();

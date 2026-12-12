@@ -269,9 +269,9 @@ pub(crate) async fn comptime_bundle_recorded<H: ComptimeBundleHost>(flavour: &Co
 pub(crate) async fn comptime_bundle_run_fingerprint<H: ComptimeBundleHost>(host: &H) -> String {
     let mut newest: i64 = 0;
     let mut count = 0;
-    let mut crates = nikaia_std::block::List::from_array_in([host.std_dir()], nikaia_std::block::Place::Block);
+    let mut crates = nikaia_std::block::List::from_array_in([host.std_dir()], nikaia_std::block::place::Block);
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut pending: Vec<fs::Path> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut pending: Vec<fs::Path> = nikaia_std::block::list(nikaia_std::block::place::Block);
     loop {
         let root = match crates.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         if !seen.insert(nikaia_std::fs::path::display(&(root))) { continue; }
@@ -452,9 +452,9 @@ pub(crate) fn comptime_bundle_bundle_dir<H: ComptimeBundleHost>(flavour: &Compti
 }
 
 pub(crate) fn comptime_bundle_stamp_of(dylib: &std::path::Path, rlibs: &[(String, fs::Path)], libdir: &std::path::Path) -> Result<String, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
-    let mut files: Vec<fs::Path> = nikaia_std::block::List::from_array_in([nikaia_std::fs::path::clone(&(dylib))], nikaia_std::block::Place::Block);
+    let mut files: Vec<fs::Path> = nikaia_std::block::List::from_array_in([nikaia_std::fs::path::clone(&(dylib))], nikaia_std::block::place::Block);
     files.reserve(rlibs.iter().size_hint().0); for (_, rlib) in rlibs.iter() { files.push(nikaia_std::fs::path::clone(&(rlib))); }
-    let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     lines.reserve(files.iter().size_hint().0); for file in files.iter() {
         let meta = match fs::metadata(file, &fs::Root::Anywhere) {
             Ok(value) => value,
@@ -472,7 +472,7 @@ pub(crate) fn comptime_bundle_stamp_of(dylib: &std::path::Path, rlibs: &[(String
 }
 
 pub(crate) fn comptime_bundle_cargo_said(messages: &str, stderr: &str) -> String {
-    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for line in cargo_json_lines(messages) {
         if nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&line), "reason")).as_ref()), || "".into()) != "compiler-message" { continue; }
         let message = cargo_json_member(Some(&line), "message");
@@ -489,9 +489,9 @@ pub(crate) fn comptime_bundle_cargo_said(messages: &str, stderr: &str) -> String
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn comptime_bundle_short_of(rlibs: &[(String, fs::Path)]) -> String {
-    let mut found: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut found: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, rlib) in rlibs.iter() { found.push(format!("{}={}", name, nikaia_std::fs::path::display(&(rlib)))); }
-    #[allow(unused_mut)] let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for name in COMPTIME_BUNDLE_NAMED.iter() { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rlibs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { AsRef::<str>::as_ref(&(each.0)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { missing.push(nikaia_std::block::Text::from(name.to_string())); } }
     let named = if found.is_empty() { String::from("none") } else { nikaia_std::block::Text::from(found.join(", ")) }; #[allow(unused_mut, clippy::redundant_locals)] let mut missing = missing;
     format!("cargo built the bundle with {} of the {} libraries it names: {}; missing: {}", rlibs.len() as i64, COMPTIME_BUNDLE_NAMED.len() as i64, named, nikaia_std::block::Text::from(missing.join(", ")))

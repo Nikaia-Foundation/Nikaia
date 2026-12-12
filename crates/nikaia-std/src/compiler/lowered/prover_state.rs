@@ -76,7 +76,7 @@ impl ProverState {
     pub fn fresh() -> ProverState { ProverState { foreign: collections::BTreeMap::new(), preconditions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), unwritten: collections::BTreeMap::new(), known_unwritten: collections::BTreeMap::new(), unstated: collections::BTreeMap::new(), sinks: collections::BTreeMap::new(), known_sinks: collections::BTreeMap::new(), edges: collections::BTreeSet::new(), candidates: collections::BTreeMap::new(), postconditions: collections::BTreeMap::new(), broken: collections::BTreeSet::new(), before_return: collections::BTreeMap::new(), collecting: true, in_test: false, readers: collections::BTreeSet::new(), value_readers: collections::BTreeSet::new(), pinned: collections::BTreeMap::new(), comptime_at: collections::BTreeMap::new(), whole_lets: collections::BTreeMap::new(), typed_lambdas: collections::BTreeMap::new(), unsigned_lists: collections::BTreeSet::new(), zero_divisors: collections::BTreeSet::new(), field_owners: collections::BTreeMap::new(), outside: ProverOutside::nothing(), arithmetic: collections::BTreeMap::new(), divisions: collections::BTreeMap::new(), unfit_numbers: collections::BTreeSet::new(), map_indices: collections::BTreeSet::new(), method_callees: collections::BTreeMap::new(), option_lists: collections::BTreeMap::new(), option_carried: collections::BTreeMap::new(), caught: 0, mut_starts: collections::BTreeMap::new(), mut_proved: collections::BTreeSet::new(), mut_empty: collections::BTreeSet::new(), mut_plans: vec![], mut_plan_at: 0, mut_judge_at: -1, mut_params: collections::BTreeMap::new(), mut_params_built: false, std_properties: collections::BTreeSet::new(), std_ensured: collections::BTreeMap::new(), call_sites: collections::BTreeMap::new(), call_args: collections::BTreeMap::new(), wanted: collections::BTreeSet::new(), not_run: collections::BTreeMap::new(), stopped: collections::BTreeMap::new(), summaries: collections::BTreeMap::new(), summing: vec![], unsummed: false, second_queries: 0, loops_found: collections::BTreeMap::new(), loops_failed: collections::BTreeSet::new(), loop_claims: 0, loop_queries: 0, loops_recorded: collections::BTreeMap::new(), loops_used: collections::BTreeMap::new(), loops_searched: 0, loops_read: 0, loops_unfound: 0, divisor_queries: 0, divisor_notes: collections::BTreeMap::new() } }
     pub fn reaches(&self, from: &str, to: &str) -> bool {
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let mut next: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(from.to_string())], nikaia_std::block::Place::Block);
+        let mut next: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::block::Text::from(from.to_string())], nikaia_std::block::place::Block);
         while !next.is_empty() {
             let f = match next.pop() { Some(__nikaia_value) => __nikaia_value, None => return false };
             if f == to { return true; }
@@ -129,7 +129,7 @@ impl ProverState {
     }
     pub(crate) fn through_loops(&mut self, arena: &mut logic::TermArena, scope: &ProverScope, claim: i64, base: Vec<i64>, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> Option<String> {
         let mut facts = base;
-        let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut pasted = false;
         texts.reserve(scope.loops.iter().size_hint().0); for record in scope.loops.iter() {
             let held = match self.loop_invariant(arena, record, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -761,7 +761,7 @@ pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, re
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let alts = match *nikaia_std::index::get(&scope.summed, bound) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if alts.is_empty() { continue; }
-        let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         whys.reserve(alts.iter().size_hint().0); for alt in alts.iter() { whys.push(nikaia_std::block::Text::from(alt.why.to_string())); }
         let call = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.call.to_string());
         let how = nikaia_std::block::Text::from(whys.join("; "));
@@ -859,7 +859,7 @@ pub(crate) fn property_given(rest: &str, params: &[String], args: &[Expr], words
     let open = match nikaia_std::text::find_first(&rest, &"(") { Some(__nikaia_value) => __nikaia_value, None => return Some(nikaia_std::block::Text::from(rest.to_string())) };
     let inner = match property_inner({ let __nikaia_at = (open.start).byte(); unsafe { nikaia_std::proven::text_from(&rest, __nikaia_at) } }) { Some(__nikaia_value) => __nikaia_value, None => return Some(nikaia_std::block::Text::from(rest.to_string())) };
     if inner.is_empty() { return Some(nikaia_std::block::Text::from(rest.to_string())); }
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for part in inner.split(", ") {
         let mut given = nikaia_std::block::Text::from(part.to_string());
         for j in 0..params.len() as i64 {
@@ -991,7 +991,7 @@ pub(crate) fn outside_note(first: &str, source: Option<&str>) -> String {
 pub(crate) fn outside_help(first: &str, holds: &str) -> String { format!("Check it where it arrives, with a guard the program handles: `throw BadInput({}) if !({})`, or the early `return` that rejects it. After that line, the index is proved.", first, holds) }
 
 pub(crate) fn can_be(values: &collections::BTreeMap<String, i64>) -> String {
-    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     said.reserve(values.iter().size_hint().0); for (name, value) in values.iter() {
         let value = nikaia_std::num::value(value);
         said.push(format!("`{}` can be {}", name, value));

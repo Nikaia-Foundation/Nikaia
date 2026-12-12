@@ -115,7 +115,7 @@ pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &st
     let start = { let __nikaia_at = (opened.start).byte(); unsafe { nikaia_std::proven::text_cut(&rust, 0, __nikaia_at) } }.as_bytes().len() as i64;
     let end = { let __nikaia_at = (close.end).byte(); unsafe { nikaia_std::proven::text_cut(&rust, 0, __nikaia_at) } }.as_bytes().len() as i64;
     let main = cr_main(value_fn, dump, budget, memory);
-    let mut starts: Vec<i64> = nikaia_std::block::List::from_array_in([0], nikaia_std::block::Place::Block);
+    let mut starts: Vec<i64> = nikaia_std::block::List::from_array_in([0], nikaia_std::block::place::Block);
     let mut byte: i64 = 0;
     for c in rust.chars() {
         let code = c as i64;

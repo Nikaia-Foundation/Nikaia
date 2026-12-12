@@ -509,7 +509,7 @@ pub(crate) fn vc_changes_in<'a>(stmt: &'a Stmt, at: &Span, views: &[VcView], ask
             walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, callee), notes: vec![format!("A `mut` parameter lends `{}`, or a part of it, for the whole call, so no argument after it reads it.", root)], help: Some(format!("Read what you need into a name before the call, `let first = {}[0]`, and hand that.", root)), warning: false, labels });
         }
     }
-    let mut changed: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut changed: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for call in calls.iter() {
         if !call.method { continue; }
         let root = match call.root.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -527,7 +527,7 @@ pub(crate) fn vc_changes_in<'a>(stmt: &'a Stmt, at: &Span, views: &[VcView], ask
             if held >= 0 && vc_first_viewing(views, root) < 0 { vc_refuse_by(root, at, views, held, walk); }
         }
     }
-    let mut handed: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut handed: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for call in calls.iter() {
         let callee = match call.callee.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if call.method {
@@ -1244,7 +1244,7 @@ pub(crate) fn vc_refuse_move(root: &str, name: &str, head: &str, refusal: &TierR
         match &view.callee {
             None => { },
             Some(callee) => {
-                let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+                let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 given.reserve(view.shown.iter().size_hint().0); for shown in view.shown.iter() { given.push(if shown == root { format!("{}.{}", name, part) } else { nikaia_std::block::Text::from(shown.to_string()) }); }
                 { use ::core::fmt::Write as _; let _ = help.write_fmt(format_args!(", then `{}({})`", callee, nikaia_std::block::Text::from(given.join(", ")))); };
             },

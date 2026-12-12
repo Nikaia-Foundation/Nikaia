@@ -62,7 +62,7 @@ pub(crate) fn at_or_below(dir: &str, listed: &str) -> bool {
 }
 
 pub(crate) fn path_components(path: &str) -> Option<String> {
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for part in path.split('/') {
         if part.is_empty() || AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&(".")) { continue; }
         if AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&("..")) { return None; }
@@ -145,7 +145,7 @@ pub fn trust_sources(ledger: &mut Ledger, trust: &[String]) {
 
 pub fn trust_lines(trust: &[String]) -> Vec<String> {
     #[allow(unused_mut)] let mut lines: Vec<String> = vec![];
-    let mut dirs: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
+    let mut dirs: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
     for entry in trust.iter() {
         match entry.strip_prefix("files:") {
             Some(dir) => { dirs.push(format!("\"{}\"", dir)); },
@@ -267,7 +267,7 @@ pub(crate) fn sc_expr(function: &str, expr: &Expr, at: i64, names: &winnow_gramm
 }
 
 pub fn mark_trusted(ledger: &mut Ledger, calls: &[SourceCall], file: &str, text: &str, trust: &[String]) {
-    let mut marks: Vec<(String, i64, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut marks: Vec<(String, i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if ledger.functions.contains_key("main") {
         let mut place: i64 = -1000000;
         marks.reserve(trust.iter().size_hint().0); for entry in trust.iter() {

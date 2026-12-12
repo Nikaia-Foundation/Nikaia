@@ -108,7 +108,7 @@ pub fn emit_needs_abort_table(rust: &str, rows: &[(i64, i64, i64)], checks: &[Em
 
 pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths: &[String], sources: &[&str], files: &mut Vec<String>) -> String {
     let starts = emit_needs_line_starts(rust);
-    let mut nika: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut nika: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     nika.reserve(sources.iter().size_hint().0); for source in sources.iter() {
         let source = *source;
         nika.push(emit_needs_line_starts(source));
@@ -154,7 +154,7 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
         }
         places.entry((line, column)).or_insert(nikaia_std::block::Text::from(check.what.to_string()));
     }
-    #[allow(unused_mut)] let mut proofs: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut proofs: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut rows: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut proofs = proofs;
     for ((line, column), what) in places.iter() {
         let line = nikaia_std::num::value(line);let column = nikaia_std::num::value(column);

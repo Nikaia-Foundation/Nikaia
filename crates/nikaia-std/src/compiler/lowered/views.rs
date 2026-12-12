@@ -337,7 +337,7 @@ pub(crate) fn package_view_fields(asked: &Asked<'_, '_, '_>, items: &[Spanned<It
     for (name, described) in asked.own.types.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if out.contains_key(nikaia_std::index::as_text(&name)) || name.contains("::") { continue; }
-        #[allow(unused_mut)] let mut written: Vec<(String, Ty)> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        #[allow(unused_mut)] let mut written: Vec<(String, Ty)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         written.reserve(described.fields.iter().size_hint().0); for field in described.fields.iter() { written.push((nikaia_std::block::Text::from(field.name.to_string()), field.ty.clone())); }
         for variant in described.variants.iter() {
             for i in 0..variant.holds.len() as i64 {
@@ -423,7 +423,7 @@ pub(crate) fn written_type(names: &winnow_grammar::InternerContext, ty: &Type) -
         out.push_str("ref ");
         if ty.is_mut { out.push_str("mut "); }
     } else if ty.is_mut { out.push_str("mut "); }
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve(ty.generics.iter().size_hint().0); for inner in ty.generics.iter() { parts.push(written_type(names, inner)); }
     let joined = nikaia_std::block::Text::from(parts.join(", "));
     if ty.is_tuple {
@@ -929,7 +929,7 @@ pub(crate) fn field_of_param(unit: &Unit, asked: &Asked<'_, '_, '_>, param: winn
 }
 
 pub(crate) fn joined_path(asked: &Asked<'_, '_, '_>, parts: &[winnow_grammar::Symbol]) -> String {
-    let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
         let part = *part;
         written.push(nikaia_std::block::Text::from(asked.names.resolve(part).to_string()));
@@ -2923,7 +2923,7 @@ pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String
             }
         }
     }
-    let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for source in sources.iter() { if reach.contains(nikaia_std::index::as_text(&source)) { named.push(nikaia_std::block::Text::from(source.to_string())); } }
     if trait_name.is_none() || written_from { return; }
     if declared_result.found && !declared_result.view {
@@ -3065,7 +3065,7 @@ pub(crate) fn places_of(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<
                 None => None,
             };
             let mut places = rsrc_none();
-            #[allow(unused_mut)] let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            #[allow(unused_mut)] let mut sources: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut position: i64 = 0;
             if receiver.is_some() {
                 position = 1;
@@ -3133,10 +3133,10 @@ pub(crate) fn rsrc_returns_text(params: &[String], reach: &collections::BTreeSet
         if rsrc_param_of(entry).starts_with('~') { continue; }
         if path.is_empty() { whole.insert(nikaia_std::block::Text::from(entry.to_string())); } else { paths.insert(path); }
     }
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for path in paths.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for param in params.iter() { if whole.contains(nikaia_std::index::as_text(&param)) || reach.contains(nikaia_std::index::as_text(&(format!("{}:{}", path, param)))) { named.push(nikaia_std::block::Text::from(param.to_string())); } }
         if !named.is_empty() {
             let list = nikaia_std::block::Text::from(named.join(" | "));

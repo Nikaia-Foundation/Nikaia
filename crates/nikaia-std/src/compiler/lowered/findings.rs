@@ -15,7 +15,7 @@ pub struct Finding {
 pub fn refusal(code: &str, span: Span, message: String, notes: Vec<String>, help: String) -> Finding { Finding { code: nikaia_std::block::Text::from(code.to_string()), span, message, notes, help: Some(help), warning: false, labels: vec![] } }
 
 pub fn findings_report(findings: &[CheckFinding], source: &str, path: &str) -> String {
-    let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     lines.reserve(findings.iter().size_hint().0); for finding in findings.iter() {
         if finding.severity != CheckSeverity::Warning { continue; }
         let mut end = finding.span.start as i64;

@@ -148,7 +148,7 @@ pub(crate) fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<Projec
 
 pub fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
     let units = host.check_open();
-    let mut digest = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
+    let mut digest = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
     let batch = host.in_a_batch();
     if !batch {
         let ats: Vec<i64> = (nikaia_std::range::span(0, units.len() as i64)).collect::<Vec<_>>();

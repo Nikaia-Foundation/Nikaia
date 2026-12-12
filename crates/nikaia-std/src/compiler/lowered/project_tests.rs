@@ -305,7 +305,7 @@ pub fn project_tests_program_manifest(root: &std::path::Path, file: &ManifestFil
 }
 
 pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &ManifestFile) -> String {
-    let mut table = nikaia_std::block::Text::new_in(nikaia_std::block::Place::Block);
+    let mut table = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
     match &file.name {
         None => { },
         Some(name) => {
@@ -637,9 +637,9 @@ pub(crate) fn project_tests_first_difference(want: &str, got: &str) -> String {
 }
 
 pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[ProgramTest], failed: &[ProjectTestsFailed]) -> Result<i32, std::boxed::Box<dyn std::error::Error>> {
-    #[allow(unused_mut)] let mut moved: Vec<(String, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-    #[allow(unused_mut)] let mut stuck: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved;
-    let mut still: Vec<(String, Vec<i64>, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved; #[allow(unused_mut, clippy::redundant_locals)] let mut stuck = stuck;
+    #[allow(unused_mut)] let mut moved: Vec<(String, Vec<i64>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut stuck: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved;
+    let mut still: Vec<(String, Vec<i64>, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut moved = moved; #[allow(unused_mut, clippy::redundant_locals)] let mut stuck = stuck;
     for program in programs.iter() {
         let issues = project_tests_issues_of(program).await;
         let label = project_tests_program_label(program);
@@ -673,7 +673,7 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
         nikaia_std::io::println(format_args!("\nstill failing, left in tests/known/:"))?;
         for (name, issues, reason) in still.iter() { nikaia_std::io::println(format_args!("  {} ({}): {}", name, project_tests_issues_said(issues), text::escape_control(&nikaia_std::block::Text::from(reason.to_string()))))?; }
     }
-    let mut done: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut done: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, issues) in moved.iter() {
         for issue in issues.iter() {
             let issue = nikaia_std::num::value(issue);
@@ -851,7 +851,7 @@ pub(crate) fn project_tests_lines_outcome<H: ProjectTestsProgramHost>(host: &H, 
     };
     if !out_differs && !err_differs { return Ok(outcome); }
     let listed = host.explained(&vec![String::from("--order-free")], entry, own, main)?.text_lossy();
-    #[allow(unused_mut)] let mut streams: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut streams: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut headers = 0;
     for line in listed.lines() {
         if line.starts_with("--- ") {
@@ -1012,7 +1012,7 @@ pub(crate) async fn project_tests_times_read(file: &std::path::Path) -> collecti
 
 pub async fn project_tests_order(programs: &[ProgramTest], file: &std::path::Path) -> Vec<i64> {
     let times = project_tests_times_read(file).await;
-    let mut keyed: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut keyed: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut k = 0;
     keyed.reserve(programs.iter().size_hint().0); for program in programs.iter() {
         let ms = nikaia_std::index::or(times.get(nikaia_std::index::as_text(&program.name)), || -1);
@@ -1053,7 +1053,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
     let wanted: Vec<ProgramTest> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match programs.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if (wanted.len() as i64) < project_tests_batch_least() { return Ok(found); }
     let manifest = project_tests_program_toml(root, &host.manifest(root)?);
-    let mut chunks: Vec<Vec<ProgramTest>> = nikaia_std::block::List::from_array_in([wanted], nikaia_std::block::Place::Block);
+    let mut chunks: Vec<Vec<ProgramTest>> = nikaia_std::block::List::from_array_in([wanted], nikaia_std::block::place::Block);
     let mut made: i64 = 0;
     while !chunks.is_empty() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -1064,7 +1064,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
         fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, nikaia_std::block::Text::from(manifest.to_string()), false, true).await?;
         project_tests_contracts_copied(root, &nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))).await?;
         fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("project")))), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))), &fs::Root::Anywhere, project_tests_batch_carrier(), false, true).await?;
-        let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         fs::create_dir(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))), &fs::Root::Anywhere, true)?;
         let programs = fs::Root::Dir(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))));
         lines.reserve(chunk.iter().size_hint().0); for program in chunk.iter() {

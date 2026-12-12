@@ -231,7 +231,7 @@ pub async fn describe_own<H: DescribeHost>(root: &std::path::Path, rust_root: &s
 
 pub(crate) async fn describe_qualified_written<H: DescribeHost>(root: &std::path::Path, contracts: &str, host: &H) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let mut pending: Vec<fs::Path> = nikaia_std::block::List::from_array_in([nikaia_std::fs::path::clone(&(root))], nikaia_std::block::Place::Block);
+    let mut pending: Vec<fs::Path> = nikaia_std::block::List::from_array_in([nikaia_std::fs::path::clone(&(root))], nikaia_std::block::place::Block);
     loop {
         let directory = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         let names = match fs::read_dir(&directory, &fs::Root::Anywhere) {

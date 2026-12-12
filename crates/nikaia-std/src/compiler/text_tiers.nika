@@ -8488,6 +8488,24 @@ fn method_kinds(
 	if puts_its_argument(method) && any_still(given) && place_of(receiver, ask, walk) == null {
 		kept_args(args, given, ask, walk)
 	}
+	// **Into a value a method of `std` keeps** (#3401): `tx.send(s)` on a
+	// `channel::Sender[String]` gives `s` away (`keeps = ["value"]`), so a
+	// local of static text handed there is text of its own, as `v.push(s)`
+	// makes it; no position this walk sees declares the channel's element.
+	if !puts_its_argument(method) {
+		let kept = std_kept_arguments(method, of, args.len(), ask)
+		let mut at = 0
+		for arg in args {
+			if at < given.len() && at < kept.len() && kept[at] {
+				if given[at].still {
+					kept_unseen(arg, ask, walk)
+				} else if given[at].lasting {
+					owned_literal_lets(arg, ask, walk)
+				}
+			}
+			at += 1
+		}
+	}
 	// **Into a container that declares its element `String`**.
 	let place = place_of(receiver, ask, walk)
 	if place != null {
@@ -8810,6 +8828,57 @@ fn std_method_views(method: ref String, of: ref String?, ask: ref TierAsk) -> bo
 		any = true
 	}
 	return any
+}
+
+/// **Which arguments every method of `std` by this name keeps** (#3401):
+/// one entry per argument, true where each entry with a receiver (of the
+/// receiver's own type where that is known) keeps that parameter and takes
+/// it by value. A method `std` does not declare keeps none.
+fn std_kept_arguments(
+	method: ref String,
+	of: ref String?,
+	count: i64,
+	ask: ref TierAsk,
+) -> Vec[bool] {
+	let mut kept: Vec[bool] = []
+	let bucket = ask.methods.keys[method] ?? return kept
+	let mut own = String()
+	let mut within = String()
+	if of != null {
+		own = f"{last_segment(of ?? "")}::{method}"
+		within = f"::{own}"
+	}
+	let mut any = false
+	let mut at = 0
+	while at < count {
+		kept.push(true)
+		at += 1
+	}
+	for key in bucket {
+		if own != "" && key != own && !key.ends_with(ref within) {
+			continue
+		}
+		let contract = ask.library.functions[key] ?? continue
+		let signature = contract.signature ?? continue
+		if !signature.takes_a_receiver() {
+			continue
+		}
+		any = true
+		let mut i = 0
+		while i < count {
+			let param = i + 1
+			if param >= signature.params.len()
+				|| !contract.keeps.contains(signature.params[param].0)
+				|| signature.params[param].1.is_a_view() {
+					kept[i] = false
+				}
+			i += 1
+		}
+	}
+	if !any {
+		return []
+	}
+	return kept
 }
 
 // Methods of text whose result is two views of it, in a tuple or an option of

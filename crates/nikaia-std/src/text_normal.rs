@@ -48,6 +48,6 @@ pub trait TextQuoted {
 
 impl TextQuoted for str {
     fn quoted(&self) -> crate::block::Text {
-        crate::block::format(crate::block::Place::Outside, format_args!("{self:?}"))
+        crate::block::format(crate::block::place::Outside, format_args!("{self:?}"))
     }
 }

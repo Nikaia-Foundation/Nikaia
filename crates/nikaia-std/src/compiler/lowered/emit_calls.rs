@@ -8,7 +8,7 @@ pub(crate) fn call_written_name(words: &winnow_grammar::InternerContext, func: &
             return Some(nikaia_std::block::Text::from(words.resolve(name).to_string()));
         },
         Expr::Path(segments, _) => {
-            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
                 let segment = *segment;
                 parts.push(nikaia_std::block::Text::from(words.resolve(segment).to_string()));
@@ -116,7 +116,7 @@ pub(crate) fn call_either_kind(words: &winnow_grammar::InternerContext, items: &
     let mut qualified = false;
     if parts.len() > 1 {
         qualified = true;
-        let mut before: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut before: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for at in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { before.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string())); }
         wanted = nikaia_std::block::Text::from(before.join("::"));
     }

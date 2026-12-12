@@ -320,16 +320,17 @@ impl CheckState {
 	/// (ADR-never-v1 D4): the program's own, or one a ledger describes, by its
 	/// name and not a binding of that name.
 	fn a_never_call(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
-		let called = match expr {
-			Expr::Call { func, .. } => match func {
-				Expr::Variable(name, _) => world.words.resolve(name).clone(),
-				// `process::exit(2)` (ADR-never-v1 D8).
-				Expr::Path(segments, _) => check_core_call_joined(world, segments),
-				else => "",
-			},
-			else => "",
+		let func = match expr {
+			Expr::Call { func, .. } => func,
+			else => return false,
 		}
-		if called == "" || self.lookup(called) != null {
+		// A name, or a path such as `process::exit` (#3594), unaliased.
+		let called = check_core_call_free_callee(world, func) ?? return false
+		let local = match func {
+			Expr::Variable(name, _) => self.lookup(world.words.resolve(name)) != null,
+			else => false,
+		}
+		if called == "" || local {
 			return false
 		}
 		let contract = world.own.functions.get(called) ?? world.library.functions.get(called) ?? return false

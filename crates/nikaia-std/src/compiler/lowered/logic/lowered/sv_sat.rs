@@ -330,8 +330,8 @@ impl SvSat {
     pub(crate) fn analyze(&mut self, conflict: i64) -> SvLearned {
         let current = self.decision_level();
         let mut lits: Vec<u32> = vec![0u32];
-        let mut zero: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut chain: Vec<u32> = nikaia_std::block::List::from_array_in([self.clause_id(conflict)], nikaia_std::block::Place::Block);
+        let mut zero: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut chain: Vec<u32> = nikaia_std::block::List::from_array_in([self.clause_id(conflict)], nikaia_std::block::place::Block);
         let mut path = 0;
         let mut p: u32 = 0u32;
         let mut resolving = false;
@@ -378,7 +378,7 @@ impl SvSat {
             r = unsafe { nikaia_std::proven::sub::<i64>(r, 1) };
         }
         let mut back: i64 = 0;
-        let mut levels: Vec<i64> = nikaia_std::block::List::from_array_in([current], nikaia_std::block::Place::Block);
+        let mut levels: Vec<i64> = nikaia_std::block::List::from_array_in([current], nikaia_std::block::place::Block);
         let mut i: i64 = 1;
         while ((i) as usize) < lits.len() {
             let v = sv_sat_var(*unsafe { nikaia_std::proven::read(&lits, (i) as usize) });
@@ -494,7 +494,7 @@ impl SvSat {
     pub(crate) fn add_lemma(&mut self, lits: &[u32], id: u32) -> i64 {
         if self.refuted { return -1; }
         let mut ordered: Vec<u32> = vec![];
-        let mut falsified: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut falsified: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut holds = false;
         falsified.reserve(lits.iter().size_hint().0); for l in lits.iter() {
             let l = nikaia_std::num::value(l);
@@ -573,7 +573,7 @@ impl SvSat {
     pub(crate) fn reduce(&mut self) {
         self.stats.reductions += 1;
         self.next_reduce = self.stats.conflicts + self.reduce_first + self.stats.reductions * self.reduce_step;
-        let mut keys: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut keys: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         keys.reserve(self.learnts.iter().size_hint().0); for c in self.learnts.iter() {
             let c = nikaia_std::num::value(c);
             let glue = (*nikaia_std::index::get(&self.arena, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c as i64, 1) })) >> 2) as i64;
@@ -762,7 +762,7 @@ pub(crate) fn sv_sat_test_random3(n: u32, m: u32, seed: i64) -> SvQuery {
     while c < m {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut clause: Vec<u32> = vec![];
-        let mut vars: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Turn);
+        let mut vars: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         while vars.len() < 3 {
             state = (state * 1103515245 + 12345) % 2147483648i64;
             let v = u32::try_from(state / 65536 % n as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
@@ -807,7 +807,7 @@ pub(crate) fn sv_sat_test_satisfied(q: &SvQuery, s: &SvSat) -> i64 {
 
 #[inline(always)]
 pub(crate) fn sv_sat_test_lits_text(lits: &[u32]) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve(lits.iter().size_hint().0); for l in lits.iter() {
         let l = nikaia_std::num::value(l);
         let v = l / 2u32;

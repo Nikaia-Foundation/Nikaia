@@ -104,8 +104,8 @@ impl SvAssumes {
     }
     pub(crate) fn assumed(&mut self, steps: &[SvStep], sources: &[SvSrc], multipliers: &[i64]) -> Option<Vec<u32>> {
         self.stamp += 1;
-        let mut lits: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
-        let mut queue: Vec<u32> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut lits: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut queue: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut i: i64 = 0;
         while ((i) as usize) < sources.len() {
             if *nikaia_std::index::get(&multipliers, (i) as usize) != 0 {

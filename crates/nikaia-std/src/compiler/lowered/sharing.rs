@@ -93,10 +93,10 @@ pub(crate) fn every_count_plain(sharing: &mut Sharing) {
         (*decision).why = None;
         (*decision).fallback = None;
     }
-    #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    #[allow(unused_mut)] let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for key in sharing.counts.keys() { keys.push(nikaia_std::block::Text::from(key.to_string())); }
     for key in keys.iter() { sharing.counts.insert(nikaia_std::block::Text::from(key.to_string()), Count::Plain); }
-    let mut functions: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+    let mut functions: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
     for key in sharing.summaries.keys() { functions.push(nikaia_std::block::Text::from(key.to_string())); }
     for function in functions.iter() {
         let classes = nikaia_std::index::or(match *nikaia_std::index::get(&sharing.summaries, function) {
@@ -116,7 +116,7 @@ pub fn sharing_report(sharing: &Sharing) -> String {
     let mut at: String = String::from("");
     let mut atomic: i64 = 0;
     let mut undecided = 0;
-    let mut caught: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut caught: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for decision in sharing.decisions.iter() {
         if at != decision.function {
             out.push_str(&format!("{}:\n", decision.function));
@@ -187,7 +187,7 @@ pub(crate) fn split_slot(key: &str) -> (String, String) {
     let parts: Vec<&str> = key.split("::").collect::<Vec<_>>();
     if parts.len() < 2 { return (String::from(""), nikaia_std::block::Text::from(key.to_string())); }
     let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
-    let mut function: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut function: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for i in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { function.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).to_string())); }
     (nikaia_std::block::Text::from(function.join("::")), name)
 }
@@ -400,7 +400,7 @@ impl Slots {
     }
     #[inline(always)]
     pub(crate) fn members_by_root(&mut self) -> collections::BTreeMap<i64, Vec<String>> {
-        let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for key in self.index.keys() { keys.push(nikaia_std::block::Text::from(key.to_string())); }
         let mut members: collections::BTreeMap<i64, Vec<String>> = collections::BTreeMap::new();
         for key in keys.iter() {
@@ -570,7 +570,7 @@ impl Slots {
     }
     pub(crate) fn foreign_slots_hold_the_floor(&mut self) {
         let field_prefix = format!("{}::", FIELDS);
-        let mut foreign: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+        let mut foreign: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for key in self.index.keys() {
             if !key.contains("::") { continue; }
             let mut owner = before_last(key, "::");
@@ -593,7 +593,7 @@ impl Slots {
 pub(crate) fn before_last(text: &str, separator: &str) -> String {
     let parts: Vec<&str> = text.split(AsRef::<str>::as_ref(separator)).collect::<Vec<_>>();
     if parts.len() < 2 { return nikaia_std::block::Text::from(text.to_string()); }
-    let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
+    let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
     for i in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { kept.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).to_string())); } ::core::mem::drop(parts);
     nikaia_std::block::Text::from(kept.join(separator))
 }
@@ -686,7 +686,7 @@ pub(crate) fn quiet_slots(slots: &mut Slots, keys: &[String], floor: &collection
     let waited = slots.waited.copy_owned();
     for key in waited.iter() { watched.insert(slots.class_of(key)); }
     let field_prefix = format!("{}::", FIELDS);
-    let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut all: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for key in slots.index.keys() { all.push(nikaia_std::block::Text::from(key.to_string())); }
     for key in all.iter() {
         let position = nikaia_std::index::or((*nikaia_std::index::get(&slots.handles, key)).as_ref().map(|__nikaia_it| __nikaia_it.position), || false);
@@ -1041,7 +1041,7 @@ pub fn keeps_count_of(item: &Item, owner: &str, holders: collections::BTreeSet<S
             let known = match contract { Some(__nikaia_value) => __nikaia_value, None => return (Count::Atomic, None) };
             let written = match signature { Some(__nikaia_value) => __nikaia_value, None => return (Count::Atomic, None) };
             let copying: Vec<&Ledger> = vec![asked.library];
-            let mut viewed: Vec<String> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+            let mut viewed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             let mut at: i64 = 0;
             for (name, ty) in written.params.iter() {
                 if name != "self" && (ty.is_a_view() || lends_in_own(known, at, &copying)) { viewed.push(format!("`{}`", name)); }

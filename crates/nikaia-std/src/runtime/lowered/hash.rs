@@ -276,8 +276,8 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let lengths: Vec<i32> = nikaia_std::block::List::from_array_in([0, 1, 3, 4, 7, 8, 15, 16, 17, 32, 79], nikaia_std::block::Place::Block);
-    let words: Vec<u64> = nikaia_std::block::List::from_array_in([13552182361643986041u64, 13552182361643986040u64, 8720980428560979891u64, 15943463919513189350u64, 3602169621868155024u64, 8051753181644104093u64, 1133336279549358043u64, 1054198507191646062u64, 425125224765751966u64, 11958934662458840459u64, 11951584621460047258u64], nikaia_std::block::Place::Block);
+    let lengths: Vec<i32> = nikaia_std::block::List::from_array_in([0, 1, 3, 4, 7, 8, 15, 16, 17, 32, 79], nikaia_std::block::place::Block);
+    let words: Vec<u64> = nikaia_std::block::List::from_array_in([13552182361643986041u64, 13552182361643986040u64, 8720980428560979891u64, 15943463919513189350u64, 3602169621868155024u64, 8051753181644104093u64, 1133336279549358043u64, 1054198507191646062u64, 425125224765751966u64, 11958934662458840459u64, 11951584621460047258u64], nikaia_std::block::place::Block);
     for k in 0..lengths.len() as i64 {
         let mut v: Vec<u8> = vec![];
         for i in 0..*unsafe { nikaia_std::proven::read(&lengths, (k) as usize) } { v.push(u8::try_from(i * 37 % 256).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))); }
@@ -305,7 +305,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let mut counts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::Place::Block);
+    let mut counts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in 0..1024 { counts.push(0); }
     for i in 0..413 {
         let key = if i < 10 { format!("Station00{}", i) } else if i < 100 { format!("Station0{}", i) } else { format!("Station{}", i) };
