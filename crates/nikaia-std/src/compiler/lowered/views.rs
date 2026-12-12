@@ -2076,6 +2076,7 @@ pub(crate) fn rsrc_if(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known
 pub(crate) fn rsrc_variant_parts(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, pattern: &MatchPattern, flow: &mut ResultSrcFlow) {
     let ty = match subject { Some(__nikaia_value) => __nikaia_value, None => return };
     match pattern {
+        MatchPattern::Path(named) => { if named.len() == 1 { flow.matched.insert(nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&named, (0) as usize) }).to_string()), ty.clone()); } },
         MatchPattern::Tuple { path, parts } => {
             if path.is_empty() { return; }
             let variant = asked.names.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(path.len() as i64, 1)) as usize) });
@@ -2108,7 +2109,7 @@ pub(crate) fn rsrc_pattern_names(asked: &Asked<'_, '_, '_>, pattern: &MatchPatte
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rsrc_match(unit: &Unit, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn FnMut(&Expr) -> bool, value: &Expr, arms: &[MatchArm], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let matched = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, value, flow);
-    let subject = rsrc_type(unit, asked, here, &flow, value);
+    let subject = nikaia_std::index::or_maybe(rsrc_type(unit, asked, here, &flow, value), || rsrc_annotated_type(asked, &flow, value));
     let mut out = rsrc_none();
     for arm in arms.iter() {
         let mut names: Vec<String> = vec![];
