@@ -14,14 +14,21 @@
 // quotes, integers, `true`/`false`, lists over several lines with a trailing
 // comma, a field that is optional (`T?`) or has a default, and a map field
 // (`BTreeMap[String, V]`) read from a table's keys: an inline table, a
-// `[table]` of values, or a table of tables (`[dependencies.json]`).
+// `[table]` of values, or a table of tables (`[dependencies.json]`), and an
+// **array of tables** (`[[package]]`, as Cargo.lock is written) into a
+// `Vec[S]` of a struct: each `[[path]]` header appends one `S`, read from
+// the keys up to the next header, and the headers of one list follow each
+// other (the element's own `[path.sub]` tables may stand between them).
 // **Dotted headers nest** (`[build.wasm]` inside `[build]`, two levels down
 // too): the key rule of `members` takes the open table's path as a value
 // (Part II 10.8), so a header is a key of the table it names the parent of.
 // **What it refuses rather than misreads**: an escape in a double-quoted
 // string (a backslash is no text character here), a dotted header whose
-// parent is not the open table (`[build.wasm]` before `[build]`), and a key
-// given twice in a map.
+// parent is not the open table (`[build.wasm]` before `[build]`), a key
+// given twice in a map, and, with the line and column of the header's end,
+// `[[path]]` on a field that is not a `Vec` of a struct, `[path]` on a list of
+// tables, and an array of tables nested in an element of one (`[[a.b]]` inside
+// `[[a]]`), which this reader does not read yet.
 //
 // **Each line owns its end.** A value is followed by its own `END` (spaces, a
 // comment, the line break and the blank lines after it), so the separator of
@@ -59,13 +66,20 @@ pub grammar Toml {
 		o
 	}
 	rule Header -> Vec[String] = "[" h:Path -> { h }
+	rule Tables -> Vec[String] = "[[" h:Path "]" -> { h }
 	rule LineKey -> String = SP not("[") k:KeyName SP "=" SP -> { k }
 	rule SubKey(open: String) -> String =
 		SP h:peek(Header) if(toml_parent(h) == open) -> { h[h.len() - 1].clone() }
 		| SP h:peek(Header) if(h.len() >= 2 && toml_grand(h) == open) "[" -> {
 			h[h.len() - 2].clone()
 		}
+		| SP h:peek(Tables) if(toml_parent(h) == open) -> { h[h.len() - 1].clone() }
 		| k:LineKey -> { k }
+	rule ElementKey(open: String) -> String =
+		SP h:Tables if(toml_parent(h) == open) => -> {
+			throw TomlTablesNested { path: toml_dotted(h) }
+		}
+		| k:SubKey(open) -> { k }
 	rule InlineKey -> String = AS k:KeyName SP "=" SP -> { k }
 	rule Line[T] -> T = match T::kind {
 		Maybe(A) => v:Line[A] -> { v }
@@ -74,6 +88,14 @@ pub grammar Toml {
 			Line[_],
 			empty,
 		) -> { m }
+			| h:Tables => -> { throw TomlNotTables { path: toml_dotted(h) } }
+		List(A) => v:Value[T] END -> { v } | es:TableList[A] -> {
+			let mut o: T = T()
+			for x in es {
+				o.push(x.clone())
+			}
+			o
+		}
 		Map(K, V) => v:Value[T] END -> { v }
 			| h:Header END es:MapLine[V](toml_path(h))* -> {
 				let mut m: T = T()
@@ -96,8 +118,27 @@ pub grammar Toml {
 				}
 				m
 			}
-		else => v:Value[T] END -> { v }
+			| h:Tables => -> { throw TomlNotTables { path: toml_dotted(h) } }
+		else => v:Value[T] END -> { v } | h:Tables => -> {
+			throw TomlNotTables { path: toml_dotted(h) }
+		}
 	}
+	rule TableList[A] -> Vec[A] = match A::kind {
+		Struct(_) => h:peek(Tables) es:TableItem[A](toml_path(h))+ -> {
+			let mut o: Vec[A] = []
+			for x in es {
+				o.push(x.clone())
+			}
+			o
+		}
+			| h:Header => -> { throw TomlTablesMixed { path: toml_dotted(h) } }
+		else => h:Tables => -> { throw TomlNotTables { path: toml_dotted(h) } }
+	}
+	rule TableItem[S: Struct](at: String) -> S = SP h:Tables if(toml_path(h) == at) END m:members[S](
+		ElementKey(at),
+		Line[_],
+		empty,
+	) -> { m }
 	rule MapLine[V](open: String) -> (String, V) = k:SubKey(open) v:Line[V] -> {
 		(k.clone(), v.clone())
 	}
@@ -145,6 +186,43 @@ impl Error for TomlKeyTwice {
 	fn message(ref self) -> String {
 		return f"the key `{self.key}` is given twice"
 	}
+}
+
+/// `[[path]]` names a field that is not a list of structs.
+pub struct TomlNotTables {
+	pub path: String,
+}
+
+impl Error for TomlNotTables {
+	fn message(ref self) -> String {
+		return f"`[[{self.path}]]` names a field that is not a list of tables"
+	}
+}
+
+/// `[path]` names a list of structs, which `[[path]]` gives.
+pub struct TomlTablesMixed {
+	pub path: String,
+}
+
+impl Error for TomlTablesMixed {
+	fn message(ref self) -> String {
+		return f"`[{self.path}]` names a list of tables: each element is a `[[{self.path}]]`"
+	}
+}
+
+/// `[[a.b]]` inside an element of `[[a]]`, which this reader does not read yet.
+pub struct TomlTablesNested {
+	pub path: String,
+}
+
+impl Error for TomlTablesNested {
+	fn message(ref self) -> String {
+		return f"`[[{self.path}]]` inside an element of an array of tables is not read yet"
+	}
+}
+
+fn toml_dotted(ks: ref Vec[String]) -> String {
+	return ks.join(".")
 }
 
 fn toml_path(ks: ref Vec[String]) -> String {
@@ -301,4 +379,58 @@ test "toml_a_dotted_header_nests" {
 	assert(other_parent == "error: the member `other` names no field at line 6, column 2")
 	let unopened = toml_said("[package]\nname = \"d\"\nversion = \"1\"\nauthors = []\n[build.wasm]\nartifact = \"w\"\n")
 	assert(unopened.starts_with("error: ") && unopened.contains("at line 5, column 2"))
+}
+
+struct TomlLockPackage {
+	name: String,
+	version: String,
+	source: String?,
+	checksum: String?,
+	dependencies: Vec[String]?,
+	origin: TomlOpt?,
+}
+
+struct TomlLock {
+	version: i64,
+	package: Vec[TomlLockPackage],
+}
+
+/// What `read` gave of a lock file, one line per package after its version,
+/// or the first line of the refusal.
+fn toml_lock_said(given: String) -> String {
+	let l: TomlLock = Toml::read[TomlLock](given) catch {
+		for line in f"{error}".split("\n") {
+			return f"error: {line}"
+		}
+		return "error"
+	}
+	let mut out = f"{l.version}"
+	for p in l.package {
+		out += f" | {p.name} {p.version} {p.checksum ?? "-"} [{p.dependencies?.join(",") ?? ""}]{if p.origin != null { f"@{p.origin?.level ?? 0}" } else { "" }}"
+	}
+	return out
+}
+
+test "toml_reads_an_array_of_tables" {
+	let lock = toml_lock_said("# This file is automatically @generated by Cargo.\nversion = 4\n\n[[package]]\nname = \"a\"\nversion = \"1.0.0\"\ndependencies = [\n \"b\",\n \"c 2.0.0\",\n]\n\n[[package]]\nname = \"b\"\nversion = \"0.3.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"00ff\"\n\n[[package]]\nname = \"c\"\nversion = \"2.0.0\"\n")
+	assert(lock == "4 | a 1.0.0 - [b,c 2.0.0] | b 0.3.1 00ff [] | c 2.0.0 - []")
+	let inline = toml_lock_said("version = 4\npackage = [{ name = \"a\", version = \"1\" }]\n")
+	assert(inline == "4 | a 1 - []")
+	let sub_table = toml_lock_said("version = 4\n[[package]]\nname = \"a\"\nversion = \"1\"\n[package.origin]\nlevel = 2\n\n[[package]]\nname = \"b\"\nversion = \"2\"\n")
+	assert(sub_table == "4 | a 1 - []@2 | b 2 - []")
+	let none = toml_lock_said("version = 4\npackage = []\n")
+	assert(none == "4")
+}
+
+test "toml_refuses_an_array_of_tables_it_cannot_read" {
+	let not_list = toml_said("[[package]]\nname = \"x\"\nversion = \"1\"\nauthors = []\n")
+	assert(not_list == "error: `[[package]]` names a field that is not a list of tables at line 1, column 12")
+	let not_structs = toml_said("[package]\nname = \"x\"\nversion = \"1\"\nauthors = []\n[[package.authors]]\n")
+	assert(not_structs == "error: `[[package.authors]]` names a field that is not a list of tables at line 5, column 20")
+	let mixed = toml_lock_said("version = 4\n[package]\nname = \"a\"\nversion = \"1\"\n")
+	assert(mixed == "error: `[package]` names a list of tables: each element is a `[[package]]` at line 2, column 10")
+	let mixed_after = toml_lock_said("version = 4\n[[package]]\nname = \"a\"\nversion = \"1\"\n[package]\n")
+	assert(mixed_after == "error: `[package]` names a list of tables: each element is a `[[package]]` at line 5, column 10")
+	let nested = toml_lock_said("version = 4\n[[package]]\nname = \"a\"\nversion = \"1\"\n[[package.dependencies]]\n")
+	assert(nested == "error: `[[package.dependencies]]` inside an element of an array of tables is not read yet at line 5, column 25")
 }
