@@ -82,6 +82,12 @@ fn check_claims_refuted_at(findings: ref Vec[CheckFinding], start: i64) -> bool 
 	return false
 }
 
+/// **A `pub` generic of `std` is no shape walk** (ADR-type-kinds-v1 D11):
+/// the `NK1389` the check kept for each, raised where the file is `std`'s.
+pub fn check_function_shape_walks_in_std(facts: ref CheckFacts) -> Vec[CheckFinding] {
+	return facts.public_shape_walks.clone()
+}
+
 /// **`std` assumes nothing** (ADR-376 D3): every `assume` of a file of
 /// `std`'s Nikaia is refused (`NK1295`). The checker keeps each `assume` as a
 /// claim; only the caller that checks `std` knows the file is `std`'s.

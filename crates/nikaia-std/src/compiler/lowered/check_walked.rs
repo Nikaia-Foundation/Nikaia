@@ -135,6 +135,7 @@ pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut i
 pub fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String, String>, unrolled: &collections::BTreeMap<(String, String), Vec<FieldContract>>) -> String {
     let mut out: String = String::from("");
     for (function, parameter) in walks_fields.iter() {
+        if function.starts_with('$') { continue; }
         let mut any = false;
         for ((written, on), fields) in unrolled.iter() {
             if written != function { continue; }
@@ -352,6 +353,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     check_walked_unsigned_slots(state, &mut |facts, nodes| { passes.nonnegative(facts, nodes) });
     state.walls_a_refusal_explains();
     state.facts.walks_fields = state.walks_fields.copy_owned();
+    state.facts.public_shape_walks = check_function_public_shape_walks(&world.here, &state.walks_fields);
     state.findings.extend(passes.dsl_findings());
     check_walked_outside(state, passes);
     if computes {
