@@ -1463,11 +1463,15 @@ fn tr_rewrite_body(
 	if receiver != null {
 		holders.insert("self", type_name.clone())
 	}
-	let mut read = TrElements { lists: collections::BTreeMap(), holders: holders }
+	let mut read = TrElements {
+		lists: collections::BTreeMap(),
+		holders: holders,
+		values: collections::BTreeMap(),
+	}
 	for arg in args {
 		tr_typed_name(words, read, words.resolve(arg.name), arg.ty)
 	}
-	tr_given_elements(words, intern, renew, ruled, changed, elements, read, body)
+	tr_given_elements(words, intern, renew, ruled, changed, elements, own, read, body)
 	// **Where a value of the type is read, its rule holds** (D3): each
 	// parameter of the type, and `self` in the type's methods.
 	let mut given: Vec[Spanned[Stmt]] = []
@@ -1506,6 +1510,10 @@ fn tr_leaving_id(e: ref Expr) -> u32? {
 struct TrElements {
 	lists: collections::BTreeMap[String, String],
 	holders: collections::BTreeMap[String, String],
+	/// **A binding of a ruled type** (ADR-369 D3, #3651): a `let` of a value built
+	/// in the body, or written with the type; its type. The rule is given after
+	/// the `let` and after each statement that calls a method changing it.
+	values: collections::BTreeMap[String, String],
 }
 
 /// For each struct of the file, its fields that are lists and the type of
@@ -1607,15 +1615,23 @@ fn tr_given_elements(
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
 	elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	own: ref collections::BTreeMap[String, TrMethods],
 	read: ref TrElements,
 	mut block: Block,
 ) sync {
-	let mut seen = TrElements { lists: read.lists.clone(), holders: read.holders.clone() }
+	let mut seen = TrElements {
+		lists: read.lists.clone(),
+		holders: read.holders.clone(),
+		values: read.values.clone(),
+	}
 	let mut out: Vec[Spanned[Stmt]] = []
 	for mut stmt in block.stmts.drain() {
 		let at = tr_span(stmt.span)
-		tr_given_in_stmt(words, intern, renew, ruled, changed, elements, seen, at, stmt.node)
+		tr_given_in_stmt(words, intern, renew, ruled, changed, elements, own, seen, at, stmt.node)
 		let mut given: Vec[Spanned[Stmt]] = []
+		// A binding of a ruled type the statement changes holds its rule
+		// again after it (ADR-369 D2, D3, #3651).
+		let again: String? = tr_changed_binding(words, own, seen.values, stmt.node)
 		match stmt.node {
 			Stmt::Let { names, ty, mutable, mut_names, value, .. } => {
 				// An element taken from a list holds its rules (ADR-369 D3).
@@ -1646,13 +1662,66 @@ fn tr_given_elements(
 				for n in names {
 					seen.lists.remove(words.resolve(n))
 					seen.holders.remove(words.resolve(n))
+					seen.values.remove(words.resolve(n))
 				}
 				// `let all: Vec[Slot] = …` names its type as a parameter does.
 				if names.len() == 1 {
 					tr_written_name(words, seen, words.resolve(names[0]), ty)
 				}
+				// **A binding after its construction holds its rule** (D3,
+				// #3651): a value built here, or one written with the type.
+				let built: String = tr_built(words, ruled, value)
+					?? tr_ruled_type(words, ruled, ty)
+					?? ""
+				if given.is_empty()
+					&& names.len() == 1
+					&& ruled.contains_key(built)
+					&& !changed.contains(built) {
+						let no_rules = TrRuled {
+							fields: collections::BTreeSet(),
+							rules: [],
+							binding: names[0],
+						}
+						let of_built: ref TrRuled = ruled.get(built) ?? no_rules
+						let base = Expr::Variable(names[0], node_id::NodeId::fresh())
+						given = tr_asserts(
+							words,
+							intern,
+							renew,
+							of_built,
+							built,
+							base,
+							Span { start: at.end, end: at.end },
+							true,
+						)
+						seen.values.insert(words.resolve(names[0]).clone(), built)
+					}
 			},
 			else => {},
+		}
+		if again != null {
+			let name: String = again ?? ""
+			let type_name: String = seen.values.get(name)?.clone() ?? ""
+			if ruled.contains_key(type_name) {
+				let symbol = intern(name)
+				let no_rules = TrRuled {
+					fields: collections::BTreeSet(),
+					rules: [],
+					binding: symbol,
+				}
+				let of_value: ref TrRuled = ruled.get(type_name) ?? no_rules
+				let base = Expr::Variable(symbol, node_id::NodeId::fresh())
+				given.extend(tr_asserts(
+					words,
+					intern,
+					renew,
+					of_value,
+					type_name,
+					base,
+					Span { start: at.end, end: at.end },
+					true,
+				))
+			}
 		}
 		out.push(stmt)
 		out.extend(given)
@@ -1696,6 +1765,117 @@ fn tr_taken(
 	}
 }
 
+/// **The ruled type of a value built in place** (#3651): a struct literal of
+/// one, or a block that ends in one, or in the name it bound one to - which is
+/// what a checked literal becomes (`tr_checked_literal`).
+fn tr_built(
+	words: ref winnow_grammar::InternerContext,
+	ruled: ref collections::BTreeMap[String, TrRuled],
+	value: ref Expr,
+) -> String? {
+	match value {
+		Expr::StructLit { name, .. } => {
+			let type_name = words.resolve(name)
+			if ruled.contains_key(type_name) {
+				return type_name.clone()
+			}
+		},
+		Expr::Block(block, _) => {
+			let last = block.stmts.last() ?? return null
+			match last.node {
+				Stmt::Expr(e) => match e {
+					Expr::Variable(bound, _) => {
+						for s in block.stmts {
+							match s.node {
+								Stmt::Let { names, value: v, .. } => {
+									if names.len() == 1 && names[0] == bound {
+										return tr_built(words, ruled, v)
+									}
+								},
+								else => {},
+							}
+						}
+					},
+					else => return tr_built(words, ruled, e),
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+	return null
+}
+
+/// The ruled type a `let` is written with, where it is one plain name.
+fn tr_ruled_type(
+	words: ref winnow_grammar::InternerContext,
+	ruled: ref collections::BTreeMap[String, TrRuled],
+	ty: ref Type?,
+) -> String? {
+	let written = ty ?? return null
+	if written.is_tuple || written.is_nullable {
+		return null
+	}
+	let type_name = words.resolve(written.name)
+	if ruled.contains_key(type_name) {
+		return type_name.clone()
+	}
+	return null
+}
+
+/// **The binding of a ruled type a statement changes** (ADR-369 D2, #3651):
+/// one whose value is a call of a method of the type that changes `self`
+/// (`q.bump()`, with its `?` or `catch`), or a new value assigned to it. Each
+/// leaves it holding the rule: the method's exits do, a new value was built
+/// holding it.
+fn tr_changed_binding(
+	words: ref winnow_grammar::InternerContext,
+	own: ref collections::BTreeMap[String, TrMethods],
+	values: ref collections::BTreeMap[String, String],
+	stmt: ref Stmt,
+) -> String? {
+	return match stmt {
+		Stmt::Let { value, .. } => tr_changing_call(words, own, values, value),
+		Stmt::Expr(value) => tr_changing_call(words, own, values, value),
+		Stmt::Assign { target, op, value } => match target {
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				if op == null && values.contains_key(text) {
+					return text.clone()
+				}
+				tr_changing_call(words, own, values, value)
+			},
+			else => tr_changing_call(words, own, values, value),
+		},
+		else => null,
+	}
+}
+
+fn tr_changing_call(
+	words: ref winnow_grammar::InternerContext,
+	own: ref collections::BTreeMap[String, TrMethods],
+	values: ref collections::BTreeMap[String, String],
+	e: ref Expr,
+) -> String? {
+	return match e {
+		Expr::TryCatch { expr, .. } => tr_changing_call(words, own, values, expr),
+		Expr::Try(inner, _) => tr_changing_call(words, own, values, inner),
+		Expr::MethodCall { receiver, method, .. } => match receiver {
+			Expr::Variable(name, _) => {
+				let text = words.resolve(name)
+				let type_name = values.get(text) ?? return null
+				let methods = own.get(type_name) ?? return null
+				if methods.changing.contains(words.resolve(method)) {
+					return text.clone()
+				}
+				null
+			},
+			else => null,
+		},
+		else => null,
+	}
+}
+
 fn tr_given_in_stmt(
 	words: ref winnow_grammar::InternerContext,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
@@ -1703,19 +1883,25 @@ fn tr_given_in_stmt(
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
 	elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	own: ref collections::BTreeMap[String, TrMethods],
 	seen: ref TrElements,
 	at: ref Span,
 	mut stmt: Stmt,
 ) sync {
 	match stmt {
 		Stmt::For { bindings, mutable, mut_names, iter, body, .. } => {
-			tr_given_in_value(words, intern, renew, ruled, changed, elements, seen, iter)
-			let mut inner = TrElements { lists: seen.lists.clone(), holders: seen.holders.clone() }
+			tr_given_in_value(words, intern, renew, ruled, changed, elements, own, seen, iter)
+			let mut inner = TrElements {
+				lists: seen.lists.clone(),
+				holders: seen.holders.clone(),
+				values: seen.values.clone(),
+			}
 			for b in bindings {
 				inner.lists.remove(words.resolve(b))
 				inner.holders.remove(words.resolve(b))
+				inner.values.remove(words.resolve(b))
 			}
-			tr_given_elements(words, intern, renew, ruled, changed, elements, inner, body)
+			tr_given_elements(words, intern, renew, ruled, changed, elements, own, inner, body)
 			let element: String = tr_iterated(words, elements, seen, iter) ?? ""
 			if ruled.contains_key(element)
 				&& bindings.len() == 1
@@ -1743,8 +1929,8 @@ fn tr_given_in_stmt(
 				}
 		},
 		Stmt::While { cond, body } => {
-			tr_given_in_value(words, intern, renew, ruled, changed, elements, seen, cond)
-			tr_given_elements(words, intern, renew, ruled, changed, elements, seen, body)
+			tr_given_in_value(words, intern, renew, ruled, changed, elements, own, seen, cond)
+			tr_given_elements(words, intern, renew, ruled, changed, elements, own, seen, body)
 		},
 		Stmt::Let { value, .. } => tr_given_in_value(
 			words,
@@ -1753,6 +1939,7 @@ fn tr_given_in_stmt(
 			ruled,
 			changed,
 			elements,
+			own,
 			seen,
 			value,
 		),
@@ -1763,6 +1950,7 @@ fn tr_given_in_stmt(
 			ruled,
 			changed,
 			elements,
+			own,
 			seen,
 			value,
 		),
@@ -1779,12 +1967,23 @@ fn tr_given_in_value(
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
 	elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	own: ref collections::BTreeMap[String, TrMethods],
 	read: ref TrElements,
 	mut expr: Expr,
 ) sync {
 	match expr {
 		Expr::If { then_branch, else_branch, .. } => {
-			tr_given_elements(words, intern, renew, ruled, changed, elements, read, then_branch)
+			tr_given_elements(
+				words,
+				intern,
+				renew,
+				ruled,
+				changed,
+				elements,
+				own,
+				read,
+				then_branch,
+			)
 			tr_given_elements_in_else(
 				words,
 				intern,
@@ -1792,6 +1991,7 @@ fn tr_given_in_value(
 				ruled,
 				changed,
 				elements,
+				own,
 				read,
 				else_branch,
 			)
@@ -1803,6 +2003,7 @@ fn tr_given_in_value(
 			ruled,
 			changed,
 			elements,
+			own,
 			read,
 			block,
 		),
@@ -1813,6 +2014,7 @@ fn tr_given_in_value(
 			ruled,
 			changed,
 			elements,
+			own,
 			read,
 			block,
 		),
@@ -1821,9 +2023,20 @@ fn tr_given_in_value(
 			let none = TrElements {
 				lists: collections::BTreeMap(),
 				holders: collections::BTreeMap(),
+				values: collections::BTreeMap(),
 			}
 			for mut arm in arms {
-				tr_given_in_value(words, intern, renew, ruled, changed, elements, none, arm.body)
+				tr_given_in_value(
+					words,
+					intern,
+					renew,
+					ruled,
+					changed,
+					elements,
+					own,
+					none,
+					arm.body,
+				)
 			}
 		},
 		else => {},
@@ -1843,11 +2056,12 @@ fn tr_given_elements_in_else(
 	ruled: ref collections::BTreeMap[String, TrRuled],
 	changed: ref collections::BTreeSet[String],
 	elements: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	own: ref collections::BTreeMap[String, TrMethods],
 	read: ref TrElements,
 	mut block: Block?,
 ) sync {
 	if block != null {
-		tr_given_elements(words, intern, renew, ruled, changed, elements, read, block)
+		tr_given_elements(words, intern, renew, ruled, changed, elements, own, read, block)
 	}
 }
 

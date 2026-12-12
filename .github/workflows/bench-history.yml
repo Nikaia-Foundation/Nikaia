@@ -45,6 +45,18 @@ name: bench-history
 # their runs are kept as `solver-runs.tsv`, keyed on both versions and the
 # sample's content, so while the key holds only ours runs again. A failed
 # solver count leaves the other rows in.
+#
+# Then the counts of the home page's last section (#3658), each a row of
+# the day in its own suite: `leading` (`tools/bench-history.nika leading`,
+# of the game's problems and 1BRC in the run, per CPU level those where a
+# safe Nikaia program runs fewer instructions than the fastest Rust one),
+# `proved` (`lower-std --bounds --asserts` over the compiler package,
+# summed by `scripts/proved.nika`, as the driver counts it: the indexes and
+# arithmetic steps proved) and `self-hosted` (`tools/self-hosting.nika`,
+# the figure of the `self-hosted` badge). `page` draws them as
+# `progress.html`, which `scripts/site-build.sh` takes into the home page,
+# each from the newest day it was counted: a failed count leaves the other
+# rows in, and the page its last figure with its older date.
 on:
   schedule:
     - cron: "23 3 * * *"
@@ -217,6 +229,37 @@ jobs:
           { echo "$key"; grep -P '^(z3|cvc5)\t' target/bench-history/solver-record.tsv; } > "$H/solver-runs.tsv"
           cat target/bench-history/solver.tsv >> target/bench-history/run.tsv
 
+      # The counts of the home page's bars (#3658), each failing on its own.
+      - name: Count the benchmarks Nikaia leads
+        continue-on-error: true
+        run: |
+          set -eu
+          target/fast/nikaia run tools/bench-history.nika -- leading --run target/bench-history/run.tsv \
+            > target/bench-history/leading.tsv
+          cat target/bench-history/leading.tsv
+          cat target/bench-history/leading.tsv >> target/bench-history/run.tsv
+
+      - name: Count the checks the compiler proves in its own code
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          set -eu
+          target/fast/nikaia lower-std --bounds --asserts > target/bench-history/bounds-report.txt
+          target/fast/nikaia run scripts/proved.nika -- target/bench-history/bounds-report.txt \
+            > target/bench-history/proved-summary.txt
+          head -3 target/bench-history/proved-summary.txt
+          target/fast/nikaia run tools/bench-history.nika -- proved \
+            --summary target/bench-history/proved-summary.txt > target/bench-history/proved.tsv
+          cat target/bench-history/proved.tsv >> target/bench-history/run.tsv
+
+      - name: Count the compiler's lines in Nikaia
+        continue-on-error: true
+        run: |
+          set -eu
+          target/fast/nikaia run tools/self-hosting.nika -- --tsv > target/bench-history/self-hosted.tsv
+          cat target/bench-history/self-hosted.tsv
+          cat target/bench-history/self-hosted.tsv >> target/bench-history/run.tsv
+
       - name: Append the day and draw the page
         run: |
           set -eu
@@ -236,6 +279,7 @@ jobs:
           cd target/bench-history/branch
           git add history.tsv rust.tsv chart.svg table.md
           if [ -f brc.html ]; then git add brc.html; fi
+          if [ -f progress.html ]; then git add progress.html; fi
           if [ -f rust-yaml.tsv ]; then git add rust-yaml.tsv; fi
           if [ -f rust-brc.tsv ]; then git add rust-brc.tsv; fi
           if [ -f solver-runs.tsv ]; then git add solver-runs.tsv; fi

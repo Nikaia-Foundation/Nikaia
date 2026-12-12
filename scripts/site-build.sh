@@ -82,6 +82,25 @@ else
   echo "site-build: no 1BRC table; the study keeps its link" >&2
 fi
 
+# The home page's last section, where the project stands (#3658): the bars
+# of the proved checks, the benchmarks Nikaia leads and the compiler in
+# Nikaia, `progress.html` of the same branch, take the place of the lines
+# between the markers `<!-- progress -->` and `<!-- /progress -->`.
+# Unreachable or empty, the lines between them stay: a text that shows no
+# figure, never one written by hand.
+HOME_PAGE="$WORK/index.html"
+if curl -fsSL "$HIST/progress.html" -o "$WORK/progress.html" && [ -s "$WORK/progress.html" ]; then
+  awk -v bars="$WORK/progress.html" '
+    $0 ~ /<!-- progress -->/ { print; while ((getline line < bars) > 0) print line; skip = 1; next }
+    $0 ~ /<!-- \/progress -->/ { skip = 0 }
+    !skip { print }' "$HOME_PAGE" >"$WORK/progress-index.html"
+  mv "$WORK/progress-index.html" "$HOME_PAGE"
+  rm -f "$WORK/progress.html"
+else
+  rm -f "$WORK/progress.html"
+  echo "site-build: no progress bars; the home page keeps its text" >&2
+fi
+
 # Literal braces, fenced off from Liquid. Nikaia writes a literal brace as
 # `{{`, so `{{` occurs in the specification, in decision records, the roadmap
 # notes and the changelog. Jekyll hands every Markdown file to Liquid first,

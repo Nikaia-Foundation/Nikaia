@@ -281,6 +281,13 @@ pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, readers: &collections::BTr
             Stmt::Assign { target, .. } => {
                 let root = assigned_root(target, words);
                 if root.is_some() { tally.names.insert(nikaia_std::index::or(root, || "".into())); }
+                match target {
+                    Expr::Field { .. } => {
+                        let path = path_of(target, words);
+                        if path.is_some() { tally.names.insert(nikaia_std::index::or(path, || "".into())); }
+                    },
+                    _ => { },
+                }
             },
             _ => { },
         }; },

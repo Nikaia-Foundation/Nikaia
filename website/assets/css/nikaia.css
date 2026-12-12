@@ -1828,6 +1828,26 @@ a.safe-more:hover { text-decoration: underline; }
   background-color: var(--nk-accent);
 }
 
+/* The home page's bars of where the project stands (#3658), written by
+   `tools/bench-history.nika page`: each a share of the whole, so the track
+   runs to 100 %, and the labels are words, not days. */
+.progress-bars {
+  display: grid;
+  gap: 24px;
+}
+
+.bars-whole .bar-row {
+  grid-template-columns: 9em minmax(0, 1fr) 5em;
+}
+
+.bars-whole .bar {
+  width: calc(var(--v) * 1%);
+}
+
+.bars figcaption a {
+  color: var(--nk-accent);
+}
+
 @media (max-width: 899px) {
   .stats,
   .progress {
