@@ -1,5 +1,5 @@
 /// A method that changes `self` and `throws`, with `self`'s rule broken at a
-/// call that may fail (ADR-369 D2, #3425): the rule is claimed before
+/// call that may fail (ADR-369 D2, #3425, #2518): the rule is claimed before
 /// `fail(n)` and at the method's end, not before `push`, which cannot fail.
 /// The build refuses both claims unproved (`NK1300`), naming the path it
 /// cannot read rather than `self`; under `unproved-claims = "warn"` the claim
