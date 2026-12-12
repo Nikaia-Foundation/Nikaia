@@ -151,6 +151,15 @@ and its ledger entry says so: `let n = find() ?? process::exit(2)` is what
 the option holds, as D4 says of a program's own `never` function. Added on
 2026-12-12, after the first build.
 
+### D9 — A `never` function fits a function type that asks for a result.
+
+Never fits every type (D4), so a function declared `-> never` is handed
+where `fn(String) -> i64` or `fn(String)` is asked for, as it is where
+`fn(String) -> never` is (D6): `pick(3, stop)`. Its `throws` and pausing are
+checked as for any function handed over. Added on 2026-12-12, after the
+first build; it is the rule Part I 7.1 gives a jump, applied to a function's
+result.
+
 ## 5. Consequences
 
 * A failing helper is called where a jump stands; a function that runs
@@ -170,8 +179,6 @@ the option holds, as D4 says of a program's own `never` function. Added on
 
 * **`never` in other positions** (D1): a type argument (`Result[T, never]`),
   a field, a parameter. Asked again when a program needs one.
-* **A `-> never` function's type where `fn(…) -> T` is asked for**, which a
-  bottom type would fit (D6).
 * **`main` declared `-> never`**: `main`'s result follows Part I 5.5.
 * **A statement after a call of a `never` function**: unreachable, as one
   after a `while true` is; ADR-276 §6 asks for its own diagnostic.

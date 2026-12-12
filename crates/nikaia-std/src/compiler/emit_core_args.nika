@@ -1706,6 +1706,38 @@ impl EmitState {
 		// as a value** (#757): the parameter of function type takes them by
 		// value, so whatever closure is written below lends them to the call.
 		let lent = self.emit_arg_lent_params(world, arg)
+		// **A `never` function where a function type asks for a result**
+		// (ADR-never-v1 D9): a closure whose call ends in `.absurd()`, Rust's
+		// `!`, which fits the result the type asks for; one that throws hands
+		// its error on into the type's channel.
+		let never_fn: (i64, bool)? = self.facts.never_fn_values.get(node_key(arg))?.clone()
+		if never_fn != null {
+			let (count, fails) = never_fn ?? (0, false)
+			let mut names: Vec[String] = []
+			for n in 0..<count {
+				names.push(f"__nikaia_a{n}")
+			}
+			let key: String = (emit_arg_function_key(world, arg) ?? "").clone()
+			let pauses = key != "" && call_pauses(self.own_contracts, key)
+			if arity >= 0 || pauses {
+				out.push("async ")
+			}
+			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
+			if fails {
+				out.push("match ")
+			}
+			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
+			out.push(f"({emit_arg_passing(names, lent)})")
+			if pauses {
+				out.push(".await")
+			}
+			if fails {
+				out.push(" { Ok(__nikaia_never) => __nikaia_never.absurd(), Err(__nikaia_error) => Err(Into::into(__nikaia_error)) }")
+			} else {
+				out.push(".absurd()")
+			}
+			return
+		}
 		// **A function whose channel is narrower than the box, run by a
 		// `fn(..) throws` parameter** (ADR-280 D9, #703): a closure that calls
 		// it and puts its error in the box, `async` where the parameter may

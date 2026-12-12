@@ -864,6 +864,11 @@ pub struct CheckFacts {
 	/// count of its parameters. The lowering hands over a closure that wraps
 	/// its result in `Ok`.
 	pub infallible_fn_values: collections::BTreeMap[i64, i64],
+	/// A declared function whose result is `never`, named where a parameter
+	/// of a function type that asks for a result runs it (ADR-never-v1 D9):
+	/// the argument, the count of its parameters and whether it throws. The
+	/// lowering hands over a closure whose call ends in `.absurd()`.
+	pub never_fn_values: collections::BTreeMap[i64, (i64, bool)],
 	/// A declared function named where a parameter of function type takes it
 	/// as a value (#757), with which parameters of that type are views: the
 	/// lowering lends the others the function lends in a closure around it.
@@ -1573,6 +1578,7 @@ impl CheckFacts {
 			sync_functions_run_async: collections::BTreeMap(),
 			boxed_fn_values: collections::BTreeMap(),
 			infallible_fn_values: collections::BTreeMap(),
+			never_fn_values: collections::BTreeMap(),
 			named_fn_values: collections::BTreeMap(),
 			functions_as_values: collections::BTreeMap(),
 			generic_fn_slots: collections::BTreeMap(),
