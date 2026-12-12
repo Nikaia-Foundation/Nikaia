@@ -46,7 +46,7 @@ use anyhow::{Context, Result, anyhow};
 use orchestrator::cache::{Artifacts, Cache, Choices, Layout, Lockfile};
 use orchestrator::project::{
     CargoProject, CrateKind, Invocation, Package, Profile, Workspace, record_extra_dependencies,
-    resolved_versions, toolchain_can_build_for, toolchain_is_new_enough_as, write_if_changed,
+    toolchain_can_build_for, toolchain_is_new_enough_as, write_if_changed,
 };
 
 use crate::contracts::{Ledger, sync};
@@ -3726,7 +3726,6 @@ impl Project {
             program_args,
             want,
             allowlist,
-            no_cache,
             members: RefCell::new(Vec::new()),
             kept: RefCell::new(BTreeMap::new()),
             failed: RefCell::new(None),
@@ -3854,47 +3853,10 @@ impl Project {
         Ok(())
     }
 
-    /// Copy the versions Cargo chose into `nikaia.lock` (ADR-021 D2).
-    ///
-    /// The toolchain does not resolve versions and must not (ADR-002 D1), so
-    /// this reads Cargo's `Cargo.lock` for the generated package rather than
-    /// computing anything - D4's distinction exactly: `nikaia.toml` declares
-    /// `regex = { type = "rust", version = "1.5" }`, and this records the
-    /// `1.13.1` that turned into.
-    ///
-    /// Two conditions, and neither is tidiness. **`--no-cache` writes nothing**,
-    /// because `nikaia.lock` is the cache's own record and a run told not to
-    /// keep one must not leave a file behind. **A lockfile that is not there is
-    /// not created**, because a file holding resolved versions and no unit
-    /// hashes would answer D2's question with half an answer while looking like
-    /// a whole one.
-    ///
-    /// Nothing is written when the versions are unchanged, which is the common
-    /// case: a committed file must not turn up as modified after a build that
-    /// changed nothing about it.
-    fn record_resolved_dependencies(&self, no_cache: bool) -> Result<()> {
-        if no_cache {
-            return Ok(());
-        }
-        // The same walk the cache and `Project::open` use, so the three can
-        // never disagree about where the record lives.
-        let lock_path = Layout::resolve(&self.root.join("nikaia.toml")).lock;
-        if !lock_path.is_file() {
-            return Ok(());
-        }
-
-        let name = self
-            .manifest
-            .package_name()
-            .ok_or_else(|| refused!("{}", project_members::project_members_project_unnamed()))?;
-        let resolved = resolved_versions(&self.build_dir().join("Cargo.lock"), name)?;
-
-        let mut lock = Lockfile::load(&lock_path, env!("NIKAIA_RUSTC_VERSION"))?;
-        if lock.dependencies == resolved {
-            return Ok(());
-        }
-        lock.dependencies = resolved;
-        lock.save(&lock_path)
+    /// Where this project's `nikaia.lock` is: the same walk the cache and
+    /// `Project::open` use, so the three never disagree about it.
+    fn lock_path(&self) -> PathBuf {
+        Layout::resolve(&self.root.join("nikaia.toml")).lock
     }
 }
 
@@ -4782,7 +4744,6 @@ struct DriveHost<'a> {
     program_args: &'a [String],
     want: Explain,
     allowlist: Option<&'a Path>,
-    no_cache: bool,
     members: RefCell<Vec<Member>>,
     /// Each lowered member's ledger, derived file and proofs, by index.
     kept: RefCell<BTreeMap<i64, Lowered>>,
@@ -5242,9 +5203,27 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         self.held(self.project.own_copy(built))
     }
 
-    fn record_resolved_dependencies(&self) -> Option<String> {
-        self.project
-            .record_resolved_dependencies(self.no_cache)
+    // Platform calls (ADR-platform-layer-v1): `nikaia.lock` is the
+    // `Lockfile`'s file, so its record of the crates is read and written
+    // through it; `project_pins` decides what goes in.
+    fn lock_pins(&self) -> HostResult<Option<String>> {
+        let path = self.project.lock_path();
+        if !path.is_file() {
+            return Ok(None);
+        }
+        self.held(
+            Lockfile::load(&path, env!("NIKAIA_RUSTC_VERSION"))
+                .map(|lock| Some(lock.pins.to_text())),
+        )
+    }
+
+    fn write_lock_pins(&self, pins: &str) -> Option<String> {
+        let path = self.project.lock_path();
+        Lockfile::load(&path, env!("NIKAIA_RUSTC_VERSION"))
+            .and_then(|mut lock| {
+                lock.pins = pins.to_string();
+                lock.save(&path)
+            })
             .err()
             .map(|error| format!("{error:#}"))
     }
