@@ -662,6 +662,18 @@ impl<T: Lane, const N: usize> Mask<T, N> {
         }
     }
 
+    /// The last lane that holds, or nothing (ADR-377 D15): one count of
+    /// the leading zeros over the mask's bits, the counterpart of `first`.
+    #[inline(always)]
+    pub fn last(self) -> Option<i64> {
+        let bits = self.bits();
+        if bits == 0 {
+            None
+        } else {
+            Some(63 - i64::from(bits.leading_zeros()))
+        }
+    }
+
     /// Lane `i` as bit `i`; `N` is at most 64 (ADR-377 D2).
     #[inline(always)]
     fn bits(&self) -> u64 {
