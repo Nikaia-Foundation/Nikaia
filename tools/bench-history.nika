@@ -4,6 +4,8 @@
 //
 //     nikaia run tools/bench-history.nika -- append --history H --run R --date D --commit C --version V
 //     nikaia run tools/bench-history.nika -- page --history H --out DIR [--rustc TEXT] [--solvers TEXT]
+//     nikaia run tools/bench-history.nika -- proved --summary S
+//     nikaia run tools/bench-history.nika -- leading --run R
 //
 // A run R holds one row per program counted, `suite case variant
 // instructions mispredicted`, tab-separated (`benches/game/game.nika --
@@ -54,6 +56,13 @@
 // the mispredicted branches the files answered wrongly, draw a panel per
 // logic, ours divided by z3 (dashed) and by cvc5 (solid), a wrong answer as a
 // red ring; and a solver section of the table, its wrong answers in a column.
+// And `DIR/progress.html`, the home page's last section (#3658): the bars of
+// the counts of suites `proved` (`proved compiler indexes|operations P N`,
+// which `proved` writes from `scripts/proved.nika`'s summary), `leading`
+// (`leading LEVEL safe W N`, which `leading` writes from a run's game and
+// 1BRC rows) and `self-hosted` (`self-hosted compiler lines NIKAIA ALL`,
+// `tools/self-hosting.nika -- --tsv`), each from the newest day that holds
+// it, with that day and commit; empty while H holds none.
 // The same H gives the same bytes.
 // Paths are relative to the working directory.
 use std::cli
@@ -1335,6 +1344,260 @@ fn brc_study(rows: Vec[Row], newest: String, rustc: String) -> String {
 	return out
 }
 
+// --- the home page's bars (#3658) -------------------------------------------
+
+// The suites of the counts the home page shows as bars: the checks the
+// compiler proves in its own code, the benchmarks Nikaia leads and the
+// compiler's lines in Nikaia. Their rows are no program's run and are drawn
+// nowhere else.
+fn is_progress(suite: String) -> bool {
+	return suite == "proved" || suite == "leading" || suite == "self-hosted"
+}
+
+// `proved --summary S`: the rows of bar 1 from S, what `scripts/proved.nika`
+// printed on a `lower-std --bounds --asserts` report of the compiler package
+// (the package `logic` is not in it): `proved compiler indexes P N` and
+// `proved compiler operations P N`, the sites proved and all of them.
+fn proved(words: Vec[String]) throws {
+	let summary = needed(words, "--summary")
+	for line in lines(fs::read_to_string(summary, here())) {
+		if !line.starts_with("proved: ") { continue }
+		let mut previous = String()
+		let mut out = String()
+		for word in line.split(" ") {
+			let kind = word.trim_end_matches(",")
+			if kind == "indexes" || kind == "operations" {
+				let (done, all) = previous.split_once("/") ?? ("", "")
+				let p = text::parse_i64(done) ?? -1
+				let n = text::parse_i64(all) ?? -1
+				if p < 0 || n <= 0 || p > n {
+					fail(f"not a figure: {previous}")
+				}
+				out.push_str(f"proved\tcompiler\t{kind}\t{p}\t{n}\n")
+			}
+			previous = word.clone()
+		}
+		if out.split("\n").count() != 3 {
+			fail(f"not the line of indexes and operations: {line}")
+		}
+		print(out)
+		return
+	}
+	fail(f"{summary} holds no `proved: ` line")
+}
+
+// The CPU level a run's `case` was counted at: the game's programs at
+// `x86-64-v3` (its Nikaia builds, the least level that holds the Rust
+// entries' `ivybridge`), 1BRC's at `x86-64` but for the case `16-v3`;
+// empty for a row of sizes.
+fn level_of(suite: String, case: String) -> String {
+	if is_game(suite) { return "x86-64-v3" }
+	if case == "size" { return String() }
+	if case.ends_with("-v3") { return "x86-64-v3" }
+	return "x86-64"
+}
+
+// A safe 1BRC Nikaia program: no `unsafe` in its source, built by default.
+fn is_safe_brc(variant: String) -> bool {
+	return variant.ends_with(".nika") && !variant.ends_with("-unsafe.nika")
+}
+
+// `leading --run R`: the rows of bar 2 from the run R: per CPU level
+// `leading LEVEL safe W N`, of the N benchmarks counted at LEVEL (a problem
+// of the Benchmarks Game, 1BRC) the W where a safe Nikaia program runs fewer
+// instructions than the fastest Rust program of the benchmark at that level.
+// The game's safe program is `speed`, its fastest Rust entry `rust`; 1BRC's
+// are the fewest of its safe Nikaia programs and of its Rust programs over
+// the cases of the level (the C++ entry is no Rust program). A run without
+// the rows of both is refused.
+fn leading(words: Vec[String]) throws {
+	let run = needed(words, "--run")
+	let mut rows: Vec[Row] = []
+	for line in lines(fs::read_to_string(run, here())) {
+		let f = fields(line)
+		if f.len() != 5 {
+			fail(f"not a row of a run: {line}")
+		}
+		rows.push(Row {
+			date: String(),
+			commit: String(),
+			version: String(),
+			suite: f[0].clone(),
+			case: f[1].clone(),
+			variant: f[2].clone(),
+			instructions: text::parse_i64(f[3]) ?? 0,
+			mispredicted: text::parse_i64(f[4]) ?? 0,
+		})
+	}
+	// A run whose 1BRC or game count failed is no count of the bar: its
+	// last figure stays, with its older date.
+	let mut suites: Vec[String] = []
+	for r in rows {
+		if (is_brc(r.suite) || is_game(r.suite)) && !suites.contains(r.suite) {
+			suites.push(r.suite.clone())
+		}
+	}
+	if suites.len() != 2 {
+		fail(f"{run} lacks the rows of the game or of 1BRC, so it gives no count of the benchmarks Nikaia leads")
+	}
+	let mut out = String()
+	for level in ["x86-64", "x86-64-v3"] {
+		let mut counted = 0
+		let mut won = 0
+		let mut cases: Vec[String] = []
+		for r in rows {
+			if is_game(r.suite) && !cases.contains(r.case) {
+				cases.push(r.case.clone())
+			}
+		}
+		if level == "x86-64-v3" {
+			for c in cases {
+				let ours = count_of(rows, String(), "game", c, "speed")
+				let theirs = count_of(rows, String(), "game", c, "rust")
+				if ours <= 0 || theirs <= 0 { continue }
+				counted += 1
+				if ours < theirs { won += 1 }
+			}
+		}
+		let mut ours = 0
+		let mut theirs = 0
+		for r in rows {
+			if !is_brc(r.suite) || r.instructions <= 0 || level_of(r.suite, r.case) != level {
+				continue
+			}
+			if is_safe_brc(r.variant) && (ours == 0 || r.instructions < ours) {
+				ours = r.instructions
+			} else if is_rust(r.suite, r.variant) && (theirs == 0 || r.instructions < theirs) {
+				theirs = r.instructions
+			}
+		}
+		if ours > 0 && theirs > 0 {
+			counted += 1
+			if ours < theirs { won += 1 }
+		}
+		if counted > 0 {
+			out.push_str(f"leading\t{level}\tsafe\t{won}\t{counted}\n")
+		}
+	}
+	if out.len() == 0 {
+		fail(f"{run} holds no benchmark with a safe Nikaia program and a Rust one")
+	}
+	print(out)
+}
+
+// `n` of `total` in percent with one decimal, rounded half up: `79.9`.
+fn tenths(n: i64, total: i64) -> String {
+	if total <= 0 { return "0.0" }
+	let t = (n * 1000 + total / 2) / total
+	return f"{t / 10}.{t % 10}"
+}
+
+// One bar: its label, its value as a percent of the track and the text
+// beside it.
+fn bar_row(label: String, title: String, share: String, value: String) -> String {
+	return f"  <div class=\"bar-row\" title=\"{escaped(title)}\"><span class=\"bar-day\">{escaped(label)}</span><span class=\"bar-track\"><span class=\"bar\" style=\"--v: {share}\"></span></span><span class=\"bar-value\">{value}</span></div>\n"
+}
+
+// The rows of `suite` on the newest day that holds one, and that day.
+fn newest_of(rows: Vec[Row], suite: String) -> (Vec[Row], String) {
+	let mut day = String()
+	for r in rows {
+		if r.suite == suite && (day.len() == 0 || day_number(r.date) > day_number(day)) {
+			day = r.date.clone()
+		}
+	}
+	let mut out: Vec[Row] = []
+	for r in rows {
+		if r.suite == suite && r.date == day {
+			out.push(r.clone())
+		}
+	}
+	return (out, day)
+}
+
+// A bar's figure: its caption, its rows, and the day and commit it was
+// counted on.
+fn bar_figure(id: String, title: String, what: String, counted: Row, rows: String) -> String {
+	let mut out = f"<figure class=\"bars bars-whole\" id=\"{id}\" aria-labelledby=\"{id}-title\">\n"
+	out.push_str(f"  <figcaption id=\"{id}-title\"><b>{title}</b><span>{what} Counted on {escaped(counted.date)} at commit <code>{escaped(counted.commit)}</code> (Nikaia {escaped(counted.version)}).</span></figcaption>\n")
+	out.push_str(rows)
+	out.push_str("</figure>\n")
+	return out
+}
+
+// `progress.html`, the home page's last section (#3658): a figure of bars
+// for each count, from the newest day that holds its rows, so a count that
+// failed shows its last figure with its own, older date. Empty where the
+// history holds none, and `scripts/site-build.sh` keeps the section's text.
+fn progress(rows: Vec[Row]) -> String {
+	let mut out = String()
+	let (proofs, _) = newest_of(rows, "proved")
+	if proofs.len() > 0 {
+		let mut bars = String()
+		for kind in [("indexes", "indexes"), ("operations", "arithmetic steps")] {
+			for r in proofs {
+				if r.variant != kind.0 { continue }
+				let share = tenths(r.instructions, r.mispredicted)
+				bars.push_str(bar_row(
+					kind.1,
+					f"{kind.1}: {r.instructions} of {r.mispredicted} proved, {share} %",
+					share,
+					f"{share}&nbsp;%",
+				))
+			}
+		}
+		out.push_str(bar_figure(
+			"proved",
+			"Checks the compiler proves in its own code",
+			f"Of the index accesses and the arithmetic steps in the compiler's Nikaia code, the share whose run-time check the <a href=\"/docs/specification/\">specification</a> asks for is proved never to fail, so it is left out (<a href=\"/research/prover/\">the prover</a>).",
+			proofs[0],
+			bars,
+		))
+	}
+	let (leads, _) = newest_of(rows, "leading")
+	if leads.len() > 0 {
+		let mut bars = String()
+		for level in ["x86-64", "x86-64-v3"] {
+			for r in leads {
+				if r.case != level { continue }
+				let share = tenths(r.instructions, r.mispredicted)
+				bars.push_str(bar_row(
+					r.case,
+					f"{r.case}: {r.instructions} of {r.mispredicted} benchmarks",
+					share,
+					f"{r.instructions} of {r.mispredicted}",
+				))
+			}
+		}
+		out.push_str(bar_figure(
+			"leading",
+			"Benchmarks where Nikaia leads",
+			"Of the Benchmarks Game problems and 1BRC, counted once per CPU level, those where a safe Nikaia program runs fewer instructions than the fastest Rust program of the benchmark at that level (<a href=\"/research/performance/\">performance</a>).",
+			leads[0],
+			bars,
+		))
+	}
+	let (lines_of, _) = newest_of(rows, "self-hosted")
+	if lines_of.len() > 0 {
+		let r = lines_of[0]
+		let share = tenths(r.instructions, r.mispredicted)
+		out.push_str(bar_figure(
+			"self-hosted",
+			"Compiler written in Nikaia",
+			"The lines of the compiler's code, comments and blank lines left out, written in Nikaia (<a href=\"/good/built-in-the-open.html\">built in the open</a>).",
+			r,
+			bar_row(
+				"compiler",
+				f"{r.instructions} of {r.mispredicted} lines",
+				share,
+				f"{share}&nbsp;%",
+			),
+		))
+	}
+	if out.len() == 0 { return out }
+	return f"<div class=\"progress-bars\">\n{out}</div>\n"
+}
+
 fn page(words: Vec[String]) throws {
 	let history = needed(words, "--history")
 	let dir = needed(words, "--out")
@@ -1345,11 +1608,15 @@ fn page(words: Vec[String]) throws {
 	// as it is built by default, its safe and unsafe forms told by their
 	// source. Their old rows stay in the history and are not drawn.
 	let mut rows: Vec[Row] = []
+	let mut counts: Vec[Row] = []
 	for r in history_rows(fs::read_to_string(history, here())) {
-		if !r.variant.ends_with("@safe") {
+		if is_progress(r.suite) {
+			counts.push(r)
+		} else if !r.variant.ends_with("@safe") {
 			rows.push(r)
 		}
 	}
+	fs::write(f"{dir}/progress.html", here(), progress(counts))
 	if rows.len() == 0 {
 		fail(f"{history} holds no row")
 	}
@@ -1391,7 +1658,11 @@ fn main() throws {
 		append(words)
 	} else if command == "page" {
 		page(words)
+	} else if command == "proved" {
+		proved(words)
+	} else if command == "leading" {
+		leading(words)
 	} else {
-		fail("usage: append --history H --run R --date D --commit C --version V | page --history H --out DIR [--rustc TEXT] [--solvers TEXT]")
+		fail("usage: append --history H --run R --date D --commit C --version V | page --history H --out DIR [--rustc TEXT] [--solvers TEXT] | proved --summary S | leading --run R")
 	}
 }
