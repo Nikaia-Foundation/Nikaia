@@ -35,9 +35,10 @@ pub fn analyse(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Stored> {
 }
 
 /// The refusals: every stored naked view whose destination names no buffer.
-pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Finding> {
+pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger, lets: &LetTypes) -> Vec<Finding> {
     nikaia_std::compiler::views::views_checked(
         &asked(parsed, own, library),
+        lets,
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
     )
@@ -52,10 +53,12 @@ pub fn check_in(
     own: &Ledger,
     library: &Ledger,
     package: &nikaia_std::compiler::views::ResultPackage,
+    lets: &LetTypes,
 ) -> Vec<Finding> {
     nikaia_std::compiler::views::views_checked_in(
         &asked(parsed, own, library),
         package,
+        lets,
         &parsed.program.items,
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
     )
