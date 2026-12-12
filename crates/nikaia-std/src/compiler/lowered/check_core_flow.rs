@@ -300,8 +300,8 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let leaves = check_core_flow_leaves(&state, world, otherwise);
     state.a_branch_that_leaves(from, leaves, span);
     state.branch.pop();
-    let then_leaves = check_core_flow_leaves(&state, world, then_branch);
-    let other_leaves = check_core_flow_leaves(&state, world, otherwise);
+    let then_leaves = check_core_flow_leaves(&state, world, then_branch) || then.is_never();
+    let other_leaves = check_core_flow_leaves(&state, world, otherwise) || other.is_never();
     if !then_leaves { check_core_flow_arm_type(state, then_branch, then); }
     if !other_leaves { check_core_flow_arm_type(state, otherwise, &other); }
     if *then == other || other_leaves && !then_leaves { return then.clone(); }
@@ -1180,7 +1180,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     if mut_subject.is_some() && !through_the_reference { check_core_flow_kept_in_place(state, &arm.body, &in_place); }
     state.branch.pop();
     state.scope.pop();
-    if state.leaves(world, &arm.body) { return None; }
+    if state.leaves(world, &arm.body) || ty.is_never() { return None; }
     Some(ty)
 }
 
@@ -1321,6 +1321,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     state.a_pattern_of_another_type(world, &over, value, arms, span);
     if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); }
     if any && agree { return seen; }
+    if !any && !arms.is_empty() { return Ty::Never; }
     check_core_flow_meet(state, world, expr, &answered, span)
 }
 

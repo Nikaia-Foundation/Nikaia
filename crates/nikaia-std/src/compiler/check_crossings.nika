@@ -558,13 +558,19 @@ fn check_crossings_a_bound_handle_is_taken(
 }
 
 /// **A value with a cleanup may die in the function being walked** (ADR-297
-/// D2): the settle the function reaches is a call it makes.
+/// D2): the settle the function reaches is a call it makes. **It is made at
+/// the function's end, outside every `catch`** (#3382): a value made under a
+/// `catch` still dies at the function's settle point, so a `catch` around
+/// where it is made does not keep the settle's failure.
 fn check_crossings_settle(mut state: CheckState, fails: bool, pauses: bool) sync {
 	let key: String? = state.a_settle_in_this_function(fails, pauses)
 	if key == null {
 		return
 	}
+	let swallowed: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
+	state.flow.swallowed = null
 	check_core_call_on_reached(state, key)
+	state.flow.swallowed = swallowed
 }
 
 /// A value with a cleanup, made by a call or a literal (ADR-297 D2). **One

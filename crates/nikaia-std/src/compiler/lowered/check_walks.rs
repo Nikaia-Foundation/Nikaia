@@ -381,6 +381,7 @@ pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BT
     for option in config.iter() {
         match &option.value {
             Expr::LitBool(_, _) => { },
+            Expr::Variable(_, _) => { },
             _ => { return None; },
         }
     }
