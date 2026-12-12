@@ -318,7 +318,13 @@ pub(crate) fn check_crossings_a_bound_handle_is_taken(state: &mut CheckState, wo
 pub(crate) fn check_crossings_settle(state: &mut CheckState, fails: bool, pauses: bool) {
     let key: Option<String> = state.a_settle_in_this_function(fails, pauses);
     if key.is_none() { return; }
+    let swallowed: Option<collections::BTreeSet<String>> = match state.flow.swallowed.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    state.flow.swallowed = None;
     check_core_call_on_reached(state, Option::as_deref(&key));
+    state.flow.swallowed = swallowed;
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
