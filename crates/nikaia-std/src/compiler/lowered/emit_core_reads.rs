@@ -462,6 +462,14 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_index_read_in<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, index: &Expr, deref: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if self.facts.raw_indices.contains(&node_key(base)) {
+            if deref { self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)?; } else {
+                out.push("(&");
+                self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)?;
+                out.push(")");
+            }
+            return Ok(());
+        }
         let slicing = self.slices(index);
         let shares = deref && !slicing && self.facts.kept_fn_reads.contains(&node_key(base));
         if deref && !slicing && !shares { out.push("*"); }

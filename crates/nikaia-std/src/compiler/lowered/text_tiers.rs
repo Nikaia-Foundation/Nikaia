@@ -3348,6 +3348,7 @@ pub(crate) fn tier_struct_of(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
 pub(crate) fn element_struct(list: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
     let found = match source_of(list, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return literal_items_struct(list, ask, &walk) };
     let ty = through_ref(&found.ty);
+    if a_raw_pointer(ask.names, &ty) { return plain_type_name(nikaia_std::index::get(&ty.generics, 0), ask); }
     if !a_container(ask.names, &ty) { return None; }
     let mut at: i64 = 0;
     if a_map(ask.names, &ty) { at = 1; }
@@ -3392,8 +3393,44 @@ pub(crate) fn literal_items_struct(list: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_
                 None => None,
             };
         },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return raw_alloc_struct(value, ask) },
+        Expr::Call { .. } => return raw_alloc_struct(list, ask),
         _ => return None,
     }
+}
+
+pub(crate) fn raw_alloc_struct(made: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    let func: &Expr = match made {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+        _ => return None,
+    };
+    match func {
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            let parts: Vec<winnow_grammar::Symbol> = match base {
+                Expr::Path(parts, _) => parts.copy_owned(),
+                _ => return None,
+            };
+            if parts.len() != 2 || ask.names.resolve(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) != "raw" || ask.names.resolve(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) != "alloc" { return None; }
+            match index {
+                Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
+                Expr::TypeArgument(ty, _) => plain_type_name(ty, ask),
+                _ => None,
+            }
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn a_raw_pointer(names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+    if ty.generics.len() != 1 || ty.is_tuple || ty.is_slice || (*ty.code).is_some() { return false; }
+    let name = names.resolve(ty.name);
+    name.ends_with("raw::Pointer") || name.ends_with("raw::PointerMut")
+}
+
+pub(crate) fn plain_type_name(ty: &Type, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    if !ty.generics.is_empty() || ty.is_nullable || ty.is_tuple || ty.is_slice || (*ty.code).is_some() { return None; }
+    Some(nikaia_std::block::Text::from(ask.names.resolve(ty.name).to_string()))
 }
 
 pub(crate) fn literal_struct_name(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_>) -> Option<String> {

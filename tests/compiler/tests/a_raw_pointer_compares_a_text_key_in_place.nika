@@ -1,0 +1,37 @@
+// A `String` field behind a raw pointer is compared and changed in place
+// (ADR-pointers-v1 D14): nothing is moved out to read it, and text of its
+// own assigned there is the field's.
+use std::raw
+
+struct Slot {
+	key: String,
+	value: i64,
+}
+
+fn find(slots: raw::PointerMut[Slot], count: i64, key: String) -> i64 {
+	unsafe {
+		for i in 0..<count {
+			if slots[i].key == key {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+fn main() throws {
+	unsafe {
+		let slots = raw::alloc[Slot](2) ?? return
+		slots.write(Slot { key: "one", value: 1 })
+		slots.offset(1).write(Slot { key: "two", value: 2 })
+		let at = find(slots, 2, "two")
+		slots[at].value += 40
+		slots[at].key = f"{slots[at].key}!"
+		println(f"{at} {slots[1].key} {slots[1].value} {slots[0].key.len()}")
+		let missing = find(slots, 2, "three")
+		println(f"{missing}")
+		slots.read()
+		slots.offset(1).read()
+		raw::free(slots)
+	}
+}

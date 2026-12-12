@@ -97,6 +97,15 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_change_through_a_reading_pointer(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr, span: &Span) -> bool {
+        let kind: String = match check_core_places_through_a_pointer(self, world, place) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if kind != "raw::Pointer" { return false; }
+        let shown = written_expression(world.words, place);
+        self.findings.push(check_refusal("NK1139", span, format!("You're changing `{}`, but it is reached through a `raw::Pointer`, which only reads.", shown), vec![String::from("Through a `raw::Pointer[T]` the value it points at is read only, as a `let` without `mut` is; a `raw::PointerMut[T]` reads and changes it.")], Some(String::from("Change it through a `raw::PointerMut[T]`, such as the one this pointer was taken from with `reading()`."))));
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn an_assume_outside_unsafe(&mut self, span: &Span) {
         if self.inside_unsafe { return; }
         self.findings.push(check_refusal("NK1294", span, String::from("`assume` is written only inside an `unsafe` block."), vec![String::from("An `assume` is a claim the program vouches for: the compiler takes it as a fact without a proof, and a build that removes checks does not check it."), String::from("`unsafe` marks the place that has to be right; `assert` is the claim that is proved or checked.")], Some(String::from("Write `unsafe { assume(…) }`, or `assert(…)` to have the claim checked."))));

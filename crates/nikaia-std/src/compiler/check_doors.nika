@@ -234,6 +234,30 @@ impl CheckState {
 		))
 	}
 
+	/// `NK1139`: a change through a `raw::Pointer`, which reads only
+	/// (ADR-pointers-v1 D14), refused as a change of a `let` without `mut`
+	/// is. True where it was said.
+	fn a_change_through_a_reading_pointer(
+		ref mut self,
+		world: ref CheckWorld,
+		place: ref Expr,
+		span: ref Span,
+	) -> bool sync {
+		let kind: String = check_core_places_through_a_pointer(self, world, place) ?? return false
+		if kind != "raw::Pointer" {
+			return false
+		}
+		let shown = written_expression(world.words, place)
+		self.findings.push(check_refusal(
+			"NK1139",
+			span,
+			f"You're changing `{shown}`, but it is reached through a `raw::Pointer`, which only reads.",
+			["Through a `raw::Pointer[T]` the value it points at is read only, as a `let` without `mut` is; a `raw::PointerMut[T]` reads and changes it."],
+			"Change it through a `raw::PointerMut[T]`, such as the one this pointer was taken from with `reading()`.",
+		))
+		return true
+	}
+
 	/// `NK1294`: an `assume` outside an `unsafe` block (ADR-376 D1).
 	fn an_assume_outside_unsafe(ref mut self, span: ref Span) sync {
 		if self.inside_unsafe {

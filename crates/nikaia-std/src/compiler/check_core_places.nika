@@ -2624,6 +2624,76 @@ fn check_core_index[H: CheckHost](
 	}
 }
 
+/// **The pointer a place is reached through** (ADR-pointers-v1 D14):
+/// `"raw::PointerMut"` or `"raw::Pointer"` for `p[i]`, `p[i].f` or
+/// `self.slots[i].f` over a raw pointer, and null for a place of the
+/// program's own. Read from the declared types of the names and fields on the
+/// way, so it answers before the place is typed.
+fn check_core_places_through_a_pointer(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	place: ref Expr,
+) -> String? sync {
+	return match place {
+		Expr::Field { base, .. } => check_core_places_through_a_pointer(state, world, base),
+		Expr::Index { base, .. } => {
+			let kind: String? = check_core_places_a_pointer(state, world, base)
+			if kind != null {
+				kind
+			} else {
+				check_core_places_through_a_pointer(state, world, base)
+			}
+		},
+		else => null,
+	}
+}
+
+/// `"raw::PointerMut"` or `"raw::Pointer"` where `base`, a name or a field of
+/// one, is declared a raw pointer.
+fn check_core_places_a_pointer(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	base: ref Expr,
+) -> String? sync {
+	let ty: Ty = check_core_places_declared_ty(state, world, base) ?? return null
+	return match ty.unseen() {
+		Ty::Named { name, args, .. } if args.len() == 1
+			&& (name == "raw::Pointer" || name == "raw::PointerMut") => name.clone(),
+		else => null,
+	}
+}
+
+/// The declared type of a name or of a field of one, without typing it.
+fn check_core_places_declared_ty(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	place: ref Expr,
+) -> Ty? sync {
+	match place {
+		Expr::Variable(name, _) => {
+			let named: String = f"{world.words.resolve(name)}"
+			let local: CheckLocal = state.binding(named) ?? return null
+			return local.ty.clone()
+		},
+		Expr::Field { base, name, .. } => {
+			let held: Ty = check_core_places_declared_ty(state, world, base) ?? return null
+			let owner: String = match held.unseen() {
+				Ty::Named { name: n, .. } => n.clone(),
+				else => return null,
+			}
+			let field: String = f"{world.words.resolve(name)}"
+			let fields: Vec[FieldContract] = state.fields_of(world, owner) ?? return null
+			for each in fields {
+				if each.name == field {
+					return each.ty.clone()
+				}
+			}
+			return null
+		},
+		else => return null,
+	}
+}
+
 /// What an index reads from a value of type `first`, its key of type `key`.
 fn check_core_index_of(
 	mut state: CheckState,
@@ -2670,6 +2740,15 @@ fn check_core_index_of(
 			args = a.clone()
 		},
 		else => return Ty::Unknown,
+	}
+	// **A pointer is indexed as a place** (ADR-pointers-v1 D14): the `T` at
+	// element `i` behind it, inside `unsafe` (D2), its position unchecked.
+	if (name == "raw::Pointer" || name == "raw::PointerMut") && args.len() == 1 && !written_range {
+		let at = check_span_at(world, expr, span)
+		state.a_pointer_operation_outside_unsafe(written_expression(world.words, expr), at)
+		state.number_asked(world, index, check_core_places_named("i64"), span, false)
+		state.facts.raw_indices.insert(id_of(base) as i64)
+		return args[0].clone()
 	}
 	// **And no indexing** (ADR-c-boundary-v1 D7).
 	if state.opaque_handles.contains(name) {

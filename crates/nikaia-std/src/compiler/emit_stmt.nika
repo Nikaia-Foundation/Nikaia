@@ -2175,6 +2175,14 @@ impl EmitState {
 			out.push(".clone()")
 		}
 		out.push(after)
+		// **`p[i] = v` on a raw pointer** (ADR-pointers-v1 D14) is an
+		// assignment to the place behind it, which drops what it held.
+		if self.facts.raw_indices.contains(node_key(base)) {
+			out.push("; ")
+			self.emit_core_raw_place(world, walk, out, host, base, index, depth, flow, scope)
+			out.push(" = __nikaia_stored; }")
+			return
+		}
 		// **A `mut` parameter is already a `&mut`** (ADR-094 D3), so it is lent
 		// on again rather than borrowed a second time.
 		let mut lent_on = false
