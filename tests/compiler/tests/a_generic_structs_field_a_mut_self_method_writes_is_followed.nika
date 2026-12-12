@@ -1,0 +1,37 @@
+// A generic struct's whole-number field is a name of the walk as any
+// struct's is (ADR-369 D6, ADR-prover-walk-v1 D15): `grow` doubles `mask`
+// and `put` counts an item under a guard, each keeping the rule, for every
+// `K` the table is given.
+
+struct T[K] {
+	keys: Vec[K],
+	mask: i64,
+	items: i64,
+	assert(mask >= 0 && mask < 1_000_000; message: "the mask is small"),
+	assert(items >= 0 && items <= mask + 1; message: "no more items than buckets"),
+}
+
+impl T[K] {
+	fn grow(mut self) {
+		if self.mask >= 400_000 {
+			return
+		}
+		self.mask = self.mask * 2 + 1
+	}
+
+	fn put(mut self, key: K) {
+		if self.items > self.mask {
+			return
+		}
+		self.keys.push(key)
+		self.items += 1
+	}
+}
+
+fn main() throws {
+	let mut t: T[String] = T { keys: [], mask: 1, items: 0 }
+	t.put("one")
+	t.grow()
+	t.put("two")
+	println(f"{t.mask} {t.items} {t.keys.len()}")
+}

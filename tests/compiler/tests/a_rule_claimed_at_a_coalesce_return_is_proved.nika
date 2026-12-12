@@ -1,0 +1,56 @@
+// A rule claimed at `?? return` in a method that changes `self` is looked at
+// by the prover (ADR-369 D2, #3653): the claim stands in the block `??` falls
+// back to, which knows what is known where the `??` stands, so the rule, a
+// fact at the entry that nothing before changed, is proved there; so at
+// `?? throw` and at the end of a chain of `??`.
+
+struct Gone {}
+
+impl Error for Gone {
+	fn message(ref self) -> String {
+		return "gone"
+	}
+}
+
+struct T {
+	slots: i64?,
+	mask: i64,
+	assert(mask >= 0; message: "the mask is not negative"),
+}
+
+impl T {
+	/// The probe of #3653.
+	fn bump(mut self) -> i64 {
+		let slots = self.slots ?? return 0
+		return slots + self.mask
+	}
+
+	/// The same where a write before the `??` keeps the rule.
+	fn reset(mut self) -> i64 {
+		self.mask = 3
+		let slots = self.slots ?? return 1
+		self.slots = null
+		return slots
+	}
+
+	fn take(mut self) -> i64 throws {
+		self.mask = 2
+		let slots = self.slots ?? throw Gone {}
+		return slots + self.mask
+	}
+
+	fn either(mut self, other: i64?) -> i64 {
+		let s = self.slots ?? other ?? return 0
+		return s
+	}
+}
+
+fn main() throws {
+	let mut t = T { slots: 3, mask: 1 }
+	println(t.bump())
+	println(t.reset())
+	let mut e = T { slots: null, mask: 2 }
+	println(e.bump())
+	println(e.either(5))
+	println(e.take() catch { -1 })
+}
