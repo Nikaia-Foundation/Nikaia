@@ -1,0 +1,25 @@
+== proved
+proved	compiler	indexes	4006	5017
+proved	compiler	operations	1921	2874
+== leading
+leading	x86-64	safe	0	1
+leading	x86-64-v3	safe	2	3
+== leading, no 1BRC rows
+refused: bench-history: game.tsv lacks the rows of the game or of 1BRC, so it gives no count of the benchmarks Nikaia leads
+== page
+<div class="progress-bars">
+<figure class="bars bars-whole" id="proved" aria-labelledby="proved-title">
+  <figcaption id="proved-title"><b>Checks the compiler proves in its own code</b><span>Of the index accesses and the arithmetic steps in the compiler's Nikaia code, the share whose run-time check the <a href="/docs/specification/">specification</a> asks for is proved never to fail, so it is left out (<a href="/research/prover/">the prover</a>). Counted on 2026-12-10 at commit <code>aaaaaaaaa</code> (Nikaia 0.0.1717).</span></figcaption>
+  <div class="bar-row" title="indexes: 4006 of 5017 proved, 79.8 %"><span class="bar-day">indexes</span><span class="bar-track"><span class="bar" style="--v: 79.8"></span></span><span class="bar-value">79.8&nbsp;%</span></div>
+  <div class="bar-row" title="arithmetic steps: 1921 of 2874 proved, 66.8 %"><span class="bar-day">arithmetic steps</span><span class="bar-track"><span class="bar" style="--v: 66.8"></span></span><span class="bar-value">66.8&nbsp;%</span></div>
+</figure>
+<figure class="bars bars-whole" id="leading" aria-labelledby="leading-title">
+  <figcaption id="leading-title"><b>Benchmarks where Nikaia leads</b><span>Of the Benchmarks Game problems and 1BRC, counted once per CPU level, those where a safe Nikaia program runs fewer instructions than the fastest Rust program of the benchmark at that level (<a href="/research/performance/">performance</a>). Counted on 2026-12-11 at commit <code>bbbbbbbbb</code> (Nikaia 0.0.1720).</span></figcaption>
+  <div class="bar-row" title="x86-64: 0 of 1 benchmarks"><span class="bar-day">x86-64</span><span class="bar-track"><span class="bar" style="--v: 0.0"></span></span><span class="bar-value">0 of 1</span></div>
+  <div class="bar-row" title="x86-64-v3: 2 of 3 benchmarks"><span class="bar-day">x86-64-v3</span><span class="bar-track"><span class="bar" style="--v: 66.7"></span></span><span class="bar-value">2 of 3</span></div>
+</figure>
+<figure class="bars bars-whole" id="self-hosted" aria-labelledby="self-hosted-title">
+  <figcaption id="self-hosted-title"><b>Compiler written in Nikaia</b><span>The lines of the compiler's code, comments and blank lines left out, written in Nikaia (<a href="/good/built-in-the-open.html">built in the open</a>). Counted on 2026-12-11 at commit <code>bbbbbbbbb</code> (Nikaia 0.0.1720).</span></figcaption>
+  <div class="bar-row" title="219017 of 239904 lines"><span class="bar-day">compiler</span><span class="bar-track"><span class="bar" style="--v: 91.3"></span></span><span class="bar-value">91.3&nbsp;%</span></div>
+</figure>
+</div>

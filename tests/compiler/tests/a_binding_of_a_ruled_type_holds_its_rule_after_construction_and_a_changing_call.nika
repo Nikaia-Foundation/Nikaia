@@ -1,0 +1,62 @@
+// Known defect: A binding of a type with a rule loses the rule as a fact after a `mut self`... (#3651)
+//
+// A binding of a type with a rule holds the rule as a fact (ADR-369 D3): after
+// its construction, after a call of a method that changes it, throwing or not
+// (D2: the method's exits hold the rule), and after a new value is assigned to
+// it. So each fixed index below is proved, as it is through a parameter.
+
+enum Bad {
+	Big,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "big"
+	}
+}
+
+fn fail(n: i64) -> i64 throws {
+	if n > 10 {
+		throw Bad::Big
+	}
+	return n
+}
+
+struct Ring {
+	slots: Vec[i64],
+	assert(slots.len() == 4; message: "four slots"),
+}
+
+impl Ring {
+	fn bump(mut self) {
+		self.slots[0] = 1
+	}
+
+	fn add_last(mut self, n: i64) throws {
+		let y = fail(n)
+		self.slots[3] = y
+	}
+}
+
+fn make(k: i64) -> Ring {
+	return Ring { slots: [k, k, k, k] }
+}
+
+fn main() throws {
+	let p = Ring { slots: [1, 2, 3, 4] }
+	println(p.slots[3])
+	let mut q = Ring { slots: [1, 2, 3, 4] }
+	q.bump()
+	println(q.slots[3])
+	let mut r = Ring { slots: [1, 2, 3, 4] }
+	r.add_last(50) catch {
+		println("failed")
+	}
+	println(r.slots[3])
+	let mut s: Ring = make(7)
+	println(s.slots[2])
+	s.bump()
+	println(s.slots[0])
+	s = make(8)
+	println(s.slots[1])
+}

@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1719] — 2026-12-12
+
+**Builders' changes (#3651, #3658)**
+- A binding of a type with a rule holds the rule as a fact after its construction, after a call of a method that changes it, and after a new value is assigned to it (ADR-369 D3, #3651).
+- Home page: where Nikaia stands. A last section of the home page shows three bars counted daily by the workflow bench-history: the index accesses and arithmetic steps the compiler proves in its own code, the benchmarks (Benchmarks Game, 1BRC) where a safe Nikaia program runs fewer instructions than the fastest Rust one per CPU level, and the share of the compiler written in Nikaia, each with the day and commit it was counted on; `tools/self-hosting.nika` counts the self-hosted share in Nikaia.
+
 ## [0.0.1718] — 2026-12-12
 
 **winnow-grammar 9562bd0: an arm that begins with a capture is skipped where its first byte does not stand (#3192)**
