@@ -13,6 +13,7 @@
 //
 //     nikaia run benches/map/reference.nika -- knuc
 //     nikaia run benches/map/reference.nika -- churn
+//     nikaia run benches/map/reference.nika -- brc
 //
 // `benches/map/std_map.nika` runs the same workloads over
 // `collections::HashMap`; the outputs are the same, byte for byte.
@@ -20,11 +21,30 @@ use std::cli
 use std::raw
 use std::simd
 
-/// The hash of an `i64` key: `std`'s Fx round of one word
-/// (`runtime/hash.nika`, `fx_add` then `fx_finish`), since a program outside
-/// `std` has no hash of a value to call.
-fn hash_of(key: i64) -> u64 {
-	return (key as u64).wrapping_mul(0x517c_c1b7_2722_0a95).rotate_left(26)
+/// What a key of the table answers: its hash. A program outside `std` has no
+/// hash of a value to call, so the keys bring their own.
+trait Key {
+	fn hash64(ref self) -> u64 sync
+}
+
+/// `std`'s Fx round of one word (`runtime/hash.nika`, `fx_add` then
+/// `fx_finish`).
+impl Key for i64 {
+	fn hash64(ref self) -> u64 sync {
+		return (self as u64).wrapping_mul(0x517c_c1b7_2722_0a95).rotate_left(26)
+	}
+}
+
+/// The Fx round a byte at a time, then the length.
+impl Key for String {
+	fn hash64(ref self) -> u64 sync {
+		let mut hash: u64 = 0
+		for b in self.bytes() {
+			hash = (hash.rotate_left(5) ^ (b as u64)).wrapping_mul(0x517c_c1b7_2722_0a95)
+		}
+		hash = (hash.rotate_left(5) ^ (self.len() as u64)).wrapping_mul(0x517c_c1b7_2722_0a95)
+		return hash.rotate_left(26)
+	}
 }
 
 /// The control byte of a full bucket: the hash's top seven bits.
@@ -63,37 +83,37 @@ fn buckets_for(cap: i64) -> i64 {
 }
 
 /// A bucket's pair: hashbrown's `(K, V)`.
-struct Slot[V] {
-	key: i64,
+struct Slot[K, V] {
+	key: K,
 	value: V,
 }
 
-/// A table of `i64` keys and `V` values in raw memory: `slots[i]` holds a
+/// A table of `K` keys and `V` values in raw memory: `slots[i]` holds a
 /// pair exactly where `ctrl[i] < 0x80`.
-struct Table[V] {
+struct Table[K, V] {
 	ctrl: Vec[u8],
-	slots: raw::PointerMut[Slot[V]]?,
+	slots: raw::PointerMut[Slot[K, V]]?,
 	mask: i64,
 	items: i64,
 	growth_left: i64,
 }
 
 /// An empty table of `buckets` buckets, its slots allocated and not written.
-fn table_of[V](buckets: i64) -> Table[V] {
+fn table_of[K, V](buckets: i64) -> Table[K, V] {
 	let mut ctrl: Vec[u8] = []
 	ctrl.resize(buckets + 16, 0xFF)
-	let slots: raw::PointerMut[Slot[V]]? = unsafe { raw::alloc(buckets) }
+	let slots: raw::PointerMut[Slot[K, V]]? = unsafe { raw::alloc(buckets) }
 	return Table { ctrl, slots, mask: buckets - 1, items: 0, growth_left: capacity_of(buckets - 1) }
 }
 
 /// hashbrown's empty singleton: one group of `EMPTY`, no slots.
-fn empty_table[V]() -> Table[V] {
+fn empty_table[K, V]() -> Table[K, V] {
 	let mut ctrl: Vec[u8] = []
 	ctrl.resize(16, 0xFF)
 	return Table { ctrl, slots: null, mask: 0, items: 0, growth_left: 0 }
 }
 
-impl Table[V] {
+impl Table[K: Key + Eq + Clone, V] {
 	/// The control byte of bucket `i` and its mirror among the last 16.
 	fn set_ctrl(mut self, i: i64, tag: u8) {
 		self.ctrl[i] = tag
@@ -126,9 +146,21 @@ impl Table[V] {
 		return index
 	}
 
+	/// Whether bucket `index` holds `key`: the pair is moved out to compare
+	/// and put back (ADR-pointers-v1 D13).
+	fn holds(ref self, slots: raw::PointerMut[Slot[K, V]], index: i64, key: ref K) -> bool {
+		unsafe {
+			let at = slots.offset(index)
+			let pair = at.read()
+			let same = pair.key == key
+			at.write(pair)
+			return same
+		}
+	}
+
 	/// The bucket holding `key`, or minus one minus the bucket to insert it
 	/// in: one pass, hashbrown's `find_or_find_insert_index_inner`.
-	fn find_or_insert_index(ref self, key: i64, hash: u64) -> i64 {
+	fn find_or_insert_index(ref self, key: ref K, hash: u64) -> i64 {
 		let tag = tag_of(hash)
 		let mut pos = (hash & (self.mask as u64)) as i64
 		let mut stride = 0
@@ -138,8 +170,7 @@ impl Table[V] {
 			let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, pos)
 			for bit in group.eq(simd::splat(tag)).positions() {
 				let index = (pos + bit) & self.mask
-				let pair = unsafe { slots.offset(index).read() }
-				if pair.key == key {
+				if self.holds(slots, index, key) {
 					return index
 				}
 			}
@@ -158,8 +189,8 @@ impl Table[V] {
 	}
 
 	/// The bucket holding `key`, or nothing.
-	fn find(ref self, key: i64) -> i64? {
-		let hash = hash_of(key)
+	fn find(ref self, key: ref K) -> i64? {
+		let hash = key.hash64()
 		let tag = tag_of(hash)
 		let mut pos = (hash & (self.mask as u64)) as i64
 		let mut stride = 0
@@ -168,8 +199,7 @@ impl Table[V] {
 			let group: simd::Fixed[u8, 16] = simd::load(self.ctrl, pos)
 			for bit in group.eq(simd::splat(tag)).positions() {
 				let index = (pos + bit) & self.mask
-				let pair = unsafe { slots.offset(index).read() }
-				if pair.key == key {
+				if self.holds(slots, index, key) {
 					return index
 				}
 			}
@@ -181,18 +211,18 @@ impl Table[V] {
 		}
 	}
 
-	/// `value` added to the one `key` holds, or `key` put in with `value`:
-	/// a count, `*map.entry(key).or_insert(0) += value`.
-	fn add(mut self, key: i64, value: V, plus: fn(V, V) -> V sync) {
+	/// `value` added to the one `key` holds, or a copy of `key` put in with
+	/// `value`: `*map.entry(key).or_insert(..) += value`.
+	fn add(mut self, key: ref K, value: V, plus: fn(V, V) -> V sync) {
 		self.reserve_one()
-		let hash = hash_of(key)
+		let hash = key.hash64()
 		let found = self.find_or_insert_index(key, hash)
 		let slots = self.slots ?? return
 		if found >= 0 {
 			unsafe {
 				let at = slots.offset(found)
 				let pair = at.read()
-				at.write(Slot { key, value: plus(pair.value, value) })
+				at.write(Slot { key: pair.key, value: plus(pair.value, value) })
 			}
 			return
 		}
@@ -203,14 +233,16 @@ impl Table[V] {
 		self.set_ctrl(index, tag_of(hash))
 		self.items += 1
 		unsafe {
-			slots.offset(index).write(Slot { key, value })
+			slots.offset(index).write(Slot { key: key.clone(), value })
 		}
 	}
 
-	/// hashbrown's `erase`: `EMPTY` where no probe can have passed the
-	/// bucket while its group was full, else `DELETED`.
-	fn erase(mut self, key: i64) -> bool {
-		let index = self.find(key) ?? return false
+	/// The value `key` held, taken out by hashbrown's `erase`: `EMPTY` where
+	/// no probe can have passed the bucket while its group was full, else
+	/// `DELETED`.
+	fn remove(mut self, key: ref K) -> V? {
+		let index = self.find(key) ?? return null
+		let slots = self.slots ?? return null
 		let before: simd::Fixed[u8, 16] = simd::load(self.ctrl, (index - 16) & self.mask)
 		let after: simd::Fixed[u8, 16] = simd::load(self.ctrl, index)
 		let empty_before = before.eq(simd::splat(0xFF)).last()
@@ -224,7 +256,8 @@ impl Table[V] {
 			self.set_ctrl(index, 0xFF)
 		}
 		self.items -= 1
-		return true
+		let pair = unsafe { slots.offset(index).read() }
+		return pair.value
 	}
 
 	/// Room for one more: an in-place rehash where half the capacity would
@@ -245,7 +278,7 @@ impl Table[V] {
 	/// Every pair moved into a table for `cap` items (`resize_inner`), in
 	/// bucket order, and the old slots given back.
 	fn resize(mut self, cap: i64) {
-		let mut grown: Table[V] = table_of(buckets_for(cap))
+		let mut grown: Table[K, V] = table_of(buckets_for(cap))
 		let into = grown.slots ?? return
 		let from = self.slots
 		if from != null {
@@ -253,7 +286,7 @@ impl Table[V] {
 			for i in self.full() {
 				unsafe {
 					let pair = old.offset(i).read()
-					let hash = hash_of(pair.key)
+					let hash = pair.key.hash64()
 					let index = grown.insert_index(hash)
 					grown.set_ctrl(index, tag_of(hash))
 					into.offset(index).write(pair)
@@ -302,11 +335,14 @@ impl Table[V] {
 			let mut settled = false
 			while !settled {
 				let pair = unsafe { slots.offset(at).read() }
-				let hash = hash_of(pair.key)
+				let hash = pair.key.hash64()
 				let index = self.insert_index(hash)
 				let probe = (hash & (self.mask as u64)) as i64
 				if ((at - probe) & self.mask) / 16 == ((index - probe) & self.mask) / 16 {
 					self.set_ctrl(at, tag_of(hash))
+					unsafe {
+						slots.offset(at).write(pair)
+					}
 					settled = true
 				} else {
 					let previous = self.ctrl[index]
@@ -330,16 +366,6 @@ impl Table[V] {
 		self.growth_left = capacity_of(self.mask) - self.items
 	}
 
-	/// The pairs in bucket order.
-	fn pairs(ref self) -> Vec[Slot[V]] {
-		let mut out: Vec[Slot[V]] = []
-		let slots = self.slots ?? return out
-		for i in self.full() {
-			out.push(unsafe { slots.offset(i).read() })
-		}
-		return out
-	}
-
 	/// The full buckets in bucket order, a group at a time
 	/// (`FullBucketsIndices`): the lanes below 0x80 of each group of 16.
 	fn full(ref self) -> Vec[i64] {
@@ -358,13 +384,24 @@ impl Table[V] {
 		return out
 	}
 
-	/// The slots given back.
-	fn release(mut self) {
-		let slots = self.slots ?? return
+	/// The pairs moved out in bucket order, the slots given back and the
+	/// table left empty.
+	fn take_pairs(mut self) -> Vec[Slot[K, V]] {
+		let mut out: Vec[Slot[K, V]] = []
+		let slots = self.slots ?? return out
+		for i in self.full() {
+			out.push(unsafe { slots.offset(i).read() })
+		}
 		unsafe {
 			raw::free(slots)
 		}
 		self.slots = null
+		self.ctrl.clear()
+		self.ctrl.resize(16, 0xFF)
+		self.mask = 0
+		self.items = 0
+		self.growth_left = 0
+		return out
 	}
 }
 
@@ -379,54 +416,131 @@ fn next(mut state: u64) -> u64 {
 
 /// k-nucleotide-like: 2,000,000 counts over 300,000 keys.
 fn knuc() throws {
-	let mut table: Table[i64] = empty_table()
+	let mut table: Table[i64, i64] = empty_table()
 	let mut state: u64 = 7
 	for _ in 0..<2_000_000 {
 		let r = next(state)
 		let key = ((r % 300_000) as i64) * 1_000_003
 		table.add(key, 1, fn(a, b) { a + b })
 	}
+	let keys = table.items
 	let mut sum: u64 = 0
 	let mut most = 0
-	for pair in table.pairs() {
+	for pair in table.take_pairs() {
 		sum = sum.wrapping_add((pair.key as u64).wrapping_mul(pair.value as u64))
 		if pair.value > most {
 			most = pair.value
 		}
 	}
-	println(f"{table.items} keys, most {most}, checksum {sum}")
-	table.release()
+	println(f"{keys} keys, most {most}, checksum {sum}")
 }
 
 /// Inserts and erases over few keys, so tombstones fill the table and the
 /// in-place rehash runs.
 fn churn() throws {
-	let mut table: Table[i64] = empty_table()
+	let mut table: Table[i64, i64] = empty_table()
 	let mut state: u64 = 11
 	let mut erased = 0
 	for _ in 0..<200_000 {
 		let r = next(state)
 		let key = (r % 5_000) as i64
 		if r % 3 == 0 {
-			if table.erase(key) {
+			if table.remove(key) != null {
 				erased += 1
 			}
 		} else {
 			table.add(key, 1, fn(a, b) { a + b })
 		}
 	}
+	let keys = table.items
 	let mut sum: u64 = 0
-	for pair in table.pairs() {
+	for pair in table.take_pairs() {
 		sum = sum.wrapping_add((pair.key as u64).wrapping_mul(pair.value as u64))
 	}
-	println(f"{table.items} keys, {erased} erased, checksum {sum}")
-	table.release()
+	println(f"{keys} keys, {erased} erased, checksum {sum}")
+}
+
+/// The 10,000 station names of `brc`, 3 to 26 bytes: the index in three
+/// letters, so no two are the same, then up to 23 more.
+fn station_names() -> Vec[String] {
+	let mut names: Vec[String] = []
+	let mut state: u64 = 13
+	for i in 0..<10_000 {
+		let mut name = String()
+		name.push((97 + i % 26) as u8 as scalar)
+		name.push((97 + i / 26 % 26) as u8 as scalar)
+		name.push((97 + i / 676) as u8 as scalar)
+		let r = next(state)
+		for _ in 0..<(r % 24) {
+			let c = next(state)
+			name.push((97 + c % 26) as u8 as scalar)
+		}
+		names.push(name)
+	}
+	return names
+}
+
+/// A station's readings: the lowest, the highest, their sum and count, in
+/// tenths of a degree.
+struct Stats {
+	min: i64,
+	max: i64,
+	sum: i64,
+	count: i64,
+}
+
+impl Stats {
+	/// The readings of both.
+	fn merged(self, other: Stats) -> Stats {
+		return Stats {
+			min: if other.min < self.min { other.min } else { self.min },
+			max: if other.max > self.max { other.max } else { self.max },
+			sum: self.sum + other.sum,
+			count: self.count + other.count,
+		}
+	}
+}
+
+/// 1brc-like: 1,000,000 readings over 10,000 stations, keyed by the
+/// station's name; the stations in name order, summed up.
+fn brc() throws {
+	let names = station_names()
+	let mut stations: Table[String, Stats] = empty_table()
+	let mut state: u64 = 17
+	for _ in 0..<1_000_000 {
+		let r = next(state)
+		let name = names[(r % 10_000) as i64]
+		let temp = ((r >> 32) % 1_999) as i64 - 999
+		stations.add(
+			name,
+			Stats { min: temp, max: temp, sum: temp, count: 1 },
+			fn(a, b) { a.merged(b) },
+		)
+	}
+	let count = stations.items
+	let mut pairs = stations.take_pairs()
+	pairs.sort_by fn(a, b) { a.key.compare(b.key) }
+	let mut sum: i64 = 0
+	let mut at = 0
+	for pair in pairs {
+		let stats = pair.value
+		sum = sum
+			.wrapping_mul(31)
+			.wrapping_add(stats.min + stats.max * 7 + stats.sum * 11 + stats.count * 13)
+		if at < 3 {
+			println(f"{pair.key}={stats.min}/{stats.sum / stats.count}/{stats.max} ({stats.count})")
+		}
+		at += 1
+	}
+	println(f"{count} stations, checksum {sum}")
 }
 
 fn main() throws {
 	let which = cli::args().nth(1) ?? "knuc"
 	if which == "churn" {
 		churn()
+	} else if which == "brc" {
+		brc()
 	} else {
 		knuc()
 	}

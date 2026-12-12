@@ -4,6 +4,7 @@
 //
 //     nikaia run benches/map/std_map.nika -- knuc
 //     nikaia run benches/map/std_map.nika -- churn
+//     nikaia run benches/map/std_map.nika -- brc
 use std::cli
 use std::collections
 
@@ -59,10 +60,86 @@ fn churn() throws {
 	println(f"{counts.len()} keys, {erased} erased, checksum {sum}")
 }
 
+/// The 10,000 station names of `brc`, 3 to 26 bytes: the index in three
+/// letters, so no two are the same, then up to 23 more.
+fn station_names() -> Vec[String] {
+	let mut names: Vec[String] = []
+	let mut state: u64 = 13
+	for i in 0..<10_000 {
+		let mut name = String()
+		name.push((97 + i % 26) as u8 as scalar)
+		name.push((97 + i / 26 % 26) as u8 as scalar)
+		name.push((97 + i / 676) as u8 as scalar)
+		let r = next(state)
+		for _ in 0..<(r % 24) {
+			let c = next(state)
+			name.push((97 + c % 26) as u8 as scalar)
+		}
+		names.push(name)
+	}
+	return names
+}
+
+/// A station's readings: the lowest, the highest, their sum and count, in
+/// tenths of a degree.
+struct Stats {
+	min: i64,
+	max: i64,
+	sum: i64,
+	count: i64,
+}
+
+impl Stats {
+	fn add(mut self, temp: i64) {
+		if temp < self.min {
+			self.min = temp
+		}
+		if temp > self.max {
+			self.max = temp
+		}
+		self.sum += temp
+		self.count += 1
+	}
+}
+
+/// 1brc-like: 1,000,000 readings over 10,000 stations, keyed by the
+/// station's name; the stations in name order, summed up.
+fn brc() throws {
+	let names = station_names()
+	let mut stations: collections::HashMap[String, Stats] = collections::HashMap()
+	let mut state: u64 = 17
+	for _ in 0..<1_000_000 {
+		let r = next(state)
+		let name = names[(r % 10_000) as i64]
+		let temp = ((r >> 32) % 1_999) as i64 - 999
+		stations
+			.entry(name)
+			.and_modify fn (stats) { stats.add(temp) }
+			.or_insert(Stats { min: temp, max: temp, sum: temp, count: 1 })
+	}
+	let mut keys = stations.keys().collect()
+	keys.sort()
+	let mut sum: i64 = 0
+	let mut at = 0
+	for key in keys {
+		let stats = stations[key] ?? continue
+		sum = sum
+			.wrapping_mul(31)
+			.wrapping_add(stats.min + stats.max * 7 + stats.sum * 11 + stats.count * 13)
+		if at < 3 {
+			println(f"{key}={stats.min}/{stats.sum / stats.count}/{stats.max} ({stats.count})")
+		}
+		at += 1
+	}
+	println(f"{stations.len()} stations, checksum {sum}")
+}
+
 fn main() throws {
 	let which = cli::args().nth(1) ?? "knuc"
 	if which == "churn" {
 		churn()
+	} else if which == "brc" {
+		brc()
 	} else {
 		knuc()
 	}

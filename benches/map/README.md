@@ -15,10 +15,14 @@ underneath). It is a program of its own, not `std`'s map.
 * `std_map.nika`: the same workloads over `collections::HashMap`.
 
 The slots are one `raw::alloc` region; the control bytes are a `Vec[u8]`
-beside it, because `simd::load` reads a byte list and not a pointer, and a
-pointer cannot be cast to another element type yet (`p.cast[U]()` does not
-parse). The key is an `i64`: a program outside `std` has no hash of a value,
-so `hash_of` is `std`'s Fx round of one word (`runtime/hash.nika`).
+beside it, because `simd::load` reads a byte list and not a pointer. The
+table is generic over its key, `impl Table[K: Key + Eq + Clone, V]`
+(ADR-295 D20): a program outside `std` has no hash of a value, so `Key` is
+the program's own trait, `hash64`, answered for `i64` by `std`'s Fx round of
+one word (`runtime/hash.nika`) and for `String` by the Fx round a byte at a
+time. A slot is read and written whole, with ADR-pointers-v1 D13's moving
+`read` and `write`: comparing a key moves the pair out and writes it back,
+since no field of a pointed-to value is reachable.
 
 ## Method
 
@@ -33,17 +37,38 @@ outputs are the same, byte for byte. The totals include the workload
 * `knuc`: 2,000,000 counts over 300,000 `i64` keys (k-nucleotide-like).
 * `churn`: 200,000 steps over 5,000 keys, a third of them erases, so
   tombstones fill the table and the in-place rehash runs.
+* `brc` (1brc-like): 1,000,000 readings over 10,000 station names of 3 to 26
+  bytes, `String` keys, min, max, sum and count per name; the names in
+  order, summed up. `std`'s map counts with `entry(name).and_modify(..)
+  .or_insert(..)`, the reference with `add(name, ..)`, which copies the
+  name only when it inserts it.
 
-## Figures (2026-12-12, on 763f47b1 plus this program)
+## Figures (2026-12-12, on 3b364c5b plus the generic table)
+
+`std`'s map is measured with the fast hash its keys get when the program
+reads no command line: `std_map.nika` as committed reads `cli::args()`, and
+that alone makes every map of the program keyed (SipHash: knuc 521,655,980
+Ir, churn 47,438,116, brc 513,194,474). The rows below set the workload in
+the source instead.
 
 | Workload | Table | Ir | vs std | mispredicts | D refs | D1 misses | LL misses |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| knuc | std (hashbrown) | 147,979,421 | | 349,700 | 19,807,175 | 4,412,304 | 282,831 |
-| knuc | reference | 286,545,901 | +93.6 % | 349,720 | 85,133,464 | 4,972,338 | 426,771 |
-| churn | std (hashbrown) | 16,019,327 | | 176,387 | 1,998,165 | 120,056 | 9,135 |
-| churn | reference | 25,683,059 | +60.3 % | 178,632 | 6,040,526 | 125,030 | 9,037 |
+| knuc | std (hashbrown) | 149,977,462 | | 350,356 | 19,807,355 | 4,411,488 | 282,779 |
+| knuc | reference | 284,844,309 | +89.9 % | 349,904 | 83,434,284 | 4,972,397 | 426,797 |
+| churn | std (hashbrown) | 16,149,879 | | 176,300 | 1,999,134 | 119,912 | 9,094 |
+| churn | reference | 25,595,189 | +58.5 % | 178,813 | 5,955,018 | 125,044 | 9,065 |
+| brc | std (hashbrown) | 310,380,626 | | 1,155,583 | 103,303,178 | 5,706,942 | 41,962 |
+| brc | reference | 272,262,264 | -12.3 % | 2,137,678 | 80,251,679 | 5,946,063 | 55,081 |
 
-By function (knuc, callgrind, self cost):
+The generic table costs what the `i64` one did (knuc 286.5 M, churn
+25.7 M on 763f47b1). In `brc`, `std` builds an owned `String` for every
+`entry(name)` and drops it again when the name is there: allocation and
+release are 125 M of its 310 M Ir. The reference copies a name only when
+it inserts it, but its byte-at-a-time hash and the `memcmp` of a whole
+key (22.5 M Ir) branch on the key's length: twice `std`'s mispredicts,
+where `std`'s `hash_bytes` reads a short key as two words.
+
+By function (knuc on 763f47b1, callgrind, self cost):
 
 | Function | Ir | What it is |
 | :--- | ---: | :--- |
