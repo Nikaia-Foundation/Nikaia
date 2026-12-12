@@ -576,7 +576,7 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
             if holds.is_some() { inner.facts.push(nikaia_std::index::or(holds, || 0)); }
             prover_block(walk, body, &mut inner, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
             if leaves_block(body, &mut |e| { prover_throws(e, at, program, words, own, library, &mut &mut *unaliased) }, &mut &mut *holes_of, false) { scope.exact = false; }
-            false
+            a_true_literal(cond) && !breaks(body, words)
         },
         Stmt::Return(value) => {
             prover_return(walk, (value).as_ref(), span, &scope, at, &nested, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
