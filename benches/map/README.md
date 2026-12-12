@@ -14,12 +14,15 @@ underneath). It is a program of its own, not `std`'s map.
   tombstones, full buckets walked a group at a time) and the workloads.
 * `std_map.nika`: the same workloads over `collections::HashMap`.
 
-The slots are one `raw::alloc` region; the control bytes are a `Vec[u8]`
-beside it. A pointer can now be cut as a run that `simd::load` reads
-(`p[a..<b]`, ADR-pointers-v1 D15), but hashbrown's one region puts the
-control bytes after `buckets` slots, at a byte offset of `buckets` times the
-slot's size, and Nikaia has no form for the size of a type (`raw::size_of`
-or a layout), so the two regions stay two. The
+Slots and control bytes are one `raw::alloc` region, as hashbrown's
+`TableLayout` makes it (ADR-pointers-v1 D16): `raw::alloc[Slot[K, V]]` of
+`buckets` slots plus the `buckets + 16` control bytes rounded up to whole
+slots (`raw::size_of[Slot[K, V]]()`), the control bytes right after the
+slots. A method cuts them as a run, `control(slots)[0..<mask + 17]`
+(D15), which `simd::load` reads and an index writes, checked against the
+run's length; the empty table has no region, as hashbrown's singleton
+holds none. Unlike hashbrown, the slots run forward from the region's start
+and the table keeps the region's start, not the control bytes'.
 table is generic over its key, `impl Table[K: Key + Eq + Clone, V]`
 (ADR-295 D20): a program outside `std` has no hash of a value, so `Key` is
 the program's own trait, `hash64`, answered for `i64` by `std`'s Fx round of
@@ -50,27 +53,44 @@ outputs are the same, byte for byte. The totals include the workload
   .or_insert(..)`, the reference with `add(name, ..)`, which copies the
   name only when it inserts it.
 
-## Figures (2026-12-12, on 9c7a2f17 plus `p[a..<b]`, #3618)
+## Figures (2026-12-12, on c541a587, one region, #3639)
 
 `std`'s map is measured with the fast hash its keys get when the program
 reads no command line: `std_map.nika` as committed reads `cli::args()`, and
 that alone makes every map of the program keyed (SipHash: knuc 521,655,980
 Ir, churn 47,438,116, brc 513,194,474). The rows below set the workload in
-the source instead. The reference is built with `debug =
-"line-tables-only"`, which changes no instruction and lets
-`callgrind_annotate` name the lines.
+the source instead. Both are built with `debug = "line-tables-only"`,
+which changes no instruction and lets `callgrind_annotate` name the lines.
+`std`'s rows are measured again on the same build.
 
 | Workload | Table | Ir | vs std | mispredicts | D refs | D1 misses | LL misses |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| knuc | std (hashbrown) | 149,977,462 | | 350,356 | 19,807,355 | 4,411,488 | 282,779 |
-| knuc | reference | 241,768,432 | +61.2 % | 349,173 | 48,587,754 | 4,849,290 | 426,788 |
-| churn | std (hashbrown) | 16,149,879 | | 176,300 | 1,999,134 | 119,912 | 9,094 |
-| churn | reference | 23,074,415 | +42.9 % | 178,492 | 3,981,649 | 123,268 | 9,054 |
-| brc | std (hashbrown) | 310,380,626 | | 1,155,583 | 103,303,178 | 5,706,942 | 41,962 |
-| brc | reference | 277,030,003 | -10.7 % | 2,149,275 | 77,021,960 | 5,941,628 | 55,090 |
+| knuc | std (hashbrown) | 149,980,459 | | 350,405 | 19,807,494 | 4,411,520 | 282,795 |
+| knuc | reference, two regions | 221,354,681 | +47.6 % | 349,030 | 43,861,607 | 4,849,969 | 426,728 |
+| knuc | reference, one region | 244,378,334 | +62.9 % | 348,346 | 45,794,078 | 4,691,772 | 346,964 |
+| churn | std (hashbrown) | 16,150,839 | | 176,331 | 1,998,545 | 119,993 | 9,099 |
+| churn | reference, two regions | 23,072,496 | +42.9 % | 178,307 | 3,980,931 | 123,181 | 8,997 |
+| churn | reference, one region | 26,798,611 | +65.9 % | 179,118 | 4,141,631 | 122,092 | 9,223 |
+| brc | std (hashbrown) | 316,152,242 | | 1,135,743 | 105,075,926 | 5,707,125 | 41,966 |
+| brc | reference, two regions | 277,022,367 | -12.4 % | 2,150,961 | 77,020,391 | 5,941,162 | 55,043 |
+| brc | reference, one region | 260,567,034 | -17.6 % | 2,123,872 | 73,057,287 | 5,936,179 | 54,453 |
 
-The `std` rows are those of 3b364c5b; its map is untouched since. Before
-this round the reference counted knuc 284,840,694 Ir and 83,432,929 data
+"Two regions" is the reference of ff384736 (slots in `raw::alloc`, control
+bytes in a `Vec[u8]`), built by the same compiler. One region takes 19 %
+of knuc's last-level misses away (the control bytes sit next to the slots
+they guard, and a resize allocates once) and 5 % of brc's data references,
+where the whole table is inlined into the loop. In knuc and churn it costs
+Ir: every method makes the run again (`mask + 1` and `mask + 17`, both
+checked, the pointer moved past the slots), and `set_ctrl` and `fixed`,
+grown by that, are no longer inlined into the probe and the growth
+(17.4 M and 11.4 M Ir inclusive in knuc). What a proof can drop there is
+the subject of "A type invariant over a list's length is not proved after a
+write to one of its elements" (#3636) and "simd::load from a Vec[u8] is
+never a proof candidate" (#3637).
+
+The figures of ff384736, on its own build: knuc 241,768,432 Ir and
+48,587,754 data references, churn 23,074,415 and 3,981,649, brc
+277,030,003 and 77,021,960. Before that round the reference counted knuc 284,840,694 Ir and 83,432,929 data
 references, churn 25,592,340 and 5,954,398, brc 274,104,330 and 84,008,960
 (the same build). Two differences from hashbrown's growth were the table's
 own: `add` called `reserve_one` for every key and the check of
@@ -79,9 +99,7 @@ prologue of a function `resize` was inlined into (34 M Ir in knuc, where
 hashbrown inlines `reserve`'s comparison and keeps the cold
 `reserve_rehash` out of line); and `resize` walked a `Vec[i64]` of the full
 buckets that `full` built first (9.1 M Ir with its growth and iteration),
-where hashbrown walks the groups' bitmasks. Both are hashbrown's now. In
-`brc`, where the whole table is inlined into the loop, Ir moved +1.1 %
-and data references -8.3 %.
+where hashbrown walks the groups' bitmasks. Both are hashbrown's now.
 
 In `brc`, `std` builds an owned `String` for every `entry(name)` and drops it
 again when the name is there: allocation and release are 125 M of its 310 M
@@ -90,7 +108,7 @@ byte-at-a-time hash and the `memcmp` of a whole key branch on the key's
 length: twice `std`'s mispredicts, where `std`'s `hash_bytes` reads a short
 key as two words.
 
-By function (knuc, callgrind, inclusive):
+By function (knuc, two regions, ff384736, callgrind, inclusive):
 
 | Function | Ir | What it is |
 | :--- | ---: | :--- |

@@ -1939,6 +1939,13 @@ fn signature_type_variables(signature: ref Signature) -> Vec[String] sync {
 		let result: Ty = signature.result?.clone() ?? Ty::Unknown
 		check_core_call_variables_in(result, found)
 	}
+	// **One only the brackets say** (ADR-pointers-v1 D16, `raw::size_of[T]()`)
+	// is kept by the ledger as a bound without traits.
+	if found.len() == 0 {
+		for bound in signature.bounds {
+			found.push(bound.0.clone())
+		}
+	}
 	return found
 }
 
