@@ -52,6 +52,11 @@ pub struct ParamSink {
 	/// The guard where the value arrives that passes it: `html::is_plain`,
 	/// `path` (`path::is_component` or `path::is_below`, D14), "" for none.
 	pub guard: String,
+	/// **The `pub` function states it** (ADR-raw-sinks-1 D6, #2522): an
+	/// `assert` on the guard's predicate leads its body, published as its
+	/// precondition; each call is held to the sink here instead of to the
+	/// claim, and no run-time check stands for a call that fails it.
+	pub stated: bool,
 }
 
 impl ParamSink {
@@ -62,6 +67,7 @@ impl ParamSink {
 			&& self.operation == other.operation
 			&& self.root_part == other.root_part
 			&& self.guard == other.guard
+			&& self.stated == other.stated
 	}
 }
 

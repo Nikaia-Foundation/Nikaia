@@ -1,0 +1,37 @@
+// scripts/prover_fuzz.nika writes small programs from a seed and runs them
+// at `off` and at `on` to find a proof that does not hold (#2730,
+// ADR-proof-kani-v1 D7, ADR-prover-checks-v1 D8, D14). A fixed seed and
+// count give the same program names each time; run on a copy of the script
+// in a scratch directory, so its `target/prover-fuzz/` lies there.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+// The repository: a test program runs in `tests/compiler`, two below the
+// root; `.` where it is run from the root.
+fn root() -> String throws {
+	return if fs::exists("scripts/drive.nika", fs::Root::Dir(".")) { "." } else { "../.." }
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = fs::scratch()
+	let base = f"{dir.path().display()}"
+	fs::write(
+		"prover_fuzz.nika",
+		dir,
+		fs::read_to_string("scripts/prover_fuzz.nika", fs::Root::Dir(repo)),
+	)
+	let out = process::run(
+		nikaia,
+		["run", "prover_fuzz.nika", "--", "--seed", "7", "--count", "3"]; dir: base,
+	)
+	print(out.stdout)
+	println(f"exit {out.code}")
+}
