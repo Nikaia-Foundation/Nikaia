@@ -131,6 +131,24 @@ pub fn absorb_into(
 				params.push((param.clone(), qualified_ty(ty, prefix, qualified, declared, kept)))
 			}
 			signature.params = params
+			// **A bound naming the package's own trait is named as a caller
+			// writes it** (#3635): `text::decoded[R: Decode]` is
+			// `[R: text::Decode]` in `std.contracts`.
+			if qualified {
+				let mut bounds: Vec[(String, Vec[String])] = []
+				for (variable, traits) in signature.bounds {
+					let mut named: Vec[String] = []
+					for name in traits {
+						if declared.contains(name) {
+							named.push(f"{prefix}::{name}")
+						} else {
+							named.push(name.clone())
+						}
+					}
+					bounds.push((variable.clone(), named))
+				}
+				signature.bounds = bounds
+			}
 			let mut options: Vec[ConfigContract] = []
 			for option in signature.config {
 				let mut changed = option.clone()

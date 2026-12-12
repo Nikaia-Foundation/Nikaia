@@ -17,7 +17,7 @@ pub(crate) fn lends_with(contract: &FnContract, at: i64, copying: &[&Ledger], ow
             if a_run_parameter(ty) { return !nikaia_std::list::contains(&contract.keeps, &name); }
             let viewed_by_the_result = nikaia_std::list::contains(&contract.borrows, &name);
             let own_lends = own && (a_function_value(ty) || !nikaia_std::list::contains(&contract.by_value, &name));
-            let a_lent_variable = own && !nikaia_std::list::contains(&contract.by_value, &name) && a_plain_variable(ty);
+            let a_lent_variable = (own || !signature.takes_a_receiver()) && !nikaia_std::list::contains(&contract.by_value, &name) && a_plain_variable(ty);
             return (!signature.takes_a_receiver() || own_lends || viewed_by_the_result) && (moves(ty) || a_lent_variable) && !a_ledger_copies(ty, copying) && !nikaia_std::list::contains(&contract.keeps, &name);
         }
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
