@@ -125,6 +125,46 @@ pub fn bytes<T: ?Sized>(x: &T) -> Option<&[u8]> {
     None
 }
 
+/// The text of `x` where `T` is text, as [`bytes`] reads it: `str`, `&str`,
+/// `String`, `&String`, `Box<str>`, `Rc<str>`, `Arc<str>` or `Cow<str>`.
+/// `None` for every other type.
+#[inline(always)]
+pub fn text<T: ?Sized>(x: &T) -> Option<&str> {
+    let read = bytes(x)?;
+    // SAFETY: `bytes` answers only for the text types above, and hands back
+    // the bytes of their `str`, which are UTF-8.
+    Some(unsafe { core::str::from_utf8_unchecked(read) })
+}
+
+/// `x` as a `&U` where `T` is `U` (ADR-type-kinds-v1 D11): how a generic
+/// function hands a value of its type parameter to the arm of a kind test
+/// as the type the arm names. `U` holds no lifetime, so one id is one type.
+/// `None` for every other type.
+#[inline(always)]
+pub fn cast_ref<U: 'static, T: ?Sized>(x: &T) -> Option<&U> {
+    if same::<T, U>() {
+        // SAFETY: `T`'s id is `U`'s, and `U` has no lifetime the id could
+        // have left out, so `T` is `U`: sized, and a thin cast keeps the
+        // address. The borrow handed back is the borrow of `x`.
+        return Some(unsafe { &*(x as *const T as *const U) });
+    }
+    None
+}
+
+/// `x` as a `T` where `T` is `U` (ADR-type-kinds-v1 D10): how the arm of a
+/// kind test hands a value it made of the arm's type back as the type
+/// parameter's. `U` is `Copy` and holds no lifetime. `None` for every other
+/// type.
+#[inline(always)]
+pub fn hand<U: Copy + 'static, T>(x: U) -> Option<T> {
+    if same::<T, U>() {
+        // SAFETY: `T`'s id is `U`'s and `U` has no lifetime, so `T` is `U`:
+        // the same size and layout. `U` is `Copy`, so nothing is dropped twice.
+        return Some(unsafe { core::mem::transmute_copy::<U, T>(&x) });
+    }
+    None
+}
+
 /// Whether `T` is one of the byte-run types [`slice_bytes`] reads.
 #[inline(always)]
 pub fn is_slice<T: ?Sized>() -> bool {

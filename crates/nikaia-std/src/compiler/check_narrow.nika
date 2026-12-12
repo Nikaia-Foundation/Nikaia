@@ -108,6 +108,10 @@ pub struct CheckNarrowing {
 	/// `match` on its kind (ADR-type-kinds-v1 D10): `K` → `String` in `Text`,
 	/// `K` → `Vec[it]` in `List(it)`. Set for the arm, taken back after it.
 	pub kinds: collections::BTreeMap[String, Ty],
+	/// **The case each matched type takes in the arm of a kind test being
+	/// walked** (ADR-type-kinds-v1 D11): `K` → `Text`. The values narrowed
+	/// there are recorded for the emitter, which hands them over by kind.
+	pub tests: collections::BTreeMap[String, String],
 }
 
 impl CheckNarrowing {
@@ -130,6 +134,7 @@ impl CheckNarrowing {
 			got_refs: collections::BTreeSet(),
 			in_place_arms: [],
 			kinds: collections::BTreeMap(),
+			tests: collections::BTreeMap(),
 		}
 	}
 }

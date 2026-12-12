@@ -3220,7 +3220,7 @@ pub mod check_buildtime2 {}
 pub mod check_calls {}
 pub mod check_claims {
     #[allow(unused_imports)]
-    pub use super::{check_claims_unproved, check_claims_assumes_in_std};
+    pub use super::{check_claims_unproved, check_function_shape_walks_in_std, check_claims_assumes_in_std};
 }
 pub mod check_collect {}
 pub mod check_collect_reread {}
@@ -3291,7 +3291,10 @@ pub mod check_flow {
     #[allow(unused_imports)]
     pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckLambdaReturn, CheckFlow, CheckPlaceClone, CheckClone};
 }
-pub mod check_function {}
+pub mod check_function {
+    #[allow(unused_imports)]
+    pub use super::{check_function_public_shape_walks};
+}
 pub mod check_glue {
     #[allow(unused_imports)]
     pub use super::{check_char_literal, check_accepted_dump_name};
@@ -4012,4 +4015,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0dc67c8be3593d1873eaf75c6c1021da16f70290df2c8e84e1d58676f86cab57";
+pub const LOWERED_DIGEST: &str = "b8490efbc8657b03d196b92f8b048ac5104e5aa1004cf0a8276fbaf94f67358b";
