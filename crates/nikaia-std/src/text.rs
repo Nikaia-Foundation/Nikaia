@@ -54,7 +54,7 @@ pub fn parse_u32(text: &str) -> Option<u32> {
 pub fn parse_u8(text: &str) -> Option<u8> {
     let n = match parse_u64(text) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if n > 255u64 { return None; }
-    Some(u8::try_from(n).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")))
+    Some(n as u8)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
