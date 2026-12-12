@@ -25,6 +25,24 @@ pub(crate) fn emit_flow_is_binary_below(node: &Expr, here: i64) -> bool {
     }
 }
 
+pub(crate) fn emit_flow_span_call(op: &BinaryOp) -> &'static str {
+    match op {
+        BinaryOp::Add => "SpanPlus::plus",
+        BinaryOp::Sub => "SpanMinus::minus",
+        BinaryOp::Mul => "SpanTimes::times",
+        _ => "SpanOver::over",
+    }
+}
+
+pub(crate) fn emit_flow_span_into(op: &BinaryOp) -> String {
+    match op {
+        BinaryOp::Add => String::from("plus_into"),
+        BinaryOp::Sub => String::from("minus_into"),
+        BinaryOp::Mul => String::from("times_into"),
+        _ => String::from("over_into"),
+    }
+}
+
 pub(crate) fn emit_flow_compared(op: &BinaryOp) -> &'static str {
     match op {
         BinaryOp::Lt => ").is_lt()",
@@ -351,6 +369,16 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_flow_span_operand<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, side: &Expr, site: i64, named: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let viewed = self.facts.compared_views.contains(&(site, nikaia_std::block::Text::from(named.to_string())));
+        if viewed { out.push("*("); }
+        self.emit_expr(world, walk, out, host, side, depth, flow, scope)?;
+        if viewed { out.push(")"); }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_binary<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, op: BinaryOp, lhs: &Expr, rhs: &Expr, at: &Span, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let site = at.start as i64;
         if self.facts.kind_compares.contains(&node_key(node)) {
@@ -389,6 +417,14 @@ impl EmitState {
             out.push(", ");
             self.emit_core_concatenated(world, walk, out, host, rhs, depth, wide, scope)?;
             out.push(&format!("){}", block_text_close(self.on_block_types())));
+            return Ok(());
+        }
+        if self.facts.span_arithmetic.contains(&site) {
+            out.push(&format!("nikaia_std::time::{}(", emit_flow_span_call(&op)));
+            self.emit_flow_span_operand(world, walk, out, host, lhs, site, "lhs", depth, wide, scope)?;
+            out.push(", ");
+            self.emit_flow_span_operand(world, walk, out, host, rhs, site, "rhs", depth, wide, scope)?;
+            out.push(")");
             return Ok(());
         }
         let side = emit_flow_null_side(lhs, rhs);

@@ -848,6 +848,8 @@ impl EmitState {
                 None => None,
             }).as_deref());
         }
+        let spanned: String = if op.is_some() && self.facts.span_arithmetic.contains(&at) { emit_flow_span_into(nikaia_std::index::or(op.as_ref(), || &BinaryOp::Add)) } else { String::from("") };
+        if spanned != "" { out.push(&format!("nikaia_std::time::{}(&mut ", spanned)); }
         match target {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -863,7 +865,7 @@ impl EmitState {
         self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
         if reput_place.is_some() { out.push(&format!(", __place_{})", nikaia_std::index::or(reput_place, || 0))); }
         let grown: &'static str = if op.is_some() && self.on_block_types() && reput_place.is_none() && self.facts.appended_texts.contains(&at) && self.facts.grown_in_block.contains(&node_key(target)) && self.emit_stmt_reput(&walk, &scope.function, at).is_none() { if self.facts.grown_in_turn.contains(&node_key(target)) { "Turn" } else { "Block" } } else { "" };
-        if op.is_none() { out.push(" = "); } else if grown != "" { out.push(".push_str_in("); } else { out.push(&format!(" {} ", emit_stmt_op_text(std::convert::identity(op)))); }
+        if op.is_none() { out.push(" = "); } else if grown != "" { out.push(".push_str_in("); } else if spanned != "" { out.push(", "); } else { out.push(&format!(" {} ", emit_stmt_op_text(std::convert::identity(op)))); }
         let bound_first = op.is_none() && self.facts.view_list_assigns.contains(&at);
         if bound_first { out.push("{ let __nikaia_value = "); }
         let reput = self.emit_stmt_reput(&walk, &scope.function, at);
@@ -933,6 +935,7 @@ impl EmitState {
         if into_mixed { out.push(")"); }
         if appended { out.push(")"); }
         out.push(&after);
+        if spanned != "" { out.push(")"); }
         if grown != "" { out.push(&format!(", nikaia_std::block::place::{})", grown)); }
         if reputted { out.push(")"); }
         if bound_first { out.push("; __nikaia_value }"); }

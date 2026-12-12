@@ -3161,7 +3161,7 @@ hashes = true
 copies = true
 
 [type."FunctionTypesAsk"]
-fields = ["name: String", "size_of: fn(ref String) -> i64 sync"]
+fields = ["name: ref String", "size_of: fn(ref String) -> i64 sync"]
 
 [type."FunctionTypesE"]
 variants = ["Bad"]

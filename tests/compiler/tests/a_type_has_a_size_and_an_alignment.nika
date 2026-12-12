@@ -1,0 +1,36 @@
+// A type has a size and an alignment (ADR-pointers-v1 D16):
+// `raw::size_of[T]()` and `raw::align_of[T]()` are `i64`, known while
+// building, and need no `unsafe`. Inside a generic function they are the
+// size of the type the call fills in, which is what places a table's slots
+// and its control bytes in one allocation.
+use std::raw
+
+struct Slot {
+	key: i64,
+	value: i64,
+}
+
+struct Pair[K, V] {
+	key: K,
+	value: V,
+}
+
+/// The bytes a pair of `K` and `V` takes, and its alignment.
+fn pair_layout[K, V]() -> (i64, i64) {
+	return (raw::size_of[Pair[K, V]](), raw::align_of[Pair[K, V]]())
+}
+
+fn main() throws {
+	println(f"i64 {raw::size_of[i64]()} {raw::align_of[i64]()}")
+	println(f"u8 {raw::size_of[u8]()} {raw::align_of[u8]()}")
+	println(f"Slot {raw::size_of[Slot]()} {raw::align_of[Slot]()}")
+	let (size, align) = pair_layout[i64, u8]()
+	println(f"Pair[i64, u8] {size} {align}")
+	let (wide, wide_align) = pair_layout[i64, Slot]()
+	println(f"Pair[i64, Slot] {wide} {wide_align}")
+	// Slots, then the control bytes, in one region of slots.
+	let buckets = 16
+	let slot = raw::size_of[Slot]()
+	let room = buckets + (buckets + 16 + slot - 1) / slot
+	println(f"room {room}")
+}

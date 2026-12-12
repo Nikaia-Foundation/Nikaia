@@ -669,6 +669,11 @@ fn check_core_ops_outcome[H: CheckHost](
 					)
 					return Ty::Unknown
 				}
+	// **A span's `+ - * /` stops on the line that wrote it** (#2144): a call
+	// below, where the language below's operator stops inside its own file.
+	if arith_on_a_span(op, left, right) {
+		state.facts.span_arithmetic.insert(at.start as i64)
+	}
 	// **An operator on a lent value that copies reads the value** (#1240):
 	// `self * 2` in a method lent a `time::Duration` is `*self * 2` below,
 	// where no operator takes the reference; a number's view needs no `*`.
