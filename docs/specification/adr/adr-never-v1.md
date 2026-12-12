@@ -144,6 +144,13 @@ The ledger writes a function's result as `never`, so a change from it is a
 change of the function's contract and is shown to its callers as any other
 (Part III, 13.5).
 
+### D8 — `std`'s `process::exit` is `-> never throws`.
+
+It throws `process::Exit` on every path (ADR-345), so it never comes back,
+and its ledger entry says so: `let n = find() ?? process::exit(2)` is what
+the option holds, as D4 says of a program's own `never` function. Added on
+2026-12-12, after the first build.
+
 ## 5. Consequences
 
 * A failing helper is called where a jump stands; a function that runs
@@ -166,7 +173,5 @@ change of the function's contract and is shown to its callers as any other
 * **A `-> never` function's type where `fn(…) -> T` is asked for**, which a
   bottom type would fit (D6).
 * **`main` declared `-> never`**: `main`'s result follows Part I 5.5.
-* **`std`'s functions that never come back** (`process::exit`), which may
-  say so in their own change.
 * **A statement after a call of a `never` function**: unreachable, as one
   after a `while true` is; ADR-276 §6 asks for its own diagnostic.
