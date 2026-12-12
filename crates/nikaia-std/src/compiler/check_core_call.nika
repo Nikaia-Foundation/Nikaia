@@ -1883,8 +1883,9 @@ fn check_core_call_filled[H: CheckHost](
 	// **The brackets bind what no argument does** (#1562):
 	// `channel::bounded[String](4)` is a `(Sender[String], Receiver[String])`,
 	// not a pair over an unknown item, so a literal handed on beside the
-	// sender is the `String` it is sent as.
-	if !pathed || !needed {
+	// sender is the `String` it is sent as. A function of this file's the
+	// same (#3610): `make[String](3)` is a `Vec[String]`.
+	if !needed {
 		return got
 	}
 	// No value parameter names the type parameter (`needed`), so no

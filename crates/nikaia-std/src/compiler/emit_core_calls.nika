@@ -3919,7 +3919,24 @@ impl EmitState {
 				out.push(f"::<{summed}>")
 			}
 		}
+		// **The type arguments the call names** (Part I 5, #3610):
+		// `p.cast[U]()` is `.cast::<U>()`.
 		if kind == 0 {
+			let named: Vec[Type] = self.facts.method_type_arguments[on_node]?.clone() ?? []
+			if named.len() > 0 {
+				let mut types: Vec[String] = []
+				for ty in named {
+					types.push(self.emit_core_ty(
+						world,
+						walk,
+						host.crossings_are_possible(),
+						host.overlaps_user_code(),
+						ty,
+						EmitLifetimes::Elided,
+					))
+				}
+				out.push(f"::<{types.join(", ")}>")
+			}
 			out.push("(")
 		}
 		// The handles of the method the receiver's type resolves to, not of a
