@@ -3900,7 +3900,7 @@ pub mod throws {
 pub mod tiers {}
 pub mod toml {
     #[allow(unused_imports)]
-    pub use super::{Toml, TomlKeyTwice};
+    pub use super::{Toml, TomlKeyTwice, TomlNotTables, TomlTablesMixed, TomlTablesNested};
 }
 pub mod touch {
     #[allow(unused_imports)]
@@ -4015,4 +4015,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f0d856deea3d5011df82069c616b1d3273dddedc66c3cf00de630b8a68325c7b";
+pub const LOWERED_DIGEST: &str = "d4d278eccb7da61dbc85f5832b78a687929e3cb6c5b6704e40cc1d51c9a8b584";
