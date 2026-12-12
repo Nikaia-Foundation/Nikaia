@@ -309,7 +309,7 @@ impl CheckState {
         for (name, _) in parts.iter() {
             for local in frame.iter() {
                 if local.name == *name {
-                    found.push((nikaia_std::block::Text::from(name.to_string()), local.id));
+                    found.push_in((nikaia_std::block::Text::from(name.to_string()), local.id), nikaia_std::block::place::Block);
                     break;
                 }
             }

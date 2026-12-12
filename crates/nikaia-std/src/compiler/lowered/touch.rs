@@ -74,7 +74,7 @@ pub(crate) fn touches_of(unknown: &collections::BTreeMap<String, bool>, outside:
             for callee in nikaia_std::index::or(match *nikaia_std::index::get(&calls, &here) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || collections::BTreeSet::new().into()) { todo.push(callee); }
+            }, || collections::BTreeSet::new().into()) { todo.push_in(callee, nikaia_std::block::place::Turn); }
         }
         settled.insert(nikaia_std::block::Text::from(name.to_string()), found);
     }
@@ -268,7 +268,7 @@ pub(crate) fn touches_of_unit(unit: &[String], reaches: &collections::BTreeMap<S
             found.reserve(reach.outside.iter().size_hint().0); for touch in reach.outside.iter() { found.push(if direct { touch.clone() } else { lock_unnamed(touch) }); }
             for callee in reach.calls.iter() {
                 if members.contains(nikaia_std::index::as_text(&callee)) {
-                    todo.push(nikaia_std::block::Text::from(callee.to_string()));
+                    todo.push_in(nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::place::Turn);
                     continue;
                 }
                 for touch in nikaia_std::index::or(match *nikaia_std::index::get(&stored, callee) {

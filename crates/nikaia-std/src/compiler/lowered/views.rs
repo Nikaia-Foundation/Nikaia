@@ -338,12 +338,12 @@ pub(crate) fn package_view_fields(asked: &Asked<'_, '_, '_>, items: &[Spanned<It
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if out.contains_key(nikaia_std::index::as_text(&name)) || name.contains("::") { continue; }
         #[allow(unused_mut)] let mut written: Vec<(String, Ty)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        written.reserve(described.fields.iter().size_hint().0); for field in described.fields.iter() { written.push((nikaia_std::block::Text::from(field.name.to_string()), field.ty.clone())); }
+        written.reserve_in(described.fields.iter().size_hint().0, nikaia_std::block::place::Turn); for field in described.fields.iter() { written.push_in((nikaia_std::block::Text::from(field.name.to_string()), field.ty.clone()), nikaia_std::block::place::Turn); }
         for variant in described.variants.iter() {
             for i in 0..variant.holds.len() as i64 {
                 let held = unsafe { nikaia_std::proven::read(&variant.holds, (i) as usize) };
                 let named = if variant.positional { format!("{}", i) } else { nikaia_std::block::Text::from(held.name.to_string()) };
-                written.push((named, held.ty.clone()));
+                written.push_in((named, held.ty.clone()), nikaia_std::block::place::Turn);
             }
         }
         if written.is_empty() { continue; }
@@ -424,7 +424,7 @@ pub(crate) fn written_type(names: &winnow_grammar::InternerContext, ty: &Type) -
         if ty.is_mut { out.push_str("mut "); }
     } else if ty.is_mut { out.push_str("mut "); }
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    parts.reserve(ty.generics.iter().size_hint().0); for inner in ty.generics.iter() { parts.push(written_type(names, inner)); }
+    parts.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for inner in ty.generics.iter() { parts.push_in(written_type(names, inner), nikaia_std::block::place::Block); }
     let joined = nikaia_std::block::Text::from(parts.join(", "));
     if ty.is_tuple {
         out.push_str(&format!("({})", joined));
@@ -930,9 +930,9 @@ pub(crate) fn field_of_param(unit: &Unit, asked: &Asked<'_, '_, '_>, param: winn
 
 pub(crate) fn joined_path(asked: &Asked<'_, '_, '_>, parts: &[winnow_grammar::Symbol]) -> String {
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+    written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = *part;
-        written.push(nikaia_std::block::Text::from(asked.names.resolve(part).to_string()));
+        written.push_in(nikaia_std::block::Text::from(asked.names.resolve(part).to_string()), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(written.join("::"))
 }
@@ -2924,7 +2924,7 @@ pub(crate) fn rsrc_report(asked: &Asked<'_, '_, '_>, of: &str, sources: &[String
         }
     }
     let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for source in sources.iter() { if reach.contains(nikaia_std::index::as_text(&source)) { named.push(nikaia_std::block::Text::from(source.to_string())); } }
+    for source in sources.iter() { if reach.contains(nikaia_std::index::as_text(&source)) { named.push_in(nikaia_std::block::Text::from(source.to_string()), nikaia_std::block::place::Block); } }
     if trait_name.is_none() || written_from { return; }
     if declared_result.found && !declared_result.view {
         out.reserve(named.iter().size_hint().0); for source in named.iter() {
@@ -3077,8 +3077,8 @@ pub(crate) fn places_of(unit: &Unit, asked: &Asked<'_, '_, '_>, subject: Option<
                 let named = nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string());
                 if arg.mutable && (*arg.ty.code).is_none() && !rsrc_scalar(asked, &arg.ty) && rsrc_type_holds_view(asked, &arg.ty) {
                     places.insert(nikaia_std::block::Text::from(named.to_string()));
-                    sources.push(nikaia_std::block::Text::from(named.to_string()));
-                } else if !arg.mutable && (*arg.ty.code).is_none() && (rsrc_plain_text(asked, &arg.ty) || arg.ty.is_view) && (arg.ty.is_view || rsrc_lent(asked, (own_contract).as_ref(), position)) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && rsrc_text_list(unit, asked, &arg.ty) && rsrc_lent(asked, (own_contract).as_ref(), position) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && rsrc_views_inside(&arg.ty) { sources.push(nikaia_std::block::Text::from(named.to_string())); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && !rsrc_lent(asked, (own_contract).as_ref(), position) && rsrc_type_holds_view(asked, &arg.ty) { sources.push(nikaia_std::block::Text::from(named.to_string())); }
+                    sources.push_in(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::place::Block);
+                } else if !arg.mutable && (*arg.ty.code).is_none() && (rsrc_plain_text(asked, &arg.ty) || arg.ty.is_view) && (arg.ty.is_view || rsrc_lent(asked, (own_contract).as_ref(), position)) { sources.push_in(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::place::Block); } else if !arg.mutable && rsrc_text_list(unit, asked, &arg.ty) && rsrc_lent(asked, (own_contract).as_ref(), position) { sources.push_in(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::place::Block); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && rsrc_views_inside(&arg.ty) { sources.push_in(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::place::Block); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && !rsrc_lent(asked, (own_contract).as_ref(), position) && rsrc_type_holds_view(asked, &arg.ty) { sources.push_in(nikaia_std::block::Text::from(named.to_string()), nikaia_std::block::place::Block); }
                 position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             }
             if places.is_empty() || sources.is_empty() { return; }
@@ -3137,10 +3137,10 @@ pub(crate) fn rsrc_returns_text(params: &[String], reach: &collections::BTreeSet
     for path in paths.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for param in params.iter() { if whole.contains(nikaia_std::index::as_text(&param)) || reach.contains(nikaia_std::index::as_text(&(format!("{}:{}", path, param)))) { named.push(nikaia_std::block::Text::from(param.to_string())); } }
+        for param in params.iter() { if whole.contains(nikaia_std::index::as_text(&param)) || reach.contains(nikaia_std::index::as_text(&(format!("{}:{}", path, param)))) { named.push_in(nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::place::Turn); } }
         if !named.is_empty() {
             let list = nikaia_std::block::Text::from(named.join(" | "));
-            parts.push(format!("{}: ref({})", path, list));
+            parts.push_in(format!("{}: ref({})", path, list), nikaia_std::block::place::Block);
         }
     }
     nikaia_std::block::Text::from(parts.join(", "))

@@ -310,7 +310,7 @@ pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &Manifest
         None => { },
         Some(name) => {
             let at = nikaia_std::fs::path::display(&(project_members_canonical(root)));
-            { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {{ path = {:?} }}\n", name, at)); };
+            { table.write_fmt_in(format_args!("{} = {{ path = {:?} }}\n", name, at), nikaia_std::block::place::Block); };
         },
     }
     for (key, declared) in file.dependencies.iter() {
@@ -318,16 +318,16 @@ pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &Manifest
         match declared.shape {
             DependencyShape::Path => {
                 let at = nikaia_std::fs::path::display(&(project_members_canonical(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(nikaia_std::index::or(declared.path.as_deref(), || "")))))));
-                { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {{ path = {:?} }}\n", key, at)); };
+                { table.write_fmt_in(format_args!("{} = {{ path = {:?} }}\n", key, at), nikaia_std::block::place::Block); };
             },
-            DependencyShape::Nikaia => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
-            DependencyShape::Git => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
+            DependencyShape::Nikaia => { { table.write_fmt_in(format_args!("{} = {}\n", key, declared.text), nikaia_std::block::place::Block); }; },
+            DependencyShape::Git => { { table.write_fmt_in(format_args!("{} = {}\n", key, declared.text), nikaia_std::block::place::Block); }; },
             DependencyShape::Rust => { match &declared.path {
-                None => { { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, declared.text)); }; },
+                None => { { table.write_fmt_in(format_args!("{} = {}\n", key, declared.text), nikaia_std::block::place::Block); }; },
                 Some(path) => {
                     let at = nikaia_std::fs::path::display(&(project_members_canonical(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&(path))))));
                     let text = nikaia_std::block::Text::from(declared.text.replace(&*format!("{:?}", path), &*format!("{:?}", at)));
-                    { use ::core::fmt::Write as _; let _ = table.write_fmt(format_args!("{} = {}\n", key, text)); };
+                    { table.write_fmt_in(format_args!("{} = {}\n", key, text), nikaia_std::block::place::Block); };
                 },
             }; },
         }
@@ -651,12 +651,12 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
             }
         }
         if reason.is_some() {
-            still.push((nikaia_std::block::Text::from(program.name.to_string()), issues, nikaia_std::index::or(reason, || "".into())));
+            still.push_in((nikaia_std::block::Text::from(program.name.to_string()), issues, nikaia_std::index::or(reason, || "".into())), nikaia_std::block::place::Block);
             continue;
         }
         match project_tests_moved(program, root)? {
-            None => { moved.push((nikaia_std::block::Text::from(program.name.to_string()), issues)); },
-            Some(why) => { stuck.push((nikaia_std::block::Text::from(program.name.to_string()), why)); },
+            None => { moved.push_in((nikaia_std::block::Text::from(program.name.to_string()), issues), nikaia_std::block::place::Block); },
+            Some(why) => { stuck.push_in((nikaia_std::block::Text::from(program.name.to_string()), why), nikaia_std::block::place::Block); },
         }
     }
     let total = programs.len() as i64;
@@ -677,7 +677,7 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
     for (name, issues) in moved.iter() {
         for issue in issues.iter() {
             let issue = nikaia_std::num::value(issue);
-            if !done.contains(&issue) { done.push(issue); }
+            if !done.contains(&issue) { done.push_in(issue, nikaia_std::block::place::Block); }
         }
     }
     if !done.is_empty() {
@@ -857,7 +857,7 @@ pub(crate) fn project_tests_lines_outcome<H: ProjectTestsProgramHost>(host: &H, 
         if line.starts_with("--- ") {
             headers += 1;
             if headers == 2 { break; }
-        } else { streams.push(nikaia_std::block::Text::from(line.to_string())); }
+        } else { streams.push_in(nikaia_std::block::Text::from(line.to_string()), nikaia_std::block::place::Block); }
     }
     let mut printed = stdout;
     let mut wrote = said; #[allow(unused_mut, clippy::redundant_locals)] let mut streams = streams;
@@ -1014,9 +1014,9 @@ pub async fn project_tests_order(programs: &[ProgramTest], file: &std::path::Pat
     let times = project_tests_times_read(file).await;
     let mut keyed: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut k = 0;
-    keyed.reserve(programs.iter().size_hint().0); for program in programs.iter() {
+    keyed.reserve_in(programs.iter().size_hint().0, nikaia_std::block::place::Block); for program in programs.iter() {
         let ms = nikaia_std::index::or(times.get(nikaia_std::index::as_text(&program.name)), || -1);
-        keyed.push((if ms < 0 { i64::MIN } else { unsafe { nikaia_std::proven::neg::<i64>(ms) } }, k));
+        keyed.push_in((if ms < 0 { i64::MIN } else { unsafe { nikaia_std::proven::neg::<i64>(ms) } }, k), nikaia_std::block::place::Block);
         k += 1;
     }
     keyed.sort();
@@ -1067,7 +1067,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
         let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         fs::create_dir(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))), &fs::Root::Anywhere, true)?;
         let programs = fs::Root::Dir(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("programs"))));
-        lines.reserve(chunk.iter().size_hint().0); for program in chunk.iter() {
+        lines.reserve_in(chunk.iter().size_hint().0, nikaia_std::block::place::Turn); for program in chunk.iter() {
             let at: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(program.name.to_string()));
             fs::create_dir(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("src"))), &programs, true)?;
             fs::write(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml"))), &programs, nikaia_std::block::Text::from(manifest.to_string()), false, true).await?;
@@ -1082,7 +1082,7 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
                 Ok(_) => {},
                 Err(error) => { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_batches")); },
             };
-            lines.push(format!("{}\t{}\n", program.name, nikaia_std::fs::path::display(&(entry))));
+            lines.push_in(format!("{}\t{}\n", program.name, nikaia_std::fs::path::display(&(entry))), nikaia_std::block::place::Turn);
         }
         let list = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("batch.list")));
         fs::write(&list, &fs::Root::Anywhere, nikaia_std::block::Text::from(lines.join("")), false, true).await?;
@@ -1102,13 +1102,13 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
                 let cited = project_batch_cited(&said, &ranges, "program_test");
                 let rest: Vec<ProgramTest> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match chunk.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&program| { !nikaia_std::list::contains(&cited, &program.name) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 if !cited.is_empty() && (rest.len() as i64) < chunk.len() as i64 {
-                    if (rest.len() as i64) >= project_tests_batch_least() { chunks.push(rest); }
+                    if (rest.len() as i64) >= project_tests_batch_least() { chunks.push_in(rest, nikaia_std::block::place::Block); }
                     continue;
                 }
                 if (chunk.len() as i64) >= unsafe { nikaia_std::proven::mul::<i64>(2, project_tests_batch_least()) } {
                     let half = chunk.len() as i64 / 2;
-                    chunks.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match chunk.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(half); let __nikaia_room: usize = __nikaia_cursor.size_hint().0.min(__nikaia_count_1); let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
-                    chunks.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match chunk.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(half); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+                    chunks.push_in(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match chunk.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(half); let __nikaia_room: usize = __nikaia_cursor.size_hint().0.min(__nikaia_count_1); let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), nikaia_std::block::place::Block);
+                    chunks.push_in(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match chunk.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(half); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), nikaia_std::block::place::Block);
                 }
             },
             Some(ref binary) => {

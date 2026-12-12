@@ -783,16 +783,16 @@ pub(crate) fn emit_seeds_mention(run: &mut EmitSeedsRun, path: &str, place: &mut
     let mut name = nikaia_std::block::Text::from(path.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut added = added;
     if map {
         if place.declaring {
-            added.push(emit_seeds_own(place));
+            added.push_in(emit_seeds_own(place), nikaia_std::block::place::Block);
             name = emit_seeds_renamed(path);
         }
     } else if hit {
         added = place.within_params.copy_owned();
         if place.has_shape { for _step in 0..k { let skipped = emit_seeds_position(place); } }
-    } else if place.declaring && place.has_shape { for _step in 0..k { added.push(emit_seeds_own(place)); } } else if place.declaring {
-        for step in 0..k { added.push(format!("__S{}", place.next + step)); }
+    } else if place.declaring && place.has_shape { for _step in 0..k { added.push_in(emit_seeds_own(place), nikaia_std::block::place::Block); } } else if place.declaring {
+        for step in 0..k { added.push_in(format!("__S{}", place.next + step), nikaia_std::block::place::Block); }
         place.next += k;
-    } else { for _step in 0..k { if fast { added.push(String::from("nikaia_std::hash::Fast")); } else { added.push(String::from("nikaia_std::hash::Keyed")); } } }
+    } else { for _step in 0..k { if fast { added.push_in(String::from("nikaia_std::hash::Fast"), nikaia_std::block::place::Block); } else { added.push_in(String::from("nikaia_std::hash::Keyed"), nikaia_std::block::place::Block); } } }
     emit_seeds_put(run, &name);
     if has_args {
         run.out.push('<');

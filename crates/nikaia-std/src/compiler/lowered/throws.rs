@@ -458,7 +458,7 @@ pub(crate) fn all_but_the_last(names: &winnow_grammar::InternerContext, segments
 
 pub(crate) fn struct_type(written: &str) -> String {
     #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for part in written.split("::") { parts.push(nikaia_std::block::Text::from(part.to_string())); }
+    for part in written.split("::") { parts.push_in(nikaia_std::block::Text::from(part.to_string()), nikaia_std::block::place::Block); }
     if parts.len() < 2 { return nikaia_std::block::Text::from(written.to_string()); }
     let mut ty: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
     for k in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } {
@@ -528,8 +528,8 @@ pub(crate) fn raw_sink_has_a_part(expr: &Expr, holes_of: &mut dyn FnMut(&Expr) -
 
 pub(crate) fn thrown_in_block(block: &Block, names: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) {
     let mut waited_for: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (_, shared) in diamond_waiters(block, names) { waited_for.push(shared); }
-    for received in received_reads(block, names) { waited_for.push(received); }
+    for (_, shared) in diamond_waiters(block, names) { waited_for.push_in(shared, nikaia_std::block::place::Block); }
+    for received in received_reads(block, names) { waited_for.push_in(received, nikaia_std::block::place::Block); }
     for shared in waited_for.iter() {
         let shared = nikaia_std::num::value(shared);
         let mut waited = Thrown { direct: collections::BTreeSet::new(), calls: collections::BTreeSet::new(), passes_on: false, named: collections::BTreeSet::new(), fatal_calls: collections::BTreeMap::new(), raw_sinks_warn: out.raw_sinks_warn, task_caught: false };
@@ -837,7 +837,7 @@ pub(crate) fn named_in_match(expr: &Expr, names: &winnow_grammar::InternerContex
                 let path = match pattern_path(&arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if path.len() < 2 { continue; }
                 let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-                for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push(nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string())); }
+                for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push_in(nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string()), nikaia_std::block::place::Turn); }
                 out.insert(nikaia_std::block::Text::from(parts.join("::")));
             }
         },

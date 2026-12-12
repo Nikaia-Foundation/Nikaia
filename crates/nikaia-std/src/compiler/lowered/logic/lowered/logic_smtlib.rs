@@ -42,9 +42,9 @@ pub(crate) fn lg_smt_list(op: &str, arena: &TermArena, parts: &[i64], empty: &st
     if parts.is_empty() { return nikaia_std::block::Text::from(empty.to_string()); }
     if parts.len() == 1 { return lg_term(arena, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); }
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+    written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = nikaia_std::num::value(part);
-        written.push(lg_term(arena, part));
+        written.push_in(lg_term(arena, part), nikaia_std::block::place::Block);
     }
     format!("({} {})", op, nikaia_std::block::Text::from(written.join(" ")))
 }
@@ -113,7 +113,7 @@ pub(crate) fn lg_show(sexp: &LgSexp) -> String {
         LgSexp::Atom(a) => nikaia_std::block::Text::from(a.to_string()),
         LgSexp::List(items) => {
             let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            shown.reserve(items.iter().size_hint().0); for item in items.iter() { shown.push(lg_show(item)); }
+            shown.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() { shown.push_in(lg_show(item), nikaia_std::block::place::Block); }
             format!("({})", nikaia_std::block::Text::from(shown.join(" ")))
         },
     }
@@ -146,7 +146,7 @@ pub(crate) fn lg_parse(source: &str) -> LgParsedSexps {
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 if next == '\n' { break; }
             }
-        } else if c == '(' { stack.push(vec![]); } else if c == ')' {
+        } else if c == '(' { stack.push_in(vec![], nikaia_std::block::place::Block); } else if c == ')' {
             if stack.len() < 2 { return LgParsedSexps::Failed(LgReadError::Syntax(String::from("a `)` with no `(`"))); }
             let list = (*unsafe { nikaia_std::proven::read(&stack, (nikaia_std::proven::sub::<i64>(stack.len() as i64, 1)) as usize) }).copy_owned();
             stack.pop();

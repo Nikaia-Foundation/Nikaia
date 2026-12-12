@@ -593,7 +593,7 @@ impl EmitState {
         }
         walk.trusting = trusting;
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        names.reserve(fields.iter().size_hint().0); for field in fields.iter() { names.push(emit_text(world, field.name)); }
+        names.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for field in fields.iter() { names.push_in(emit_text(world, field.name), nikaia_std::block::place::Block); }
         let mut after_one = !fields.is_empty();
         for (field, default, ty) in self.field_defaults(world, &owner) {
             if nikaia_std::list::contains(&names, &field) { continue; }
@@ -613,7 +613,7 @@ impl EmitState {
     pub(crate) fn emit_place_all_defaults(&self, world: &EmitWorld<'_, '_, '_, '_>, name: &str) -> String {
         let owner = unaliased_in(world.aliases, name);
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for (field, default, ty) in self.field_defaults(world, &owner) { parts.push(self.emit_place_field_default(&owner, &field, &default, &ty)); }
+        for (field, default, ty) in self.field_defaults(world, &owner) { parts.push_in(self.emit_place_field_default(&owner, &field, &default, &ty), nikaia_std::block::place::Block); }
         format!("{} {{ {} }}", owner, nikaia_std::block::Text::from(parts.join(", ")))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

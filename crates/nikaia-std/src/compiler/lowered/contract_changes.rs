@@ -108,7 +108,7 @@ pub(crate) fn sources_moved(key: &str, old: &FnContract, new: &FnContract) -> St
 pub(crate) fn sources_said(list: &[String]) -> String {
     if list.is_empty() { return String::from("no parameter"); }
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    said.reserve(list.iter().size_hint().0); for source in list.iter() { said.push(format!("`{}`", source)); }
+    said.reserve_in(list.iter().size_hint().0, nikaia_std::block::place::Block); for source in list.iter() { said.push_in(format!("`{}`", source), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(said.join(" or "))
 }
 
@@ -134,7 +134,7 @@ pub(crate) fn type_name_of(ty: &Ty) -> String {
 pub(crate) fn conditions_said(list: &[String]) -> String {
     if list.is_empty() { return String::from("nothing"); }
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    said.reserve(list.iter().size_hint().0); for condition in list.iter() { said.push(format!("`{}`", condition)); }
+    said.reserve_in(list.iter().size_hint().0, nikaia_std::block::place::Block); for condition in list.iter() { said.push_in(format!("`{}`", condition), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(said.join(" and "))
 }
 

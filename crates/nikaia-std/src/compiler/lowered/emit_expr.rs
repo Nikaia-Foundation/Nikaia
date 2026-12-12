@@ -19,9 +19,9 @@ pub(crate) fn emit_expr_kept_text(world: &EmitWorld<'_, '_, '_, '_>, func: &Expr
     match func {
         Expr::Path(segments, _) => {
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            parts.reserve(segments.iter().size_hint().0); for s in segments.iter() {
+            parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for s in segments.iter() {
                 let s = *s;
-                parts.push(emit_text(world, s));
+                parts.push_in(emit_text(world, s), nikaia_std::block::place::Block);
             }
             nikaia_std::block::Text::from(parts.join("::"))
         },
@@ -589,9 +589,9 @@ impl EmitState {
         let key = emit_expr_kept_text(world, node);
         let kept = match self.kept_calls.get(&(nikaia_std::block::Text::from(key.to_string()), arity)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(EmitRefused { message: format!("no kept call was built for `{}`", key), at: Some(flow.statement) }, &"emit_expr_kept_function")) };
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        names.reserve(kept.names.iter().size_hint().0); for n in kept.names.iter() {
+        names.reserve_in(kept.names.iter().size_hint().0, nikaia_std::block::place::Block); for n in kept.names.iter() {
             let n = *n;
-            names.push(emit_text(world, n));
+            names.push_in(emit_text(world, n), nikaia_std::block::place::Block);
         }
         out.push(&format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
         let inside = EmitFlow { can_throw: fails, statement: flow.statement, ..EmitFlow::plain() };

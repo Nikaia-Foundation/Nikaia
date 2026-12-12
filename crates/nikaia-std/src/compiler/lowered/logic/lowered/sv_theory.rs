@@ -99,7 +99,7 @@ pub(crate) fn sv_src_same(a: &SvSrc, b: &SvSrc) -> bool {
 
 pub(crate) fn sv_written(refutation: &LgRefutation, held: &[SvHeld], book: &mut SvBook) -> Option<SvClause> {
     let mut spelled: Vec<SvSpelled> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    spelled.reserve(refutation.steps.iter().size_hint().0); for step in refutation.steps.iter() {
+    spelled.reserve_in(refutation.steps.iter().size_hint().0, nikaia_std::block::place::Block); for step in refutation.steps.iter() {
         let step = *step;
         let made = match step {
             LgStep::Hypothesis(i) => SvSpelled { sources: vec![nikaia_std::index::get(&held, nikaia_std::index::at(i)).src.clone()], multipliers: vec![1] },
@@ -110,7 +110,7 @@ pub(crate) fn sv_written(refutation: &LgRefutation, held: &[SvHeld], book: &mut 
             },
             LgStep::Combine { left, by_left, right, by_right } => match sv_spelled_sum(by_left, nikaia_std::index::get(&spelled, nikaia_std::index::at(left)), by_right, nikaia_std::index::get(&spelled, nikaia_std::index::at(right))) { Some(__nikaia_value) => __nikaia_value, None => return None },
         };
-        spelled.push(made);
+        spelled.push_in(made, nikaia_std::block::place::Block);
     }
     let last = unsafe { nikaia_std::proven::sub::<i64>(spelled.len() as i64, 1) };
     if last < 0 { return None; }
@@ -334,9 +334,9 @@ pub(crate) fn sv_theory_test_row1(ks: &[i64], c: i64) -> SvRow {
 
 pub(crate) fn sv_theory_test_lits_text(ls: &[u32]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    parts.reserve(ls.iter().size_hint().0); for l in ls.iter() {
+    parts.reserve_in(ls.iter().size_hint().0, nikaia_std::block::place::Block); for l in ls.iter() {
         let l = nikaia_std::num::value(l);
-        parts.push(format!("{}", l));
+        parts.push_in(format!("{}", l), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("[", nikaia_std::block::Text::from(parts.join(", ")))), "]"))
 }

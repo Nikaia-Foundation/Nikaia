@@ -21,7 +21,7 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
             return Some(refusal("NK1337", item.span.clone(), String::from("`use` takes a package name only, not a path into it."), vec![], format!("Write `use {}`, and `{}` where you need it.", first, written)));
         }
         let called = alias_of(names, &item.node);
-        if !called.is_empty() { named.push((first, called, item.span.clone())); } else { named.push((nikaia_std::block::Text::from(first.to_string()), first, item.span.clone())); }
+        if !called.is_empty() { named.push_in((first, called, item.span.clone()), nikaia_std::block::place::Block); } else { named.push_in((nikaia_std::block::Text::from(first.to_string()), first, item.span.clone()), nikaia_std::block::place::Block); }
     }
     let mut once: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (_, called, span) in named.iter() {
@@ -63,15 +63,15 @@ pub(crate) fn alias_of(names: &winnow_grammar::InternerContext, item: &Item) -> 
 
 pub fn could_promise(contracts: &Ledger, theirs: &collections::BTreeMap<String, Ledger>, paused_by_code: &collections::BTreeMap<String, Vec<String>>) -> String {
     #[allow(unused_mut)] let mut never: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (key, contract) in contracts.functions.iter() { if !of_a_dependency(key, theirs) && contract.public && inferred_sync(&contract.sync_claim) { never.push(format!("`{}`", key)); } }
+    for (key, contract) in contracts.functions.iter() { if !of_a_dependency(key, theirs) && contract.public && inferred_sync(&contract.sync_claim) { never.push_in(format!("`{}`", key), nikaia_std::block::place::Block); } }
     #[allow(unused_mut)] let mut through: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (key, lambdas) in paused_by_code.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let contract = match *nikaia_std::index::get(&contracts.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if of_a_dependency(key, theirs) || !contract.public || !no_sync(&contract.sync_claim) { continue; }
         let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for lambda in lambdas.iter() { if !nikaia_std::list::contains(&contract.keeps, &lambda) { named.push(nikaia_std::block::Text::from(lambda.to_string())); } }
-        if (named.len() as i64) == lambdas.len() as i64 { through.push(format!("`{}` (`sync({})`)", key, nikaia_std::block::Text::from(named.join(", ")))); }
+        for lambda in lambdas.iter() { if !nikaia_std::list::contains(&contract.keeps, &lambda) { named.push_in(nikaia_std::block::Text::from(lambda.to_string()), nikaia_std::block::place::Turn); } }
+        if (named.len() as i64) == lambdas.len() as i64 { through.push_in(format!("`{}` (`sync({})`)", key, nikaia_std::block::Text::from(named.join(", "))), nikaia_std::block::place::Block); }
     }
     let mut out: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut never = never; #[allow(unused_mut, clippy::redundant_locals)] let mut through = through;
     if !never.is_empty() {
@@ -108,7 +108,7 @@ pub(crate) fn pause_path(chain: &[String]) -> String {
     let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut k: i64 = 0;
     while ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) < chain.len() {
-        steps.push(format!("`{}` calls `{}`", *unsafe { nikaia_std::proven::read(&chain, (k) as usize) }, *unsafe { nikaia_std::proven::read(&chain, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }));
+        steps.push_in(format!("`{}` calls `{}`", *unsafe { nikaia_std::proven::read(&chain, (k) as usize) }, *unsafe { nikaia_std::proven::read(&chain, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }), nikaia_std::block::place::Block);
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     nikaia_std::block::Text::from(steps.join(", which "))
@@ -241,7 +241,7 @@ pub fn groups(packages: &[Option<String>]) -> Vec<(i64, i64)> {
 
 pub(crate) fn as_promised(ledger: &mut Ledger, another: &mut impl FnMut(&str) -> bool) {
     let mut unpromised: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (key, contract) in ledger.functions.iter() { if inferred_sync(&contract.sync_claim) && another(key) { unpromised.push(nikaia_std::block::Text::from(key.to_string())); } }
+    for (key, contract) in ledger.functions.iter() { if inferred_sync(&contract.sync_claim) && another(key) { unpromised.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
     for key in unpromised.iter() {
         let mut entry = match *nikaia_std::index::get(&ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
         entry.sync_claim = Sync::Unpromised;
@@ -911,7 +911,7 @@ pub(crate) fn modules_reach_test_shown(found: &[collections::BTreeSet<String>]) 
     for set in found.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        names.reserve(set.iter().size_hint().0); for name in set.iter() { names.push(nikaia_std::block::Text::from(name.to_string())); }
+        names.reserve_in(set.iter().size_hint().0, nikaia_std::block::place::Turn); for name in set.iter() { names.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Turn); }
         let line = nikaia_std::block::Text::from(names.join(" "));
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("[{}]\n", line)); };
     }

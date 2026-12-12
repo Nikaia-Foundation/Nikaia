@@ -378,9 +378,9 @@ pub(crate) fn check_core_flow_member(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         }
     }
     let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    whole.reserve(path.iter().size_hint().0); for symbol in path.iter() {
+    whole.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
         let symbol = *symbol;
-        whole.push(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()));
+        whole.push_in(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
     }
     let written = nikaia_std::block::Text::from(whole.join("::"));
     for member in members.iter() { if member.text() == owner || member.text() == written { return member.clone(); } }
@@ -966,9 +966,9 @@ pub(crate) fn check_core_flow_owned_texts(state: &mut CheckState, world: &CheckW
 pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, at: i64, parts: &collections::BTreeMap<String, Ty>, lent_parts: bool, owned_text: &collections::BTreeSet<String>) -> Vec<CheckLocal> {
     let names = pattern_names(world, pattern);
     let mut bound: Vec<CheckLocal> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    bound.reserve(names.iter().size_hint().0); for name in names.iter() {
+    bound.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {
         let id = state.a_new_binding();
-        bound.push(CheckLocal::free(nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, id));
+        bound.push_in(CheckLocal::free(nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, id), nikaia_std::block::place::Block);
     }
     let mut frame: Vec<CheckLocal> = vec![];
     frame.reserve(bound.iter().size_hint().0); for local in bound.iter() {
@@ -1337,7 +1337,7 @@ pub(crate) fn check_core_flow_changed_through_a_mut_element(state: &mut CheckSta
     let mut bodies: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for arm in arms.iter() { bodies.insert(id_of(&arm.body) as i64); }
     let mut changed: Vec<(i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for one in state.facts.changed_bindings.iter() { if bodies.contains(&one.0) { changed.push(one.clone()); } }
+    for one in state.facts.changed_bindings.iter() { if bodies.contains(&one.0) { changed.push_in(one.clone(), nikaia_std::block::place::Block); } }
     if changed.is_empty() { return; }
     for one in changed.iter() { state.facts.changed_bindings.remove(one); }
     state.facts.changed_scrutinees.insert(at);
@@ -1454,9 +1454,9 @@ pub(crate) fn check_core_flow_caught_type(guarded: &CheckGuarded) -> Ty {
     if guarded.unanswered { return Ty::Unknown; }
     let mut thrown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut unknown = false;
-    thrown.reserve(guarded.thrown.iter().size_hint().0); for name in guarded.thrown.iter() {
+    thrown.reserve_in(guarded.thrown.iter().size_hint().0, nikaia_std::block::place::Block); for name in guarded.thrown.iter() {
         if name == "?" || throws_given(name) { unknown = true; }
-        thrown.push(nikaia_std::block::Text::from(name.to_string()));
+        thrown.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
     }
     if unknown { return Ty::Unknown; }
     if thrown.len() == 1 { return check_core_flow_named(unsafe { nikaia_std::proven::read(&thrown, (0) as usize) }); }
@@ -1515,14 +1515,14 @@ pub(crate) fn check_core_flow_fallbacks_per_task(state: &CheckState, world: &Che
             for item in items.iter() {
                 let mut own: Vec<String> = vec![];
                 check_core_flow_fallbacks_written(state, world, item, past, &mut own);
-                if own.len() == 1 && check_core_flow_a_task(item) { shown.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&own, (0) as usize) }).to_string())); } else { shown.push(written_expression(world.words, item)); }
+                if own.len() == 1 && check_core_flow_a_task(item) { shown.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&own, (0) as usize) }).to_string()), nikaia_std::block::place::Block); } else { shown.push_in(written_expression(world.words, item), nikaia_std::block::place::Block); }
             }
             return Some(format!("`({})`", nikaia_std::block::Text::from(shown.join(", "))));
         },
         _ => { },
     }
     let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    quoted.reserve(tasks.iter().size_hint().0); for task in tasks.iter() { quoted.push(format!("`{}`", task)); }
+    quoted.reserve_in(tasks.iter().size_hint().0, nikaia_std::block::place::Block); for task in tasks.iter() { quoted.push_in(format!("`{}`", task), nikaia_std::block::place::Block); }
     Some(nikaia_std::block::Text::from(quoted.join(", ")))
 }
 
@@ -1534,8 +1534,8 @@ pub(crate) fn check_core_flow_grouped(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
             let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             for item in items.iter() {
                 match item {
-                    Expr::Async(task, _, _, _, _) => { let task = nikaia_std::boxed::open(task); shown.push(format!("async {}", written_expression(world.words, task))); },
-                    _ => { shown.push(written_expression(world.words, item)); },
+                    Expr::Async(task, _, _, _, _) => { let task = nikaia_std::boxed::open(task); shown.push_in(format!("async {}", written_expression(world.words, task)), nikaia_std::block::place::Block); },
+                    _ => { shown.push_in(written_expression(world.words, item), nikaia_std::block::place::Block); },
                 }
             }
             format!("({})", nikaia_std::block::Text::from(shown.join(", ")))

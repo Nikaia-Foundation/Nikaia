@@ -162,9 +162,9 @@ pub(crate) fn check_simd_constant_indices(world: &CheckWorld<'_, '_, '_, '_, '_,
         _ => return None,
     };
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+    written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
         let part = *part;
-        written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
+        written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
     }
     let path = nikaia_std::block::Text::from(written.join("::"));
     if path != "simd::Fixed::from" || args.len() != 1 { return None; }
@@ -376,9 +376,9 @@ impl CheckState {
                     _ => return None,
                 };
                 let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+                written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
                     let part = *part;
-                    written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
+                    written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
                 }
                 if written.join("::") != "simd::Fixed::from" || args.len() != 1 { return None; }
                 match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
@@ -420,9 +420,9 @@ impl CheckState {
             _ => return None,
         };
         let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+        written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
             let part = *part;
-            written.push(nikaia_std::block::Text::from(world.words.resolve(part).to_string()));
+            written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
         }
         let path = nikaia_std::block::Text::from(written.join("::"));
         if path == "simd::Fixed::from" && args.len() == 1 {

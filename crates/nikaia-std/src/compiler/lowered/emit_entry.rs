@@ -94,10 +94,10 @@ impl EmitState {
             let mut binding: &'static str = "";
             if arg.mutable {
                 binding = "mut ";
-                passed.push(format!("&mut {}", local));
-            } else if ((index) as usize) < passing.len() { passed.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passing, (index) as usize) }).replace("{}", &local))); } else { passed.push(nikaia_std::block::Text::from(local.to_string())); }
+                passed.push_in(format!("&mut {}", local), nikaia_std::block::place::Block);
+            } else if ((index) as usize) < passing.len() { passed.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passing, (index) as usize) }).replace("{}", &local)), nikaia_std::block::place::Block); } else { passed.push_in(nikaia_std::block::Text::from(local.to_string()), nikaia_std::block::place::Block); }
             reads = format!("{}    let {}{}: {} = __nikaia_words.{}({});\n", reads, binding, local, rust, read, index);
-            params.push(format!("nikaia_std::cli::Param {{ name: {}, ty: {}, kind: nikaia_std::cli::Kind::{}, default: \"\", pre: &[{}] }}", rust_string(&param), rust_string(&ty), kind, main_claims_of(&checks, &param)));
+            params.push_in(format!("nikaia_std::cli::Param {{ name: {}, ty: {}, kind: nikaia_std::cli::Kind::{}, default: \"\", pre: &[{}] }}", rust_string(&param), rust_string(&ty), kind, main_claims_of(&checks, &param)), nikaia_std::block::place::Block);
         }
         for k in 0..config.len() as i64 {
             let option = unsafe { nikaia_std::proven::read(&config, (k) as usize) };
@@ -119,8 +119,8 @@ impl EmitState {
             let mut kind: &'static str = "Option";
             if ty == "bool" { kind = "Flag"; }
             reads = format!("{}    let {}: {} = match __nikaia_words.option({}) {{ Some(__nikaia_word) => __nikaia_word, None => {} }};\n", reads, local, rust, at, default);
-            if at < passing.len() as i64 { passed.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passing, (at) as usize) }).replace("{}", &local))); } else { passed.push(nikaia_std::block::Text::from(local.to_string())); }
-            params.push(format!("nikaia_std::cli::Param {{ name: {}, ty: {}, kind: nikaia_std::cli::Kind::{}, default: {}, pre: &[{}] }}", rust_string(&param), rust_string(&ty), kind, rust_string(&shown), main_claims_of(&checks, &param)));
+            if at < passing.len() as i64 { passed.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passing, (at) as usize) }).replace("{}", &local)), nikaia_std::block::place::Block); } else { passed.push_in(nikaia_std::block::Text::from(local.to_string()), nikaia_std::block::place::Block); }
+            params.push_in(format!("nikaia_std::cli::Param {{ name: {}, ty: {}, kind: nikaia_std::cli::Kind::{}, default: {}, pre: &[{}] }}", rust_string(&param), rust_string(&ty), kind, rust_string(&shown), main_claims_of(&checks, &param)), nikaia_std::block::place::Block);
         }
         let mut text: String = format!("    static __NIKAIA_INTERFACE: nikaia_std::cli::Interface = nikaia_std::cli::Interface {{ about: {}, params: &[{}] }};\n", rust_string(about), nikaia_std::block::Text::from(params.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut passed = passed;
         text = format!("{}    let __nikaia_words = nikaia_std::cli::Words::read(&__NIKAIA_INTERFACE);\n{}", text, reads);
@@ -194,13 +194,13 @@ impl EmitState {
         for field in fields.iter() {
             let field_name = escaped_name(world.words.resolve(field.name));
             if holds_view(&field.ty) || self.names_borrowing(world, &field.ty) {
-                parts.push(format!("{}: nikaia_std::tether::Rebase::rebase(self.{}, keeps)", field_name, field_name));
-                near.push(format!("{}: nikaia_std::tether::Rebase::rebase_near(self.{}, keeps, at)", field_name, field_name));
-                at.push(format!("{}: nikaia_std::tether::Rebase::rebase_at(self.{}, keeps, at[{}])", field_name, field_name, k));
+                parts.push_in(format!("{}: nikaia_std::tether::Rebase::rebase(self.{}, keeps)", field_name, field_name), nikaia_std::block::place::Block);
+                near.push_in(format!("{}: nikaia_std::tether::Rebase::rebase_near(self.{}, keeps, at)", field_name, field_name), nikaia_std::block::place::Block);
+                at.push_in(format!("{}: nikaia_std::tether::Rebase::rebase_at(self.{}, keeps, at[{}])", field_name, field_name, k), nikaia_std::block::place::Block);
             } else {
-                parts.push(format!("{}: self.{}", field_name, field_name));
-                near.push(format!("{}: self.{}", field_name, field_name));
-                at.push(format!("{}: self.{}", field_name, field_name));
+                parts.push_in(format!("{}: self.{}", field_name, field_name), nikaia_std::block::place::Block);
+                near.push_in(format!("{}: self.{}", field_name, field_name), nikaia_std::block::place::Block);
+                at.push_in(format!("{}: self.{}", field_name, field_name), nikaia_std::block::place::Block);
             }
             k += 1;
         }
@@ -233,7 +233,7 @@ pub(crate) fn main_written_type(ty: &Type, words: &winnow_grammar::InternerConte
     let mut text = nikaia_std::block::Text::from(words.resolve(ty.name).to_string());
     if !ty.generics.is_empty() {
         let mut inner: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        inner.reserve(ty.generics.iter().size_hint().0); for arg in ty.generics.iter() { inner.push(main_written_type(arg, words)); }
+        inner.reserve_in(ty.generics.iter().size_hint().0, nikaia_std::block::place::Block); for arg in ty.generics.iter() { inner.push_in(main_written_type(arg, words), nikaia_std::block::place::Block); }
         text = format!("{}[{}]", text, nikaia_std::block::Text::from(inner.join(", ")));
     }
     if ty.is_nullable { text = format!("{}?", text); }
@@ -250,7 +250,7 @@ pub(crate) fn main_claims_of(checks: &[PreconditionCheck], param: &str) -> Strin
     for check in checks.iter() {
         let mut reads = false;
         for (name, _) in check.operands.iter() { if name == param || name.starts_with(&*length) { reads = true; } }
-        if reads { claims.push(rust_string(&main_claim(&check.written))); }
+        if reads { claims.push_in(rust_string(&main_claim(&check.written)), nikaia_std::block::place::Block); }
     }
     nikaia_std::block::Text::from(claims.join(", "))
 }

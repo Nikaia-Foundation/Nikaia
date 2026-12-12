@@ -285,7 +285,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                     for arm in arms.iter() {
                         for bound in check_handed_pattern_names(view, &arm.pattern) {
                             check_handed_bind(state, &bound, (origin).as_deref());
-                            scoped.push(bound);
+                            scoped.push_in(bound, nikaia_std::block::place::Turn);
                         }
                     }
                 },
@@ -295,11 +295,11 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                     for arg in args.iter() {
                         match arg {
                             Expr::Closure { params, .. } => {
-                                scoped.reserve(params.iter().size_hint().0); for param in params.iter() {
+                                scoped.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Turn); for param in params.iter() {
                                     let param = *param;
                                     let text = view.text(param);
                                     check_handed_bind(state, &text, (origin).as_deref());
-                                    scoped.push(text);
+                                    scoped.push_in(text, nikaia_std::block::place::Turn);
                                 }
                             },
                             _ => { },
@@ -314,11 +314,11 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
             Stmt::For { bindings, iter, .. } => {
                 looping = true;
                 let origin = check_handed_carries(world, view, key, iter, &held);
-                scoped.reserve(bindings.iter().size_hint().0); for bound in bindings.iter() {
+                scoped.reserve_in(bindings.iter().size_hint().0, nikaia_std::block::place::Turn); for bound in bindings.iter() {
                     let bound = *bound;
                     let text = view.text(bound);
                     check_handed_bind(state, &text, (origin).as_deref());
-                    scoped.push(text);
+                    scoped.push_in(text, nikaia_std::block::place::Turn);
                 }
             },
             Stmt::While { .. } => { looping = true; },
@@ -392,7 +392,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     for (name, origin) in state.iter() { if !declared.contains(nikaia_std::index::as_text(&name)) && !left.contains_key(nikaia_std::index::as_text(&name)) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
     for (name, origin) in escaped.iter() { if !left.contains_key(nikaia_std::index::as_text(&name)) { left.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); } }
     let mut gone: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (name, _) in state.iter() { if !left.contains_key(nikaia_std::index::as_text(&name)) { gone.push(nikaia_std::block::Text::from(name.to_string())); } }
+    for (name, _) in state.iter() { if !left.contains_key(nikaia_std::index::as_text(&name)) { gone.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
     for name in gone.iter() { state.remove(nikaia_std::index::as_text(&name)); }
     for (name, origin) in left.iter() { state.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(origin.to_string())); }
     changed
@@ -580,9 +580,9 @@ pub(crate) fn check_handed_callee(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>,
         Expr::Variable(name, _) => { let name = *name; Some(view.text(name)) },
         Expr::Path(segments, _) => {
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            parts.reserve(segments.iter().size_hint().0); for segment in segments.iter() {
+            parts.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
                 let segment = *segment;
-                parts.push(view.text(segment));
+                parts.push_in(view.text(segment), nikaia_std::block::place::Block);
             }
             return Some(nikaia_std::block::Text::from(parts.join("::")));
         },

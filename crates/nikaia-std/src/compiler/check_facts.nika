@@ -588,6 +588,16 @@ pub struct CheckFacts {
 	/// (ADR-327 D18, #3551), by the same keys: the emitter writes
 	/// `place::Turn` there (`Boxed::turned`, `block::list(place::Turn)`).
 	pub placed_in_turn: collections::BTreeSet[i64],
+	/// **The calls that grow a list or a text of `placed_in_block`, told
+	/// its place** (ADR-327 D19, #3587), by the call's receiver: the
+	/// emitter writes the call's `_in` form with `place::Block` there
+	/// (`push_in`, `reserve_in`, `push_str_in`, ...), and with
+	/// `place::Turn` where `grown_in_turn` holds the key too. Every other
+	/// growing call keeps its plain form, and the address answers.
+	pub grown_in_block: collections::BTreeSet[i64],
+	/// **The calls of `grown_in_block` on a site of `placed_in_turn`**
+	/// (ADR-327 D18, D19), by the same keys.
+	pub grown_in_turn: collections::BTreeSet[i64],
 	/// **The loops whose turn takes a mark of the region** (ADR-327 D18),
 	/// by the loop's start: a turn-local site stands in the body, or a call
 	/// of a turn-local function. The emitter opens the body with a
@@ -1496,6 +1506,8 @@ impl CheckFacts {
 			view_list_assigns: collections::BTreeSet(),
 			placed_in_block: collections::BTreeSet(),
 			placed_in_turn: collections::BTreeSet(),
+			grown_in_block: collections::BTreeSet(),
+			grown_in_turn: collections::BTreeSet(),
 			turn_loops: collections::BTreeSet(),
 			unwalked_in_turn: collections::BTreeSet(),
 			view_list_rebinds: collections::BTreeMap(),

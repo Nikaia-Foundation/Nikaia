@@ -108,8 +108,8 @@ pub(crate) fn reaches_a_thread(from: &str, calls: &collections::BTreeMap<String,
             seen.insert(nikaia_std::block::Text::from(own.to_string()));
             let mut way = how.copy_owned();
             way.push(nikaia_std::block::Text::from(own.to_string()));
-            queue.push(own);
-            ways.push(way);
+            queue.push_in(own, nikaia_std::block::place::Block);
+            ways.push_in(way, nikaia_std::block::place::Block);
         }
     }
     None

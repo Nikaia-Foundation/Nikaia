@@ -521,19 +521,19 @@ pub(crate) fn cx_handed(words: &winnow_grammar::InternerContext, plains: &[CxPla
 
 pub(crate) fn cx_parameter_names(params: &[String]) -> Vec<String> {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    names.reserve(params.iter().size_hint().0); for list in params.iter() {
+    names.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for list in params.iter() {
         let mut depth = 0;
         let mut current: String = String::from("");
         let mut previous = ' ';
         for c in list.chars() {
             if c == '<' || c == '(' || c == '[' { depth += 1; } else if c == '>' && previous == '-' { depth += 0; } else if c == '>' || c == ')' || c == ']' { depth -= 1; }
             if c == ',' && depth == 0 {
-                names.push(nikaia_std::block::Text::from(current.trim().to_string()));
+                names.push_in(nikaia_std::block::Text::from(current.trim().to_string()), nikaia_std::block::place::Block);
                 current = nikaia_std::block::Text::from("");
             } else { current.push(c); }
             previous = c;
         }
-        names.push(nikaia_std::block::Text::from(current.trim().to_string()));
+        names.push_in(nikaia_std::block::Text::from(current.trim().to_string()), nikaia_std::block::place::Block);
     }
     let mut out: Vec<String> = vec![];
     out.reserve(names.iter().size_hint().0); for param in names.iter() {

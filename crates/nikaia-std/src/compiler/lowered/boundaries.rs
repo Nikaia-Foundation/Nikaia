@@ -53,7 +53,7 @@ pub(crate) fn the_boundary(on_the_line: Option<&str>, source: &str, boundaries: 
     for at in 0..boundaries.len() as i64 {
         let called = format!("{}::", unsafe { nikaia_std::proven::read(&boundaries, (at) as usize) }.word);
         if on_the_line.is_some() && line.contains(AsRef::<str>::as_ref(&called)) { return at; }
-        if source.contains(AsRef::<str>::as_ref(&called)) { in_the_file.push(at); }
+        if source.contains(AsRef::<str>::as_ref(&called)) { in_the_file.push_in(at, nikaia_std::block::place::Block); }
     }
     for at in in_the_file.iter() {
         let at = nikaia_std::num::value(at);

@@ -162,7 +162,7 @@ pub fn diamond_waiters(block: &Block, words: &winnow_grammar::InternerContext) -
                 let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
                 names_in_statement(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, words, &mut seen);
                 if seen.contains(nikaia_std::index::as_text(&shared)) {
-                    if diamond_starts_a_task(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node) { readers.push(later); } else {
+                    if diamond_starts_a_task(&unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node) { readers.push_in(later, nikaia_std::block::place::Turn); } else {
                         main_line = true;
                         break;
                     }

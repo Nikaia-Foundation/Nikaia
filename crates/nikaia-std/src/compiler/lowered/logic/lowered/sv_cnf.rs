@@ -302,7 +302,7 @@ pub(crate) fn sv_cnf_clause(lits: &[i64]) -> Option<Vec<u32>> {
     for l in lits.iter() {
         let l = nikaia_std::num::value(l);
         if l == -1 { return None; }
-        if l >= 0 { out.push(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
+        if l >= 0 { out.push_in(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), nikaia_std::block::place::Block); }
     }
     out.sort();
     let mut kept: Vec<u32> = vec![];
@@ -399,7 +399,7 @@ pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool 
     let mut a: i64 = 0;
     while ((a) as usize) < cnf.query.atoms.len() {
         if *nikaia_std::index::get(&cnf.definition, (a) as usize) {
-            truth.push(bits / (1 << d) % 2 == 1);
+            truth.push_in(bits / (1 << d) % 2 == 1, nikaia_std::block::place::Block);
             d += 1;
         } else {
             let atom = (*unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }).clone();
@@ -409,10 +409,10 @@ pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool 
                 sum += *nikaia_std::index::get(&atom.row.ks, (i) as usize) * *nikaia_std::index::get(&values, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&atom.row.cols, (i) as usize) } as i64));
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             }
-            truth.push(match atom.rel {
+            truth.push_in(match atom.rel {
                 SvRel::Lt => sum < 0,
                 _ => sum <= 0,
-            });
+            }, nikaia_std::block::place::Block);
         }
         a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };
     }
@@ -478,14 +478,14 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
         a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };
     }
     let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let cnf = cnf;
-    texts.reserve(cnf.query.clauses.iter().size_hint().0); for clause in cnf.query.clauses.iter() {
+    texts.reserve_in(cnf.query.clauses.iter().size_hint().0, nikaia_std::block::place::Block); for clause in cnf.query.clauses.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        parts.reserve(clause.iter().size_hint().0); for l in clause.iter() {
+        parts.reserve_in(clause.iter().size_hint().0, nikaia_std::block::place::Turn); for l in clause.iter() {
             let l = nikaia_std::num::value(l);
-            parts.push(sv_cnf_test_lit(l));
+            parts.push_in(sv_cnf_test_lit(l), nikaia_std::block::place::Turn);
         }
-        texts.push(format!("[{}]", nikaia_std::block::Text::from(parts.join(" "))));
+        texts.push_in(format!("[{}]", nikaia_std::block::Text::from(parts.join(" "))), nikaia_std::block::place::Block);
     }
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  clauses: {}\n", nikaia_std::block::Text::from(texts.join(" ")))));
     let mut vars: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -493,7 +493,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
     let mut c: i64 = 0;
     while c < cnf.names.len() as i64 {
         let n = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&cnf.names, (c) as usize) }).to_string());
-        if n.starts_with("quot#") { free.push(c); } else if !n.starts_with("def#") { vars.push(c); }
+        if n.starts_with("quot#") { free.push(c); } else if !n.starts_with("def#") { vars.push_in(c, nikaia_std::block::place::Block); }
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
     }
     let mut total: i64 = 1;

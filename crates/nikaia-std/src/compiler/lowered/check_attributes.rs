@@ -448,7 +448,7 @@ pub(crate) fn check_attributes_the_mark(state: &mut CheckState, world: &CheckWor
 pub(crate) fn check_attributes_arguments<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, fields: &[FieldContract], attribute: &Attribute) {
     let mut required: Vec<FieldContract> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut options: Vec<FieldContract> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for field in fields.iter() { if field.default == "" { required.push(field.clone()); } else { options.push(field.clone()); } }
+    for field in fields.iter() { if field.default == "" { required.push_in(field.clone(), nikaia_std::block::place::Block); } else { options.push_in(field.clone(), nikaia_std::block::place::Block); } }
     if (attribute.args.len() as i64) != required.len() as i64 {
         let mut wanted: String = String::from("");
         for field in required.iter() {

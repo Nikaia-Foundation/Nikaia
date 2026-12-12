@@ -82,7 +82,7 @@ impl ProverState {
             if f == to { return true; }
             if seen.contains(nikaia_std::index::as_text(&f)) { continue; }
             seen.insert(nikaia_std::block::Text::from(f.to_string()));
-            for (caller, callee) in self.edges.iter() { if *caller == f { next.push(nikaia_std::block::Text::from(callee.to_string())); } }
+            for (caller, callee) in self.edges.iter() { if *caller == f { next.push_in(nikaia_std::block::Text::from(callee.to_string()), nikaia_std::block::place::Block); } }
         }
         false
     }
@@ -131,7 +131,7 @@ impl ProverState {
         let mut facts = base;
         let mut texts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut pasted = false;
-        texts.reserve(scope.loops.iter().size_hint().0); for record in scope.loops.iter() {
+        texts.reserve_in(scope.loops.iter().size_hint().0, nikaia_std::block::place::Block); for record in scope.loops.iter() {
             let held = match self.loop_invariant(arena, record, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut past = loop_facts(arena, record, &held);
             if !record.past.is_empty() {
@@ -151,15 +151,15 @@ impl ProverState {
                 let all = arena.and(past);
                 facts.push(arena.or(vec![off, all]));
             }
-            texts.push(loop_found_text(arena, record, &held));
+            texts.push_in(loop_found_text(arena, record, &held), nikaia_std::block::place::Block);
         }
         if pasted && scope.around.is_empty() { facts.extend(scope.history.iter().cloned()); }
         if !scope.around.is_empty() {
             facts.extend(scope.history.iter().cloned());
-            texts.reserve(scope.around.iter().size_hint().0); for record in scope.around.iter() {
+            texts.reserve_in(scope.around.iter().size_hint().0, nikaia_std::block::place::Block); for record in scope.around.iter() {
                 let held = match self.loop_invariant(arena, record, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 facts.extend(loop_turn_facts(arena, record, &held));
-                texts.push(loop_said(arena, record, &held, "inside"));
+                texts.push_in(loop_said(arena, record, &held, "inside"), nikaia_std::block::place::Block);
             }
         }
         if texts.is_empty() { return None; }
@@ -762,7 +762,7 @@ pub(crate) fn summed_notes(arena: &mut logic::TermArena, scope: &ProverScope, re
         let alts = match *nikaia_std::index::get(&scope.summed, bound) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if alts.is_empty() { continue; }
         let mut whys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        whys.reserve(alts.iter().size_hint().0); for alt in alts.iter() { whys.push(nikaia_std::block::Text::from(alt.why.to_string())); }
+        whys.reserve_in(alts.iter().size_hint().0, nikaia_std::block::place::Turn); for alt in alts.iter() { whys.push_in(nikaia_std::block::Text::from(alt.why.to_string()), nikaia_std::block::place::Turn); }
         let call = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&alts, (0) as usize) }.call.to_string());
         let how = nikaia_std::block::Text::from(whys.join("; "));
         let mut said = format!("`{}`: {}.", call, how);
@@ -870,7 +870,7 @@ pub(crate) fn property_given(rest: &str, params: &[String], args: &[Expr], words
                 break;
             }
         }
-        parts.push(given);
+        parts.push_in(given, nikaia_std::block::place::Block);
     }
     Some(format!("{}({})", { let __nikaia_at = (open.start).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } }, nikaia_std::block::Text::from(parts.join(", "))))
 }
@@ -992,9 +992,9 @@ pub(crate) fn outside_help(first: &str, holds: &str) -> String { format!("Check 
 
 pub(crate) fn can_be(values: &collections::BTreeMap<String, i64>) -> String {
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    said.reserve(values.iter().size_hint().0); for (name, value) in values.iter() {
+    said.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (name, value) in values.iter() {
         let value = nikaia_std::num::value(value);
-        said.push(format!("`{}` can be {}", name, value));
+        said.push_in(format!("`{}` can be {}", name, value), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(said.join(", "))
 }

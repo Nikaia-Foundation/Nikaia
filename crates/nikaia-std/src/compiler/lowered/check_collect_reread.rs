@@ -688,7 +688,7 @@ pub(crate) fn reread_start_parameters(words: &winnow_grammar::InternerContext, b
             Stmt::Let { names, value, .. } => {
                 if names.len() == 1 && index.names.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
                     let from = reread_named(words, value);
-                    if from != "" && index.parameters.contains(nikaia_std::index::as_text(&from)) { more.push(from); }
+                    if from != "" && index.parameters.contains(nikaia_std::index::as_text(&from)) { more.push_in(from, nikaia_std::block::place::Block); }
                 }
             },
             _ => { },

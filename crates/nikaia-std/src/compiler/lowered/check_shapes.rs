@@ -183,7 +183,7 @@ pub fn constructed(constructor: &str) -> Option<String> {
     let mut kept: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let parts = parts;
     let mut at: i64 = 0;
     while at < unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } {
-        kept.push(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string()));
+        kept.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string()), nikaia_std::block::place::Block);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     Some(nikaia_std::block::Text::from(kept.join("::")))
@@ -205,14 +205,16 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_never_call(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
-        let called = match expr {
-            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
-                _ => String::from(""),
-            } },
-            _ => String::from(""),
+        let func = match expr {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+            _ => return false,
         };
-        if called == "" || self.lookup(&called).is_some() { return false; }
+        let called = match check_core_call_free_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let local = match func {
+            Expr::Variable(name, _) => { let name = *name; self.lookup(world.words.resolve(name)).is_some() },
+            _ => false,
+        };
+        if called == "" || local { return false; }
         let contract = match world.own.functions.get(nikaia_std::index::as_text(&called)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&called)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };

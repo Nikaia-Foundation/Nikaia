@@ -313,7 +313,7 @@ pub(crate) fn bt_interpolated<H: BtHost>(parts: &[FPart], host: &H, units: &[Par
                     format.push_str(nikaia_std::index::or(spec, || ""));
                     format.push_str("}");
                 } else { format.push_str("{}"); }
-                values.push(bt_expr(expr, host, units, state)?);
+                values.push_in(bt_expr(expr, host, units, state)?, nikaia_std::block::place::Block);
             },
         }
     }

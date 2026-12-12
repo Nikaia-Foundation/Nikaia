@@ -856,10 +856,10 @@ pub(crate) fn check_core_ops_a_pair_split(state: &mut CheckState, world: &CheckW
     };
     if parts != params.len() as i64 { return; }
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    names.reserve(params.iter().size_hint().0); for p in params.iter() {
+    names.reserve_in(params.iter().size_hint().0, nikaia_std::block::place::Block); for p in params.iter() {
         let p = *p;
         let name = world.words.resolve(p);
-        names.push(if name.starts_with("__nikaia_tuple") { String::from("(…)") } else { nikaia_std::block::Text::from(name.to_string()) });
+        names.push_in(if name.starts_with("__nikaia_tuple") { String::from("(…)") } else { nikaia_std::block::Text::from(name.to_string()) }, nikaia_std::block::place::Block);
     }
     let joined = nikaia_std::block::Text::from(names.join(", "));
     let notes: Vec<String> = vec![nikaia_std::block::Text::from(format!("The place hands it one value, a `{}`, and a lambda takes what it is handed.", (*unsafe { nikaia_std::proven::read(&handed, (0) as usize) }).shown()).to_string())];
@@ -940,7 +940,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         if at < given.len() as i64 { ty = (*unsafe { nikaia_std::proven::read(&given, (at) as usize) }).clone(); }
         let local = state.lambda_parameter(world, p, mutable, ty, span);
         if local.ty.is_unknown() { state.flow.unknown_bound.insert(local.id); }
-        names.push(nikaia_std::block::Text::from(local.name.to_string()));
+        names.push_in(nikaia_std::block::Text::from(local.name.to_string()), nikaia_std::block::place::Block);
         frame.push(local);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }

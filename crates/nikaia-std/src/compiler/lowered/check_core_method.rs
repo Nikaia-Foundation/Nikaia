@@ -1240,7 +1240,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     if empty_map >= 0 {
         for (at, held) in state.flow.empty_lists.iter() {
             let at = nikaia_std::num::value(at);
-            if at == empty_map { empty_entry.push(held.clone()); }
+            if at == empty_map { empty_entry.push_in(held.clone(), nikaia_std::block::place::Block); }
         }
     }
     let mut on: Ty = check_core_expr(state, world, host, receiver, span);
