@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1736] — 2026-12-13
+
+**Builders' changes (#3699, #3700)**
+- Fixed: `bits_as_*`, `truncating_*` and `checked_*` on a `ref self` of a number compile (they read the number, not the reference).
+- A generic type with `impl Iterator` walks in a `for`, collects and takes chains: its element is `next`'s result with the receiver's type arguments (ADR-iterator-v2 D2); before, only a type without parameters was a sequence, and `collect()` was NK1245, a `for` NK1343.
+- The map reference table loses five costs of its own against hashbrown - the control address kept, the room tested only on insert, the probe's result a found flag, the pairs handed out where they stand, brc's Stats merged in place: knuc 171.42M -> 156.19M Ir (std 149.99M), churn 18.23M -> 16.93M (16.16M), brc 257.87M -> 245.95M (294.72M) (#3700).
+
 ## [0.0.1735] — 2026-12-13
 
 **A strategy that starts nothing is asked again after the time its decision names (ADR-async-v7 D51 rule 5) (#3710)**

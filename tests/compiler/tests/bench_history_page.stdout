@@ -11,16 +11,16 @@ Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.
 </tbody>
 </table>
 
-The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, the Rust programs with overflow checks off; the last column is the instructions with checks off over those of the fastest Rust program of the row's input.
+The yaml package against the Rust YAML libraries. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia in its default build (only the overflow checks the compiler proves dropped), the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
 
 <table class="bench">
-<thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M), checks on</th><th class="num">mispredicted (M), on</th><th class="num">instructions (M), checks off</th><th class="num">mispredicted (M), off</th><th class="num">off / fastest Rust</th></tr></thead>
+<thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">instructions / fastest Rust</th></tr></thead>
 <tbody>
-<tr><td>large</td><td>yaml::events</td><td>no</td><td class="num">1800.0</td><td class="num">29.2</td><td class="num">1100.0</td><td class="num">26.9</td><td class="num bench-loss">1.10</td></tr>
-<tr><td>large</td><td>unsafe-libyaml</td><td>yes</td><td class="num"></td><td class="num"></td><td class="num">1200.0</td><td class="num">22.5</td><td class="num">1.20</td></tr>
-<tr><td>large</td><td>saphyr-parser</td><td>no</td><td class="num"></td><td class="num"></td><td class="num">1000.0</td><td class="num">20.0</td><td class="num">1.00</td></tr>
-<tr><td>large</td><td>nikaia_yaml::from_str</td><td>no</td><td class="num">5037.6</td><td class="num">31.9</td><td class="num">4466.2</td><td class="num">30.6</td><td class="num bench-loss">1.09</td></tr>
-<tr><td>large</td><td>serde_yaml::from_str</td><td>yes</td><td class="num"></td><td class="num"></td><td class="num">4107.7</td><td class="num">27.7</td><td class="num">1.00</td></tr>
+<tr><td>large</td><td>yaml::events</td><td>no</td><td class="num">1100.0</td><td class="num">26.9</td><td class="num bench-loss">1.10</td></tr>
+<tr><td>large</td><td>unsafe-libyaml</td><td>yes</td><td class="num">1200.0</td><td class="num">22.5</td><td class="num">1.20</td></tr>
+<tr><td>large</td><td>saphyr-parser</td><td>no</td><td class="num">1000.0</td><td class="num">20.0</td><td class="num">1.00</td></tr>
+<tr><td>large</td><td>nikaia_yaml::from_str</td><td>no</td><td class="num">4466.2</td><td class="num">30.6</td><td class="num bench-loss">1.09</td></tr>
+<tr><td>large</td><td>serde_yaml::from_str</td><td>yes</td><td class="num">4107.7</td><td class="num">27.7</td><td class="num">1.00</td></tr>
 </tbody>
 </table>
 
@@ -130,29 +130,22 @@ chart.html:
 <text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">large</text>
 <line x1="44" y1="138" x2="234" y2="138" class="bh-grid"/>
 <text x="38" y="142" text-anchor="end" font-size="11" class="bh-mute">1/2×</text>
-<line x1="44" y1="101" x2="234" y2="101" class="bh-one"/>
-<text x="38" y="105" text-anchor="end" font-size="11" class="bh-mute">1×</text>
-<line x1="44" y1="65" x2="234" y2="65" class="bh-grid"/>
-<text x="38" y="69" text-anchor="end" font-size="11" class="bh-mute">2×</text>
+<line x1="44" y1="83" x2="234" y2="83" class="bh-one"/>
+<text x="38" y="87" text-anchor="end" font-size="11" class="bh-mute">1×</text>
 <line x1="44" y1="28" x2="234" y2="28" class="bh-grid"/>
-<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">4×</text>
-<text x="46" y="97" font-size="10" class="bh-mute">as many instructions as Rust</text>
+<text x="38" y="32" text-anchor="end" font-size="11" class="bh-mute">2×</text>
+<text x="46" y="79" font-size="10" class="bh-mute">as many instructions as Rust</text>
 <line x1="44" y1="138" x2="44" y2="142" class="bh-one"/>
 <text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
 <line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
 <text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,43 L218,53 L234,70" fill="none" class="bh-a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="44" cy="43" r="2.5" class="bh-af"/>
-<circle cx="218" cy="53" r="2.5" class="bh-af"/>
-<circle cx="234" cy="70" r="2.5" class="bh-af"/>
-<path d="M44,138 L218,107 L234,96" fill="none" class="bh-b" stroke-width="2"/>
+<path d="M44,138 L218,91 L234,75" fill="none" class="bh-b" stroke-width="2"/>
 <circle cx="44" cy="138" r="2.5" class="bh-bf"/>
-<circle cx="218" cy="107" r="2.5" class="bh-bf"/>
-<circle cx="234" cy="96" r="2.5" class="bh-bf"/>
-<text x="241" y="74" font-size="11" class="bh-af">1.80×</text>
-<text x="241" y="100" font-size="11" class="bh-bf">1.10×</text>
+<circle cx="218" cy="91" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="75" r="2.5" class="bh-bf"/>
+<text x="241" y="79" font-size="11" class="bh-bf">1.10×</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2" stroke-dasharray="6 4"/></svg>Nikaia, overflow checks on</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>Nikaia, overflow checks off</span><span class="bench-note">Below 1×: Nikaia needs fewer CPU instructions than Rust, which is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>Nikaia (default build: only proved overflow checks dropped) vs the fastest Rust</span><span class="bench-note">Below 1×: Nikaia needs fewer CPU instructions than Rust, which is better.</span></figcaption>
 </figure>
 </div>
 </section>
@@ -173,18 +166,13 @@ chart.html:
 <text x="44" y="154" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
 <line x1="234" y1="138" x2="234" y2="142" class="bh-one"/>
 <text x="234" y="154" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
-<path d="M44,67 L218,67 L234,67" fill="none" class="bh-a" stroke-width="2" stroke-dasharray="6 4"/>
-<circle cx="44" cy="67" r="2.5" class="bh-af"/>
-<circle cx="218" cy="67" r="2.5" class="bh-af"/>
-<circle cx="234" cy="67" r="2.5" class="bh-af"/>
 <path d="M44,76 L218,76 L234,76" fill="none" class="bh-b" stroke-width="2"/>
 <circle cx="44" cy="76" r="2.5" class="bh-bf"/>
 <circle cx="218" cy="76" r="2.5" class="bh-bf"/>
 <circle cx="234" cy="76" r="2.5" class="bh-bf"/>
-<text x="241" y="69" font-size="11" class="bh-af">1.23×</text>
-<text x="241" y="81" font-size="11" class="bh-bf">1.09×</text>
+<text x="241" y="80" font-size="11" class="bh-bf">1.09×</text>
 </svg>
-<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2" stroke-dasharray="6 4"/></svg>Nikaia, overflow checks on</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>Nikaia, overflow checks off</span><span class="bench-note">Below 1×: Nikaia needs fewer CPU instructions than Rust, which is better.</span></figcaption>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>Nikaia (default build: only proved overflow checks dropped) vs the fastest Rust</span><span class="bench-note">Below 1×: Nikaia needs fewer CPU instructions than Rust, which is better.</span></figcaption>
 </figure>
 </div>
 </section>
