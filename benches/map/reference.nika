@@ -90,10 +90,12 @@ struct Slot[K, V] {
 
 /// A table of `K` keys and `V` values in one region of raw memory, as
 /// hashbrown's `TableLayout` lays it out: `mask + 1` slots, then the
-/// `mask + 17` control bytes. `slots[i]` holds a pair exactly where control
-/// byte `i` is below 0x80. The empty table has no region.
+/// `mask + 17` control bytes. `end` is where the slots end and the control
+/// bytes start, kept as hashbrown keeps `ctrl`, so no method computes it;
+/// bucket `i`'s slot is the `i + 1`-th before it, and holds a pair exactly
+/// where control byte `i` is below 0x80. The empty table has no region.
 struct Table[K, V] {
-	slots: raw::PointerMut[Slot[K, V]]?,
+	end: raw::PointerMut[Slot[K, V]]?,
 	mask: i64,
 	items: i64,
 	growth_left: i64,
@@ -113,30 +115,38 @@ fn table_of[K, V](buckets: i64) -> Table[K, V] {
 	let room = buckets + (buckets + 16 + slot - 1) / slot
 	let slots: raw::PointerMut[Slot[K, V]]? = unsafe { raw::alloc(room) }
 	let base = slots ?? return empty_table()
+	let end = unsafe { base.offset(buckets) }
 	unsafe {
-		let mut ctrl = base.offset(buckets).cast[u8]()[0..<buckets + 16]
-		ctrl.fill(0xFF)
+		let mut control = end.cast[u8]()[0..<buckets + 16]
+		control.fill(0xFF)
 	}
-	return Table { slots, mask: buckets - 1, items: 0, growth_left: capacity_of(buckets - 1) }
+	return Table {
+		end,
+		mask: buckets - 1,
+		items: 0,
+		growth_left: capacity_of(buckets - 1),
+	}
 }
 
 /// hashbrown's empty singleton: no buckets, so no region.
 fn empty_table[K, V]() -> Table[K, V] {
-	return Table { slots: null, mask: 0, items: 0, growth_left: 0 }
+	return Table { end: null, mask: 0, items: 0, growth_left: 0 }
 }
 
 impl Table[K: Key + Eq + Clone, V] {
-	/// Where the control bytes start: right after the slots.
-	fn control(ref self, slots: raw::PointerMut[Slot[K, V]]) -> raw::PointerMut[u8] {
+	/// Bucket `i`'s slot, of `slots`, the control bytes' address as a slot's:
+	/// the slots run backward from there, as hashbrown's `bucket(i)` counts
+	/// them, so slot `mask` is the region's start.
+	fn slot(ref self, slots: raw::PointerMut[Slot[K, V]], i: i64) -> raw::PointerMut[Slot[K, V]] {
 		unsafe {
-			return slots.offset(self.mask + 1).cast[u8]()
+			return slots.offset(-1 - i)
 		}
 	}
 
 	/// The control byte of bucket `i` and its mirror among the last 16.
-	fn set_ctrl(mut self, slots: raw::PointerMut[Slot[K, V]], i: i64, tag: u8) {
+	fn set_ctrl(mut self, control: raw::PointerMut[u8], i: i64, tag: u8) {
 		unsafe {
-			let mut ctrl = self.control(slots)[0..<self.mask + 17]
+			let mut ctrl = control[0..<self.mask + 17]
 			ctrl[i] = tag
 			ctrl[((i - 16) & self.mask) + 16] = tag
 		}
@@ -145,17 +155,17 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// The first bucket of a group that is empty or deleted, from `pos`; in a
 	/// table smaller than a group that may be a mirror of a full one, and
 	/// then the first such of group 0 (`fix_insert_index`).
-	fn insert_index(ref self, slots: raw::PointerMut[Slot[K, V]], hash: u64) -> i64 {
+	fn insert_index(ref self, control: raw::PointerMut[u8], hash: u64) -> i64 {
 		let mut pos = (hash & (self.mask as u64)) as i64
 		let mut stride = 0
 		unsafe {
-			let ctrl = self.control(slots)[0..<self.mask + 17]
+			let ctrl = control[0..<self.mask + 17]
 			while true {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
 				let free = group.ge(simd::splat(0x80))
 				let bit = free.first()
 				if bit != null {
-					return self.fixed(slots, (pos + (bit ?? 0)) & self.mask)
+					return self.fixed(control, (pos + (bit ?? 0)) & self.mask)
 				}
 				stride = (stride + 16) & self.mask
 				pos = (pos + stride) & self.mask
@@ -163,9 +173,9 @@ impl Table[K: Key + Eq + Clone, V] {
 		}
 	}
 
-	fn fixed(ref self, slots: raw::PointerMut[Slot[K, V]], index: i64) -> i64 {
+	fn fixed(ref self, control: raw::PointerMut[u8], index: i64) -> i64 {
 		unsafe {
-			let ctrl = self.control(slots)[0..<self.mask + 17]
+			let ctrl = control[0..<self.mask + 17]
 			if ctrl[index] < 0x80 {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, 0)
 				return group.ge(simd::splat(0x80)).first() ?? 0
@@ -178,7 +188,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// D14).
 	fn holds(ref self, slots: raw::PointerMut[Slot[K, V]], index: i64, key: ref K) -> bool {
 		unsafe {
-			return slots[index].key == key
+			return self.slot(slots, index)[0].key == key
 		}
 	}
 
@@ -187,6 +197,7 @@ impl Table[K: Key + Eq + Clone, V] {
 	fn find_or_insert_index(
 		ref self,
 		slots: raw::PointerMut[Slot[K, V]],
+		control: raw::PointerMut[u8],
 		key: ref K,
 		hash: u64,
 	) -> i64 {
@@ -195,7 +206,7 @@ impl Table[K: Key + Eq + Clone, V] {
 		let mut stride = 0
 		let mut insert = -1
 		unsafe {
-			let ctrl = self.control(slots)[0..<self.mask + 17]
+			let ctrl = control[0..<self.mask + 17]
 			while true {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
 				for bit in group.eq(simd::splat(tag)).positions() {
@@ -211,7 +222,7 @@ impl Table[K: Key + Eq + Clone, V] {
 					}
 				}
 				if insert >= 0 && group.eq(simd::splat(0xFF)).any() {
-					return -1 - self.fixed(slots, insert)
+					return -1 - self.fixed(control, insert)
 				}
 				stride = (stride + 16) & self.mask
 				pos = (pos + stride) & self.mask
@@ -225,9 +236,10 @@ impl Table[K: Key + Eq + Clone, V] {
 		let tag = tag_of(hash)
 		let mut pos = (hash & (self.mask as u64)) as i64
 		let mut stride = 0
-		let slots = self.slots ?? return null
+		let slots = self.end ?? return null
+		let control = unsafe { slots.cast[u8]() }
 		unsafe {
-			let ctrl = self.control(slots)[0..<self.mask + 17]
+			let ctrl = control[0..<self.mask + 17]
 			while true {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
 				for bit in group.eq(simd::splat(tag)).positions() {
@@ -251,12 +263,14 @@ impl Table[K: Key + Eq + Clone, V] {
 		if self.growth_left == 0 {
 			self.reserve_rehash()
 		}
-		let slots = self.slots ?? return
+		let slots = self.end ?? return
+		let control = unsafe { slots.cast[u8]() }
 		let hash = key.hash64()
-		let found = self.find_or_insert_index(slots, key, hash)
+		let found = self.find_or_insert_index(slots, control, key, hash)
 		if found >= 0 {
 			unsafe {
-				slots[found].value = plus(slots[found].value, value)
+				let at = self.slot(slots, found)
+				at[0].value = plus(at[0].value, value)
 			}
 			return
 		}
@@ -266,14 +280,14 @@ impl Table[K: Key + Eq + Clone, V] {
 			return
 		}
 		let index = -1 - found
-		let was = unsafe { self.control(slots)[0..<self.mask + 17][index] }
+		let was = unsafe { control[0..<self.mask + 17][index] }
 		if was == 0xFF {
 			self.growth_left -= 1
 		}
 		self.items += 1
-		self.set_ctrl(slots, index, tag_of(hash))
+		self.set_ctrl(control, index, tag_of(hash))
 		unsafe {
-			slots.offset(index).write(Slot { key: key.clone(), value })
+			self.slot(slots, index).write(Slot { key: key.clone(), value })
 		}
 	}
 
@@ -282,14 +296,15 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// `DELETED`.
 	fn remove(mut self, key: ref K) -> V? {
 		let index = self.find(key) ?? return null
-		let slots = self.slots ?? return null
+		let slots = self.end ?? return null
+		let control = unsafe { slots.cast[u8]() }
 		// `key` was found, so the table holds an item: never leaves.
 		if self.items < 1 {
 			return null
 		}
 		self.items -= 1
 		let (leading, trailing) = unsafe {
-			let ctrl = self.control(slots)[0..<self.mask + 17]
+			let ctrl = control[0..<self.mask + 17]
 			let before: simd::Fixed[u8, 16] = simd::load(ctrl, (index - 16) & self.mask)
 			let after: simd::Fixed[u8, 16] = simd::load(ctrl, index)
 			let empty_before = before.eq(simd::splat(0xFF)).last()
@@ -297,12 +312,12 @@ impl Table[K: Key + Eq + Clone, V] {
 			(if empty_before == null { 16 } else { 15 - (empty_before ?? 0) }, empty_after ?? 16)
 		}
 		if leading + trailing >= 16 {
-			self.set_ctrl(slots, index, 0x80)
+			self.set_ctrl(control, index, 0x80)
 		} else {
 			self.growth_left += 1
-			self.set_ctrl(slots, index, 0xFF)
+			self.set_ctrl(control, index, 0xFF)
 		}
-		let pair = unsafe { slots.offset(index).read() }
+		let pair = unsafe { self.slot(slots, index).read() }
 		return pair.value
 	}
 
@@ -327,42 +342,44 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// `full_buckets_indices` does, with no list of them built first.
 	fn resize(mut self, cap: i64) {
 		let mut grown: Table[K, V] = table_of(buckets_for(cap))
-		let into = grown.slots ?? return
+		let into = grown.end ?? return
+		let into_ctrl = unsafe { into.cast[u8]() }
 		// `buckets_for(cap)` holds `cap` items, and the caller asks for more
 		// than the table holds: the test never leaves, and says so to the
 		// prover.
 		let mask = grown.mask
 		if mask + 1 < self.items {
 			unsafe {
-				raw::free(into)
+				raw::free(grown.slot(into, mask))
 			}
 			return
 		}
-		let from = self.slots
+		let from = self.end
 		if from != null {
 			let old = from ?? return
+			let old_ctrl = unsafe { old.cast[u8]() }
 			let buckets = self.mask + 1
 			unsafe {
-				let ctrl = self.control(old)[0..<self.mask + 17]
+				let ctrl = old_ctrl[0..<self.mask + 17]
 				let mut at = 0
 				while at < buckets {
 					let group: simd::Fixed[u8, 16] = simd::load(ctrl, at)
 					for bit in group.lt(simd::splat(0x80)).positions() {
 						let i = at + bit
 						if i < buckets {
-							let pair = old.offset(i).read()
+							let pair = self.slot(old, i).read()
 							let hash = pair.key.hash64()
-							let index = grown.insert_index(into, hash)
-							grown.set_ctrl(into, index, tag_of(hash))
-							into.offset(index).write(pair)
+							let index = grown.insert_index(into_ctrl, hash)
+							grown.set_ctrl(into_ctrl, index, tag_of(hash))
+							grown.slot(into, index).write(pair)
 						}
 					}
 					at += 16
 				}
-				raw::free(old)
+				raw::free(self.slot(old, self.mask))
 			}
 		}
-		self.slots = grown.slots
+		self.end = grown.end
 		self.mask = mask
 		self.growth_left = capacity_of(mask) - self.items
 	}
@@ -371,10 +388,11 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// full bucket marked `DELETED`, every special one `EMPTY`, then each
 	/// `DELETED` one put where its probe now finds room first.
 	fn rehash_in_place(mut self) {
-		let slots = self.slots ?? return
+		let slots = self.end ?? return
+		let control = unsafe { slots.cast[u8]() }
 		let buckets = self.mask + 1
 		unsafe {
-			let mut ctrl = self.control(slots)[0..<self.mask + 17]
+			let mut ctrl = control[0..<self.mask + 17]
 			let mut i = 0
 			while i < buckets {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, i)
@@ -395,32 +413,32 @@ impl Table[K: Key + Eq + Clone, V] {
 			}
 		}
 		for at in 0..<buckets {
-			let marked = unsafe { self.control(slots)[0..<self.mask + 17][at] == 0x80 }
+			let marked = unsafe { control[0..<self.mask + 17][at] == 0x80 }
 			if !marked {
 				continue
 			}
 			let mut settled = false
 			while !settled {
-				let hash = unsafe { slots[at].key.hash64() }
-				let index = self.insert_index(slots, hash)
+				let hash = unsafe { self.slot(slots, at)[0].key.hash64() }
+				let index = self.insert_index(control, hash)
 				let probe = (hash & (self.mask as u64)) as i64
 				if ((at - probe) & self.mask) / 16 == ((index - probe) & self.mask) / 16 {
-					self.set_ctrl(slots, at, tag_of(hash))
+					self.set_ctrl(control, at, tag_of(hash))
 					settled = true
 				} else {
-					let previous = unsafe { self.control(slots)[0..<self.mask + 17][index] }
-					self.set_ctrl(slots, index, tag_of(hash))
+					let previous = unsafe { control[0..<self.mask + 17][index] }
+					self.set_ctrl(control, index, tag_of(hash))
 					if previous == 0xFF {
-						self.set_ctrl(slots, at, 0xFF)
+						self.set_ctrl(control, at, 0xFF)
 						unsafe {
-							slots.offset(index).write(slots.offset(at).read())
+							self.slot(slots, index).write(self.slot(slots, at).read())
 						}
 						settled = true
 					} else {
 						unsafe {
-							let pair = slots.offset(at).read()
-							slots.offset(at).write(slots.offset(index).read())
-							slots.offset(index).write(pair)
+							let pair = self.slot(slots, at).read()
+							self.slot(slots, at).write(self.slot(slots, index).read())
+							self.slot(slots, index).write(pair)
 						}
 					}
 				}
@@ -434,23 +452,24 @@ impl Table[K: Key + Eq + Clone, V] {
 	/// region given back and the table left empty.
 	fn take_pairs(mut self) -> Vec[Slot[K, V]] {
 		let mut out: Vec[Slot[K, V]] = []
-		let slots = self.slots ?? return out
+		let slots = self.end ?? return out
+		let control = unsafe { slots.cast[u8]() }
 		let buckets = self.mask + 1
 		unsafe {
-			let ctrl = self.control(slots)[0..<self.mask + 17]
+			let ctrl = control[0..<self.mask + 17]
 			let mut at = 0
 			while at < buckets {
 				let group: simd::Fixed[u8, 16] = simd::load(ctrl, at)
 				for bit in group.lt(simd::splat(0x80)).positions() {
 					if at + bit < buckets {
-						out.push(slots.offset(at + bit).read())
+						out.push(self.slot(slots, at + bit).read())
 					}
 				}
 				at += 16
 			}
-			raw::free(slots)
+			raw::free(self.slot(slots, self.mask))
 		}
-		self.slots = null
+		self.end = null
 		self.mask = 0
 		self.items = 0
 		self.growth_left = 0
