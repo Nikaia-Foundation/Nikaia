@@ -38,7 +38,7 @@ branches, conditional and indirect.
 
 2026-11-23, commit `6f191420e` with the fix for #2768 (the allocating row
 unchanged by it), valgrind 3.22.0, cargo 1.97.0, 4 threads, built at
-`user-parallelism = "yes"`, the build switch ADR-threads-v1 has since removed,
+`user-parallelism = "yes"`, the build switch ADR-threads-v2 has since removed,
 10^6 elements, both sides printing the same bytes (`1000000 1499999500000`
 and `1000000 5888890`):
 

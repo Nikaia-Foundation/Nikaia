@@ -1,5 +1,5 @@
 // A detached task whose group starts tasks that never pause is waited for
-// at `user-pool = 1` (ADR-threads-v1 D6): the one build hands such a task's
+// at `user-pool = 1` (ADR-threads-v2 D6): the one build hands such a task's
 // body to the pool (ADR-async-v7 D20), and at one user thread it runs where
 // it is started, in the written order; a body in flight on another thread
 // counts as work the executor waits for, not as a task nothing can wake

@@ -969,6 +969,7 @@ signature = "(self: ref rt::Runtime) -> String"
 pub = false
 
 [fn."rt::pool::Pool::start"]
+reaches = ["tasks"]
 pub = false
 panics = false
 sync = true
@@ -6518,6 +6519,7 @@ signature = "(ref self, raw: String, each: fn(ref text::Piece) -> bool sync)"
 # `raw` itself where there is nothing to decode, else the pieces written once
 # into text of its own (D38). Written in Nikaia, `src/text.nika`.
 [fn."text::decoded"]
+reaches = ["readiness", "tasks", "timers"]
 pub = true
 panics = true
 sync = true
@@ -7388,6 +7390,7 @@ pub = true
 #
 # Joining takes the handle. A task that panicked makes this throw `task::Crashed`.
 [fn."task::ChildHandle::join"]
+reaches = ["tasks"]
 pub = true
 touches = ["handle(self) write"]
 signature = "[T](self: task::ChildHandle[T]) -> T"
@@ -7403,6 +7406,7 @@ throws = ["task::Crashed"]
 # When the time runs out first, this throws `task::TimedOut`; the task keeps
 # running, and the handle can be joined again or cancelled.
 [fn."task::ChildHandle::join(within)"]
+reaches = ["tasks", "timers"]
 pub = true
 touches = ["handle(self) write"]
 signature = "[T](self: task::ChildHandle[T], within: time::Duration) -> T"
@@ -7417,6 +7421,7 @@ throws = ["task::Crashed", "task::TimedOut"]
 # `on_timeout: task::OnTimeout::Cancel` the task is cancelled (its cleanups
 # run), with `task::OnTimeout::Keep` it keeps running.
 [fn."task::ChildHandle::join(within, on_timeout)"]
+reaches = ["tasks", "timers"]
 pub = true
 panics = false
 touches = ["handle(self) write"]
@@ -7428,6 +7433,7 @@ throws = ["task::Crashed", "task::TimedOut"]
 # it to stop.
 # Stop the task, and drop what it ends with.
 [fn."task::ChildHandle::cancel"]
+reaches = ["tasks"]
 pub = true
 panics = false
 sync = true
@@ -7438,6 +7444,7 @@ signature = "[T](self: task::ChildHandle[T])"
 # A second `start()` panics at run time; at compile time it is `NK2121` (#2512).
 # Start a deferred task; the handle stays.
 [fn."task::ChildHandle::start"]
+reaches = ["tasks"]
 pub = true
 panics = false
 sync = true
@@ -7791,6 +7798,7 @@ signature = "(self, earlier: time::Instant) -> time::Duration"
 #
 # The thread is given up rather than held, so other tasks run while this waits.
 [fn."time::sleep"]
+reaches = ["timers"]
 pub = true
 panics = false
 touches = []
@@ -7837,6 +7845,7 @@ touches = ["clock read"]
 signature = "(ref self) -> time::Duration"
 
 [fn."time::Real::sleep"]
+reaches = ["timers"]
 panics = false
 touches = []
 signature = "(ref self, span: time::Duration)"
@@ -8320,6 +8329,7 @@ crosses = true
 # It fails where the address cannot be bound - which is usually somebody else
 # already listening there.
 [fn."net::listen"]
+reaches = ["readiness"]
 pub = true
 panics = false
 touches = ["socket write"]
@@ -8332,6 +8342,7 @@ signature = "(address: ref String; tls: net::Tls? = null) -> net::Listener"
 # before it returns, and the address's host must be a name the server's
 # certificate carries.
 [fn."net::connect"]
+reaches = ["readiness"]
 pub = true
 panics = false
 touches = ["socket write"]
@@ -8388,6 +8399,7 @@ signature = "(certificate: ref String) -> net::Tls"
 #
 # It gives the thread up while it waits, so one thread serves many connections.
 [fn."net::Listener::accept"]
+reaches = ["readiness"]
 pub = true
 panics = false
 touches = ["socket read"]
@@ -8425,6 +8437,7 @@ signature = "(self: ref Listener) -> String"
 # **Empty means the peer closed.** What comes back is **untrusted**: somebody
 # else chose these bytes; no key of `[trust]` covers them (ADR-trust-v1 D4).
 [fn."net::Connection::read"]
+reaches = ["readiness"]
 pub = true
 panics = false
 touches = ["socket read"]
@@ -8442,6 +8455,7 @@ signature = "(mut self: ref Connection) -> Bytes"
 # throws `task::TimedOut` and the connection stays open. **Empty means the peer
 # closed.**
 [fn."net::Connection::read(within)"]
+reaches = ["readiness", "timers"]
 pub = true
 panics = false
 touches = ["socket read"]
@@ -8456,6 +8470,7 @@ signature = "(mut self: ref Connection, within: time::Duration) -> Bytes"
 # All of them, because a partial write is not something a caller can do anything
 # useful with: the loop that would follow one is inside this.
 [fn."net::Connection::write"]
+reaches = ["readiness"]
 pub = true
 panics = false
 touches = ["socket write"]
@@ -8492,6 +8507,7 @@ signature = "(self: ref Connection) -> String"
 # each connection's handshake runs in its task before the handler; a failed one
 # closes that connection, is said on standard error, and the server goes on.
 [fn."net::serve"]
+reaches = ["readiness", "tasks"]
 pub = true
 touches = ["socket read", "socket write"]
 throws = ["io::IoError"]
@@ -8508,6 +8524,7 @@ signature = "(address: ref String, handler: fn(net::Connection) throws; tls: net
 # and then serves. After `connections` accepts, it returns once those
 # connections have finished; `0`, the default, serves until the program ends.
 [fn."net::Listener::serve"]
+reaches = ["readiness", "tasks"]
 pub = true
 touches = ["socket read", "socket write"]
 throws = ["io::IoError"]
@@ -8574,6 +8591,7 @@ fields = ["pub message: String"]
 # **`body` is kept**: the supervisor calls it again for every attempt.
 # A task for a supervisor to run, and which of its ends restart it.
 [fn."supervisor::child"]
+reaches = ["tasks", "timers"]
 pub = true
 sync = true
 touches = []
@@ -8588,6 +8606,7 @@ signature = "[P: supervisor::Restart](body: fn() throws; restart: supervisor::Ki
 # child's fatal error is not restarted: it stops every child and is thrown as
 # `supervisor::Handed`.
 [fn."supervisor::run"]
+reaches = ["tasks", "timers"]
 pub = true
 throws = ["supervisor::Escalated", "supervisor::Handed"]
 # No `touches` line (ADR-touch-kinds-v1 D6): it runs children whose bodies are the program's, so it reaches what they do.
@@ -8598,6 +8617,7 @@ signature = "(children: Vec[supervisor::Child]; strategy: supervisor::Strategy =
 # Dropping one closes it, which is the language below's answer; a program that
 # wants the close at a named moment writes this.
 [fn."net::Connection::close"]
+reaches = ["readiness"]
 pub = true
 panics = false
 sync = true
@@ -8629,6 +8649,7 @@ signature = "(conn: net::Connection) -> net::Stream"
 # none yet; how many, `0` where the peer closed. It fails where the connection
 # cannot be read.
 [fn."net::Stream::read"]
+reaches = ["readiness"]
 pub = true
 panics = false
 touches = ["socket read"]

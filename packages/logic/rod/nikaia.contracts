@@ -2107,6 +2107,7 @@ sync = true
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(ref self, id: i64) -> String"
 
 [fn."logic::TermArena::unequal"]
@@ -2543,6 +2544,7 @@ pub = true
 sync = true
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["problem: borrowed", "proved: borrowed"]
 signature = "(mut arena: logic::TermArena, problem: ref logic::LgLoop, invariant: i64, proved: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync) -> logic::LgLoopVerdict"
 
@@ -2983,6 +2985,7 @@ sync = true
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget) -> logic::SvDriven"
 
@@ -2992,6 +2995,7 @@ keeps = ["fm"]
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, keep fm: logic::LgAnswer) -> logic::SvDriven"
 
@@ -3729,6 +3733,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["name: borrowed", "source: borrowed"]
 signature = "(name: String, source: String) -> String"
 
@@ -3738,6 +3743,7 @@ keeps = ["theory"]
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, keep theory: String) -> String"
 
@@ -3787,6 +3793,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "ids: borrowed"]
 signature = "(mut book: logic::SvBook, cnf: ref logic::SvCnf, ids: ref Vec[u32]) -> logic::SvFastRun"
 
@@ -3817,6 +3824,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "ids: borrowed"]
 signature = "[T: logic::SvDist](mut book: logic::SvBook, cnf: ref logic::SvCnf, ids: ref Vec[u32], mut d: T) -> logic::SvFastRun"
 
@@ -4070,6 +4078,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["source: borrowed", "engine: borrowed"]
 signature = "(source: String, engine: String) -> String"
 
@@ -4079,6 +4088,7 @@ sync = true
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["source: borrowed", "engine: borrowed"]
 signature = "(source: String, engine: String, stats: bool) -> String"
 
@@ -4237,6 +4247,7 @@ keeps = ["theory"]
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "status: borrowed", "reals: borrowed", "settings: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, status: String, keep theory: String, reals: ref collections::BTreeSet[String], settings: ref String, stats: bool) -> String"
 
@@ -4274,6 +4285,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "defs: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, theory: String, reals: ref collections::BTreeSet[String], settings: String, defs: ref Vec[logic::SvNl]) -> logic::SvNlRun?"
 
@@ -4295,6 +4307,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "status: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "defs: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, status: String, theory: String, reals: ref collections::BTreeSet[String], settings: ref String, defs: ref Vec[logic::SvNl]) -> String"
 
@@ -4348,6 +4361,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["source: borrowed"]
 signature = "(source: String) -> String"
 
@@ -4356,6 +4370,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(files: Vec[(String, String)]) -> String"
 
 [fn."logic::sv_nl_test_script"]
@@ -4706,6 +4721,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["source: borrowed"]
 signature = "(source: String) -> String"
 
@@ -4714,6 +4730,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["name: borrowed", "source: borrowed"]
 signature = "(name: String, source: String) -> String"
 
@@ -5194,6 +5211,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["got: borrowed"]
 signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], got: ref logic::SvChecked) -> logic::SvSmtEnd?"
 
@@ -5201,12 +5219,14 @@ signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], got: ref logic::SvChecked)
 sync = "inferred"
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "[T: logic::SvTh](mut s: logic::SvSmt[T]) -> logic::SvChecked"
 
 [fn."logic::sv_smt_check"]
 sync = "inferred"
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], final: bool) -> logic::SvChecked"
 
 [fn."logic::sv_smt_congruence"]
@@ -5231,6 +5251,7 @@ keeps = ["theory"]
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, keep theory: String) -> logic::SvEngineRun"
 
@@ -5240,6 +5261,7 @@ keeps = ["theory"]
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "reals: borrowed", "settings: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, keep theory: String, reals: ref collections::BTreeSet[String], settings: String) -> logic::SvEngineRun?"
 
@@ -5249,6 +5271,7 @@ keeps = ["theory"]
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "reals: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, keep theory: String, reals: ref collections::BTreeSet[String]) -> logic::SvEngineRun"
 
@@ -5257,6 +5280,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["clause: borrowed"]
 signature = "[T: logic::SvTh](mut s: logic::SvSmt[T], clause: ref logic::SvClause) -> bool"
 
@@ -5272,6 +5296,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "[T: logic::SvTh](mut s: logic::SvSmt[T]) -> bool"
 
 [fn."logic::sv_smt_run"]
@@ -5280,6 +5305,7 @@ keeps = ["sat", "th", "theory_atom"]
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "[T: logic::SvTh](keep th: T, keep sat: logic::SvSat, keep theory_atom: Vec[bool], known: Vec[u32], cnf: ref logic::SvCnf, arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget) -> logic::SvEngineRun"
 
@@ -5288,6 +5314,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "[T: logic::SvTh](mut s: logic::SvSmt[T]) -> logic::SvSmtEnd"
 
 [fn."logic::sv_smt_search_cnf"]
@@ -5295,6 +5322,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "phases: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, budget: ref logic::LgBudget, cnf: ref logic::SvCnf, p: ref logic::SvParams, phases: ref Vec[bool]) -> logic::SvEngineRun"
 
@@ -5314,6 +5342,7 @@ signature = "(st: ref logic::SvSmtStats) -> String"
 [fn."logic::sv_smt_sync"]
 sync = "inferred"
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 signature = "[T: logic::SvTh](mut s: logic::SvSmt[T])"
 
 [fn."logic::sv_smt_test_family"]
@@ -5328,6 +5357,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(files: Vec[(String, String)]) -> String"
 
 [fn."logic::sv_smtlib_levels"]
@@ -5367,6 +5397,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["name: borrowed"]
 signature = "(name: String, source: ref String) -> String"
 
@@ -5375,6 +5406,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(files: Vec[(ref String, ref String)]) -> String"
 
 [fn."logic::sv_sorted"]
@@ -5475,6 +5507,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "given: borrowed", "cnf: borrowed", "p: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, given: ref logic::LgBudget, cnf: ref logic::SvCnf, p: ref logic::SvParams) -> logic::SvEngineRun"
 
@@ -5497,6 +5530,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["name: borrowed", "source: borrowed"]
 signature = "(name: String, source: String) -> String"
 
@@ -5609,6 +5643,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["name: borrowed", "source: borrowed"]
 signature = "(name: String, source: String) -> String"
 
@@ -5868,6 +5903,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["name: borrowed", "source: borrowed"]
 signature = "(name: String, source: String) -> String"
 
@@ -5938,6 +5974,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed"]
 signature = "(op: ref String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
 
@@ -5946,6 +5983,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(id: i64, at_least: i64, arrow: bool, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
 
 [fn."logic::term_joined"]
@@ -5953,6 +5991,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 views = ["op: borrowed", "parts: borrowed"]
 signature = "(op: ref String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
 
@@ -5962,6 +6001,7 @@ sync = true
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(id: i64, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
 
 [fn."logic::term_rank"]
@@ -5977,6 +6017,7 @@ sync = true
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(id: i64, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
 
 [fn."logic::term_whole"]
@@ -5984,6 +6025,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(id: i64, arrow: bool, term_of: fn(i64) -> logic::SolverTerm sync) -> String"
 
 [fn."main"]
@@ -5991,6 +6033,7 @@ throws = ["io::IoError"]
 locks = true
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "()"
 
 [trait."logic::SvDist"]

@@ -1,5 +1,5 @@
 // A manifest that still names `[build] user-parallelism` is refused, not
-// ignored (ADR-threads-v1 D1, #3038): a program is built once, and the
+// ignored (ADR-threads-v2 D1, #3038): a program is built once, and the
 // message names `user-pool` in `nikaia-runtime.toml`, where how many threads
 // run its code is set when it runs (D2).
 use std::env

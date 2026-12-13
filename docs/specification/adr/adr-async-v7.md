@@ -1,6 +1,6 @@
 # ADR-async-v7: Every Task Is Started by `async` in a Group It Does Not Outlive; `async e` Is Waited For Where Its Value Is First Needed, a Handle Is Asked For by an Option, and Fan-Out Over a Collection Is the `par_iter` Chain
 
-> **Note (ADR-threads-v1, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v1](adr-threads-v1.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D20 is reworded: a task runs in parallel only at more than one worker. The text below keeps the switch as it stood.
+> **Note (ADR-threads-v2, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v2](adr-threads-v2.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D20 is reworded: a task runs in parallel only at more than one worker. The text below keeps the switch as it stood.
 
 **Status:** Accepted
 **Date:** December 13, 2026 (D51 rule 5 addendum, supervisor, #3710); December 9, 2026 (D51 added, replacing D50, owner, #3517); December 8, 2026 (D48 added, owner, #3505; D49 and D50 added, owner); December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
@@ -480,7 +480,7 @@ of room would turn one refusal into many.
 
 ### D20 - How a group runs is ADR-292 D6 and Part II 12.7.
 
-*Reworded by [ADR-threads-v1](adr-threads-v1.md) D6: "where tasks run in parallel" is at more than one worker.*
+*Reworded by [ADR-threads-v2](adr-threads-v2.md) D6: "where tasks run in parallel" is at more than one worker.*
 
 *Narrowed by D47: "the duration, not the meaning" holds for every end the program reads; after a crash nobody took, what the siblings did by then is not fixed.*
 
