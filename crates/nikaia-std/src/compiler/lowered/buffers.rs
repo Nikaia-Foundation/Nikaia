@@ -2754,6 +2754,10 @@ pub(crate) fn held_receiver(at: &Expr, whole: i64, viewed: bool, ask: &BufferAsk
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let name = ask.names.resolve(method);
+            if viewed && node_key(at) != whole && owns_its_text(name) && name != "to_string" {
+                out.insert(node_key(at));
+                return;
+            }
             let views = viewed || views_what_it_is_called_on(name) || name == "first" || name == "last" || name == "get";
             held_receiver(receiver, whole, views, ask, out);
         },
