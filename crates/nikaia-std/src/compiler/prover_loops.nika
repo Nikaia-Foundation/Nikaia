@@ -1212,7 +1212,11 @@ fn loop_block(
 					}
 				},
 				Stmt::While { cond, body } => {
-					if leaves_stmt(stmt.node, throwing, holes_of, true) {
+					// The condition leaves the outer turn; the body's own
+					// ends are followed by the inner walk, its `return`s
+					// pushed to `ends` (#3690), and checked only where it is
+					// not followed.
+					if leaves_within(cond, throwing, holes_of, true, false) {
 						return null
 					}
 					let none: Vec[winnow_grammar::Symbol] = []
@@ -1226,6 +1230,7 @@ fn loop_block(
 						lengths,
 						p,
 						next,
+						ends,
 						state,
 						ints,
 						pinned,
@@ -1239,6 +1244,9 @@ fn loop_block(
 					) {
 						keep = false
 					} else {
+						if leaves_stmt(stmt.node, throwing, holes_of, true) {
+							return null
+						}
 						for n in assigned_in_statement(stmt.node, words) {
 							if p.values.contains_key(n) {
 								loop_forget(arena, p, n)
@@ -1250,7 +1258,7 @@ fn loop_block(
 					}
 				},
 				Stmt::For { bindings, iter, body, handler, .. } => {
-					if leaves_stmt(stmt.node, throwing, holes_of, true) {
+					if leaves_within(iter, throwing, holes_of, true, false) {
 						return null
 					}
 					if handler == null
@@ -1264,6 +1272,7 @@ fn loop_block(
 							lengths,
 							p,
 							next,
+							ends,
 							state,
 							ints,
 							pinned,
@@ -1277,6 +1286,9 @@ fn loop_block(
 						) {
 							keep = false
 						} else {
+							if leaves_stmt(stmt.node, throwing, holes_of, true) {
+								return null
+							}
 							for n in assigned_in_statement(stmt.node, words) {
 								if p.values.contains_key(n) {
 									loop_forget(arena, p, n)
@@ -1327,8 +1339,9 @@ fn loop_block(
 /// #3364): its last turn starts where each name it assigns, and each length
 /// of `lengths` it changes, has a value nothing follows; the paths past it are
 /// that turn's `break`s and, but for `while true`, its condition failing (for
-/// a `for`, its walk ending), each pushed to `next`. `walk` says `cond` is a
-/// `for`'s iterable, never read as a test, and `bindings` its names. `false`
+/// a `for`, its walk ending), each pushed to `next`, and its `return`s to
+/// `ends` (#3690). `walk` says `cond` is a `for`'s iterable, never read as a
+/// test, and `bindings` its names. `false`
 /// where the inner body binds a followed name again or is not followed, and
 /// the caller forgets what it assigns.
 fn loop_inner_while(
@@ -1341,6 +1354,7 @@ fn loop_inner_while(
 	lengths: ref Vec[String],
 	path: ref LoopPath,
 	mut next: Vec[LoopPath],
+	mut ends: Vec[LoopEnd],
 	state: ref Vec[String],
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
@@ -1437,6 +1451,12 @@ fn loop_inner_while(
 		head.constraints.push(fact)
 	}
 	for end in inner {
+		// A `return` in the inner loop leaves the function, an exit of the
+		// outer loop's turn as one of its own (#3690).
+		if end.kind == "return" {
+			ends.push(LoopEnd { kind: "return", path: end.path.clone() })
+			continue
+		}
 		if end.kind != "break" {
 			continue
 		}

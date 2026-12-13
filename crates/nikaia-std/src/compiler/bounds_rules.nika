@@ -192,9 +192,15 @@ fn rules_candidates(
 	// (`rules_type_places`): what a `mut` parameter of a method may be
 	// handed out of another value of the type.
 	let mut held: collections::BTreeMap[String, Vec[(String, collections::BTreeSet[String])]] = collections::BTreeMap()
+	// The program's generic structs: a value written `G[K]` is a `G`, whose
+	// fields are no other type's (`rules_typed`, #3684).
+	let mut generic: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
 		match item.node {
 			Item::Struct { name, generics, fields, is_extern, is_public, .. } => {
+				if !generics.is_empty() && !is_extern {
+					generic.insert(words.resolve(name).clone())
+				}
 				if !generics.is_empty() || is_extern {
 					continue
 				}
@@ -374,7 +380,7 @@ fn rules_candidates(
 				}
 				rules_outside(
 					changed,
-					rules_typed(args, body, "", quiet, words),
+					rules_typed(args, body, "", generic, quiet, words),
 					every_field,
 					dropped,
 				)
@@ -385,7 +391,7 @@ fn rules_candidates(
 					match method.node {
 						Item::Fn { receiver, args, body, .. } => {
 							let changed = bounding_changed(body, quiet, words)
-							let types = rules_typed(args, body, owner, quiet, words)
+							let types = rules_typed(args, body, owner, generic, quiet, words)
 							if (receiver?.is_mut ?? false) && lists.contains_key(owner) {
 								let lengths = rules_inside(
 									owner,
@@ -1276,6 +1282,9 @@ fn rules_outside(
 /// **The type of each value a body names by one name**: `self` within an
 /// `impl` of `owner`, each parameter, each name a `let` binds once to a
 /// literal of a type or with a type written; a name bound twice has none.
+/// A type written with type arguments is known only for a struct of
+/// `generic`, the program's own, by its name (#3684): its fields are its
+/// own, where a `Vec[T]`'s elements are `T`s.
 /// **A builder** (ADR-prover-found-facts-v1 D6): a free function that binds one name, by a
 /// statement of its own body, to a literal of one of `owners`, hands it
 /// back only by a `return` or its tail, and uses it otherwise only through
@@ -1463,21 +1472,23 @@ fn rules_typed(
 	args: ref Vec[FnArg],
 	body: ref Block,
 	owner: ref String,
+	generic: ref collections::BTreeSet[String],
 	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
 ) -> collections::BTreeMap[String, String] {
-	let shape = shape_of(args, body, pinned_in(body, words), context.around, words)
+	let counts = shape_bound_counts(args, body, context.around, words)
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
 	if !owner.is_empty() {
 		out.insert("self", owner.clone())
 	}
 	for arg in args {
 		let name = words.resolve(arg.name)
-		if arg.ty.generics.is_empty() && !shape.twice.contains(name) {
-			out.insert(name.clone(), words.resolve(arg.ty.name).clone())
+		let of = words.resolve(arg.ty.name)
+		if (arg.ty.generics.is_empty() || generic.contains(of)) && (counts.get(name) ?? 0) < 2 {
+			out.insert(name.clone(), of.clone())
 		}
 	}
-	rules_typed_lets(body, shape.twice, out, words)
+	rules_typed_lets(body, counts, generic, out, words)
 	// `Self` within an `impl` is its type.
 	if !owner.is_empty() {
 		let mut named: Vec[String] = []
@@ -1495,36 +1506,90 @@ fn rules_typed(
 
 fn rules_typed_lets(
 	block: ref Block,
-	twice: ref collections::BTreeSet[String],
+	counts: ref collections::BTreeMap[String, i64],
+	generic: ref collections::BTreeSet[String],
 	mut out: collections::BTreeMap[String, String],
 	words: ref winnow_grammar::InternerContext,
 ) {
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::Let { names, ty, value, .. } => {
-				if names.len() != 1 || twice.contains(words.resolve(names[0])) {
+				if names.len() != 1 {
 					continue
 				}
 				let name = words.resolve(names[0]).clone()
+				// A checked literal (`type_rules.nika`'s
+				// `tr_checked_literal`) binds the value once more inside,
+				// often by this very name (`let g = { let g = G { … };
+				// assert(…); g }`): that binding is the same value.
+				let literal = rules_checked_literal(value, words)
+				let inner = if literal.1 == name { 1 } else { 0 }
+				if (counts.get(name) ?? 0) > 1 + inner {
+					continue
+				}
 				if ty != null {
 					let written = ty ?? continue
-					if written.generics.is_empty() {
-						out.insert(name, words.resolve(written.name).clone())
+					// A generic struct of the program's by its name, its type
+					// arguments taken off (#3684).
+					let of = words.resolve(written.name)
+					if written.generics.is_empty() || generic.contains(of) {
+						out.insert(name, of.clone())
 					}
 					continue
 				}
-				match value {
-					Expr::StructLit { name: of, .. } => {
-						out.insert(name, words.resolve(of).clone())
-					},
-					else => {},
+				if !literal.0.is_empty() {
+					out.insert(name, literal.0)
 				}
 			},
-			Stmt::For { body, .. } => rules_typed_lets(body, twice, out, words),
-			Stmt::While { body, .. } => rules_typed_lets(body, twice, out, words),
+			Stmt::For { body, .. } => rules_typed_lets(body, counts, generic, out, words),
+			Stmt::While { body, .. } => rules_typed_lets(body, counts, generic, out, words),
 			else => {},
 		}
 	}
+}
+
+/// **The type a literal is of, and the name a checked one binds it to
+/// inside**: `T { … }` itself, or a literal of a type with a rule as
+/// `tr_checked_literal` writes it, `{ let t = T { … }; assert(…); t }` or
+/// `{ assert(…); T { … } }` (#3684). An empty type for any other value.
+fn rules_checked_literal(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> (String, String) {
+	match value {
+		Expr::StructLit { name, .. } => return (words.resolve(name).clone(), ""),
+		Expr::Block(block, _) => {
+			if block.stmts.is_empty() {
+				return ("", "")
+			}
+			let first = block.stmts[0]
+			let last = block.stmts[block.stmts.len() - 1]
+			match last.node {
+				Stmt::Expr(tail) => match tail {
+					Expr::StructLit { name, .. } => return (words.resolve(name).clone(), ""),
+					Expr::Variable(bound, _) => match first.node {
+						Stmt::Let { names, value: made, .. } => {
+							if names.len() != 1 || names[0] != bound {
+								return ("", "")
+							}
+							match made {
+								Expr::StructLit { name, .. } => return (
+									words.resolve(name).clone(),
+									words.resolve(bound).clone(),
+								),
+								else => {},
+							}
+						},
+						else => {},
+					},
+					else => {},
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+	return ("", "")
 }
 
 fn rules_inside(
@@ -2915,7 +2980,7 @@ fn rules_locals(
 	words: ref winnow_grammar::InternerContext,
 ) -> collections::BTreeMap[String, String] {
 	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
-	for (name, of) in rules_typed(args, body, self_of, context, words) {
+	for (name, of) in rules_typed(args, body, self_of, collections::BTreeSet(), context, words) {
 		if of == owner && name != "self" {
 			out.insert(name.clone(), of.clone())
 		}

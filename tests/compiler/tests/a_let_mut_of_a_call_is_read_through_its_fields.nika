@@ -4,7 +4,9 @@
 // value, is a fact over `grown.mask` and `grown.items`, so `self.mask =
 // grown.mask` keeps `self`'s rule - after a call, after a loop that changes
 // `grown` only through the type's own methods (ADR-369 D7), and for a
-// generic struct (ADR-369 D6).
+// generic struct (ADR-369 D6). A write of `grown.mask` in a method of `G`
+// or `H` is a write of their own field, never of `T`'s, so `T`'s `mask`
+// is still looked for (#3684).
 struct T {
 	mask: i64,
 	items: i64,
@@ -70,11 +72,34 @@ impl G[K] {
 	}
 }
 
+struct H {
+	keys: Vec[i64],
+	mask: i64,
+}
+
+fn h_of(mask: i64) -> H {
+	return H { keys: [], mask }
+}
+
+impl H {
+	fn bump(mut self) {
+		self.mask = self.mask / 2
+	}
+
+	fn grow(mut self) {
+		let mut grown: H = h_of(self.mask * 2 + 1)
+		grown.bump()
+		self.mask = grown.mask
+	}
+}
+
 fn main() throws {
 	let mut t = T { mask: 7, items: 5 }
 	t.grow()
 	t.grow_looped()
 	let mut g: G[i64] = G { keys: [], mask: 3 }
 	g.grow()
+	let mut h = H { keys: [], mask: 3 }
+	h.grow()
 	println("grown")
 }

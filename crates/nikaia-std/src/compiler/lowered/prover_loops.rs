@@ -596,16 +596,18 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                     }
                 },
                 Stmt::While { cond, body } => {
-                    if leaves_stmt(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, true) { return None; }
+                    if leaves_within(cond, &mut &mut *throwing, &mut &mut *holes_of, true, false) { return None; }
                     let none: Vec<winnow_grammar::Symbol> = vec![];
-                    if loop_inner_while(arena, &stmt.node, cond, false, &none, body, &lengths, &p, &mut next, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone, &mut &mut *appended, &mut &mut *typed) { keep = false; } else {
+                    if loop_inner_while(arena, &stmt.node, cond, false, &none, body, &lengths, &p, &mut next, ends, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone, &mut &mut *appended, &mut &mut *typed) { keep = false; } else {
+                        if leaves_stmt(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, true) { return None; }
                         for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut p, &n); } }
                         for name in lengths.iter() { loop_forget(arena, &mut p, name); }
                     }
                 },
                 Stmt::For { bindings, iter, body, handler, .. } => {
-                    if leaves_stmt(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, true) { return None; }
-                    if handler.is_none() && loop_inner_while(arena, &stmt.node, iter, true, bindings, body, &lengths, &p, &mut next, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone, &mut &mut *appended, &mut &mut *typed) { keep = false; } else {
+                    if leaves_within(iter, &mut &mut *throwing, &mut &mut *holes_of, true, false) { return None; }
+                    if handler.is_none() && loop_inner_while(arena, &stmt.node, iter, true, bindings, body, &lengths, &p, &mut next, ends, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone, &mut &mut *appended, &mut &mut *typed) { keep = false; } else {
+                        if leaves_stmt(&stmt.node, &mut &mut *throwing, &mut &mut *holes_of, true) { return None; }
                         for n in assigned_in_statement(&stmt.node, words) { if p.values.contains_key(nikaia_std::index::as_text(&n)) { loop_forget(arena, &mut p, &n); } }
                         for name in lengths.iter() { loop_forget(arena, &mut p, name); }
                     }
@@ -633,7 +635,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: &Expr, walk: bool, bindings: &[winnow_grammar::Symbol], body: &Block, lengths: &[String], path: &LoopPath, next: &mut Vec<LoopPath>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn FnMut(&Expr) -> bool, appended: &mut dyn FnMut(&Expr) -> Option<i64>, typed: &mut dyn FnMut(i64) -> Option<String>) -> bool {
+pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: &Expr, walk: bool, bindings: &[winnow_grammar::Symbol], body: &Block, lengths: &[String], path: &LoopPath, next: &mut Vec<LoopPath>, ends: &mut Vec<LoopEnd>, state: &[String], ints: &collections::BTreeSet<String>, pinned: &mut dyn FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut dyn FnMut(&Expr) -> bool, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, gone: &mut dyn FnMut(&Expr) -> bool, appended: &mut dyn FnMut(&Expr) -> Option<i64>, typed: &mut dyn FnMut(i64) -> Option<String>) -> bool {
     for name in path.values.keys() { if loop_binds_again(body, name, words) { return false; } }
     for name in state.iter() { if loop_binds_again(body, name, words) { return false; } }
     for b in bindings.iter() {
@@ -669,6 +671,10 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
         head.constraints.push(fact);
     }
     next.reserve(inner.iter().size_hint().0); for end in inner.iter() {
+        if end.kind == "return" {
+            ends.push(LoopEnd { kind: String::from("return"), path: end.path.clone() });
+            continue;
+        }
         if end.kind != "break" { continue; }
         let mut out = head.clone();
         for (name, value) in head.values.iter() {
