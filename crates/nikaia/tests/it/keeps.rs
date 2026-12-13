@@ -674,9 +674,11 @@ fn a_result_of_a_lent_string_parameter_only_read_does_not_keep_it() {
     );
 }
 
-/// **A result that leaves takes the argument with it**: returned, put into a
-/// struct or a list, renamed and returned, or pushed into a container the
-/// function changes. Read through a field and copied, it stays behind.
+/// **A result that leaves lends a text parameter for as long as where it
+/// goes** (#3681, ADR-text-representation-v2 D2): returned, put into a struct
+/// or a list, renamed and returned, or pushed into a container the function
+/// changes, the view of `v` points into the caller's text, so `v` is lent,
+/// not kept. Read through a field and copied, nothing is kept either.
 #[test]
 fn a_result_that_views_a_parameter_keeps_it_where_it_leaves() {
     let source = "struct Tag { label: ref String }\n\
@@ -697,15 +699,14 @@ fn a_result_that_views_a_parameter_keeps_it_where_it_leaves() {
         "pushed",
         "pushed_at_once",
     ] {
-        assert_eq!(keeps(source, name), ["v"], "{name}");
+        assert!(keeps(source, name).is_empty(), "{name}");
     }
     assert!(keeps(source, "copied").is_empty());
 }
 
-/// **Handed back, the view goes with the result**: written `ref String`,
-/// `shout` lends `v` and its `Tag` points into the caller's text. Written
-/// `String`, `shout` keeps `v` - the result leaves - and the view of text the
-/// call owns is refused with `NK2302` before `rustc` sees it.
+/// **Handed back, the view goes with the result**: `shout` lends `v` and its
+/// `Tag` points into the caller's text, written `ref String` or `String` alike
+/// (#3681, ADR-text-representation-v2 D2).
 #[test]
 fn a_result_that_views_a_parameter_handed_back() {
     let source = A_VIEW_ONLY_READ
@@ -723,9 +724,11 @@ fn a_result_that_views_a_parameter_handed_back() {
         "x1\nx1\n"
     );
     let owned = source.replace("fn shout(v: ref String)", "fn shout(v: String)");
-    assert_eq!(keeps(&owned, "shout"), ["v"]);
-    let refused = lowered_and_run("view-handed-back-owned", &owned).expect_err("it is refused");
-    assert!(refused.contains("error[NK2302]"), "{refused}");
+    assert!(keeps(&owned, "shout").is_empty());
+    assert_eq!(
+        lowered_and_run("view-handed-back-owned", &owned).expect("it lowers"),
+        "x1\nx1\n"
+    );
 }
 
 /// **A method is reached by its receiver's type and its name** (#791): another
