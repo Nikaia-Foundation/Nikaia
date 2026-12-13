@@ -1,0 +1,23 @@
+// A crawler that feeds its own queue with `try_send` is refused as the one
+// with `send` is: `try_send` never waits for room, but the crawler still waits
+// on its queue while it holds the queue's only sender, and hangs once the
+// queue runs empty (ADR-wait-order-v1 D5, D9; #3702).
+use std::channel
+
+fn main() throws {
+	let (links, queue) = channel::bounded[i64](4)
+	match links.try_send(1) {
+		channel::TrySend::Sent => {},
+		else => println("full"),
+	}
+	let mut seen = 0
+	while seen < 3 {
+		let page = queue.recv() ?? break
+		seen += 1
+		match links.try_send(page + 1) {
+			channel::TrySend::Sent => {},
+			else => println("dropped"),
+		}
+	}
+	println(f"{seen}")
+}
