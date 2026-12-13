@@ -109,7 +109,7 @@ fn a_suffix_is_not_a_duration() {
     );
 }
 
-/// **A span is handed over whole**, and the `&` that ADR-094 D1 puts in front
+/// **A span is handed over whole**, and the `&` that ADR-views-v5 D1 puts in front
 /// of a value that moves is not there.
 ///
 /// This is the `usize` defect one type over

@@ -35,7 +35,7 @@ pub struct BodyShape {
 	pub aliases: collections::BTreeMap[String, String],
 	/// Every name the body itself binds, by `let`, a loop or a pattern: a
 	/// grammar binding of that name is not what the body reads everywhere
-	/// (ADR-314 D1).
+	/// (ADR-prover-stated-facts-v1 D1).
 	pub bound: collections::BTreeSet[String],
 	/// Of `bound`, the names bound more than once.
 	pub twice: collections::BTreeSet[String],
@@ -516,7 +516,7 @@ fn lose_by_method(
 	if !writes && !only_removes(method) && !keeps_length(method) {
 		lose(receiver, words, seen)
 	}
-	// Only a `mut` parameter changes what it is handed (ADR-094 D3).
+	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3).
 	if !writes && around.changing_methods.contains(method) {
 		for arg in args {
 			lose(arg, words, seen)

@@ -45,7 +45,7 @@ pub struct Trivia {
     /// The byte after the last `;` a statement read.
     semi_end: usize,
     /// Where a `mut` stood in front of one name of a lambda's tuple pattern
-    /// (`NK1307`, ADR-views-v4 D24): the first one is refused. A `let`'s and
+    /// (`NK1307`, ADR-views-v5 D24): the first one is refused. A `let`'s and
     /// a `for`'s take it (section 6, #1133).
     mut_name: Option<usize>,
     /// Where an `async` stood before a `let`, a loop or a function's
@@ -373,7 +373,7 @@ pub struct Parsed {
     pub grown_lets: std::collections::BTreeSet<i64>,
     /// **The names moved into a literal's position that must hold text of
     /// its own while a view of them is still used**, by their nodes
-    /// ([ADR-views-v4](../../../../docs/specification/adr/adr-views-v4.md) D9):
+    /// ([ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D9):
     /// [`crate::view_changes`] refuses each (`NK2305`).
     pub refused_moves:
         std::collections::BTreeMap<i64, nikaia_std::compiler::text_tiers::TierRefusal>,
@@ -846,7 +846,7 @@ pub fn parse_unrefined(input: &str) -> Result<Parsed> {
         })?;
 
     // **`mut` in front of one name of a lambda's tuple pattern** (`NK1307`,
-    // ADR-views-v4 D24); a `let`'s and a `for`'s take it (section 6, #1133).
+    // ADR-views-v5 D24); a `let`'s and a `for`'s take it (section 6, #1133).
     if let Some(at) = stream.state.user_state.mut_name {
         let finding =
             nikaia_std::compiler::parse_findings::parse_findings_mut_name_in_a_tuple(at as i64);
@@ -1643,7 +1643,7 @@ grammar! {
             }
           | KW_REF KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
           // **`self` looks, `mut self` changes the object, `keep self`
-          // consumes it** (ADR-views-v4 D1, D2): a bare `self` is lent, as
+          // consumes it** (ADR-views-v5 D1, D2): a bare `self` is lent, as
           // `ref self` is, and `mut self` is what `ref mut self` is.
           | KW_MUT KW_SELF -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
           | KW_KEEP KW_SELF -> { Receiver { is_ref: false, is_mut: false, is_keep: true } }
@@ -1859,14 +1859,14 @@ grammar! {
 
         // `mut out: Vec[i64]` is a parameter the callee changes **in place**,
         // and the caller's value is what changes
-        // ([ADR-094](../../../../docs/specification/adr/adr-094.md) D3) - which
+        // ([ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D3) - which
         // is `&mut self`'s rule held for every parameter. The call shows
         // nothing, exactly as `xs.push(1)` shows nothing.
         // **`_` is a parameter a shape dictates** (ADR-291 D6). It still carries
         // its type, because the caller needs it - what `_` says is that this body
         // does not read the value, never that the signature is shorter.
         rule fn_arg_def -> FnArg @=
-            // **`keep item: Item`** (ADR-views-v4 D2): the callee keeps the
+            // **`keep item: Item`** (ADR-views-v5 D2): the callee keeps the
             // argument. `keep` is no reserved word (D13): when no name follows,
             // this arm fails and `keep: i64` is a parameter called `keep`.
             attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref -> {
@@ -1899,7 +1899,7 @@ grammar! {
 
         // **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the text
         // parameter a position parameter belongs to, where the body leaves it
-        // open among several; the spelling of ADR-views-v4 D32. `from` is no
+        // open among several; the spelling of ADR-views-v5 D32. `from` is no
         // reserved word (D13): it means the source only here, after a
         // parameter's type. The checker holds the name to a text parameter.
         rule param_from -> Symbol =
@@ -1908,7 +1908,7 @@ grammar! {
         rule return_type_arrow -> Type =
             "->" ty:type_ref -> { ty }
 
-        // **`-> String from a | b`** (ADR-views-v4 D8): the parameters the
+        // **`-> String from a | b`** (ADR-views-v5 D8): the parameters the
         // result's views point into, after a declaration's result type. `from`
         // is no reserved word (D13): it means the source only here, after a
         // result type, where no other form may stand.
@@ -2069,7 +2069,7 @@ grammar! {
           // `fn make() sync -> fn(i64) -> i64`.
           //
           // **A parameter may be named, and the result may write `from`**
-          // (ADR-views-v4 D14): `fn(s: String, n: i64) -> String from s`. The
+          // (ADR-views-v5 D14): `fn(s: String, n: i64) -> String from s`. The
           // names serve the `from` and the reader; they are not part of the
           // type. `from` is greedy as the trailing words are.
           | KW_FN "(" params:code_params? ")" result:result_with_from?
@@ -2110,7 +2110,7 @@ grammar! {
         // is a view the callee may write through, and the C boundary is the one
         // place this language writes one: a parameter's mutability is otherwise
         // the word in front of its *name*
-        // ([ADR-094](../../../../docs/specification/adr/adr-094.md) D3).
+        // ([ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D3).
         //
         // **`ref` is the word and `&` is the spelling it replaces**
         // ([ADR-184](../../../../docs/specification/adr/adr-184.md) D1). Both
@@ -2161,7 +2161,7 @@ grammar! {
         // `mut` parameter of a named function is lent. The word is recorded
         // as `is_mut` without `is_view`, which no other position writes.
         // `fn(keep r: Row)` keeps what it is handed (Part I §C, #1466); a
-        // plain parameter is lent (ADR-views-v4 D2). `keep` is no reserved
+        // plain parameter is lent (ADR-views-v5 D2). `keep` is no reserved
         // word: `fn(keep: i64)` names a parameter `keep`, so the plain arm
         // follows.
         rule code_params -> Vec<(Option<Symbol>, Type, bool)> =
@@ -2183,7 +2183,7 @@ grammar! {
                 (n, t, false)
             }
 
-        // `s:` in `fn(s: String)` (ADR-views-v4 D14). The `not(":")` keeps a
+        // `s:` in `fn(s: String)` (ADR-views-v5 D14). The `not(":")` keeps a
         // path's `::` (`fn(collections::BTreeSet[i64])`) a type.
         rule code_param_name -> Symbol = n:NAME ":" not(":") -> { n }
 
@@ -3019,7 +3019,7 @@ grammar! {
         // checker and gets `NK1144`'s sentence rather than a parse error at a
         // character. Two `_` in one list are fine: nothing is bound.
         //
-        // **Each name says whether `mut` stood in front of it** (ADR-views-v4
+        // **Each name says whether `mut` stood in front of it** (ADR-views-v5
         // D24, section 6, #1133): `let (a, mut b) = …` is `let mut` on `b` alone.
         rule let_names -> (Vec<Symbol>, Vec<i64>, Vec<bool>) =
             v:variant_head -> { v }
@@ -3044,7 +3044,7 @@ grammar! {
         // width, `0` for a name), and for each name the byte a `mut` in front
         // of it stood at. `(p)` is `p`.
         //
-        // **`mut` in front of one name** (ADR-views-v4 D24, section 6, #1133)
+        // **`mut` in front of one name** (ADR-views-v5 D24, section 6, #1133)
         // is `let mut` on that name alone in a `let` or a `for`; a lambda's
         // pattern still refuses it (`NK1307`, `closure_param`).
         rule tuple_pattern -> (Vec<Symbol>, Vec<i64>, Vec<Option<usize>>) =
@@ -3099,7 +3099,7 @@ grammar! {
                 Stmt::While { cond, body }
             }
 
-        // **`mut` stands in front of the whole head** (ADR-views-v4 D24), as it
+        // **`mut` stands in front of the whole head** (ADR-views-v5 D24), as it
         // stands in front of a `let`'s, and marks every name in it.
         rule for_stmt -> Stmt =
             KW_FOR mutable:kw_mut? head:let_names KW_IN
@@ -3316,7 +3316,7 @@ grammar! {
         // ([ADR-281](../../../../docs/specification/adr/adr-281.md) D12):
         // `kasse.update fn(mut v) { v += 100 }` changes `v` in place, and the
         // caller whose value changes is the lock. It is
-        // [ADR-094](../../../../docs/specification/adr/adr-094.md) D3's word
+        // [ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D3's word
         // with its meaning unchanged, one position over.
         rule closure_params -> Vec<LambdaParam> =
             head:closure_param tail:closure_param_tail* -> {
@@ -4719,7 +4719,7 @@ grammar! {
         // polarity). `crates/nikaia/tests/reserved_below.rs` is what found it,
         // by writing the word in every position a name may stand.
         rule KW_REF = "ref" not(ident)
-        // Not reserved (ADR-views-v4 D13): only the mark before a parameter or
+        // Not reserved (ADR-views-v5 D13): only the mark before a parameter or
         // `self` in a parameter list.
         rule KW_KEEP = "keep" not(ident)
 

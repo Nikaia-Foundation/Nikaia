@@ -1,5 +1,5 @@
 // A struct with one `ref` field: its other fields own what they are given
-// (ADR-views-v4 D5, #1637). A parameter taken by value, or marked `keep`,
+// (ADR-views-v5 D5, #1637). A parameter taken by value, or marked `keep`,
 // moves into an owned sibling field; only `name` points into the caller's
 // data.
 struct Plain { items: Vec[i64] }

@@ -1,4 +1,4 @@
-// #1329 (ADR-361 D13): an outer loop's counter is bounded by the outer
+// #1329 (ADR-prover-loops-v1 D13): an outer loop's counter is bounded by the outer
 // loop's turns with an inner loop in its body, which does not assign it.
 // `slugs`' `k += 1` (shaped as `modules.nika`'s `modules_test_wrappers`) and
 // `pairs`' `n += 1` are proved at both settings; `from`'s `k += 1`, which

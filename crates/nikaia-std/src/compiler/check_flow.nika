@@ -69,7 +69,7 @@ pub struct CheckOpenNumber {
 	pub typed: bool,
 	/// The operations over it that stay inside their type or stop the
 	/// program, by the byte they stand at: sites of the overflow proof
-	/// (ADR-prover-checks-v1 D6) once the number's type is written.
+	/// (ADR-prover-checks-v2 D6) once the number's type is written.
 	pub sites: Vec[i64],
 }
 
@@ -142,7 +142,7 @@ pub struct CheckFlow {
 	pub method_types: Vec[Ty],
 	/// **The types the receiver binds a method's arguments to**, by
 	/// position: a list whose element the text tiers made a view takes the
-	/// view without a hand-over (ADR-views-v4 D5, #2478).
+	/// view without a hand-over (ADR-views-v5 D5, #2478).
 	pub call_expected: Vec[Ty],
 	/// **The options a method call names after its `;`** (#1446), by its
 	/// receiver's node, until the call resolves: each one's name, type,
@@ -574,7 +574,7 @@ pub struct CheckFlow {
 	pub grown_text: collections::BTreeSet[String],
 	/// The names it grows as text only (`grown_only_text_of`, #3135).
 	pub grown_only_text: collections::BTreeSet[String],
-	/// **The names this body keeps** (ADR-views-v4 D23, #1994): returned,
+	/// **The names this body keeps** (ADR-views-v5 D23, #1994): returned,
 	/// stored into a place that is not a local, or put into a container. A
 	/// `let` over a part of a `mut` place that binds one takes the part.
 	pub kept_names: collections::BTreeSet[String],

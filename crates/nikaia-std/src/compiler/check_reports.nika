@@ -124,7 +124,7 @@ impl CheckState {
 		}
 	}
 
-	/// **A change to a binding that was not declared `mut`** (ADR-094 D3;
+	/// **A change to a binding that was not declared `mut`** (ADR-views-v5 D3;
 	/// `NK1138` for a parameter, `NK1139` for a `let`). Said once per binding:
 	/// a body that changes one usually does so several times. Only where the
 	/// change is certain.
@@ -196,7 +196,7 @@ impl CheckState {
 	}
 
 	/// **`NK1306`: `mut` on a `for` binding that cannot be changed in place**
-	/// (ADR-views-v4 D27, section 6): a map's key, a set's element, the element a
+	/// (ADR-views-v5 D27, section 6): a map's key, a set's element, the element a
 	/// lending adapter hands. Labelled at the `mut`.
 	fn a_for_mut_that_cannot_write(
 		ref mut self,
@@ -239,7 +239,7 @@ impl CheckState {
 		})
 	}
 
-	/// **`for mut` over a list the function may not change** (ADR-views-v4 D25):
+	/// **`for mut` over a list the function may not change** (ADR-views-v5 D25):
 	/// `NK1139`, labelled at the list. `head` is written with its `mut`s:
 	/// `mut x`, `(k, mut v)` over a map (section 6, #1133).
 	fn a_for_mut_over_a_list_not_mut(
@@ -271,7 +271,7 @@ impl CheckState {
 		})
 	}
 
-	/// **`for mut` over a place that is not a list or an array** (ADR-views-v4
+	/// **`for mut` over a place that is not a list or an array** (ADR-views-v5
 	/// D25): not supported yet.
 	fn a_for_mut_over_a_place(
 		ref mut self,

@@ -64,7 +64,7 @@ pub struct EmitState {
 	/// The types that carry a tether, by name, this package's and the ones beside it.
 	pub tethered: collections::BTreeSet[String],
 	/// The view-holding fields of a struct that holds two or more, in order:
-	/// one lifetime each (ADR-views-v4 D8). A struct not here takes one.
+	/// one lifetime each (ADR-views-v5 D8). A struct not here takes one.
 	pub view_slots: collections::BTreeMap[String, Vec[String]],
 	/// The symbols of the views a method's statement carries in from its
 	/// input, by the start of the method.
@@ -90,19 +90,19 @@ pub struct EmitState {
 	/// The narrowing conversions whose check the build drops, proved to fit
 	/// (ADR-285 D12), by operand.
 	pub proven_conversions: collections::BTreeSet[i64],
-	/// **A proved check the build keeps** (ADR-prover-checks-v1 D14): at
-	/// `remove-bounds-checks:off` the index nodes proved, written as an
+	/// **A proved check the build keeps** (ADR-prover-checks-v2 D14): at
+	/// `proven-bounds-checks:keep` the index nodes proved, written as an
 	/// unproved one is and listed in the table of sites by their place.
 	pub tested_indices: collections::BTreeSet[i64],
 	/// So are the arithmetic nodes, with the type, at
-	/// `remove-overflow-checks:off`...
+	/// `proven-overflow-checks:keep`...
 	pub tested_arithmetic: collections::BTreeMap[i64, String],
 	/// ...and the negations.
 	pub tested_negations: collections::BTreeMap[i64, String],
-	/// Whether the build keeps the bounds checks (`remove-bounds-checks:off`):
+	/// Whether the build keeps the bounds checks (`proven-bounds-checks:keep`):
 	/// a cut of a text at its own positions is then the safe cut (D14).
 	pub bounds_tested: bool,
-	/// Whether it keeps the overflow checks (`remove-overflow-checks:off`).
+	/// Whether it keeps the overflow checks (`proven-overflow-checks:keep`).
 	pub overflow_tested: bool,
 	/// **`--kani`** (#2721), read once: the crate head opens Kani's
 	/// features, and each function whose every check is proved gets a
@@ -220,8 +220,8 @@ pub struct EmitState {
 	pub fails: bool,
 	/// The whole input is trusted.
 	pub trusted_input: bool,
-	/// **The build removes checks** (`remove-bounds-checks:on` or
-	/// `remove-overflow-checks:on`), so an `assume` is believed, not checked
+	/// **The build removes checks** (`proven-bounds-checks:remove` or
+	/// `proven-overflow-checks:remove`), so an `assume` is believed, not checked
 	/// (ADR-376 D2).
 	pub unchecked_assumes: bool,
 	/// **The arithmetic of a believed `assume` is exact** (ADR-376 D2): the
@@ -705,8 +705,8 @@ impl EmitState {
 		return "Result"
 	}
 
-	/// **An index check about to be written** at `remove-bounds-checks:off`
-	/// (ADR-prover-checks-v1 D14): its place goes into the table of sites,
+	/// **An index check about to be written** at `proven-bounds-checks:keep`
+	/// (ADR-prover-checks-v2 D14): its place goes into the table of sites,
 	/// with what was proved of it where the walk proved it. `kind` is
 	/// `index`, `cut` or `copy`.
 	fn check_index(ref self, mut out: EmitOut, base: ref Expr, kind: ref String) {
@@ -721,7 +721,7 @@ impl EmitState {
 	}
 
 	/// **An overflow check about to be written** at
-	/// `remove-overflow-checks:off`, as `check_index`: `ty` is the type the
+	/// `proven-overflow-checks:keep`, as `check_index`: `ty` is the type the
 	/// walk proved the operation inside, `null` where it did not.
 	fn check_arithmetic(ref self, mut out: EmitOut, op: BinaryOp, ty: String?) {
 		if !self.overflow_tested {

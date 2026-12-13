@@ -458,7 +458,7 @@ fn check_core_method_run(on: ref Ty) -> Ty? {
 			}
 		},
 		// **An `Array[T]` with no length is a run whether or not it is
-		// written `ref`** (ADR-views-v4 D11, #1472): a plain parameter
+		// written `ref`** (ADR-views-v5 D11, #1472): a plain parameter
 		// `xs: Array[i64]` views the caller's elements as `ref` does.
 		Ty::Named { name, args, .. } => {
 			if name == ARRAY && args.len() == 1 {
@@ -582,7 +582,7 @@ fn check_core_method_changes(
 		state.a_shared_name_changed_in_parallel(root, span)
 	}
 	// **An element a call changes is a place** (0.0.250, #526), and so is
-	// a part of a list (ADR-views-v4 D11, #1209): `v[2..<4].sort()` sorts
+	// a part of a list (ADR-views-v5 D11, #1209): `v[2..<4].sort()` sorts
 	// `v[2..4]` itself.
 	if an_element_beneath(receiver) || check_core_method_a_part(receiver) {
 		state.facts.changed_elements.insert(id_of(receiver) as i64)
@@ -966,7 +966,7 @@ fn check_core_method_called[H: CheckHost](
 			state.a_replace_seen(world, receiver, args, span, name, false)
 		}
 	}
-	// **A view of the receiver** (ADR-views-v4 D9, #1478): `s.trim()` points
+	// **A view of the receiver** (ADR-views-v5 D9, #1478): `s.trim()` points
 	// into `s`, so a change to `s` while it is used is NK2305.
 	if text && views_what_it_is_called_on(name) {
 		state.facts.receiver_views.insert(id_of(expr) as i64)
@@ -1035,7 +1035,7 @@ fn check_core_method_called[H: CheckHost](
 			}
 		}
 		// **An append into room the list has is a candidate for a proof**
-		// (ADR-prover-checks-v1 D13), keyed by its receiver as a word read
+		// (ADR-prover-checks-v2 D13), keyed by its receiver as a word read
 		// is: one copied in one run, `proven::extend` where proved.
 		if plain_items && (a_cut || written_out) {
 			state.facts.list_indices.insert(id_of(receiver) as i64)
@@ -1069,7 +1069,7 @@ fn check_core_method_called[H: CheckHost](
 	if bytes && name == "split" && args.len() == 1 {
 		state.facts.bytes_splits.insert(id_of(receiver) as i64)
 	}
-	// **The ledger entry a call on `std`'s own type has** (ADR-314 D3,
+	// **The ledger entry a call on `std`'s own type has** (ADR-prover-stated-facts-v1 D3,
 	// ADR-375 D5): the bounds walk reads what it ensures of the result and of
 	// each element of the sequence it hands back.
 	let std_type = check_core_method_ledger_type(on, bytes)

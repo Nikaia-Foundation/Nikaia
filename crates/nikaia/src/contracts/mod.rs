@@ -107,7 +107,7 @@ pub const INFERENCE: &str =
 /// always meant - and the version is what tells a *reader* that the file it has
 /// may say more than it knows how to use.
 ///
-/// 4 since [ADR-views-v4](../../../../docs/specification/adr/adr-views-v4.md) D10: a
+/// 4 since [ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D10: a
 /// type's `tethered` lists its places in the order the fields are written, and
 /// a reading package takes one lifetime per place from it.
 pub const VERSION: u32 = 4;
@@ -748,7 +748,7 @@ fn computed_literal(
 /// [`crate::proofs::in_parallel`].
 ///
 /// **`proved_as` the parse each unit is proved as** where its lowering
-/// lowers another (ADR-361 D17): a file with `test` blocks is proved with them
+/// lowers another (ADR-prover-loops-v1 D17): a file with `test` blocks is proved with them
 /// as functions, and its proof kept for that parse's lowering.
 pub fn infer_package_parallel<'a>(
     units: &'a [&'a Parsed],
@@ -850,7 +850,7 @@ struct InferHost<'a> {
     /// (#2255); the package's ledger is not inferred from them.
     beside: &'a [&'a Parsed],
     /// The parse a unit is proved as, where its lowering lowers another
-    /// (ADR-361 D17); none for a unit not named.
+    /// (ADR-prover-loops-v1 D17); none for a unit not named.
     proved_as: &'a [Option<&'a Parsed>],
     library: &'a Ledger,
     checked: RefCell<Vec<crate::check::Checked>>,

@@ -1,5 +1,5 @@
 //! **A call to an expression function is its expression**
-//! ([ADR-314](../../../docs/specification/adr/adr-314.md) D3, #421): the
+//! ([ADR-prover-stated-facts-v1](../../../docs/specification/adr/adr-prover-stated-facts-v1.md) D3, #421): the
 //! bounds walk reads `f(a)`, where `f`'s body is one `return e`, as `e` with
 //! `a` for the parameter - and only that, so a helper that says something
 //! else proves nothing.

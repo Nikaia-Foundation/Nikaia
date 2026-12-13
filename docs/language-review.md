@@ -70,7 +70,7 @@ Three shapes carry most of it:
 
 **Recommendation (the biggest single change in this review):** finish the
 "compiler decides" principle for ownership. *Decided since:*
-[ADR-094](specification/adr/adr-094.md) takes points 1 and 2 below, records
+[ADR-views-v5](specification/adr/adr-views-v5.md) takes points 1 and 2 below, records
 how the `&` got there in the first place, and names the one semantic cost;
 point 3 is the former `open-decisions.md`'s entry on one text type.
 

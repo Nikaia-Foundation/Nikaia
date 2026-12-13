@@ -905,7 +905,7 @@ impl EmitState {
 				out.push(", ")
 			}
 			n += 1
-			// **What it takes as a view or `mut` is lent to it** (ADR-views-v4
+			// **What it takes as a view or `mut` is lent to it** (ADR-views-v5
 			// D2), as through a function value called by name.
 			let change = self.facts.mut_args.contains(node_key(arg))
 			if change && self.facts.reborrowed_args.contains(node_key(arg)) {
@@ -1059,7 +1059,7 @@ impl EmitState {
 			out.push("*")
 		}
 		let nested = self.emit_read_nested(world, walk, scope.function, base)
-		// **An index proved inside is read without its check** (ADR-prover-checks-v1 D4): the
+		// **An index proved inside is read without its check** (ADR-prover-checks-v2 D4): the
 		// proof is the argument the `unsafe` stands on, and `proven::read` is the
 		// one operation it licenses.
 		if !slicing
@@ -1098,7 +1098,7 @@ impl EmitState {
 				}
 				return
 			}
-		// **A cut proved inside is cut without its check** (ADR-prover-checks-v1 D4), as a
+		// **A cut proved inside is cut without its check** (ADR-prover-checks-v2 D4), as a
 		// read is: `proven::cut` takes the ends the proof was about.
 		if slicing
 			&& self.proven_indices.contains(node_key(base))
@@ -1167,7 +1167,7 @@ impl EmitState {
 		// handle keep the long way round.
 		// At `off` a proved index or cut is read as an unproved one is, and
 		// its place, the call Rust's panic names, goes into the table of
-		// sites (ADR-prover-checks-v1 D14).
+		// sites (ADR-prover-checks-v2 D14).
 		if self.map_key(index, false) == null {
 			self.check_index(out, base, if slicing { "cut" } else { "index" })
 		}

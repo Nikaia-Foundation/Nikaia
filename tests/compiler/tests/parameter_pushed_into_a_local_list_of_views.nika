@@ -1,5 +1,5 @@
 // A `String` parameter pushed into a local list of views is lent there
-// (ADR-text-representation-v2 D2, ADR-views-v4 D2, #3283): the list holds
+// (ADR-text-representation-v2 D2, ADR-views-v5 D2, #3283): the list holds
 // the view the parameter is and ends with the call, so the caller keeps `n`.
 fn count(s: String) -> i64 {
 	let mut v: Vec[ref String] = []

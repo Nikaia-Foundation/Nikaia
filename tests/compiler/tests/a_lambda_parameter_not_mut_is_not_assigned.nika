@@ -1,5 +1,5 @@
 // #3335: a lambda's parameter typed by a `fn(Box)` is not `mut`, so assigning
-// its field is refused as a named function's would be (ADR-094 D3).
+// its field is refused as a named function's would be (ADR-views-v5 D3).
 struct Box {
 	n: i64,
 }

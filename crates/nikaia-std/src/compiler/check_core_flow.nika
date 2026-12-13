@@ -637,7 +637,7 @@ fn check_core_flow_through_a_view(
 	}
 	let local: CheckLocal = state.binding(name) ?? return false
 	// A name a `get` handed back past a jump is a view of the element (#1089).
-	// A place in a parameter the contract lends is one too (ADR-views-v4 D1):
+	// A place in a parameter the contract lends is one too (ADR-views-v5 D1):
 	// `match response.body` binds its parts through the reference, as the
 	// `ref Response` it replaces did.
 	return local.lent
@@ -1399,7 +1399,7 @@ fn check_core_flow_copied_parts(
 	// which is already the view (`Some(text)` binds the `&T`), and nothing is
 	// copied out of it - a view copies, but `*text` would be the text itself.
 	// So is the name over a lent parameter, whose type was made the view
-	// (ADR-views-v4 D1): `Some(text)` through the `&Option<String>` binds the
+	// (ADR-views-v5 D1): `Some(text)` through the `&Option<String>` binds the
 	// `&String`.
 	let viewed = match typed {
 		Ty::Nullable(inner) => inner.is_a_view(),
@@ -1636,7 +1636,7 @@ fn check_core_flow_arm_names_compared(
 }
 
 /// **A part an arm over a `mut` parameter bound in place is a `&mut`
-/// already** (#703, ADR-094 D3): handed on to a `mut` parameter it is lent on
+/// already** (#703, ADR-views-v5 D3): handed on to a `mut` parameter it is lent on
 /// as it is. Not in an arm that takes the parts out, where they are values.
 ///
 /// **Where the arm takes the parts out they are values**: a part handed on
@@ -1730,7 +1730,7 @@ fn check_core_flow_changed_copies(
 	let at = id_of(body) as i64
 	let frame = state.scope.last()?.clone() ?? return
 	// **An arm that takes the parts out of a `mut` parameter** binds them by
-	// value (ADR-094 D7): none is a `&mut` in place there.
+	// value (ADR-views-v5 D33): none is a `&mut` in place there.
 	let taking = state.facts.taking_arms.contains_key(at)
 	for local in frame {
 		let copied = state.facts.copied_bindings.contains((at, local.name.clone()))
@@ -2083,7 +2083,7 @@ fn check_core_flow_match[H: CheckHost](
 		-1
 	}
 	let in_place_name = in_place_binding >= 0
-	// **A parameter the contract lends arrives as a reference** (ADR-views-v4
+	// **A parameter the contract lends arrives as a reference** (ADR-views-v5
 	// D1), a type that copies as well: its arms bind through it, without
 	// `ref`, and a copied part is read out of it.
 	// So does a part an arm bound out of one (#1805).
@@ -2277,7 +2277,7 @@ fn check_core_flow_match[H: CheckHost](
 }
 
 /// **A field of a `for mut` element is matched through `&mut` where an arm
-/// changes a part** (#1267): the element is the list's own (ADR-views-v4 D25),
+/// changes a part** (#1267): the element is the list's own (ADR-views-v5 D25),
 /// so `match w.node` with an arm that pushes to a part it binds changes that
 /// part in place. Lent as `&subject` the part would be behind a `&`; the arm
 /// opens no `let mut` copy of it either, since the part is a `&mut` already.

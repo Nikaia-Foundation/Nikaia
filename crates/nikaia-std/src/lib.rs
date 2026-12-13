@@ -22,7 +22,7 @@
 // crate of its own under `crates/unsafe/`, with its argument and its own
 // checks, and this crate uses it through a safe API. The one exception is the
 // lowered code (ADR-218 D5): the emitter's `unsafe` around a
-// `nikaia_std::proven` call at a proved site (ADR-prover-checks-v1 D12, ADR-378). Each
+// `nikaia_std::proven` call at a proved site (ADR-prover-checks-v2 D12, ADR-378). Each
 // lowered file's module takes `#[allow(unsafe_code)]`, which a `forbid` would
 // refuse; hand-written Rust here stays under the `deny`.
 #![deny(unsafe_code)]
@@ -117,8 +117,8 @@ pub use joined_borrow as joined;
 /// (`async_pooled`), and nowhere else.
 pub use moved_task;
 /// **An index the compiler proved inside**, read and written without its
-/// check: `--optimization=remove-bounds-checks`
-/// ([ADR-prover-checks-v1](../../../docs/specification/adr/adr-prover-checks-v1.md) D4). The generated code
+/// check: `--checks=proven-bounds-checks`
+/// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D4). The generated code
 /// calls it inside `unsafe`, at an index its proof covers, and nowhere else.
 pub use proven_index as proven;
 /// `std::time`: its platform half is Rust (`time_platform.rs`), its clocks
@@ -220,7 +220,7 @@ pub mod meta {
 /// writes by hand for its provenance (#1601).
 ///
 /// `unnecessary_cast`, as in `tools` below: a proved index at a literal is
-/// lowered `proven::read(&xs, (0) as usize)` (ADR-prover-checks-v1 D12). `too_many_arguments`
+/// lowered `proven::read(&xs, (0) as usize)` (ADR-prover-checks-v2 D12). `too_many_arguments`
 /// and `useless_conversion`, as there too: a `?? default` is lowered
 /// `index::or(x, || d.into())` (#1253).
 /// `needless_borrow`, as there too: a `Bytes` local is lowered a `&[u8]` and
@@ -382,11 +382,11 @@ pub mod runtime {
 ///
 /// **And `unnecessary_cast`**: `for (at, arg) in args.iter().enumerate()`
 /// then `sources.push(at as i64)` lowers the `as i64` over an `i64` already
-/// (`text_tiers.nika`, ADR-views-v4 D15).
+/// (`text_tiers.nika`, ADR-views-v5 D15).
 ///
 /// **And `unused_parens`**: `let code = read.code ?? return ..` over a `let`
 /// of a `Type` lowers to `match (*read.code) { .. }` (`declared.nika`'s
-/// `written_ty`, ADR-views-v4 D14).
+/// `written_ty`, ADR-views-v5 D14).
 ///
 /// **And `manual_is_multiple_of` and `manual_clear`**: the solver's
 /// `l % 2 == 0` (a literal's sign) and `watch.truncate(0)` lower as written

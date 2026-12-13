@@ -1,5 +1,5 @@
 // A `throw` in a loop body is a way out of the loop, as a `return` is, not
-// a turn (ADR-361 D12): the loop is still stated, and the claim past it is
+// a turn (ADR-prover-loops-v1 D12): the loop is still stated, and the claim past it is
 // proved through it.
 enum Short { Input }
 

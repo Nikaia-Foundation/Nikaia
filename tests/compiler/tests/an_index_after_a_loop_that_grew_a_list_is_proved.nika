@@ -1,5 +1,5 @@
 // **What held where a loop grew a list or raised a flag bounds an index past
-// it** (ADR-361 D15, #1848): `at` grows only under `i < args.len()`, and `i`
+// it** (ADR-prover-loops-v1 D15, #1848): `at` grows only under `i < args.len()`, and `i`
 // starts at 0 and only grows, so past the loop a non-empty `at` (or a raised
 // `seen`) means `args.len() >= 1`, and `args[0]` needs no check. A list grown
 // without the guard, or under a counter that falls, proves nothing.

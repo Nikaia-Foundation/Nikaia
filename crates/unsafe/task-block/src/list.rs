@@ -765,7 +765,7 @@ impl<T> DerefMut for List<T> {
 
 // SAFETY: each method is the held `Vec`'s own, so a list meets `Room`'s
 // guarantee as `Vec` does: `proven_index::push` and `extend` append into its
-// room (ADR-prover-checks-v1 D13), never past it, and never grow it.
+// room (ADR-prover-checks-v2 D13), never past it, and never grow it.
 unsafe impl<T> proven_index::Room<T> for List<T> {
     #[inline(always)]
     fn length(&self) -> usize {

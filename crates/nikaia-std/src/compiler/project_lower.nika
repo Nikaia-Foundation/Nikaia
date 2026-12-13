@@ -429,7 +429,7 @@ pub fn project_lower_check[H: ProjectLowerHost](host: ref H) -> String throws {
 
 /// **`ledger` with what the prover `published`** (ADR-269 D18): each
 /// function's `requires`, `ensures`, `from` and `inferred` replaced by the
-/// published ones. **An expression function's `ensures` stays** (ADR-314 D3):
+/// published ones. **An expression function's `ensures` stays** (ADR-prover-stated-facts-v1 D3):
 /// its body is one `return`, so it has no `assert` of its own to publish one,
 /// only preconditions carried back, and its own come after the published.
 fn project_lower_published(
@@ -440,7 +440,7 @@ fn project_lower_published(
 	for (key, found) in published {
 		let mut contract = ledger.functions[key] ?? continue
 		// **The ledger's own pairs are taken out of the entry**, not copied
-		// (ADR-views-v4 D18, #949): the assignments below give the lists back.
+		// (ADR-views-v5 D18, #949): the assignments below give the lists back.
 		let mut kept: Vec[(String, String)] = []
 		if found.ensures.is_empty() {
 			let before = contract.requires.len()

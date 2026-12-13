@@ -853,7 +853,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 				found = want.clone()
 			}
 		// **An element or a field read off a place is a view of it**
-		// (ADR-views-v4 D5, #1274), as under a `let` that declares a view:
+		// (ADR-views-v5 D5, #1274), as under a `let` that declares a view:
 		// `W { own: xs[0] }` is `W { own: ref xs[0] }`. A `ref T?` field
 		// wraps it on the widened slot's path below.
 		let plain = match want {
@@ -867,7 +867,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			}
 	}
 	// **A declared function that lends a parameter fits a field whose function
-	// type lends it** (ADR-views-v4 D2, D14, #1254), as a `let` and an argument do.
+	// type lends it** (ADR-views-v5 D2, D14, #1254), as a `let` and an argument do.
 	if state.lends_where_a_function_type_reads(world, value, found, want) {
 		found = want.clone()
 	}
@@ -1282,7 +1282,7 @@ fn check_core_places_lent_field(want: ref Ty, given: ref Ty) -> bool sync {
 /// Whether a field's value is a local of this body, or a field read off one
 /// (#1152): a place that lives on past the literal, so it can be lent. A cut
 /// of one (`a[1..]`) is a piece of that place, a `Bytes`'s too (ADR-320 D7,
-/// ADR-views-v4 D15, #1271).
+/// ADR-views-v5 D15, #1271).
 fn check_core_places_a_local_lent(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -2751,7 +2751,7 @@ fn check_core_index_of(
 		return args[0].clone()
 	}
 	// **A pointer is cut as a run** (ADR-pointers-v1 D15): the view of the
-	// elements `a` up to `b` behind it, as a list's cut is (ADR-views-v4),
+	// elements `a` up to `b` behind it, as a list's cut is (ADR-views-v5),
 	// made inside `unsafe` (D2); what is done with it afterwards is checked
 	// as for any run. A `raw::Pointer`'s run only reads.
 	if (name == "raw::Pointer" || name == "raw::PointerMut") && args.len() == 1 && written_range {

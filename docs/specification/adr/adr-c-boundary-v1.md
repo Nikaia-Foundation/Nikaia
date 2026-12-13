@@ -14,7 +14,7 @@ through an out-parameter
 [ADR-277](adr-277.md) D7 and [ADR-288](adr-288.md) D21, D24 (what a body-less declaration says by default, and what `sync` promises),
 [ADR-rust-boundary-1](adr-rust-boundary-1.md) D3 (a described Rust crate is fail-closed; the same boundary one language over),
 [ADR-024](adr-024.md) D1 (`?`, the absence of a claim),
-[ADR-094](adr-094.md) D1, D3 (a view is what the compiler writes; a parameter that changes says `mut`),
+[ADR-views-v5](adr-views-v5.md) D1, D3 (a view is what the compiler writes; a parameter that changes says `mut`),
 [ADR-179](adr-179.md) D1 and [ADR-184](adr-184.md) D1, D3, D4 (a run is a type everywhere, and a view is spelled `ref X`),
 [ADR-152](adr-152.md) D1 (`Array[T, N]` carries its length),
 [ADR-285](adr-285.md) D1 (a length is an `i64`),
@@ -128,15 +128,15 @@ extern {
 
 `ref T`, `ref mut T`, `ref Array[T]` and `ref mut Array[T]` in an `extern`
 declaration are the pointer C wants, and each lives **for the call**, which is
-what a view is everywhere in this language ([ADR-094](adr-094.md) D1, Part I
+what a view is everywhere in this language ([ADR-views-v5](adr-views-v5.md) D1, Part I
 6.6). Nothing is stored and nothing escapes. A `ref Array[T]` takes whatever
 lends a run of `T` — a `Vec[T]`, an `Array[T, N]`, and text where `T` is `u8` —
 and the call makes the address; nothing fits *out* of a boundary view, because
 what C hands back is an address and the value made of it is D7's handle or D8's
 copy. In a declaration a `ref Array[T]` lowers to an address, not to Rust's fat
 pointer. `ref mut` belongs to the boundary: away from it a parameter that may
-change is written `mut name: T` ([ADR-094](adr-094.md) D3), and a `ref mut`
-outside an `extern` declaration is refused with `NK1158`. A `ref` on a word (`ref i32`, `const int32_t *`) is likewise the boundary's alone: away from it it is `NK1257` ([ADR-views-v4](adr-views-v4.md) D4). A `ref Array[T]`
+change is written `mut name: T` ([ADR-views-v5](adr-views-v5.md) D3), and a `ref mut`
+outside an `extern` declaration is refused with `NK1158`. A `ref` on a word (`ref i32`, `const int32_t *`) is likewise the boundary's alone: away from it it is `NK1257` ([ADR-views-v5](adr-views-v5.md) D4). A `ref Array[T]`
 is a view of a run everywhere ([ADR-179](adr-179.md) D1); only in a declaration
 does it become an address beside a count. The spelling is
 [ADR-184](adr-184.md)'s.

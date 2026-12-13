@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1727 (Draft)
+**Version:** 0.0.1728 (Draft)
 **Date:** 2026-12-13
 
 ---
@@ -256,7 +256,7 @@ answered with *write `while true`*, `const X = …` with *write `comptime`*, and
 **`seq` is an ordinary name.**
 
 **`keep` and `from` are not reserved; each means its construct in one position**
-([ADR-views-v4](adr/adr-views-v4.md) D13). `keep` is the mark only before a
+([ADR-views-v5](adr/adr-views-v5.md) D13). `keep` is the mark only before a
 parameter or `self` in a parameter list (6.5), `from` the source only after a
 result type (6.6); both are names everywhere else.
 
@@ -345,7 +345,7 @@ Nikaia provides basic types to represent simple values.
       `.len()`, `xs[i]` and `for`. Where it does not own, it is a **view** of
       the run, with the promise a view of text carries — *this points at
       elements somebody else keeps, no copy and no handle*
-      ([ADR-views-v4](adr/adr-views-v4.md) D11). `Array[u8]` is the byte buffer.
+      ([ADR-views-v5](adr/adr-views-v5.md) D11). `Array[u8]` is the byte buffer.
     * A lent **parameter** `xs: Array[T]` is a view, and `mut xs: Array[T]` a
       changeable one; the caller hands an `Array[T, N]`, a `Vec[T]` or a piece
       of either, so `total(xs)` for a `Vec[i64]` needs no word. A changeable
@@ -1356,15 +1356,18 @@ list's brackets reads a **run** of it, a view, whether the range is
 written there or kept in a name.
 
 A `for` over a list **lends** it: the elements are looked at, and the list is
-still there when the loop is over. Changing the list inside the loop is refused with `NK2305`; what the loop wants to add is collected and added after it. A binding is a view of its element, so an
+still there when the loop is over. Only where the list is a variable of the
+function's own (a `let`, or a `keep` parameter) and nothing reads it after the
+head, its last use, does the loop **take** the elements: each binding is then
+the element itself, which the body may keep without a copy (6.5). Changing the list inside the loop is refused with `NK2305`; what the loop wants to add is collected and added after it. A binding is a view of its element, so an
 element kept past the turn, text in a field for instance, is kept as a copy,
 `.clone()`; a number, a `bool` and a `scalar` are the element itself. A map is
-walked as pairs, `for (key, value) in scores`. A `for` head takes the pattern a `let` takes, nested tuples and `_` included, `for (name, (line, col)) in places`, and no variant (`NK1259`). Taking the elements away is written,
-`for x in xs.drain()` (6.5). A `ref` written in front of the list is refused with
+walked as pairs, `for (key, value) in scores`. A `for` head takes the pattern a `let` takes, nested tuples and `_` included, `for (name, (line, col)) in places`, and no variant (`NK1259`). Taking the elements out of a field, a `mut` parameter or
+another place is written, `for x in xs.drain()` (6.5). A `ref` written in front of the list is refused with
 `NK1137` (6.5).
 
 **A `for` binding changes only with `mut`, and `mut` means what it means on a
-`let`** ([ADR-views-v4](adr/adr-views-v4.md) D24, D25). A change to a binding without it is
+`let`** ([ADR-views-v5](adr/adr-views-v5.md) D24, D25). A change to a binding without it is
 refused with `NK1139`. `mut` stands in front of the whole head,
 `for mut p in team`, `for mut (a, b) in pairs`, as in front of a `let`'s, and
 marks every name in it. In front of one name of a tuple, `let (tx, mut rx) = …`
@@ -2572,7 +2575,7 @@ The context of such a parameter is **inferred**, not written. A parameter the
 body only calls is immediate and borrows. Where the body calls it one call at
 a time, the lambda may change what it captures, with nothing written for it; a
 body that calls it from tasks that run at once refuses such a lambda with
-`NK2104`, naming the binding ([ADR-views-v4](adr/adr-views-v4.md) D17). A parameter the body keeps (stores,
+`NK2104`, naming the binding ([ADR-views-v5](adr/adr-views-v5.md) D17). A parameter the body keeps (stores,
 hands back, gives to a task) says `keep`, as every kept parameter does (6.5),
 and is detached and moves; there is no `@detached` to write. For an immediate
 parameter the lambda's `touches` count for the callee, while
@@ -2591,7 +2594,7 @@ it (an assignment, `+=`, a `mut` method) is refused with `NK2101`, naming the
 binding: the change would reach only the lambda's own copy, never the binding
 the reader sees (#2047). A kept lambda that only reads what it captures, or
 changes its own locals, is unchanged, and so is a lambda run in place, which
-changes the binding itself ([ADR-views-v4](adr/adr-views-v4.md) D17). A field that holds one is called like a method, `button.on_click(4)`, where the
+changes the binding itself ([ADR-views-v5](adr/adr-views-v5.md) D17). A field that holds one is called like a method, `button.on_click(4)`, where the
 struct has no method of that name. Any other expression of a function type is
 called where it stands, its `(` on its line, `adder(3)(1)` or `fs[0](2)`
 ([ADR-callable-v1](adr/adr-callable-v1.md)). A named function stands where a function
@@ -2691,6 +2694,11 @@ fn main(a: int; times: int = 4, verbose: bool = false) throws {
   the program with status 0.
 * **A call to `main` inside the program is an ordinary call**, and
   `cli::args()` still returns every word the program was started with.
+* **`main` hands back nothing, or is `-> never`** ([ADR-never-v1](adr/adr-never-v1.md)
+  D11): a `main` that never comes back, a server's loop or one that ends
+  through `process::exit`, may say so, and is checked as every `never`
+  function is. Any other result is refused (`NK1393`); the exit status is set
+  by a fatal error or `process::exit` (Part III A.2).
 * **An option whose type is a struct is flattened**: each field is a named
   argument of its own, by the field's name and with the field's default
   (`global: Global` with a field `verbose: bool = false` is `--verbose`). The
@@ -3122,7 +3130,7 @@ A function that only *looks at* a value, and does not own it, takes a
 **view** of it. The owner keeps the value, the borrower may read it, and the
 loan ends on its own.
 
-**A view is never written; the compiler infers it** ([ADR-views-v4](adr/adr-views-v4.md)
+**A view is never written; the compiler infers it** ([ADR-views-v5](adr/adr-views-v5.md)
 D4, D5). A parameter, a receiver, a field, an element, a local binding and a
 result are declared with their type (`String`, `Vec[Row]`, `Reading`), and
 whether each is a view or a value of its own is read off the program. `ref` is
@@ -3194,14 +3202,14 @@ passed straight on. A `mut` parameter given away whole is `NK1131`: it stays
 the caller's, so the way out is `.clone()` or taking it `keep`. A callee that
 wants a changeable copy writes `let mut v = x` inside. **A `mut` parameter may
 receive views of another lent parameter**, `out.push(Event { value: n })`, as a
-result may be one ([ADR-views-v4](adr/adr-views-v4.md) D32): the source is
+result may be one ([ADR-views-v5](adr/adr-views-v5.md) D32): the source is
 inferred from the body, the parameter it views stays lent, not `keep`, and
 the caller may give its argument up but neither change it nor hand it over
 while what it passed for `out` lives.
 
 **A part taken out of a `mut` parameter is given back before the function is
 left**, and one taken out of a `let mut` view of a place before the view's block
-is left ([ADR-views-v4](adr/adr-views-v4.md) D18, D19). A `match` arm that changes a part it binds takes it (3.4), and so does
+is left ([ADR-views-v5](adr/adr-views-v5.md) D18, D19). A `match` arm that changes a part it binds takes it (3.4), and so does
 handing a field to something that keeps it; assigning the part, or the whole,
 gives it back. On every way out of the function - its end, a `return`, a
 `throw` - the parameter is whole again, and between the taking and the giving
@@ -3216,10 +3224,27 @@ is whole again. `let kept = pairs(c.ensures, c.from)` takes both lists out with
 no copy, and `c.ensures = []`, `c.from = []` give them back. Handing the whole
 view to something that keeps it is `NK1131`, as for a `mut` parameter.
 
-A `for` **lends** its list, so the list is still there after the loop;
-iteration that takes the elements away is written `for x in xs.drain()`. A
+A `for` **lends** its list, so the list is still there after the loop.
+Where the list is a whole variable the function owns and the head is its last
+use - nothing reads it in the body, after the loop, in a later round of an
+enclosing loop or in a lambda that captures it - the loop takes the elements,
+as any value is handed over at its last use, and the body keeps one without
+`.clone()` ([ADR-views-v5](adr/adr-views-v5.md) D34):
+
+```nika
+let people: Vec[Person] = load()
+let mut team: Vec[Person] = []
+for p in people {
+    enrol(team, p)          // enrol(mut team: Vec[Person], keep p: Person)
+}
+```
+
+Read `people` after the loop and the loop lends again; `enrol(team, p)` is then
+`NK1102`, whose help names that read. Taking the elements out of a place - a
+field, a `mut` parameter, an entry - is written `for x in xs.drain()`, which
+leaves the place empty. A
 `for mut` over a list or an array the function may change is a
-`let mut` view of each element in turn ([ADR-views-v4](adr/adr-views-v4.md) D25, D28),
+`let mut` view of each element in turn ([ADR-views-v5](adr/adr-views-v5.md) D25, D28),
 lowered as `iter_mut()`, and the rule above holds for each turn: a part taken
 out of `p` in `for mut p in v` is given back before the turn ends, and handing
 `p` whole to something that keeps it is `NK1131`. A
@@ -3231,7 +3256,7 @@ is copied ([ADR-387](adr/adr-387.md) D1). A
 where the value would otherwise have to move, and **takes** the part where
 the name is kept (handed to a keeper, returned, or assigned into a place) and
 the place is a part of a `mut` parameter, of `mut self` or of a `let mut`
-view ([ADR-views-v4](adr/adr-views-v4.md) D23): `let outer = walk.at;
+view ([ADR-views-v5](adr/adr-views-v5.md) D23): `let outer = walk.at;
 walk.at = P {..}; visit(walk); walk.at = outer` copies nothing. In a loop,
 such a part is given back before the turn ends, and a refusal that comes from
 the taking names the line that keeps the name.
@@ -3339,7 +3364,7 @@ the program:
 
 * **the caller's frame**, wherever a frame outlives the views — handed back,
   kept in a `mut` parameter (a view of another parameter put into it is
-  tethered to that argument while the `mut` one lives, [ADR-views-v4](adr/adr-views-v4.md)
+  tethered to that argument while the `mut` one lives, [ADR-views-v5](adr/adr-views-v5.md)
   D32), or kept by a list outside a loop. This costs
   nothing, works across any number of calls, and the body may pause;
 * **a handle that travels with the value**, where no frame outlives it — a task;
@@ -3516,7 +3541,7 @@ the inferred contract. Contracts are stored in a generated file,
 **`nikaia.contracts`**, the ledger, which is committed alongside `nikaia.lock`
 (Part III, 13.5). It writes keeps per parameter and a result's sources in the
 source's spelling, `-> String from a | b`, a written `from` as written
-([ADR-views-v4](adr/adr-views-v4.md) D10). A change of either on a `pub` function
+([ADR-views-v5](adr/adr-views-v5.md) D10). A change of either on a `pub` function
 is a contract change.
 
 **The cleanup point moves with a kept value** (D6): a callee that keeps a

@@ -892,7 +892,7 @@ impl EmitState {
 						// A `return` that ends a function body is that
 						// function's value, written as one; brackets where
 						// it starts with a proved operation's `unsafe { … }`
-						// (ADR-prover-checks-v1 D11), which Rust would end the statement at.
+						// (ADR-prover-checks-v2 D11), which Rust would end the statement at.
 						let start = out.mark()
 						self.emit_core_handed_back(
 							world,
@@ -1268,7 +1268,7 @@ impl EmitState {
 			|| self.facts.mut_view_reads.contains_key(node_key(value))
 		let mut mut_word = if mutable && !unmuted { "mut " } else { "" }
 		// **A lambda a `let` binds is lent `&mut`** to a parameter of code
-		// run one call at a time (ADR-views-v4 D17), so Rust's binding is
+		// run one call at a time (ADR-views-v5 D17), so Rust's binding is
 		// changeable; one never lent so is no warning.
 		let bound_lambda = names.len() == 1 && shape.len() == 0 && emit_arg_is_closure(value)
 		let lambda_muted = bound_lambda && mut_word == ""
@@ -1344,7 +1344,7 @@ impl EmitState {
 		)
 		walk.holding = null
 		// **An item received on a stream's channel is the `Held` it was
-		// sent as** (ADR-stream-buffers-v1 D2, ADR-views-v4 D5, #3050),
+		// sent as** (ADR-stream-buffers-v1 D2, ADR-views-v5 D5, #3050),
 		// whatever type its `let` writes; unwritten, the channel's item type
 		// (`made_channel_types`) tells Rust.
 		if ty != null {
@@ -1566,7 +1566,7 @@ impl EmitState {
 			out.push(";")
 			return
 		}
-		// **A `let` over a place is a view of it** (ADR-094 D4); `let y = x`
+		// **A `let` over a place is a view of it** (ADR-views-v5 D5); `let y = x`
 		// over a whole variable stays a move, and a call or a literal owns what
 		// it is given.
 		if self.facts.lent_lets.contains(at) {
@@ -1756,7 +1756,7 @@ impl EmitState {
 			}
 		// At `off` a proved `x += d` is written as an unproved one is, and its
 		// place, the start of the assignment, goes into the table of sites
-		// (ADR-prover-checks-v1 D14).
+		// (ADR-prover-checks-v2 D14).
 		if op != null {
 			self.check_arithmetic(out, op ?? BinaryOp::Add, self.tested_arithmetic.get(at)?.clone())
 		}
@@ -1770,7 +1770,7 @@ impl EmitState {
 		if spanned != "" {
 			out.push(f"nikaia_std::time::{spanned}(&mut ")
 		}
-		// **A `mut` parameter assigned whole is written through** (ADR-094 D3,
+		// **A `mut` parameter assigned whole is written through** (ADR-views-v5 D3,
 		// #576): below it is a `&mut T`, and `n = n + 1` is `*n = *n + 1`.
 		match target {
 			Expr::Variable(name, _) => {
@@ -1780,7 +1780,7 @@ impl EmitState {
 			},
 			else => {},
 		}
-		// **Given up while a view of it is used** (ADR-views-v4 D9): the new value is
+		// **Given up while a view of it is used** (ADR-views-v5 D9): the new value is
 		// a binding of its own, and the old one lives on to the end of the block.
 		let rebound = host.given_up_rebound(at)
 		if rebound != null {
@@ -2111,7 +2111,7 @@ impl EmitState {
 			return
 		}
 		// At `off` a proved copy is written as an unproved one is, and its
-		// place goes into the table of sites (ADR-prover-checks-v1 D14).
+		// place goes into the table of sites (ADR-prover-checks-v2 D14).
 		if copies && !own {
 			self.check_index(out, base, "copy")
 		}
@@ -2246,7 +2246,7 @@ impl EmitState {
 			out.push(" = __nikaia_stored; }")
 			return
 		}
-		// **A `mut` parameter is already a `&mut`** (ADR-094 D3), so it is lent
+		// **A `mut` parameter is already a `&mut`** (ADR-views-v5 D3), so it is lent
 		// on again rather than borrowed a second time.
 		let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
 		match base {
@@ -2255,7 +2255,7 @@ impl EmitState {
 			},
 			else => {},
 		}
-		// **A position proved inside is written without its check** (ADR-prover-checks-v1
+		// **A position proved inside is written without its check** (ADR-prover-checks-v2
 		// D4), as it is read.
 		if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
 			out.push("; ")
@@ -2288,7 +2288,7 @@ impl EmitState {
 		}
 		out.push("; ")
 		// At `off` a proved position is written as an unproved one is, and
-		// its place goes into the table of sites (ADR-prover-checks-v1 D14).
+		// its place goes into the table of sites (ADR-prover-checks-v2 D14).
 		if self.map_key(index, true) == null {
 			self.check_index(out, base, "index")
 		}
@@ -2510,7 +2510,7 @@ impl EmitState {
 						return false
 					}
 				// **A binding that is already a `&mut`** - a `mut` cut of a
-				// list or a `raw` run (ADR-views-v4 D11) - is lent on, as
+				// list or a `raw` run (ADR-views-v5 D11) - is lent on, as
 				// the plain write's is (#3605).
 				let mut lent_on = self.facts.reborrowed_args.contains(node_key(base))
 				match base {
@@ -2591,7 +2591,7 @@ impl EmitState {
 	}
 
 	/// `x += d` proved to stay inside its type (#387) is written as the
-	/// operation it is, without its check, as `x = x + d` would be (ADR-prover-checks-v1
+	/// operation it is, without its check, as `x = x + d` would be (ADR-prover-checks-v2
 	/// D7); so is `x.f += d`, a fold's counter (ADR-367 D3).
 	fn emit_stmt_assign_proven[H: EmitHost](
 		ref self,
@@ -2636,7 +2636,7 @@ impl EmitState {
 
 	/// `for`: a loop over a type's fields is the block once per field (ADR-304
 	/// D5, D6); a step that pauses is a `.next().await` loop (ADR-172 D1); else
-	/// Rust's own `for`, which lends what is a place (ADR-094 D4).
+	/// Rust's own `for`, which lends what is a place (ADR-views-v5 D5).
 	fn emit_stmt_for[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -2910,7 +2910,7 @@ impl EmitState {
 				each.push(local)
 			}
 		}
-		// **`mut` in front of the head marks every name in it** (ADR-views-v4
+		// **`mut` in front of the head marks every name in it** (ADR-views-v5
 		// D24, D26): Rust's `for mut x in …` and `for (mut a, mut b) in …`.
 		// **Over a list or an array held `mut` the element is a view of it**
 		// (D2, D7): `iter_mut()`, the binding is the `&mut` itself and every
@@ -3276,7 +3276,7 @@ impl EmitState {
 		if timed {
 			out.push("nikaia_std::par::listed(")
 		}
-		// **A `for` lends** (ADR-094 D4), a place and not a call, a range or a
+		// **A `for` lends** (ADR-views-v5 D5), a place and not a call, a range or a
 		// literal; **a name holding a sequence is not a place that lends**
 		// (ADR-collections-v4 D30): the checker says which loops walk by value.
 		let lends = is_a_place(iter) && !self.facts.owned_loops.contains(at) && !timed
@@ -3807,7 +3807,7 @@ impl EmitState {
 		let start = out.mark()
 		self.emit_expr(world, walk, out, host, expr, depth, flow, scope)
 		// `unsafe { add(i, 3) } == n` at the head of a statement is the block
-		// and a stray `== n` to Rust (ADR-prover-checks-v1 D11): written in brackets.
+		// and a stray `== n` to Rust (ADR-prover-checks-v2 D11): written in brackets.
 		if out.block_headed_from(start) {
 			out.insert_at(start, "(")
 			out.push(")")

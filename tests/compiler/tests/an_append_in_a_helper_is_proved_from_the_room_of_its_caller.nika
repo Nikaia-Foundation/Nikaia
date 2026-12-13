@@ -1,5 +1,5 @@
 // An append in a helper that takes the list `mut` is proved from the room
-// its callers leave (ADR-prover-checks-v1 D13, across a call, #3126): every
+// its callers leave (ADR-prover-checks-v2 D13, across a call, #3126): every
 // call proves `out.len() + k <= out.capacity()`, a derived precondition, and
 // the helper's `out.push(1)` is proved under it. A helper one of whose calls
 // leaves too little room keeps its append checked.

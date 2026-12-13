@@ -1,4 +1,4 @@
-// #3284 (ADR-361 D7): a site the walk leaves checked names what it lacks
+// #3284 (ADR-prover-loops-v1 D7): a site the walk leaves checked names what it lacks
 // where it used to say only "no fact bounds what it reads". One function
 // per reason: a fixed index into a list of no known length, a value a call
 // returns, a value out of `??`, a name a pattern binds, a name a loop sets

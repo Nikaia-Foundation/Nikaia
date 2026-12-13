@@ -1,6 +1,6 @@
 // `xs.reserve(k)` makes room for `k` more items and fills nothing
 // (ADR-collections-v4 D45, #3125); the bounds walk reads it as
-// `capacity >= len + k` (ADR-prover-checks-v1 D13). The four pushes of the
+// `capacity >= len + k` (ADR-prover-checks-v2 D13). The four pushes of the
 // inner loop are tied to the room made on each turn of the outer one and
 // lose their growth path; the fill loop's `push(7)`, of a length read from
 // the data, keeps it, and so does a third push after `reserve(2)`; `--bounds`

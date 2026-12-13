@@ -6,7 +6,7 @@ bounds in tests/a_loop_that_masks_a_value_keeps_its_interval.nika: 1 indexes, 1 
     37  at + 16      proved
     38  turns += 1   proved
     50  masks[0]     proved
-    54  stride + 16  checked: a name the loop on line 53 sets to a value that is not a step, for which no invariant was found (ADR-361 D5)
+    54  stride + 16  checked: a name the loop on line 53 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
     55  turns += 1   proved
     68  stride + 16  proved
     69  turns += 1   proved

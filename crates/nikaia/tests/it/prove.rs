@@ -942,7 +942,7 @@ fn an_exit_that_shows_nothing_makes_no_postcondition() {
     );
 }
 
-/// **ADR-314 D3: a call inside a `let`'s value is a whole number of its own**:
+/// **ADR-prover-stated-facts-v1 D3: a call inside a `let`'s value is a whole number of its own**:
 /// what its callee ensures holds of it, so `10 + example(2)` reads as `10 +
 /// r` with `r == 10 + 2`, and an arithmetic around a call is proved - or
 /// shown false - as `let r = example(2)` alone already was.
@@ -1474,7 +1474,7 @@ fn a_divisor_a_summary_pins_is_its_value_and_the_note_says_so() {
 }
 
 /// **#782: a `let mut` list's length is followed** as a mutable whole number
-/// (ADR-361): `resize`, `push`, `clear` and `truncate` set it, an `if` whose
+/// (ADR-prover-loops-v1): `resize`, `push`, `clear` and `truncate` set it, an `if` whose
 /// sides both push joins it.
 #[test]
 fn a_mutable_lists_length_is_followed() {

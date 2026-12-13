@@ -1,4 +1,4 @@
-// #1301: a let over a field of a local is a view (ADR-views-v4 D5); handed to a
+// #1301: a let over a field of a local is a view (ADR-views-v5 D5); handed to a
 // keeping method it is refused with NK1102 and a .clone() help, never a rustc error.
 pub enum S {
 	A(u32),

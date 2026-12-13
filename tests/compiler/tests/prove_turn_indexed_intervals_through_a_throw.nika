@@ -1,6 +1,6 @@
 // json's `hex4` shape: four turns of `n = n * 16 + v`, `v` a hex digit's
 // value set in an `if` chain from a cast, a `throw` as a way out. Each turn
-// gives `n` an interval, checked as an invariant (ADR-361 D12).
+// gives `n` an interval, checked as an invariant (ADR-prover-loops-v1 D12).
 enum Bad { Short, NotHex }
 
 impl Error for Bad {

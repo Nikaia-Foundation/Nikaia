@@ -399,7 +399,7 @@ fn a_library_option_is_filled_in_from_the_shipped_ledger() {
     );
     assert!(
         // The root gets the `&` the compiler writes for a parameter the callee
-        // only reads (ADR-094 D1); the options are filled in behind it.
+        // only reads (ADR-views-v5 D1); the options are filled in behind it.
         rust.contains(
             r#"fs::write(std::path::Path::new(&("o")), &fs::Root::Anywhere, "x", true, true)"#
         ),
@@ -593,7 +593,7 @@ fn split_at_takes_a_pos() {
          }\n",
     );
     // At `off` (the default `Build`) the safe cut of a `str`, with Rust's
-    // boundary check and no `unsafe` (ADR-prover-checks-v1 D14, ADR-378).
+    // boundary check and no `unsafe` (ADR-prover-checks-v2 D14, ADR-378).
     assert!(
         emitted.contains("let __nikaia_text: &str = &")
             && emitted.contains("(&__nikaia_text[..__nikaia_at], &__nikaia_text[__nikaia_at..])"),

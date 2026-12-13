@@ -3,7 +3,7 @@
 This page describes the prover's internal structure, what exists today, and
 what is decided and not yet built. The decisions are in
 [ADR-270](/docs/specification/adr/adr-270.html) for the solver and
-[ADR-361](/docs/specification/adr/adr-361.html) for loops, and the numbers
+[ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) for loops, and the numbers
 that shaped them are in the [solver workload](/docs/solver-workload.html).
 The questions this structure serves are under
 [open questions about the prover](./).
@@ -69,7 +69,7 @@ The logic layer holds the terms, the normal form a query is keyed by, the
 checker, and SMT-LIB and Alethe at its edge for comparing with other solvers
 (D6, D19). Loops reach it as problems in constrained Horn clauses, which state
 what holds when the loop is reached, one turn as a relation, each way out,
-and what must hold after it ([ADR-361](/docs/specification/adr/adr-361.html)
+and what must hold after it ([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html)
 D1).
 
 ## What a build trusts
@@ -131,7 +131,7 @@ solver; the switch, with the reference solver kept as the cross-check, is
 <g class="am"><path class="flow" d="M230 381 H198"/><polygon class="head" points="198,376 198,386 190,381"/>
 <circle class="dot" r="3.5"><animateMotion dur="1s" repeatCount="indefinite" path="M230 381 H190"/></circle></g>
 </svg>
-<figcaption>A proposal is checked like one of the compiler's own answers, so a wrong one costs time and nothing else (ADR-361 D6). Decided, not yet built.</figcaption>
+<figcaption>A proposal is checked like one of the compiler's own answers, so a wrong one costs time and nothing else (ADR-prover-loops-v1 D6). Decided, not yet built.</figcaption>
 </figure>
 
 The skeleton is a CDCL loop over Boolean literals, and every theory sits
@@ -152,7 +152,7 @@ arena of `u32` words with watch lists that hold a blocking literal (D16).
 | Three layers, query and answer, certificates and their checker | D1-D5 | built, in Nikaia |
 | SMT-LIB and Alethe at the edge | D6 | built |
 | `nikaia.proofs`, checked on read, `--locked` | D19-D22 | built |
-| Loops as Horn clauses, invariants by closed forms and intervals, each checked | [ADR-361](/docs/specification/adr/adr-361.html) | built for whole numbers, more strategies to come (D5 there) |
+| Loops as Horn clauses, invariants by closed forms and intervals, each checked | [ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) | built for whole numbers, more strategies to come (D5 there) |
 | The solver's inner loops measured in Nikaia against Rust | D8 step 1 | measured, the gaps found are in the lowering of indexes ([solver workload](/docs/solver-workload.html), section 8) |
 | Reference solver moved from Rust into Nikaia | D8 step 2 | done |
 | `u32` variables, sparse rows, theory interface | D8 step 3, D10, D12 | built; numbers are `i64` kept small, and a step that would leave them answers *unknown* (D11) |
@@ -170,7 +170,7 @@ The same parts, each with a bar for how far it is built, are under
 A solver inside the compiler is not the only place a proof can come from. An
 outside program, a language model among them, may propose a loop invariant,
 and the compiler uses it only after checking it like one of its own
-([ADR-361](/docs/specification/adr/adr-361.html) D6).
+([ADR-prover-loops-v1](/docs/specification/adr/adr-prover-loops-v1.html) D6).
 
 <figure class="nkd">
 <svg viewBox="0 0 760 460" role="img" aria-labelledby="nkd-solver-title">

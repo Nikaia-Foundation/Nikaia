@@ -1,5 +1,5 @@
 // A `for` binding over a lent list stands for an element of it
-// (ADR-views-v4 D5, D16, D32, #2478): a text field of the binding, the
+// (ADR-views-v5 D5, D16, D32, #2478): a text field of the binding, the
 // binding itself where the list holds text, or a field of `ns[0]`, put
 // into a struct literal that is pushed into a `mut` parameter or handed
 // back, or handed back as it is, is a view of the list. Nothing is copied:

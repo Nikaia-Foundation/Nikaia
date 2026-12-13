@@ -2,7 +2,7 @@
 // agrees passes; a changed line fails the test, naming the file; a `.bounds`
 // with no program beside it is an error, and so is a `.loops.bounds`, beside
 // a program or not: every build asks through a loop, so a test has one
-// report (ADR-361 D14, #1473).
+// report (ADR-prover-loops-v1 D14, #1473).
 use std::env
 use std::fs
 use std::process

@@ -1,6 +1,6 @@
 // crates/nikaia-std/src/compiler/bounds_matched.nika
 //
-// **What a pattern's bindings matched** (ADR-314 D1), through sequences and
+// **What a pattern's bindings matched** (ADR-prover-stated-facts-v1 D1), through sequences and
 // groups, for the bounds walk of a grammar's actions: `x:dec[T](digit{m,n})` (or
 // one `digit`) is a whole number in `0..=10^n - 1`, `c:digit` a `char` whose
 // code is `48..=57` (`hex_digit` `48..=102`, a one-character literal its own
@@ -200,7 +200,7 @@ fn bm_most(rep: ref Repeat) -> i64? {
 	}
 }
 
-/// **What each callee the ledgers describe ensures** (ADR-314 D3), read back over
+/// **What each callee the ledgers describe ensures** (ADR-prover-stated-facts-v1 D3), read back over
 /// its parameters and `result`, by the name a call writes. The first ledger that
 /// has an entry answers; a condition that does not read back is left out, which
 /// only ever proves less.
@@ -402,7 +402,7 @@ fn bm_each(
 }
 
 /// **The methods the ledgers describe that change what they are handed**: one
-/// that takes a parameter other than its receiver `mut` (ADR-094 D3), by its
+/// that takes a parameter other than its receiver `mut` (ADR-views-v5 D3), by its
 /// last name (`fs::File::read`). Every other argument a method is handed is
 /// `ref` and keeps its length across the call.
 fn bm_changing_methods(ledgers: ref Vec[ref Ledger]) -> collections::BTreeSet[String] {
@@ -435,7 +435,7 @@ fn bm_changing_methods(ledgers: ref Vec[ref Ledger]) -> collections::BTreeSet[St
 /// `bm_collected`, `bm_required` and `bm_each` read of an entry; one
 /// without a twin reads nothing. Then a receiver the checker names
 /// `String` asks what one it names `str` asks: a `String` parameter is a
-/// view before `keeps` moves it in, and owned after (ADR-361 D16's
+/// view before `keeps` moves it in, and owned after (ADR-prover-loops-v1 D16's
 /// hand-over compares the two).
 pub fn bm_text_twins_agree(ledger: ref Ledger) -> bool {
 	for (key, contract) in ledger.functions {
@@ -492,7 +492,7 @@ fn bm_read_params(contract: ref FnContract) -> (Vec[(String, bool)], Vec[(String
 
 /// **The free functions the ledgers describe that a call names by one
 /// word** (`println`), each with its parameters, `true` where one is `mut`:
-/// only such a parameter changes what it is handed (ADR-094 D3), so a field
+/// only such a parameter changes what it is handed (ADR-views-v5 D3), so a field
 /// handed to another is no write (ADR-369 D4, #2796). A function under a
 /// path (`hash::…`) is not named so and is left out.
 fn bm_free_functions(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[String, Vec[bool]] {

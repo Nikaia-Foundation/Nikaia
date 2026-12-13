@@ -53,7 +53,7 @@ impl CheckState {
 	/// number, a `bool` or a `char` among them is read out of its view where it
 	/// is bound, as a loop binding is.
 	///
-	/// **A name changes only where it is `mut`** (ADR-views-v4 D24, section
+	/// **A name changes only where it is `mut`** (ADR-views-v5 D24, section
 	/// 6, #1133): `mutable` and `mut_names` as `Stmt::Let` holds them, so
 	/// `let (a, mut b) = …` is `let mut` on `b` alone, and a change to `a`
 	/// is `NK1139`, as one to a `let` without `mut` is.

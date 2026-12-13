@@ -748,7 +748,7 @@ own driver run:
   waits for a proof the prover cannot give, the lane files that for the solver
   lane and the rule's issue is `blocked` on it.
 * **Views lane, `docs/briefs/views/`** (owner, 2026-11-17): the issues
-  labelled `views`: ownership as ADR-views-v4 states it (`keep`, lent
+  labelled `views`: ownership as ADR-views-v5 states it (`keep`, lent
   parameters, `from`, the views of text and lists, the ownership matrix), and
   every program of that kind that the checker accepts and `rustc` refuses
   (NK1343). Its decisions follow *Language decisions*.
@@ -775,7 +775,7 @@ own driver run:
   It checks the daily run on `main` that builds the tests' programs at `off`
   (`.github/workflows/main-checks.yml`, ADR-proof-kani-v1 D7) the same way:
   a test that stops with the message of a proved check
-  (ADR-prover-checks-v1 D14) is a `prover` defect, filed with the test and
+  (ADR-prover-checks-v2 D14) is a `prover` defect, filed with the test and
   the run.
 * **Red lane, `docs/briefs/red/`** (owner, 2026-12-05): the issues labelled
   `red`: a red CI run on `develop`, whoever's push it was. Its session, the

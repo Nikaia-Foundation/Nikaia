@@ -387,7 +387,7 @@ impl EmitState {
 				continue
 			}
 			// A part read off a place into a `ref T?` slot goes inside its
-			// option (ADR-views-v4 D5, #655).
+			// option (ADR-views-v5 D5, #655).
 			let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, node_key(part))
 			out.push(before)
 			self.emit_expr(world, walk, out, host, part, depth, flow, scope)
@@ -595,7 +595,7 @@ impl EmitState {
 			return
 		}
 		// **A part taken out of a `mut` parameter or a `let mut` view** to be
-		// given back (ADR-views-v4 D20): the place keeps its type's empty value,
+		// given back (ADR-views-v5 D20): the place keeps its type's empty value,
 		// or a stand-in, until an assignment gives it back. Nothing is copied.
 		let taken: String? = self.facts.taken_parts.get(node_key(node))?.clone()
 		if taken != null {
@@ -854,7 +854,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		// **An element taken out of a `mut` place** to be given back
-		// (ADR-views-v4 D20, #1208): the brackets are the place, and the
+		// (ADR-views-v5 D20, #1208): the brackets are the place, and the
 		// element's empty value or stand-in stays there until it is.
 		let taken: String? = self.facts.taken_parts.get(node_key(node))?.clone()
 		if taken != null && !flow.in_a_place {
@@ -964,10 +964,10 @@ impl EmitState {
 			)
 			return
 		}
-		// **A position proved inside is a place without its check** (ADR-prover-checks-v1
+		// **A position proved inside is a place without its check** (ADR-prover-checks-v2
 		// D4), as it is read: `self.slots[at].count += 1` changes the element
 		// through `proven::slot`. A `mut` parameter is already a `&mut`, so it
-		// is lent on rather than borrowed a second time (ADR-094 D3).
+		// is lent on rather than borrowed a second time (ADR-views-v5 D3).
 		if self.proven_indices.contains(node_key(base)) && self.map_key(index, true) == null {
 			let mut lent_on = false
 			match base {
@@ -1006,7 +1006,7 @@ impl EmitState {
 		}
 		// At `off` a proved position is a place as an unproved one is, and
 		// its place in the text goes into the table of sites
-		// (ADR-prover-checks-v1 D14).
+		// (ADR-prover-checks-v2 D14).
 		if self.map_key(index, true) == null {
 			self.check_index(out, base, if self.slices(index) { "cut" } else { "index" })
 		}

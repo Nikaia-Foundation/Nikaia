@@ -128,7 +128,7 @@ fn new_is_refused_as_a_value_and_the_bare_name_lowers() {
     assert!(refusals(&source("S")).is_empty());
     // The bare name is the constructor, and the language below wants its key -
     // behind the `&mut` a function-typed parameter takes, because `take` only calls
-    // what it is handed ([ADR-094](../../../docs/specification/adr/adr-094.md)
+    // what it is handed (ADR-views-v5
     // D1, Part I 5.4 C). `take`'s parameter may pause, so it is an `AsyncFn`,
     // and a constructor that never does is handed over inside an `async`
     // closure (#516).

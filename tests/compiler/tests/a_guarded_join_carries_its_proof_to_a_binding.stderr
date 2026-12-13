@@ -14,7 +14,7 @@ warning[NK1350]: `kept` is only lent to this call: `.clone()` copies it only to 
  32 |     println(fs::exists(kept.clone(), fs::Root::Anywhere))
     |                        ^^^^^^^^^^^^
     |
-    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-094 D1, ADR-views-v4 D2).
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
     = help: Delete `.clone()`.
 warning[NK1308]: `here` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
    --> tests/a_guarded_join_carries_its_proof_to_a_binding.nika:39:5

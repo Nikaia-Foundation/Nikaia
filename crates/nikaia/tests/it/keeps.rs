@@ -1,5 +1,5 @@
 //! Which parameters a body **keeps**
-//! ([ADR-094](../../../docs/specification/adr/adr-094.md) D2), the first of
+//! (ADR-views-v5 D2), the first of
 //! that record's five steps.
 //!
 //! The column alone: inferred, recorded, and read by nothing. Every call site
@@ -55,7 +55,7 @@ fn a_parameter_that_is_only_read_is_not_kept() {
 }
 
 /// **Handed back by value, it is lent**, whatever its type: the result is a
-/// view of the argument (ADR-views-v4 D12, #1498; for text ADR-text-representation-v2 D5, D12;
+/// view of the argument (ADR-views-v5 D12, #1498; for text ADR-text-representation-v2 D5, D12;
 /// #678).
 #[test]
 fn a_parameter_returned_by_value_is_lent() {
@@ -111,7 +111,7 @@ fn a_parameter_put_into_a_struct_is_kept() {
     );
 
     // **A text parameter only moved into a field is not kept**
-    // ([ADR-views-v4](../../../../docs/specification/adr/adr-views-v4.md) D9, #945): the
+    // ([ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D9, #945): the
     // tiers lend it, the field views the caller's argument, and `returns`
     // records where the result points.
     assert!(
@@ -141,7 +141,7 @@ fn a_parameter_assigned_into_a_place_is_kept() {
 
 /// **And it travels up the call graph**, which is what makes the column an
 /// answer about a *program* rather than about one body: `shout` keeps `text`
-/// only because `label` does. A parameter handed back is lent (ADR-views-v4
+/// only because `label` does. A parameter handed back is lent (ADR-views-v5
 /// D12), so it is `store` that keeps here.
 #[test]
 fn keeping_travels_up_the_call_graph() {
@@ -382,7 +382,7 @@ fn the_column_renders_and_parses_back() {
 // --- A field handed out of a lent parameter ---
 
 /// **`return answer.text` keeps `answer`**
-/// ([ADR-094](../../../docs/specification/adr/adr-094.md) D1,
+/// (ADR-views-v5 D1,
 /// issue #156).
 ///
 /// It did not, and four lines were enough to see it: the parameter stayed
@@ -559,7 +559,7 @@ fn a_method_name_a_free_function_shares_does_not_keep_the_receiver() {
 }
 
 /// **A parameter written `mut` is changed in place and not kept**
-/// ([ADR-094](../../../docs/specification/adr/adr-094.md) D3): it is a `&mut`
+/// (ADR-views-v5 D3): it is a `&mut`
 /// by the author's word, and `entries.push(…)` is what it is written for.
 #[test]
 fn a_parameter_written_mut_is_not_kept_for_being_changed() {
@@ -649,7 +649,7 @@ fn shout(v: String) throws {\n    let a = tag(v)\n    println(a.label)\n}\n\n\
 fn main() throws {\n    let x = f\"x{1}\"\n    shout(x)\n    println(x)\n}\n";
 
 /// **A call whose result points into an argument keeps it only where the
-/// result leaves** (#697, ADR-094 D2): a `Tag` bound to a local that is only
+/// result leaves** (#697, ADR-views-v5 D2): a `Tag` bound to a local that is only
 /// read dies with the call, so `shout` lends `v` and `main` uses `x` again.
 #[test]
 fn a_result_that_views_a_parameter_and_is_only_read_does_not_keep_it() {

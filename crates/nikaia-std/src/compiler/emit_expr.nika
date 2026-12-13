@@ -549,7 +549,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = node_key(node)
-		// **An arm read off a place under a `ref T` is lent** (ADR-views-v4 D5),
+		// **An arm read off a place under a `ref T` is lent** (ADR-views-v5 D5),
 		// but a name whose buffer a keep holds is a reference already, handed
 		// as it is (#99): `either(a)`, not `either(&a)` (#1658).
 		if self.facts.lent_reads.contains(at) && !self.emit_stmt_a_kept_name(world, walk, node) {
@@ -793,7 +793,7 @@ impl EmitState {
 				if breaks {
 					out.push("match ")
 				}
-				// A view of a copied word is read at the call (ADR-views-v4
+				// A view of a copied word is read at the call (ADR-views-v5
 				// D12, #1239): `Clone::clone(hand(&3))`, which leaves the open `3` to
 				// the type its uses decide (#497).
 				// `id[i64](3)` is checked on its callee's name (#1498).
@@ -1731,7 +1731,7 @@ impl EmitState {
 				return
 			}
 		}
-		// **`-x` proved to stay inside its type** (ADR-314 D5) is written
+		// **`-x` proved to stay inside its type** (ADR-prover-stated-facts-v1 D5) is written
 		// without its check, by `proven-index` (ADR-378 D2).
 		if negation && self.proven_negations.contains_key(node_key(node)) {
 			let ty = (self.proven_negations.get(node_key(node)) ?? "").clone()
@@ -1743,7 +1743,7 @@ impl EmitState {
 			return
 		}
 		// At `off` a proved negation is written as an unproved one is, and
-		// its place goes into the table of sites (ADR-prover-checks-v1 D14).
+		// its place goes into the table of sites (ADR-prover-checks-v2 D14).
 		if negation && self.overflow_tested {
 			let ty = self.tested_negations.get(node_key(node))
 			if ty == null {

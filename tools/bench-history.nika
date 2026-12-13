@@ -25,7 +25,7 @@
 // `saphyr`) or a 1BRC program (`naive`, `ai1`, `ai2`, the human-written
 // `human-NAME`; `human-lehuyduc` is C++ and no Rust program's figure the
 // ratios divide by). Safe is a program with no `unsafe` in its own source,
-// whose checks the compiler keeps unless it proves them (ADR-prover-checks-v1
+// whose checks the compiler keeps unless it proves them (ADR-prover-checks-v2
 // D11); unsafe is one that may use `unsafe`, such as an `assume` a check is
 // dropped on (#3476). `first` (Nikaia as first written) stays in older rows
 // and is no longer drawn. `append` adds R's rows to the
@@ -35,16 +35,18 @@
 // `benches/game/README.md` counted on 2026-11-23 (0.0.1557), each figure per
 // unit there multiplied by the unit count.
 //
-// `page` writes `DIR/chart.svg`, Nikaia's instructions divided by those of
+// `page` writes `DIR/chart.html`, Nikaia's instructions divided by those of
 // the fastest Rust program of the same day, suite and case over the last 30
 // days of H, its x axis from the first of those days that holds a row to the
-// newest: per suite a header and a small panel per case (#3475), each with
-// two lines in two colours (the game's safe Nikaia over the safe Rust entry
-// and `checks-on` dashed, its unsafe Nikaia over the fastest entry and
-// `checks-off` solid; 1BRC a panel per program, dashed at 1 codegen unit,
-// solid at 16), on a log scale that spans the panel's ratios, the line at 1
-// "as fast as Rust", a line of one day a marker, the newest ratio beside each
-// line's end; and `DIR/table.md`, the newest day's ratios as HTML tables, each
+// newest: per suite a title and a small panel per case (#3475), each an
+// image of its own with its legend below it, in a grid that wraps on a
+// narrow screen, with two lines in two colours (the game's safe Nikaia over
+// the safe Rust entry and `checks-on` dashed, its unsafe Nikaia over the
+// fastest entry and `checks-off` solid; 1BRC a panel per program, dashed
+// at 1 codegen unit, solid at 16), on a log scale that spans the panel's
+// ratios, the line at 1 "as fast as Rust", a line of one day a marker, the
+// newest ratio beside each line's end; and `DIR/table.md`, the newest
+// day's ratios as HTML tables, each
 // Nikaia ratio's cell of class `bench-win` (below 1), `bench-loss` (above 1)
 // or `bench-even` (within 2 %): the game's, a safe and an unsafe row per
 // problem with each program's tokens and `unsafe` blocks, then the yaml
@@ -399,14 +401,12 @@ fn ratio(n: i64, d: i64) -> String {
 
 // --- the chart -------------------------------------------------------------
 
-// The chart's geometry (#3475): small panels, three to a row, one per suite
-// and case, each a plot area of `plot_width` by `plot_height` at `plot_left`
-// and `plot_top` within it, with room to its right for the newest ratio of
-// each line; above each suite's panels a header of `header` with its title
-// and legend.
-fn columns() -> i64 {
-	return 3
-}
+// The chart's geometry (#3475): a small panel per suite and case, each an
+// image of its own `panel_width` by `panel_height`, a plot area of
+// `plot_width` by `plot_height` at `plot_left` and `plot_top` within it, with
+// room to its right for the newest ratio of each line. The page lays the
+// panels out in a grid that wraps: side by side where the screen is wide, one
+// under another on a phone, each with its legend below it.
 fn panel_width() -> i64 {
 	return 300
 }
@@ -425,23 +425,15 @@ fn plot_width() -> i64 {
 fn plot_height() -> i64 {
 	return 110
 }
-fn header() -> i64 {
-	return 52
-}
 fn days() -> i64 {
 	return 30
 }
 
-// The two colours of a panel's lines, light and dark (the image follows the
-// reader's colour scheme), and those of the text and the scale.
-fn style() -> String {
-	return "<style>\n.bg{fill:#ffffff}.fg{fill:#1f2733}.mute{fill:#5d6878}.grid{stroke:#e2e6ec}.one{stroke:#1f2733}.a{stroke:#1a67a3}.af{fill:#1a67a3}.b{stroke:#c2410c}.bf{fill:#c2410c}.bad{stroke:#d62728}\n@media (prefers-color-scheme: dark){.bg{fill:#0c1119}.fg{fill:#cfd6df}.mute{fill:#8b96a5}.grid{stroke:#2c384b}.one{stroke:#cfd6df}.a{stroke:#62b0ea}.af{fill:#62b0ea}.b{stroke:#f59e5b}.bf{fill:#f59e5b}.bad{stroke:#ff6b6b}}\n</style>\n"
-}
-
-// The x of `day` in a plot whose left edge is `x0`: the first day of the
-// window that holds a point at the left edge, the newest at the right, a
-// single day in the middle.
-fn x_of(x0: i64, day: i64, first: i64, last: i64) -> i64 {
+// The x of `day` in the plot: the first day of the window that holds a
+// point at the left edge, the newest at the right, a single day in the
+// middle.
+fn x_of(day: i64, first: i64, last: i64) -> i64 {
+	let x0 = plot_left()
 	if last <= first { return x0 + plot_width() / 2 }
 	return x0 + (day - first) * plot_width() / (last - first)
 }
@@ -450,11 +442,13 @@ fn log_ratio(p: Point) -> f64 {
 	return (p.nikaia as f64 / p.rust as f64).log2()
 }
 
-// The y of the ratio `2^l` in a plot whose top is `y0`, its scale the powers
-// of two from `2^lo` at the bottom to `2^hi` at the top.
-fn y_of(y0: i64, lo: i64, hi: i64, l: f64) -> i64 {
+// The y of the ratio `2^l` in the plot, its scale the powers of two from
+// `2^lo` at the bottom to `2^hi` at the top.
+fn y_of(lo: i64, hi: i64, l: f64) -> i64 {
 	let span = (hi - lo) as f64
-	return y0 + plot_height() - ((l - lo as f64) * plot_height() as f64 / span).round() as i64
+	return plot_top()
+		+ plot_height() -
+		((l - lo as f64) * plot_height() as f64 / span).round() as i64
 }
 
 // `2^k` as the scale writes it: `1/4`, `1`, `8`.
@@ -491,56 +485,49 @@ fn cases_of(all: Vec[Point], suite: String) -> Vec[String] {
 	return out
 }
 
-fn rows_of(n: i64) -> i64 {
-	return (n + columns() - 1) / columns()
+// What a suite's ratios divide.
+fn suite_title(suite: String) -> String {
+	if is_solver(suite) {
+		return "solver: our solver's instructions ÷ z3's and cvc5's, median per logic"
+	}
+	if is_yaml(suite) || is_brc(suite) {
+		return f"{suite}: Nikaia's instructions ÷ the fastest Rust program's"
+	}
+	return f"{suite}: Nikaia's instructions ÷ the Rust entry's"
 }
 
-// A suite's header at `y`: what its ratios divide, and what each line is.
-fn suite_header(suite: String, y: i64) -> String {
-	let mut title = f"{suite}: Nikaia's instructions ÷ the Rust entry's"
+// A panel's legend, below its image: what each of its two lines is, and for
+// the solver what a ring marks. Each key is a small image of the line.
+fn legend(suite: String) -> String {
 	let mut dashed = "safe ÷ safe entry"
 	let mut solid = "unsafe ÷ fastest entry"
 	if is_solver(suite) {
-		title = "solver: our solver's instructions ÷ z3's and cvc5's, median per logic"
 		dashed = "ours ÷ z3"
 		solid = "ours ÷ cvc5"
 	} else if is_yaml(suite) {
-		title = f"{suite}: Nikaia's instructions ÷ the fastest Rust program's"
 		dashed = "overflow checks on"
 		solid = "checks off"
 	} else if is_brc(suite) {
-		title = f"{suite}: Nikaia's instructions ÷ the fastest Rust program's"
 		dashed = "1 codegen unit"
 		solid = "16 codegen units"
 	}
-	let x = plot_left()
-	let mut out = f"<text x=\"{x}\" y=\"{y + 16}\" font-size=\"14\" font-weight=\"bold\" class=\"fg\">{title}</text>\n"
-	let l = y + 34
-	out.push_str(f"<line x1=\"{x}\" y1=\"{l}\" x2=\"{x + 24}\" y2=\"{l}\" class=\"a\" stroke-width=\"2\" stroke-dasharray=\"6 4\"/>\n")
-	out.push_str(f"<text x=\"{x + 30}\" y=\"{l + 4}\" class=\"fg\">{dashed}</text>\n")
-	out.push_str(f"<line x1=\"{x + 180}\" y1=\"{l}\" x2=\"{x + 204}\" y2=\"{l}\" class=\"b\" stroke-width=\"2\"/>\n")
-	out.push_str(f"<text x=\"{x + 210}\" y=\"{l + 4}\" class=\"fg\">{solid}</text>\n")
+	let key = "<svg width=\"24\" height=\"10\" viewBox=\"0 0 24 10\" aria-hidden=\"true\">"
+	let mut out = "<figcaption class=\"bench-legend\">"
+	out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"bh-a\" stroke-width=\"2\" stroke-dasharray=\"6 4\"/></svg>{dashed}</span>")
+	out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"bh-b\" stroke-width=\"2\"/></svg>{solid}</span>")
 	if is_solver(suite) {
-		out.push_str(f"<circle cx=\"{x + 366}\" cy=\"{l}\" r=\"6\" fill=\"none\" class=\"bad\" stroke-width=\"2\"/>\n")
-		out.push_str(f"<text x=\"{x + 378}\" y=\"{l + 4}\" class=\"fg\">a wrong answer</text>\n")
+		out.push_str(f"<span>{key}<circle cx=\"12\" cy=\"5\" r=\"4\" fill=\"none\" class=\"bh-bad\" stroke-width=\"2\"/></svg>a wrong answer</span>")
 	}
+	out.push_str("</figcaption>\n")
 	return out
 }
 
-// The panel of `suite` and `case` at `x0`, `y0`: its scale runs from the
-// power of two at or below its smallest ratio to the one at or above its
+// The panel of `suite` and `case`, an image of its own: its scale runs from
+// the power of two at or below its smallest ratio to the one at or above its
 // largest, 1 always inside, so no point is clipped; a line of two or more
 // days is a path, a line of one day a larger marker, and each line's newest
 // ratio is written beside its newest point.
-fn panel(
-	all: Vec[Point],
-	suite: String,
-	case: String,
-	x0: i64,
-	y0: i64,
-	first: i64,
-	last: i64,
-) -> String {
+fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) -> String {
 	let names = variants(suite)
 	let mut shown: Vec[Point] = []
 	for p in all {
@@ -567,46 +554,49 @@ fn panel(
 	if hi == 0 {
 		hi = 1
 	}
-	let px = x0 + plot_left()
-	let py = y0 + plot_top()
+	let px = plot_left()
 	let right = px + plot_width()
-	let mut out = f"<text x=\"{px}\" y=\"{y0 + 16}\" font-size=\"13\" font-weight=\"bold\" class=\"fg\">{case}</text>\n"
+	let wide = panel_width()
+	let tall = panel_height()
+	let what = escaped(f"{case}, {suite_title(suite)}, day by day over the last {days()} days")
+	let mut out = f"<svg class=\"bench-plot\" viewBox=\"0 0 {wide} {tall}\" role=\"img\" aria-label=\"{what}\" font-size=\"12\">\n"
+	out.push_str(f"<text x=\"{px}\" y=\"16\" font-size=\"13\" font-weight=\"bold\" class=\"bh-fg\">{escaped(case)}</text>\n")
 	// The scale: a line at each power of two, a label at most at six of
 	// them, the line at 1 dark.
 	let step = (hi - lo + 5) / 6
 	for k in lo..<hi + 1 {
-		let y = y_of(py, lo, hi, k as f64)
-		let class = if k == 0 { "one" } else { "grid" }
+		let y = y_of(lo, hi, k as f64)
+		let class = if k == 0 { "bh-one" } else { "bh-grid" }
 		out.push_str(f"<line x1=\"{px}\" y1=\"{y}\" x2=\"{right}\" y2=\"{y}\" class=\"{class}\"/>\n")
 		if k % step == 0 {
-			out.push_str(f"<text x=\"{px - 6}\" y=\"{y + 4}\" text-anchor=\"end\" font-size=\"11\" class=\"mute\">{power(k)}</text>\n")
+			out.push_str(f"<text x=\"{px - 6}\" y=\"{y + 4}\" text-anchor=\"end\" font-size=\"11\" class=\"bh-mute\">{power(k)}</text>\n")
 		}
 	}
 	let level = if is_solver(suite) { "as fast as the other" } else { "as fast as Rust" }
-	let one = y_of(py, lo, hi, 0.0)
-	out.push_str(f"<text x=\"{px + 2}\" y=\"{one - 4}\" font-size=\"10\" class=\"mute\">{level}</text>\n")
-	let bottom = py + plot_height()
+	let one = y_of(lo, hi, 0.0)
+	out.push_str(f"<text x=\"{px + 2}\" y=\"{one - 4}\" font-size=\"10\" class=\"bh-mute\">{level}</text>\n")
+	let bottom = plot_top() + plot_height()
 	let mut ticks = [first]
 	if last > first {
 		ticks.push(last)
 	}
 	for day in ticks {
-		let x = x_of(px, day, first, last)
-		out.push_str(f"<line x1=\"{x}\" y1=\"{bottom}\" x2=\"{x}\" y2=\"{bottom + 4}\" class=\"one\"/>\n")
-		out.push_str(f"<text x=\"{x}\" y=\"{bottom + 16}\" text-anchor=\"middle\" font-size=\"10\" class=\"mute\">{month_day(day)}</text>\n")
+		let x = x_of(day, first, last)
+		out.push_str(f"<line x1=\"{x}\" y1=\"{bottom}\" x2=\"{x}\" y2=\"{bottom + 4}\" class=\"bh-one\"/>\n")
+		out.push_str(f"<text x=\"{x}\" y=\"{bottom + 16}\" text-anchor=\"middle\" font-size=\"10\" class=\"bh-mute\">{month_day(day)}</text>\n")
 	}
 	let mut counts = [0, 0]
 	let mut end_x = [0, 0]
 	let mut end_y = [0, 0]
 	let mut said = [String(), String()]
 	for v in 0..<2 {
-		let class = if v == 0 { "a" } else { "b" }
+		let class = if v == 0 { "bh-a" } else { "bh-b" }
 		let mut path = String()
 		let mut marks = String()
 		for p in shown {
 			if p.variant != names[v] { continue }
-			let x = x_of(px, p.day, first, last)
-			let y = y_of(py, lo, hi, log_ratio(p))
+			let x = x_of(p.day, first, last)
+			let y = y_of(lo, hi, log_ratio(p))
 			if counts[v] == 0 {
 				path.push_str(f"M{x},{y}")
 			} else {
@@ -614,7 +604,7 @@ fn panel(
 			}
 			marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"2.5\" class=\"{class}f\"/>\n")
 			if p.wrong {
-				marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"6\" fill=\"none\" class=\"bad\" stroke-width=\"2\"/>\n")
+				marks.push_str(f"<circle cx=\"{x}\" cy=\"{y}\" r=\"6\" fill=\"none\" class=\"bh-bad\" stroke-width=\"2\"/>\n")
 			}
 			counts[v] += 1
 			end_x[v] = x
@@ -641,14 +631,19 @@ fn panel(
 	}
 	for v in 0..<2 {
 		if counts[v] == 0 { continue }
-		let class = if v == 0 { "af" } else { "bf" }
+		let class = if v == 0 { "bh-af" } else { "bh-bf" }
 		out.push_str(f"<text x=\"{end_x[v] + 7}\" y=\"{label_y[v] + 4}\" font-size=\"11\" class=\"{class}\">{said[v]}</text>\n")
 	}
+	out.push_str("</svg>\n")
 	return out
 }
 
-// The chart of the points `all`, its days `first` to `last`: per suite a
-// header and its panels.
+// `chart.html`, the chart of the points `all`, its days `first` to `last`:
+// per suite its title and its panels, each panel a figure of its own with
+// its legend, which the site's stylesheet (`.bench-charts`) lays out in a
+// grid that wraps. Its colours are the stylesheet's, so they follow the
+// page's theme. No line of it is blank: the page is Markdown, and a blank
+// line would end the HTML block.
 fn chart(all: Vec[Point], first: i64, last: i64) -> String {
 	let mut suites: Vec[String] = []
 	for p in all {
@@ -656,27 +651,20 @@ fn chart(all: Vec[Point], first: i64, last: i64) -> String {
 			suites.push(p.suite.clone())
 		}
 	}
-	let mut tall = 10
+	let mut out = "<div class=\"bench-charts\">\n"
 	for suite in suites {
-		tall += header() + rows_of(cases_of(all, suite).len()) * panel_height()
-	}
-	let wide = columns() * panel_width()
-	let mut out = f"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{wide}\" height=\"{tall}\" viewBox=\"0 0 {wide} {tall}\" font-family=\"sans-serif\" font-size=\"12\">\n"
-	out.push_str(style())
-	out.push_str(f"<rect width=\"{wide}\" height=\"{tall}\" class=\"bg\"/>\n")
-	let mut y = 10
-	for suite in suites {
-		out.push_str(suite_header(suite, y))
-		y += header()
-		let cases = cases_of(all, suite)
-		for c in 0..<cases.len() {
-			let x0 = (c % columns()) * panel_width()
-			let y0 = y + (c / columns()) * panel_height()
-			out.push_str(panel(all, suite, cases[c], x0, y0, first, last))
+		out.push_str("<section class=\"bench-suite\">\n")
+		out.push_str(f"<p class=\"bench-suite-title\">{escaped(suite_title(suite))}</p>\n")
+		out.push_str("<div class=\"bench-panels\">\n")
+		for case in cases_of(all, suite) {
+			out.push_str("<figure class=\"bench-panel\">\n")
+			out.push_str(panel(all, suite, case, first, last))
+			out.push_str(legend(suite))
+			out.push_str("</figure>\n")
 		}
-		y += rows_of(cases.len()) * panel_height()
+		out.push_str("</div>\n</section>\n")
 	}
-	out.push_str("</svg>\n")
+	out.push_str("</div>\n")
 	return out
 }
 
@@ -842,7 +830,7 @@ fn solver_table(rows: Vec[Row], newest: String) -> String {
 // unsafe row, the unsafe program (where none pays, the safe one again) over
 // the fastest entry, each program with its tokens and `unsafe` blocks.
 fn game_table(rows: Vec[Row], cases: Vec[String], newest: String, counted: String) -> String {
-	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source, and the default build drops only the checks the compiler proves (ADR-prover-checks-v1 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.\n\n"
+	let mut out = f"{counted}: each program's instructions with overflow checks off, at `x86-64-v3`, divided by those of the Rust entry. A safe program has no `unsafe` in its own source, and the default build drops only the checks the compiler proves (ADR-prover-checks-v2 D11); an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry.\n\n"
 	out.push_str(
 		table_head(
 			[
@@ -950,7 +938,7 @@ fn yaml_unsafe(variant: String) -> String {
 // 2026-12-10: its name (`code` where it is a file or binary's name), a link
 // to its source, who wrote it, which build of it a row counts (for the two
 // programs counted both ways), its style, its language and mode (safe is no
-// `unsafe` in its own source, ADR-prover-checks-v1 D11; the safety of
+// `unsafe` in its own source, ADR-prover-checks-v2 D11; the safety of
 // `human-*` counted on 2026-12-08, #3476: sheplu's `v12_pairs` has no
 // `unsafe` on x86-64, `benches/brc/README.md`), what of the input it checks
 // as UTF-8, whether this project patched it, whether its tokens are a bound
@@ -1643,7 +1631,7 @@ fn page(words: Vec[String]) throws {
 			first = p.day
 		}
 	}
-	fs::write(f"{dir}/chart.svg", here(), chart(shown, first, last))
+	fs::write(f"{dir}/chart.html", here(), chart(shown, first, last))
 	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc, solvers))
 	fs::write(f"{dir}/brc.html", here(), brc_study(rows, newest, rustc))
 }
