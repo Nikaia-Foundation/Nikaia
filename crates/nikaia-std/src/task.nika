@@ -35,18 +35,21 @@ pub struct Load {
 /// **How many tasks may start until the next decision, and the budget each
 /// of them gets** (ADR-async-v7 D18, ADR-327 D7, D15): the bytes a task
 /// starting now may hold, kept until it ends; less than a segment (64 KiB)
-/// is a segment.
+/// is a segment. A decision that starts none and sets `again` is asked again
+/// once that time has passed, or earlier where a task of the form ends; left
+/// out, it is asked again at the next round (D51 rule 5).
 pub struct Decision {
 	pub start: i64,
 	pub budget: i64,
+	pub again: time::Duration? = null,
 }
 
 /// **Who decides when the next task of a form starts** (ADR-async-v7 D18,
 /// D51): `async(admission: s) { … }` takes one; asked where a task wants to
 /// start and the last decision's starts are used up. Where none runs, one
 /// starts whatever it says; where it starts none while tasks wait, it is
-/// asked again at the next round, so it delays a start and never withholds
-/// it.
+/// asked again after the decision's `again`, or at the next round where that
+/// is `null`, so it delays a start and never withholds it.
 pub trait Admission {
 	fn decide(mut self, load: Load) -> Decision sync
 }
@@ -144,6 +147,17 @@ impl Adaptive {
 		}
 		return 0
 	}
+
+	/// **When to be asked again where nothing starts** (D51 rule 5): once the
+	/// beat since the last start has passed, or, while a stage's tasks have
+	/// not all halted, once the beat since it opened has; at most `T`.
+	fn next_ask(self) -> time::Duration sync {
+		let mut wait = self.beat.saturating_sub(self.since_start)
+		if self.unhalted > 0 && self.open_for < self.beat {
+			wait = wait.min(self.beat.saturating_sub(self.open_for))
+		}
+		return wait
+	}
 }
 
 /// **A segment's size** (ADR-327 D12, D15): 16 pages of 4 KiB, the least a
@@ -196,15 +210,17 @@ impl Admission for Adaptive {
 	fn decide(mut self, load: Load) -> Decision sync {
 		self.counted(load)
 		if load.memory_reported <= 0 {
-			return Decision { start: self.starts(load), budget: i64::MAX }
+			let start = self.starts(load)
+			return Decision { start: start, budget: i64::MAX, again: self.next_ask() }
 		}
 		let free = (load.memory_reported - load.memory_held).max(0)
 		let shares = load.running.max(0) + load.waiting.max(1) + 1
 		let budget = free / shares
 		if budget < segment() {
-			return Decision { start: 0, budget: segment() }
+			return Decision { start: 0, budget: segment(), again: self.beat }
 		}
-		return Decision { start: self.starts(load), budget: budget }
+		let start = self.starts(load)
+		return Decision { start: start, budget: budget, again: self.next_ask() }
 	}
 }
 

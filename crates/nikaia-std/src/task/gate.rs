@@ -54,13 +54,21 @@ pub fn admitted_sent(strategy: impl Admission + Send + 'static) -> Box<dyn Admis
 
 /// **A detached task waits, unstarted, until its strategy admits it** (D15,
 /// D18, D37): awaited first in its body, the strategy asked on each beat of
-/// the runtime until it lets the task start. Its block is in place already,
-/// empty, and takes the decision's budget before the body runs (ADR-327 D15).
+/// the runtime until it lets the task start, or after the time its decision
+/// names (D51 rule 5). Its block is in place already, empty, and takes the
+/// decision's budget before the body runs (ADR-327 D15).
 pub async fn admission_first(mut strategy: Box<dyn Admission + Send>) {
     let mut since = Instant::now();
+    let mut again: Option<Instant> = None;
     std::future::poll_fn(|cx| {
-        let mut load = load_of(0, 1);
         let now = Instant::now();
+        if let Some(at) = again
+            && now < at
+        {
+            ask_again(cx, again);
+            return std::task::Poll::Pending;
+        }
+        let mut load = load_of(0, 1);
         load.elapsed = now.saturating_duration_since(since);
         since = now;
         let decision = strategy.decide(load);
@@ -68,10 +76,21 @@ pub async fn admission_first(mut strategy: Box<dyn Admission + Send>) {
             crate::block::budget_running(decision.budget);
             return std::task::Poll::Ready(());
         }
-        cx.waker().wake_by_ref();
+        again = decision.again.and_then(|wait| now.checked_add(wait));
+        ask_again(cx, again);
         std::task::Poll::Pending
     })
     .await
+}
+
+/// **A strategy that started none is asked again** (ADR-async-v7 D51 rule
+/// 5): at `at`, the time its decision named, the clock armed for it as a
+/// `sleep` arms it ([`crate::rt::timer`]); without one, at the next round.
+fn ask_again(cx: &std::task::Context<'_>, at: Option<Instant>) {
+    match at {
+        Some(at) => crate::rt::timer::wake_at(at),
+        None => cx.waker().wake_by_ref(),
+    }
 }
 
 /// The load a strategy is shown: `running` and `waiting` tasks of its form,
@@ -203,6 +222,9 @@ struct GateState {
     /// again at the next round, so a strategy delays a start and never
     /// withholds it (D51).
     withheld: bool,
+    /// **When a decision that started none asked to be asked again** (D51
+    /// rule 5): not asked before, unless a task of the gate ends first.
+    again_at: Option<Instant>,
 }
 
 impl GateState {
@@ -219,6 +241,7 @@ impl GateState {
             since: None,
             granted: 0,
             withheld: false,
+            again_at: None,
         }
     }
 
@@ -237,6 +260,7 @@ impl GateState {
     fn ended(&mut self, from: Instant, at: Instant) {
         let took = at.saturating_duration_since(from);
         self.ended = self.ended.saturating_add(1);
+        self.again_at = None;
         self.shortest = Some(self.shortest.map_or(took, |s| s.min(took)));
         self.since.get_or_insert(from);
     }
@@ -385,18 +409,19 @@ impl Gate {
         }
     }
 
-    /// **Wake `cx` where a place frees**, or at the next round where the
-    /// strategy started none: it is asked again then, since it may delay a
-    /// start and never withhold it (D51).
+    /// **Wake `cx` where a place frees**, or where the strategy started
+    /// none, at the time its decision named or else at the next round: it is
+    /// asked again then, since it may delay a start and never withhold it
+    /// (D51).
     fn want(&self, cx: &std::task::Context<'_>) {
-        let again = self.with_state(|state| {
+        let (withheld, at) = self.with_state(|state| {
             if !state.wanting.iter().any(|w| w.will_wake(cx.waker())) {
                 state.wanting.push(cx.waker().clone());
             }
-            state.withheld
+            (state.withheld, state.again_at)
         });
-        if again {
-            cx.waker().wake_by_ref();
+        if withheld {
+            ask_again(cx, at);
         }
     }
 
@@ -533,7 +558,21 @@ fn room_in(
         return true;
     }
     if state.allowance <= 0 {
+        // Not asked again before the time its last decision named (D51
+        // rule 5), unless a task of the gate ended since.
+        if let Some(at) = state.again_at
+            && Instant::now() < at
+        {
+            state.withheld = true;
+            return false;
+        }
         let decision = decide(state.load(waiting));
+        state.again_at = None;
+        if decision.start <= 0 {
+            state.again_at = decision
+                .again
+                .and_then(|wait| state.since.and_then(|asked| asked.checked_add(wait)));
+        }
         state.allowance = decision.start;
         state.granted = decision.start;
         state.budget = decision.budget.max(1);
@@ -583,10 +622,12 @@ impl Admitting {
         Some(at)
     }
 
-    /// **Whether the last ask started none**, so the strategy is asked again
-    /// at the next round (D51).
-    pub fn withheld(&self) -> bool {
-        self.state.withheld
+    /// **Where the last ask started none, `cx` is woken to ask again** at
+    /// the time the decision named, or else at the next round (D51).
+    pub fn ask_again(&self, cx: &std::task::Context<'_>) {
+        if self.state.withheld {
+            ask_again(cx, self.state.again_at);
+        }
     }
 
     /// **`n` tasks reached their first pause or their end**, counted for the
@@ -816,6 +857,10 @@ pub struct Waiting<'x> {
     /// #3709): the group's open, then each decision of such a strategy;
     /// `elapsed` runs from here to the next, which reads the clock.
     since: std::cell::Cell<Instant>,
+    /// **When a task's own strategy that started none asked to be asked
+    /// again** (D51 rule 5): not asked before, unless a task of the group
+    /// ends first.
+    own_again: std::cell::Cell<Option<Instant>>,
 }
 
 /// **A task of the group**: the cell of its rest, and the strategy of its
@@ -848,6 +893,7 @@ impl<'x> Waiting<'x> {
             crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
             since: std::cell::Cell::new(Instant::now()),
+            own_again: std::cell::Cell::new(None),
         }
     }
 
@@ -869,6 +915,7 @@ impl<'x> Waiting<'x> {
             crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
             since: std::cell::Cell::new(Instant::now()),
+            own_again: std::cell::Cell::new(None),
         }
     }
 
@@ -888,6 +935,7 @@ impl<'x> Waiting<'x> {
             crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
             since: std::cell::Cell::new(Instant::now()),
+            own_again: std::cell::Cell::new(None),
         }
     }
 
@@ -912,6 +960,9 @@ impl<'x> Waiting<'x> {
                 .is_some_and(|member| member.cell.upgrade().is_none_or(|cell| cell.ended()))
             {
                 *kept = None;
+                // A task that ended is news for a strategy waiting to be
+                // asked again (D51 rule 5).
+                self.own_again.set(None);
             }
         });
         self.trim();
@@ -983,6 +1034,7 @@ impl<'x> Waiting<'x> {
         }
         let decision = admission.decide(self.own_load(waiting + 1));
         if decision.start <= 0 {
+            self.own_asks_again(decision);
             *self.admitting.borrow_mut() = Some(admission);
             return true;
         }
@@ -1018,13 +1070,30 @@ impl<'x> Waiting<'x> {
         let Some(strategy) = own.as_mut() else {
             return true;
         };
+        if !forced
+            && let Some(at) = self.own_again.get()
+            && Instant::now() < at
+        {
+            return false;
+        }
         let decision = strategy.decide(self.own_load(waiting));
         if forced || decision.start > 0 {
             *own = None;
+            self.own_again.set(None);
             crate::block::granted(decision.budget);
             return true;
         }
+        self.own_asks_again(decision);
         false
+    }
+
+    /// **A task's own strategy started none**: it is asked again after the
+    /// time its decision named, from this ask, or at the next round where
+    /// it named none (D51 rule 5).
+    fn own_asks_again(&self, decision: Decision) {
+        let asked = self.since.get();
+        self.own_again
+            .set(decision.again.and_then(|wait| asked.checked_add(wait)));
     }
 
     /// **Whether the next task waits for a place** (D37): one before it waits
@@ -1286,9 +1355,10 @@ impl Waiting<'_> {
                         continue;
                     }
                     if !self.own_admits(own, waiting, forced) {
-                        // Asked again at the next round: a strategy delays
-                        // a start, never withholds it (D51).
-                        cx.waker().wake_by_ref();
+                        // Asked again at the time it named, or at the next
+                        // round: a strategy delays a start, never withholds
+                        // it (D51).
+                        ask_again(cx, self.own_again.get());
                         blocked = true;
                         continue;
                     }
