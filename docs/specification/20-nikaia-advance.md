@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1741 (Draft)
+**Version:** 0.0.1742 (Draft)
 **Date:** 2026-12-13
 
 ---
@@ -1242,7 +1242,7 @@ async(detached) fn {
 let msg = rx.recv() // Waits (non-blocking yield) for the message
 ```
 
-**A send that never waits.** `tx.try_send(v)` puts the value in where there is room and never pauses: it is one queue operation, no wait point, so a `sync` body may call it. It answers `channel::TrySend[T]`: `Sent`, `Full(v)` where the channel had no room, or `Closed(v)` where the receiver is gone; a value that did not go in comes back, and the program decides what to do with it (keep it in a local list, drop it, count it). It is the way out of every feedback loop: a task that feeds its own queue, or one edge of a ring (ADR-wait-order-v1 D5).
+**A send that never waits.** `tx.try_send(v)` puts the value in where there is room and never pauses: it is one queue operation, no wait point, so a `sync` body may call it. It answers `channel::TrySend[T]`: `Sent`, `Full(v)` where the channel had no room, or `Closed(v)` where the receiver is gone; a value that did not go in comes back, and the program decides what to do with it (keep it in a local list, drop it, count it). It is the way out of a cycle through room to send, such as one edge of a ring (ADR-wait-order-v1 D5). It is not the way out of a task that feeds its own queue: that task waits on data only it could send and hangs when the queue runs empty, so it keeps its frontier in a local list, or its workers report to a collector that holds the only sender (ADR-wait-order-v1 D5, D9).
 
 **A one-shot reply slot.** `let (slot, answer) = channel::reply[T]()` makes a filling end `channel::Reply[T]` and a waiting end `channel::Answer[T]`. `slot.fill(v)` takes the slot and never waits; `answer.wait()` is a wait point and hands back a `T?`, `null` where the slot was dropped unfilled. The filling end travels with a request (`requests.send(Request { key: 7, reply: slot })`), so a server answers each request without a channel back to every client (ADR-wait-order-v1 D4).
 

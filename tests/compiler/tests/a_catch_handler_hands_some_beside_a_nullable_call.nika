@@ -53,7 +53,7 @@ fn main() throws {
 		}
 	}
 	println(f"hello {name ?? "nobody"}")
-	for n in 0..3 {
+	for n in 0..<4 {
 		let plain = find(n) catch {
 			println("caught")
 			"plain"

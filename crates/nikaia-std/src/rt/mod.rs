@@ -70,12 +70,11 @@ pub use worker::Interest;
 pub(crate) mod readiness;
 
 /// **The readiness waits still outstanding**: none where `std` was built
-/// without the poller (`async-io`, #2152), since nothing could arm one.
+/// without the poller (`async-io`, #2152), since nothing could arm one, and
+/// none where nothing waited yet: asking opens no poller (ADR-threads-v2 D9,
+/// a program that never waits on a socket links none).
 fn readiness_outstanding() -> usize {
-    #[cfg(feature = "async-io")]
-    return readiness::registry().outstanding();
-    #[cfg(not(feature = "async-io"))]
-    return 0;
+    readiness_outstanding_if_started()
 }
 
 /// [`readiness_outstanding`], without starting the poller to ask.
@@ -89,7 +88,7 @@ fn readiness_outstanding_if_started() -> usize {
 /// The readiness waits left when `deadline` passed: none without the poller.
 fn readiness_drain(deadline: std::time::Duration) -> usize {
     #[cfg(feature = "async-io")]
-    return readiness::registry().drain(deadline);
+    return readiness::drain_if_started(deadline);
     #[cfg(not(feature = "async-io"))]
     {
         let _ = deadline;
@@ -251,6 +250,13 @@ pub(crate) fn ring_the_bell() {
 /// library's test harness and a generated `main` may both reach for it, and
 /// the process has one runtime either way.
 pub fn start(user_code: UserCode) -> Started {
+    // No generated `main` chose the parts (a C library's `init`, a test
+    // harness): every part, fail closed (ADR-threads-v2 D9).
+    install_io();
+    install_admission();
+    if user_code == UserCode::Concurrent {
+        install_pool();
+    }
     let _ =
         RUNTIME.get_or_init(|| Runtime::build(user_code, config::load().unwrap_or_else(report)));
     Started::new()
@@ -263,6 +269,14 @@ pub fn start(user_code: UserCode) -> Started {
 /// first operation in such a process pays the start, which is exactly the cost
 /// D4 exists to remove.
 pub fn handle() -> &'static Runtime {
+    // **The compiler and `std`'s own tests have no generated `main`** to
+    // install the parts, and keep them all (ADR-threads-v2 D9). A program's
+    // `std` is built without `compiler`, so this links nothing into it.
+    #[cfg(any(test, feature = "compiler"))]
+    if RUNTIME.get().is_none() {
+        install_io();
+        install_admission();
+    }
     RUNTIME.get_or_init(|| {
         let user_code = ON_DEMAND.get().copied().unwrap_or_default();
         Runtime::build(user_code, config::load().unwrap_or_else(report))
@@ -273,6 +287,57 @@ pub fn handle() -> &'static Runtime {
 pub(crate) fn started() -> Option<&'static Runtime> {
     RUNTIME.get()
 }
+
+/// **The runtime parts a program installs** (ADR-threads-v2 D9): the
+/// generated `main` calls these for exactly the parts the ledger's `reaches`
+/// of `main` names, before the runtime starts. Each is reached only through
+/// what it installs, so a program that installs none links none of it (no
+/// thread start, no `eventfd`, no descriptor count).
+///
+/// The I/O threads and the completion ring. Without them a file or stdin
+/// operation runs on the calling thread (ADR-263 D1, the idle runtime's case
+/// with nothing else ever in flight).
+pub fn install_io() {
+    worker::install();
+    #[cfg(all(target_os = "linux", feature = "async-io"))]
+    let _ = RING.set(uring::Ring::open);
+}
+
+/// The pool for user tasks, at a `user-pool` above 1 (ADR-threads-v2 D2).
+/// Without it every task runs on the program's own thread (D6).
+pub fn install_pool() {
+    let _ = POOL.set(Installed {
+        start: pool::Pool::start,
+        may_run_on,
+    });
+}
+
+/// The threads the process may run on (`available_parallelism` counts its
+/// CPU affinity and quota), asked only where the pool is installed.
+fn may_run_on() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
+/// What [`install_pool`] installs: how the pool starts and how it asks the
+/// machine for its size.
+struct Installed {
+    start: fn(usize) -> std::sync::Arc<pool::Pool>,
+    may_run_on: fn() -> usize,
+}
+
+/// Admission's view of the machine (ADR-327 D14, D15): the descriptors in
+/// use and allowed. Without it `main`'s budget is decided from the memory
+/// alone, which is all the budget reads.
+pub fn install_admission() {
+    crate::task::gate::install();
+}
+
+/// How the ring opens, where [`install_io`] installed it.
+#[cfg(all(target_os = "linux", feature = "async-io"))]
+static RING: OnceLock<fn() -> std::io::Result<uring::Ring>> = OnceLock::new();
+
+/// How the pool starts, where [`install_pool`] installed it.
+static POOL: OnceLock<Installed> = OnceLock::new();
 
 /// What [`on_demand`] recorded, for the start [`handle`] does when something
 /// first asks for the runtime.
@@ -333,13 +398,17 @@ const THREADS: bool = !cfg!(any(
 /// (`available_parallelism` counts its CPU affinity and quota), and whether
 /// the target has threads.
 fn pool_size(user_code: UserCode, config: &Config) -> usize {
-    let concurrent = user_code == UserCode::Concurrent;
+    // **No pool installed, no pool** (ADR-threads-v2 D9): every task runs on
+    // the program's own thread, as at `user-pool = 1`.
+    let installed = POOL.get();
+    let concurrent = user_code == UserCode::Concurrent && installed.is_some();
     // Asked only where `0` asks for it: the count reads the affinity mask and
     // the cgroup quota.
-    let may_run_on = if concurrent && THREADS && config.user_pool == 0 {
-        std::thread::available_parallelism().map_or(1, |n| n.get())
-    } else {
-        1
+    let may_run_on = match installed {
+        Some(installed) if concurrent && THREADS && config.user_pool == 0 => {
+            (installed.may_run_on)()
+        }
+        _ => 1,
     };
     let size = crate::runtime::run_config::pool_size(
         config.user_pool,
@@ -536,13 +605,17 @@ impl Runtime {
         let workers = worker::Workers::start(config.io_workers as usize);
 
         #[cfg(all(target_os = "linux", feature = "async-io"))]
-        let ring = match config.io_method {
+        let ring = match (config.io_method, RING.get()) {
+            // **No ring installed** (ADR-threads-v2 D9): the blocking path,
+            // run on the calling thread, a pinned `uring` too: nothing else
+            // is ever in flight to overlap with.
+            (_, None) => None,
             // **Run-time detection.** `IoUring::new` is the probe: an older
             // kernel answers `ENOSYS` and a sandbox that forbids the syscall
             // answers `EPERM`, and either way the program runs on the
             // blocking path rather than failing to start.
-            Method::Auto => uring::Ring::open().ok().map(Mutex::new),
-            Method::Uring => match uring::Ring::open() {
+            (Method::Auto, Some(open)) => open().ok().map(Mutex::new),
+            (Method::Uring, Some(open)) => match open() {
                 Ok(ring) => Some(Mutex::new(ring)),
                 // Pinned, and not available: a failure to start. The whole
                 // point of pinning a mechanism is to find out whether it is
@@ -553,7 +626,7 @@ impl Runtime {
                     config::FILE
                 ),
             },
-            Method::Blocking => None,
+            (Method::Blocking, Some(_)) => None,
         };
 
         #[cfg(all(target_os = "linux", feature = "async-io"))]
@@ -623,13 +696,13 @@ impl Runtime {
     /// one needs it (ADR-threads-v2 D2): at a `user-pool` above 1 with more
     /// than one worker. `None` is the program's own thread (D6).
     pub fn pool_for_tasks(&self) -> Option<&std::sync::Arc<pool::Pool>> {
+        // The pool starts only where the program installed it
+        // (ADR-threads-v2 D9).
+        let start = POOL.get()?.start;
         if self.user_code != UserCode::Concurrent || self.pool_size() <= 1 {
             return None;
         }
-        Some(
-            self.user_pool
-                .get_or_init(|| pool::Pool::start(self.pool_size())),
-        )
+        Some(self.user_pool.get_or_init(|| start(self.pool_size())))
     }
 
     /// How many threads run user code (ADR-372 D1, ADR-threads-v2 D2): the

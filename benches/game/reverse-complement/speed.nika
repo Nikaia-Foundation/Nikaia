@@ -142,25 +142,26 @@ fn reverse_complement(mut data: Vec[u8], table: Array[u8, 256], start: i64, end:
 	}
 }
 
+// The first `byte` in `data` at or after `from`, or the length where there
+// is none: `find` scans at memchr speed, and `data` is the vector itself,
+// lent (ADR-views-v5 D15).
+fn next(data: Bytes, byte: u8, from: i64) -> i64 {
+	if from >= data.len() {
+		return data.len()
+	}
+	return data.find(byte; from: from) ?? data.len()
+}
+
 fn main() throws {
 	let mut data = io::read() catch {
 		eprintln(f"cannot read standard input: {error}")
 		return
 	}
 	let table = complements()
-	let mut at = 0
-	while at < data.len() && data[at] != '>' as u8 {
-		at = at + 1
-	}
+	let mut at = next(data, '>' as u8, 0)
 	while at < data.len() {
-		while at < data.len() && data[at] != 10 {
-			at = at + 1
-		}
-		let start = at + 1
-		at = start
-		while at < data.len() && data[at] != '>' as u8 {
-			at = at + 1
-		}
+		let start = next(data, 10, at) + 1
+		at = next(data, '>' as u8, start)
 		if start < at {
 			reverse_complement(data, table, start, at - 1)
 		}

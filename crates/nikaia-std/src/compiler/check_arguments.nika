@@ -965,16 +965,19 @@ fn check_arguments[H: CheckHost](
 		// `Array[T]`** (ADR-views-v5 D11, #1209): the parameter is a view of
 		// the run, so a list is lent (`&v`) and a part is one already
 		// (`&v[a..b]`), as a call's result that is a view of a run is
-		// (#1254). A `mut` one is `lent_to_a_mut_parameter`'s below.
+		// (#1254). A `mut` one is `lent_to_a_mut_parameter`'s below. A lent
+		// `Bytes` takes such a run of `u8` too (ADR-views-v5 D15, #1877).
 		if lent
 			&& !found_here.fits(want)
-			&& (hands_a_run(found_here, want) || hands_a_run_view(found_here, want)) {
-				if given_here != null && !found_here.is_a_view() {
-					let value = given_here ?? continue
-					state.facts.lent_args.insert(id_of(value) as i64)
-				}
-				continue
-			}
+			&& (hands_a_run(found_here, want)
+					|| hands_a_run_view(found_here, want)
+					|| hands_bytes(found_here, want)) {
+						if given_here != null && !found_here.is_a_view() {
+							let value = given_here ?? continue
+							state.facts.lent_args.insert(id_of(value) as i64)
+						}
+						continue
+					}
 		// **The compiler writes the `&` at the call** (ADR-views-v5 D1), where the
 		// callee lends this position and the value is not already a view.
 		state.a_clone_handed_to_a_loan(
