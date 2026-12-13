@@ -801,6 +801,13 @@ own driver run:
   labelled `priority`: what the owner wants fixed first, because a user's
   criticism showed it. It starts with reading input that is not UTF-8
   (`io::lines()`, ADR-loop-failure-v2 D8).
+* **Performance lane, `docs/briefs/performance/`** (owner, 2026-12-13): the
+  issues labelled `performance`: where a benchmark row (`benches/game/`,
+  `table.md` on `bench-history`) counts worse than its Rust entry, the cause
+  attributed with callgrind (`docs/measuring.md`) and won back in the compiler
+  or `std`, or in a `speed*.nika` where the program itself costs. It starts
+  with reverse-complement (#3471). Another lane's issue (`yaml`, `priority`,
+  `winnow-grammar`) stays with that lane.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose
