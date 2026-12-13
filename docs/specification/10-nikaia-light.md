@@ -1148,6 +1148,10 @@ compares exactly, with no locale or Unicode folding), and
 `b.text()`, which checks UTF-8 and is
 `NotText` where it fails, and `b.text_lossy()`, an owned copy in which each
 run that is not UTF-8 is U+FFFD. An index outside stops the program, as a list's does.
+**A `Bytes` parameter, lent, takes a `Vec[u8]`, an `Array[u8, N]` or a part of
+either** ([ADR-views-v5](adr/adr-views-v5.md) D11, D15): `f(b: Bytes)` called as
+`f(data)` or `f(data[a..<b])` reads a changeable `data: Vec[u8]` in place, and
+while the call runs the caller cannot change it. A function that keeps its `Bytes` is handed one: `Bytes(v)`.
 **A `Vec[u8]` becomes text without a copy:** `text::from_utf8(v) -> String`
 takes the vector over, checks once that its bytes are UTF-8 and keeps its
 memory as the text; where they are not, it throws `NotText` at the earliest
