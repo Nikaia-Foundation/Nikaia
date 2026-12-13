@@ -7,8 +7,9 @@
 // with its `speed` on both rows, an old `first` row not drawn), and the
 // table of the newest day, both rows of each problem with their tokens and
 // `unsafe` blocks; the yaml suites (#3291) in panels
-// of their own, Nikaia at both overflow-check settings over the fastest Rust
-// program of the row (`checks-on` dashed, `checks-off` solid), and a yaml
+// of their own, Nikaia's default build (`checks-off`: only proved overflow
+// checks dropped) over the fastest Rust program of the row, solid, an old
+// `checks-on` row not drawn, and a yaml
 // section in the columns of `benches/yaml/README.md`; 1BRC (#3292) in a panel
 // of its own, a line per Nikaia program at 1 codegen unit (dashed) and 16
 // (solid) over the fastest Rust program of the setting, never the C++ entry
@@ -64,7 +65,6 @@ fn main() throws {
 		history.push_str(f"{yaml}\tyaml-events\tlarge\tchecks-off\t{day[2]}0000000\t26900000\n")
 		history.push_str(f"{yaml}\tyaml-events\tlarge\tlibyaml\t1200000000\t22500000\n")
 		history.push_str(f"{yaml}\tyaml-events\tlarge\tsaphyr-parser\t1000000000\t20000000\n")
-		history.push_str(f"{yaml}\tyaml-typed\tlarge\tchecks-on\t5037600000\t31900000\n")
 		history.push_str(f"{yaml}\tyaml-typed\tlarge\tchecks-off\t4466200000\t30600000\n")
 		history.push_str(f"{yaml}\tyaml-typed\tlarge\tserde_yaml\t4107700000\t27700000\n")
 		for units in ["1", "16", "16-v3"] {
