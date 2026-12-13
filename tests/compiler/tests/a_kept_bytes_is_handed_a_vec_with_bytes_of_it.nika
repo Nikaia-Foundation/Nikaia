@@ -1,0 +1,12 @@
+// A function that keeps its `Bytes` is not lent a `Vec[u8]`: the call is
+// refused, and the help hands it over with `Bytes(v)` (#1877).
+fn hold(b: Bytes, mut all: Vec[Bytes]) {
+	all.push(b)
+}
+
+fn main() throws {
+	let data: Vec[u8] = [65, 62, 66]
+	let mut all: Vec[Bytes] = []
+	hold(data, all)
+	println(all.len())
+}
