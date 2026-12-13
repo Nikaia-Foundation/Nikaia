@@ -60,6 +60,13 @@ pub(crate) struct ShapeSeen {
     pub(crate) returning: collections::BTreeSet<String>,
 }
 
+pub(crate) fn shape_bound_counts(args: &[FnArg], body: &Block, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, i64> {
+    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: collections::BTreeSet::new(), returning: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: collections::BTreeSet::new() };
+    for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
+    look_block(body, &Look::Bound, false, around, words, &mut seen);
+    seen.bound
+}
+
 pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTreeSet<String>, around: &Around, words: &winnow_grammar::InternerContext) -> BodyShape {
     let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: around.fields.copy_owned(), returning: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: around.returning.copy_owned() };
     for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
