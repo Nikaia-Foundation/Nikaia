@@ -1,0 +1,720 @@
+// `std`'s map table (#3754): hashbrown 0.17.1's `RawTable`, written in Nikaia
+// with `std::raw` inside `unsafe` (ADR-pointers-v1), generic over the element
+// `T` (the map's `(K, V)`). Each lookup takes the key's hash and an equality,
+// each growth a hash of a stored element, as hashbrown's `HashTable` does, so
+// the map chooses the hash and the compare per key type (`hash.nika`) and the
+// table decides only where an element stands.
+//
+// The same 16-byte groups and control bytes (`EMPTY` 0xFF, `DELETED` 0x80,
+// else the hash's top seven bits, the first 16 mirrored at the end),
+// triangular probing, the bucket counts of `capacity_to_buckets`, the 7/8
+// load, erase by hashbrown's rule, growth, the in-place rehash of tombstones,
+// `shrink_to`, `clone` and iteration in bucket order: a map iterates in the
+// order hashbrown's did. Ported from `benches/map/reference.nika`.
+//
+// The table allocates outside every block, with `raw::alloc` (`place::Outside`
+// of ADR-327 D19); a map in the block is #3587. `map.rs` keeps the Rust glue:
+// the borrows it hands out of a slot, the drop, the iterators' traits.
+use std::raw
+use std::simd
+
+/// The control byte of a full bucket: the hash's top seven bits.
+@inline(always)
+fn tag_of(hash: u64) -> u8 sync {
+	return (hash >> 57) as u8
+}
+
+/// How many items a table of `mask + 1` buckets holds: all but one below
+/// eight buckets, else seven in eight (`bucket_mask_to_capacity`).
+@inline(always)
+fn capacity_of(mask: i64) -> i64 sync {
+	if mask < 8 {
+		return mask
+	}
+	return ((mask + 1) / 8) * 7
+}
+
+/// The buckets for `cap` items, `cap` at least 1 (`capacity_to_buckets`):
+/// below 15 items 4, 8 or 16 buckets, at least as many as hashbrown asks for
+/// a slot of `size` bytes (14 items of one byte, 7 of two or three, else 3);
+/// else the next power of two of 8/7 of it. 0 where that passes the largest
+/// table.
+fn buckets_for(cap: i64, size: i64) -> i64 sync {
+	if cap < 15 {
+		let least = if size < 2 { 14 } else if size < 4 { 7 } else { 3 }
+		let at_least = if cap < least { least } else { cap }
+		if at_least < 4 {
+			return 4
+		}
+		if at_least < 8 {
+			return 8
+		}
+		return 16
+	}
+	if cap > 137_438_953_472 {
+		return 0
+	}
+	let wanted = cap * 8 / 7
+	let mut buckets = 1
+	while buckets < wanted {
+		buckets *= 2
+	}
+	return buckets
+}
+
+/// `element`'s hash by `hasher`.
+@inline(always)
+fn hash_with[T](hasher: fn(ref T) -> u64 sync, element: ref T) -> u64 sync {
+	return hasher(element)
+}
+
+/// A table of `T` elements in one region of raw memory, as hashbrown's
+/// `TableLayout` lays it out: `mask + 1` slots, then the `mask + 17` control
+/// bytes. `end` is where the slots end and the control bytes start, kept as
+/// hashbrown keeps `ctrl`; bucket `i`'s slot is the `i + 1`-th before it, and
+/// holds an element exactly where control byte `i` is below 0x80. It is never
+/// null: the empty table points at one static group of `EMPTY` bytes
+/// (ADR-pointers-v1 D17), with `mask` and `growth_left` 0, so a lookup finds
+/// nothing there and the first insert finds no room and grows; nothing reads
+/// a slot of it, writes it or frees it.
+///
+/// It has no cleanup of its own: `map.rs` drops a map's table with `free`.
+///
+/// Each method reads `end` into a local once, `slots`, and its control bytes
+/// as `control`, and hands those to the helpers, as the reference does: a
+/// write through a pointer read from a field is a change of `self` to the
+/// prover. The reference's rules (`0 <= mask < 2^40`, `0 <= items <=
+/// mask + 1`, which prove its indexes) are not written yet: a call of the
+/// `hasher` in `resize` and `rehash_in_place` drops every field of `self` for
+/// the prover, so no rule holds past it (#3754's report).
+pub struct MapTable[T] {
+	end: raw::PointerMut[T],
+	mask: i64,
+	items: i64,
+	growth_left: i64,
+}
+
+/// hashbrown's empty singleton, `Group::static_empty`: no region, the control
+/// bytes one static group of `EMPTY`, 17 of them as a table of one bucket
+/// reads `mask + 17`.
+@inline
+pub fn map_table_new[T]() -> MapTable[T] sync {
+	let end = unsafe { raw::static_bytes(0xFF, 17).writing().cast[T]() }
+	return MapTable { end, mask: 0, items: 0, growth_left: 0 }
+}
+
+/// An empty table with room for `cap` items, the empty singleton for none
+/// (`fallible_with_capacity`).
+pub fn map_table_with_capacity[T](cap: i64) -> MapTable[T] sync {
+	if cap < 1 {
+		return map_table_new()
+	}
+	let table: MapTable[T] = table_of(buckets_for(cap, raw::size_of[T]()))
+	// hashbrown's `capacity_overflow` and `handle_alloc_error`.
+	if table.is_empty_singleton() {
+		panic("the map's table cannot grow: no memory for it")
+	}
+	return table
+}
+
+/// An empty table of `buckets` buckets: the slots, not written, and after
+/// them the control bytes, all `EMPTY`, in one allocation (ADR-pointers-v1
+/// D16). The region is counted in slots, the control bytes rounded up to
+/// whole ones; a slot of no size has a region of control bytes alone. The
+/// empty singleton where no memory was had.
+fn table_of[T](buckets: i64) -> MapTable[T] sync {
+	if buckets < 1 || buckets > 1_099_511_627_776 {
+		return map_table_new()
+	}
+	let slot = raw::size_of[T]()
+	let end: raw::PointerMut[T] = if slot == 0 {
+		let bytes: raw::PointerMut[u8]? = unsafe { raw::alloc(buckets + 16) }
+		let base = bytes ?? return map_table_new()
+		unsafe { base.cast[T]() }
+	} else {
+		let room = buckets + (buckets + 16 + slot - 1) / slot
+		let slots: raw::PointerMut[T]? = unsafe { raw::alloc(room) }
+		let base = slots ?? return map_table_new()
+		unsafe { base.offset(buckets) }
+	}
+	unsafe {
+		let mut control = end.cast[u8]()[0..<buckets + 16]
+		control.fill(0xFF)
+	}
+	return MapTable { end, mask: buckets - 1, items: 0, growth_left: capacity_of(buckets - 1) }
+}
+
+impl MapTable[T] {
+	/// The number of elements.
+	@inline(always)
+	pub fn len(ref self) -> i64 sync {
+		return self.items
+	}
+
+	/// How many elements fit without growing: hashbrown's `capacity`.
+	@inline(always)
+	pub fn capacity(ref self) -> i64 sync {
+		return self.items + self.growth_left
+	}
+
+	/// **The bytes this table's region takes** (ADR-327 D9), exactly, so a
+	/// map handed over moves its whole weight and leaves nothing behind on
+	/// the giver: what `table_of` asked `raw::alloc` for, the slots and the
+	/// control bytes in whole slots (in bytes for a slot of no size), and the
+	/// header `raw::alloc` writes before them, two words or the alignment if
+	/// larger (`raw.rs`, `header`). 0 for the empty singleton.
+	pub fn allocation_size(ref self) -> i64 sync {
+		if self.is_empty_singleton() {
+			return 0
+		}
+		let buckets = self.mask + 1
+		let slot = raw::size_of[T]()
+		if slot == 0 {
+			return 16 + buckets + 16
+		}
+		let header = if raw::align_of[T]() > 16 { raw::align_of[T]() } else { 16 }
+		return header + (buckets + (buckets + 16 + slot - 1) / slot) * slot
+	}
+
+	/// Whether this is the empty singleton, whose control bytes are the
+	/// static group: hashbrown's `is_empty_singleton`. Every table with a
+	/// region has at least 4 buckets.
+	@inline(always)
+	fn is_empty_singleton(ref self) -> bool sync {
+		return self.mask == 0
+	}
+
+	/// Bucket `i`'s slot, for `map.rs`.
+	@inline(always)
+	pub fn bucket(ref self, i: i64) -> raw::PointerMut[T] sync {
+		let slots = self.end
+		return self.slot(slots, i)
+	}
+
+	/// Bucket `i`'s slot, of `slots`, the control bytes' address as a slot's:
+	/// the slots run backward from there, as hashbrown's `bucket(i)` counts
+	/// them, so slot `mask` is the region's start.
+	@inline(always)
+	fn slot(ref self, slots: raw::PointerMut[T], i: i64) -> raw::PointerMut[T] sync {
+		unsafe {
+			return slots.offset(-1 - i)
+		}
+	}
+
+	/// The control byte of bucket `i` and its mirror among the last 16.
+	@inline(always)
+	fn set_ctrl(mut self, control: raw::PointerMut[u8], i: i64, tag: u8) sync {
+		unsafe {
+			let mut ctrl = control[0..<self.mask + 17]
+			ctrl[i] = tag
+			ctrl[((i - 16) & self.mask) + 16] = tag
+		}
+	}
+
+	/// The first bucket of a group that is empty or deleted, from the hash's
+	/// probe (`find_insert_index`).
+	fn insert_index(ref self, control: raw::PointerMut[u8], hash: u64) -> i64 sync {
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			while true {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
+				let bit = group.ge(simd::splat(0x80)).first()
+				if bit != null {
+					return self.fixed(control, (pos + (bit ?? 0)) & self.mask)
+				}
+				stride = (stride + 16) & self.mask
+				pos = (pos + stride) & self.mask
+			}
+		}
+	}
+
+	/// In a table smaller than a group, a free bucket found may be a mirror
+	/// of a full one; then the first free one of group 0
+	/// (`fix_insert_index`).
+	@inline(always)
+	fn fixed(ref self, control: raw::PointerMut[u8], index: i64) -> i64 sync {
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			if ctrl[index] < 0x80 {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, 0)
+				return group.ge(simd::splat(0x80)).first() ?? 0
+			}
+		}
+		return index
+	}
+
+	/// The bucket holding the element `eq` says yes to, or nothing: hashbrown's
+	/// `find_inner`.
+	@inline(always)
+	pub fn find(ref self, hash: u64, eq: fn(ref T) -> bool sync) -> i64? sync {
+		let tag = tag_of(hash)
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			while true {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
+				for bit in group.eq(simd::splat(tag)).positions() {
+					let index = (pos + bit) & self.mask
+					if eq(self.slot(slots, index)[0]) {
+						return index
+					}
+				}
+				if group.eq(simd::splat(0xFF)).any() {
+					return null
+				}
+				stride = (stride + 16) & self.mask
+				pos = (pos + stride) & self.mask
+			}
+		}
+	}
+
+	/// `(true, the bucket holding the element eq says yes to)`, or `(false,
+	/// the bucket to insert it in)`, after making room for one more:
+	/// hashbrown's `find_or_find_insert_index`, whose `Ok` and `Err` the pair
+	/// is, as `HashTable::entry` calls it.
+	@inline(always)
+	pub fn find_or_insert_index(
+		mut self,
+		hash: u64,
+		eq: fn(ref T) -> bool sync,
+		hasher: fn(ref T) -> u64 sync,
+	) -> (bool, i64) sync {
+		self.reserve(1, hasher)
+		let tag = tag_of(hash)
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		let mut insert = -1
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			while true {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
+				for bit in group.eq(simd::splat(tag)).positions() {
+					let index = (pos + bit) & self.mask
+					if eq(self.slot(slots, index)[0]) {
+						return (true, index)
+					}
+				}
+				if insert < 0 {
+					let bit = group.ge(simd::splat(0x80)).first()
+					if bit != null {
+						insert = (pos + (bit ?? 0)) & self.mask
+					}
+				}
+				if insert >= 0 && group.eq(simd::splat(0xFF)).any() {
+					return (false, self.fixed(control, insert))
+				}
+				stride = (stride + 16) & self.mask
+				pos = (pos + stride) & self.mask
+			}
+		}
+	}
+
+	/// `value` put in bucket `index`, which `find_or_insert_index` found
+	/// free: hashbrown's `insert_tagged_at_index` and
+	/// `record_item_insert_at`.
+	@inline(always)
+	pub fn insert_at(mut self, hash: u64, index: i64, keep value: T) sync {
+		// A free bucket was found, so there are fewer items than buckets:
+		// the test never leaves, and says so to the prover.
+		if self.items > self.mask || index < 0 || index > self.mask {
+			return
+		}
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		let was = unsafe { control[0..<self.mask + 17][index] }
+		if was == 0xFF {
+			self.growth_left -= 1
+		}
+		self.items += 1
+		self.set_ctrl(control, index, tag_of(hash))
+		unsafe {
+			self.slot(slots, index).write(value)
+		}
+	}
+
+	/// `value`, which the table does not hold, put in; its bucket
+	/// (hashbrown's `insert`, which `HashTable::insert_unique` calls). Room is
+	/// made only where the bucket found is empty and none is left.
+	@inline(always)
+	pub fn insert(mut self, hash: u64, keep value: T, hasher: fn(ref T) -> u64 sync) -> i64 sync {
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		let mut index = self.insert_index(control, hash)
+		let was = unsafe { control[0..<self.mask + 17][index] }
+		if self.growth_left == 0 && was == 0xFF {
+			self.reserve(1, hasher)
+			let grown = self.end
+			index = self.insert_index(unsafe { grown.cast[u8]() }, hash)
+		}
+		self.insert_at(hash, index, value)
+		return index
+	}
+
+	/// The element of bucket `index` taken out by hashbrown's `erase`:
+	/// `EMPTY` where no probe can have passed the bucket while its group was
+	/// full, else `DELETED`. `index` holds an element, so the table is not
+	/// empty: the `null` never comes.
+	pub fn remove_at(mut self, index: i64) -> T? sync {
+		if self.items < 1 {
+			return null
+		}
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		self.items -= 1
+		let (leading, trailing) = unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			let before: simd::Fixed[u8, 16] = simd::load(ctrl, (index - 16) & self.mask)
+			let after: simd::Fixed[u8, 16] = simd::load(ctrl, index)
+			let empty_before = before.eq(simd::splat(0xFF)).last()
+			let empty_after = after.eq(simd::splat(0xFF)).first()
+			(if empty_before == null { 16 } else { 15 - (empty_before ?? 0) }, empty_after ?? 16)
+		}
+		if leading + trailing >= 16 {
+			self.set_ctrl(control, index, 0x80)
+		} else {
+			self.growth_left += 1
+			self.set_ctrl(control, index, 0xFF)
+		}
+		return unsafe { self.slot(slots, index).read() }
+	}
+
+	/// The element of bucket `index` moved out, its control byte left as it
+	/// is: for a walk that empties the table after (`RawIntoIter`,
+	/// `RawDrain`). `index` holds an element.
+	@inline(always)
+	pub fn move_out(ref self, index: i64) -> T sync {
+		let slots = self.end
+		return unsafe { self.slot(slots, index).read() }
+	}
+
+	/// Room for `additional` more (hashbrown's `reserve`).
+	@inline(always)
+	pub fn reserve(mut self, additional: i64, hasher: fn(ref T) -> u64 sync) sync {
+		if additional > self.growth_left {
+			self.reserve_rehash(additional, hasher)
+		}
+	}
+
+	/// An in-place rehash where half the capacity would do, else a table
+	/// large enough (`reserve_rehash_inner`).
+	fn reserve_rehash(mut self, additional: i64, hasher: fn(ref T) -> u64 sync) sync {
+		let wanted = self.items + additional
+		let full = capacity_of(self.mask)
+		if wanted <= full / 2 {
+			self.rehash_in_place(hasher)
+			return
+		}
+		self.resize(if wanted > full + 1 { wanted } else { full + 1 }, hasher)
+	}
+
+	/// Every element moved into a table for `cap` items (`resize_inner`), in
+	/// bucket order, the full buckets walked a group at a time where they
+	/// stand, and the old region given back.
+	fn resize(mut self, cap: i64, hasher: fn(ref T) -> u64 sync) sync {
+		let mut grown: MapTable[T] = map_table_with_capacity(cap)
+		// No memory was had, or more was asked than any table holds: a map
+		// that cannot take the entry handed to it stops, as hashbrown's
+		// `capacity_overflow` and `handle_alloc_error` do.
+		if grown.is_empty_singleton() {
+			panic("the map's table cannot grow: no memory for it")
+		}
+		let into = grown.end
+		let into_ctrl = unsafe { into.cast[u8]() }
+		// The caller asks for room for more than the table holds: the test
+		// never leaves, and says so to the prover.
+		let mask = grown.mask
+		if mask + 1 < self.items {
+			unsafe {
+				raw::free(grown.slot(into, mask))
+			}
+			return
+		}
+		// The static group is not freed.
+		if !self.is_empty_singleton() {
+			let old = self.end
+			let old_ctrl = unsafe { old.cast[u8]() }
+			let buckets = self.mask + 1
+			unsafe {
+				let ctrl = old_ctrl[0..<self.mask + 17]
+				let mut at = 0
+				while at < buckets {
+					let group: simd::Fixed[u8, 16] = simd::load(ctrl, at)
+					for bit in group.lt(simd::splat(0x80)).positions() {
+						let i = at + bit
+						if i < buckets {
+							let element = self.slot(old, i).read()
+							let hash = hash_with(hasher, element)
+							let index = grown.insert_index(into_ctrl, hash)
+							grown.set_ctrl(into_ctrl, index, tag_of(hash))
+							grown.slot(into, index).write(element)
+						}
+					}
+					at += 16
+				}
+				raw::free(self.slot(old, self.mask))
+			}
+		}
+		self.end = grown.end
+		self.mask = mask
+		self.growth_left = capacity_of(mask) - self.items
+	}
+
+	/// The tombstones cleared without growing (`rehash_in_place`): every
+	/// full bucket marked `DELETED`, every special one `EMPTY`, then each
+	/// `DELETED` one put where its probe now finds room first.
+	fn rehash_in_place(mut self, hasher: fn(ref T) -> u64 sync) sync {
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		let buckets = self.mask + 1
+		unsafe {
+			let mut ctrl = control[0..<self.mask + 17]
+			let mut i = 0
+			while i < buckets {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, i)
+				let special = group.ge(simd::splat(0x80))
+				let empty: simd::Fixed[u8, 16] = simd::splat(0xFF)
+				let deleted: simd::Fixed[u8, 16] = simd::splat(0x80)
+				simd::store(ctrl, i, simd::select(special, empty, deleted))
+				i += 16
+			}
+			if buckets < 16 {
+				for j in 0..<buckets {
+					ctrl[j + 16] = ctrl[j]
+				}
+			} else {
+				for j in 0..<16 {
+					ctrl[buckets + j] = ctrl[j]
+				}
+			}
+		}
+		for at in 0..<buckets {
+			let marked = unsafe { control[0..<self.mask + 17][at] == 0x80 }
+			if !marked {
+				continue
+			}
+			let mut settled = false
+			while !settled {
+				let hash = unsafe { hash_with(hasher, self.slot(slots, at)[0]) }
+				let index = self.insert_index(control, hash)
+				let probe = (hash & (self.mask as u64)) as i64
+				if ((at - probe) & self.mask) / 16 == ((index - probe) & self.mask) / 16 {
+					self.set_ctrl(control, at, tag_of(hash))
+					settled = true
+				} else {
+					let previous = unsafe { control[0..<self.mask + 17][index] }
+					self.set_ctrl(control, index, tag_of(hash))
+					if previous == 0xFF {
+						self.set_ctrl(control, at, 0xFF)
+						unsafe {
+							self.slot(slots, index).write(self.slot(slots, at).read())
+						}
+						settled = true
+					} else {
+						unsafe {
+							let element = self.slot(slots, at).read()
+							self.slot(slots, at).write(self.slot(slots, index).read())
+							self.slot(slots, index).write(element)
+						}
+					}
+				}
+			}
+		}
+		self.growth_left = capacity_of(self.mask) - self.items
+	}
+
+	/// As little room as `min_size` items, and the items there are, need
+	/// (hashbrown's `shrink_to`): none, the empty singleton; fewer buckets, a
+	/// new table.
+	pub fn shrink_to(mut self, min_size: i64, hasher: fn(ref T) -> u64 sync) sync {
+		let least = if self.items > min_size { self.items } else { min_size }
+		if least < 1 {
+			self.free()
+			return
+		}
+		let buckets = buckets_for(least, raw::size_of[T]())
+		if buckets < 1 || buckets >= self.mask + 1 {
+			return
+		}
+		if self.items == 0 {
+			let fresh: MapTable[T] = map_table_with_capacity(least)
+			self.free_no_drop()
+			self.end = fresh.end
+			self.mask = fresh.mask
+			self.growth_left = fresh.growth_left
+			return
+		}
+		self.resize(least, hasher)
+	}
+
+	/// Every element dropped, the room kept (hashbrown's `clear`).
+	pub fn clear(mut self) sync {
+		if self.items == 0 {
+			return
+		}
+		self.drop_elements()
+		self.clear_no_drop()
+	}
+
+	/// Every control byte `EMPTY`, the elements left where they are, for
+	/// whoever moved them out (`clear_no_drop`).
+	pub fn clear_no_drop(mut self) sync {
+		self.items = 0
+		self.growth_left = capacity_of(self.mask)
+		if !self.is_empty_singleton() {
+			let slots = self.end
+			unsafe {
+				let mut control = slots.cast[u8]()[0..<self.mask + 17]
+				control.fill(0xFF)
+			}
+		}
+	}
+
+	/// Each element dropped where it stands, in bucket order
+	/// (`drop_elements`); the control bytes left as they are.
+	fn drop_elements(ref self) sync {
+		if self.items == 0 {
+			return
+		}
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		let buckets = self.mask + 1
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			let mut at = 0
+			while at < buckets {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, at)
+				for bit in group.lt(simd::splat(0x80)).positions() {
+					if at + bit < buckets {
+						self.slot(slots, at + bit).read()
+					}
+				}
+				at += 16
+			}
+		}
+	}
+
+	/// Every element dropped and the region given back, leaving the empty
+	/// singleton: what dropping a map does (`drop_inner_table`).
+	pub fn free(mut self) sync {
+		self.drop_elements()
+		self.free_no_drop()
+	}
+
+	/// The region given back, its elements moved out before, leaving the
+	/// empty singleton (`free_buckets`).
+	pub fn free_no_drop(mut self) sync {
+		if !self.is_empty_singleton() {
+			let slots = self.end
+			unsafe {
+				raw::free(self.slot(slots, self.mask))
+			}
+		}
+		let empty: MapTable[T] = map_table_new()
+		self.end = empty.end
+		self.mask = 0
+		self.items = 0
+		self.growth_left = 0
+	}
+
+	/// A walk of the full buckets in bucket order: hashbrown's `RawIter`.
+	@inline(always)
+	pub fn cursor(ref self) -> MapCursor sync {
+		let slots = self.end
+		return MapCursor {
+			control: unsafe { slots.cast[u8]() },
+			mask: self.mask,
+			at: 0,
+			left: self.items,
+		}
+	}
+}
+
+impl MapTable[T: Clone] {
+	/// A table of the same buckets, control bytes and room, each element
+	/// cloned into the bucket it stands in (`clone`, `clone_from_impl`); the
+	/// empty singleton for the empty singleton.
+	pub fn copy(ref self) -> MapTable[T] sync {
+		if self.is_empty_singleton() {
+			return map_table_new()
+		}
+		let mut copy: MapTable[T] = table_of(self.mask + 1)
+		if copy.mask != self.mask || copy.mask + 1 < self.items {
+			panic("the map's table cannot be copied: no memory for it")
+		}
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		let into = copy.end
+		unsafe {
+			let from = control[0..<self.mask + 17]
+			let mut to = into.cast[u8]()[0..<self.mask + 17]
+			to[0..<self.mask + 17] = from
+		}
+		let buckets = self.mask + 1
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			let mut at = 0
+			while at < buckets {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, at)
+				for bit in group.lt(simd::splat(0x80)).positions() {
+					if at + bit < buckets {
+						copy.slot(into, at + bit).write(self.slot(slots, at + bit)[0].clone())
+					}
+				}
+				at += 16
+			}
+		}
+		copy.items = self.items
+		copy.growth_left = self.growth_left
+		return copy
+	}
+}
+
+/// Where a walk of a table's full buckets stands: the next bucket to look at
+/// and how many full ones are left (hashbrown's `RawIter`, its `items`).
+pub struct MapCursor {
+	control: raw::PointerMut[u8],
+	mask: i64,
+	at: i64,
+	left: i64,
+}
+
+impl MapCursor {
+	/// The next full bucket, in bucket order, or nothing: the first byte
+	/// below 0x80 of the group from `at`. While one is left it stands below
+	/// `mask + 1`, so a group read past the last bucket finds it before any
+	/// mirror.
+	@inline(always)
+	pub fn next(mut self) -> i64? sync {
+		if self.left < 1 {
+			return null
+		}
+		unsafe {
+			let ctrl = self.control[0..<self.mask + 17]
+			while self.at <= self.mask {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, self.at)
+				let bit = group.lt(simd::splat(0x80)).first()
+				if bit != null {
+					let index = self.at + (bit ?? 0)
+					self.at = index + 1
+					self.left -= 1
+					return index
+				}
+				self.at += 16
+			}
+		}
+		return null
+	}
+
+	/// How many full buckets are left.
+	@inline(always)
+	pub fn left(ref self) -> i64 sync {
+		return self.left
+	}
+}

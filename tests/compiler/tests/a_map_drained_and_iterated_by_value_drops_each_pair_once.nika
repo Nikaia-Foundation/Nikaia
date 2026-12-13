@@ -1,0 +1,43 @@
+// `std`'s map on its own table (#3754): each value is dropped exactly once,
+// whether the map is iterated by value, cleared, has an entry replaced or
+// removed, or ends. A value whose cleanup prints shows each drop.
+use std::collections
+
+struct Loud {
+	n: i64,
+}
+
+impl Drop for Loud {
+	fn drop(mut self) {
+		println(f"drop {self.n}") catch { }
+	}
+}
+
+fn filled(from: i64, count: i64) -> collections::HashMap[i64, Loud] {
+	let mut m: collections::HashMap[i64, Loud] = collections::HashMap()
+	for i in from..<from + count {
+		m.insert(i, Loud { n: i })
+	}
+	return m
+}
+
+fn main() throws {
+	println("by value:")
+	let mut seen: Vec[i64] = []
+	for (k, v) in filled(0, 5) {
+		seen.push(k + v.n * 0)
+	}
+	seen.sort()
+	println(f"seen {seen.len()}")
+	println("replaced:")
+	let mut m = filled(10, 3)
+	m.insert(11, Loud { n: 111 })
+	println("removed:")
+	m.remove(10)
+	println("cleared:")
+	m.clear()
+	println(f"{m.len()} left")
+	println("ended:")
+	let ending = filled(20, 3)
+	println(f"{ending.len()} entries")
+}
