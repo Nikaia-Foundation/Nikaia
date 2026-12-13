@@ -1,0 +1,53 @@
+// ADR-threads-v2 D9 (#3711): a program links only the runtime parts its `main`
+// reaches. The generated `main` installs the I/O threads, admission and the
+// pool only where the ledger's `reaches` names a part, and `std` reaches them
+// only through what was installed, so the linker drops the rest with the
+// dynamic imports it needs. A file reader with no task imports no
+// `pthread_create`, no `eventfd` and no `opendir`, and still reads its file
+// (on its own thread, ADR-263 D1); a program with a task installs the parts
+// and imports the thread start. Both build against the same `nikaia-std`: no
+// feature tells them apart. Before, every program imported all three.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.len() > 0 { return exe }
+    return "target/fast/nikaia"
+}
+
+fn imported(dir: ref String, name: ref String, symbol: ref String) -> String throws {
+    let found = process::run("sh", ["-c", f"nm -D --undefined-only {dir}/{name}/target/nikaia/bin/{name} | grep -c '{symbol}@'"])
+    return found.stdout.trim().clone()
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let dir = tmp.path().to_text()
+    process::run("mkdir", ["-p", f"{dir}/calm/src", f"{dir}/busy/src"])
+    fs::write("calm/nikaia.toml", tmp, "[package]\nname = \"calm\"\nversion = \"0.1.0\"\n")
+    fs::write("calm/src/main.nika", tmp, "use std::fs\n\nfn main() throws {\n\tlet text = fs::read_to_string(\"nikaia.toml\", fs::Root::Anywhere)\n\tprintln(text.len())\n}\n")
+    fs::write("busy/nikaia.toml", tmp, "[package]\nname = \"busy\"\nversion = \"0.1.0\"\n")
+    fs::write("busy/src/main.nika", tmp, "use std::fs\n\nfn size(path: ref String) -> i64 throws {\n\treturn fs::read_to_string(path, fs::Root::Anywhere)?.len() as i64\n}\n\nfn main() throws {\n\tlet p = (async size(\"nikaia.toml\"), async size(\"nikaia.toml\"))\n\tprintln(p.0 + p.1)\n}\n")
+    for name in ["calm", "busy"] {
+        let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: f"{dir}/{name}")
+        if built.code != 0 {
+            println(built.stdout)
+        }
+        let ran = process::run(f"{dir}/{name}/target/nikaia/bin/{name}", []; dir: f"{dir}/{name}")
+        print(f"{name}: {ran.stdout}")
+        for symbol in ["pthread_create", "eventfd", "opendir"] {
+            println(f"{name} imports {symbol}: {imported(dir, name, symbol)}")
+        }
+    }
+    let calm = fs::read_to_string("calm/target/nikaia/build/calm/Cargo.toml", tmp)
+    let busy = fs::read_to_string("busy/target/nikaia/build/busy/Cargo.toml", tmp)
+    let mut same = true
+    for line in calm.lines() {
+        if line.starts_with("nikaia-std") && !busy.contains(line) {
+            same = false
+        }
+    }
+    println(f"one nikaia-std for both: {same}")
+}

@@ -8,6 +8,18 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1742] — 2026-12-13
+
+**A lent Bytes parameter takes a Vec[u8], an Array[u8, N] or a cut of either (#1877)**
+- A lent `Bytes` takes a `Vec[u8]`, an `Array[u8, N]` or a part of either: `find(data)` searches a changeable vector at memchr speed with nothing written at the call (ADR-views-v5 D15); reverse-complement speed.nika drops from 203.5M to 79.1M instructions.
+
+## [0.0.1741] — 2026-12-13
+
+**Builders' changes (#3726, #3727)**
+- within: on stdin reads, connect, accept, write and Child::wait | io::read_line, read, read_to_string, read_exact and io::Stream::read, net::connect, Listener::accept, Connection::write, net::Stream::read and process::Child::wait take within: d and throw task::TimedOut when d runs out (ADR-external-waits-v1); a write that runs out closes its connection, a wait that runs out leaves the child to kill.
+- A catch handler's plain value beside a call that returns T? is the value that is set (Some), from a block, a match or an if; an integer handler beside text is refused with NK1103, and a bare pattern of a variant that carries parts (io::IoError::NotText) with NK1253, instead of an internal compiler error.
+- A `catch` over several errors whose `else` arm passes the rest on with `throw error` now compiles in a function that throws one error type.
+
 ## [0.0.1740] — 2026-12-13
 
 **Builders' changes (#3708)**
