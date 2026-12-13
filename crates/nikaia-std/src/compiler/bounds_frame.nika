@@ -564,8 +564,8 @@ fn frame_onto(path: ref String, receiver: ref String?, handed: ref Vec[String?])
 
 /// The path part of a frame's entry: the list of an element's place.
 fn frame_list(entry: ref String) -> String {
-	let pieces: Vec[ref String] = entry.split("|").collect()
-	return pieces[0].clone()
+	// The first piece alone: the others are not collected.
+	return (entry.split("|").next() ?? "").clone()
 }
 
 /// **Whether a frame writes anything from `root`** (`#self`, `#0`, ...).
