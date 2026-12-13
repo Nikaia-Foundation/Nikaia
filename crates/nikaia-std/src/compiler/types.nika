@@ -96,7 +96,7 @@ pub fn types_checked(
 		here.extend(generic_names(names, items[k].node))
 		here.extend(impl_parameters[k].clone())
 		bounds_of(names, items[k].node, traits, items[k].span, found)
-		item_types(names, items[k].node, here, plain, views, "", items[k].span, found)
+		item_types(names, items[k].node, here, plain, views, own, "", items[k].span, found)
 		inherent_at_home(names, items[k].node, library, declared, items[k].span, found)
 	}
 	return found
@@ -369,6 +369,7 @@ fn item_types(
 	known: ref collections::BTreeSet[String],
 	plain: ref collections::BTreeSet[String],
 	views: ref collections::BTreeSet[String],
+	own: ref Ledger,
 	owner: String,
 	span: ref Span,
 	mut out: Vec[Finding],
@@ -397,6 +398,16 @@ fn item_types(
 						names.resolve(arg.name).clone(),
 						out,
 					)
+					// **`ref` may change what the function keeps** (#3338): where
+					// its own contract keeps the parameter or hands back a view
+					// into it, the inferred keep of the `String` form can differ
+					// (`NK1102` asks for `ref` there), so `NK1261` cannot say the
+					// `ref` changes nothing, and stays silent.
+					let word = names.resolve(arg.name).clone()
+					if ref_may_change_the_keep(own, key, word) {
+						at += 1
+						continue
+					}
 					types_text_by_ref(
 						names,
 						arg.ty,
@@ -592,7 +603,7 @@ fn item_types(
 			for method in methods {
 				let mut here = known.clone()
 				here.extend(generic_names(names, method.node))
-				item_types(names, method.node, here, plain, views, prefix, method.span, out)
+				item_types(names, method.node, here, plain, views, own, prefix, method.span, out)
 			}
 		}
 		// **A rule's value is read as a function's parameter is**
@@ -802,6 +813,16 @@ fn types_text_by_ref_maybe(
 	mut out: Vec[Finding],
 ) {
 	types_text_by_ref(names, ty ?? return, position, views, key, span, at, word, out)
+}
+
+// **Whether `ref` on a text parameter may change the inferred keep** (#3338,
+// decided 2026-12-13): the function's own contract keeps `parameter`, or its
+// result points into it. `NK1261` says `ref` changes nothing, so it fires
+// only where that is certain from the contract; it may warn less often than
+// it could, never wrongly.
+fn ref_may_change_the_keep(own: ref Ledger, key: ref String, parameter: ref String) -> bool {
+	let contract = own.functions.get(key) ?? return false
+	return contract.keeps.contains(parameter) || points_into(contract, parameter)
 }
 
 // The program's enums whose variants hold nothing: words by their kind too.
