@@ -535,6 +535,19 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         tree::comptime_value_fn_names(&unit.program.items, &unit.interner)
     }
 
+    fn unit_pieces(&self, unit: i64) -> Vec<tree::ComptimePiece> {
+        let held = self.units.borrow();
+        let unit = &held[unit as usize];
+        tree::comptime_pieces(&unit.program.items, &unit.interner)
+    }
+
+    fn keep_items(&self, unit: i64, kept: &[bool]) {
+        tree::comptime_items_kept(
+            &mut self.units.borrow_mut()[unit as usize].program.items,
+            kept,
+        );
+    }
+
     fn unit_package(&self, unit: i64) -> Option<String> {
         self.units.borrow()[unit as usize].package.clone()
     }

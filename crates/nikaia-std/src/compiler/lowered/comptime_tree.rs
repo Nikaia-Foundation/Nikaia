@@ -311,6 +311,593 @@ pub fn comptime_value_fn_names(items: &[Spanned<Item>], words: &winnow_grammar::
     named
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ComptimePiece {
+    pub names: Vec<String>,
+    pub owner: String,
+    pub reads: collections::BTreeSet<String>,
+}
+
+pub fn comptime_pieces(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> Vec<ComptimePiece> {
+    let mut out: Vec<ComptimePiece> = vec![];
+    out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push(comptime_piece(item, words)); }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn comptime_reach_kept(pieces: &[Vec<ComptimePiece>]) -> Vec<Vec<bool>> {
+    let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for unit in pieces.iter() { for piece in unit.iter() { for name in piece.names.iter() { declared.insert(nikaia_std::block::Text::from(name.to_string())); } } }
+    let mut reached: collections::BTreeSet<nikaia_std::either_text::EitherText<'_>> = collections::BTreeSet::new();
+    reached.insert(VALUE_FN.into_either());
+    reached.insert("main".into_either());
+    let mut kept: Vec<Vec<bool>> = vec![];
+    kept.reserve(pieces.iter().size_hint().0); for unit in pieces.iter() {
+        let mut marks: Vec<bool> = vec![];
+        marks.reserve(unit.iter().size_hint().0); for _ in unit.iter() { marks.push(false); }
+        kept.push(marks);
+    }
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for at in 0..pieces.len() as i64 {
+            for piece_at in 0..(*unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }).len() as i64 {
+                if *nikaia_std::index::get(unsafe { nikaia_std::proven::read(&kept, (at) as usize) }, (piece_at) as usize) { continue; }
+                let piece = nikaia_std::index::get(unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }, (piece_at) as usize);
+                let reaches = match piece.owner.is_empty() {
+                    false => reached.contains(nikaia_std::index::as_text(&piece.owner)) || !declared.contains(nikaia_std::index::as_text(&piece.owner)),
+                    true => piece.names.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match piece.names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { reached.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+                };
+                if reaches {
+                    { let __nikaia_stored = true; nikaia_std::index::set(&mut (*unsafe { nikaia_std::proven::slot(&mut kept, (at) as usize) }), (piece_at) as usize, __nikaia_stored); }
+                    grew = true;
+                    for name in piece.reads.iter() { reached.insert(nikaia_std::block::Text::from(name.to_string()).into_either()); }
+                }
+            }
+        }
+    }
+    kept
+}
+
+pub fn comptime_items_kept(items: &mut Vec<Spanned<Item>>, kept: &[bool]) {
+    let mut left: Vec<Spanned<Item>> = vec![];
+    let mut at: i64 = 0;
+    for item in items.drain(..) {
+        if *nikaia_std::index::get(&kept, (at) as usize) { left.push(item); }
+        at += 1;
+    }
+    items.extend(left);
+}
+
+pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::InternerContext) -> ComptimePiece {
+    #[allow(unused_mut)] let mut names: Vec<String> = vec![];
+    let mut owner: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    let mut reads: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    comptime_reach_attributes(words, &item.attributes, &mut reads);
+    match &item.node {
+        Item::Fn { name, .. } => {
+            let name = *name;
+            match name {
+                None => { },
+                Some(name) => { names.push(nikaia_std::block::Text::from(words.resolve(name).to_string())); },
+            }
+            comptime_reach_fn(words, &item.node, &mut reads);
+        },
+        Item::Enum { name, variants, .. } => {
+            let name = *name;
+            names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            names.reserve(variants.iter().size_hint().0); for variant in variants.iter() {
+                names.push(nikaia_std::block::Text::from(words.resolve(variant.name).to_string()));
+                comptime_reach_attributes(words, &variant.attributes, &mut reads);
+                match &variant.fields {
+                    VariantFields::Unit => { },
+                    VariantFields::Tuple(parts) => { for part in parts.iter() { comptime_reach_type(words, part, &mut reads); } },
+                    VariantFields::Named(fields) => { comptime_reach_fields(words, fields, &mut reads); },
+                }
+            }
+        },
+        Item::Struct { name, generics, fields, rules, .. } => {
+            let name = *name;
+            names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            comptime_reach_generics(words, generics, &mut reads);
+            comptime_reach_fields(words, fields, &mut reads);
+            for rule in rules.iter() { comptime_reach_expr(words, &rule.node, &mut reads); }
+        },
+        Item::Impl { trait_name, target, methods, bounds, .. } => {
+            let trait_name = *trait_name;
+            let said = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
+            owner = nikaia_std::block::Text::from(nikaia_std::index::or(said.split("::").last(), || "").to_string());
+            comptime_reach_maybe(words, trait_name, &mut reads);
+            comptime_reach_type(words, target, &mut reads);
+            comptime_reach_generics(words, bounds, &mut reads);
+            for method in methods.iter() {
+                comptime_reach_attributes(words, &method.attributes, &mut reads);
+                comptime_reach_fn(words, &method.node, &mut reads);
+            }
+        },
+        Item::Trait { name, methods, .. } => {
+            let name = *name;
+            names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            for method in methods.iter() {
+                comptime_reach_attributes(words, &method.attributes, &mut reads);
+                comptime_reach_declared(words, &method.node, &mut reads);
+            }
+        },
+        Item::Extern { declarations, opaque, .. } => {
+            for declared in declarations.iter() { comptime_reach_declared(words, &declared.node, &mut reads); }
+            for kind in opaque.iter() { comptime_reach_symbol(words, kind.node.released_by, &mut reads); }
+        },
+        Item::Test { name, body } => {
+            names.push(format!("test {}", name));
+            comptime_reach_block(words, body, &mut reads);
+        },
+        Item::Bench { name, body } => {
+            names.push(format!("bench {}", name));
+            comptime_reach_block(words, body, &mut reads);
+        },
+        Item::Grammar(def) => {
+            names.push(nikaia_std::block::Text::from(words.resolve(def.name).to_string()));
+            names.reserve(def.rules.iter().size_hint().0); for rule in def.rules.iter() {
+                names.push(nikaia_std::block::Text::from(words.resolve(rule.name).to_string()));
+                comptime_reach_maybe_type(words, (rule.ret_type).as_ref(), &mut reads);
+                comptime_reach_args(words, &rule.args, &mut reads);
+                comptime_reach_config(words, &rule.config, &mut reads);
+                comptime_reach_generics(words, &rule.generics, &mut reads);
+                comptime_reach_alternatives(words, &rule.alts, &mut reads);
+            }
+        },
+        Item::Comptime { name, ty, value, bounds, .. } => {
+            let name = *name;
+            names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            comptime_reach_maybe_type(words, (ty).as_ref(), &mut reads);
+            comptime_reach_expr(words, value, &mut reads);
+            comptime_reach_options(words, bounds, &mut reads);
+        },
+        Item::Import { path, alias } => {
+            let alias = *alias;
+            for segment in path.iter() {
+                let segment = *segment;
+                comptime_reach_symbol(words, segment, &mut reads);
+            }
+            comptime_reach_maybe(words, alias, &mut reads);
+        },
+    }
+    ComptimePiece { names, owner, reads }
+}
+
+#[inline(always)]
+pub(crate) fn comptime_reach_word(text: String, out: &mut collections::BTreeSet<String>) {
+    if text.is_empty() { return; }
+    if text.contains("::") { for part in text.split("::") { out.insert(nikaia_std::block::Text::from(part.to_string())); } }
+    out.insert(text);
+}
+
+pub(crate) fn comptime_reach_symbol(words: &winnow_grammar::InternerContext, name: winnow_grammar::Symbol, out: &mut collections::BTreeSet<String>) { comptime_reach_word(nikaia_std::block::Text::from(words.resolve(name).to_string()), out); }
+
+pub(crate) fn comptime_reach_maybe(words: &winnow_grammar::InternerContext, name: Option<winnow_grammar::Symbol>, out: &mut collections::BTreeSet<String>) {
+    match name {
+        None => { },
+        Some(name) => { comptime_reach_symbol(words, name, out); },
+    }
+}
+
+pub(crate) fn comptime_reach_type(words: &winnow_grammar::InternerContext, ty: &Type, out: &mut collections::BTreeSet<String>) {
+    comptime_reach_symbol(words, ty.name, out);
+    for part in ty.generics.iter() { comptime_reach_type(words, part, out); }
+    match &(*ty.code) {
+        None => { },
+        Some(code) => { comptime_reach_maybe_type(words, (*code.result).as_ref(), out); },
+    }
+}
+
+pub(crate) fn comptime_reach_maybe_type(words: &winnow_grammar::InternerContext, ty: Option<&Type>, out: &mut collections::BTreeSet<String>) {
+    match ty {
+        None => { },
+        Some(ty) => { comptime_reach_type(words, ty, out); },
+    }
+}
+
+pub(crate) fn comptime_reach_generics(words: &winnow_grammar::InternerContext, generics: &[GenericParam], out: &mut collections::BTreeSet<String>) {
+    for generic in generics.iter() {
+        for bound in generic.bounds.iter() {
+            let bound = *bound;
+            comptime_reach_symbol(words, bound, out);
+        }
+    }
+}
+
+pub(crate) fn comptime_reach_attributes(words: &winnow_grammar::InternerContext, attributes: &[Attribute], out: &mut collections::BTreeSet<String>) {
+    for attribute in attributes.iter() {
+        comptime_reach_symbol(words, attribute.name, out);
+        for arg in attribute.args.iter() { comptime_reach_expr(words, arg, out); }
+        comptime_reach_options(words, &attribute.config, out);
+    }
+}
+
+pub(crate) fn comptime_reach_args(words: &winnow_grammar::InternerContext, args: &[FnArg], out: &mut collections::BTreeSet<String>) {
+    for arg in args.iter() {
+        comptime_reach_type(words, &arg.ty, out);
+        comptime_reach_attributes(words, &arg.attributes, out);
+    }
+}
+
+pub(crate) fn comptime_reach_config(words: &winnow_grammar::InternerContext, config: &[ConfigParam], out: &mut collections::BTreeSet<String>) {
+    for option in config.iter() {
+        comptime_reach_type(words, &option.ty, out);
+        comptime_reach_expr(words, &option.default, out);
+    }
+}
+
+pub(crate) fn comptime_reach_options(words: &winnow_grammar::InternerContext, options: &[ConfigArg], out: &mut collections::BTreeSet<String>) { for option in options.iter() { comptime_reach_expr(words, &option.value, out); } }
+
+#[inline(always)]
+pub(crate) fn comptime_reach_fields(words: &winnow_grammar::InternerContext, fields: &[FieldDef], out: &mut collections::BTreeSet<String>) {
+    for field in fields.iter() {
+        comptime_reach_type(words, &field.ty, out);
+        comptime_reach_attributes(words, &field.attributes, out);
+        match &field.default {
+            None => { },
+            Some(default) => { comptime_reach_expr(words, &default.value, out); },
+        }
+    }
+}
+
+pub(crate) fn comptime_reach_fn(words: &winnow_grammar::InternerContext, item: &Item, out: &mut collections::BTreeSet<String>) {
+    match item {
+        Item::Fn { generics, args, config, ret_type, body, .. } => {
+            comptime_reach_generics(words, generics, out);
+            comptime_reach_args(words, args, out);
+            comptime_reach_config(words, config, out);
+            comptime_reach_maybe_type(words, (ret_type).as_ref(), out);
+            comptime_reach_block(words, body, out);
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn comptime_reach_declared(words: &winnow_grammar::InternerContext, method: &TraitMethod, out: &mut collections::BTreeSet<String>) {
+    comptime_reach_generics(words, &method.generics, out);
+    comptime_reach_args(words, &method.args, out);
+    comptime_reach_config(words, &method.config, out);
+    comptime_reach_maybe_type(words, (method.ret_type).as_ref(), out);
+}
+
+pub(crate) fn comptime_reach_block(words: &winnow_grammar::InternerContext, block: &Block, out: &mut collections::BTreeSet<String>) { for stmt in block.stmts.iter() { comptime_reach_stmt(words, &stmt.node, out); } }
+
+pub(crate) fn comptime_reach_maybe_block(words: &winnow_grammar::InternerContext, block: Option<&Block>, out: &mut collections::BTreeSet<String>) {
+    match block {
+        None => { },
+        Some(block) => { comptime_reach_block(words, block, out); },
+    }
+}
+
+pub(crate) fn comptime_reach_stmt(words: &winnow_grammar::InternerContext, stmt: &Stmt, out: &mut collections::BTreeSet<String>) {
+    match stmt {
+        Stmt::Let { ty, value, .. } => {
+            comptime_reach_maybe_type(words, (ty).as_ref(), out);
+            comptime_reach_expr(words, value, out);
+        },
+        Stmt::Comptime { ty, value, bounds, .. } => {
+            comptime_reach_maybe_type(words, (ty).as_ref(), out);
+            comptime_reach_expr(words, value, out);
+            comptime_reach_options(words, bounds, out);
+        },
+        Stmt::Assign { target, value, .. } => {
+            comptime_reach_expr(words, target, out);
+            comptime_reach_expr(words, value, out);
+        },
+        Stmt::For { iter, body, handler, .. } => {
+            comptime_reach_expr(words, iter, out);
+            comptime_reach_block(words, body, out);
+            comptime_reach_maybe_block(words, (handler).as_ref(), out);
+        },
+        Stmt::While { cond, body } => {
+            comptime_reach_expr(words, cond, out);
+            comptime_reach_block(words, body, out);
+        },
+        Stmt::Return(value) => { comptime_reach_maybe_expr(words, (value).as_ref(), out); },
+        Stmt::Break => { },
+        Stmt::Continue => { },
+        Stmt::Emit(value) => { comptime_reach_expr(words, value, out); },
+        Stmt::Expr(value) => { comptime_reach_expr(words, value, out); },
+    }
+}
+
+pub(crate) fn comptime_reach_maybe_expr(words: &winnow_grammar::InternerContext, expr: Option<&Expr>, out: &mut collections::BTreeSet<String>) {
+    match expr {
+        None => { },
+        Some(expr) => { comptime_reach_expr(words, expr, out); },
+    }
+}
+
+pub(crate) fn comptime_reach_exprs(words: &winnow_grammar::InternerContext, exprs: &[Expr], out: &mut collections::BTreeSet<String>) { for expr in exprs.iter() { comptime_reach_expr(words, expr, out); } }
+
+pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr: &Expr, out: &mut collections::BTreeSet<String>) {
+    match expr {
+        Expr::LitInt { .. } => { },
+        Expr::LitStr { .. } => { },
+        Expr::LitChar(_, _) => { },
+        Expr::LitBool(_, _) => { },
+        Expr::LitNull(_) => { },
+        Expr::LitFloat(_, _) => { },
+        Expr::Break(_) => { },
+        Expr::Continue(_) => { },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            comptime_reach_expr(words, value, out);
+            for arm in arms.iter() {
+                comptime_reach_pattern(words, &arm.pattern, out);
+                comptime_reach_maybe_expr(words, (arm.guard).as_ref(), out);
+                comptime_reach_expr(words, &arm.body, out);
+            }
+        },
+        Expr::Range { start, end, .. } => {
+            let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+            comptime_reach_expr(words, start, out);
+            comptime_reach_expr(words, end, out);
+        },
+        Expr::Tuple(parts, _) => { comptime_reach_exprs(words, parts, out); },
+        Expr::ListLit { items, .. } => { comptime_reach_exprs(words, items, out); },
+        Expr::ListRepeat { value, count, .. } => {
+            let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
+            comptime_reach_expr(words, value, out);
+            comptime_reach_expr(words, count, out);
+        },
+        Expr::LitInterpolated { parts, .. } => {
+            for part in parts.iter() {
+                match part {
+                    FPart::Text(_) => { },
+                    FPart::Hole { expr, .. } => { comptime_reach_expr(words, expr, out); },
+                }
+            }
+        },
+        Expr::Variable(name, _) => { let name = *name; comptime_reach_symbol(words, name, out); },
+        Expr::Path(segments, _) => {
+            for segment in segments.iter() {
+                let segment = *segment;
+                comptime_reach_symbol(words, segment, out);
+            }
+        },
+        Expr::Block(block, _) => { comptime_reach_block(words, block, out); },
+        Expr::Unsafe(block, _) => { comptime_reach_block(words, block, out); },
+        Expr::Select(arms, _, first, second, third, _) => {
+            let first = nikaia_std::boxed::open(first); let second = nikaia_std::boxed::open(second); let third = nikaia_std::boxed::open(third);
+            for arm in arms.iter() {
+                comptime_reach_expr(words, &arm.value, out);
+                comptime_reach_block(words, &arm.body, out);
+            }
+            comptime_reach_maybe_expr(words, (first).as_ref(), out);
+            comptime_reach_maybe_expr(words, (second).as_ref(), out);
+            comptime_reach_maybe_expr(words, (third).as_ref(), out);
+        },
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            let cond = nikaia_std::boxed::open(cond);
+            comptime_reach_expr(words, cond, out);
+            comptime_reach_block(words, then_branch, out);
+            comptime_reach_maybe_block(words, (else_branch).as_ref(), out);
+        },
+        Expr::Call { func, args, config, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            comptime_reach_expr(words, func, out);
+            comptime_reach_exprs(words, args, out);
+            comptime_reach_options(words, config, out);
+        },
+        Expr::Spawn { body, within, admission, .. } => {
+            let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
+            comptime_reach_expr(words, body, out);
+            comptime_reach_maybe_expr(words, (within).as_ref(), out);
+            comptime_reach_maybe_expr(words, (admission).as_ref(), out);
+        },
+        Expr::Async(inner, _, first, second, third) => {
+            let inner = nikaia_std::boxed::open(inner); let first = nikaia_std::boxed::open(first); let second = nikaia_std::boxed::open(second); let third = nikaia_std::boxed::open(third);
+            comptime_reach_expr(words, inner, out);
+            comptime_reach_maybe_expr(words, (first).as_ref(), out);
+            comptime_reach_maybe_expr(words, (second).as_ref(), out);
+            comptime_reach_maybe_expr(words, (third).as_ref(), out);
+        },
+        Expr::AsyncGroup(block, _, first, second, third) => {
+            let first = nikaia_std::boxed::open(first); let second = nikaia_std::boxed::open(second); let third = nikaia_std::boxed::open(third);
+            comptime_reach_block(words, block, out);
+            comptime_reach_maybe_expr(words, (first).as_ref(), out);
+            comptime_reach_maybe_expr(words, (second).as_ref(), out);
+            comptime_reach_maybe_expr(words, (third).as_ref(), out);
+        },
+        Expr::Dsl { target, package, context, content, .. } => {
+            let context = *context; let package = *package; let target = *target;
+            comptime_reach_symbol(words, target, out);
+            comptime_reach_maybe(words, package, out);
+            comptime_reach_maybe(words, context, out);
+            comptime_reach_text(content, out);
+        },
+        Expr::MethodCall { receiver, method, types, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            comptime_reach_expr(words, receiver, out);
+            comptime_reach_symbol(words, method, out);
+            for ty in types.iter() { comptime_reach_type(words, ty, out); }
+            comptime_reach_exprs(words, args, out);
+            comptime_reach_options(words, config, out);
+        },
+        Expr::SafeMethod { receiver, method, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            comptime_reach_expr(words, receiver, out);
+            comptime_reach_symbol(words, method, out);
+            comptime_reach_exprs(words, args, out);
+            comptime_reach_options(words, config, out);
+        },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); comptime_reach_expr(words, base, out); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); comptime_reach_expr(words, base, out); },
+        Expr::StructLit { name, fields, .. } => {
+            let name = *name;
+            comptime_reach_symbol(words, name, out);
+            comptime_reach_inits(words, fields, out);
+        },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            comptime_reach_expr(words, base, out);
+            comptime_reach_inits(words, fields, out);
+        },
+        Expr::Closure { body, .. } => { comptime_reach_block(words, body, out); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); comptime_reach_expr(words, expr, out); },
+        Expr::Binary { lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            comptime_reach_expr(words, lhs, out);
+            comptime_reach_expr(words, rhs, out);
+        },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); comptime_reach_expr(words, inner, out); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); comptime_reach_expr(words, inner, out); },
+        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); comptime_reach_maybe_expr(words, (value).as_ref(), out); },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            comptime_reach_expr(words, base, out);
+            comptime_reach_expr(words, index, out);
+        },
+        Expr::TypeArgument(ty, _) => { comptime_reach_type(words, ty, out); },
+        Expr::Cast { expr, ty, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            comptime_reach_expr(words, expr, out);
+            comptime_reach_type(words, ty, out);
+        },
+        Expr::Coalesce { value, fallback, .. } => {
+            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            comptime_reach_expr(words, value, out);
+            comptime_reach_expr(words, fallback, out);
+        },
+        Expr::Asm { bindings, .. } => { for binding in bindings.iter() { comptime_reach_symbol(words, binding.variable, out); } },
+        Expr::TryCatch { expr, handler, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            comptime_reach_expr(words, expr, out);
+            comptime_reach_block(words, handler, out);
+        },
+    }
+}
+
+pub(crate) fn comptime_reach_inits(words: &winnow_grammar::InternerContext, fields: &[FieldInit], out: &mut collections::BTreeSet<String>) {
+    for field in fields.iter() {
+        match &field.value {
+            None => { comptime_reach_symbol(words, field.name, out); },
+            Some(value) => { comptime_reach_expr(words, value, out); },
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn comptime_reach_text(text: &str, out: &mut collections::BTreeSet<String>) {
+    let mut word: String = String::from("");
+    for c in text.chars() {
+        if c.is_alphanumeric() || c == '_' { word.push(c); } else if !word.is_empty() {
+            out.insert(nikaia_std::block::Text::from(word.to_string()));
+            word = String::from("");
+        }
+    }
+    if !word.is_empty() { out.insert(word); }
+}
+
+pub(crate) fn comptime_reach_pattern(words: &winnow_grammar::InternerContext, pattern: &MatchPattern, out: &mut collections::BTreeSet<String>) {
+    match pattern {
+        MatchPattern::Otherwise => { },
+        MatchPattern::Rest => { },
+        MatchPattern::RestNamed(_) => { },
+        MatchPattern::List(parts) => { for part in parts.iter() { comptime_reach_pattern(words, part, out); } },
+        MatchPattern::Literal(value) => { comptime_reach_expr(words, value, out); },
+        MatchPattern::Path(path) => {
+            for segment in path.iter() {
+                let segment = *segment;
+                comptime_reach_symbol(words, segment, out);
+            }
+        },
+        MatchPattern::Tuple { path, parts } => {
+            for segment in path.iter() {
+                let segment = *segment;
+                comptime_reach_symbol(words, segment, out);
+            }
+            for part in parts.iter() { comptime_reach_pattern(words, part, out); }
+        },
+        MatchPattern::Named { path, fields, .. } => {
+            for segment in path.iter() {
+                let segment = *segment;
+                comptime_reach_symbol(words, segment, out);
+            }
+            for field in fields.iter() { comptime_reach_pattern(words, &field.pat, out); }
+        },
+        MatchPattern::Or(parts) => { for part in parts.iter() { comptime_reach_pattern(words, part, out); } },
+        MatchPattern::Range { start, end } => {
+            comptime_reach_expr(words, start, out);
+            comptime_reach_expr(words, end, out);
+        },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn comptime_reach_alternatives(words: &winnow_grammar::InternerContext, alts: &[GrammarAlt], out: &mut collections::BTreeSet<String>) {
+    for alt in alts.iter() {
+        comptime_reach_rule_pattern(words, &alt.pattern.node, out);
+        comptime_reach_maybe_block(words, (alt.action).as_ref(), out);
+    }
+}
+
+pub(crate) fn comptime_reach_rule_pattern(words: &winnow_grammar::InternerContext, pattern: &Pattern, out: &mut collections::BTreeSet<String>) {
+    match pattern {
+        Pattern::Seq(parts) => { for part in parts.iter() { comptime_reach_rule_pattern(words, &part.node, out); } },
+        Pattern::Choice(parts) => { for part in parts.iter() { comptime_reach_rule_pattern(words, &part.node, out); } },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); comptime_reach_rule_pattern(words, &pat.node, out); },
+        Pattern::Literal(_) => { },
+        Pattern::Ref { name, generics, args } => {
+            let name = *name;
+            comptime_reach_symbol(words, name, out);
+            for ty in generics.iter() { comptime_reach_type(words, ty, out); }
+            for arg in args.iter() { comptime_reach_rule_pattern(words, &arg.node, out); }
+        },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); comptime_reach_rule_pattern(words, &pat.node, out); },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); comptime_reach_rule_pattern(words, &inner.node, out); },
+        Pattern::Cut => { },
+        Pattern::Fold(spec) => {
+            comptime_reach_symbol(words, spec.rule, out);
+            comptime_reach_exprs(words, &spec.args, out);
+            comptime_reach_options(words, &spec.options, out);
+            comptime_reach_expr(words, &spec.init, out);
+            comptime_reach_expr(words, &spec.step, out);
+            comptime_reach_maybe_expr(words, (spec.merge).as_ref(), out);
+            comptime_reach_options(words, &spec.config, out);
+        },
+        Pattern::Call { name, generics, args, config } => {
+            let name = *name;
+            comptime_reach_symbol(words, name, out);
+            for ty in generics.iter() { comptime_reach_type(words, ty, out); }
+            comptime_reach_exprs(words, args, out);
+            comptime_reach_options(words, config, out);
+        },
+        Pattern::Counted { pat, low, high, .. } => {
+            let pat = nikaia_std::boxed::open(pat);
+            comptime_reach_rule_pattern(words, &pat.node, out);
+            comptime_reach_expr(words, low, out);
+            comptime_reach_maybe_expr(words, (high).as_ref(), out);
+        },
+        Pattern::Guard { cond, .. } => { comptime_reach_expr(words, cond, out); },
+        Pattern::Choose { value, arms } => {
+            comptime_reach_expr(words, value, out);
+            for arm in arms.iter() {
+                comptime_reach_pattern(words, &arm.pattern, out);
+                comptime_reach_alternatives(words, &arm.alts, out);
+            }
+        },
+        Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
+            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name; let on_null = *on_null; let on_unknown = *on_unknown; let value = *value;
+            comptime_reach_type(words, ty, out);
+            comptime_reach_rule_pattern(words, &key.node, out);
+            comptime_reach_symbol(words, value, out);
+            comptime_reach_rule_pattern(words, &sep.node, out);
+            comptime_reach_maybe(words, on_null, out);
+            comptime_reach_maybe(words, on_unknown, out);
+            comptime_reach_maybe(words, on_name, out);
+            for field in fields.iter() {
+                comptime_reach_type(words, &field.ty, out);
+                comptime_reach_symbol(words, field.value, out);
+            }
+        },
+    }
+}
+
 pub fn comptime_declared_of(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> Vec<ComptimeDeclared> {
     items.iter().filter_map(|item| {
         match &item.node {
@@ -712,6 +1299,8 @@ pub trait ComptimeComputeHost {
     fn constants_of_units(&self, units: &[i64]) -> collections::BTreeSet<String>;
     fn drop_readers(&self, unit: i64, gone: &collections::BTreeSet<String>) -> Vec<String>;
     fn value_fn_names(&self, unit: i64) -> collections::BTreeSet<String>;
+    fn unit_pieces(&self, unit: i64) -> Vec<ComptimePiece>;
+    fn keep_items(&self, unit: i64, kept: &[bool]);
     fn unit_package(&self, unit: i64) -> Option<String>;
     fn by_package(&self, units: &[i64]) -> collections::BTreeMap<String, Ledger>;
     fn shipped_ledger(&self, package: &str) -> Option<String>;
@@ -835,6 +1424,9 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         None => { },
         Some((callee, because)) => { return CheckComputed::Forbidden { callee, because }; },
     }
+    let pieces: Vec<Vec<ComptimePiece>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |u| { host.unit_pieces(u) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let kept = comptime_reach_kept(&pieces);
+    for at in 0..units.len() as i64 { host.keep_items(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }, nikaia_std::index::get(&kept, nikaia_std::index::at(at))); }
     let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let derived = host.derived(&unit_refs, &packages);
     match comptime_forbidden_because(&derived) {
