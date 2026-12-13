@@ -3,7 +3,7 @@
 > **Note (ADR-threads-v1, 2026-12-01):** the build switch `user_parallelism` (`user-parallelism`) this record names is removed by [ADR-threads-v1](adr-threads-v1.md): there is one build, `user-pool` sets at run time how many threads run the user's code (one included), and each value's count and lock come from the crossing analysis. D20 is reworded: a task runs in parallel only at more than one worker. The text below keeps the switch as it stood.
 
 **Status:** Accepted
-**Date:** December 9, 2026 (D51 added, replacing D50, owner, #3517); December 8, 2026 (D48 added, owner, #3505; D49 and D50 added, owner); December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
+**Date:** December 13, 2026 (D51 rule 5 addendum, supervisor, #3710); December 9, 2026 (D51 added, replacing D50, owner, #3517); December 8, 2026 (D48 added, owner, #3505; D49 and D50 added, owner); December 5, 2026 (D46 added, owner, #3146; D47 added, owner); November 29, 2026 (D43 added, supervisor, #2884); November 28, 2026 (D42 added, supervisor, 2026-11-23, #990; the consolidation, #904, by ADR-decision-records-v2 D4); the other decisions October 30, 2026 (owner's decisions on [#983](https://github.com/Nikaia-Foundation/Nikaia/issues/983))
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); D1-D42 keep their numbers; read them only for how the decision was reached
 **Answers:** what a program writes to run work beside the code that follows it - one value, a task it may wait for, cancel or let go, work over every element of a collection - without coloring functions and without `await`; and what rules every such task follows, whatever form started it
 **Supersedes / Related:**
@@ -1399,6 +1399,16 @@ the strategy guards is the memory and the descriptors that tasks hold. So
    starts after at most its place in the queue times `T`, beyond the runtime's
    ceilings. `T` is 10 ms, a field of `task::Adaptive` that a program's own
    strategy may set otherwise.
+
+   *Addendum (supervisor, 2026-12-13, #3710):* **the runtime learns when to
+   ask again from the decision.** `task::Decision` gains `again: Duration?`,
+   left out as `null`. Where a decision starts none and sets it, the runtime
+   asks the strategy again once that time has passed since this ask, or
+   earlier where a task of the form ends; it arms the clock for it and does
+   not poll the waiting task in between. Where it is `null`, the strategy is
+   asked again at the next round, as before. `task::Adaptive` sets it to what
+   is left of its beat (at most `T`), so a strategy that starts nothing does
+   not keep the runtime busy reading the system's measures every round.
 
 `limit: n` caps it on top. The ceilings the runtime keeps whatever a strategy
 says - D18's block budget, ADR-326 D3's descriptor ceiling, a written `limit:`
