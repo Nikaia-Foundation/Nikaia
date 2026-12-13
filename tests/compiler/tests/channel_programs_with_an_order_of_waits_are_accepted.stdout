@@ -1,7 +1,7 @@
-pipeline 100
-pipeline in a loop 11
-pool 156
-request and reply 20
+pipeline 60
+pipeline in a loop 9
+pool 91
+request and reply 12
 servers in a line 500
 event loop 9
 through join 42
