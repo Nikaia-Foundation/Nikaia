@@ -694,6 +694,19 @@ pub(crate) fn emit_seeds_within_hit(place: &EmitSeedsPlace, path: &str) -> bool 
     place.within_target.is_some() && emit_seeds_last(path) == target
 }
 
+pub fn emit_seeds_open(text: &str) -> String {
+    let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
+    let mut open: i64 = 0;
+    while open < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (open) as usize) } != '<' { open = unsafe { nikaia_std::proven::add::<i64>(open, 1) }; }
+    if open == c.len() as i64 { return nikaia_std::block::Text::from(text.to_string()); }
+    let head = emit_seeds_between(&c, 0, open);
+    if !emit_seeds_is_map(&head) { return nikaia_std::block::Text::from(text.to_string()); }
+    let close = emit_seeds_closing(&c, open);
+    if close != c.len() as i64 || *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(close, 1)) as usize) } != '>' { return nikaia_std::block::Text::from(text.to_string()); }
+    let args = emit_seeds_between(&c, unsafe { nikaia_std::proven::add::<i64>(open, 1) }, unsafe { nikaia_std::proven::sub::<i64>(close, 1) });
+    format!("{}<{}, _>", emit_seeds_renamed(&head), args)
+}
+
 #[inline(always)]
 pub(crate) fn emit_seeds_closing(c: &[scalar], open: i64) -> i64 {
     let mut depth = 0;
@@ -721,7 +734,6 @@ pub fn emit_seeds_write(text: &str, place: &mut EmitSeedsPlace, fast: bool, tabl
     out
 }
 
-#[inline(always)]
 pub(crate) fn emit_seeds_run(run: &mut EmitSeedsRun, place: &mut EmitSeedsPlace, fast: bool, tables: &EmitSeedsTables, inside: bool) {
     while run.at < run.c.len() as i64 {
         let ch = *nikaia_std::index::get(&run.c, nikaia_std::index::at(run.at));
@@ -766,6 +778,15 @@ pub(crate) fn emit_seeds_mention(run: &mut EmitSeedsRun, path: &str, place: &mut
     if !is_m { k = tables.arity(path); }
     if !map && k == 0 {
         emit_seeds_put(run, path);
+        if has_args {
+            run.out.push('<');
+            run.at += 1;
+            emit_seeds_run(run, place, fast, tables, true);
+            if run.at < run.c.len() as i64 && *nikaia_std::index::get(&run.c, nikaia_std::index::at(run.at)) == '>' {
+                run.out.push('>');
+                run.at = unsafe { nikaia_std::proven::add::<i64>(run.at, 1) };
+            }
+        }
         return;
     }
     let after = run.at;

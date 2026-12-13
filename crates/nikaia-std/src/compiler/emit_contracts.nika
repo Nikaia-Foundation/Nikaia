@@ -164,12 +164,21 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// no untrusted key reaches keep the fast hash.
 	let plan = match build.trusted {
 		// Only where a body may hold type parameters is it asked.
-		true => MapPlan {
-			lets: collections::BTreeSet(),
-			slots: collections::BTreeSet(),
-			escaped: if host.has_seeds() { trusted_maps(program, words, library).escaped } else {
-				collections::BTreeSet()
-			},
+		true => if host.has_seeds() {
+			let asked = trusted_maps(program, words, library)
+			MapPlan {
+				lets: collections::BTreeSet(),
+				slots: collections::BTreeSet(),
+				escaped: asked.escaped,
+				returned: asked.returned,
+			}
+		} else {
+			MapPlan {
+				lets: collections::BTreeSet(),
+				slots: collections::BTreeSet(),
+				escaped: collections::BTreeSet(),
+				returned: collections::BTreeSet(),
+			}
 		},
 		false => trusted_maps(program, words, library),
 	}
@@ -310,13 +319,16 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		escaped_wholes: escapes.wholes,
 		trusted_lets: plan.lets,
 		escaped_lets: plan.escaped,
+		returned_lets: plan.returned,
 		fast_slots: plan.slots,
 		seeded_calls: host.seeded_calls(),
 		seeds: host.seeds(),
 		proven_indices: proven_indices,
 		proven_arithmetic: proven_arithmetic,
 		proven_negations: proven_negations,
-		proven_conversions: if build.overflow_removed { proven.conversions.clone() } else { collections::BTreeSet() },
+		proven_conversions: if build.overflow_removed { proven.conversions.clone() } else {
+			collections::BTreeSet()
+		},
 		tested_indices: tested_indices,
 		tested_arithmetic: tested_arithmetic,
 		tested_negations: tested_negations,
