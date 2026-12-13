@@ -201,7 +201,8 @@ impl EmitState {
 	/// 2 an operand, 4 a struct or a list lent out of the option (#621), 8
 	/// given up where the read hands it to something that keeps it, 16
 	/// written through (a path, ADR-382), 64 a view of a value that copies
-	/// read where the value is wanted (#1291). A `path` of fields is not the
+	/// read where the value is wanted (#1291), 128 text read through a
+	/// reference to the option (#3730). A `path` of fields is not the
 	/// caller's to give up: what it hands on is a copy.
 	fn emit_expr_narrowed(ref self, mut out: EmitOut, name: EmitOut, how: i64, path: bool) sync {
 		let copied = how % 2 == 1
@@ -216,6 +217,9 @@ impl EmitState {
 		// #1291): the option below is an `Option<&T>`, put back into a `T?`
 		// through `copied()`, read as the `T` through `*`.
 		let copied_out = (how / 64) % 2 == 1
+		// **Text bound out of a lent value is a reference to the option**
+		// (#3730): put back into one, it is lent out as `Option<&str>`.
+		let text_reference = (how / 128) % 2 == 1
 		if copied_out && !written {
 			if out.buf.ends_with("Some(") {
 				out.buf = (out.buf.strip_suffix("Some(") ?? "").clone()
@@ -253,7 +257,9 @@ impl EmitState {
 			}
 			if out.buf.ends_with("Some(") {
 				out.buf = (out.buf.strip_suffix("Some(") ?? "").clone()
-				if a_reference {
+				if text_reference && !out.buf.ends_with("&") {
+					out.push(f"{option}::as_deref(")
+				} else if a_reference {
 					out.push(f"{option}::as_ref(")
 				} else {
 					out.push("std::convert::identity(")
