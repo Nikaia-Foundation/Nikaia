@@ -1610,6 +1610,9 @@ fn check_core_call_on_extended(
 	} else {
 		held
 	}
+	if check_core_call_on_extended_by_a_view(state, world, key, bound, args[0], found[0], span) {
+		return
+	}
 	let walked: Ty = unviewed_type(element_walked(found[0], 1))
 	let have: Ty = if walked.text() == "str" {
 		Ty::Named { name: "String", args: [], view: false }
@@ -1641,6 +1644,71 @@ fn check_core_call_on_extended(
 		labels: [],
 		edit: null,
 	})
+}
+
+/// **`extend` keeps owned elements, so a lent list is refused** (`NK1102`,
+/// ADR-collections-v4 D3, D4; #2701): a list, an array or a cut of one only
+/// lent here (`ref Array[T]`, `xs[a..<b]`) holds elements its owner still
+/// has, and Nikaia never copies them behind the program's back. A list whose
+/// elements copy (numbers, `bool`s, views) is copied item by item and stays
+/// allowed; so does a list whose own elements are views. The help names
+/// `.clone()`, which lowers to `iter().cloned()`.
+fn check_core_call_on_extended_by_a_view(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: ref String,
+	bound: ref collections::BTreeMap[String, Ty],
+	arg: ref Expr,
+	found: ref Ty,
+	span: ref Span,
+) -> bool sync {
+	// A cut is a view of a run of its list whatever type it was given
+	// (ADR-collections-v4 D33).
+	let a_cut = match arg {
+		Expr::Index { index: Expr::Range { .. }, .. } => true,
+		else => false,
+	}
+	let lent = a_cut || match found {
+		Ty::Named { .. } => found.is_a_view(),
+		Ty::Pointed { .. } => found.is_a_view(),
+		else => false,
+	}
+	if !lent {
+		return false
+	}
+	let held: Ty = bound.get("T")?.clone() ?? Ty::Unknown
+	// A list of views takes views of the lent elements (ADR-views-v4 D5):
+	// `reads.extend(args)` into a `Vec[ref Expr]`. Not of text: its views
+	// are `str`s, which a run of text is not, so the list holds text of its
+	// own and `extend` keeps what it is given.
+	let text_views = unviewed_type(held).text() == "String" || held.text() == "str"
+	if held.is_open() || (held.is_a_view() && !text_views) {
+		return false
+	}
+	let element: Ty = match found {
+		Ty::Named { args: items, .. } => if a_cut && items.len() > 0 { items[0].clone() } else {
+			element_walked(found, 1)
+		},
+		else => element_walked(found, 1),
+	}
+	if element.is_open() || element.is_a_view() || element.text() == "str" {
+		return false
+	}
+	if !state.takes_away(world, element) {
+		return false
+	}
+	let at = check_span_at(world, arg, span)
+	state.findings.push(check_refusal(
+		"NK1102",
+		at,
+		f"`{key}` expects `items` to hold `{element.text()}`s of its own here, but you're passing a view of a list of them.",
+		[
+			f"This is a view: it points into a list, or a run of one, that something else owns, and its `{element.text()}`s are still the owner's.",
+			f"`{key}` keeps every element it is given, so it needs `{element.text()}`s of its own. Nikaia never makes a copy behind your back.",
+		],
+		"Write `.clone()` after it to hand over a copy of each element: `xs.extend(ys.clone())`, `xs.extend(ys[a..<b].clone())`.",
+	))
+	return true
 }
 
 /// A type with every view dropped and a text literal's `str` called `String`,

@@ -1554,6 +1554,15 @@ impl EmitState {
         }
         out.push(&format!("{}for {} in ", allowed, bound));
         let timed = self.facts.timed_loops.contains(&at);
+        let mut dereffed = String::from("");
+        if bindings.len() == 1 && !is_a_place(iter) && self.facts.copied_walks.contains(&node_key(iter)) && !timed && !self.facts.replayed_loops.contains(&at) && !self.facts.fallible_loops.contains(&at) && !self.facts.lent_stream_loops.contains(&at) {
+            walk.dereffed_walks.insert(node_key(iter));
+            let one = emit_text(world, *unsafe { nikaia_std::proven::read(&bindings, (0) as usize) });
+            if one != "_" {
+                let name = self.emit_stmt_local(&one);
+                dereffed = format!("let {} = *{};", name, name);
+            }
+        }
         if timed { out.push("nikaia_std::par::listed("); }
         let lends = is_a_place(iter) && !self.facts.owned_loops.contains(&at) && !timed;
         let indexed = self.emit_stmt_for_iter_indexed(world, bindings, body);
@@ -1568,7 +1577,7 @@ impl EmitState {
         let mut unwrap: Option<String> = None;
         let lent_item = if self.facts.lent_stream_loops.contains(&at) { "&" } else { "" };
         if self.facts.fallible_loops.contains(&at) { unwrap = Some(format!("{}let {} = {}{};", handled, names, lent_item, emit_stmt_stepped(&nikaia_std::block::Text::from(each.join(", ")), (stepped_by).as_deref()))); } else if lent_item != "" { unwrap = Some(format!("let {} = &{};", names, names)); }
-        let copied = self.emit_stmt_loop_copies(world, bindings, key);
+        let copied = format!("{}{}", dereffed, self.emit_stmt_loop_copies(world, bindings, key));
         let mut opening: Option<String> = None;
         if copied == "" { opening = unwrap; } else if unwrap.is_none() { opening = Some(nikaia_std::block::Text::from(copied.to_string())); } else { opening = Some(format!("{} {}", nikaia_std::index::or(unwrap.as_deref(), || ""), copied)); }
         let mut inside = scope.clone();
