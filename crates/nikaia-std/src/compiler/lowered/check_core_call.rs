@@ -447,6 +447,7 @@ pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState
                 state.expect_kept_asked(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), &keeper, span, "field", &mut |was, wanted| { format!("`{}` holds `{}`, but you're giving it `{}`.", name, wanted, was) });
             }
         }
+        let copied_out = state.a_view_copied_out(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg));
         check_core_a_kept_lambda(state, world, host, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span);
         let how = check_widened_slot(state, world, host, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), span);
         if how.is_some() { state.facts.wrapped.insert(id_of(arg) as i64, match how { Some(__nikaia_value) => __nikaia_value, None => continue }); }
@@ -729,6 +730,36 @@ pub(crate) fn check_core_call_names(state: &mut CheckState, world: &CheckWorld<'
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_static_run(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, called: i64, args: &[Expr], span: &Span) {
+    if args.len() != 2 { return; }
+    let byte: Option<i64> = check_core_folded_count(&state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+    let count: Option<i64> = check_core_folded_count(&state, world, unsafe { nikaia_std::proven::read(&args, (1) as usize) });
+    let b = nikaia_std::index::or(byte, || -1);
+    let n = nikaia_std::index::or(count, || 0);
+    if b < 0 || b > 255 {
+        let written = written_expression(world.words, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+        state.findings.push(check_refusal("NK1305", span, format!("`{}` is the byte of a static run, and the build doesn't know it as a number from 0 to 255.", written), vec![String::from("A static run is laid down once, while building, so its byte and its length are known then.")], Some(String::from("Write the byte as a literal or a `comptime`, `raw::static_bytes(0xFF, 16)`."))));
+        return;
+    }
+    if n < 1 {
+        let written = written_expression(world.words, unsafe { nikaia_std::proven::read(&args, (1) as usize) });
+        let why = if count.is_none() { format!("`{}` is the length of a static run, and the build doesn't know it.", written) } else { format!("`{}` is the length of a static run, and a run holds at least 1 byte.", written) };
+        state.findings.push(check_refusal("NK1305", span, why, vec![String::from("A static run is laid down once, while building, so its byte and its length are known then.")], Some(String::from("Write the length as a literal or a `comptime` of at least 1, `raw::static_bytes(0xFF, 16)`."))));
+        return;
+    }
+    state.facts.static_runs.insert(called, (b, n));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<i64> {
+    let known = match state.constant_of(world, expr) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if known.beyond { return None; }
+    integer_as_count(&known.value)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     let contract = match world.library.functions.get(nikaia_std::index::as_text(&(format!("{}::new", name)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -781,6 +812,10 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
             _ => id_of(func),
         };
         state.facts.raw_calls.insert(called as i64, nikaia_std::block::Text::from(name.to_string()));
+    }
+    if name == "raw::static_bytes" {
+        state.a_pointer_operation_outside_unsafe(name, span);
+        check_core_a_static_run(state, world, id_of(func) as i64, args, span);
     }
     let lanes = name.starts_with("simd::");
     let mut wanted: Option<Ty> = None;

@@ -1697,8 +1697,29 @@ impl EmitState {
 				let mut channel: String = "std::boxed::Box<dyn std::error::Error>"
 				if !has_declared_by {
 					let mut borrows_any = receiver != null
+					// **Where several parameters are references, the thrown
+					// value borrows only from text it may hold** (#3731): a
+					// view of static text borrows nothing, and a `'_` over two
+					// inputs names no lifetime, so the channel is `'static`
+					// where no other text is lent, as the result is.
+					let mut references = 0
 					for each in args {
-						if self.carries_a_view(world, each.ty) {
+						if self.carries_a_view(world, each.ty)
+							|| (each.ty.is_view && each.ty.lasting) {
+								references += 1
+							}
+					}
+					for each in args {
+						if !self.carries_a_view(world, each.ty) {
+							continue
+						}
+						if references < 2 || receiver != null {
+							borrows_any = true
+							continue
+						}
+						let lasting = each.ty.is_view && each.ty.lasting
+						let text = each.ty.either || emit_text(world, each.ty.name) == "String"
+						if !lasting && text {
 							borrows_any = true
 						}
 					}

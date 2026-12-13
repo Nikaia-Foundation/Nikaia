@@ -1238,7 +1238,13 @@ impl EmitState {
 			&& !own.is_slice {
 				written = a_list_read_as_a_slice(written)
 			}
-		return f": {emit_seeds_seeded(self.seeds, walk, self.trusted_input, written)}"
+		let seeded = emit_seeds_seeded(self.seeds, walk, self.trusted_input, written)
+		// **A map the function returns has the result's hasher** (#3733):
+		// where that is a type parameter, Rust infers it from the `return`.
+		if walk.unpinned && self.returned_lets.contains(at) {
+			return f": {emit_seeds_open(seeded)}"
+		}
+		return f": {seeded}"
 	}
 
 	/// `let`: one name with its keep, a task's packing and its nullable hull,

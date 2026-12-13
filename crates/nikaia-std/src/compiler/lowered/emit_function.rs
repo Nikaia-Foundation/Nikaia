@@ -733,7 +733,18 @@ impl EmitState {
                 let mut channel: String = String::from("std::boxed::Box<dyn std::error::Error>"); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 if !has_declared_by {
                     let mut borrows_any = receiver.is_some();
-                    for each in args.iter() { if self.carries_a_view(world, &each.ty) { borrows_any = true; } }
+                    let mut references = 0;
+                    for each in args.iter() { if self.carries_a_view(world, &each.ty) || each.ty.is_view && each.ty.lasting { references += 1; } }
+                    for each in args.iter() {
+                        if !self.carries_a_view(world, &each.ty) { continue; }
+                        if references < 2 || receiver.is_some() {
+                            borrows_any = true;
+                            continue;
+                        }
+                        let lasting = each.ty.is_view && each.ty.lasting;
+                        let text = each.ty.either || emit_text(world, each.ty.name) == "String";
+                        if !lasting && text { borrows_any = true; }
+                    }
                     let static_lifetimes = EmitLifetimes::Static;
                     channel = self.error_channel(world, &key, emit_is_elided(&lifetimes), &lifetimes.params(), &static_lifetimes.params(), borrows_any);
                 }
