@@ -159,6 +159,12 @@ pub struct BoundsReturns {
 	/// p.len()` (#1757): a search's `-1` or a position found, the floor of
 	/// `range` with it; a caller's `r >= 0` makes it an index of `p`.
 	pub under: collections::BTreeSet[i64],
+	/// **The whole numbers it is at most, where they are not below zero**
+	/// (#3683): `h & mask`, by position as `at_least`; of a method, past its list
+	/// fields, the whole-number fields of `self` that `wholes` names, where
+	/// `self` is not taken `mut`.
+	pub at_most: collections::BTreeSet[i64],
+	pub wholes: Vec[String],
 	/// **A method's receiver, as one more argument** (ADR-prover-found-facts-v1 D9): the
 	/// list fields of `self` a position past the last argument names, the
 	/// first of them at `args.len()`; empty for a free function.
@@ -555,6 +561,11 @@ struct BoundsWalk {
 	return_scalars: Vec[String],
 	return_lens: Vec[String],
 	return_at_least: collections::BTreeSet[i64]?,
+	/// **The whole numbers it may be at most** (#3683), by position as
+	/// `return_scalars`: a parameter's name or `self.field`; of those, the
+	/// positions every return seen was proved at most.
+	return_tops: Vec[String],
+	return_at_most: collections::BTreeSet[i64]?,
 	return_within: collections::BTreeSet[i64]?,
 	return_under: collections::BTreeSet[i64]?,
 	/// **The lengths of what is handed back looked for** (ADR-prover-found-facts-v1 D4,
@@ -1161,6 +1172,8 @@ fn bounding_new(
 		return_range: null,
 		return_unranged: false,
 		return_scalars: [],
+		return_tops: [],
+		return_at_most: null,
 		return_lens: [],
 		return_at_least: null,
 		return_within: null,
@@ -1262,6 +1275,7 @@ fn bounding_pass(
 	walk.return_range = null
 	walk.return_unranged = false
 	walk.return_at_least = null
+	walk.return_at_most = null
 	walk.return_within = null
 	walk.return_under = null
 	walk.return_lengths = null
@@ -1364,9 +1378,11 @@ fn bounding_return_relations(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
-	if walk.return_scalars.is_empty() && walk.return_lens.is_empty() {
-		return
-	}
+	if walk.return_scalars.is_empty()
+		&& walk.return_lens.is_empty()
+		&& walk.return_tops.is_empty() {
+			return
+		}
 	let term = match returned {
 		null => null,
 		value => bounding_lin(walk, value, facts, context, program, words),
@@ -1442,8 +1458,26 @@ fn bounding_return_relations_with(
 	let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
 	if term != null {
 		let v = term ?? 0
+		// **At most a whole number** (#3683): `h & mask` after `mask >= 0`.
+		for k in 0..<walk.return_tops.len() {
+			let top = walk.return_tops[k].clone()
+			if top.is_empty() {
+				continue
+			}
+			// Where the top is not below zero: `return 0` after `mask < 0`
+			// is no counterexample.
+			let p = walk.arena.var(top)
+			let zero = walk.arena.int(0)
+			let negative = walk.arena.lt(p, zero)
+			let below = walk.arena.le(v, p)
+			let goal = walk.arena.or([negative, below])
+			if bounding_proves(walk, facts, goal, ask) {
+				at_most.insert(k)
+			}
+		}
 		for k in 0..<walk.return_scalars.len() {
 			let param = walk.return_scalars[k].clone()
 			if param.is_empty() {
@@ -1523,6 +1557,9 @@ fn bounding_return_relations_with(
 	if walk.return_at_least != null {
 		at_least = bounding_kept(walk.return_at_least ?? collections::BTreeSet(), at_least)
 	}
+	if walk.return_at_most != null {
+		at_most = bounding_kept(walk.return_at_most ?? collections::BTreeSet(), at_most)
+	}
 	if walk.return_within != null {
 		within = bounding_kept(walk.return_within ?? collections::BTreeSet(), within)
 	}
@@ -1530,6 +1567,7 @@ fn bounding_return_relations_with(
 		under = bounding_kept(walk.return_under ?? collections::BTreeSet(), under)
 	}
 	walk.return_at_least = at_least
+	walk.return_at_most = at_most
 	walk.return_within = within
 	walk.return_under = under
 }
@@ -1582,6 +1620,21 @@ fn bounding_relations_of(
 		}
 		let least = bounding_term(walk, term, facts, ask).lo ?? continue
 		out.push((true, walk.arena.int(least)))
+	}
+	// At most a whole number (#3683), where that number does not read the
+	// name it is bound to and is known not below zero here: the relation
+	// holds where the top is.
+	for k in found.at_most {
+		let term = bounding_found_top(walk, value, found, k, facts, context, program, words)
+			?? continue
+		if walk.arena.mentions(term, name) {
+			continue
+		}
+		let zero = walk.arena.int(0)
+		let known = walk.arena.ge(term, zero)
+		if bounding_proves(walk, facts, known, ask) {
+			out.push((false, term))
+		}
 	}
 	for k in found.within {
 		let path = bounding_found_path(value, found, k, words) ?? continue
@@ -3564,10 +3617,17 @@ fn bounding_and_range(
 	let b = bounding_below_mask(walk, rhs, facts, context, program, words, ask)
 	let first = a ?? return b
 	let second = b ?? return first
+	if first.hi == null {
+		return second
+	}
+	if second.hi == null {
+		return first
+	}
 	return Range { lo: 0, hi: (first.hi ?? 0).min(second.hi ?? 0) }
 }
 
-/// `0..=hi` where `side` lies inside it, not below zero.
+/// `0..=hi` where `side` lies inside it, not below zero; `0..` where it has
+/// no top (#3683): `h & mask` after `mask < 0` returned.
 fn bounding_below_mask(
 	mut walk: BoundsWalk,
 	side: ref Expr,
@@ -3579,11 +3639,10 @@ fn bounding_below_mask(
 ) -> Range? {
 	let r = bounding_range(walk, side, facts, context, program, words, ask) ?? return null
 	let lo = r.lo ?? return null
-	let hi = r.hi ?? return null
 	if lo < 0 {
 		return null
 	}
-	return Range { lo: 0, hi: hi }
+	return Range { lo: 0, hi: r.hi }
 }
 
 /// The least `m <= 62` with `range` inside `-2^m..<2^m`; nothing where it
@@ -5282,7 +5341,10 @@ fn bounding_lin(
 					}
 				}
 				let ensured = context.ensured[callee] ?? return null
-				return bounding_ensured(walk, ensured, args, facts, context, program, words)
+				let result = bounding_ensured(walk, ensured, args, facts, context, program, words)
+					?? return null
+				bounding_found_axioms(walk, expr, result, facts, context, program, words)
+				return result
 			}
 		},
 		Expr::Binary { op, lhs, rhs, span, .. } => {
@@ -5618,6 +5680,56 @@ fn bounding_ensured(
 	}
 	walk.axioms.insert(name, holds)
 	return result
+}
+
+/// **What a call's callee is found to return, of the value its `ensures`
+/// named** (ADR-prover-found-facts-v1 D8, #3683): the whole numbers it is at
+/// most where they are not below zero and the interval it lies in, stated
+/// with the ensured conditions
+/// of `result`, so `let i = slot_of(mask, h)` is at most `mask` where the
+/// ledger says only what the guard returns.
+fn bounding_found_axioms(
+	mut walk: BoundsWalk,
+	value: ref Expr,
+	result: i64,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let name = match walk.arena.at(result) {
+		logic::SolverTerm::Var(n) => n,
+		else => return,
+	}
+	if bounding_found_options(value) {
+		return
+	}
+	let callee = bounding_found_key(walk, value, context, words) ?? return
+	walk.found_read.insert(callee.clone())
+	let found = context.returns.get(callee) ?? return
+	if found.each || found.pending || (found.at_most.is_empty() && found.range == null) {
+		return
+	}
+	let mut holds = walk.axioms.remove(name) ?? []
+	// The interval it is found in (D32).
+	let range = found.range?.clone() ?? Range::open()
+	if range.lo != null {
+		let least = walk.arena.int(range.lo ?? 0)
+		holds.push(walk.arena.ge(result, least))
+	}
+	if range.hi != null {
+		let most = walk.arena.int(range.hi ?? 0)
+		holds.push(walk.arena.le(result, most))
+	}
+	for k in found.at_most {
+		let term = bounding_found_top(walk, value, found, k, facts, context, program, words)
+			?? continue
+		let zero = walk.arena.int(0)
+		let negative = walk.arena.lt(term, zero)
+		let below = walk.arena.le(result, term)
+		holds.push(walk.arena.or([negative, below]))
+	}
+	walk.axioms.insert(name, holds)
 }
 
 /// Whether a call's receiver is `self` itself.
@@ -7412,6 +7524,14 @@ fn bounding_name_call(
 		let term = bounding_found_term(walk, side, k, facts, context, program, words) ?? continue
 		held.push(walk.arena.ge(n, term))
 	}
+	for k in found.at_most {
+		let term = bounding_found_top(walk, side, found, k, facts, context, program, words)
+			?? continue
+		let zero = walk.arena.int(0)
+		let negative = walk.arena.lt(term, zero)
+		let below = walk.arena.le(n, term)
+		held.push(walk.arena.or([negative, below]))
+	}
 	for k in found.within {
 		let path = bounding_found_path(side, found, k, words) ?? continue
 		if walk.pinned.contains(path_root(path)) {
@@ -8518,6 +8638,7 @@ struct BoundsJoined {
 	range: Range?,
 	unranged: bool,
 	at_least: collections::BTreeSet[i64]?,
+	at_most: collections::BTreeSet[i64]?,
 	within: collections::BTreeSet[i64]?,
 	under: collections::BTreeSet[i64]?,
 	lengths: collections::BTreeMap[String, collections::BTreeSet[i64]]?,
@@ -8537,6 +8658,7 @@ fn bounding_joined(walk: ref BoundsWalk) -> BoundsJoined {
 		range: walk.return_range?.clone(),
 		unranged: walk.return_unranged,
 		at_least: walk.return_at_least?.clone(),
+		at_most: walk.return_at_most?.clone(),
 		within: walk.return_within?.clone(),
 		under: walk.return_under?.clone(),
 		lengths: walk.return_lengths?.clone(),
@@ -8556,6 +8678,7 @@ fn bounding_joined_back(mut walk: BoundsWalk, joined: ref BoundsJoined) {
 	walk.return_range = joined.range?.clone()
 	walk.return_unranged = joined.unranged
 	walk.return_at_least = joined.at_least?.clone()
+	walk.return_at_most = joined.at_most?.clone()
 	walk.return_within = joined.within?.clone()
 	walk.return_under = joined.under?.clone()
 	walk.return_lengths = joined.lengths?.clone()
@@ -15658,6 +15781,8 @@ fn bounds_returns(
 						at_least: at_least.clone(),
 						within: within.clone(),
 						under: within.clone(),
+						at_most: at_least.clone(),
+						wholes: [],
 						fields: [],
 						plain: kind != null,
 						measures: [],
@@ -15675,6 +15800,7 @@ fn bounds_returns(
 						// for its whole-number fields, each below (D35).
 						found.below = collections::BTreeSet()
 						found.at_least = collections::BTreeSet()
+						found.at_most = collections::BTreeSet()
 						found.within = collections::BTreeSet()
 						found.under = collections::BTreeSet()
 					}
@@ -15694,6 +15820,8 @@ fn bounds_returns(
 						at_least: at_least.clone(),
 						within: within.clone(),
 						under: within.clone(),
+						at_most: at_least.clone(),
+						wholes: [],
 						fields: [],
 						plain: true,
 						measures: [],
@@ -15746,6 +15874,8 @@ fn bounds_returns(
 							let mut below: collections::BTreeSet[i64] = collections::BTreeSet()
 							let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
 							let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
+							let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
+							let mut wholes: Vec[String] = []
 							if kind != null || !projections.is_empty() {
 								for k in 0..<args.len() {
 									if bounding_is_list_type(args[k].ty, words) {
@@ -15763,6 +15893,16 @@ fn bounds_returns(
 										within.insert(args.len() + j)
 									}
 								}
+								// **At most a whole-number argument or field
+								// of `self`** (#3683): a field kept where `self`
+								// is not taken `mut`.
+								at_most = at_least.clone()
+								if !each && !taken.is_mut {
+									wholes = whole_fields.get(owner)?.clone() ?? []
+									for j in 0..<wholes.len() {
+										at_most.insert(args.len() + lists.len() + j)
+									}
+								}
 							}
 							if kind != null || !measures.is_empty() {
 								let key = f"{owner}.{words.resolve(symbol)}"
@@ -15775,6 +15915,8 @@ fn bounds_returns(
 									at_least: at_least.clone(),
 									within: within.clone(),
 									under: within.clone(),
+									at_most: at_most.clone(),
+									wholes: wholes.clone(),
 									fields: lists.clone(),
 									plain: kind != null,
 									measures: [],
@@ -15792,6 +15934,7 @@ fn bounds_returns(
 									// for its whole-number fields, each below (D35).
 									found.below = collections::BTreeSet()
 									found.at_least = collections::BTreeSet()
+									found.at_most = collections::BTreeSet()
 									found.within = collections::BTreeSet()
 									found.under = collections::BTreeSet()
 								}
@@ -15814,6 +15957,8 @@ fn bounds_returns(
 									at_least: at_least.clone(),
 									within: within.clone(),
 									under: within.clone(),
+									at_most: at_most.clone(),
+									wholes: wholes.clone(),
 									fields: lists.clone(),
 									plain: true,
 									measures: [],
@@ -15963,6 +16108,7 @@ struct ReturnsWalked {
 	at_least: collections::BTreeSet[i64],
 	within: collections::BTreeSet[i64],
 	under: collections::BTreeSet[i64],
+	at_most: collections::BTreeSet[i64],
 }
 
 /// **What the walk that measures a body's lengths found** (#1756, #2464),
@@ -16083,12 +16229,25 @@ fn bounding_returns_round(
 					}
 					walk.return_scalars.push(scalar)
 					walk.return_lens.push(list)
+					let rebound = seek_block(body, Seek::Rebound(param.clone()), words)
+					walk.return_tops.push(if wanted.at_most.contains(k) && !rebound { param } else {
+						""
+					})
 				}
 				for field in wanted.fields {
 					let k = walk.return_lens.len()
+					walk.return_tops.push("")
 					walk.return_scalars.push("")
 					walk.return_lens.push(if wanted.within.contains(k) && !taken_mut {
 						f"self.{field}"
+					} else {
+						""
+					})
+				}
+				for whole in wanted.wholes {
+					let k = walk.return_tops.len()
+					walk.return_tops.push(if wanted.at_most.contains(k) && !taken_mut {
+						f"self.{whole}"
 					} else {
 						""
 					})
@@ -16167,6 +16326,7 @@ fn bounding_returns_round(
 						at_least: walk.return_at_least?.clone() ?? collections::BTreeSet(),
 						within: walk.return_within?.clone() ?? collections::BTreeSet(),
 						under: walk.return_under?.clone() ?? collections::BTreeSet(),
+						at_most: walk.return_at_most?.clone() ?? collections::BTreeSet(),
 					}
 					if fresh {
 						walked.insert(key.clone(), made.clone())
@@ -16188,8 +16348,10 @@ fn bounding_returns_round(
 				let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
+				let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
 				if last.related {
 					at_least = last.at_least.clone()
+					at_most = last.at_most.clone()
 					within = last.within.clone()
 					// Only below what was assumed below (#1757).
 					under = bounding_kept(wanted.under, last.under)
@@ -16344,6 +16506,7 @@ fn bounding_returns_round(
 						guards = got.guards.clone()
 					}
 				if !held.is_empty() || range != null || !at_least.is_empty() || !within.is_empty()
+					|| !at_most.is_empty()
 					|| !lengths.is_empty()
 					|| !reaches.is_empty()
 					|| !alike.is_empty()
@@ -16358,6 +16521,8 @@ fn bounding_returns_round(
 							at_least: at_least,
 							within: within,
 							under: under,
+							at_most: at_most,
+							wholes: wanted.wholes.clone(),
 							fields: wanted.fields.clone(),
 							plain: wanted.plain,
 							measures: wanted.measures.clone(),
@@ -16457,6 +16622,7 @@ fn bounding_returns_count(returns: ref collections::BTreeMap[String, BoundsRetur
 	for (_name, found) in returns {
 		out += found.below.len()
 			+ found.at_least.len()
+			+ found.at_most.len()
 			+ found.within.len()
 			+ found.under.len()
 			+ found.alike.len()
@@ -17180,6 +17346,35 @@ fn bounding_found_path(
 			f"{on}.{found.fields[j]}"
 		},
 		else => null,
+	}
+}
+
+/// **The term of what a found callee's result is at most, `k`, at a call**
+/// (#3683): an argument's, or of a method a whole-number field of the
+/// receiver past its list fields (`BoundsReturns.wholes`).
+fn bounding_found_top(
+	mut walk: BoundsWalk,
+	value: ref Expr,
+	found: ref BoundsReturns,
+	k: i64,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	return match value {
+		Expr::MethodCall { receiver, args, .. } => {
+			if k < args.len() {
+				return bounding_found_term(walk, value, k, facts, context, program, words)
+			}
+			let j = k - args.len() - found.fields.len()
+			if j < 0 || j >= found.wholes.len() {
+				return null
+			}
+			let on = path_of(receiver, words) ?? return null
+			walk.arena.var(f"{on}.{found.wholes[j]}")
+		},
+		else => bounding_found_term(walk, value, k, facts, context, program, words),
 	}
 }
 
