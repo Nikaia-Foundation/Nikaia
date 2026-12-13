@@ -699,7 +699,8 @@ impl EmitState {
         }
         if kept.put.is_some() {
             walk.kept_names.insert(nikaia_std::block::Text::from(bound.to_string()), at);
-            if kept.placed {
+            let either_keep = if self.facts.mixed_choices.contains(&node_key(value)) && !kept.placed { nikaia_std::index::or(kept.put.as_deref(), || "").strip_suffix(".put_viewed(") } else { None };
+            if either_keep.is_some() { out.push(&format!("let {}{} = nikaia_std::either_text::put_either(&{}, ", mut_word, local, nikaia_std::index::or(either_keep, || ""))); } else if kept.placed {
                 let place_mut = if kept.replaced { "mut " } else { "" };
                 out.push(&format!("let ({}{}, {}__place_{}) = {}", mut_word, local, place_mut, at, nikaia_std::index::or(kept.put.as_deref(), || "")));
             } else { out.push(&format!("let {}{} = {}", mut_word, local, nikaia_std::index::or(kept.put.as_deref(), || ""))); }
@@ -716,7 +717,7 @@ impl EmitState {
                 _ => false,
             };
             if hulled {
-                let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed");
+                let viewed = nikaia_std::index::or(kept.put.as_deref(), || "").contains(".put_viewed") && either_keep.is_none();
                 let view = if viewed { format!("&**{}", local) } else { nikaia_std::block::Text::from(local.to_string()) };
                 out.push(&format!(" let {}{} = Some({});", mut_word, local, view));
             }

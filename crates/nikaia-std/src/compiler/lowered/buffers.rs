@@ -1782,6 +1782,7 @@ pub(crate) fn tails_made_here(names: &[winnow_grammar::Symbol], value: &Expr, at
     for tail in tails.iter() {
         if is_the_buffer(tail, ask, walk) { continue; }
         if a_text_literal(tail) { continue; }
+        if a_lent_text(tail, ask, walk) { continue; }
         let inner = match tail {
             Expr::If { .. } => tails_made_here(names, tail, at, ask, &mut &mut *unaliased, walk),
             Expr::Match { .. } => tails_made_here(names, tail, at, ask, &mut &mut *unaliased, walk),
@@ -1796,6 +1797,17 @@ pub(crate) fn tails_made_here(names: &[winnow_grammar::Symbol], value: &Expr, at
         made = Some(ty);
     }
     made
+}
+
+pub(crate) fn a_lent_text(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> bool {
+    let local = match expr {
+        Expr::Variable(name, _) => { let name = *name; match local_of(ask.names.resolve(name), walk) { Some(__nikaia_value) => __nikaia_value, None => return false } },
+        _ => return false,
+    };
+    if local.buffer || local.keeps { return false; }
+    if !local.parameter { return local.text && local.origins.is_empty(); }
+    let written = match local.ty { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ask.names.resolve(written.name) == "String" && written.generics.is_empty() && !written.is_nullable
 }
 
 pub(crate) fn a_text_literal(expr: &Expr) -> bool { matches!(expr, Expr::LitStr { .. }) }
