@@ -1,4 +1,4 @@
-// Known defect: a `match` on a bool scrutinee is not taken as a guard by the bounds walk (#3743)
+// A `match` on a bool guards its arms as an `if` does, in the bounds walk and the prover (#3743)
 
 fn pick(wanted: Vec[String], at: i64) -> String {
 	let shown = match at >= 0 && at < wanted.len() {

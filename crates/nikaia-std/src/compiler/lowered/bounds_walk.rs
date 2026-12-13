@@ -7771,6 +7771,8 @@ pub(crate) fn bounding_expr(walk: &mut BoundsWalk, expr: &Expr, facts: &mut Boun
             let mut changed = nothing_changed();
             let mut ends: Vec<BoundsFacts> = vec![];
             let mut bound: Vec<Vec<String>> = vec![];
+            let mut seen_true = false;
+            let mut seen_false = false;
             for arm in arms.iter() {
                 let mut inner = facts.clone();
                 let mut hidden: Vec<String> = vec![];
@@ -7778,6 +7780,15 @@ pub(crate) fn bounding_expr(walk: &mut BoundsWalk, expr: &Expr, facts: &mut Boun
                 for name in hidden.iter() {
                     bounding_forget(walk, &mut inner, name);
                     inner.ints.remove(nikaia_std::index::as_text(&name));
+                }
+                match &arm.pattern {
+                    MatchPattern::Literal(Expr::LitBool(taken, _)) => {
+                        let taken = *taken;
+                        if taken { bounding_assume(walk, &mut inner, value, context, program, words); } else { bounding_assume_not(walk, &mut inner, value, context, program, words); }
+                        if arm.guard.is_none() { if taken { seen_true = true; } else { seen_false = true; } }
+                    },
+                    MatchPattern::Otherwise => { if seen_true && !seen_false { bounding_assume_not(walk, &mut inner, value, context, program, words); } else if seen_false && !seen_true { bounding_assume(walk, &mut inner, value, context, program, words); } },
+                    _ => { },
                 }
                 match &arm.pattern {
                     MatchPattern::Path(segments) => {

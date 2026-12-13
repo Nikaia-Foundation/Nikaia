@@ -149,7 +149,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named:
 pub(crate) fn comptime_turn_call(turn: &ComptimeTurn, named: &str, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Expr {
     let path: Vec<winnow_grammar::Symbol> = turn.on.split("::").map(|segment| { intern(segment) }).collect::<Vec<_>>();
     let on = match path.len() == 1 {
-        true => Expr::Variable(*nikaia_std::index::get(&path, 0), fresh_id()),
+        true => Expr::Variable(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }, fresh_id()),
         false => Expr::Path(path, fresh_id()),
     };
     let instance = Expr::Index { base: nikaia_std::block::Boxed::new(Expr::Variable(intern(named), fresh_id())), index: nikaia_std::block::Boxed::new(on), id: fresh_id() };
@@ -997,7 +997,7 @@ pub(crate) fn comptime_literal_of(value: &BuildValue, intern: &mut dyn FnMut(&st
             Some(Expr::StructLit { name: named, fields: inits, id: fresh_id() })
         },
         BuildValue::Variant { ty, variant, payload } if ty == "Option" => match variant == "Some" && payload.len() == 1 {
-            true => Some(match comptime_literal_of(nikaia_std::index::get(&payload, 0), &mut &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None }),
+            true => Some(match comptime_literal_of(unsafe { nikaia_std::proven::read(&payload, (0) as usize) }, &mut &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None }),
             false => Some(Expr::LitNull(fresh_id())),
         },
         BuildValue::Variant { ty, variant, payload } => {
@@ -1035,7 +1035,7 @@ pub(crate) fn comptime_held_named(name: String, args: Vec<Ty>, view: bool, held:
             if name == "Vec" && args.len() == 1 {
                 let element = match items.is_empty() {
                     true => (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(),
-                    false => match comptime_held_as((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), nikaia_std::index::get(&items, 0)) { Some(__nikaia_value) => __nikaia_value, None => return None },
+                    false => match comptime_held_as((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), unsafe { nikaia_std::proven::read(&items, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None },
                 };
                 return Some(Ty::Named { name: String::from("Array"), args: vec![element, Ty::Count(items.len() as i64)], view });
             }

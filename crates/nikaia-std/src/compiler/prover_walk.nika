@@ -5472,6 +5472,65 @@ fn prover_catch_all(pattern: ref MatchPattern) -> bool sync {
 	}
 }
 
+/// A `match`'s value as a claim, where it is one: `at < xs.len()`.
+fn prover_match_truth(
+	mut walk: ProverWalk,
+	value: ref Expr,
+	scope: ref ProverScope,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	return claim_term(
+		value,
+		words,
+		fn(name) { scope.ints.contains(name) },
+		fn(name) { prover_pinned(walk.state.pinned, scope, name) },
+		walk.arena.nodes,
+	)
+}
+
+/// **What an arm of a `bool` match knows of the value** (#3743): `true`'s
+/// arm the claim `truth`, `false`'s its negation, and a catch-all arm the
+/// side the arms without a guard left; `null` for any other arm.
+fn prover_bool_arm_fact(
+	mut arena: logic::TermArena,
+	arm: ref MatchArm,
+	arms: ref Vec[MatchArm],
+	truth: i64?,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? sync {
+	let t = truth ?? return null
+	if prover_bool_literal(arm.pattern) != null {
+		return prover_pattern_fact(arena, arm.pattern, truth, null, words)
+	}
+	if !prover_catch_all(arm.pattern) {
+		return null
+	}
+	let mut seen_true = false
+	let mut seen_false = false
+	// Only the arms above the first catch-all count: it takes every value
+	// left, and an arm below it is never reached.
+	for other in arms {
+		if prover_catch_all(other.pattern) {
+			break
+		}
+		if other.guard == null {
+			let taken = prover_bool_literal(other.pattern) ?? continue
+			if taken {
+				seen_true = true
+			} else {
+				seen_false = true
+			}
+		}
+	}
+	if seen_true && !seen_false {
+		return arena.not(t)
+	}
+	if seen_false && !seen_true {
+		return t
+	}
+	return null
+}
+
 /// Every name a pattern may bind: a bare name counts, which binds again
 /// at worst a name the walk did not need.
 fn prover_pattern_names(
@@ -6443,6 +6502,7 @@ fn prover_calls_in(
 				written_of,
 				condition,
 			)
+			let truth = prover_match_truth(walk, value, scope, words)
 			for arm in arms {
 				prover_calls_in_maybe(
 					walk,
@@ -6462,24 +6522,52 @@ fn prover_calls_in(
 					written_of,
 					condition,
 				)
-				prover_calls_in(
-					walk,
-					arm.body,
-					span,
-					scope,
-					at,
-					program,
-					words,
-					own,
-					library,
-					ask,
-					model,
-					escape,
-					holes_of,
-					unaliased,
-					written_of,
-					condition,
-				)
+				// **An arm of a `bool` match is walked under its side of
+				// the value** (#3743), as `prover_match` walks it.
+				let fact = prover_bool_arm_fact(walk.arena, arm, arms, truth, words)
+				if fact != null {
+					let mut arm_scope = scope.clone()
+					arm_scope.facts.push(fact ?? 0)
+					arm_scope.exact = arm_scope.exact && arm.guard == null
+					arm_scope.on_the_path(walk.arena, fact)
+					prover_calls_in(
+						walk,
+						arm.body,
+						span,
+						arm_scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				} else {
+					prover_calls_in(
+						walk,
+						arm.body,
+						span,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				}
 			}
 		},
 		Expr::StructLit { name, fields, .. } => {
@@ -11225,25 +11313,53 @@ fn prover_blocks_in(
 				condition,
 			)
 		},
-		Expr::Match { arms, .. } => {
+		Expr::Match { value, arms, .. } => {
+			let truth = prover_match_truth(walk, value, scope, words)
 			for arm in arms {
-				prover_blocks_in(
-					walk,
-					arm.body,
-					scope,
-					at,
-					program,
-					words,
-					own,
-					library,
-					ask,
-					model,
-					escape,
-					holes_of,
-					unaliased,
-					written_of,
-					condition,
-				)
+				// **An arm of a `bool` match is walked under its side of
+				// the value** (#3743), as `prover_match` walks it.
+				let fact = prover_bool_arm_fact(walk.arena, arm, arms, truth, words)
+				if fact != null {
+					let mut arm_scope = scope.clone()
+					arm_scope.facts.push(fact ?? 0)
+					arm_scope.exact = arm_scope.exact && arm.guard == null
+					arm_scope.on_the_path(walk.arena, fact)
+					prover_blocks_in(
+						walk,
+						arm.body,
+						arm_scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				} else {
+					prover_blocks_in(
+						walk,
+						arm.body,
+						scope,
+						at,
+						program,
+						words,
+						own,
+						library,
+						ask,
+						model,
+						escape,
+						holes_of,
+						unaliased,
+						written_of,
+						condition,
+					)
+				}
 			}
 		},
 		Expr::Select(arms, _, _, _, _, _) => {
