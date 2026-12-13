@@ -312,7 +312,7 @@ pub fn corpus_findings(
     checked(&own, &BTreeSet::new())
 }
 
-/// Runs `command` at a `user-pool` setting (ADR-threads-v1 D2): `"1"` points
+/// Runs `command` at a `user-pool` setting (ADR-threads-v2 D2): `"1"` points
 /// `NIKAIA_RUNTIME_CONFIG` at a file saying `user-pool = 1`, so every task
 /// runs on the program's own thread (D6); any other setting leaves the
 /// runtime configuration unset, which is the default pool.

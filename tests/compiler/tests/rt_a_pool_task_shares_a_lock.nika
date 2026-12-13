@@ -4,7 +4,7 @@
 // a thread of the pool, in a function that throws as in any other, so its
 // `thread::id()` differs from the main line's; the class of every handle of
 // that value counts atomically and its lock is a crossing one, which
-// `check --sharing` says (ADR-037 D7, ADR-threads-v1 D3). A task reading a
+// `check --sharing` says (ADR-037 D7, ADR-threads-v2 D3). A task reading a
 // struct, which no thread may read at once, stays on the main line. At `user-pool = 1`
 // all run on the one thread and the counts stay plain. The runtime config
 // pins the pool at two threads (ADR-303 D5).

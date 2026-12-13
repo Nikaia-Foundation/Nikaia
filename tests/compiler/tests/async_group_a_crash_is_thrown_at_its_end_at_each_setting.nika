@@ -1,6 +1,6 @@
 // A crash in an `async` group at both pool sizes (Part I 8.1.2, ADR-async-v7
 // D3, D21), run as children with `nikaia run` at `user-pool = 1` and at the
-// default (ADR-threads-v1 D2, D6). A crash is thrown where the group ends, and
+// default (ADR-threads-v2 D2, D6). A crash is thrown where the group ends, and
 // at one thread the task after it does not start (on a larger pool it may run
 // first, so its count is not shown). A
 // crash after a pause cancels the siblings still running, each at its pause,

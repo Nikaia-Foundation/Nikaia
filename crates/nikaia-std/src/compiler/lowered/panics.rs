@@ -20,6 +20,7 @@ pub struct PanicReach {
     pub unknown: bool,
     pub checks: bool,
     pub places: bool,
+    pub reaches: collections::BTreeSet<String>,
     pub calls: collections::BTreeSet<String>,
 }
 
@@ -198,10 +199,75 @@ pub(crate) fn places_callees_first(graph: &PanicsGraph, own: &Ledger) -> collect
     stored
 }
 
+pub(crate) fn reaches_callees_first(graph: &PanicsGraph, own: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+    let mut stored: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    let mut settled: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for unit in panics_units(graph) {
+        let mut parts: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+        for name in unit.iter() {
+            let reach = match *nikaia_std::index::get(&graph.reaches, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            parts.insert(nikaia_std::block::Text::from(name.to_string()), reach.reaches.copy_owned());
+        }
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for name in unit.iter() {
+                let reach = match *nikaia_std::index::get(&graph.reaches, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let mut mine: collections::BTreeSet<String> = nikaia_std::index::or(match *nikaia_std::index::get(&parts, name) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || collections::BTreeSet::new().into());
+                let before = mine.len() as i64;
+                for callee in reach.calls.iter() {
+                    let theirs: collections::BTreeSet<String> = if parts.contains_key(nikaia_std::index::as_text(&callee)) {
+                        nikaia_std::index::or(match *nikaia_std::index::get(&parts, callee) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || collections::BTreeSet::new().into())
+                    } else if settled.contains(nikaia_std::index::as_text(&callee)) {
+                        nikaia_std::index::or(match *nikaia_std::index::get(&stored, callee) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || collections::BTreeSet::new().into())
+                    } else { reaches_listed(own, callee) };
+                    for part in theirs.iter() { mine.insert(nikaia_std::block::Text::from(part.to_string())); }
+                }
+                if (mine.len() as i64) != before {
+                    parts.insert(nikaia_std::block::Text::from(name.to_string()), mine);
+                    changed = true;
+                }
+            }
+        }
+        for (name, found) in parts.iter() {
+            settled.insert(nikaia_std::block::Text::from(name.to_string()));
+            if !found.is_empty() { stored.insert(nikaia_std::block::Text::from(name.to_string()), found.copy_owned()); }
+        }
+    }
+    stored
+}
+
+#[inline(always)]
+pub(crate) fn reaches_listed(own: &Ledger, key: &str) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    if through_a_trait(own, key) {
+        for part in runtime_parts() { out.insert(part); }
+        return out;
+    }
+    let contract = match *nikaia_std::index::get(&own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    for part in contract.reaches.iter() { out.insert(nikaia_std::block::Text::from(part.to_string())); }
+    out
+}
+
 pub fn panics_settle(graph: &PanicsGraph, ledger: &mut Ledger) {
     for name in places_callees_first(graph, &ledger) {
         let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.places = true;
+    }
+    for (name, parts) in reaches_callees_first(graph, &ledger) {
+        let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let mut listed: Vec<String> = vec![];
+        listed.reserve(parts.iter().size_hint().0); for part in parts.iter() { listed.push(nikaia_std::block::Text::from(part.to_string())); }
+        contract.reaches = listed;
     }
     for (name, panics) in panics_callees_first(graph, &ledger) {
         let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -278,7 +344,7 @@ pub(crate) fn panics_worth_proving(graph: &PanicsGraph, answers: &collections::B
 }
 
 pub fn panics_of_task(task: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
-    let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, calls: collections::BTreeSet::new() };
+    let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     match task {
         Expr::Closure { body, .. } => { panics_block(body, items, names, &mut *holes_of, facts, own, library, &mut reach); },
         _ => { panics_expr(task, items, names, &mut *holes_of, facts, own, library, &mut reach); },
@@ -295,7 +361,7 @@ pub fn panics_of_task(task: &Expr, items: &[Spanned<Item>], names: &winnow_gramm
 }
 
 pub fn places_of_task(task: &Expr, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger) -> bool {
-    let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, calls: collections::BTreeSet::new() };
+    let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     match task {
         Expr::Closure { body, .. } => { panics_block(body, items, names, &mut *holes_of, facts, own, library, &mut reach); },
         _ => { panics_expr(task, items, names, &mut *holes_of, facts, own, library, &mut reach); },
@@ -313,7 +379,7 @@ pub(crate) fn panics_own(reach: &PanicReach) -> Panics {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn panics_function(key: &str, body: &Block, items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) {
-    let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, calls: collections::BTreeSet::new() };
+    let mut reach = PanicReach { sure: false, unknown: false, checks: false, places: false, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     panics_block(body, items, names, &mut *holes_of, facts, own, library, &mut reach);
     panics_methods(*nikaia_std::index::get(&graph.methods, key), own, library, &mut reach);
     graph.reaches.insert(nikaia_std::block::Text::from(key.to_string()), reach);
@@ -322,7 +388,10 @@ pub(crate) fn panics_function(key: &str, body: &Block, items: &[Spanned<Item>], 
 #[inline(always)]
 pub(crate) fn panics_methods(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, reach: &mut PanicReach) {
     let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
-    if known.unseen || !known.fields.is_empty() { reach.unknown = true; }
+    if known.unseen || !known.fields.is_empty() {
+        reach.unknown = true;
+        reaches_every_part(reach);
+    }
     for callee in known.resolved.iter() {
         if own.functions.contains_key(nikaia_std::index::as_text(&callee)) { reach.calls.insert(nikaia_std::block::Text::from(callee.to_string())); } else {
             panics_absorb(&nikaia_std::index::or(match (*nikaia_std::index::get(&library.functions, callee)).as_ref().map(|__nikaia_it| &__nikaia_it.panics) {
@@ -330,6 +399,7 @@ pub(crate) fn panics_methods(resolved: Option<&MethodsCalled>, own: &Ledger, lib
                 None => None,
             }, || Panics::Unknown), reach);
             if nikaia_std::index::or((*nikaia_std::index::get(&library.functions, callee)).as_ref().map(|__nikaia_it| __nikaia_it.places), || false) { reach.places = true; }
+            reaches_of_library(library, callee, reach);
         }
     }
 }
@@ -340,6 +410,30 @@ pub(crate) fn panics_absorb(answer: &Panics, reach: &mut PanicReach) {
         Panics::Unknown => { reach.unknown = true; },
         Panics::No => { },
     }
+}
+
+pub(crate) fn runtime_parts() -> Vec<String> { vec![String::from("readiness"), String::from("tasks"), String::from("timers")] }
+
+pub(crate) fn reaches_every_part(reach: &mut PanicReach) { for part in runtime_parts() { reach.reaches.insert(part); } }
+
+#[inline(always)]
+pub(crate) fn reaches_of_library(library: &Ledger, key: &str, reach: &mut PanicReach) {
+    if !library.functions.contains_key(nikaia_std::index::as_text(&key)) {
+        reaches_every_part(reach);
+        return;
+    }
+    if through_a_trait(library, key) {
+        reaches_every_part(reach);
+        return;
+    }
+    let contract = match *nikaia_std::index::get(&library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return };
+    for part in contract.reaches.iter() { reach.reaches.insert(nikaia_std::block::Text::from(part.to_string())); }
+    if contract.pieces { reach.reaches.insert(String::from("tasks")); }
+}
+
+pub(crate) fn through_a_trait(ledger: &Ledger, key: &str) -> bool {
+    let at = match nikaia_std::text::rfind(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ledger.traits.contains_key(nikaia_std::index::as_text(&({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } })))
 }
 
 pub(crate) fn panics_check(proved: bool, facts: &PanicFacts, reach: &mut PanicReach) {
@@ -406,15 +500,29 @@ pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &winnow_g
                 None => { },
                 Some(deadline) => { panics_expr(deadline, items, names, &mut &mut *holes_of, facts, own, library, reach); },
             }
+            reaches_every_part(reach);
             return;
         },
-        Expr::Spawn { .. } => { return; },
+        Expr::Spawn { .. } => {
+            reaches_every_part(reach);
+            return;
+        },
+        Expr::AsyncGroup(_, _, _, _, _) => { reaches_every_part(reach); },
+        Expr::Select(_, _, _, _, _, _) => { reaches_every_part(reach); },
+        Expr::MethodCall { method, .. } => {
+            let method = *method;
+            let called = names.resolve(method);
+            if called == "par_iter" || called == "par_fold" { reach.reaches.insert(String::from("tasks")); }
+        },
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
             if facts.placed.contains(&node_key(func)) { reach.places = true; }
             panics_call(expr, func, items, names, own, library, reach);
         },
-        Expr::Dsl { .. } => { reach.unknown = true; },
+        Expr::Dsl { .. } => {
+            reach.unknown = true;
+            reaches_every_part(reach);
+        },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             if !facts.map_keys.contains(&node_key(index)) { panics_check(facts.proven_indices.contains(&node_key(base)), facts, reach); }
@@ -481,14 +589,18 @@ pub(crate) fn panics_call(expr: &Expr, func: &Expr, items: &[Spanned<Item>], nam
                 None => None,
             }, || Panics::Unknown), reach);
             if nikaia_std::index::or((*nikaia_std::index::get(&library.functions, key)).as_ref().map(|__nikaia_it| __nikaia_it.places), || false) { reach.places = true; }
+            reaches_of_library(library, key, reach);
         },
-        Callee::Opaque(_) => { reach.unknown = true; },
+        Callee::Opaque(_) => {
+            reach.unknown = true;
+            reaches_every_part(reach);
+        },
         Callee::Method => { },
     }
 }
 
 pub(crate) fn panics_test_node(graph: &mut PanicsGraph, name: String, sure: bool, places: bool, callees: &[&'static str]) {
-    let mut reach = PanicReach { sure, unknown: false, checks: false, places, calls: collections::BTreeSet::new() };
+    let mut reach = PanicReach { sure, unknown: false, checks: false, places, reaches: collections::BTreeSet::new(), calls: collections::BTreeSet::new() };
     for callee in callees.iter() {
         let callee = *callee;
         reach.calls.insert(nikaia_std::block::Text::from(callee.to_string()));

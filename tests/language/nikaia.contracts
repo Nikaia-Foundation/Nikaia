@@ -109,6 +109,7 @@ signature = "(keep input: ?) -> Vec[ref String]"
 sync = "inferred"
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(ref mut self, n: i64, ask: fn(i64) -> bool sync)"
 
 [fn."DefectsGraph::add"]
@@ -162,12 +163,14 @@ signature = "[T](ref mut self, keep x: T)"
 sync = "inferred"
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(ref mut self, n: i64, ask: fn(i64) -> bool sync)"
 
 [fn."DefectsTally::one"]
 sync = "inferred"
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(ref mut self, k: i64, ask: fn(i64) -> bool sync)"
 
 [fn."DefectsWalk::both"]
@@ -532,6 +535,7 @@ signature = "(ref self, wanted: ViewsKeptShape) -> Vec[ref String]"
 
 [fn."async_groups_asleep"]
 panics = false
+reaches = ["timers"]
 touches = []
 signature = "() -> ref String"
 
@@ -544,10 +548,12 @@ signature = "() -> String"
 [fn."async_groups_late_boom"]
 locks = "?"
 panics = true
+reaches = ["timers"]
 signature = "() -> String"
 
 [fn."async_groups_paused_len"]
 panics = false
+reaches = ["timers"]
 touches = []
 views = ["config: borrowed"]
 inferred = ["result == config.len()"]
@@ -663,10 +669,12 @@ signature = "(text: String) -> i64"
 pub = true
 sync = true
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64 sync, x: i64) -> i64"
 
 [fn."defects_apply_all"]
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 views = ["fs: borrowed"]
 signature = "(fs: ref Vec[fn(i64) -> i64], x: i64) -> i64"
 
@@ -975,6 +983,7 @@ signature = "(xs: ref Vec[i64]) -> i64"
 [fn."defects_through"]
 sync = "inferred"
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 views = ["xs: borrowed", "read: borrowed"]
 signature = "(xs: ref Vec[i64], read: fn(ref Vec[i64]) -> i64 sync) -> i64"
 
@@ -1060,6 +1069,7 @@ signature = "() -> i64"
 [fn."error_types_pair"]
 throws = ["io::IoError"]
 panics = false
+reaches = ["readiness", "tasks", "timers"]
 touches = ["file('missing-one.txt') read", "file('missing-two.txt') read"]
 provenance = "untrusted"
 signature = "() -> String"
@@ -1074,6 +1084,7 @@ signature = "(path: String) -> String"
 [fn."error_types_relay"]
 throws = ["io::IoError"]
 panics = false
+reaches = ["readiness", "tasks", "timers"]
 touches = ["file('missing-one.txt') read", "file('missing-two.txt') read"]
 provenance = "untrusted"
 signature = "() -> String"
@@ -1163,16 +1174,19 @@ signature = "(from: i64, to: i64) -> i64"
 [fn."function_types_add_twice"]
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn() -> i64) -> i64"
 
 [fn."function_types_all"]
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64) -> i64"
 
 [fn."function_types_ask"]
 sync = "inferred"
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(ref String) -> i64 sync) -> i64"
 
 [fn."function_types_bump"]
@@ -1190,6 +1204,7 @@ signature = "(mut xs: Vec[i64])"
 [fn."function_types_has"]
 sync = "inferred"
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 views = ["s: borrowed"]
 signature = "(f: fn(ref String) -> String sync, s: String) -> bool"
 
@@ -1204,16 +1219,19 @@ signature = "(x: i64) -> i64"
 sync = "inferred"
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "(ask: FunctionTypesAsk, words: Vec[ref String]) -> i64"
 
 [fn."function_types_sum_twice"]
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(n: i64, f: fn(i64) -> i64) -> i64"
 
 [fn."function_types_twice"]
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 signature = "(x: i64, f: fn(i64) -> i64) -> i64"
 
 [fn."getpid"]
@@ -1381,11 +1399,13 @@ signature = "() -> i64"
 
 [fn."joining_catch_on_a_select"]
 panics = false
+reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "() -> String"
 
 [fn."joining_catch_on_the_block"]
 panics = false
+reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "() -> String"
 
@@ -1399,12 +1419,14 @@ signature = "(keep which: String) -> String"
 
 [fn."joining_match_on_the_block"]
 panics = false
+reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "() -> String"
 
 [fn."joining_own_channel"]
 throws = ["JoiningLoadError"]
 panics = false
+reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "() -> String"
 
@@ -1469,6 +1491,7 @@ signature = "(n: i64) -> fn(i64) -> i64 sync"
 [fn."kept_functions_apply"]
 sync = "inferred"
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64 sync, x: i64) -> i64"
 
 [fn."kept_functions_double"]
@@ -1483,6 +1506,7 @@ signature = "(x: i64) -> i64"
 [fn."kept_functions_holds"]
 throws = ["?", "task::Crashed"]
 keeps = ["f"]
+reaches = ["readiness", "tasks", "timers"]
 signature = "(keep f: fn() -> String) -> String"
 
 [fn."kept_functions_measure"]
@@ -1505,6 +1529,7 @@ sync = "inferred"
 throws = ["?"]
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "(p: KeptFunctionsParser) -> i64"
 
@@ -2169,12 +2194,14 @@ signature = "(w: String) -> i64"
 
 [fn."pausing_lambdas_slow"]
 panics = true
+reaches = ["timers"]
 touches = []
 inferred = ["result == x * 2"]
 signature = "(x: i64) -> i64"
 
 [fn."pausing_lambdas_slow_len"]
 panics = false
+reaches = ["timers"]
 touches = []
 views = ["w: borrowed"]
 inferred = ["result == w.len()"]
@@ -2210,6 +2237,7 @@ signature = "() -> i64"
 
 [fn."reader_shapes_applied"]
 keeps = ["step"]
+reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "(keep step: ReaderShapesStep?, x: i64) -> i64"
 
@@ -2420,6 +2448,7 @@ signature = "(host: ref String) -> SharedConn"
 
 [fn."shared_connect_returned"]
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 sharing = ["<result>: plain"]
 signature = "(host: ref String) -> Shared[SharedConnection]"
 
@@ -2480,6 +2509,7 @@ throws = ["supervisor::Handed"]
 keeps = ["asked", "attempts"]
 locks = true
 panics = true
+reaches = ["tasks", "timers"]
 sharing = ["asked: atomic", "attempts: word"]
 signature = "(keep attempts: SharedMut[i64], keep asked: SharedMut[i64]) -> String"
 
@@ -2495,6 +2525,7 @@ signature = "(attempts: SharedMut[i64])"
 throws = ["?"]
 locks = true
 panics = true
+reaches = ["timers"]
 sharing = ["attempts: word", "starts: plain"]
 signature = "(attempts: SharedMut[i64], starts: SharedMut[i64])"
 
@@ -2511,6 +2542,7 @@ signature = "(name: String, greeted: SharedMut[i64])"
 [fn."sync_of_a_lambda_apply"]
 sync = "sync(f)"
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 signature = "(f: fn(i64) -> i64, x: i64) -> i64"
 
 [fn."sync_of_a_lambda_first"]
@@ -2529,6 +2561,7 @@ signature = "(links: collections::BTreeSet[(String, String)]) -> i64"
 sync = true
 locks = "?"
 panics = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "(x: i64) -> i64"
 
 [fn."tail"]
@@ -2632,11 +2665,13 @@ signature = "(n: i64, keep name: String) -> String"
 
 [fn."traits_shout"]
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 signature = "[T: TraitsSummarize](x: T) -> String"
 
 [fn."traits_tell"]
 sync = true
 locks = "?"
+reaches = ["readiness", "tasks", "timers"]
 signature = "[T: TraitsSpeaks](x: T) -> String"
 
 [fn."tuple_let_pair"]

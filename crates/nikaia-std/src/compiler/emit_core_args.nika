@@ -2060,7 +2060,7 @@ fn emit_call_consuming_twin(world: ref EmitWorld, key: ref String) -> String {
 }
 
 /// `std`'s entries that run a kept function in a task of their own and have a
-/// twin for a target with threads (ADR-threads-v1 D7), named `<name>_on_pool`: a function, or a
+/// twin for a target with threads (ADR-threads-v2 D7), named `<name>_on_pool`: a function, or a
 /// method by its ledger key (`net::Listener::serve`, ADR-326 D10).
 fn emit_call_on_the_pool(key: ref String) -> bool {
 	return key == "net::serve"
@@ -2541,7 +2541,7 @@ impl EmitState {
 			deadline = emit_call_option_named(world, config, "within")
 		}
 		// **A call goes to the instance its argument's class needs**
-		// (ADR-threads-v1 D4): the atomic one, or the one of the function
+		// (ADR-threads-v2 D4): the atomic one, or the one of the function
 		// it is written in.
 		let routed = self.instancing.routes[node_key(func)]
 		if routed != null {

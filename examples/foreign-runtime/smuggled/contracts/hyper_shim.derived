@@ -13,4 +13,4 @@ inference = "described-from-signatures+fields"
 # again when it moves (D5, on ADR-100 D3's rule). **Nothing compares it yet**:
 # the hash rule is the record's step 3.
 [sources]
-"src/lib.rs" = "01d0d9402f4f527cd035aa831b598951ecad93f7eb215bf6d6c5f0ff2e24aae7"
+"src/lib.rs" = "40ea0b7b914627908af07a9d65538bc182dd0c88e36e9993f6135a42473450e4"

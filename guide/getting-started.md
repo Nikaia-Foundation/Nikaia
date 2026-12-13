@@ -143,7 +143,7 @@ The compiler's thread-safety checks do not read the number, so a program they ac
 `1` is checked for more threads too, and raising `user-pool` changes no byte it prints. `task::cores()` tells
 the program how large its pool is.
 
-**Design decision:** [ADR-threads-v1, one build and `user-pool`](../docs/specification/adr/adr-threads-v1.md)
+**Design decision:** [ADR-threads-v2, one build and `user-pool`](../docs/specification/adr/adr-threads-v2.md)
 
 ---
 
