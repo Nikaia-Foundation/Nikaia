@@ -6,11 +6,12 @@ use std::channel
 use std::cli
 
 fn main() throws {
-    let mut n = 0
-    for _ in cli::args() {
-        n += 1
-    }
-    let (tx, rx) = channel::bounded[i64](n - 1)
-    tx.send(1)
-    println(rx.recv() ?? -1)
+	let mut n = 0
+	for _ in cli::args() {
+		n += 1
+	}
+	let (tx, rx) = channel::bounded[i64](n - 1)
+	let w = async(detached) fn { tx.send(1) }
+	println(rx.recv() ?? -1)
+	w.join()
 }

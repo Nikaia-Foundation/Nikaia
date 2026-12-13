@@ -1,0 +1,48 @@
+// `std`'s strategy admits a form's tasks in stages (ADR-async-v7 D51, #3537):
+// the first stage is a sixteenth of the headroom, the next doubles once every
+// task of the last reached its first halt (or one beat passed), pressure above
+// three quarters halves it and above one half keeps it from opening, and one
+// task starts each beat while tasks wait. Here 100000 descriptors are allowed
+// and each task holds one, so the headroom starts at 50000.
+use std::task
+use std::time
+
+fn load(
+	running: i64,
+	waiting: i64,
+	started: i64,
+	halted: i64,
+	elapsed: time::Duration,
+) -> task::Load {
+	return task::Load {
+		running: running,
+		waiting: waiting,
+		descriptors_in_use: running,
+		descriptors_allowed: 100000,
+		memory_reported: 0,
+		memory_held: 0,
+		ended: 0,
+		elapsed: elapsed,
+		shortest: 0.seconds(),
+		started: started,
+		halted_first: halted,
+	}
+}
+
+fn main() throws {
+	let mut s = task::Adaptive()
+	let first = s.decide(load(0, 50000, 0, 0, 0.seconds())).start
+	println(f"first stage: {first}")
+	let second = s.decide(load(3125, 46875, 3125, 3125, 1.millis())).start
+	println(f"all halted, next stage: {second}")
+	let held = s.decide(load(9375, 40625, 6250, 0, 1.millis())).start
+	println(f"none halted yet: {held}")
+	let waived = s.decide(load(9375, 40625, 0, 0, 10.millis())).start
+	println(f"one beat later: {waived}")
+	let full = s.decide(load(80000, 28125, 12500, 12500, 1.millis())).start
+	println(f"above one half: {full}")
+	let floor = s.decide(load(80000, 28125, 0, 0, 10.millis())).start
+	println(f"a beat later still: {floor}")
+	let halved = s.decide(load(20000, 28124, 1, 1, 1.millis())).start
+	println(f"pressure eased, the stage after pressure: {halved}")
+}

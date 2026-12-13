@@ -6,16 +6,20 @@ use std::channel
 enum Tree { Leaf, Node(Tree, Tree) }
 
 fn count(t: Tree) -> i64 {
-    return match t {
-        Tree::Leaf => 1,
-        Tree::Node(l, r) => 1 + count(l) + count(r),
-    }
+	return match t {
+		Tree::Leaf => 1,
+		Tree::Node(l, r) => 1 + count(l) + count(r),
+	}
 }
 
 fn main() throws {
-    let (tx, rx) = channel::bounded[Tree](1)
-    let t = Tree::Node(Tree::Node(Tree::Leaf, Tree::Leaf), Tree::Leaf)
-    tx.send(t)
-    let heard: Tree? = rx.recv()
-    println(f"{count(heard ?? Tree::Leaf)} nodes heard")
+	let (tx, rx) = channel::bounded[Tree](1)
+	let t = Tree::Node(Tree::Node(Tree::Leaf, Tree::Leaf), Tree::Leaf)
+	// The receive runs in a task started first: `main` sends holding no receiver (ADR-wait-order-v1 D2).
+	let r = async(detached) fn {
+		let heard: Tree? = rx.recv()
+		return count(heard ?? Tree::Leaf)
+	}
+	tx.send(t)
+	println(f"{r.join()} nodes heard")
 }

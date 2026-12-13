@@ -123,6 +123,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
         }
     }
     state.code_parameters_that_change(&check_program_trait_methods(world));
+    wait_order_check(state, world);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
