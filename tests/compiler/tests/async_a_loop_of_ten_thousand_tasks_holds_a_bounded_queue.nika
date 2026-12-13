@@ -1,0 +1,48 @@
+// A loop of 10 000 `async` statements ends, and its queue of tasks not yet
+// started stays bounded (ADR-async-v7 D49, D51, #3537): the strategy here
+// starts one task where fewer than two run and none otherwise, so the queue's
+// bound is its last decision, at most one, raised to `task::cores()`; the
+// loop pauses at the `async` where the queue is full, and a strategy that
+// started none is asked again. The main line reads how many tasks wait
+// before each `async`, and how many run.
+use std::task
+use std::time
+
+struct TwoAtATime {}
+
+impl task::Admission for TwoAtATime {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		if load.running < 2 {
+			return task::Decision { start: 1, budget: i64::MAX }
+		}
+		return task::Decision { start: 0, budget: i64::MAX }
+	}
+}
+
+fn work(began: SharedMut[i64], ended: SharedMut[i64]) throws {
+	began.update fn(mut v) { v += 1 }
+	time::sleep(10.micros())
+	ended.update fn(mut v) { v += 1 }
+}
+
+fn main() throws {
+	let began = SharedMut(0)
+	let ended = SharedMut(0)
+	let mut queued = 0
+	let mut most = 0
+	async(admission: TwoAtATime {}) {
+		for n in 0..<10000 {
+			let run = began.get() - ended.get()
+			if run > most {
+				most = run
+			}
+			let waiting = n - began.get()
+			if waiting > queued {
+				queued = waiting
+			}
+			async work(began, ended)
+		}
+	}
+	println(f"ended {ended.get()}")
+	println(f"at most two running: {most <= 2}, queued at most the cores: {queued <= task::cores()}")
+}

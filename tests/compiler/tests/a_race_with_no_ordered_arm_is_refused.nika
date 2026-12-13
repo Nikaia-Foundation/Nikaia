@@ -1,0 +1,22 @@
+// A race whose every arm waits on a value the other task sends only after
+// its own wait, which waits on main: no arm has an order, NK2722
+// (ADR-wait-order-v1 D6).
+use std::channel
+
+fn main() throws {
+	let (tx_a, rx_a) = channel::bounded[i64](1)
+	let (tx_b, rx_b) = channel::bounded[i64](1)
+	let (tx_c, rx_c) = channel::bounded[i64](1)
+	let t = async(detached) fn {
+		let c = rx_c.recv() ?? 0
+		tx_a.send(c)
+		tx_b.send(c)
+		return c
+	}
+	let first = async(race) {
+		rx_a.recv()
+		rx_b.recv()
+	}
+	tx_c.send(1)
+	println(f"{first ?? 0} {t.join()}")
+}

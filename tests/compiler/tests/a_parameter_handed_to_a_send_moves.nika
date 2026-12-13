@@ -11,19 +11,20 @@ fn forward_text(tx: channel::Sender[String], x: String) { tx.send(x) }
 fn forward_job(tx: channel::Sender[Job], job: Job) { tx.send(job) }
 
 fn made(word: String) -> String {
-    let mut g = String()
-    g.push_str(word)
-    return g
+	let mut g = String()
+	g.push_str(word)
+	return g
 }
 
 fn main() throws {
-    let (tx, rx) = channel::bounded[String](4)
-    forward_text(tx, made("text"))
-    let heard: String? = rx.recv()
-    println(heard ?? "none")
+	// The sends run in tasks of their own: `main` holds the receivers (ADR-wait-order-v1 D2).
+	let (tx, rx) = channel::bounded[String](4)
+	async(detached) fn { forward_text(tx, made("text")) }
+	let heard: String? = rx.recv()
+	println(heard ?? "none")
 
-    let (jobs, done) = channel::bounded[Job](4)
-    forward_job(jobs, Job { name: made("job") })
-    let job: Job? = done.recv()
-    println(job?.name ?? "none")
+	let (jobs, done) = channel::bounded[Job](4)
+	async(detached) fn { forward_job(jobs, Job { name: made("job") }) }
+	let job: Job? = done.recv()
+	println(job?.name ?? "none")
 }

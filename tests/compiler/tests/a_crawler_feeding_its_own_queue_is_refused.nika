@@ -1,0 +1,17 @@
+// A crawler that sends the links it finds into its own queue: it waits on
+// its queue while it still owes a value to it, and hangs once the queue is
+// empty (ADR-wait-order-v1 D2, D9).
+use std::channel
+
+fn main() throws {
+	let (links, queue) = channel::bounded[i64](4)
+	links.send(1)
+	while true {
+		let page = queue.recv() ?? break
+		if page < 8 {
+			links.send(page * 2)
+			links.send(page * 2 + 1)
+		}
+		println(f"{page}")
+	}
+}

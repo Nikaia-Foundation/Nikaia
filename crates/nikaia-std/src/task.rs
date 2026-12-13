@@ -19,6 +19,8 @@ pub struct Load {
     pub ended: i64,
     pub elapsed: time::Duration,
     pub shortest: time::Duration,
+    pub started: i64,
+    pub halted_first: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -31,36 +33,102 @@ pub trait Admission {
     fn decide(&mut self, load: Load) -> Decision;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Adaptive {
-    reserve: i64,
+    pub beat: time::Duration,
+    stage: i64,
+    left: i64,
+    open_for: time::Duration,
+    since_start: time::Duration,
+    unhalted: i64,
+    pressed: bool,
 }
 
 impl Adaptive {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn new() -> Adaptive { Adaptive { reserve: 64 } }
+    pub fn new() -> Adaptive { Adaptive { beat: 10i32.millis(), stage: 0, left: 0, open_for: 0i32.seconds(), since_start: 0i32.seconds(), unhalted: 0, pressed: false } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn open(&mut self, starts: i64) -> i64 {
+        self.stage = starts;
+        self.left = starts;
+        self.open_for = 0i32.seconds();
+        self.since_start = 0i32.seconds();
+        self.pressed = false;
+        starts
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn counted(&mut self, load: &Load) {
+        self.open_for = nikaia_std::runtime::span_saturating_add(self.open_for, load.elapsed);
+        self.since_start = nikaia_std::runtime::span_saturating_add(self.since_start, load.elapsed);
+        if load.started > 0 { self.since_start = 0i32.seconds(); }
+        self.unhalted = (self.unhalted + load.started - load.halted_first).max(0);
+        self.left = (self.left - load.started).max(0);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn starts(&mut self, load: &Load) -> i64 {
+        let most = headroom(&load);
+        if occupancy_over(&load, 3, 4) { self.pressed = true; }
+        if self.stage == 0 { return self.open((most / 16).max(task::cores()).min(most)); }
+        if self.left > 0 { return self.left; }
+        let seen = self.unhalted == 0 || self.open_for >= self.beat;
+        if load.waiting > 0 && seen && !occupancy_over(&load, 1, 2) {
+            if self.pressed { return self.open((self.stage / 2).max(1).min(most)); }
+            return self.open(self.stage.saturating_mul(2).min(most));
+        }
+        if load.waiting > 0 && self.since_start >= self.beat {
+            self.since_start = 0i32.seconds();
+            return 1;
+        }
+        0
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 fn segment() -> i64 { 65536 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+fn headroom(load: &Load) -> i64 {
+    let mut most = i64::MAX;
+    if load.descriptors_allowed > 0 {
+        let mut each: i64 = 1;
+        if load.running > 0 { each = (load.descriptors_in_use / load.running).max(1); }
+        let free = (load.descriptors_allowed - load.descriptors_in_use).max(0);
+        most = most.min(free / 2 / each);
+    }
+    if load.memory_reported > 0 {
+        let mut each = segment();
+        if load.running > 0 { each = (load.memory_held / load.running).max(1); }
+        let free = (load.memory_reported - load.memory_held).max(0);
+        most = most.min(free / 2 / each);
+    }
+    most.max(1)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+fn occupancy_over(load: &Load, num: i64, den: i64) -> bool {
+    let descriptors = load.descriptors_allowed > 0 && load.descriptors_in_use.saturating_mul(den) > load.descriptors_allowed.saturating_mul(num);
+    let memory = load.memory_reported > 0 && load.memory_held.saturating_mul(den) > load.memory_reported.saturating_mul(num);
+    descriptors || memory
+}
+
 impl Admission for Adaptive {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn decide(&mut self, load: Load) -> Decision {
-        let mut start = load.waiting.max(1);
-        if load.descriptors_allowed > 0 {
-            let free = load.descriptors_allowed - load.descriptors_in_use - self.reserve;
-            start = (free / 4).max(0);
-        }
-        if load.memory_reported <= 0 { return Decision { start, budget: i64::MAX }; }
+        self.counted(&load);
+        if load.memory_reported <= 0 { return Decision { start: self.starts(&load), budget: i64::MAX }; }
         let free = (load.memory_reported - load.memory_held).max(0);
         let shares = load.running.max(0) + load.waiting.max(1) + 1;
         let budget = free / shares;
         if budget < segment() { return Decision { start: 0, budget: segment() }; }
-        Decision { start, budget }
+        Decision { start: self.starts(&load), budget }
     }
 }
 
