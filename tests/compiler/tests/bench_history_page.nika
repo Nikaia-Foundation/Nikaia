@@ -32,7 +32,10 @@
 // per logic on a scale of 1/16 to 4, a day with a wrong answer ringed, and a
 // solver section, the wrong answers in bold. And `brc.html`, the 1BRC study's
 // Table 1 (#3559): when the newest day was counted and the same 1BRC table,
-// its note on the patched programs in HTML.
+// its note on the patched programs in HTML. And, for the libraries and the
+// prover page (#3404), `table-yaml.md` and `table-solver.md`: the YAML and
+// the solver section of `table.md` alone, each starting with when it was
+// counted.
 use std::env
 use std::fs
 use std::process
@@ -138,4 +141,8 @@ fn main() throws {
 	print(fs::read_to_string("out/chart.html", tmp))
 	println("brc.html:")
 	print(fs::read_to_string("out/brc.html", tmp))
+	println("table-yaml.md:")
+	print(fs::read_to_string("out/table-yaml.md", tmp))
+	println("table-solver.md:")
+	print(fs::read_to_string("out/table-solver.md", tmp))
 }

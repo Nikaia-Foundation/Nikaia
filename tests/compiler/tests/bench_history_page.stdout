@@ -550,3 +550,26 @@ brc.html:
 </table>
 <p>* Changed by this project: <code>v12_pairs</code> is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; <code>v16_flat_table</code> is corrected by a patch so that it keeps the 1BRC rules. The <a href="https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc">README</a> lists both patches.</p>
 </div>
+table-yaml.md:
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
+
+<table class="bench">
+<thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. fastest Rust</th></tr></thead>
+<tbody>
+<tr><td>large</td><td>yaml::events</td><td>no</td><td class="num">1100.0</td><td class="num">26.9</td><td class="num bench-loss">1.10</td></tr>
+<tr><td>large</td><td>unsafe-libyaml</td><td>yes</td><td class="num">1200.0</td><td class="num">22.5</td><td class="num">1.20</td></tr>
+<tr><td>large</td><td>saphyr-parser</td><td>no</td><td class="num">1000.0</td><td class="num">20.0</td><td class="num">1.00</td></tr>
+<tr><td>large</td><td>nikaia_yaml::from_str</td><td>no</td><td class="num">4466.2</td><td class="num">30.6</td><td class="num bench-loss">1.09</td></tr>
+<tr><td>large</td><td>serde_yaml::from_str</td><td>yes</td><td class="num">4107.7</td><td class="num">27.7</td><td class="num">1.00</td></tr>
+</tbody>
+</table>
+table-solver.md:
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's, and the files each answered wrongly. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
+
+<table class="bench">
+<thead><tr><th>logic</th><th class="num">Nikaia (M)</th><th class="num">z3 (M)</th><th class="num">cvc5 (M)</th><th class="num">Nikaia vs. z3</th><th class="num">Nikaia vs. cvc5</th><th class="num">wrong answers</th></tr></thead>
+<tbody>
+<tr><td>QF_LIA</td><td class="num">11.0</td><td class="num">14.0</td><td class="num">18.9</td><td class="num bench-win">0.79</td><td class="num bench-win">0.58</td><td>none</td></tr>
+<tr><td>QF_LRA</td><td class="num">1.4</td><td class="num">8.7</td><td class="num">17.6</td><td class="num bench-win">0.16</td><td class="num bench-win">0.08</td><td><strong>Nikaia solver 1</strong></td></tr>
+</tbody>
+</table>

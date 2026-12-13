@@ -1438,13 +1438,12 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		out.push_str("### Benchmarks Game and json: Nikaia vs. the fastest Rust, C and C++ entries\n\n")
 		out.push_str(game_table(rows, cases, newest, counted))
 	}
-	let yaml = yaml_table(rows, newest)
+	let yaml = yaml_part(rows, newest, counted)
 	if yaml.len() > 0 {
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		out.push_str(f"### YAML: the yaml package vs. the fastest Rust YAML library\n\n{counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n")
-		out.push_str(yaml)
+		out.push_str(f"### YAML: the yaml package vs. the fastest Rust YAML library\n\n{yaml}")
 	}
 	let brc = brc_table(rows, newest, false)
 	if brc.len() > 0 {
@@ -1465,22 +1464,60 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		out.push_str("#### 1BRC: all programs\n\nEvery program of the run, without a ratio.\n\n")
 		out.push_str(brc)
 	}
-	let solver = solver_table(rows, newest)
+	let solver = solver_part(rows, newest, commit, version, solvers)
 	if solver.len() > 0 {
 		if out.len() > 0 {
 			out.push_str("\n")
 		}
-		let mut against = ""
-		if solvers.len() > 0 {
-			against = f" against {solvers}"
-		}
-		let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else {
-			""
-		}
-		out.push_str(f"### Solver: the Nikaia solver vs. z3 and cvc5\n\nCounted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's{wrongly}. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n")
-		out.push_str(solver)
+		out.push_str(f"### Solver: the Nikaia solver vs. z3 and cvc5\n\n{solver}")
 	}
 	return out
+}
+
+// The YAML section's sentence on what is counted, starting with `counted`,
+// and its table; empty when the newest day holds no YAML row. The table's
+// section of `table.md` and, alone, `table-yaml.md` for the libraries page
+// (#3404).
+fn yaml_part(rows: Vec[Row], newest: String, counted: String) -> String {
+	let yaml = yaml_table(rows, newest)
+	if yaml.len() == 0 { return String() }
+	return f"{counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n{yaml}"
+}
+
+// The solver section's sentence, starting with when and at which commit
+// the newest day was counted, and its table; empty when the day holds no
+// solver row. The section of `table.md` and, alone, `table-solver.md` for
+// the prover page (#3404).
+fn solver_part(
+	rows: Vec[Row],
+	newest: String,
+	commit: String,
+	version: String,
+	solvers: String,
+) -> String {
+	let solver = solver_table(rows, newest)
+	if solver.len() == 0 { return String() }
+	let mut against = ""
+	if solvers.len() > 0 {
+		against = f" against {solvers}"
+	}
+	let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else {
+		""
+	}
+	return f"Counted on {newest} at commit `{commit}` with Nikaia {version}{against} (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's{wrongly}. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.\n\n{solver}"
+}
+
+// The newest day's commit and version, as `table` reads them: those of its
+// last row.
+fn newest_stamp(rows: Vec[Row], newest: String) -> Vec[String] {
+	let mut commit = String()
+	let mut version = String()
+	for r in rows {
+		if r.date != newest { continue }
+		commit = r.commit.clone()
+		version = r.version.clone()
+	}
+	return [commit, version]
 }
 
 // Whether a solver answered a file wrongly on the newest day.
@@ -2416,6 +2453,17 @@ fn page(words: Vec[String]) throws {
 	fs::write(f"{dir}/chart.html", here(), chart(shown, first, last, rows))
 	fs::write(f"{dir}/table.md", here(), table(rows, newest, rustc, solvers))
 	fs::write(f"{dir}/brc.html", here(), brc_study(rows, newest, rustc))
+	// The sections of the libraries and the prover page (#3404), each alone,
+	// empty when the newest day holds none of its rows.
+	let stamp = newest_stamp(rows, newest)
+	let compiler = if rustc.len() > 0 { f" and {rustc}" } else { "" }
+	let counted = f"Counted on {newest} at commit `{stamp[0]}` with Nikaia {stamp[1]}{compiler}"
+	fs::write(f"{dir}/table-yaml.md", here(), yaml_part(rows, newest, counted))
+	fs::write(
+		f"{dir}/table-solver.md",
+		here(),
+		solver_part(rows, newest, stamp[0], stamp[1], solvers),
+	)
 }
 
 fn main() throws {
