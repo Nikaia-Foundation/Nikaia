@@ -88,6 +88,10 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         } && grammar_a_stream_entry_named(world, key) || over_connection;
         if over_stream {
             state.facts.stream_entries.insert(id_of(arg) as i64);
+            match state.grammar_viewing_label(world, host, key, span) {
+                Some(refused) => { state.findings.push(refused); },
+                None => { },
+            }
             match arg {
                 Expr::Variable(name, _) => {
                     let name = *name;
