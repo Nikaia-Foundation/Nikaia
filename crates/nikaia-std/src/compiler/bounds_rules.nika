@@ -3518,8 +3518,9 @@ fn rules_give(
 				let high_each = walk.arena.lt(each, end)
 				let low = bounding_each_guarded(walk, low_each)
 				let high = bounding_each_guarded(walk, high_each)
-				walk.rule_facts.push((name.clone(), low))
-				walk.rule_facts.push((name, high))
+				let id = walk.arena.variable_id(name) ?? -1
+				walk.rule_facts.push((name.clone(), low, id))
+				walk.rule_facts.push((name, high, id))
 			}
 			if floored.insert(rule.b.clone()) {
 				rules_hold(walk, facts, b_floor)
@@ -3534,7 +3535,8 @@ fn rules_give(
 				if elements {
 					let low_each = walk.arena.ge(each, zero)
 					let low = bounding_each_guarded(walk, low_each)
-					walk.rule_facts.push((name.clone(), low))
+					let id = walk.arena.variable_id(name) ?? -1
+					walk.rule_facts.push((name.clone(), low, id))
 				}
 				rules_capped_stand(walk, facts, name, each, b, length_of(f"{root}.{rule.b}"))
 			}
@@ -3603,7 +3605,8 @@ fn rules_capped_stand(
 	let high_each = walk.arena.le(each, len)
 	let high = bounding_each_guarded(walk, high_each)
 	if !walk.rule_facts.iter().any(fn(known) { known.1 == high }) {
-		walk.rule_facts.push((element.clone(), high))
+		let id = walk.arena.variable_id(element) ?? -1
+		walk.rule_facts.push((element.clone(), high, id))
 	}
 	walk.capped.push((marker, length.clone(), element.clone(), high))
 }
@@ -3624,10 +3627,10 @@ fn rules_capped_drop(mut walk: BoundsWalk, element: ref String, length: ref Stri
 		return
 	}
 	walk.capped = kept
-	let mut left: Vec[(String, i64)] = []
-	for (each, fact) in walk.rule_facts {
+	let mut left: Vec[(String, i64, i64)] = []
+	for (each, fact, id) in walk.rule_facts {
 		if !gone.contains(fact) {
-			left.push((each.clone(), fact))
+			left.push((each.clone(), fact, id))
 		}
 	}
 	walk.rule_facts = left
@@ -3951,7 +3954,7 @@ fn rules_element_facts(
 			stated.push(walk.arena.substitute(fact, given))
 		}
 	}
-	for (each, fact) in walk.rule_facts.clone() {
+	for (each, fact, _) in walk.rule_facts.clone() {
 		if each == element && rules_standing(walk, facts, fact) {
 			stated.push(walk.arena.substitute(fact, given))
 		}

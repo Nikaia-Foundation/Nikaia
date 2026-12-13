@@ -1941,8 +1941,9 @@ pub(crate) fn rules_give(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &
                 let high_each = walk.arena.lt(each, end);
                 let low = bounding_each_guarded(walk, low_each);
                 let high = bounding_each_guarded(walk, high_each);
-                walk.rule_facts.push((nikaia_std::block::Text::from(name.to_string()), low));
-                walk.rule_facts.push((name, high));
+                let id = nikaia_std::index::or(walk.arena.variable_id(&name), || -1);
+                walk.rule_facts.push((nikaia_std::block::Text::from(name.to_string()), low, id));
+                walk.rule_facts.push((name, high, id));
             }
             if floored.insert(nikaia_std::block::Text::from(rule.b.to_string())) { rules_hold(walk, facts, b_floor); }
         } else if rule.kind == "capped" {
@@ -1952,7 +1953,8 @@ pub(crate) fn rules_give(walk: &mut BoundsWalk, facts: &mut BoundsFacts, root: &
                 if elements {
                     let low_each = walk.arena.ge(each, zero);
                     let low = bounding_each_guarded(walk, low_each);
-                    walk.rule_facts.push((nikaia_std::block::Text::from(name.to_string()), low));
+                    let id = nikaia_std::index::or(walk.arena.variable_id(&name), || -1);
+                    walk.rule_facts.push((nikaia_std::block::Text::from(name.to_string()), low, id));
                 }
                 rules_capped_stand(walk, facts, &name, each, b, &length_of(&format!("{}.{}", root, rule.b)));
             }
@@ -1990,7 +1992,10 @@ pub(crate) fn rules_capped_stand(walk: &mut BoundsWalk, facts: &mut BoundsFacts,
     bounding_push(&walk, facts, below);
     let high_each = walk.arena.le(each, len);
     let high = bounding_each_guarded(walk, high_each);
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rule_facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { known.1 == high }) { __nikaia_found = true; break; } } __nikaia_found } } }) { walk.rule_facts.push((nikaia_std::block::Text::from(element.to_string()), high)); }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.rule_facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { known.1 == high }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        let id = nikaia_std::index::or(walk.arena.variable_id(element), || -1);
+        walk.rule_facts.push((nikaia_std::block::Text::from(element.to_string()), high, id));
+    }
     walk.capped.push((marker, nikaia_std::block::Text::from(length.to_string()), nikaia_std::block::Text::from(element.to_string()), high));
 }
 
@@ -2000,10 +2005,10 @@ pub(crate) fn rules_capped_drop(walk: &mut BoundsWalk, element: &str, length: &s
     for entry in walk.capped.iter() { if entry.1 == length && (element.is_empty() || entry.2 == element) { gone.insert(entry.3); } else { kept.push(entry.clone()); } }
     if gone.is_empty() { return; }
     walk.capped = kept;
-    let mut left: Vec<(String, i64)> = vec![];
-    for (each, fact) in walk.rule_facts.iter() {
-        let fact = nikaia_std::num::value(fact);
-        if !gone.contains(&fact) { left.push((nikaia_std::block::Text::from(each.to_string()), fact)); }
+    let mut left: Vec<(String, i64, i64)> = vec![];
+    for (each, fact, id) in walk.rule_facts.iter() {
+        let fact = nikaia_std::num::value(fact);let id = nikaia_std::num::value(id);
+        if !gone.contains(&fact) { left.push((nikaia_std::block::Text::from(each.to_string()), fact, id)); }
     }
     walk.rule_facts = left;
 }
@@ -2186,7 +2191,7 @@ pub(crate) fn rules_element_facts(walk: &mut BoundsWalk, facts: &mut BoundsFacts
         let fact = nikaia_std::num::value(fact);
         if walk.arena.mentions(fact, &element) { stated.push_in(walk.arena.substitute(fact, &given), nikaia_std::block::place::Block); }
     }
-    for (each, fact) in walk.rule_facts.copy_owned() { if each == element && rules_standing(&walk, &facts, fact) { stated.push_in(walk.arena.substitute(fact, &given), nikaia_std::block::place::Block); } }
+    for (each, fact, _) in walk.rule_facts.copy_owned() { if each == element && rules_standing(&walk, &facts, fact) { stated.push_in(walk.arena.substitute(fact, &given), nikaia_std::block::place::Block); } }
     if stated.is_empty() { return; }
     facts.ints.insert(nikaia_std::block::Text::from(name.to_string()));
     let present = bounding_each_present(walk, &list);
