@@ -369,7 +369,11 @@ jobs:
       # (#3158): `drive.nika`, which the 44 drive tests start, cost a shard
       # 7 to 219 s on its first start (runs 47454230445, 47450750473), and
       # `shards.nika -- pick` about 18 s; built once here, they reach the
-      # shards in the packed run cache.
+      # shards in the packed run cache. So does `tools/bench-history.nika`,
+      # which four bench_history tests start by its absolute path: after the
+      # tool changed they built it cold, in parallel and in both settings,
+      # in 190 to 405 s, and bench_history_marks ran past its 300 s (run
+      # 49121039028). Without arguments it only prints its usage.
       - name: Build the solver program
         if: inputs.tests
         continue-on-error: true
@@ -380,6 +384,7 @@ jobs:
           export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
           (env -u CARGO_TARGET_DIR ./target/release/nikaia run scripts/drive.nika -- --named-filters </dev/null >/dev/null || true) &
           (env -u CARGO_TARGET_DIR ./target/release/nikaia run scripts/shards.nika -- pick 0 1 target/shards/all >/dev/null || true) &
+          (env -u CARGO_TARGET_DIR ./target/release/nikaia run "$PWD/tools/bench-history.nika" </dev/null >/dev/null 2>&1 || true) &
           env -u CARGO_TARGET_DIR NIKAIA_WRAPPER_TRACE="$trace" \
             ./target/release/nikaia run "$PWD/scripts/solver.nika" -- build
           wait
