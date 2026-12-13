@@ -2116,7 +2116,12 @@ fn check_core_method_code_lent(mut state: CheckState, world: ref CheckWorld, arg
 
 /// The sequence a value of a type with `impl Iterator` is, where `name` is
 /// no method of the type's own (ADR-iterator-v2 D2); `on` otherwise.
-fn check_core_method_declared_walk(world: ref CheckWorld, name: ref String, on: Ty) -> Ty sync {
+fn check_core_method_declared_walk(
+	world: ref CheckWorld,
+	name: ref String,
+	on: Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+) -> Ty sync {
 	let owner: String = match on {
 		Ty::Named { name: owner, .. } => owner.clone(),
 		else => "",
@@ -2124,7 +2129,7 @@ fn check_core_method_declared_walk(world: ref CheckWorld, name: ref String, on: 
 	if owner == "" || world.own.functions.contains_key(f"{owner}::{name}") {
 		return on
 	}
-	return check_core_stmt_declared_walk(world, on) ?? on
+	return check_core_stmt_declared_walk(world, on, bound) ?? on
 }
 
 fn check_core_method_walked[H: CheckHost](
@@ -2234,7 +2239,8 @@ fn check_core_method_walked[H: CheckHost](
 	// consumers of a sequence** (ADR-iterator-v2 D2); its own methods stay
 	// its own.
 	let before: Ty = on.clone()
-	on = check_core_method_declared_walk(world, name, on)
+	let bound = state.arguments_of(on)
+	on = check_core_method_declared_walk(world, name, on, bound)
 	if before != on {
 		check_core_stmt_declared_reached(state, before, on)
 	}
