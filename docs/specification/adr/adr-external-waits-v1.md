@@ -2,13 +2,14 @@
 
 **Status:** Accepted
 **Date:** December 13, 2026 (owner, decided with the supervisor on [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527), option B of the decision paper)
-**Answers:** [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527), in part - how a program gets out of a wait on I/O that never answers. The supervisor's liveness check (option E) and a runtime check for a global hang (option C) are not decided here (section 6).
+**Answers:** [#3527](https://github.com/Nikaia-Foundation/Nikaia/issues/3527), in part - how a program gets out of a wait on I/O that never answers. The supervisor's liveness check (option E) is refused (section 6); a runtime check for a global hang (option C) is not decided here.
 **Supersedes / Related:**
 [ADR-wait-order-v1](adr-wait-order-v1.md) (waits between tasks, refused by the compiler; its section 6 left this open);
 [ADR-326](adr-326.md) D8 (`net::Connection::read(within:)`, the model for this one);
 [ADR-346](adr-346.md) D4 and [ADR-async-v7](adr-async-v7.md) D17 (`join(within:)`, `task::TimedOut`);
 [ADR-iterator-v2](adr-iterator-v2.md) D9 (`resumes`);
-[ADR-platform-layer-v1](adr-platform-layer-v1.md) (the wait with a deadline is a platform call)
+[ADR-platform-layer-v1](adr-platform-layer-v1.md) (the wait with a deadline is a platform call);
+[ADR-termination-v1](adr-termination-v1.md) (why option E is refused)
 
 ## 1. Question
 
@@ -143,15 +144,23 @@ step of the walks and `write`'s close are Nikaia.
 
 ## 6. What this does not decide
 
+**E, the supervisor's liveness check, is refused** (owner, 2026-12-13). A
+supervised child that makes no progress for `d` would be treated as crashed.
+The only hang left once every external wait can take a `within:` is a loop
+that never pauses and waits on nothing. That is not a wait but a loop that
+does not end, and such a loop is not unnoticed: the compiler asks of every
+loop and recursion whether it ends (ADR-termination-v1), and `while true`
+marks the one meant to run for ever. A liveness check could not stop such a
+child either, since a task is cancelled only at a pause point it never
+reaches; it could only start a replacement beside it.
+
 These options from #3527 stay open there:
 
-* **E, the supervisor's liveness check**: a supervised child that makes no
-  progress for `d` is treated as crashed. The owner discusses it next.
 * **C, a runtime check for a global hang**: the paper recommends refusing it.
 * **D, making a partial hang visible**: belongs to "Decision: a program can see
   its running tasks" (#3513).
 * **F, compiler-inserted pause checks in loops**: refused in the paper for its
-  cost; open until C and E are decided.
+  cost; open with C.
 
 ## 7. Where it is specified
 
