@@ -2795,6 +2795,14 @@ fn walked_statement(
 			spawns_in(expr, ask, holes_of, walk)
 			nested_blocks(expr, at, ask, holes_of, unaliased, walk)
 			effects(expr, ask, holes_of, unaliased, walk)
+			// **A thrown value's call keeps into this frame** (#3731), as a
+			// `let` of it does: `throw s.error("other")`.
+			match expr {
+				Expr::Throw(thrown, _) => {
+					let thrown_from = origins_of(thrown, ask, holes_of, unaliased, walk)
+				}
+				else => {}
+			}
 			match expr {
 				Expr::MethodCall { receiver, .. } => {
 					let root = root_of(ask.names, receiver)

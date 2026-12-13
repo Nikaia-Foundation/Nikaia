@@ -1166,7 +1166,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     }
     if state.flow.std_gets.contains(&(id_of(value) as i64)) && !typed.is_a_view() && !lent_parts { for local in frame.iter() { if state.takes_away(world, &local.ty) && !check_owned_text(&local.ty) && !state.facts.copied_bindings.contains(&(id_of(&arm.body) as i64, nikaia_std::block::Text::from(local.name.to_string()))) { state.narrowing.got_refs.insert(local.id); } } }
     let read_from_a_map = state.flow.std_gets.contains(&(id_of(value) as i64)) || state.flow.map_read_sites.contains(&(id_of(value) as i64));
-    if read_from_a_map && !typed.is_a_view() && !lent_parts { for local in frame.iter() { if check_owned_text(&local.ty) { state.flow.lent_text_params.insert(local.id); } } }
+    if read_from_a_map { for local in frame.iter() { if check_owned_text(&local.ty) { state.flow.lent_text_params.insert(local.id); } } }
     let mut in_place: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for local in frame.iter() {
         if !state.copied(world, &local.ty) {

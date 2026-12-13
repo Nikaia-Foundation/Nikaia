@@ -1894,7 +1894,7 @@ fn check_core_flow_arm[H: CheckHost](
 	// joined as `str`, as a walk's lent text is (#688).
 	let read_from_a_map = state.flow.std_gets.contains(id_of(value) as i64)
 		|| state.flow.map_read_sites.contains(id_of(value) as i64)
-	if read_from_a_map && !typed.is_a_view() && !lent_parts {
+	if read_from_a_map {
 		for local in frame {
 			if check_owned_text(local.ty) {
 				state.flow.lent_text_params.insert(local.id)

@@ -266,6 +266,7 @@ impl EmitState {
                 out.push(&format!("{}struct {}{} {{\n", vis, escaped_name(&text), emit_angled(&parts)));
                 out.append(&body);
                 out.push("}\n");
+                if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && hidden == 0 && !self.is_std && !is_extern { out.push(&emit_item_owned(&escaped_name(&text), slots.len() as i64, &lowered_fields)); }
                 let copied_by = !self.facts.struct_copies.is_empty() || emit_item_publishes_views(world, &self.borrowing);
                 if self.borrowing.contains(nikaia_std::index::as_text(&text)) && generics.is_empty() && !self.is_std && !is_extern && copied_by { walk.copied.push(EmitCopied { name: escaped_name(&text), lifetimes: slots.len() as i64, fields: lowered_fields, public: vis != "" }); }
                 if by_hand {
@@ -722,6 +723,24 @@ pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, St
     let a = nikaia_std::block::Text::from(own.join(", ")); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
     let target = nikaia_std::block::Text::from(kept.join(", ")); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
     format!("impl<{}> {}<{}> {{\n    #[allow(dead_code)]\n    {}fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> {}<{}> {{\n        {} {{ {} }}\n    }}\n}}\n", a, name, a, vis, name, target, name, nikaia_std::block::Text::from(parts.join(", ")))
+}
+
+pub(crate) fn emit_item_owned(name: &str, lifetimes: i64, fields: &[(String, String)]) -> String {
+    let count = if lifetimes > 0 { lifetimes } else { 1 };
+    #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut lasting: Vec<&'static str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut own = own;
+    let mut k: i64 = 0;
+    while k < count {
+        own.push_in(if k == 0 { String::from("'a") } else { format!("'a{}", k) }, nikaia_std::block::place::Block);
+        lasting.push("'static");
+        k += 1;
+    }
+    let a = nikaia_std::block::Text::from(own.join(", ")); #[allow(unused_mut, clippy::redundant_locals)] let mut lasting = lasting;
+    let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lasting = lasting;
+    let mut owns = true;
+    for (field, ty) in fields.iter() { if !ty.contains("'a") { parts.push_in(format!("{}: self.{}", field, field), nikaia_std::block::place::Block); } else if ty.starts_with("nikaia_std::either_text::EitherText<'a") && ty.ends_with('>') { parts.push_in(format!("{}: nikaia_std::either_text::EitherText::from(std::string::String::from(self.{}.as_str()))", field, field), nikaia_std::block::place::Block); } else { owns = false; } }
+    if !owns { return format!("impl<{}> {}<{}> {{\n    #[allow(dead_code)]\n    fn __owned(self) -> Self {{ self }}\n}}\n", a, name, a); }
+    format!("impl<{}> {}<{}> {{\n    #[allow(dead_code)]\n    fn __owned(self) -> {}<{}> {{\n        {} {{ {} }}\n    }}\n}}\n", a, name, a, name, nikaia_std::block::Text::from(lasting.join(", ")), name, nikaia_std::block::Text::from(parts.join(", ")))
 }
 
 pub(crate) fn emit_item_copied_field(at: String, ty: &str, borrowing: &collections::BTreeSet<String>) -> Option<String> {

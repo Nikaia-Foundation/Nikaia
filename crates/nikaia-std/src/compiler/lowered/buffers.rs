@@ -1611,6 +1611,13 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             nested_blocks(expr, at, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             effects(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             match expr {
+                Expr::Throw(thrown, _) => {
+                    let thrown = nikaia_std::boxed::open(thrown);
+                    let thrown_from = origins_of(thrown, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+                },
+                _ => { },
+            }
+            match expr {
                 Expr::MethodCall { receiver, .. } => {
                     let receiver = nikaia_std::boxed::open(receiver);
                     let root = root_of(ask.names, receiver);
