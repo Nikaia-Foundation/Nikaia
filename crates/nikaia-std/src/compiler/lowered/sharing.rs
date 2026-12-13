@@ -183,6 +183,7 @@ pub(crate) fn why_said(decision: &Decision, said: Option<&str>) -> String {
 
 pub fn slot(function: &str, name: &str) -> String { format!("{}::{}", function, name) }
 
+#[inline(always)]
 pub(crate) fn split_slot(key: &str) -> (String, String) {
     let parts: Vec<&str> = key.split("::").collect::<Vec<_>>();
     if parts.len() < 2 { return (String::from(""), nikaia_std::block::Text::from(key.to_string())); }
@@ -283,6 +284,7 @@ pub(crate) fn shared_fields(ty: &str, asked: &Asked<'_, '_, '_>) -> Vec<String> 
     out
 }
 
+#[inline(always)]
 pub(crate) fn declared_field_type(ty: &str, field: &str, asked: &Asked<'_, '_, '_>) -> Option<Ty> {
     let contract = match ledger_type(&without_a_view(ty), asked.own, asked.library) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for declared in contract.fields.iter() { if declared.name == field { return Some(declared.ty.clone()); } }
@@ -716,6 +718,7 @@ pub(crate) fn set_fallback(fallback_of: &mut collections::BTreeMap<i64, Fallback
     fallback_of.insert(root, row);
 }
 
+#[inline(always)]
 pub(crate) fn handle_keys(slots: &Slots) -> Vec<String> {
     let mut keys: Vec<String> = vec![];
     for key in slots.handles.keys() { keys.push(nikaia_std::block::Text::from(key.to_string())); }
@@ -1154,6 +1157,7 @@ pub(crate) fn sharing_statement(stmt: &Stmt, asked: &Asked<'_, '_, '_>, holes_of
     }
 }
 
+#[inline(always)]
 pub(crate) fn let_binding(named: String, written: Option<&Type>, value: &Expr, asked: &Asked<'_, '_, '_>, ty_of: &mut impl FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     if walks_in_parallel(value, asked.names, &walk.parallel) { walk.parallel.insert(nikaia_std::block::Text::from(named.to_string())); }
     let aliased = named_handle(value, asked.names, &walk.scope);
@@ -1245,6 +1249,7 @@ pub(crate) fn a_crossing_reaches(named: &str, why: &str, fallback: Option<Fallba
     for field in shared_fields(&ty.text(), asked) { walk.slots.force(FIELDS, &field, nikaia_std::block::Text::from(why.to_string()), fallback); }
 }
 
+#[inline(always)]
 pub(crate) fn list_slots(expr: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) -> Vec<String> {
     let mut found: Vec<String> = vec![];
     match expr {
@@ -1415,6 +1420,7 @@ pub(crate) fn a_handle_given(value: &Expr, asked: &Asked<'_, '_, '_>, place: &st
     if walk.moves.stored.contains(&at) { walk.slots.duplicates(&walk.function, &named, format!("{}, which holds a handle of its own", place)); } else if walk.moves.moved.contains(&at) { walk.slots.moves(&walk.function, &named, format!("{} at its last use, the same handle", place)); }
 }
 
+#[inline(always)]
 pub(crate) fn a_kept_lambda_uses(lambda: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) {
     for named in names_used_by(lambda, asked) {
         if a_handle_by_value(&named, &walk) { walk.slots.duplicates(&walk.function, &named, String::from("used by a kept lambda, which takes a handle of its own")); }

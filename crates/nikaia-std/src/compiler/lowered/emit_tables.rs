@@ -8,6 +8,7 @@ pub(crate) fn emit_tables_names_outside(words: &winnow_grammar::InternerContext,
     emit_tables_names_outside(words, result, outside)
 }
 
+#[inline(always)]
 pub(crate) fn emit_tables_named_plain(words: &winnow_grammar::InternerContext, ty: &Type, outside: &collections::BTreeSet<String>) -> bool {
     if outside.contains(nikaia_std::index::as_text(&(words.resolve(ty.name)))) { return true; }
     for inner in ty.generics.iter() { if emit_tables_names_outside(words, inner, outside) { return true; } }
@@ -23,6 +24,7 @@ pub(crate) fn emit_tables_names_borrowing(ty: &Type, borrowing: &[winnow_grammar
     emit_tables_names_borrowing(result, borrowing)
 }
 
+#[inline(always)]
 pub(crate) fn emit_tables_borrowing_plain(ty: &Type, borrowing: &[winnow_grammar::Symbol]) -> bool {
     if borrowing.contains(&ty.name) { return true; }
     for inner in ty.generics.iter() { if emit_tables_names_borrowing(inner, borrowing) { return true; } }

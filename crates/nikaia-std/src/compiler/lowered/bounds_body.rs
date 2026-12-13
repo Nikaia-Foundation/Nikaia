@@ -342,6 +342,7 @@ pub(crate) fn tally_config(config: &[ConfigArg], ask: &Ask, readers: &collection
 
 pub(crate) fn tally_fields(fields: &[FieldInit], ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) { for field in fields.iter() { tally_maybe((field.value).as_ref(), ask, readers, deferred, words, tally); } }
 
+#[inline(always)]
 pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet<String>, deferred: bool, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
     match ask {
         Ask::Leaves => { match expr {

@@ -147,6 +147,7 @@ pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerCo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn prove_free_functions(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {

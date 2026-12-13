@@ -753,6 +753,7 @@ pub(crate) fn check_core_flow_variant_key(state: &CheckState, world: &CheckWorld
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_set_parts(pattern: &MatchPattern) -> Option<Vec<MatchPattern>> {
     match pattern {
         MatchPattern::Named { fields, .. } => {
@@ -853,6 +854,7 @@ pub(crate) fn check_core_flow_narrow_set(world: &CheckWorld<'_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_or_parts(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, alternatives: &[MatchPattern], sets: &[Vec<i64>], typed: &Ty) -> collections::BTreeMap<String, Ty> {
     let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
     let mut at: i64 = 0;
@@ -877,6 +879,7 @@ pub(crate) fn check_core_flow_or_parts(state: &CheckState, world: &CheckWorld<'_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_parts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, typed: &Ty, lendable: bool, body: &Expr) -> collections::BTreeMap<String, Ty> {
     let parts = check_core_flow_arm_pattern_parts(&state, world, pattern, typed, body);
     if lendable || !typed.is_a_view() { return parts; }
@@ -887,6 +890,7 @@ pub(crate) fn check_core_flow_parts(state: &mut CheckState, world: &CheckWorld<'
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_copied_parts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arm: &MatchArm, typed: &Ty, through_the_reference: bool) {
     let at = id_of(&arm.body) as i64;
     let mut parts = check_core_flow_arm_pattern_parts(&state, world, &arm.pattern, typed, &arm.body);
@@ -905,6 +909,7 @@ pub(crate) fn check_core_flow_copied_parts(state: &mut CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_copied_in_views(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, at: i64, pattern: &MatchPattern, typed: &Ty, body: &Expr) { for (name, inner) in check_core_flow_names_in_views(&state, world, pattern, typed, body) { if (state.copied(world, &inner) || inner.is_a_view()) && !check_core_flow_a_slice(&inner) { state.facts.copied_bindings.insert((at, nikaia_std::block::Text::from(name.to_string()))); } } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -926,6 +931,7 @@ pub(crate) fn check_core_flow_names_in_views(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_unlend_views(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, typed: &Ty, body: &Expr) {
     let at = id_of(body) as i64;
     let mut lent: collections::BTreeSet<String> = match match state.facts.lent_bindings.get(&at) {
@@ -954,6 +960,7 @@ pub(crate) fn check_core_flow_binds_the_payload(pattern: &MatchPattern, typed: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_owned_texts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, typed: &Ty, body: &Expr) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let parts = check_core_flow_arm_pattern_parts(&state, world, pattern, typed, body);
@@ -963,6 +970,7 @@ pub(crate) fn check_core_flow_owned_texts(state: &mut CheckState, world: &CheckW
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, at: i64, parts: &collections::BTreeMap<String, Ty>, lent_parts: bool, owned_text: &collections::BTreeSet<String>) -> Vec<CheckLocal> {
     let names = pattern_names(world, pattern);
     let mut bound: Vec<CheckLocal> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -991,6 +999,7 @@ pub(crate) fn check_core_flow_frame(state: &mut CheckState, world: &CheckWorld<'
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+#[inline(always)]
 pub(crate) fn check_core_flow_lent_parts<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Expr, parts: &collections::BTreeMap<String, Ty>, from: i64, changed_from: i64, bound_by_reference: bool, a_list: bool) {
     let lent = state.parts_lent(world, body, parts, from, changed_from);
     if a_list { for (name, part) in parts.iter() { if !lent.contains(nikaia_std::index::as_text(&name)) && !part.is_a_view() && !state.copied(world, part) { state.facts.cloned_bindings.insert((id_of(body) as i64, nikaia_std::block::Text::from(name.to_string()))); } } }
@@ -1024,6 +1033,7 @@ pub(crate) fn check_core_flow_arm_names_compared(state: &mut CheckState, arm: i6
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_parts_handed_on_in_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr, in_place: &collections::BTreeSet<i64>) {
     if state.facts.taking_arms.contains_key(&(id_of(body) as i64)) {
         let frame = match match state.scope.last() {
@@ -1058,6 +1068,7 @@ pub(crate) fn check_core_flow_parts_handed_on_in_place(state: &mut CheckState, w
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_kept_in_place(state: &mut CheckState, body: &Expr, in_place: &collections::BTreeSet<i64>) {
     let at = id_of(body) as i64;
     if state.facts.taking_arms.contains_key(&at) { return; }
@@ -1076,6 +1087,7 @@ pub(crate) fn check_core_flow_kept_in_place(state: &mut CheckState, body: &Expr,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_changed_copies(state: &mut CheckState, body: &Expr, changed_from: i64, in_place: &collections::BTreeSet<i64>, over_a_mut_parameter: bool) {
     let at = id_of(body) as i64;
     let frame = match match state.scope.last() {
@@ -1186,6 +1198,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, subject: &str, typed: &Ty, parts: &collections::BTreeMap<String, Ty>, body: &Expr, span: &Span) {
     let lent: collections::BTreeSet<String> = nikaia_std::index::or(match state.facts.lent_bindings.get(&(id_of(body) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

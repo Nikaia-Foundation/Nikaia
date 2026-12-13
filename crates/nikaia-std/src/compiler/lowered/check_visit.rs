@@ -148,6 +148,7 @@ pub(crate) fn check_visit_expr_blocks(expr: &Expr) -> Vec<&Block> {
 
 pub(crate) fn check_visit_expr_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) { if check_visit_own_blocks_into(expr, out) { check_visit_child_blocks_into(expr, out); } }
 
+#[inline(always)]
 pub(crate) fn check_visit_child_blocks_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Block>) {
     match expr {
         Expr::Call { func, args, config, .. } => {

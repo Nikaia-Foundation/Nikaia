@@ -570,6 +570,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn assigned_read(&self, taken: &CheckTaken) -> i64 {
         let mut first: i64 = -1;
         for written in self.written_at.iter() { if written.1 == taken.from && a_path_overlaps(&written.0, &taken.path) { for read in self.reads_on_paths.iter() { if read.binding == taken.binding && read.at == taken.from && read.path == written.0 && (first < 0 || read.seq < first) { first = read.seq; } } } }

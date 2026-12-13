@@ -93,6 +93,7 @@ pub(crate) fn sv_row_combine_exact(a: i64, r: &SvRow, b: i64, s: &SvRow) -> Opti
     sv_row_combine_wide(a, r, b, s)
 }
 
+#[inline(always)]
 pub(crate) fn sv_row_combine_wide(a: i64, r: &SvRow, b: i64, s: &SvRow) -> Option<SvRow> {
     let room = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(r.cols.len() as i64, s.cols.len() as i64), 1) };
     let mut cols: Vec<u32> = Vec::with_capacity(nikaia_std::count::of(room));

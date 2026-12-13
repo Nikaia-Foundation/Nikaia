@@ -384,6 +384,7 @@ pub(crate) fn rules_has(rules: &[BoundsRule], owner: &str, kind: &str, a: &str, 
     false
 }
 
+#[inline(always)]
 pub(crate) fn rules_together(methods: &[collections::BTreeSet<String>], a: &str, b: &str) -> bool {
     for lengths in methods.iter() { if lengths.contains(nikaia_std::index::as_text(&a)) != lengths.contains(nikaia_std::index::as_text(&b)) { return false; } }
     true
@@ -404,6 +405,7 @@ pub(crate) fn rules_length_may(owner: &str, a: &str, b: &str, times: i64, fields
     rules_built_times(&shapes_a, &shapes_b, times)
 }
 
+#[inline(always)]
 pub(crate) fn rules_built_equal(a: &[String], b: &[String]) -> bool {
     if (a.len() as i64) != b.len() as i64 { return false; }
     for at in 0..a.len() as i64 {
@@ -413,6 +415,7 @@ pub(crate) fn rules_built_equal(a: &[String], b: &[String]) -> bool {
     true
 }
 
+#[inline(always)]
 pub(crate) fn rules_built_times(a: &[String], b: &[String], times: i64) -> bool {
     if (a.len() as i64) != b.len() as i64 { return false; }
     for at in 0..a.len() as i64 {
@@ -764,6 +767,7 @@ pub(crate) fn rules_builder(body: &Block, owners: &collections::BTreeSet<String>
     found
 }
 
+#[inline(always)]
 pub(crate) fn rules_methods(program: &Program, owner: &str, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in program.items.iter() {
@@ -961,6 +965,7 @@ pub(crate) fn rules_from_self(owner: &str, path: &str, kind: i64, lists: &collec
     true
 }
 
+#[inline(always)]
 pub(crate) fn rules_fills(receiver: &Expr, method: &str, lists: &collections::BTreeMap<String, Vec<String>>, dropped: &mut collections::BTreeSet<String>, words: &winnow_grammar::InternerContext) {
     if method != "fill" { return; }
     match receiver {
@@ -1674,6 +1679,7 @@ pub(crate) fn rules_has_result(rules: &[BoundsRule], method: &str) -> bool {
     false
 }
 
+#[inline(always)]
 pub(crate) fn rules_given_key(owner: &str, ids: &[i64]) -> String {
     let mut out = format!("{}\t", owner);
     for id in ids.iter() {
@@ -1794,6 +1800,7 @@ pub(crate) fn rules_reads_kept(reads: &collections::BTreeMap<String, BoundsRetur
     out
 }
 
+#[inline(always)]
 pub(crate) fn rules_returns_read(body: &Block, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, BoundsReturns> {
     let mut out: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
     if context.returns.is_empty() { return out; }
@@ -2256,6 +2263,7 @@ pub(crate) fn rules_same_length(walk: &mut BoundsWalk, facts: &BoundsFacts, rule
     proved
 }
 
+#[inline(always)]
 pub(crate) fn rules_length_known(walk: &BoundsWalk, facts: &BoundsFacts, rule: &BoundsRule, root: &str) -> bool {
     let a = length_of(&format!("{}.{}", root, rule.a));
     let b = length_of(&format!("{}.{}", root, rule.b));
@@ -2880,6 +2888,7 @@ pub(crate) fn rules_pair_side(walk: &BoundsWalk, eq: i64, name: &str) -> Option<
     }
 }
 
+#[inline(always)]
 pub(crate) fn rules_pair_drop(walk: &BoundsWalk, facts: &mut BoundsFacts, root: &str, rule: &BoundsRule) {
     let hn = rules_pair_name(root, rule, "h");
     let mut kept: Vec<i64> = vec![];

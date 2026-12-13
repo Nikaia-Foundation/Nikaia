@@ -74,6 +74,7 @@ pub(crate) fn sv_max_abs(ks: &[i64]) -> Option<i64> {
     Some(most)
 }
 
+#[inline(always)]
 pub(crate) fn sv_dense_combine(a: i64, x: &[i64], b: i64, y: &[i64]) -> Option<Vec<i64>> {
     if (x.len() as i64) != y.len() as i64 { return None; }
     let mut out: Vec<i64> = vec![];

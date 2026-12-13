@@ -405,6 +405,7 @@ pub(crate) fn lsp_uri_of(path: &str, uris: &collections::BTreeMap<String, String
     }
 }
 
+#[inline(always)]
 pub(crate) fn lsp_path_uri(path: &str) -> String {
     let mut out: String = String::from("file://");
     let digits: Vec<scalar> = nikaia_std::list::scalars("0123456789ABCDEF".chars());

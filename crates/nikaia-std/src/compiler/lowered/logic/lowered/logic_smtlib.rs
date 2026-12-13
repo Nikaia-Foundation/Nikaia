@@ -224,6 +224,7 @@ impl LgReader {
             LgSexp::List(items) => self.application(sexp, items),
         }
     }
+    #[inline(always)]
     pub(crate) fn atom(&mut self, a: &str) -> LgTermRead {
         if a == "true" { return LgTermRead::Term(self.arena.boolean(true)); }
         if a == "false" { return LgTermRead::Term(self.arena.boolean(false)); }
@@ -238,6 +239,7 @@ impl LgReader {
         if self.declared.contains(nikaia_std::index::as_text(&name)) { return LgTermRead::Term(self.arena.var(&name)); }
         LgTermRead::Failed(LgReadError::Undeclared(name))
     }
+    #[inline(always)]
     pub(crate) fn application(&mut self, sexp: &LgSexp, items: &[LgSexp]) -> LgTermRead {
         if items.is_empty() { return LgTermRead::Failed(LgReadError::Unsupported(lg_show(sexp))); }
         if !lg_is_atom(items, 0) { return LgTermRead::Failed(LgReadError::Unsupported(lg_show(sexp))); }

@@ -544,6 +544,7 @@ pub async fn project_tests_finish(root: &std::path::Path, total: i64, programs: 
 
 pub(crate) fn project_tests_program_endings() -> Vec<&'static str> { vec![".nika", ".stdout", ".stderr", ".stops", ".bounds", ".asserts", ".sharing", ".stdin"] }
 
+#[inline(always)]
 pub(crate) fn project_tests_named_issues(text: &str) -> Vec<i64> {
     let mut found: Vec<i64> = vec![];
     for line in text.lines() {

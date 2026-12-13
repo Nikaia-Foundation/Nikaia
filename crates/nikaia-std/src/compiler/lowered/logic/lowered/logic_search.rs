@@ -280,6 +280,7 @@ pub(crate) fn lg_follow(indexed: &LgIndexed, branch: &LgChecking, certificate: &
     }
 }
 
+#[inline(always)]
 pub(crate) fn lg_replay(indexed: &LgIndexed, branch: &LgChecking, refutation: &LgRefutation, case: i64) -> Option<LgRejected> {
     let mut made: Vec<LgLin> = vec![];
     let mut at: i64 = 0;

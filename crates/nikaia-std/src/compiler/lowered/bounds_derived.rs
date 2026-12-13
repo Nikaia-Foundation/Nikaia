@@ -294,6 +294,7 @@ pub(crate) fn derived_put(side: &str, params: &[String], paths: &[String]) -> Op
     None
 }
 
+#[inline(always)]
 pub(crate) fn derived_passed(handed: &[(String, Vec<String>)], derived: &Derived) -> Vec<DerivedClaim> {
     let mut out: Vec<DerivedClaim> = vec![];
     for (callee, paths) in handed.iter() {
@@ -406,6 +407,7 @@ pub(crate) fn derived_in_cycle(derived: &Derived, called: &[collections::BTreeSe
     None
 }
 
+#[inline(always)]
 pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, counted: &[DerivedCounted], words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
     #[allow(unused_mut)] let mut ints: Vec<String> = vec![];
     let mut unsigned: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints;
@@ -625,6 +627,7 @@ pub(crate) fn derived_room_claims(args: &[FnArg], body: &Block, ints: &[String],
     out
 }
 
+#[inline(always)]
 pub(crate) fn derived_leaves(claims: &[DerivedClaim], counted: &[DerivedCounted]) -> Vec<DerivedGrowth> {
     let mut out: Vec<DerivedGrowth> = vec![];
     out.reserve(counted.iter().size_hint().0); for c in counted.iter() {
@@ -1539,12 +1542,14 @@ pub(crate) fn derived_bound_block(block: &Block, bound: &[winnow_grammar::Symbol
     scan.locals.pop();
 }
 
+#[inline(always)]
 pub(crate) fn derived_arg_names(args: &[FnArg]) -> Vec<winnow_grammar::Symbol> {
     let mut names: Vec<winnow_grammar::Symbol> = vec![];
     names.reserve(args.iter().size_hint().0); for arg in args.iter() { names.push(arg.name); }
     names
 }
 
+#[inline(always)]
 pub(crate) fn derived_a_local(scan: &DerivedScan, name: &str) -> bool {
     for names in scan.locals.iter() { if names.contains(nikaia_std::index::as_text(&name)) { return true; } }
     false
@@ -2033,6 +2038,7 @@ pub(crate) fn derived_guard_claims(guard: &DerivedGuard, list: &str, at: &str, r
     out
 }
 
+#[inline(always)]
 pub(crate) fn derived_read_claims(args: &[FnArg], body: &Block, method: bool, reads: &[DerivedClaim], words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
     let mut out: Vec<DerivedClaim> = vec![];
     if reads.is_empty() { return out; }

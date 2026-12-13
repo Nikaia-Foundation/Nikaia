@@ -68,6 +68,7 @@ pub(crate) fn catches_everything(pattern: &MatchPattern) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn any_catches_everything(alternatives: &[MatchPattern]) -> bool {
     for alternative in alternatives.iter() { if catches_everything(alternative) { return true; } }
     false
@@ -122,6 +123,7 @@ pub(crate) fn a_named_constant_type(library: &Ledger, name: &str, args: &[Ty], v
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn tuple_constant_type(library: &Ledger, parts: &[Ty]) -> Option<String> {
     if parts.is_empty() { return None; }
     let mut each: Vec<String> = vec![];

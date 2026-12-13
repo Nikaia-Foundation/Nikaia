@@ -234,6 +234,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn choice_type(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, alternatives: &[Spanned<Pattern>], rules: &collections::BTreeSet<String>) -> Ty {
         let mut first = Ty::Unknown;
         let mut at: i64 = 0;
@@ -492,6 +493,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn grammar_member_names<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &Spanned<Pattern>) {
         let (ty, on_name, fields) = match &pattern.node {
             Pattern::Members { ty, on_name, fields, .. } => { let on_name = *on_name; (ty, on_name, fields) },

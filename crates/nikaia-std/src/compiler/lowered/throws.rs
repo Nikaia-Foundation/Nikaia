@@ -133,6 +133,7 @@ pub(crate) fn with_methods(key: &str, thrown: &Thrown, own: &Ledger, library: &L
     graph.fatal_calls.insert(nikaia_std::block::Text::from(key.to_string()), fatal_calls);
 }
 
+#[inline(always)]
 pub(crate) fn methods_into(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, fatal: &collections::BTreeSet<String>, named: &mut collections::BTreeSet<String>, called: &mut collections::BTreeSet<String>, fatal_calls: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
     let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
     called.extend(known.fields.iter().cloned());
@@ -231,6 +232,7 @@ pub(crate) fn error_sets(direct: &collections::BTreeMap<String, collections::BTr
     throws_settled(&sets, calls, own, places)
 }
 
+#[inline(always)]
 pub(crate) fn names_nothing(sets: &collections::BTreeMap<String, collections::BTreeSet<String>>, own: &Ledger, places: &collections::BTreeSet<String>) -> Vec<String> {
     let mut unnamed: Vec<String> = vec![];
     for (name, set) in sets.iter() {
@@ -496,6 +498,7 @@ pub(crate) fn thrown_by_at(body: &Block, names: &winnow_grammar::InternerContext
     out
 }
 
+#[inline(always)]
 pub(crate) fn raw_sink_thrown(func: &Expr, args: &[Expr], names: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Option<String> {
     let (error, given) = match raw_sink_error(func, args.len() as i64, names) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for k in 0..given { if raw_sink_has_a_part(nikaia_std::index::get(&args, (k) as usize), &mut *holes_of) { return Some(error); } }
@@ -755,6 +758,7 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
     }
 }
 
+#[inline(always)]
 pub(crate) fn a_contribution(expr: &Expr, names: &winnow_grammar::InternerContext, contribution_of: &mut impl FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) {
     let passing = the_caught_error(expr, names);
     if passing { out.passes_on = true; }
@@ -814,6 +818,7 @@ pub(crate) fn throws_handler_passes_on(handler: &Block, names: &winnow_grammar::
     false
 }
 
+#[inline(always)]
 pub(crate) fn fatal_named(handler: &Block, names: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for stmt in handler.stmts.iter() {
@@ -862,6 +867,7 @@ pub(crate) fn pattern_path(pattern: &MatchPattern) -> Option<Vec<winnow_grammar:
     None
 }
 
+#[inline(always)]
 pub(crate) fn raced_walk_policy(walk: &Expr, names: &winnow_grammar::InternerContext) -> Option<Expr> {
     match walk {
         Expr::MethodCall { method, config, .. } => {

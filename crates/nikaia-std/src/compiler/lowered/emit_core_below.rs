@@ -295,6 +295,7 @@ pub(crate) fn zero_parts_until(text: &str, bs: &[i64], at: i64, close: i64) -> i
     -1
 }
 
+#[inline(always)]
 pub(crate) fn zero_literal(word: &str) -> bool {
     let mut core = nikaia_std::block::Text::from(word.to_string());
     let radix = nikaia_std::index::or_maybe(word.strip_prefix("0x"), || nikaia_std::index::or_maybe(word.strip_prefix("0o"), || word.strip_prefix("0b")));

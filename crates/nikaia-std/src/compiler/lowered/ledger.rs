@@ -482,6 +482,7 @@ pub(crate) fn throws_of(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::
     Ok(entries(value, n)?)
 }
 
+#[inline(always)]
 pub(crate) fn throws_through(value: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     if !value.starts_with("\"throws(") || !value.ends_with(")\"") { return names; }
@@ -523,6 +524,7 @@ pub(crate) fn ledger_borrows_in_order(entry: &mut FnContract) {
     if (ordered.len() as i64) == entry.borrows.len() as i64 { entry.borrows = ordered; }
 }
 
+#[inline(always)]
 pub(crate) fn path_borrows_of(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
     let mut names: Vec<String> = vec![];
     for part in value.split("),") {
@@ -950,6 +952,7 @@ grammar! {
     }
 }
 
+#[inline(always)]
 pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, nikaia_std::error::Thrown<Refused>> {
     let parts = match nikaia_std::grammar::parse(&*written, SignatureText::parse_signature()) {
         Ok(value) => value,

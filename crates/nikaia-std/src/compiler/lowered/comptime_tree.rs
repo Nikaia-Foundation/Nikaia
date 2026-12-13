@@ -611,6 +611,7 @@ pub const COMPTIME_RUSTC_SAID: &str = "rustc output: ";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn comptime_build_said(detail: &str) -> String {
     let lines: Vec<String> = detail.trim().lines().map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
     if lines.is_empty() { return nikaia_std::block::Text::from(COMPTIME_NOT_LOWERED.to_string()); }
@@ -627,6 +628,7 @@ pub(crate) const COMPTIME_SAID_LINES: i64 = 12;
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> Option<(String, i64)> {
     let mut said: String = String::from("");
     let mut line: i64 = -1;
@@ -879,6 +881,7 @@ pub(crate) fn comptime_callee_nothing_declares<H: ComptimeComputeHost>(host: &H,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn comptime_shipped_disagreement<H: ComptimeComputeHost>(host: &H, packages: &collections::BTreeMap<String, Ledger>) -> Option<(String, String)> {
     for (name, derived) in packages.iter() {
         let text = match host.shipped_ledger(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -960,6 +963,7 @@ pub(crate) fn comptime_driven<H: ComptimeComputeHost>(host: &H, units: &[i64], h
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn comptime_worked_out_ahead<H: ComptimeComputeHost>(host: &H, bound: &str, absent: &collections::BTreeSet<String>, known: &mut dyn FnMut(&str) -> Option<BuildValue>, typed: &mut dyn FnMut(&str) -> Option<Ty>) -> collections::BTreeMap<String, BuildValue> {
     let mut ahead: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new();
     let entered = host.enter_ahead(bound);
