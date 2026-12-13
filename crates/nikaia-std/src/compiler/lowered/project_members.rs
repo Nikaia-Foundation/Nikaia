@@ -233,7 +233,7 @@ pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest:
     Ok(out)
 }
 
-pub(crate) async fn project_members_renames_in<H: ProjectMembersHost>(dependency: &ProjectMembersManifest, dependency_root: &std::path::Path, here: &collections::HashMap<fs::Path, String>, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<collections::BTreeMap<String, String>, nikaia_std::error::Thrown<ProjectMembersRefusal>> {
+pub(crate) async fn project_members_renames_in<H: ProjectMembersHost, __S0: nikaia_std::hash::Seed>(dependency: &ProjectMembersManifest, dependency_root: &std::path::Path, here: &collections::HashMap<fs::Path, String, __S0>, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<collections::BTreeMap<String, String>, nikaia_std::error::Thrown<ProjectMembersRefusal>> {
     let mut out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (key, path) in project_members_located(dependency, dependency_root, fetched, host).await?.iter() {
         let at = project_members_canonical(&nikaia_std::fs::path::join(&(dependency_root), &path));
@@ -503,7 +503,7 @@ pub(crate) fn project_members_no_own_rust() -> ProjectMembersOwnRust { ProjectMe
 
 pub fn project_members_no_foreign() -> ProjectMembersForeign { ProjectMembersForeign { declared: collections::BTreeSet::new(), described: collections::BTreeSet::new(), moved: collections::BTreeMap::new(), descriptions: Ledger::blank(), beneath: collections::BTreeSet::new(), within_std: false, over_std: Ledger::blank(), own: project_members_no_own_rust() } }
 
-pub(crate) fn project_members_crates_beneath<M: ProjectMembersHost>(root: &std::path::Path, seen: &mut collections::HashSet<fs::Path>, out: &mut collections::BTreeSet<String>, manifests: &M) {
+pub(crate) fn project_members_crates_beneath<M: ProjectMembersHost, __S0: nikaia_std::hash::Seed>(root: &std::path::Path, seen: &mut collections::HashSet<fs::Path, __S0>, out: &mut collections::BTreeSet<String>, manifests: &M) {
     let manifest = match manifests.manifest_at(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return };
     for (_, path) in manifest.paths.iter() {
         let at = project_members_canonical(&nikaia_std::fs::path::join(&(root), &path));

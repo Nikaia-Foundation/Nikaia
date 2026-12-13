@@ -3586,7 +3586,7 @@ pub mod emit_reach {
 }
 pub mod emit_seeds {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, EmitSeedsHost, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
+    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, EmitSeedsHost, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
 }
 pub mod emit_state {
     #[allow(unused_imports)]
@@ -4058,4 +4058,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "dddff40c46790f1fb45a0c674169bf204ae74eef53cc354d4f73e7d7c2e357fd";
+pub const LOWERED_DIGEST: &str = "8e7102f7ecc38fd482bca1ad12306034dc113186d11a8b3b03202be5c78e01ef";

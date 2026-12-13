@@ -812,6 +812,9 @@ impl EmitState {
                 declared.reserve(ended.declared.iter().size_hint().0); for each in ended.declared.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
                 let outer_unpinned = walk.unpinned;
                 walk.unpinned = ended.hidden > 0 || begun.in_seeded_impl;
+                let outer_returned = walk.returned_names.copy_owned();
+                walk.returned_names = collections::BTreeSet::new();
+                if walk.unpinned { emit_seeds_returned_names(world.words, body, true, &mut walk.returned_names); }
                 let mut vis: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if nikaia_std::index::or(owner_bridged, || false) || is_public || self.every_item_public && !answers_a_trait { vis = String::from("pub "); }
                 let mut emitted: String = escaped_name(&own_name); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
@@ -912,6 +915,7 @@ impl EmitState {
                     None => { self.emit_function_grouped(world, walk, out, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, &pausing)?; },
                 }
                 walk.unpinned = outer_unpinned;
+                walk.returned_names = outer_returned;
                 match pending {
                     Some(closing) => {
                         out.push(" ");
