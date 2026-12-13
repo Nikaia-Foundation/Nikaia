@@ -46,6 +46,7 @@ pub struct EmitState {
     pub tested_negations: collections::BTreeMap<i64, String>,
     pub bounds_tested: bool,
     pub overflow_tested: bool,
+    pub kani: Option<EmitContractsProven>,
     pub proven_calls: collections::BTreeMap<i64, String>,
     pub cleaned_types: collections::BTreeSet<String>,
     pub shared: collections::BTreeMap<String, Count>,

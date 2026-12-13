@@ -104,6 +104,11 @@ pub struct EmitState {
 	pub bounds_tested: bool,
 	/// Whether it keeps the overflow checks (`remove-overflow-checks:off`).
 	pub overflow_tested: bool,
+	/// **`--kani`** (#2721), read once: the crate head opens Kani's
+	/// features, and each function whose every check is proved gets a
+	/// harness (`EmitState::kani_all_proved`). The sites proved, whatever
+	/// the build removes; `null` without the switch.
+	pub kani: EmitContractsProven?,
 	/// **The method calls whose callee's precondition the bounds walk proved
 	/// where they stand** (ADR-269 D20, #776), by the receiver's node, with
 	/// the callee's key: each calls the entry that does not check it.

@@ -380,6 +380,7 @@ pub(crate) fn buffer_plans_indexed(
         given_up: &given_up,
         viewed: &parsed.viewed_arms,
         given: &parsed.given_pushes,
+        grown: &parsed.grown_lets,
     };
     nika::buffer_plans(
         &parsed.program,

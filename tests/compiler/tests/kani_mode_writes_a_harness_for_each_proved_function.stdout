@@ -1,0 +1,10 @@
+#![allow(unexpected_cfgs)]
+#![cfg_attr(kani, feature(stmt_expr_attributes, proc_macro_hygiene))]
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(10)]
+fn __nikaia_kani_positives() {
+    let a0 = kani::vec::any_vec::<i64, 8>();
+    let _ = positives(&a0);
+}
+// not harnessed: counted: argument collections::BTreeMap[String, i64] has no Arbitrary

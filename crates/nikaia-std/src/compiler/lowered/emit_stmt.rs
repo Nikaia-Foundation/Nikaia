@@ -704,7 +704,10 @@ impl EmitState {
                 out.push(&format!("let ({}{}, {}__place_{}) = {}", mut_word, local, place_mut, at, nikaia_std::index::or(kept.put.as_deref(), || "")));
             } else { out.push(&format!("let {}{} = {}", mut_word, local, nikaia_std::index::or(kept.put.as_deref(), || ""))); }
             if self.reads_into_spare(&walk, &scope.function, at) { walk.read_into = Some(format!("__spare_{}", at)); }
+            let copied = self.facts.grown_views.contains(&node_key(value)) || self.facts.given_cuts.contains(&node_key(value));
+            if copied { out.push("String::from(::core::convert::AsRef::<str>::as_ref(&("); }
             self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
+            if copied { out.push(")))"); }
             walk.read_into = None;
             out.push(");");
             let hulled = match self.facts.nullable_sites.get(&at) {
