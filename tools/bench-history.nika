@@ -400,13 +400,13 @@ fn panel_width() -> i64 {
 	return 300
 }
 fn panel_height() -> i64 {
-	return 168
+	return 180
 }
 fn plot_left() -> i64 {
 	return 44
 }
 fn plot_top() -> i64 {
-	return 28
+	return 40
 }
 fn plot_width() -> i64 {
 	return 190
@@ -633,7 +633,9 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 	if unit > 1 {
 		counted = f"CPU instructions, in {unit_name(unit)}"
 	}
-	out.push_str(f"<text x=\"{wide - 4}\" y=\"16\" text-anchor=\"end\" font-size=\"10\" class=\"bh-mute\">{counted}</text>\n")
+	// The unit on a line of its own under the name, so a long name never
+	// runs into it.
+	out.push_str(f"<text x=\"{px}\" y=\"30\" font-size=\"10\" class=\"bh-mute\">{counted}</text>\n")
 	// The scale: a line at each step, the one at 0 dark.
 	let mut n = 0
 	while n <= top {
